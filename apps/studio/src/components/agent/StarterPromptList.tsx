@@ -29,7 +29,7 @@ export function StarterPromptList({
               <button
                 type="button"
                 className="flex h-full w-full items-start gap-2.5 rounded-xl border border-zinc-200 bg-white/80 p-3 text-left text-sm text-zinc-700 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:bg-white hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none dark:border-zinc-800 dark:bg-zinc-950/80 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-950"
-                title={starter.prompt}
+                data-tooltip={starter.prompt}
                 onClick={() => onPick(starter.prompt)}
               >
                 <Icon className="mt-0.5 size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
@@ -49,7 +49,7 @@ export function StarterPromptList({
             variant="outline"
             size="sm"
             className="h-auto w-full justify-start py-1.5 text-left whitespace-normal"
-            title={starter.prompt}
+            data-tooltip={starter.prompt}
             onClick={() => onPick(starter.prompt)}
           >
             {starter.label}

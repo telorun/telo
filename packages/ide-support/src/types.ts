@@ -56,6 +56,8 @@ export interface CompletionResult {
   /** The host reopens completion once this item is accepted — what comes next
    *  has completions of its own (a tag's value, a directory's entries). */
   retrigger?: boolean;
+  /** Edits applied beside the accepted value, never overlapping `replaceRange`. */
+  additionalEdits?: { range: ReplaceRange; newText: string }[];
 }
 
 /** Rendered hover for the symbol under the cursor. `contents` is GitHub-flavored

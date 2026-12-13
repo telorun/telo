@@ -11,7 +11,7 @@ metadata:
     server that speaks that API. PromQL queries, series, label and metadata
     lookups and exemplars are answered by the application's own query engine.
     One import also gives the instruments, recording, writing and every query kind.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: { source: ../metrics, reexport: true }, HttpClient: ../http-client }
 exports: { kinds: [QueryApi, Source] }
 ---

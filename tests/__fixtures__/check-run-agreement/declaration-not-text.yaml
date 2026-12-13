@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: DeclarationNotText }
+targets: [!ref seq]
+---
+kind: Telo.Sequence
+metadata: { name: seq }
+with:
+  - { kind: 5, metadata: { name: member } }
+steps:
+  - { name: numbered, invoke: { kind: 5 } }
+  - { name: kindless, invoke: { value: 1 } }
+---
+kind: Telo.Definition
+metadata: { name: Op }
+capability: Telo.Invocable
+schema: { type: object }
+resources:
+  - { kind: true, metadata: { name: entry } }
+  - { kind: Telo.Value, metadata: { name: answer }, value: ok }
+invoke: !ref answer

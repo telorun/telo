@@ -1,0 +1,12 @@
+units:
+  modules/assert: Fixed
+body: >-
+  Waits run on the application clock, and Assert.Manifest reports a failing child
+  teardown.
+
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host
+  stepping its time drives them, and housekeeping timers never keep a finished app
+  alive.
+
+  - `Assert.Manifest` now reports a child run whose teardown fails, instead of ignoring
+  the failure.

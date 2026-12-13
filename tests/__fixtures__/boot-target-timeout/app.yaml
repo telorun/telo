@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: BootTargetTimeout, version: 1.0.0 }
+imports: { Timer: ../../../modules/timer }
+targets:
+  - { name: bounded, invoke: !ref wait, inputs: { duration: 1h }, timeout: 100ms }
+---
+kind: Timer.Delay
+metadata: { name: wait }

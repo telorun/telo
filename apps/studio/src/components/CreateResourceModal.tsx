@@ -1,5 +1,5 @@
 import { checkName } from "@telorun/analyzer";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { AvailableKind } from "../model";
 import { suggestedResourceName } from "../resource-naming";
 import { ArrowLeft, Plus, Search } from "lucide-react";
@@ -21,46 +21,65 @@ interface CreateResourceModalProps {
   /** Names already declared in the module, so the suggested name is free. */
   takenNames?: string[];
   onCreate: (kind: string, name: string, fields: Record<string, unknown>) => void;
+  /** The resource is written where it is used and has no name: picking a kind creates it. */
+  inline?: boolean;
   /** Opens the add-import dialog — offered where no kind is available yet, and
    *  absent where an import cannot be added. */
   onAddImport?: () => void;
 }
 
+/** The chip for the kinds the platform provides, which declare no category of their own. */
+const BUILTIN_CHIP = "\u0000builtin";
+
 function capabilityLabel(capability: string): string {
   return capability.replace("Telo.", "");
 }
 
-export function CreateResourceModal({
-  open,
-  onOpenChange,
+/** The dialog's content exists only while it is open (and closing), so the
+ *  editor re-rendering with it closed builds none of its kind list. Closed any
+ *  way, Create included, it opens again on the kind list. */
+export function CreateResourceModal({ open, onOpenChange, ...content }: CreateResourceModalProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-110">
+        <CreateResourceContent {...content} onClose={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateResourceContent({
   kinds,
   takenNames = [],
   onCreate,
   onAddImport,
-}: CreateResourceModalProps) {
+  inline = false,
+  onClose,
+}: Omit<CreateResourceModalProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const [selectedKind, setSelectedKind] = useState<AvailableKind | null>(null);
   const [category, setCategory] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
 
-  // Closed any way (Create included), the dialog opens again on the kind list.
-  useEffect(() => {
-    if (open) return;
-    setSelectedKind(null);
-    setCategory(null);
-    setQuery("");
-    setName("");
-    setNameError(null);
-  }, [open]);
-
   const categories = useMemo(() => categoryLabels(kinds), [kinds]);
+  const hasBuiltin = useMemo(() => kinds.some((kind) => kind.builtin), [kinds]);
   const groups = useMemo(
-    () => groupKinds(searchKinds(filterByCategory(kinds, category), query)),
+    () =>
+      groupKinds(
+        searchKinds(
+          category === BUILTIN_CHIP ? kinds.filter((kind) => kind.builtin) : filterByCategory(kinds, category),
+          query,
+        ),
+      ),
     [kinds, category, query],
   );
 
   function handleSelectKind(kind: AvailableKind) {
+    if (inline) {
+      onCreate(kind.fullKind, "", {});
+      return;
+    }
     setSelectedKind(kind);
     setName(suggestedResourceName(kind.fullKind, kind.capability, takenNames));
     setNameError(null);
@@ -87,21 +106,13 @@ export function CreateResourceModal({
     onCreate(selectedKind.fullKind, trimmedName, {});
   }
 
-  function handleClose() {
-    onOpenChange(false);
-    setSelectedKind(null);
-    setCategory(null);
-    setQuery("");
-    setName("");
-    setNameError(null);
-  }
+  const handleClose = onClose;
 
   const inputCls =
     "w-full rounded border border-zinc-300 bg-white px-3 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else onOpenChange(v); }}>
-      <DialogContent className="sm:max-w-110">
+    <>
         <DialogHeader>
           <div className="flex items-center gap-2">
             {selectedKind && (
@@ -115,11 +126,15 @@ export function CreateResourceModal({
               </Button>
             )}
             <DialogTitle>
-              {selectedKind ? `New ${selectedKind.fullKind}` : "Create Resource"}
+              {selectedKind ? `New ${selectedKind.fullKind}` : inline ? "Create inline" : "Create Resource"}
             </DialogTitle>
           </div>
           <DialogDescription>
-            {selectedKind ? "Name it, then create it." : "Pick a kind of resource, then name it."}
+            {selectedKind
+              ? "Name it, then create it."
+              : inline
+                ? "Pick a kind to write here."
+                : "Pick a kind of resource, then name it."}
           </DialogDescription>
         </DialogHeader>
 
@@ -138,7 +153,7 @@ export function CreateResourceModal({
                   className="w-full rounded border border-zinc-300 bg-white py-1 pr-3 pl-8 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400"
                 />
               </div>
-              {categories.length > 1 && (
+              {(categories.length > 1 || hasBuiltin) && (
                 <div className="flex flex-wrap gap-1">
                   <Button
                     variant={category === null ? "secondary" : "ghost"}
@@ -157,6 +172,15 @@ export function CreateResourceModal({
                       {slug}
                     </Button>
                   ))}
+                  {hasBuiltin && (
+                    <Button
+                      variant={category === BUILTIN_CHIP ? "secondary" : "ghost"}
+                      size="xs"
+                      onClick={() => setCategory(BUILTIN_CHIP)}
+                    >
+                      Built-in
+                    </Button>
+                  )}
                 </div>
               )}
 
@@ -267,7 +291,6 @@ export function CreateResourceModal({
             </div>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+    </>
   );
 }

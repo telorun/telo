@@ -25,7 +25,7 @@ export function ProductSwitcher({ products }: { products: readonly TeloProduct[]
       <style>{productColorRules(products)}</style>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" title="Telo products">
+          <Button variant="outline" size="icon-sm" data-tooltip="Telo products">
             <Grip />
             <span className="sr-only">Telo products</span>
           </Button>

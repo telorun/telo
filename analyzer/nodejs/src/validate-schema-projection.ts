@@ -21,6 +21,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isInSchemaRegion } from "./schema-region.js";
 import { compileErrorWithoutShapes } from "./schema-validation.js";
@@ -93,7 +94,7 @@ function derivationIssues(manifest: ResourceManifest, kindDocument: boolean): Sc
     }
     if (!isObject(node)) return;
     for (const [key, value] of Object.entries(node)) {
-      const at = path === "" ? key : `${path}.${key}`;
+      const at = appendConcreteKey(path, key);
       if (key === PROJECTION_FROM) {
         if (!isInSchemaRegion([...segments, key])) continue;
         const read = readProjectionDerivation(value);
@@ -158,7 +159,7 @@ function projectionIssues(
     issues.push(
       issue(
         "SCHEMA_PROJECTION_INVALID",
-        `${base}.${key}`,
+        appendConcreteKey(base, key),
         `'${PROJECTION}' has no '${key}'. It declares ${SCHEMA_PROJECTION_KEYS.map((k) => `'${k}'`).join(", ")}.`,
       ),
     );

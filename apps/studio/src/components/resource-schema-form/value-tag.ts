@@ -80,6 +80,56 @@ export function holdsCel(tag: string): boolean {
   return tag === PATH_ENGINE || defaultRegistry().get(tag)?.expressionRegions !== undefined;
 }
 
+const TEXT_TAGS = new Set(["interpolate", "literal"]);
+
+function celLiteral(value: unknown): string | undefined {
+  if (value === null) return "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "boolean") return String(value);
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : undefined;
+  if (Array.isArray(value)) {
+    const items = value.map(celLiteral);
+    return items.every((item) => item !== undefined) ? `[${items.join(", ")}]` : undefined;
+  }
+  if (typeof value === "object" && value !== undefined) {
+    const entries = Object.entries(value).map(([key, entry]) => [JSON.stringify(key), celLiteral(entry)] as const);
+    return entries.every(([, entry]) => entry !== undefined)
+      ? `{${entries.map(([key, entry]) => `${key}: ${entry}`).join(", ")}}`
+      : undefined;
+  }
+  return undefined;
+}
+
+/** The source a tag starts with when an untagged value is switched to it: the
+ *  equivalent CEL literal under `!cel`, the text itself under a text tag, else "". */
+export function tagSourceFromPlain(tag: string, value: unknown): string {
+  // A null is an unfilled field (a new step's condition), not an expression to keep.
+  if (tag === "cel") return value === null ? "" : (celLiteral(value) ?? "");
+  if (TEXT_TAGS.has(tag)) return typeof value === "string" ? value : value === undefined || value === null ? "" : String(value);
+  return "";
+}
+
+/** The untagged value a tag's source stands for when it is a plain literal
+ *  (a CEL string, number, boolean or null; text with no hole), else undefined. */
+export function plainFromTagSource(tag: string, source: string): unknown {
+  if (tag === "interpolate") return source.includes("${{") ? undefined : source;
+  if (tag === "literal") return source;
+  if (tag !== "cel") return undefined;
+  const text = source.trim();
+  if (text === "null") return null;
+  if (text === "true" || text === "false") return text === "true";
+  if (/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(text)) return Number(text);
+  if (text.startsWith('"') && text.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      return typeof parsed === "string" ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** The source text under a tag, or "" for a value carrying none. */
 export function tagSourceOf(value: unknown): string {
   if (isTaggedSentinel(value)) return value.source;

@@ -350,20 +350,25 @@ function createSession(
       }
       const cursorOf = appCursor;
       const stream = openFetchEventStream({
+        // Closed by the session once the stream is no longer wanted.
+        giveUpAfter: Number.POSITIVE_INFINITY,
         async connect(signal) {
-          const open = async () =>
-            transport.fetch(url, {
+          const open = async () => {
+            const sent = await target.credentials.headers({ method: "GET", url });
+            const res = await transport.fetch(url, {
               headers: {
-                ...(await target.credentials.headers({ method: "GET", url })),
+                ...sent,
                 accept: "text/event-stream",
                 ...(cursorOf.value > 0 ? { "last-event-id": String(cursorOf.value) } : {}),
               },
               signal,
             });
-          let res = await open();
-          if (!res.ok && target.credentials.retry && (await target.credentials.retry(res))) {
+            return { res, sent };
+          };
+          let { res, sent } = await open();
+          if (!res.ok && target.credentials.retry && (await target.credentials.retry(res, sent))) {
             await res.body?.cancel();
-            res = await open();
+            res = (await open()).res;
           }
           return res;
         },
@@ -381,7 +386,12 @@ function createSession(
         },
         async onRefused(res) {
           const refusal = await refusalOf(res, `read '${app}'s debug stream`, { sessionRoute: true });
-          onClosed(refusal.message);
+          // The front does not serve the app now, or nothing routes its origin: not an ending.
+          const notServed =
+            refusal instanceof RunnerRefusal &&
+            refusal.status === 404 &&
+            (refusal.code === "unknown_app" || refusal.code === "host_unrouted");
+          onClosed(refusal.message, notServed);
         },
         onFailure(failure) {
           onClosed(
@@ -517,10 +527,10 @@ async function authorizedFetch(
   what: string,
 ): Promise<Response> {
   const url = base + route;
-  const attempt = async (): Promise<Response> => {
+  const attempt = async (): Promise<{ response: Response; authorization: Record<string, string> }> => {
     const authorization = credentials ? await credentials.headers({ method, url }) : {};
     try {
-      return await fetchWithTimeout(
+      const response = await fetchWithTimeout(
         transport.fetch,
         init.query ? `${url}?${init.query}` : url,
         {
@@ -530,14 +540,17 @@ async function authorizedFetch(
         },
         timeoutMs,
       );
+      return { response, authorization };
     } catch (err) {
       throw new Error(`Couldn't reach ${base} to ${what}${transportReason(err)}`);
     }
   };
   const first = await attempt();
-  if (first.ok || !credentials?.retry || !(await credentials.retry(first))) return first;
-  await first.body?.cancel();
-  return attempt();
+  if (first.response.ok || !credentials?.retry || !(await credentials.retry(first.response, first.authorization))) {
+    return first.response;
+  }
+  await first.response.body?.cancel();
+  return (await attempt()).response;
 }
 
 function fetchWithTimeout(fetchImpl: typeof fetch, url: string, init: RequestInit, timeoutMs: number): Promise<Response> {

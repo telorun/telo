@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import { isTaggedSentinel } from "@telorun/templating";
@@ -280,7 +281,7 @@ function validateDeprecation(
   const allowed = new Set(["reason", "replacedBy"]);
   for (const key of Object.keys(block)) {
     if (!allowed.has(key)) {
-      push("INVALID_DEPRECATION", `'${at}.${key}' is not a recognized key (reason, replacedBy).`, `${at}.${key}`);
+      push("INVALID_DEPRECATION", `'${at}.${key}' is not a recognized key (reason, replacedBy).`, appendConcreteKey(at, key));
     }
   }
 

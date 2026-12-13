@@ -148,6 +148,15 @@ jobs:
       - name: Check the core names no module
         run: pnpm run check:module-mentions
 
+      # The kernel runs only what `targets:` names, so an agreement row missing from
+      # it never runs and its expectation goes stale unseen.
+      - name: Check every agreement row runs
+        run: pnpm run check:agreement-targets
+
+      # Same reason, for every test manifest's `Assert.*` documents.
+      - name: Check every test assertion runs
+        run: pnpm run check:unrun-assertions
+
       # A link into the repository is relative, so GitHub resolves it against the
       # ref being viewed and the site build and npm / .vsix packing rewrite it to
       # the tag they publish. An absolute URL is pinned to one ref and goes stale;

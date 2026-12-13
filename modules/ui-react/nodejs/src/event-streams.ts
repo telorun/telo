@@ -26,6 +26,7 @@ export class EventStreams {
           "x-accel-buffering": "no",
         });
         response.write(sseFrame({ event: "hello", data: { bundle } }, this.owner));
+        // Real time: a keepalive answers an intermediary's idle timeout, which runs on real time.
         const keepalive = setInterval(
           () => response.write(sseComment("keepalive", this.owner)),
           this.keepaliveMs,

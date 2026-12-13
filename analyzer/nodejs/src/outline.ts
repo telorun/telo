@@ -14,7 +14,9 @@
  * as `{ map }`; a secret appears by name and binding only; a resource is shown
  * by its kind, contract, throws and deprecation, never by its configuration.
  *
- * The JSON form is versioned `outlineVersion: 1`; later versions only extend it.
+ * The JSON form is versioned `outlineVersion: 2`: version 2 lists a declaration
+ * written inline as a resource of its own, named by its row's `declaration` /
+ * `declares`, where version 1 had `inline` / `reference` rows.
  *
  * Browser-safe: no Node built-ins.
  */
@@ -30,7 +32,14 @@ import type { CatchLadder, CatchListAnswer, ScopeRung, SiteLadder } from "./catc
 import { readDeprecation, type Deprecation } from "./deprecation.js";
 import { canonicalKindName } from "./kind-spelling.js";
 import type { ContractDirection } from "./extends-resolution.js";
-import { readGraphMatch, type GraphEdge, type GraphNode, type GraphRow, type ModuleGraph } from "./module-graph.js";
+import {
+  inlineDeclarationView,
+  readGraphMatch,
+  type GraphEdge,
+  type GraphNode,
+  type GraphRow,
+  type ModuleGraph,
+} from "./module-graph.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
 import type { NeedEnvironmentEntry, NeedImporterEntry, NeedTable } from "./need-table.js";
 import { isTriggerUse } from "./ref-slot.js";
@@ -39,7 +48,7 @@ import { readResourceInputs } from "./resource-input.js";
 import { graphDeclarationOf, type StartedDeclarations } from "./started-declarations.js";
 import { writtenValueOf, type WrittenValue, type WrittenValueContext } from "./written-value.js";
 
-export const OUTLINE_VERSION = 1;
+export const OUTLINE_VERSION = 2;
 
 export interface OutlineDocument {
   outlineVersion: typeof OUTLINE_VERSION;
@@ -177,14 +186,17 @@ export interface OutlineResource {
   injected?: boolean;
   /** The resource whose declaration encloses this one (`with:`, inline). */
   owner?: string;
+  /** Where on `owner` it is declared — for a declaration written inline, the
+   *  concrete path of the site. */
+  ownerSite?: string;
   capability?: string;
   contract?: { inputType?: Record<string, unknown>; outputType?: Record<string, unknown> };
   throws?: { codes: string[]; unbounded: boolean };
   deprecated?: Deprecation;
   /** The execution zones it provides: the slot, and what each guarantees. */
   zones?: { site: string; attributes: Record<string, string> }[];
-  /** Its body in written order — steps, entries, declarations written at a
-   *  dispatch site — each with the edges leaving it. */
+  /** Its body in written order — steps and entries — each with the edges
+   *  leaving it. */
   rows: OutlineRow[];
   /** The edges leaving the resource itself rather than one of its rows. */
   edges: OutlineEdge[];
@@ -192,7 +204,7 @@ export interface OutlineResource {
 
 export interface OutlineRow {
   id: string;
-  kind: "step" | "entry" | "inline" | "reference";
+  kind: "step" | "entry";
   path: string;
   name?: string;
   parent?: string;
@@ -205,7 +217,9 @@ export interface OutlineRow {
   /** What decides whether or how the step runs, as written. */
   predicate?: WrittenValue;
   match?: Record<string, WrittenValue>;
-  /** The kind a declaration written at a dispatch site names. */
+  /** The resource written inline at this row's dispatch site: what the row
+   *  reaches, and the kind it names. */
+  declaration?: string;
   declares?: string;
   edges: OutlineEdge[];
 }
@@ -270,7 +284,7 @@ type MatchOf = (
   row: GraphRow | undefined,
 ) => Record<string, WrittenValue> | undefined;
 
-const BODY_ROWS: ReadonlySet<string> = new Set(["step", "entry", "inline", "reference"]);
+const BODY_ROWS: ReadonlySet<string> = new Set(["step", "entry"]);
 
 export function buildOutline(sources: OutlineSources): OutlineDocument {
   const { graph, root } = sources;
@@ -326,7 +340,9 @@ export function buildOutline(sources: OutlineSources): OutlineDocument {
   for (const id of reached) for (const edge of graph.edgesFrom(id)) if (edge.to) touched.add(edge.to);
   for (const node of graph.nodes) {
     if (node.root || node.external || touched.has(node.id)) continue;
+    // A declaration written inline is part of its owner, listed or not with it.
     if (node.ownership === "injected" || node.ownership === "forwarded" || node.ownership === "enclosing") continue;
+    if (node.ownership === "inline" && node.owner) continue;
     unreached.push({ id: node.id, name: node.name, kind: node.kind });
   }
 
@@ -362,6 +378,19 @@ function manifestIndex(sources: OutlineSources): Map<string, ResourceManifest> {
     if (ids.has(id) && !out.has(id)) out.set(id, manifest);
   }
   if (sources.graph.root && sources.root) out.set(sources.graph.root.id, sources.root);
+  // A declaration written inline is read at its site on its owner, as the
+  // graph read it.
+  const inlineOf = (node: GraphNode | undefined): ResourceManifest | undefined => {
+    if (!node) return undefined;
+    const known = out.get(node.id);
+    if (known || node.ownership !== "inline" || !node.owner || node.ownerSite === undefined) return known;
+    const value = valueAt(inlineOf(sources.graph.nodeById(node.owner)), node.ownerSite);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const view = inlineDeclarationView(value as Record<string, unknown>, node.module);
+    out.set(node.id, view);
+    return view;
+  };
+  for (const node of sources.graph.nodes) inlineOf(node);
   return out;
 }
 
@@ -443,6 +472,7 @@ function outlineResource(
     ...(node.alias ? { alias: node.alias } : {}),
     ...(node.ownership === "injected" ? { injected: true } : {}),
     ...(node.owner ? { owner: node.owner } : {}),
+    ...(node.ownerSite !== undefined && node.ownership === "inline" ? { ownerSite: node.ownerSite } : {}),
     ...(node.capability ? { capability: node.capability } : {}),
     rows: [],
     edges: [],
@@ -472,6 +502,7 @@ function outlineResource(
     const branch = parent && row.array.startsWith(`${parent.path}.`) ? row.array.slice(parent.path.length + 1) : undefined;
     const predicate = row.kind === "step" ? predicateOf(row, manifest, valueOf) : undefined;
     const match = row.match ? matchOf(node, manifest, row) : undefined;
+    const declared = row.dispatch?.inline && row.targetNode ? graph.nodeById(row.targetNode) : undefined;
     out.rows.push({
       id: row.id,
       kind: row.kind as OutlineRow["kind"],
@@ -482,7 +513,7 @@ function outlineResource(
       ...(row.variant !== undefined ? { variant: row.variant } : {}),
       ...(predicate !== undefined ? { predicateField: row.predicateField, predicate } : {}),
       ...(match ? { match } : {}),
-      ...(row.declares !== undefined ? { declares: row.declares } : {}),
+      ...(declared ? { declaration: declared.id, declares: declared.kind } : {}),
       edges: edges
         .filter((e) => e.row === row.id)
         .map((e) => outlineEdge(e, row, manifest, valueOf, e.match ? matchOf(node, manifest, undefined) : undefined)),

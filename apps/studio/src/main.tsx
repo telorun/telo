@@ -9,6 +9,7 @@ import { Theme } from "@radix-ui/themes";
 import { isTauri } from "@tauri-apps/api/core";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "./components/ui/sonner";
+import { TooltipLayer } from "./components/ui/tooltip-layer";
 import { AddControlPlaneWindow } from "./components/AddControlPlaneWindow";
 import { setPinnedTransports } from "./control-plane/control-plane-transport";
 import { ADD_CONTROL_PLANE_HASH, desktopShell } from "./control-plane/desktop-control-planes";
@@ -56,6 +57,7 @@ function ThemedApp() {
       {/* Mounted beside the app, not inside it: `toast()` is called from
           contexts (the run provider) that render no UI of their own. */}
       <Toaster position="bottom-right" />
+      <TooltipLayer />
     </Theme>
   );
 }
@@ -66,6 +68,7 @@ function ThemedAddControlPlaneWindow() {
   return (
     <Theme appearance={mode}>
       <AddControlPlaneWindow />
+      <TooltipLayer />
     </Theme>
   );
 }

@@ -9,6 +9,7 @@
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use super::r#match::{as_migration_map, is_opaque_migration_value, MigrationMatch, MigrationMatchType};
 use crate::system_kinds::LIBRARY;
@@ -52,7 +53,7 @@ pub struct MigrationBinding {
 pub struct MigrationRule {
     /// The rule's position in its migration's `rules:`.
     pub index: usize,
-    /// The rule's dotted path in the module document (`migrations.CODE.rules[0]`).
+    /// The rule's concrete path in the module document (`migrations.CODE.rules[0]`).
     pub path: String,
     /// The type name `rewrite: Self.<Name>` names, without `Self.`.
     pub rewrite: String,
@@ -275,7 +276,7 @@ pub fn read_library_migrations(module_doc: &Value) -> Vec<LibraryMigration> {
             continue;
         };
         let Some(rules) = entry.get("rules").and_then(Value::as_array) else { continue };
-        let path = format!("migrations.{code}");
+        let path = append_concrete_key("migrations", code);
         let mut read = Vec::new();
         let mut rewritten_types = IndexSet::new();
         for (index, rule) in rules.iter().enumerate() {

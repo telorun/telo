@@ -4,6 +4,7 @@
 //! entry grammar and the reader, whose problems `validate_native_entries` reports.
 
 use serde_json::{Map, Value};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::artifact_selector::{selector_from_record, ArtifactSelector, PlatformAxis};
 
@@ -189,7 +190,7 @@ pub fn read_native_entries(owner: &Value) -> NativeEntries {
                     kind: NativeProblemKind::Invalid,
                     index: Some(index),
                     origin: at.clone(),
-                    path: format!("{at}.{key}"),
+                    path: append_concrete_key(&at, key),
                     message: format!("{at}: '{key}' must not be empty."),
                 });
             }

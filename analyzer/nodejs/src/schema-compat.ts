@@ -1,3 +1,4 @@
+import { parseConcretePath } from "@telorun/sdk";
 import { resolveSchemaReference } from "./schema-reference.js";
 import { isRefSentinel } from "@telorun/templating";
 import { WELL_KNOWN_TYPE_NAMES, type CelType, type PrimitiveName } from "@telorun/cel";
@@ -692,34 +693,29 @@ export function navigateJsonPointer(schema: unknown, pointer: string): unknown {
   return current;
 }
 
-/** Navigate a JSON Schema following a `walkCelExpressions`-style path
- *  (e.g. `port`, `routes[0].handler.when`).
- *  Dot-separated segments navigate `properties`; `[N]` indices navigate `items`.
- *  Stops and returns the current node when a union type (`anyOf`/`oneOf`) is reached.
- *  Returns `undefined` if any segment cannot be resolved. */
+/** Navigate a JSON Schema following a CEL site's concrete path (`port`,
+ *  `routes[0].handler.when`, `tokens["font.body"]`): a key navigates
+ *  `properties`, an index `items`. Stops and returns the current node when a
+ *  union type (`anyOf`/`oneOf`) is reached. Returns `undefined` if any segment
+ *  cannot be resolved. */
 export function navigateSchemaToExprPath(
   schema: Record<string, any>,
   path: string,
 ): Record<string, any> | undefined {
-  if (!path) return schema;
+  const keys = parseConcretePath(path);
+  if (!keys) return undefined;
   let current: Record<string, any> = schema;
-  for (const part of path.split(".")) {
+  for (const key of keys) {
     if (!current || typeof current !== "object") return undefined;
     if (current.anyOf || current.oneOf) return current;
-    const m = part.match(/^([a-zA-Z_][a-zA-Z0-9_]*)((?:\[\d+\])*)$/);
-    if (!m) return undefined;
-    const [, ident, indices] = m as [string, string, string];
-    const props = current.properties as Record<string, any> | undefined;
-    if (!props || !(ident in props)) return undefined;
-    current = props[ident] as Record<string, any>;
-    if (!current) return undefined;
-    const indexCount = (indices.match(/\[/g) ?? []).length;
-    for (let i = 0; i < indexCount; i++) {
-      if (!current || typeof current !== "object") return undefined;
-      if (current.anyOf || current.oneOf) return current;
+    if (typeof key === "number") {
       if (!current.items) return undefined;
       current = current.items as Record<string, any>;
+      continue;
     }
+    const props = current.properties as Record<string, any> | undefined;
+    if (!props || !Object.hasOwn(props, key)) return undefined;
+    current = props[key] as Record<string, any>;
   }
   return current;
 }

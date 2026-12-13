@@ -101,3 +101,21 @@ describe("a shared resource drawn once", () => {
     ]);
   });
 });
+
+describe("a call whose target is one column on", () => {
+  it("draws a real wire instead of a mirror, and keeps mirroring the far ones", () => {
+    const drawn = [edge("a", "seq", "say"), edge("b", "near", "say"), edge("c", "far", "say")];
+    const { edges, mirrors, fanIn } = resolveMirrors(graphOf([node("seq"), node("near"), node("far"), node("say")]), drawn, (e) => e.from === "near");
+    expect(edges.map((e) => e.to)).toEqual(["say", "say", mirrors[0].node.id]);
+    expect(mirrors).toHaveLength(1);
+    expect(fanIn.get("say")).toBe(3);
+  });
+
+  it("leaves no mirror and no fan-in when every call is adjacent", () => {
+    const drawn = [edge("a", "seq", "say"), edge("b", "other", "say")];
+    const { edges, mirrors, fanIn } = resolveMirrors(graph(), drawn, () => true);
+    expect(edges).toEqual(drawn);
+    expect(mirrors).toEqual([]);
+    expect(fanIn.size).toBe(0);
+  });
+});

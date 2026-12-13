@@ -8,6 +8,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { isCompiledValue } from "@telorun/sdk";
 import { CEL_ENGINE, isTaggedSentinel } from "@telorun/templating";
 
@@ -48,7 +49,7 @@ export function withNarrowedLiterals(
         out[key] = field;
         continue;
       }
-      const next = walk(field, path ? `${path}.${key}` : key, false);
+      const next = walk(field, appendConcreteKey(path, key), false);
       if (next !== field) changed = true;
       out[key] = next;
     }

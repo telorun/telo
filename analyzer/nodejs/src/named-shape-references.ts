@@ -23,6 +23,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
@@ -157,7 +158,7 @@ export function namedShapeReferenceSites(
     if (authority) out.push({ keys: [...keys, "$ref"], form: "schemaRef", name: authority.typeName, path: `${path}.$ref`, ref: ref! });
     const written = ref === undefined || authority || (authored === undefined && holdsMintedSchemaRef(obj)) ? undefined : writtenCanonicalTarget(ref);
     if (written) out.push({ keys: [...keys, "$ref"], form: "writtenId", name: written.typeName, path: `${path}.$ref`, ref: ref! });
-    for (const key of Object.keys(obj)) walk(obj[key], [...keys, key], `${path}.${key}`);
+    for (const key of Object.keys(obj)) walk(obj[key], [...keys, key], appendConcreteKey(path, key));
   };
   for (const field of SCHEMA_FIELDS) walk(md[field], [field], field);
   // So is the context of an evaluation environment.
@@ -167,7 +168,7 @@ export function namedShapeReferenceSites(
     for (const field of ["variables", "secrets"]) {
       const block = md[field];
       if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-      for (const [key, entry] of Object.entries(block)) walk(entry, [field, key], `${field}.${key}`);
+      for (const [key, entry] of Object.entries(block)) walk(entry, [field, key], appendConcreteKey(field, key));
     }
   }
 
@@ -196,7 +197,7 @@ export function namedShapeReferenceSites(
       value.forEach((item, index) => refs(item, [...keys, index], `${path}[${index}]`, form));
       return;
     }
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) refs(child, [...keys, key], `${path}.${key}`, form);
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) refs(child, [...keys, key], appendConcreteKey(path, key), form);
   };
   /** A callable signature's shapes, at any depth of each `schema` of `halves`. */
   const signatureRefs = (halves: ReadonlySet<"params" | "returns">): void => {

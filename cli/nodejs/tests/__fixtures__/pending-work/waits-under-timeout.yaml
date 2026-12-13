@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata:
+  name: WaitsUnderTimeout
+imports:
+  Never: ./never
+targets:
+  - !ref bounded
+---
+kind: Telo.Sequence
+metadata: { name: bounded }
+steps:
+  - name: waits
+    invoke: { kind: Never.Wait }
+    timeout: 50ms

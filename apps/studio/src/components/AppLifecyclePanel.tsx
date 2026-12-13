@@ -63,7 +63,7 @@ export function AppLifecyclePanel({
           <Button variant="default" onClick={onStartFromStarter}>
             Start from a starter
           </Button>
-          <Button variant="outline" onClick={onOpen} title={openHint}>
+          <Button variant="outline" onClick={onOpen} data-tooltip={openHint}>
             {chooser ? "Open folder…" : "Open browser workspace"}
           </Button>
           {cloudStatus === "signedIn" && (
@@ -83,7 +83,7 @@ export function AppLifecyclePanel({
           <button
             className="text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300"
             onClick={recent.opensBrowserWorkspace ? onOpenBrowserWorkspace : onOpen}
-            title={
+            data-tooltip={
               recent.opensBrowserWorkspace
                 ? "Re-open the workspace kept in this browser"
                 : "Pick the same directory again to re-open"

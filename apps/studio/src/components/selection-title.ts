@@ -53,7 +53,7 @@ function trailOf(pointer: string, kindSchema: Record<string, unknown> | undefine
 
 /**
  * The detail header for a selection, in words: a module root's entry reads as
- * `Port · http`, a boot step as `Boot step 1 · Console.writeLine · arguments`,
+ * `Port · http`, a target as `Target 1 · Console.writeLine · arguments`,
  * and a path inside a resource as `Mount 1` beneath the resource that holds it.
  */
 export function selectionTitle(
@@ -67,7 +67,7 @@ export function selectionTitle(
     if (boot) {
       const index = Number(boot[1]);
       const target = bootEntries(resource.fields[BOOT_FIELD]).find((e) => e.index === index)?.target;
-      const text = [`Boot step ${index + 1}`, target, boot[2] ? "arguments" : undefined]
+      const text = [`Target ${index + 1}`, target, boot[2] ? "arguments" : undefined]
         .filter((part) => part !== undefined)
         .join(" · ");
       return { resource: null, text };

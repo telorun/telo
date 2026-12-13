@@ -11,8 +11,9 @@ export interface RunnerCredentials {
    *  each carries a fresh proof. */
   headers(request: { method: string; url: string }): Promise<Record<string, string>>;
   /** Whether a request the runner refused is worth one more attempt with new
-   *  headers (an expired access token, renewed). Absent: never. */
-  retry?(response: Response): Promise<boolean>;
+   *  headers (an expired access token, renewed). `sent` is the object `headers`
+   *  answered for that very request. Absent: never. */
+  retry?(response: Response, sent: Record<string, string>): Promise<boolean>;
   /** The same owner's credentials at another origin it reaches — a session's
    *  front at `sessionUrl`, whose tokens are for that origin. Absent: none. */
   at?(origin: string): RunnerCredentials;

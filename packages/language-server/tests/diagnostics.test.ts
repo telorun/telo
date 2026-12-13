@@ -36,6 +36,8 @@ const ENTRIES = [
   "tests/__fixtures__/base-mismatch/telo.yaml",
   "tests/__fixtures__/stream-argument-mismatch.yaml",
   relative(REPO, join(FIXTURES, "billing", "telo.yaml")),
+  relative(REPO, join(FIXTURES, "kind-not-text", "telo.yaml")),
+  relative(REPO, join(FIXTURES, "missing-include", "telo.yaml")),
 ];
 
 describe("published diagnostics", () => {

@@ -105,33 +105,33 @@ describe("sources: block", () => {
     [
       "SOURCE_ENTRY_UNCLAIMED",
       withEntries({ "./native/darwin/addon.node": pinned("addon.node") }),
-      "sources.addon.entries../native/darwin/addon.node",
+      'sources.addon.entries["./native/darwin/addon.node"]',
     ],
     [
       "SOURCE_ENTRY_UNPINNED",
       withEntries({ "./rust/linux-amd64/ctl.node": { upstream: "linux-x64", member: "ctl.node" } }),
-      "sources.addon.entries../rust/linux-amd64/ctl.node",
+      'sources.addon.entries["./rust/linux-amd64/ctl.node"]',
     ],
     ["SOURCE_BUILD_UNPINNED", withEntries({}, { build: { cargo: "./rust" } }), "sources.addon.build"],
     [
       "SOURCE_LINK_CYCLE",
       withEntries({ "./native/linux-amd64/addon.so": { target: "addon.so" } }),
-      "sources.addon.entries../native/linux-amd64/addon.so.target",
+      'sources.addon.entries["./native/linux-amd64/addon.so"].target',
     ],
     [
       "SOURCE_ENTRY_NESTED",
       withEntries({ "./native/linux-amd64/addon.node/inner": pinned("inner") }),
-      "sources.addon.entries../native/linux-amd64/addon.node/inner",
+      'sources.addon.entries["./native/linux-amd64/addon.node/inner"]',
     ],
     [
       "SOURCE_LINK_TARGET_UNRESOLVED",
       withEntries({ "./native/linux-amd64/addon.so": { target: "missing.node" } }),
-      "sources.addon.entries../native/linux-amd64/addon.so.target",
+      'sources.addon.entries["./native/linux-amd64/addon.so"].target',
     ],
     [
       "SOURCE_ENTRY_INVALID",
       withEntries({ "./native/linux-amd64/addon.so": { target: "addon.node", sha256: SHA } }),
-      "sources.addon.entries../native/linux-amd64/addon.so",
+      'sources.addon.entries["./native/linux-amd64/addon.so"]',
     ],
     [
       "SOURCE_ENTRY_INVALID",
@@ -143,7 +143,7 @@ describe("sources: block", () => {
           executable: false,
         },
       }),
-      "sources.addon.entries../native/linux-amd64/addon.node.sha256",
+      'sources.addon.entries["./native/linux-amd64/addon.node"].sha256',
     ],
     ["SOURCE_INVALID", { Addon: validSource() }, "sources.Addon"],
     [
@@ -165,7 +165,7 @@ describe("sources: block", () => {
           sha256: SHA,
         },
       }),
-      "sources.addon.entries../native/linux-amd64/addon.node",
+      'sources.addon.entries["./native/linux-amd64/addon.node"]',
     ],
   ])("reports %s at the offending key", (code, sources, path) => {
     expect(check(sources)).toEqual([[code, path]]);
@@ -249,7 +249,7 @@ describe("sources: block", () => {
   it("is reported by analyze() at a ./-prefixed entry's own key", () => {
     const sources = withEntries({ "./native/x.node": pinned("x.node") });
     expect(analyze("Telo.Library", sources).map((d) => [d.code, d.data?.path])).toEqual([
-      ["SOURCE_ENTRY_UNCLAIMED", "sources.addon.entries../native/x.node"],
+      ["SOURCE_ENTRY_UNCLAIMED", 'sources.addon.entries["./native/x.node"]'],
     ]);
   });
 
@@ -273,7 +273,7 @@ describe("sources: block", () => {
       .analyze(owner as unknown as ResourceManifest[])
       .filter((d) => d.code.startsWith("SOURCE_"));
     expect(diagnostics.map((d) => [d.code, d.data?.path])).toEqual([
-      ["SOURCE_LINK_TARGET_UNRESOLVED", "sources.addon.entries../native/linux-amd64/addon.so.target"],
+      ["SOURCE_LINK_TARGET_UNRESOLVED", 'sources.addon.entries["./native/linux-amd64/addon.so"].target'],
     ]);
   });
 
@@ -290,8 +290,8 @@ describe("sources: block", () => {
       "./native/linux-amd64/addon.so.1": { target: "addon.so" },
     });
     expect(check(sources)).toEqual([
-      ["SOURCE_LINK_CYCLE", "sources.addon.entries../native/linux-amd64/addon.so.target"],
-      ["SOURCE_LINK_CYCLE", "sources.addon.entries../native/linux-amd64/addon.so.1.target"],
+      ["SOURCE_LINK_CYCLE", 'sources.addon.entries["./native/linux-amd64/addon.so"].target'],
+      ["SOURCE_LINK_CYCLE", 'sources.addon.entries["./native/linux-amd64/addon.so.1"].target'],
     ]);
   });
 
@@ -314,14 +314,14 @@ describe("sources: block", () => {
       ["a later pattern carves it out", ["./assets/", "!./assets/ui/app.js"]],
     ])("is unclaimed when %s", (_label, patterns) => {
       expect(withAssets(patterns, { "./assets/ui/app.js": pinned("package/app.js") })).toEqual([
-        ["SOURCE_ENTRY_UNCLAIMED", "sources.addon.entries../assets/ui/app.js"],
+        ["SOURCE_ENTRY_UNCLAIMED", 'sources.addon.entries["./assets/ui/app.js"]'],
       ]);
     });
 
     it("reports a link from the assets layer to a native file", () => {
       expect(
         withAssets(["./assets/"], { "./assets/addon.node": { target: "../native/linux-amd64/addon.node" } }),
-      ).toEqual([["SOURCE_LINK_TARGET_UNRESOLVED", "sources.addon.entries../assets/addon.node.target"]]);
+      ).toEqual([["SOURCE_LINK_TARGET_UNRESOLVED", 'sources.addon.entries["./assets/addon.node"].target']]);
     });
   });
 
@@ -339,7 +339,7 @@ describe("sources: block", () => {
       },
     };
     expect(check({ addon: validSource(), mirror: second })).toEqual([
-      ["SOURCE_ENTRY_DUPLICATE", "sources.mirror.entries../native/linux-amd64/addon.node"],
+      ["SOURCE_ENTRY_DUPLICATE", 'sources.mirror.entries["./native/linux-amd64/addon.node"]'],
     ]);
   });
 });

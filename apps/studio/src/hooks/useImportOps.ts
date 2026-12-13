@@ -1,4 +1,5 @@
 import type { ManifestSource } from "@telorun/analyzer";
+import type { ModuleWrites } from "../components/module-writes";
 import {
   addImportViaAst,
   classifyImport,
@@ -7,7 +8,7 @@ import {
   removeImportViaAst,
   upgradeImportViaAst,
 } from "../loader";
-import type { AppSettings, EditorState, Workspace } from "../model";
+import type { AppSettings, Workspace } from "../model";
 
 export interface ImportOps {
   handleAddImport(source: string, alias: string): Promise<void>;
@@ -24,28 +25,26 @@ export interface ModuleImportUpgrades {
 }
 
 export interface UseImportOpsParams {
-  state: EditorState;
-  setState: React.Dispatch<React.SetStateAction<EditorState>>;
+  activeModulePath: string | null;
   settings: AppSettings;
   manifestAdapterRef: React.RefObject<ManifestSource | null>;
-  /** Persists the mutated module to disk and returns the workspace to commit. */
-  persistModule: (workspace: Workspace, filePath: string) => Promise<Workspace>;
+  /** The editor's one ordered path for module writes. */
+  writes: ModuleWrites;
 }
 
 /** The import-authoring handlers for the active module — add, remove, upgrade
- *  one, upgrade many. Each shares the same scaffold: guard on an open module,
- *  run an AST mutation, persist, and commit the resulting workspace. */
+ *  one, upgrade many. Each runs an AST mutation on the workspace as the writes
+ *  before it left it, and saves the module. */
 export function useImportOps({
-  state,
-  setState,
+  activeModulePath,
   settings,
   manifestAdapterRef,
-  persistModule,
+  writes,
 }: UseImportOpsParams): ImportOps {
-  // Runs `mutate` against the active module, persists the result, and commits
-  // it. A no-op when no module is active. The mutation receives the manifest
-  // adapter and the registry adapters so it can resolve newly-referenced
-  // imports against the configured registries.
+  // Runs `mutate` against the active module and saves it. A no-op when no
+  // module is active. The mutation receives the manifest adapter and the
+  // registry adapters so it can resolve newly-referenced imports against the
+  // configured registries.
   async function applyToActiveModule(
     mutate: (
       workspace: Workspace,
@@ -54,17 +53,12 @@ export function useImportOps({
       manifestSources: ManifestSource[],
     ) => Promise<Workspace>,
   ): Promise<void> {
-    if (!state.workspace || !state.activeModulePath) return;
-    const modulePath = state.activeModulePath;
+    if (!activeModulePath) return;
+    const modulePath = activeModulePath;
     const adapter = manifestAdapterRef.current ?? noopAdapter;
-    const updated = await mutate(
-      state.workspace,
-      modulePath,
-      adapter,
-      createManifestSources(settings),
+    await writes.edit(modulePath, (current) =>
+      mutate(current, modulePath, adapter, createManifestSources(settings)),
     );
-    const persisted = await persistModule(updated, modulePath);
-    setState((s) => ({ ...s, workspace: persisted }));
   }
 
   async function handleAddImport(source: string, alias: string) {
@@ -103,20 +97,22 @@ export function useImportOps({
   }
 
   // Each module is written in turn, threading the workspace through, so a
-  // module's own persist sees every earlier module's upgrade already applied.
+  // module's own save sees every earlier module's upgrade already applied.
   async function upgradeModuleImports(plan: ModuleImportUpgrades[]) {
-    if (!state.workspace) return;
     const adapter = manifestAdapterRef.current ?? noopAdapter;
     const registry = createManifestSources(settings);
-    let workspace = state.workspace;
-    for (const { filePath, upgrades } of plan) {
-      if (upgrades.length === 0) continue;
-      for (const { name, newSource } of upgrades) {
-        workspace = await upgradeImportViaAst(workspace, filePath, name, newSource, adapter, registry);
+    await writes.run(async (base) => {
+      let workspace = base;
+      for (const { filePath, upgrades } of plan) {
+        if (upgrades.length === 0) continue;
+        const before = workspace;
+        for (const { name, newSource } of upgrades) {
+          workspace = await upgradeImportViaAst(workspace, filePath, name, newSource, adapter, registry);
+        }
+        workspace = await writes.persist(workspace, filePath, { before });
       }
-      workspace = await persistModule(workspace, filePath);
-    }
-    setState((s) => ({ ...s, workspace }));
+      return workspace;
+    });
   }
 
   return {

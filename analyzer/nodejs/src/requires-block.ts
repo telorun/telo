@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 /**
  * The single reader of a module doc's `requires:` block — the version ranges of
  * runtime a module declares itself verified against. The load gate, the CLI's
@@ -153,7 +154,7 @@ export function readRequirementMap(
   for (const key of Object.keys(entries)) {
     if (!(KNOWN_AXES as readonly string[]).includes(key)) {
       issues.push({
-        path: `${path}.${key}`,
+        path: appendConcreteKey(path, key),
         message:
           `'${path}.${key}' is not a known axis. This runtime knows ` +
           `${KNOWN_AXES.map((a) => `'${a}'`).join(" and ")}; host requirements go under 'host'.`,

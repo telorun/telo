@@ -10,6 +10,7 @@ import {
   celUint,
   valueTypeOf,
 } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import { declaredShapeOf } from "./derived-shape.js";
 import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { reachBoundary } from "./schema-carve.js";
@@ -657,7 +658,7 @@ export function withContractDefaults(
     const properties = s.properties as Record<string, unknown> | undefined;
     if (properties && isPlainRecord(out)) {
       for (const [key, child] of Object.entries(properties)) {
-        const at = path === "" ? key : `${path}.${key}`;
+        const at = appendConcreteKey(path, key);
         const current = (out as Record<string, unknown>)[key];
         let next = current;
         if (current === undefined) {

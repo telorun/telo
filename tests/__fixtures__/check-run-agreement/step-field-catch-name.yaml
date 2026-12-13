@@ -1,0 +1,15 @@
+# A step name inside `catch:` is a literal, though the branch binds `error`.
+kind: Telo.Application
+metadata: { name: StepFieldCatchName }
+targets:
+  - !ref job
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: guarded
+    try:
+      - { name: fail, throw: { code: ERR_FAILED } }
+    catch:
+      - name: !cel "error.code"
+        value: 1

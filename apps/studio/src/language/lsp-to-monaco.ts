@@ -145,6 +145,14 @@ export function toCompletionItem(
     ...(item.filterText !== undefined ? { filterText: item.filterText } : {}),
     ...(item.preselect ? { preselect: true } : {}),
     ...(item.command ? { command: toCommand(item.command) } : {}),
+    ...(item.additionalTextEdits?.length
+      ? {
+          additionalTextEdits: item.additionalTextEdits.map((e) => ({
+            range: toMonacoRange(e.range),
+            text: e.newText,
+          })),
+        }
+      : {}),
     ...(item.tags?.includes(1) || item.deprecated ? { tags: [monaco.languages.CompletionItemTag.Deprecated] } : {}),
   };
 }

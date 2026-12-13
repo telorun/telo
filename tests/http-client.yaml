@@ -4,6 +4,7 @@ imports: { Http: ../modules/http-client, Server: ../modules/http-server, Assert:
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
+  - !ref verifyAllInvocations
 ---
 # Shared Http.Client with baseUrl for tests that exercise client resolution
 kind: Http.Client
@@ -109,13 +110,16 @@ steps:
 kind: Assert.Events
 metadata: { name: verifyAllInvocations }
 filter:
-  - { type: "*" }
+  - { type: SequenceTestSteps0FetchTodo.Invoked }
+  - { type: SequenceTestSteps2FetchUser.Invoked }
+  - { type: SequenceTestSteps4CreatePost.Invoked }
+  - { type: SequenceTestSteps6FetchMissing.Invoked }
 expect:
-  - event: "*.Invoked"
+  - event: SequenceTestSteps0FetchTodo.Invoked
     payload: { ref: { kind: Http.Request }, outputs: { status: 200 } }
-  - event: "*.Invoked"
+  - event: SequenceTestSteps2FetchUser.Invoked
     payload: { ref: { kind: Http.Request }, outputs: { status: 200 } }
-  - event: "*.Invoked"
+  - event: SequenceTestSteps4CreatePost.Invoked
     payload: { ref: { kind: Http.Request }, outputs: { status: 201 } }
-  - event: "*.Invoked"
+  - event: SequenceTestSteps6FetchMissing.Invoked
     payload: { ref: { kind: Http.Request }, outputs: { status: 404 } }

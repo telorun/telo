@@ -25,6 +25,10 @@
         "if": {
           "title": "If",
           "description": "CEL boolean expression; true executes then, false executes else.",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          },
           "x-telo-topology-role": "predicate",
           "type": "boolean"
         },
@@ -39,6 +43,10 @@
               "if": {
                 "title": "If",
                 "description": "CEL boolean expression for this else-if branch.",
+                "x-telo-context": {
+                  "type": "object",
+                  "properties": {}
+                },
                 "x-telo-topology-role": "predicate",
                 "type": "boolean"
               },
@@ -89,6 +97,10 @@
         "while": {
           "title": "While",
           "description": "CEL boolean expression; evaluated before each iteration.",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          },
           "x-telo-topology-role": "predicate",
           "type": "boolean"
         },
@@ -114,6 +126,10 @@
         "switch": {
           "title": "Switch",
           "description": "CEL expression; result matched against case keys.",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          },
           "x-telo-topology-role": "discriminator",
           "type": "string"
         },
@@ -151,6 +167,10 @@
         "when": {
           "title": "When",
           "description": "CEL boolean guard — the whole try/catch/finally is skipped when it evaluates false.",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          },
           "x-telo-topology-role": "predicate",
           "type": "boolean"
         },
@@ -262,6 +282,10 @@
         "throw": {
           "title": "Throw",
           "description": "InvokeError descriptor; code is required, message/displayMessage/data optional.",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          },
           "type": "object",
           "properties": {
             "code": {
@@ -326,7 +350,11 @@
       "properties": {
         "value": {
           "title": "Value",
-          "description": "A CEL expression — or a structure (map / array) with `!cel` leaves — evaluated in the step scope: `inputs`, the results of the steps before it, and whatever the enclosing kind binds (`item` / `index` / `items`, `iteration` / `previous`)."
+          "description": "A CEL expression — or a structure (map / array) with `!cel` leaves — evaluated in the step scope: `inputs`, the results of the steps before it, and whatever the enclosing kind binds (`item` / `index` / `items`, `iteration` / `previous`).",
+          "x-telo-context": {
+            "type": "object",
+            "properties": {}
+          }
         }
       },
       "required": [

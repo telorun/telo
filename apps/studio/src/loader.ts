@@ -89,7 +89,7 @@ export {
 } from "./loader/remote";
 export type { RemoteImportPlan, PlanFile, RemoteManifest } from "./loader/remote";
 export {
-  canonicalizeSchemaRefs,
+  declaredKindReading,
   getAvailableKinds,
   getImportedConfig,
   getImportableLibraries,
@@ -219,7 +219,7 @@ export async function loadWorkspace(
         try {
           return { filePath, lm: await loader.loadModule(filePath) };
         } catch (err) {
-          console.error(`Failed to load workspace module ${filePath}:`, err);
+          console.error("Failed to load workspace module %s:", filePath, err);
           return { filePath, failure: await buildFailureManifest(filePath, err, workspaceAdapter) };
         }
       },

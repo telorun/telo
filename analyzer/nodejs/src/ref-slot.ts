@@ -51,6 +51,7 @@ export type RefUse =
   /** I register the target; control reaches it when someone drains a value I
    *  returned, so no guarantee holds either way. */
   | "trigger.consumer";
+import { parseFieldPath } from "@telorun/sdk";
 import { enclosingKeys, placeAt, READS_IDENTITY, type ReadPlace, type ReadReporter } from "./read-place.js";
 
 export const REF_USES: readonly RefUse[] = [
@@ -81,7 +82,8 @@ export function isTriggerUse(use: string): boolean {
 /** The top-level field a slot pattern or a concrete site starts at
  *  (`routes[].handler` and `routes[1].handler` → `routes`). */
 export function topFieldOf(path: string): string {
-  return path.split(/[.[]/, 1)[0]!;
+  const first = parseFieldPath(path)?.[0];
+  return typeof first === "string" ? first : "";
 }
 
 /** A slot whose use is selected by a sibling config field. The selector must be

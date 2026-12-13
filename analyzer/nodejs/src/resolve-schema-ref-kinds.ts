@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { withEvalEnvironment } from "./cel-environment-document.js";
@@ -117,7 +118,7 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
   let copy = node === value ? undefined : node;
   for (const key of Object.keys(node)) {
     const child = node[key];
-    const read = withAnnotationKinds(child, path ? `${path}.${key}` : key, map);
+    const read = withAnnotationKinds(child, appendConcreteKey(path, key), map);
     if (read !== child) (copy ??= { ...node })[key] = read;
   }
   return copy ?? value;
@@ -133,7 +134,7 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
  * written to. A name that does not resolve keeps the text its author wrote, for
  * {@link refConstraintIssues} to report. Part of the copy the registry holds
  * (`registeredDefinitionCopy`), which is also how a named shape's slots are
- * read; nothing else canonicalizes.
+ * read, and of every document `SchemaLinker` links.
  */
 export function withCanonicalAnnotationKinds<T extends object>(
   definition: T,

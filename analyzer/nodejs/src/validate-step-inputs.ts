@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { SCHEMA_NESTING_EXCEEDED, type ValidationUnfinished } from "./schema-validation.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
@@ -355,7 +356,7 @@ function holderInputIssues(
         ? `the slot at '${holder.slotPath}', from the output of '${fed.from}'`
         : `the slot at '${holder.slotPath}' itself`;
       out.push({
-        path: `${site.path}.${key}`,
+        path: appendConcreteKey(site.path, key),
         targetLabel,
         whole: true,
         message:

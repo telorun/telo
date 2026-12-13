@@ -10,18 +10,12 @@ metadata:
     call fits — between pipeline steps, in a retry backoff, in a handler. A pending
     wait is abandoned when the work around it is cancelled, so a disconnected client
     or an elapsed deadline does not hold it open.
-requires:
-  # 0.129.0: the controller reads a `Telo.Duration` slot with `durationMs` from `@telorun/sdk`,
-  # which is external and collapsed to the runtime's own copy; a runtime without that export
-  # fails at controller load ("does not provide an export named 'durationMs'"). Verified by
-  # execution against the published 0.128.0.
-  telo: ">=0.129.0"
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: Its waits run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports: { kinds: [Delay] }
 ---
-# Delay: wait `duration`, then complete. Optionally echoes a `value` through
-# unchanged so it composes mid-pipeline (delay-then-forward). The wait is
-# cancellation-aware — if the invocation is cancelled while waiting, the timer
-# is cleared and the call fails with ERR_INVOKE_CANCELLED.
 kind: Telo.Definition
 metadata:
   name: Delay

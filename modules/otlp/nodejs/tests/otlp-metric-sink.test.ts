@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
-import { NOOP_LOGGER, type MetricBatch, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, NOOP_LOGGER, type MetricBatch, type ResourceContext } from "@telorun/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { toOtlpMetricsProtobuf } from "../src/encode-otlp-metrics.js";
 import { OtlpMetricSink, type OtlpMetricSinkConfig } from "../src/otlp-metric-sink-controller.js";
@@ -37,6 +37,7 @@ function recorder() {
   const ctx = {
     logging: { recordDrop: (_id: string, cause: string, count?: number) => drops.push({ cause, count }) },
     log: NOOP_LOGGER,
+    clock: HOST_CLOCK,
   } as unknown as ResourceContext;
   return { ctx, drops };
 }

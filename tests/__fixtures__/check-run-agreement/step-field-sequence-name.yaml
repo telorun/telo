@@ -1,0 +1,15 @@
+# A sequence step's name is a literal: later steps read `steps.<name>.result`.
+kind: Telo.Application
+metadata: { name: StepFieldSequenceName }
+targets:
+  - !ref job
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: !cel "'first'"
+    invoke: !ref echo
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

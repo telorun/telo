@@ -292,7 +292,7 @@ export function SourceView({
       <div className="flex h-full flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950">
         {errorToShow && (
           <div className="flex h-8 shrink-0 items-center justify-end border-b border-zinc-200 px-3 dark:border-zinc-800">
-            <span className="truncate text-xs text-red-500 dark:text-red-400" title={errorToShow}>
+            <span className="truncate text-xs text-red-500 dark:text-red-400" data-tooltip={errorToShow}>
               Parse error
             </span>
           </div>
@@ -352,7 +352,7 @@ export function SourceView({
                 key={file.filePath}
                 value={file.filePath}
                 className="h-auto flex-none justify-start rounded-none border-b border-zinc-100 px-2 py-2 text-left text-xs data-[state=active]:bg-zinc-100 data-[state=active]:text-zinc-900 dark:border-zinc-800 dark:data-[state=active]:bg-zinc-800 dark:data-[state=active]:text-zinc-100"
-                title={file.filePath}
+                data-tooltip={file.filePath}
               >
                 <span className="line-clamp-2 break-all">
                   {file.filePath}

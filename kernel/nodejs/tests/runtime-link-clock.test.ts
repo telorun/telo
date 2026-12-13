@@ -103,6 +103,21 @@ describe("the clock a child process is served", () => {
     expect(fired).toEqual([5_000]);
   });
 
+  it("counts the child's pending timer as the parent's pending work, and never its background one", async () => {
+    const pair = served();
+    const fired: string[] = [];
+    pair.child.schedule(10, () => fired.push("background"), { background: true });
+    await pair.flush();
+    expect(pair.parent.timerCount()).toBe(0);
+    pair.child.schedule(20, () => fired.push("pending"));
+    await pair.flush();
+    expect(pair.parent.timerCount()).toBe(1);
+    pair.parent.advance(20);
+    await pair.flush();
+    expect(fired).toEqual(["background", "pending"]);
+    expect(pair.parent.timerCount()).toBe(0);
+  });
+
   it("drops a timer it disarmed while the parent fired it, and the parent drops one disarmed after it fired", async () => {
     const pair = served();
     const fired: string[] = [];

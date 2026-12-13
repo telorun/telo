@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { StaticAnalyzer } from "./analyzer.js";
@@ -354,7 +355,7 @@ function collectFoundStamps(
   if (Array.isArray(value)) {
     value.forEach((item, i) => collectFoundStamps(item, file, `${path}[${i}]`, out));
   } else if (value !== null && typeof value === "object") {
-    for (const [k, child] of Object.entries(value)) collectFoundStamps(child, file, `${path}.${k}`, out);
+    for (const [k, child] of Object.entries(value)) collectFoundStamps(child, file, appendConcreteKey(path, k), out);
   }
 }
 

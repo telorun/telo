@@ -33,7 +33,7 @@ type OtlpTraceSinkConfig = OtlpExportConfig;
 class OtlpTraceSink implements TraceSinkInstance {
   readonly #buffer: RecordBuffer<SpanRecord>;
   readonly #timeoutMs: number;
-  #timer: ReturnType<typeof setInterval> | undefined;
+  #disarm: (() => void) | undefined;
   #closed = false;
 
   constructor(
@@ -46,8 +46,18 @@ class OtlpTraceSink implements TraceSinkInstance {
     this.#buffer = new RecordBuffer<SpanRecord>(policy, () =>
       ctx.logging.recordDrop(sinkId, "buffer_full"),
     );
-    this.#timer = setInterval(() => void this.flush(), policy.flushIntervalMs);
-    (this.#timer as { unref?: () => void }).unref?.();
+    // Background: nothing awaits a flush, and closing flushes what is left.
+    const arm = () => {
+      this.#disarm = ctx.clock.schedule(
+        policy.flushIntervalMs,
+        () => {
+          arm();
+          void this.flush();
+        },
+        { background: true },
+      );
+    };
+    arm();
   }
 
   write(span: SpanRecord): void {
@@ -62,6 +72,7 @@ class OtlpTraceSink implements TraceSinkInstance {
       resourceAttributes: this.config.resourceAttributes as Record<string, AnyValue> | undefined,
     });
     const failure = await postOtlp(
+      this.ctx.clock,
       this.config.endpoint,
       this.config.headers ?? {},
       this.#timeoutMs,
@@ -85,10 +96,8 @@ class OtlpTraceSink implements TraceSinkInstance {
     if (this.#closed) return;
     await this.flush();
     this.#closed = true;
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = undefined;
-    }
+    this.#disarm?.();
+    this.#disarm = undefined;
   }
 }
 

@@ -11,7 +11,10 @@ metadata:
     per-host delays across every worker, deduplicates URLs, skips unchanged pages
     on a recrawl, and hands each fetched page to your own processing step for
     scraping, indexing or extraction.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: Its retry backoff runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 imports:
   Queue: ../queue
   KvStore: ../kv-store

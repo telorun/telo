@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::native_entries::{normalize_native_path, PathVerdict};
 use crate::telo_format::{describe_failure, format_failure};
@@ -315,7 +316,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
     let mut sources = Vec::new();
     let mut producers: Vec<(String, String, String)> = Vec::new();
     for (name, raw) in declared {
-        let at = format!("sources.{name}");
+        let at = append_concrete_key("sources", name);
         let label = format!("source '{name}'");
         let Some(raw) = raw.as_object() else {
             problem("SHAPE", at, format!("{label}: expected an object."));
@@ -348,7 +349,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         let url = raw["url"].as_str().unwrap_or_default();
         for (key, value) in [("version", version), ("url", url)] {
             if value.trim().is_empty() {
-                problem("SOURCE_INVALID", format!("{at}.{key}"), format!("{label}: '{key}' must not be empty."));
+                problem("SOURCE_INVALID", append_concrete_key(&at, key), format!("{label}: '{key}' must not be empty."));
                 valid = false;
             }
         }
@@ -515,7 +516,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         let mut entry_paths: HashMap<String, String> = HashMap::new();
         let mut path_of_key: HashMap<String, String> = HashMap::new();
         for key in raw_entries.keys() {
-            let entry_at = format!("{at}.entries.{key}");
+            let entry_at = append_concrete_key(&format!("{at}.entries"), key);
             match normalize_native_path(key.trim()) {
                 PathVerdict::Path(path) => {
                     if let Some(other) = entry_paths.get(&path) {
@@ -541,7 +542,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         let mut links: Vec<(String, String, String)> = Vec::new();
         for (key, value) in &raw_entries {
             let Some(path) = path_of_key.get(key).cloned() else { continue };
-            let entry_at = format!("{at}.entries.{key}");
+            let entry_at = append_concrete_key(&format!("{at}.entries"), key);
             let entry_label = format!("{label} entry '{key}'");
             let Some(value) = value.as_object() else {
                 problem("SHAPE", entry_at, format!("{entry_label}: expected an object."));
@@ -579,7 +580,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
                 .collect();
             if !blank.is_empty() {
                 for k in blank {
-                    problem("SOURCE_ENTRY_INVALID", format!("{entry_at}.{k}"), format!("{entry_label}: '{k}' must not be empty."));
+                    problem("SOURCE_ENTRY_INVALID", append_concrete_key(&entry_at, k), format!("{entry_label}: '{k}' must not be empty."));
                 }
                 valid = false;
                 continue;
@@ -622,7 +623,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
 
         let mut link_targets: HashMap<String, String> = HashMap::new();
         for (key, path, target) in &links {
-            let target_at = format!("{at}.entries.{key}.target");
+            let target_at = format!("{}.target", append_concrete_key(&format!("{at}.entries"), key));
             let resolved = resolve_link_target(path, target);
             if resolved.as_deref() == Some(path.as_str()) {
                 problem(
@@ -663,7 +664,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
                     let rendered: Vec<String> = chain.iter().map(|p| format!("'{p}'")).collect();
                     problem(
                         "SOURCE_LINK_CYCLE",
-                        format!("{at}.entries.{key}.target"),
+                        format!("{}.target", append_concrete_key(&format!("{at}.entries"), key)),
                         format!(
                             "{label} entry '{key}': the link never reaches a file — it cycles through {} → '{current}'. A link chain must end at a file entry.",
                             rendered.join(" → ")
@@ -678,7 +679,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         }
 
         for entry in &entries {
-            let entry_at = format!("{at}.entries.{}", entry.key());
+            let entry_at = append_concrete_key(&format!("{at}.entries"), entry.key());
             if let Some((_, other_source, _)) = producers.iter().find(|(path, _, _)| path == entry.path()) {
                 problem(
                     "SOURCE_ENTRY_DUPLICATE",

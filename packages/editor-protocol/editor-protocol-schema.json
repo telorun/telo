@@ -39,6 +39,10 @@
       "params": "#/$defs/KnownValuesParams",
       "result": "#/$defs/KnownValuesResult"
     },
+    "telo/kindSchema": {
+      "params": "#/$defs/KindSchemaParams",
+      "result": "#/$defs/KindSchemaResult"
+    },
     "telo/viewModelChanged": {
       "params": "#/$defs/ViewModelChangedParams"
     }
@@ -64,6 +68,10 @@
             "viewModel": {
               "type": "boolean",
               "description": "The engine serves `telo/viewModel` and `telo/celCompletion` and sends `telo/viewModelChanged`."
+            },
+            "kindSchema": {
+              "type": "boolean",
+              "description": "The engine serves `telo/kindSchema` and gives each kind of a view model's `moduleGraph` its `schemaDigest`."
             }
           }
         }
@@ -447,16 +455,59 @@
           }
         },
         "path": {
-          "description": "The field's key path within the resource: a property or map key as a string, a list index as a number.",
-          "type": "array",
-          "items": {
-            "type": [
-              "string",
-              "integer"
-            ]
-          }
+          "type": "string",
+          "description": "Concrete path of the field within the resource (`sdk/manifest-path/README.md`): `routes[0].inputs.action`, `tokens[\"font.body\"]`."
         }
       }
+    },
+    "KindSchemaParams": {
+      "description": "`telo/kindSchema`: the schema a structured form draws a kind's resource with, fetched by its digest rather than carried in every view model.",
+      "type": "object",
+      "required": [
+        "owner",
+        "kind"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "The canonical kind (`<module>.<Name>`), a `moduleGraph.kinds[].id`."
+        }
+      }
+    },
+    "KindSchemaResult": {
+      "description": "The kind's author-facing schema — a merge-form `extends` child's parents merged in, a `base:` child's own — self-contained, every shape it reaches linked into its `$defs`, and the fields a new declaration of it is written with, with a content hash of both equal to the kind's `schemaDigest`; null when the engine is not analysing `owner`, or neither a module of its closure nor the built-in vocabulary declares `kind`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "digest",
+            "schema"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            },
+            "schema": {
+              "type": "object",
+              "description": "A JSON Schema, as plain JSON."
+            },
+            "newDeclaration": {
+              "type": "object",
+              "description": "The fields a new declaration of the kind is written with beside `kind` and `metadata`. Absent: a host writes none."
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "KnownValueItem": {
       "type": "object",
@@ -1027,10 +1078,11 @@
         },
         "owner": {
           "type": "string",
-          "description": "Node owning this declaration (`inline`, `scoped`)."
+          "description": "Node owning this declaration (`inline`, `scoped`); an `inline` node's immediate holder, a box or another `inline` node."
         },
         "ownerSite": {
-          "type": "string"
+          "type": "string",
+          "description": "Where on `owner` it is declared; for an `inline` node, the concrete path of the site."
         },
         "module": {
           "type": "string"
@@ -1072,6 +1124,7 @@
                       "step",
                       "entry",
                       "target",
+                      "repeat",
                       "inline",
                       "reference",
                       "export"
@@ -1079,6 +1132,53 @@
                   },
                   {
                     "type": "string"
+                  }
+                ]
+              },
+              "names": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "resource",
+                      "kind"
+                    ]
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "What an entry of a list of plain name strings names: written bare for the module's own, or `<Alias>.<Name>` through an import, never as a `!ref`."
+              },
+              "addEntries": {
+                "type": "array",
+                "description": "The list's new entries, one per branch of its item's union or one, each judged; empty where none is. Absent from an engine that predates it.",
+                "items": {
+                  "$ref": "#/$defs/GraphNewEntry"
+                }
+              },
+              "addEntry": {
+                "description": "Stated only by an engine that predates addEntries: where the list's next entry is written with no reference in it, and the members written there in order, the entry itself last; null where no such entry is valid.",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "members"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "members": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/$defs/GraphWriteMember"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               }
@@ -1105,6 +1205,22 @@
         },
         "root": {
           "type": "boolean"
+        },
+        "display": {
+          "type": "object",
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "description": "What a root stands for where it is not the module document: a template body's root is the definition. Absent from an engine that predates it."
         },
         "choice": {
           "$ref": "#/$defs/GraphChoice"
@@ -1184,6 +1300,13 @@
               },
               "inline": {
                 "type": "boolean"
+              },
+              "members": {
+                "description": "On a slot the engine synthesized: what is written before a reference there, in order.",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/GraphWriteMember"
+                }
               }
             }
           }
@@ -1191,8 +1314,99 @@
         "addPath": {
           "type": "string"
         },
+        "addMembers": {
+          "description": "What is written before a reference at `addPath`, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphWriteMember"
+          }
+        },
+        "addAlternatives": {
+          "description": "The other spellings of the new entry a folded list of references hides, each judged as `addPath` is.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphPortAlternative"
+          }
+        },
         "rowOwned": {
           "type": "boolean"
+        },
+        "acceptsInline": {
+          "type": "boolean",
+          "description": "The slot may hold a declaration written at the site. Absent from an engine that predates it."
+        }
+      }
+    },
+    "GraphWriteMember": {
+      "type": "object",
+      "required": [
+        "path",
+        "value"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Concrete path (`navigation.items[2].type`)."
+        },
+        "value": {}
+      }
+    },
+    "GraphNewEntry": {
+      "type": "object",
+      "required": [
+        "path",
+        "members",
+        "unfilled"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "members": {
+          "type": "array",
+          "description": "Written in order, the entry itself last.",
+          "items": {
+            "$ref": "#/$defs/GraphWriteMember"
+          }
+        },
+        "variant": {
+          "type": "string",
+          "description": "The union branch's identity as a row of the written entry reads it: its required keys, sorted, joined by `+`. Absent off a union."
+        },
+        "variantLabel": {
+          "type": "string",
+          "description": "The branch's title, as written."
+        },
+        "unfilled": {
+          "type": "array",
+          "description": "Concrete paths written null for the author to fill, in written order; empty for a complete entry.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "GraphPortAlternative": {
+      "type": "object",
+      "required": [
+        "path",
+        "refs"
+      ],
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphWriteMember"
+          }
         }
       }
     },
@@ -1267,6 +1481,32 @@
         "predicate": {
           "type": "string"
         },
+        "branches": {
+          "type": "array",
+          "description": "The step arrays the row's grammar variant declares, written or not.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "empty"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "empty": {
+                "type": "boolean"
+              },
+              "addEntries": {
+                "type": "array",
+                "description": "The list's new entries, as a row array's. Absent from an engine that predates it.",
+                "items": {
+                  "$ref": "#/$defs/GraphNewEntry"
+                }
+              }
+            }
+          }
+        },
         "catches": {
           "type": "boolean"
         },
@@ -1287,7 +1527,12 @@
               }
             },
             "inline": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "The site holds a declaration: the `inline` node the row's `targetNode` names."
+            },
+            "acceptsInline": {
+              "type": "boolean",
+              "description": "The site may hold a declaration. Absent from an engine that predates it."
             },
             "alternatives": {
               "type": "array",
@@ -1306,6 +1551,9 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "acceptsInline": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -1313,7 +1561,8 @@
           }
         },
         "declares": {
-          "type": "string"
+          "type": "string",
+          "description": "An older engine's `inline` row: the kind declared."
         },
         "unknownKind": {
           "type": "boolean"
@@ -1508,7 +1757,8 @@
           "type": "boolean"
         },
         "capability": {
-          "type": "string"
+          "type": "string",
+          "description": "Its own, else the nearest along `extends` (an older engine: its own only)."
         },
         "extendsId": {
           "type": "string"
@@ -1530,6 +1780,14 @@
         },
         "exported": {
           "type": "boolean"
+        },
+        "builtin": {
+          "const": true,
+          "description": "A kind of the built-in vocabulary a module may declare (`Telo.<Name>`), listed in every model by an engine that lists them."
+        },
+        "schemaDigest": {
+          "type": "string",
+          "description": "The digest `telo/kindSchema` answers for the kind, on the owner's `moduleGraph` of an engine advertising `kindSchema`; it changes exactly when that schema or the kind's `newDeclaration` does."
         }
       }
     },

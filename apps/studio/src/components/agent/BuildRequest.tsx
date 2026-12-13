@@ -68,7 +68,7 @@ export function BuildRequest({
             className="ml-auto rounded-full"
             onClick={() => void submit()}
             disabled={!canSubmit}
-            title={sendTitle}
+            data-tooltip={sendTitle}
             aria-label="Build"
           >
             <ArrowUp className="size-4" />

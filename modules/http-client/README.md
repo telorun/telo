@@ -9,7 +9,7 @@ Outgoing HTTP calls for Telo. Language- and engine-neutral request/response cont
 - **Network vs. HTTP errors** — 4xx/5xx return a normal response object; only true network failures throw, as `ERR_NETWORK_UNREACHABLE` or `ERR_NETWORK_TIMEOUT`.
 - **JSON-aware** — `content-type: application/json` request bodies are serialized; JSON responses (`application/json` and every `+json` type, `application/problem+json` included) are parsed automatically.
 - **Buffer or stream** — pick `mode: stream` to receive a readable stream without buffering the response body.
-- **Built-in retries** — `retry` re-attempts network failures, and the statuses `retryOn` names.
+- **Built-in retries** — `retry` re-attempts network failures, and the statuses `retryOn` names; its `attempts`, `factor`, `initialDelay`, `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start.
 - **Authentication on the client** — attach an `Http.Credential` and every request through the client is authenticated, with one automatic retry when the server rejects it.
 
 ## TLS: private CAs and mutual TLS
@@ -152,6 +152,7 @@ When the Telo kernel executes an `Http.Request`, the underlying module must cons
   - A CEL value in either form is written in its **plain encoding**, never type-tagged, because the receiving server is not Telo: a timestamp as RFC 3339 text in UTC (`"2026-01-15T07:30:00.000Z"`), a duration as seconds (`"5400s"`), bytes inside a JSON object as base64url, a `uint` as its digits, NaN and ±Infinity as `"NaN"` / `"Infinity"` / `"-Infinity"`, and a map with int or bool keys as an object keyed by their text.
   - **Raw bytes** (`Telo.Bytes`) and a **byte stream** (`Telo.Stream of Telo.Bytes`) MUST be sent verbatim, never serialized. They default the content type to `application/octet-stream` where the request declares none.
   - A **string** body is sent as-is unless `bodyEncoding: base64`, which decodes it to bytes first — the escape hatch for a payload that reaches the manifest as text.
+  - The `body` schema is an `anyOf`, not a `oneOf`: a reader that does not know `x-telo-type` sees the bytes and stream branches as schemas matching anything, so under `oneOf` a plain string would match several branches and fail.
 
 **A byte-stream body is single-shot.** It has been consumed by the first attempt, so any re-send — a retry, the credential's 401 re-acquire, or a redirect that keeps the body — MUST raise `ERR_HTTP_BODY_NOT_REPLAYABLE` rather than transmit an empty payload, which a server would answer `200` and which would look like a successful upload. Chunk a large upload (see `Stream.Chunk`) so each request carries replayable bytes.
 

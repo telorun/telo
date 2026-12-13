@@ -30,6 +30,12 @@ fn recurses_into_arrays_with_index_segments_in_the_path() {
 }
 
 #[test]
+fn spells_a_key_the_bare_form_cannot_hold_quoted_apart_from_a_nested_key() {
+    let value = json!({ "font.body": make_tagged_sentinel("cel", "a"), "font": { "body": make_tagged_sentinel("cel", "b") } });
+    assert_eq!(collect(&value), [found("a", "[\"font.body\"]", "cel"), found("b", "font.body", "cel")]);
+}
+
+#[test]
 fn emits_the_source_of_a_cel_sentinel() {
     assert_eq!(collect(&json!({ "port": make_tagged_sentinel("cel", "variables.port") })), [found("variables.port", "port", "cel")]);
 }

@@ -129,5 +129,5 @@ export async function create(
   if (!connection) {
     throw new Error(`Postgres.Schema "${resource.metadata.name}": missing connection`);
   }
-  return new PostgresSchemaResource(resource, ctx, new PostgresSchemaDriver(connection));
+  return new PostgresSchemaResource(resource, ctx, new PostgresSchemaDriver(connection, ctx.clock));
 }

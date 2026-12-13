@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 /**
  * Where `x-telo-caught-member` may be written — the strict half of
  * `caught-member.ts`.
@@ -69,7 +70,7 @@ export function caughtMemberProblems(definition: Record<string, any>): CaughtMem
     }
     for (const [key, child] of Object.entries(node)) {
       if (DATA_KEYWORDS.has(key)) continue;
-      collectLists(child, `${at}.${key}`, seen);
+      collectLists(child, appendConcreteKey(at, key), seen);
     }
   };
   collectLists(definition.schema, "schema", new Set());
@@ -113,7 +114,7 @@ export function caughtMemberProblems(definition: Record<string, any>): CaughtMem
     }
     for (const [key, child] of Object.entries(node)) {
       if (DATA_KEYWORDS.has(key)) continue;
-      scan(child, `${at}.${key}`, seen);
+      scan(child, appendConcreteKey(at, key), seen);
     }
   };
   for (const field of SCHEMA_FIELDS) scan(definition[field], field, new Set());

@@ -137,7 +137,7 @@ export class ContainerInstance implements ResourceInstance, StartedContainer {
     const engine = this.engine;
     const readiness = this.readiness;
     const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), this.startupTimeoutMs);
+    const disarm = this.ctx.clock.schedule(this.startupTimeoutMs, () => deadline.abort());
     const signal = deadline.signal;
     try {
       try {
@@ -176,7 +176,7 @@ export class ContainerInstance implements ResourceInstance, StartedContainer {
         `${this.describe}: the engine refused to start ${this.resource.image}: ${messageOf(err)}`,
       );
     } finally {
-      clearTimeout(timer);
+      disarm();
     }
   }
 

@@ -3,7 +3,7 @@ import { useControlAttributes } from "./field-naming";
 import { useState } from "react";
 import { isRecord } from "../../lib/utils";
 import { isRefSentinel } from "@telorun/templating";
-import { parseRefValue, resolveRefCandidates, type RefResolver } from "./ref-candidates";
+import { refValueText, resolveRefCandidates, type RefResolver } from "./ref-candidates";
 import { ReferenceSelectField } from "./reference-select-field";
 import { ScalarField } from "./scalar-field";
 import type { JsonSchemaProperty, ResolvedResourceOption } from "./types";
@@ -119,7 +119,7 @@ export function ValueOrReferenceField({
   // the first permitted one — a slot accepting two kinds would otherwise render
   // the wrong picker for a reference to the second. Resolved through the same
   // candidate rule the picker uses, so both agree about what fills a slot.
-  const referencedName = isReference ? parseRefValue(value) : null;
+  const referencedName = isReference ? refValueText(value) : null;
   const referencedKind =
     kinds.find((kind) =>
       resolveRefCandidates([kind], resolvedResources, registry).some(

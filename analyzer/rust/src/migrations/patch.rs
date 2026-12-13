@@ -9,6 +9,7 @@
 use serde_json::Value;
 use telo_templating::{is_tagged_sentinel, make_tagged_sentinel, read_interpolation_holes, HoleReading};
 use telorun_cel_value::es_number;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use super::r#match::deep_equals;
 use super::types::{MigrationOperation, MigrationPath, MigrationRefusal, PathSegment, SetValue, TagSource};
@@ -323,20 +324,15 @@ fn write_at(root: &mut Value, path: &[PathSegment], value: Value) {
     }
 }
 
-/// Dotted rendering of a path, as the position index and every diagnostic's `data.path`
-/// use it: `routes[0].handler`.
+/// A path as its concrete path, as the position index and every diagnostic's `data.path`
+/// spell it: `routes[0].handler`, `tokens["font.body"]`.
 pub fn format_migration_path(path: &[PathSegment]) -> String {
     let mut out = String::new();
     for segment in path {
-        match segment {
-            PathSegment::Index(index) => out.push_str(&format!("[{index}]")),
-            PathSegment::Key(key) => {
-                if !out.is_empty() {
-                    out.push('.');
-                }
-                out.push_str(key);
-            }
-        }
+        out = match segment {
+            PathSegment::Index(index) => format!("{out}[{index}]"),
+            PathSegment::Key(key) => append_concrete_key(&out, key),
+        };
     }
     out
 }

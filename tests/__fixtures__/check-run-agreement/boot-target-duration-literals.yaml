@@ -1,0 +1,12 @@
+# A boot entry's `timeout:` and retry delays are durations written as literals.
+kind: Telo.Application
+metadata: { name: BootTargetDurationLiterals }
+targets:
+  - name: bounded
+    invoke: !ref echo
+    timeout: 5s
+    retry: { attempts: 1, initialDelay: 5ms, maxDelay: 1s }
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

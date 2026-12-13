@@ -1,4 +1,4 @@
-import { ERR_INVOKE_CANCELLED, InvokeError, integerInput, RuntimeError } from "@telorun/sdk";
+import { ERR_INVOKE_CANCELLED, InvokeError, integerInput, RuntimeError, type Clock } from "@telorun/sdk";
 import type { ClientResource } from "./client.js";
 import { parseTokenSet, TokenEndpointError, type TokenSet } from "./token-set.js";
 
@@ -8,9 +8,10 @@ import { parseTokenSet, TokenEndpointError, type TokenSet } from "./token-set.js
  * accepts the connection and never answers must not hang an operation forever.
  */
 export async function withDeadline<T>(
+  clock: Clock,
   url: string,
   /** The AuthorizationServer provider declares this `type: integer`, so it
-   *  crosses that contract as an int64 — `setTimeout` refuses one. Read through
+   *  crosses that contract as an int64 — a timer refuses one. Read through
    *  `integerInput`, which accepts either representation. */
   timeoutMs: number | bigint,
   callerSignal: AbortSignal | undefined,
@@ -18,7 +19,8 @@ export async function withDeadline<T>(
 ): Promise<T> {
   const ms = integerInput(timeoutMs);
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), ms);
+  // An int64 past the safe range reads as undefined, armed for 0 as a host timer took it.
+  const disarm = clock.schedule(ms ?? 0, () => deadline.abort());
   const signal = callerSignal
     ? AbortSignal.any([deadline.signal, callerSignal])
     : deadline.signal;
@@ -36,7 +38,7 @@ export async function withDeadline<T>(
     }
     throw err;
   } finally {
-    clearTimeout(timer);
+    disarm();
   }
 }
 
@@ -84,7 +86,7 @@ export async function postToTokenEndpoint(
 
   // A refresh runs under a claim on the grant key, so a request that never returns
   // would hold that key until its TTL lapses while the caller waits forever.
-  const response = await withDeadline(tokenEndpoint, timeoutMs, signal, (requestSignal) =>
+  const response = await withDeadline(client.clock, tokenEndpoint, timeoutMs, signal, (requestSignal) =>
     fetch(tokenEndpoint, { method: "POST", headers, body, signal: requestSignal }),
   );
   const text = await response.text();

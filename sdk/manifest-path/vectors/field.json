@@ -1,0 +1,83 @@
+[
+  {
+    "name": "list items",
+    "path": "routes[].handler",
+    "segments": [
+      "routes",
+      {
+        "wildcard": "[]"
+      },
+      "handler"
+    ]
+  },
+  {
+    "name": "map values",
+    "path": "content.{}.encoder",
+    "segments": [
+      "content",
+      {
+        "wildcard": "{}"
+      },
+      "encoder"
+    ]
+  },
+  {
+    "name": "map at root",
+    "path": "{}.x",
+    "segments": [
+      {
+        "wildcard": "{}"
+      },
+      "x"
+    ]
+  },
+  {
+    "name": "list at root",
+    "path": "[]",
+    "segments": [
+      {
+        "wildcard": "[]"
+      }
+    ]
+  },
+  {
+    "name": "dotted list",
+    "path": "[\"my.steps\"][]",
+    "segments": [
+      "my.steps",
+      {
+        "wildcard": "[]"
+      }
+    ]
+  },
+  {
+    "name": "quoted braces key",
+    "path": "m[\"{}\"]",
+    "segments": [
+      "m",
+      "{}"
+    ]
+  },
+  {
+    "name": "index in a field path",
+    "path": "a[0].b",
+    "segments": [
+      "a",
+      0,
+      "b"
+    ]
+  },
+  {
+    "name": "bare star refused",
+    "path": "m.*",
+    "segments": null
+  },
+  {
+    "name": "brace in bare key refused",
+    "path": "m.{x",
+    "segments": [
+      "m",
+      "{x"
+    ]
+  }
+]

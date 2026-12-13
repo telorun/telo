@@ -14,13 +14,12 @@ metadata:
   categories: [Scheduling]
 requires:
   # The `!for-each` family and the indexed `!ref` in the body need 0.126.0.
-  telo: ">=0.133.0"
+  telo: ">=unreleased"
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
   Scheduler: ../../modules/scheduler
-exports:
-  kinds: [App]
+exports: { kinds: [App] }
 ---
 kind: Telo.Definition
 metadata:

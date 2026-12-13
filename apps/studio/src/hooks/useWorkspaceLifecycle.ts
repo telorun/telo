@@ -36,7 +36,8 @@ import type {
   Workspace,
   WorkspaceAdapter,
 } from "../model";
-import { forgetWorkspaceRoot, recordWorkspaceBackend } from "../storage";
+import { restoredView } from "../restore-view";
+import { forgetWorkspaceRoot, loadClosedWorkspaceView, recordWorkspaceBackend } from "../storage";
 import { getModuleFiles } from "../diagnostics-aggregate";
 import { INITIAL_STATE, pickInitialActiveModule } from "../editor-state";
 import type { PersistedEditorState } from "./useEditorPersistence";
@@ -46,28 +47,6 @@ import type { PersistedEditorState } from "./useEditorPersistence";
 export interface PendingImport {
   adapter: ManifestSource & WorkspaceAdapter;
   plan: RemoteImportPlan;
-}
-
-/** Restores persisted tabs against a freshly-loaded workspace: drops module
- *  tabs whose module no longer exists (file tabs are kept — the FileEditor
- *  surfaces a missing file itself), ensures the active module has a tab, and
- *  picks a valid active tab. */
-function restoreTabs(
-  workspace: Workspace,
-  persisted: { openTabs: EditorTab[]; activeTabId: string | null },
-  activeModulePath: string | null,
-): { openTabs: EditorTab[]; activeTabId: string | null } {
-  let openTabs = persisted.openTabs.filter(
-    (t) => t.type === "file" || workspace.modules.has(t.path),
-  );
-  if (activeModulePath && !openTabs.some((t) => t.type === "module" && t.path === activeModulePath)) {
-    openTabs = [...openTabs, { type: "module", path: activeModulePath }];
-  }
-  const activeTabId =
-    persisted.activeTabId && openTabs.some((t) => t.path === persisted.activeTabId)
-      ? persisted.activeTabId
-      : (activeModulePath ?? openTabs[0]?.path ?? null);
-  return { openTabs, activeTabId };
 }
 
 /** Whether a created / renamed / moved / deleted path could change module
@@ -101,6 +80,19 @@ function reconcileWorkspaceTabs(s: EditorState, reloaded: Workspace): EditorStat
   if (activeTab?.type === "module") activeModulePath = activeTab.path;
   else if (activeModulePath && !reloaded.modules.has(activeModulePath)) activeModulePath = null;
   return { ...s, workspace: reloaded, openTabs, activeTabId, activeModulePath };
+}
+
+/** What a workspace the user opens shows: the view they left when they closed
+ *  it, else its first module. */
+function openedView(workspace: Workspace, rootDir: string) {
+  const closed = loadClosedWorkspaceView(rootDir);
+  if (closed) return restoredView(workspace, closed);
+  const initialActivePath = pickInitialActiveModule(workspace);
+  return {
+    activeModulePath: initialActivePath,
+    openTabs: initialActivePath ? [{ type: "module" as const, path: initialActivePath }] : [],
+    activeTabId: initialActivePath,
+  };
 }
 
 export interface UseWorkspaceLifecycleParams {
@@ -146,6 +138,11 @@ export interface WorkspaceLifecycle {
   onImportDialogOpenChange: (open: boolean) => void;
   refreshFileTree: (ws?: Workspace | null) => Promise<void>;
   afterFileMutation: (affected: string[]) => Promise<void>;
+  /** After a file operation run inside the write queue: `current` read again from
+   *  disk when an affected path could change module structure, else `current`. */
+  reloadAfterFileOp: (current: Workspace, affected: string[]) => Promise<Workspace>;
+  /** Puts `workspace` in state and repairs the tabs against it. */
+  commitReloaded: (workspace: Workspace) => void;
   /** Opens the workspace at a root that can be attached without a picker (a
    *  Telo Cloud working copy). */
   openRoot: (rootDir: string) => Promise<void>;
@@ -307,36 +304,8 @@ export function useWorkspaceLifecycle({
       reopened.workspaceAdapter,
       manifestSources,
     );
-    const nextActiveModulePath =
-      persistedHint.activeModulePath && workspace.modules.has(persistedHint.activeModulePath)
-        ? persistedHint.activeModulePath
-        : pickInitialActiveModule(workspace);
-    const nextActiveModule = nextActiveModulePath
-      ? workspace.modules.get(nextActiveModulePath)
-      : null;
-    // The Variables and Cloud views only make sense for Applications; if the
-    // persisted view is one of them and the active module is a Library, fall
-    // back to topology.
-    const persistedView = persistedHint.activeView;
-    const nextActiveView: ViewId =
-      (persistedView === "run" || persistedView === "cloud") &&
-      nextActiveModule?.kind !== "Application"
-        ? "topology"
-        : (persistedView ?? "topology");
-    const { openTabs, activeTabId } = restoreTabs(
-      workspace,
-      { openTabs: persistedHint.openTabs, activeTabId: persistedHint.activeTabId },
-      nextActiveModulePath,
-    );
-    setState((s) => ({
-      ...s,
-      workspace,
-      activeModulePath: nextActiveModulePath,
-      activeView: nextActiveView,
-      openTabs,
-      activeTabId,
-      expandedDirs: persistedHint.expandedDirs,
-    }));
+    const view = restoredView(workspace, persistedHint);
+    setState((s) => ({ ...s, workspace, ...view }));
   }
 
   // "Open in Telo Studio": when launched with `?open=<url or pinned oci ref>`,
@@ -439,14 +408,7 @@ export function useWorkspaceLifecycle({
         opened.workspaceAdapter,
         createManifestSources(settings),
       );
-      const initialActivePath = pickInitialActiveModule(workspace);
-      setState({
-        ...INITIAL_STATE,
-        workspace,
-        activeModulePath: initialActivePath,
-        openTabs: initialActivePath ? [{ type: "module", path: initialActivePath }] : [],
-        activeTabId: initialActivePath,
-      });
+      setState({ ...INITIAL_STATE, workspace, ...openedView(workspace, opened.rootDir) });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -466,14 +428,7 @@ export function useWorkspaceLifecycle({
         opened.workspaceAdapter,
         createManifestSources(settings),
       );
-      const initialActivePath = pickInitialActiveModule(workspace);
-      setState({
-        ...INITIAL_STATE,
-        workspace,
-        activeModulePath: initialActivePath,
-        openTabs: initialActivePath ? [{ type: "module", path: initialActivePath }] : [],
-        activeTabId: initialActivePath,
-      });
+      setState({ ...INITIAL_STATE, workspace, ...openedView(workspace, opened.rootDir) });
     } finally {
       setLoading(false);
     }
@@ -678,6 +633,20 @@ export function useWorkspaceLifecycle({
     }
   }
 
+  async function reloadAfterFileOp(current: Workspace, affected: string[]): Promise<Workspace> {
+    if (!affected.some((p) => affectsModuleStructure(current, p))) return current;
+    const adapter = workspaceAdapterRef.current;
+    const manifestAdapter = manifestAdapterRef.current;
+    if (!adapter || !manifestAdapter) return current;
+    const reloaded = await loadWorkspace(current.rootDir, manifestAdapter, adapter, createManifestSources(settings));
+    changes.publish({ kind: "workspace" });
+    return reloaded;
+  }
+
+  function commitReloaded(workspace: Workspace) {
+    setState((s) => reconcileWorkspaceTabs(s, workspace));
+  }
+
   return {
     loading,
     pendingImport,
@@ -693,6 +662,8 @@ export function useWorkspaceLifecycle({
     onImportDialogOpenChange,
     refreshFileTree,
     afterFileMutation,
+    reloadAfterFileOp,
+    commitReloaded,
     openRoot,
     closeRoot,
     openBrowserWorkspace,

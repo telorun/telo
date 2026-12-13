@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 
 import {
@@ -173,7 +174,7 @@ function manifestNameFindings(
           manifest,
           name,
           filePath: metadata?.source as string | undefined,
-          path: `${field}.${key}`,
+          path: appendConcreteKey(field, key),
         });
       }
     }

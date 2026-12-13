@@ -1,3 +1,4 @@
+import { HOST_CLOCK } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import type { KvStore, VersionedValue } from "@telorun/kv-store";
 import { CrawlState, decideLane, releasedLane, type HostRecord, type Pacing } from "../src/crawl-state.js";
@@ -60,7 +61,7 @@ describe("host slots", () => {
 
 describe("CrawlState", () => {
   it("lets a reserved entry take a lane a newcomer may not while reservations are outstanding", async () => {
-    const state = new CrawlState(memoryStore(), "crawl/q");
+    const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
     const pacing: Pacing = { lanes: 1, spacingMs: 1000, leaseMs: 30_000 };
     expect(await state.acquireLane("acme.example", "a", "a/0", 0, pacing)).toEqual({ acquired: true });
     expect(await state.acquireLane("acme.example", "b", "b/10", 10, pacing)).toEqual({ acquired: false, notBefore: 1010 });
@@ -71,7 +72,7 @@ describe("CrawlState", () => {
   });
 
   it("counts an entry once under its latest outcome", async () => {
-    const state = new CrawlState(memoryStore(), "crawl/q");
+    const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
     await state.count("r1", "e1", "handled");
     await state.count("r1", "e1", "handled");
     expect((await state.counts("r1")).handled).toBe(1);
@@ -80,7 +81,7 @@ describe("CrawlState", () => {
   });
 
   it("keeps an attempt's page budget across its deferrals and refuses past the limit", async () => {
-    const state = new CrawlState(memoryStore(), "crawl/q");
+    const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
     expect(await state.takeFetch("r1", "e1", 1, 1)).toBe(true);
     expect(await state.takeFetch("r1", "e1", 1, 1)).toBe(true);
     expect(await state.takeFetch("r1", "e2", 1, 1)).toBe(false);
@@ -88,7 +89,7 @@ describe("CrawlState", () => {
   });
 
   it("writes through lost conditional writes", async () => {
-    const state = new CrawlState(memoryStore(3), "crawl/q");
+    const state = new CrawlState(memoryStore(3), "crawl/q", HOST_CLOCK);
     await state.count("r1", "e1", "handled");
     await state.count("r1", "e2", "handled");
     expect((await state.counts("r1")).handled).toBe(2);

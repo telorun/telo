@@ -124,32 +124,40 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
     // Keep the claim alive while a long body runs, so `claimTtl` bounds a DEAD
     // holder rather than a slow one. Half the window gives one missed beat of
     // slack before it lapses.
-    const heartbeat = setInterval(() => {
-      void claims
-        .renew(inputs.key, version, this.claimTtlMs)
-        .then((renewed) => {
-          if (renewed?.version) version = renewed.version;
-        })
-        .catch((err: unknown) => {
-          // A failed renew is not fatal on its own — the claim simply lapses on
-          // schedule and another caller may take over, and the body's own outcome
-          // still decides settle-vs-release below.
-          //
-          // `warn` nonetheless: a failing renew is a STORE WRITE failing, which
-          // is an infrastructure fault, and it is the leading indicator of the
-          // `ERR_CLAIM_LOST` this kind raises later. At `debug` it would only be
-          // captured by someone who had already raised the level before the
-          // incident — and by the time anyone is diagnosing the lost claim, the
-          // store failure that caused it is long gone.
-          this.ctx.log.warn(
-            "Claim heartbeat failed; the claim will lapse on schedule unless a later beat succeeds",
-            { "idempotency.key": inputs.key },
-            { error: err },
-          );
-        });
-    }, Math.max(1, Math.floor(this.claimTtlMs / 2)));
-    // Never hold the process open for a heartbeat alone.
-    heartbeat.unref?.();
+    // Background: never hold the process open for a heartbeat alone.
+    let disarmHeartbeat = () => {};
+    const beat = () => {
+      disarmHeartbeat = this.ctx.clock.schedule(
+        Math.max(1, Math.floor(this.claimTtlMs / 2)),
+        () => {
+          beat();
+          void claims
+            .renew(inputs.key, version, this.claimTtlMs)
+            .then((renewed) => {
+              if (renewed?.version) version = renewed.version;
+            })
+            .catch((err: unknown) => {
+              // A failed renew is not fatal on its own — the claim simply lapses on
+              // schedule and another caller may take over, and the body's own outcome
+              // still decides settle-vs-release below.
+              //
+              // `warn` nonetheless: a failing renew is a STORE WRITE failing, which
+              // is an infrastructure fault, and it is the leading indicator of the
+              // `ERR_CLAIM_LOST` this kind raises later. At `debug` it would only be
+              // captured by someone who had already raised the level before the
+              // incident — and by the time anyone is diagnosing the lost claim, the
+              // store failure that caused it is long gone.
+              this.ctx.log.warn(
+                "Claim heartbeat failed; the claim will lapse on schedule unless a later beat succeeds",
+                { "idempotency.key": inputs.key },
+                { error: err },
+              );
+            });
+        },
+        { background: true },
+      );
+    };
+    beat();
 
     // The body and the settlement are separate failure domains, and conflating
     // them is a correctness bug, not a style choice. Inside one try, a store
@@ -182,7 +190,7 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
       }
       throw err;
     } finally {
-      clearInterval(heartbeat);
+      disarmHeartbeat();
     }
 
     // From here the side effect HAS happened. The key is never released on this

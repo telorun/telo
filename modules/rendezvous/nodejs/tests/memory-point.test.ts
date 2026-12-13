@@ -1,4 +1,6 @@
 import {
+  HOST_CLOCK,
+  type Clock,
   celDurationFromNanos,
   createCancellationSource,
   ManualClock,
@@ -8,8 +10,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/memory-point-controller.js";
 import { isRendezvousPoint } from "../src/rendezvous-point-contract.js";
 
+/** Reads the faked global timers, which vi.useFakeTimers drives. */
+const FAKE_TIMER_CLOCK: Clock = {
+  now: () => Date.now(),
+  monotonicNow: () => Date.now(),
+  schedule: HOST_CLOCK.schedule,
+};
+
 const seconds = (n: number) => celDurationFromNanos(BigInt(n) * 1_000_000_000n);
-const point = (hold?: unknown) => create({ metadata: { name: "decisions" }, hold });
+const point = (hold?: unknown) =>
+  create({ metadata: { name: "decisions" }, hold }, { clock: FAKE_TIMER_CLOCK } as unknown as ResourceContext);
 
 describe("Rendezvous.MemoryPoint", () => {
   beforeEach(() => {

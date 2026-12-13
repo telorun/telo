@@ -26,6 +26,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { ZONE_ATTRIBUTES, zoneAttributeNames, type ResourceManifest } from "@telorun/sdk";
 import { distance } from "./levenshtein.js";
 import { isRefSlot } from "./ref-slot.js";
@@ -433,7 +434,7 @@ function walkSchema(
   for (const [key, value] of Object.entries(obj)) {
     if (key === PROVIDES || key === REQUIRES || key === VIOLATES || key === ENLISTS) continue;
     if (key === "examples" || key === "default") continue;
-    walkSchema(value, path ? `${path}.${key}` : key, visited, definition, issues);
+    walkSchema(value, appendConcreteKey(path, key), visited, definition, issues);
   }
 }
 

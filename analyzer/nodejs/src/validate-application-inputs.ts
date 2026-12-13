@@ -1,3 +1,5 @@
+import { joinConcretePath } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { portValueSchema, readApplicationPorts } from "./application-ports.js";
 import {
@@ -125,7 +127,7 @@ export function validateApplicationInputs(
     if (!record) return;
     const extracted = (node.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
     const label = extracted ? `the inline ${printedKindOf(node)}` : `${printedKindOf(node)}/${String(node.metadata?.name)}`;
-    const at = (path: string) => (prefix ? `${prefix}.${path}` : path);
+    const at = (path: string) => (joinConcretePath(prefix, path));
     const report = (code: string, message: string, path: string, fix?: unknown, quotedPlace?: unknown) =>
       out.push({
         severity: DiagnosticSeverity.Error,
@@ -160,12 +162,12 @@ export function validateApplicationInputs(
           "APPLICATION_INPUT_UNDECLARED",
           `${label}: '${mapPath}.${key}' names no ${SINGULAR[block]} ${declarer} declares — ` +
             (names.length > 0 ? `it declares ${names.map((n) => `'${n}'`).join(", ")}.` : `it declares none.`),
-          `${mapPath}.${key}`,
+          appendConcreteKey(mapPath, key),
         );
       }
       if (block === "needs") {
         for (const [key, value] of Object.entries(accepted)) {
-          judgeNeed(child.needs.find((n) => n.name === key)!, key, value, `${mapPath}.${key}`);
+          judgeNeed(child.needs.find((n) => n.name === key)!, key, value, appendConcreteKey(mapPath, key));
         }
         continue;
       }

@@ -53,7 +53,7 @@ export function Section({
             className="text-amber-600 hover:text-amber-700 disabled:opacity-50 dark:text-amber-400 dark:hover:text-amber-300"
             onClick={action.onClick}
             disabled={action.disabled}
-            title={action.title}
+            data-tooltip={action.title}
           >
             {action.icon}
           </button>
@@ -61,7 +61,7 @@ export function Section({
         {addGroups ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" title={addTitle}>
+              <button className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" data-tooltip={addTitle} aria-label={addTitle}>
                 <Plus className="size-3.5" />
               </button>
             </DropdownMenuTrigger>
@@ -92,7 +92,7 @@ export function Section({
         ) : addMenu ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" title={addTitle}>
+              <button className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" data-tooltip={addTitle} aria-label={addTitle}>
                 <Plus className="size-3.5" />
               </button>
             </DropdownMenuTrigger>
@@ -108,7 +108,7 @@ export function Section({
           <button
             className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
             onClick={onAdd}
-            title={addTitle}
+            data-tooltip={addTitle} aria-label={addTitle}
           >
             <Plus className="size-3.5" />
           </button>

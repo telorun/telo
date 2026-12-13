@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignConcretePath } from "../src/manifest-path.js";
+import { assignConcretePath } from "@telorun/sdk";
 import { setOwnProperty } from "../src/own-property.js";
 
 describe("writing a manifest key", () => {

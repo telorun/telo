@@ -109,7 +109,8 @@ export class RedirectListenerResource implements ResourceInstance {
         // each entry holds an authorization code: anything that can reach the
         // socket could otherwise grow this without limit.
         this.received.set(state, result);
-        setTimeout(() => this.received.delete(state), HELD_RESULT_TTL_MS).unref();
+        // Background: a held result must not keep the process alive on its own.
+        this.ctx.clock.schedule(HELD_RESULT_TTL_MS, () => this.received.delete(state), { background: true });
         while (this.received.size > MAX_HELD_RESULTS) {
           // Insertion-ordered, so the first key is the oldest.
           const oldest = this.received.keys().next();
@@ -166,16 +167,16 @@ export class RedirectListenerResource implements ResourceInstance {
       return Promise.resolve(already);
     }
     return new Promise<RedirectResult>((resolve, reject) => {
+      let disarm = () => {};
       const settle = (fn: () => void) => {
-        clearTimeout(timer);
+        disarm();
         this.waiters.delete(state);
         signal?.removeEventListener("abort", onAbort);
         fn();
       };
       const onAbort = () =>
         settle(() => reject(new InvokeError(ERR_INVOKE_CANCELLED, "Waiting for the redirect was cancelled")));
-      const timer = setTimeout(
-        () =>
+      disarm = this.ctx.clock.schedule(timeoutMs, () =>
           settle(() =>
             reject(
               new RuntimeError(
@@ -185,7 +186,6 @@ export class RedirectListenerResource implements ResourceInstance {
               ),
             ),
           ),
-        timeoutMs,
       );
       this.waiters.set(state, (result) => settle(() => resolve(result)));
       signal?.addEventListener("abort", onAbort, { once: true });

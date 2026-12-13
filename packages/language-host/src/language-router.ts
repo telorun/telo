@@ -359,6 +359,13 @@ export class LanguageRouter {
     return slot === undefined ? undefined : this.speaksTelo(slot, "viewModel");
   }
 
+  /** Whether the engine serving `owner` serves kind schemas (it advertises
+   *  `experimental.telo.kindSchema`); `undefined` as {@link supportsViewModel}. */
+  supportsKindSchema(owner: string): boolean | undefined {
+    const slot = this.servingSlot(canonicalUri(owner));
+    return slot === undefined ? undefined : this.speaksTelo(slot, "kindSchema");
+  }
+
   /** Every known version marked for a picker against the active document. */
   async markVersions(): Promise<VersionMarks> {
     await this.registryRead;
@@ -1340,6 +1347,7 @@ const OWNER_REQUESTS: Record<
   "telo/viewModel": { capability: "viewModel", unserved: () => null },
   "telo/celCompletion": { capability: "viewModel", unserved: () => [] },
   "telo/knownValues": { capability: "viewModel", unserved: () => [] },
+  "telo/kindSchema": { capability: "kindSchema", unserved: () => null },
 };
 
 /** `telo/requirements` with every URI in canonical form — the router's keys. */

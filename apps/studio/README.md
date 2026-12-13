@@ -91,6 +91,17 @@ repository's dev server, so "Sign in" goes to the local identity provider and
 comes back signed in. Trusting that stack's certificate authority is described
 in the Cloud repository's accounts runbook.
 
+### Importing the checkout's modules in the web dev build
+
+The dev server lets a browser workspace read the checkout it runs from,
+read-only. Import a standard library module by its absolute path in the
+checkout — `/telo/modules/console` with the compose stack, which mounts the
+checkout at `/telo` — and the canvas and diagnostics follow every edit saved to
+that module. With the stack's hub as Studio's **Hub** setting
+(`http://telo.localhost:8060`), **Add import** adds a hub hit for such a module
+(`./modules/console`) by that path. Release builds read no checkout, and an app
+importing one of its modules does not run in a session.
+
 ### The editor stack: a control plane and an agent of your own
 
 `docker compose up control-plane agent proxy studio` builds a control plane and the

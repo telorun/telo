@@ -215,6 +215,10 @@ merits: an answer whose only reason is a green Rust run is refused, and the gap 
 ## Hard rules
 
 - **Never merge**, by any means, whoever asks.
+- **One slice, one PR, one commit.** Parts, fix rounds and a decision asking for "its own commit"
+  are never committed separately: the working tree accumulates every part, and `pr` makes the
+  slice's single commit on the base. A branch already holding commits is squashed into one
+  (`git reset --soft <base>`, then that one commit) before pushing.
 - **Never weaken a test, a check or Node to make Rust pass.**
 - **Never touch the main checkout** outside the state directory, and never discard work you did
   not write.

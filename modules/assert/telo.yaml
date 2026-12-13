@@ -15,6 +15,8 @@ requires: { telo: ">=0.145.0" }
 restrictions:
   - requires: { telo: ">=0.145.0" }
     reason: An older runtime ignores isolation and checks and runs the manifest in this process.
+  - requires: { telo: ">=unreleased" }
+    reason: A child run's time bound runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports:
   kinds: [ModuleContext, Schema, Events, Manifest, Equals, Matches, Contains]
   # Ready-made singletons for the config-free assertions, so tests reference

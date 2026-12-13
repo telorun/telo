@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: MissingInclude }
+include: [missing.yaml]
+targets: []

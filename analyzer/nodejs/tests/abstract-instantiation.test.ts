@@ -165,4 +165,31 @@ describe("what a reference slot offers to create", () => {
 
     expect(registry.userFacingKindsForRef("sql.Connection")).toEqual(["Sqlite.Connection"]);
   });
+
+  it("does not offer a kind the import's exports.kinds withholds", () => {
+    const gatedImport = {
+      ...sqliteImport,
+      metadata: { ...sqliteImport.metadata, exportedKinds: ["Connection"] },
+    } as unknown as ResourceManifest;
+    const privateConnection = {
+      ...sqliteConnection,
+      metadata: { name: "Pool", module: "sqlite" },
+    } as unknown as ResourceManifest;
+    const registry = new AnalysisRegistry();
+    new StaticAnalyzer().analyze(
+      withSyntheticPositions([
+        app,
+        libImport,
+        connectionAbstract,
+        gatedImport,
+        sqliteConnection,
+        privateConnection,
+      ]),
+      undefined,
+      registry,
+    );
+
+    expect(registry.acceptedKindsForRef("sql.Connection")).toContain("sqlite.Pool");
+    expect(registry.userFacingKindsForRef("sql.Connection")).toEqual(["Sqlite.Connection"]);
+  });
 });

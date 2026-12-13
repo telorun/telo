@@ -6,7 +6,8 @@ Time-based primitives for Telo manifests. `Timer.Delay` waits for a duration, th
 
 - **Declarative wait** — express a pause as a resource (`250ms`, `2s`, `1.5m`, `1h`) instead of inline `JS.Script` `setTimeout`.
 - **Composable** — echoes an optional `value` through unchanged, so it drops into the middle of a pipeline (delay-then-forward).
-- **Cancellation-aware** — if the invocation is cancelled (client disconnect, deadline), the pending timer is cleared and the call fails with `ERR_INVOKE_CANCELLED` instead of holding work open.
+- **On the application's clock** — the wait runs on the kernel's clock, so a host stepping the application's time completes it without real waiting, and the run stays up while it is pending.
+- **Cancellation-aware** — if the invocation is cancelled (client disconnect, deadline), the pending timer is disarmed and the call fails with `ERR_INVOKE_CANCELLED` instead of holding work open.
 
 ## Kinds
 

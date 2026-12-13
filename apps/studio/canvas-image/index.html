@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Canvas image</title>
+    <style>
+      /* The canvas's own controls and side drawer are not part of the image. */
+      .react-flow__controls,
+      .react-flow__panel,
+      #canvas > div > :not(:first-child) {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./page.tsx"></script>
+  </body>
+</html>

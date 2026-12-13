@@ -1,3 +1,4 @@
+import { concretePathOf } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isExpansionSentinel } from "@telorun/templating";
 import { isKindDocument } from "./kind-declaration.js";
@@ -133,7 +134,5 @@ export function scopedImportMembers(manifests: readonly unknown[]): ScopedImport
 
 /** `["with", "then", 0]` → `with.then[0]`. */
 function scopedPathText(keys: readonly (string | number)[]): string {
-  let out = "";
-  for (const key of keys) out += typeof key === "number" ? `[${key}]` : out.length === 0 ? key : `.${key}`;
-  return out;
+  return concretePathOf(keys);
 }

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { quotedPlacesOf, quotedTexts } from "../src/quoted-place.js";
+import { parseConcretePath } from "@telorun/sdk";
 import { parseKeys, pathText } from "../src/template-expansion.js";
 import type { AnalysisDiagnostic } from "../src/types.js";
 import {
@@ -115,6 +116,12 @@ function filledAt(declaration: unknown, keys: readonly (string | number)[]): boo
   return filled.some(({ input, result }) => Object.keys(input).filter((key) => key !== "kind" && key !== "metadata").sort().join() === written && valueAt(result, keys) !== undefined);
 }
 
+/** Whether a quoted token is a place: a concrete path in its one spelling, not CEL text (`'.host'`, `'Billing.f(…)'`). */
+function isPlaceText(token: string): boolean {
+  const keys = parseConcretePath(token);
+  return keys !== undefined && pathText(keys) === token;
+}
+
 /** The places of `declaration` a message writes: single-quoted dotted paths and
  *  pointers, each one naming a value the declaration holds or an item of a
  *  field it holds (a place a choice may have projected elsewhere). A place
@@ -125,7 +132,7 @@ function writtenPlaces(message: string, declaration: unknown): string[] {
   const own = (declaration as { metadata?: { name?: unknown } } | null)?.metadata?.name;
   for (const [, label, token] of Array.from(message.matchAll(/(?:[A-Za-z0-9_.]+\/([A-Za-z0-9_]+) )?'([^'\s]+)'/g), (m) => [m[0], m[1], m[2]] as const)) {
     if (label !== undefined && label !== own) continue;
-    if (!/[.[]/.test(token!) || pathText(parseKeys(token!)) !== token) continue;
+    if (!/[.[]/.test(token!) || !isPlaceText(token!)) continue;
     const keys = parseKeys(token!);
     if (valueAt(declaration, keys) !== undefined || (/\[\d+\]/.test(token!) && valueAt(declaration, keys.slice(0, 1)) !== undefined)) found.push(token!);
   }
@@ -161,7 +168,7 @@ function unquotedUnderHolder(): string[] {
     for (const [, before, token] of message.matchAll(/(\bat |[^\w])?'([^'\s]+)'/g)) {
       // A bare word is a place only after "at"; elsewhere it is a name (an identifier, a property).
       if (!/[.[]/.test(token!) && before !== "at ") continue;
-      if (carried.includes(token!) || pathText(parseKeys(token!)) !== token) continue;
+      if (carried.includes(token!) || !isPlaceText(token!)) continue;
       if (valueAt(extracted, parseKeys(token!)) !== undefined) out.push(`${message}: writes ${token} with no recorded quote`);
     }
   }

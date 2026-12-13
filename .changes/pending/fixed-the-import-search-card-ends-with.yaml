@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: The import search card ends with a +N more chip, its tooltip listing the hidden
+  matches.

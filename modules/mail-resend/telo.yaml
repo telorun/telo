@@ -11,7 +11,7 @@ metadata:
     Handles display names, copies, reply-to, plain-text and HTML bodies, custom
     headers and file attachments, and tells a refused message apart from an
     unreachable or failing service.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Mail: { source: ../mail, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---

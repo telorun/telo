@@ -1,4 +1,4 @@
-import { buildViewModel, celCompletionAt } from "@telorun/ide-support";
+import { buildViewModel, celCompletionAt, describeKnownValue, KindSchemas, knownValuesOf } from "@telorun/ide-support";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -27,15 +27,17 @@ it("serves an owner's view model as ide-support builds it in process", async () 
   const host = await opened();
   const served = await host.request("telo/viewModel", { owner: canonical(OWNER) });
   const { graph, registry, analysis } = await analyseInProcess(OWNER);
-  const expected = buildViewModel({
-    owner: canonical(OWNER),
-    revision: revisions(host).at(-1)!,
-    graph,
-    registry,
-    analysis,
-    uriOfSource: canonical,
-    documents: { [canonical(OWNER)]: 1 },
-  });
+  const expected = await new KindSchemas(graph, registry).withDigests(
+    buildViewModel({
+      owner: canonical(OWNER),
+      revision: revisions(host).at(-1)!,
+      graph,
+      registry,
+      analysis,
+      uriOfSource: canonical,
+      documents: { [canonical(OWNER)]: 1 },
+    }),
+  );
   expect(served).toEqual(JSON.parse(JSON.stringify(expected)));
 });
 
@@ -103,6 +105,20 @@ it("completes a CEL value typed into a form field", async () => {
   expect(labels).toContain("withVat");
 });
 
+// A form field is addressed by its concrete path, the grammar every path of the protocol is spelled in.
+it("lists a field's known values by its concrete path, refusing text off the grammar", async () => {
+  const host = await opened();
+  const resource = { kind: "Ledger.Entry", name: "charge" };
+  const { analysis } = await analyseInProcess(OWNER);
+  expect(await host.request("telo/knownValues", { owner: canonical(OWNER), resource, path: "amount" })).toEqual(
+    knownValuesOf(analysis, resource.kind, resource.name, ["amount"]).map((known) => {
+      const description = describeKnownValue(known.description);
+      return description === undefined ? { value: known.value } : { value: known.value, description };
+    }),
+  );
+  await expect(host.request("telo/knownValues", { owner: canonical(OWNER), resource, path: "amount." })).rejects.toThrow("'amount.' is not a concrete path");
+});
+
 // The picker's choice rides the request: the engine draws that configuration.
 it("draws the module graph in the configuration the request names", async () => {
   const entry = join(FIXTURES, "..", "..", "..", "..", "tests", "__fixtures__", "configurations", "dialect.yaml");
@@ -121,4 +137,77 @@ it("draws the module graph in the configuration the request names", async () => 
   });
   expect([kindOfDb(byDefault), kindOfDb(picked)]).toEqual(["SQLite.Connection", "Run.Value"]);
   expect(picked.configurations.selected).toEqual({ "variables.dialect": "memory" });
+});
+
+/** Opens `fixture`'s owner and waits for its first `telo/viewModelChanged`. */
+async function openedFixture(
+  fixture: string,
+  prepare?: (host: HarnessHost) => void,
+): Promise<{ host: HarnessHost; owner: string }> {
+  const owner = join(FIXTURES, fixture, "telo.yaml");
+  const host = new HarnessHost();
+  await host.start();
+  prepare?.(host);
+  host.open(owner);
+  await host.until(
+    () => host.notifications.some((n) => n.method === "telo/viewModelChanged" && n.params.owner === canonical(owner)),
+    "telo/viewModelChanged",
+  );
+  return { host, owner };
+}
+
+const codesOf = (host: HarnessHost, path: string) => (host.diagnostics().get(path) ?? []).map((d) => d.code);
+
+// A document no reader can resolve is the loader's refusal, and the rest of the
+// module is still drawn.
+it("serves a model beside the refusal of a document whose kind is not text", async () => {
+  const { host, owner } = await openedFixture("kind-not-text");
+  expect((await host.request("telo/viewModel", { owner: canonical(owner) })).owner).toBe(canonical(owner));
+  expect(codesOf(host, owner)).toEqual(["SCHEMA_VIOLATION"]);
+});
+
+it("serves a model beside the refusal of an include: entry naming a missing file", async () => {
+  const { host, owner } = await openedFixture("missing-include");
+  expect((await host.request("telo/viewModel", { owner: canonical(owner) })).owner).toBe(canonical(owner));
+  expect(codesOf(host, owner)).toEqual(["PARTIAL_NOT_FOUND"]);
+});
+
+// A load the engine cannot finish is a failure with its reason, announced, until
+// a change lets it finish.
+it("fails the view model with the reason a load threw, and serves the model once it loads", async () => {
+  const { host, owner } = await openedFixture("unreadable-partial", (host) =>
+    host.readFailures.set(join(FIXTURES, "unreadable-partial", "part.yaml"), "the disk is unreadable"),
+  );
+  await expect(host.request("telo/viewModel", { owner: canonical(owner) })).rejects.toThrow(
+    "the telo engine could not analyse this module: the disk is unreadable",
+  );
+
+  host.readFailures.clear();
+  const announced = host.notifications.length;
+  host.change(owner, `${readFileSync(owner, "utf8")}\n`);
+  await host.until(
+    () => host.notifications.slice(announced).some((n) => n.method === "telo/viewModelChanged"),
+    "telo/viewModelChanged after the fix",
+  );
+  const model = await host.request("telo/viewModel", { owner: canonical(owner) });
+  expect(model.moduleGraph.nodes.map((n: { name: string }) => n.name)).toContain("answer");
+});
+
+// The harness holds every answer to the closed protocol schema.
+it("serves a protocol model with no root for a module named by a number, beside its refusal", async () => {
+  const { host, owner } = await openedFixture("numeric-name");
+  const graph = (await host.request("telo/viewModel", { owner: canonical(owner) })).moduleGraph;
+  // Every model lists the built-in kinds a module may declare.
+  expect({ ...graph, kinds: graph.kinds.filter((kind: { builtin?: true }) => !kind.builtin) }).toEqual({
+    nodes: [],
+    edges: [],
+    regions: [],
+    kinds: [],
+  });
+  expect(codesOf(host, owner)).toEqual(["SCHEMA_VIOLATION"]);
+});
+
+it("serves a model for a module document with no metadata", async () => {
+  const { host, owner } = await openedFixture("no-metadata");
+  expect((await host.request("telo/viewModel", { owner: canonical(owner) })).owner).toBe(canonical(owner));
 });

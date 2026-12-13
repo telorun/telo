@@ -7,15 +7,14 @@ import type {
   ResourceInstance,
 } from "@telorun/sdk";
 import {
+  celEvalModeAt,
   celEvalSites,
   declaredCelViewAt,
   declaredViewPaths,
-  evalPathCovers,
   implicitEvalSites,
   mergeCelEvalSites,
   NO_CEL_EVAL_SITES,
   observedEntryReads,
-  pathMatchesScope,
   reportsFromInit,
   resolvedReference,
   schemaDefaults,
@@ -72,13 +71,12 @@ import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
  * A `resources:` entry is a DECLARATION of another kind, and that kind decides
  * when each of its fields is evaluated: an `x-telo-eval: runtime` field, or any
  * field under a CEL-bearing region (an `x-telo-context`, an error branch, a step
- * body), is evaluated by the child's OWN controller against a scope only it can
- * build. Those nodes must reach the child compiled.
+ * field the step engine evaluates), is evaluated by the child's OWN controller
+ * against a scope only it can build. Those nodes must reach the child compiled.
  *
- * Read off the nested kind's schema through the containment matcher both halves
- * already share (`celEvalSites` / `evalPathCovers`), never off a list of
- * variable names. The name list — `request`, `result`, `steps`, `error` — was
- * the reason a body could not read the call's own arguments (`inputs`) or an
+ * Read off the nested kind's schema through the eval-mode question both halves
+ * share (`celEvalModeAt`), never off a list of variable names. The name list —
+ * `request`, `result`, `steps`, `error` — was the reason a body could not read the call's own arguments (`inputs`) or an
  * iteration's element (`item`): those two names were simply absent from it, so
  * such a node was expanded at init() against a scope where they do not exist and
  * failed with `Unknown variable: inputs`. A list has to be extended for every
@@ -86,19 +84,13 @@ import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
  * happens.
  */
 /** True when a node at `path` inside a body is evaluated by the child's own
- *  controller rather than at the template's init(). `runtime` paths are
- *  property-only and match by containment; a region scope is `$` and an eval
- *  path (`$.routes[*].returns`), whose wildcards a plain prefix test cannot
- *  resolve. */
+ *  controller rather than at the template's init(): per call (`runtime`, a
+ *  region, a step engine's field), or never by the kernel (an accessor the
+ *  child's creation delivers, a delegated field it hands on as written). The
+ *  analyzer's eval-mode question, so a step body's boundary holds here too. */
 function isDeferredPath(sites: CelEvalSites, path: string): boolean {
-  return (
-    sites.runtime.some((p) => evalPathCovers(p, path)) ||
-    // An accessor is never evaluated: the child's own creation delivers it.
-    (sites.accessor ?? []).some((site) => evalPathCovers(site.path, path)) ||
-    // So is a delegated one: the child judges it and hands it on as written.
-    (sites.delegated ?? []).some((site) => evalPathCovers(site.path, path)) ||
-    sites.regions.some((scope) => pathMatchesScope(path, scope))
-  );
+  const mode = celEvalModeAt(sites, path);
+  return mode === "runtime" || mode === "accessor" || mode === "delegated";
 }
 
 /**

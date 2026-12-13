@@ -34,6 +34,8 @@
     "check:cel-conformance": "node scripts/check-cel-conformance.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:module-mentions": "node scripts/check-module-mentions.mjs",
+    "check:agreement-targets": "node scripts/check-agreement-targets.mjs",
+    "check:unrun-assertions": "node scripts/check-unrun-assertions.mjs",
     "check:links": "node scripts/check-links.mjs",
     "check:examples": "node scripts/check-examples.mjs",
     "check:native-dependencies": "node scripts/check-native-dependencies.mjs",

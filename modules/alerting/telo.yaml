@@ -13,6 +13,9 @@ metadata:
     delivers each notification at least once, in order, from any number of
     replicas.
 requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: The dispatcher's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
 # One instance per application, so each event is one event whichever module
 # announces it and whichever handles it.
 lifecycle: shared

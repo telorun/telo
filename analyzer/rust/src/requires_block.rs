@@ -9,6 +9,7 @@
 //! nothing enforces a requirement its author failed to state.
 
 use serde_json::{Map, Value};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::version_range::{describe, is_unsatisfiable, js_trim, parse_version_range, upper_bound, RangeReading, VersionRange};
 
@@ -131,7 +132,7 @@ pub fn read_requirement_map(raw: &Value, path: &str, place: RequirementPlace) ->
             issues.push(RequiresIssue {
                 unknown_axis: true,
                 ..RequiresIssue::new(
-                    format!("{path}.{key}"),
+                    append_concrete_key(path, key),
                     format!(
                         "'{path}.{key}' is not a known axis. This runtime knows {}; host requirements go under 'host'.",
                         KNOWN_AXES.iter().map(|axis| format!("'{axis}'")).collect::<Vec<_>>().join(" and ")

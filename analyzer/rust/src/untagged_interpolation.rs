@@ -11,6 +11,7 @@
 //! `Telo.Import`s reaching it — at the library's own file when none does.
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telo_templating::{expansion_tag_of, interpolation_shape, is_tagged_sentinel, InterpolationShape};
 
 use crate::inline_imports::IMPORT;
@@ -145,10 +146,7 @@ fn walk_members(value: &Value, path: &mut String, sites: &mut Vec<String>, visit
         }
         Value::Object(map) => {
             for (key, item) in map {
-                if !path.is_empty() {
-                    path.push('.');
-                }
-                path.push_str(key);
+                *path = append_concrete_key(path, key);
                 visit(item, path, sites);
                 path.truncate(length);
             }

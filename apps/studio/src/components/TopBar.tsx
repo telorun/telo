@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { ParsedManifest, Workspace } from "../model";
 import type { WorkspaceSessionState } from "../run";
-import { SessionStatusChip, sessionUnavailableReason } from "../run/ui/SessionStatusChip";
+import { SessionStatusChip, sessionRetryable } from "../run/ui/SessionStatusChip";
 import { FOCUS_COMPOSER_LABEL } from "../agent";
 import { type ThemePreference, useColorModeControls } from "../theme/color-mode";
 import { getModuleFiles, summarizeFiles } from "../diagnostics-aggregate";
@@ -115,7 +115,7 @@ export function TopBar({
           size="icon-sm"
           className="mr-1 md:hidden"
           onClick={onOpenNav}
-          title="Files and modules"
+          data-tooltip="Files and modules"
           aria-label="Files and modules"
         >
           <Menu />
@@ -140,7 +140,7 @@ export function TopBar({
             size="icon-sm"
             onClick={onUndo}
             disabled={!canUndo}
-            title="Undo"
+            data-tooltip="Undo"
             aria-label="Undo"
           >
             <Undo2 />
@@ -150,7 +150,7 @@ export function TopBar({
             size="icon-sm"
             onClick={onRedo}
             disabled={!canRedo}
-            title="Redo"
+            data-tooltip="Redo"
             aria-label="Redo"
           >
             <Redo2 />
@@ -159,8 +159,8 @@ export function TopBar({
         </div>
         <EditMenu onUndo={onUndo} onRedo={onRedo} canUndo={canUndo} canRedo={canRedo} />
         {session && !sessionShownByRunBar && <SessionStatusChip session={session} />}
-        {session && onRetrySession && sessionUnavailableReason(session) !== null && (
-          <Button variant="outline" size="sm" onClick={onRetrySession} title="Try the workspace's session again">
+        {session && onRetrySession && sessionRetryable(session) && (
+          <Button variant="outline" size="sm" onClick={onRetrySession} data-tooltip="Try the workspace's session again">
             <RefreshCw className="size-3.5" />
             <span className="max-md:hidden">Try again</span>
           </Button>
@@ -171,7 +171,7 @@ export function TopBar({
             size="sm"
             onClick={importUpgrade.onUpgrade}
             disabled={importUpgrade.busy}
-            title={`Upgrade ${importUpgrade.count} outdated ${importUpgrade.count === 1 ? "import" : "imports"} across the workspace`}
+            data-tooltip={`Upgrade ${importUpgrade.count} outdated ${importUpgrade.count === 1 ? "import" : "imports"} across the workspace`}
             aria-label="Upgrade imports"
           >
             <ArrowUp className="size-4" />
@@ -183,7 +183,7 @@ export function TopBar({
             variant={chatOpen ? "secondary" : "ghost"}
             size="sm"
             onClick={onToggleChat}
-            title={`Authoring agent — ${FOCUS_COMPOSER_LABEL} opens it and focuses the composer`}
+            data-tooltip={`Authoring agent — ${FOCUS_COMPOSER_LABEL} opens it and focuses the composer`}
             aria-label="Authoring agent"
           >
             <MessageSquare className="size-4" />
@@ -193,7 +193,7 @@ export function TopBar({
           variant="ghost"
           size="icon-sm"
           onClick={onOpenSettings}
-          title="Settings"
+          data-tooltip="Settings"
           aria-label="Settings"
         >
           <Settings />
@@ -228,7 +228,7 @@ function EditMenu({
           variant="ghost"
           size="icon-sm"
           className="md:hidden"
-          title="Undo, redo and theme"
+          data-tooltip="Undo, redo and theme"
           aria-label="Undo, redo and theme"
         >
           <MoreVertical />
@@ -278,7 +278,7 @@ function ThemeToggleButton() {
       variant="ghost"
       size="icon-sm"
       onClick={() => setPreference(NEXT_PREFERENCE[preference])}
-      title={`Theme: ${preference} (click to change)`}
+      data-tooltip={`Theme: ${preference} (click to change)`}
       aria-label={`Theme: ${preference}`}
     >
       <Icon />

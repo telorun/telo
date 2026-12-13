@@ -50,6 +50,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { isRefSentinel } from "@telorun/templating";
+import { appendConcreteKey, fieldPathOf } from "@telorun/sdk";
 import { followSchemaReferences, resolveSchemaReference, schemaReferenceParts, type NamedShapeLookup } from "./schema-reference.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
@@ -88,19 +89,10 @@ export function patternKey(pattern: Pattern): string {
   );
 }
 
-/** A pattern's dotted spelling (`routes[].handler`, `content.{}.encoder`), for
- *  display only: a property name holding a dot reads the same as two. */
+/** A pattern's field-map spelling (`routes[].handler`, `content.{}.encoder`,
+ *  `tokens["font.body"]`); the pattern's segments are exact. */
 export function patternText(pattern: Pattern): string {
-  let out = "";
-  for (const segment of pattern) {
-    if (isWildcard(segment, "[]")) {
-      out += "[]";
-      continue;
-    }
-    const text = typeof segment === "string" ? segment : "{}";
-    out = out ? `${out}.${text}` : text;
-  }
-  return out;
+  return fieldPathOf(pattern);
 }
 
 /** True when two patterns name the same place. */
@@ -486,7 +478,7 @@ export function enclosingDeclarations(
 }
 
 /** A dotted location or concrete path one key further — display spelling. */
-export const joinKey = (path: string, key: string): string => (path ? `${path}.${key}` : key);
+export const joinKey = (path: string, key: string): string => appendConcreteKey(path, key);
 
 /** Where `node` sits in `document`, found by identity; "" for the root. A node
  *  not inside the document (a caller-built view) reads as its root. */

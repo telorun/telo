@@ -1,6 +1,9 @@
 kind: Telo.Application
-metadata: { name: UntaggedApp, description: "v ${{ 1 }}" }
+metadata: { name: UntaggedApp }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, description: "${{ 1 + 1 }}" }
 capability: Telo.Invokable
+---
+kind: Telo.Abstract
+metadata: { name: Greeting, description: "v ${{ 1 }}" }

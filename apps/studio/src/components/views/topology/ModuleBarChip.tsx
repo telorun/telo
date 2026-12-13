@@ -1,5 +1,5 @@
 import { MoreVertical, Pencil, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import type { ParsedResource, Selection } from "../../../model";
 import {
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
 import type { DeclarationChip } from "./module-declarations";
+import { sameDrawing } from "./module-graph-view/stable-flow-elements";
 
 /** Whether a chip is the entry the detail panel currently has open. */
 export function isSelected(
@@ -90,7 +91,11 @@ export interface ChipMenuItem {
   onSelect?: () => void;
 }
 
-export function Chip({
+/** A chip is drawn again only when what it is handed changes: its callbacks
+ *  are relays of fixed identity (`useRelays`) and its icons constants. */
+export const Chip = memo(ChipRow, sameDrawing);
+
+function ChipRow({
   chip,
   active,
   onOpen,
@@ -182,7 +187,7 @@ export function Chip({
         onDoubleClick={startRename}
         // Renaming needs the row focusable even where opening it does nothing,
         // so the button stays enabled and the click handler is simply absent.
-        title={openTitle ?? chip.detail ?? chip.name}
+        data-tooltip={openTitle ?? chip.detail ?? chip.name}
       >
         <span className="flex items-baseline gap-1.5">
           <span className="min-w-0 flex-1 truncate text-xs text-zinc-700 dark:text-zinc-200">
@@ -219,7 +224,7 @@ export function Chip({
             <DropdownMenuTrigger asChild>
               <button
                 className={`${ACTION_CLASS} ${alert ? ACTION_TONE.alert : ACTION_TONE.default}`}
-                title={`Actions for ${chip.name}`}
+                data-tooltip={`Actions for ${chip.name}`}
                 aria-label={`Actions for ${chip.name}`}
               >
                 <MoreVertical className="size-4" />
@@ -262,7 +267,7 @@ export function Chip({
         {(menus ?? []).map((menu) => (
           <DropdownMenu key={menu.key} onOpenChange={menu.onOpenChange}>
             <DropdownMenuTrigger asChild>
-              <button className={`${ACTION_CLASS} ${ACTION_TONE.default}`} title={menu.title}>
+              <button className={`${ACTION_CLASS} ${ACTION_TONE.default}`} data-tooltip={menu.title}>
                 {menu.icon}
               </button>
             </DropdownMenuTrigger>
@@ -284,7 +289,7 @@ export function Chip({
             key={item.key}
             className={`${ACTION_CLASS} ${ACTION_TONE[item.tone ?? "default"]}`}
             onClick={item.onClick}
-            title={item.title}
+            data-tooltip={item.title}
           >
             {item.icon}
           </button>
@@ -293,7 +298,7 @@ export function Chip({
           <button
             className={`${ACTION_CLASS} ${ACTION_TONE.default}`}
             onClick={() => setDraft(chip.name)}
-            title={`Rename ${chip.name}`}
+            data-tooltip={`Rename ${chip.name}`} aria-label={`Rename ${chip.name}`}
           >
             <Pencil className="size-3.5" />
           </button>
@@ -302,7 +307,7 @@ export function Chip({
           <button
             className={`${ACTION_CLASS} ${ACTION_TONE.danger}`}
             onClick={onRemove}
-            title={`Remove ${chip.name}`}
+            data-tooltip={`Remove ${chip.name}`} aria-label={`Remove ${chip.name}`}
           >
             <X className="size-4" />
           </button>
@@ -328,7 +333,7 @@ function ChipMenuItems({ menu }: { menu: ChipMenu }) {
                       : "justify-between gap-3 text-xs"
                   }
                   disabled={item.disabled ?? item.message}
-                  title={item.title}
+                  data-tooltip={item.title}
                   onSelect={item.onSelect}
                 >
                   <span className={item.message ? undefined : "flex-1"}>

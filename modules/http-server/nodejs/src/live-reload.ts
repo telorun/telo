@@ -91,6 +91,7 @@ export class LiveReload {
       "X-Accel-Buffering": "no",
     });
     response.write(`event: hello\ndata: ${JSON.stringify({ generation: this.generation })}\n\n`);
+    // Real time: a keepalive answers an intermediary's idle timeout, which runs on real time.
     const entry = {
       response,
       keepalive: setInterval(() => response.write(": keepalive\n\n"), KEEPALIVE_MS),

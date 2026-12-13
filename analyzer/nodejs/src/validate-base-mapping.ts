@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
@@ -130,7 +131,7 @@ function checkObject(
   }
 
   for (const [key, fieldValue] of Object.entries(value)) {
-    const fieldPath = `${path}.${key}`;
+    const fieldPath = appendConcreteKey(path, key);
     const propSchema = properties[key];
     if (!propSchema) {
       if (additionalFalse) {

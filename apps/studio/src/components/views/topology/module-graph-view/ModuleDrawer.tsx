@@ -1,5 +1,5 @@
 import type { GraphKind, GraphNode } from "@telorun/analyzer";
-import { Braces, ChevronRight, Database, Layers, LogIn, PackageOpen, Shapes } from "lucide-react";
+import { Braces, ChevronRight, Database, Layers, LogIn, Shapes } from "lucide-react";
 import { summarizeResource } from "../../../../diagnostics-aggregate";
 import { useIsMobile } from "../../../../hooks/useIsMobile";
 import { DiagnosticBadge } from "../../../diagnostics/DiagnosticBadge";
@@ -15,14 +15,11 @@ import { groupTotal, isEmpty, type DrawerGroups } from "./drawer-groups";
  * guessing which panel a thing had been filed under, and two collapsed handles
  * spent twice the chrome on the same question. The groups are the filing, and
  * they split by WHY a thing is not a box — held rather than run, a type with no
- * instance, declared in another module — never by taste.
+ * instance — never by taste. What an import brings is not listed.
  *
- * The two halves behave differently and the drawer says so by what selecting a
- * row does. A provider or a type has LEFT the canvas, so selecting it rings
- * every box that reaches it — the ring is what stands in for the line. An
- * imported kind rings the instances declared of it, and an imported resource is
- * still a box, so selecting it selects that box: the row is a way to find it,
- * not a replacement for it.
+ * A provider or a type has LEFT the canvas, so selecting it rings every box that
+ * reaches it — the ring is what stands in for the line. A kind rings the
+ * instances declared of it.
  */
 export interface ModuleDrawerProps {
   groups: DrawerGroups;
@@ -92,7 +89,8 @@ export function ModuleDrawer({
         type="button"
         className="flex items-center gap-1.5 border-b border-zinc-100 px-2 py-1.5 text-left max-md:min-h-9 dark:border-zinc-800"
         onClick={onToggle}
-        title={shown ? "Hide" : `Show what is not drawn on the canvas (${groupTotal(groups)})`}
+        data-tooltip={shown ? "Hide" : `Show what is not drawn on the canvas (${groupTotal(groups)})`}
+        aria-label={shown ? "Hide" : `Show what is not drawn on the canvas (${groupTotal(groups)})`}
       >
         <Shapes className="size-3.5 shrink-0 text-zinc-400" />
         {shown && (
@@ -146,38 +144,6 @@ export function ModuleDrawer({
               />
             ))}
           </Group>
-          {groups.imports.map((group) => (
-            <Group
-              key={group.alias}
-              label={`From ${group.alias}`}
-              plain
-              count={group.kinds.length + group.resources.length}
-            >
-              {group.kinds.map((kind) => (
-                <KindRow
-                  key={kind.id}
-                  kind={kind}
-                  selected={selectedKind === kind.id}
-                  onSelect={selectKind}
-                  {...(kind.template && onOpenTemplate
-                    ? { onOpen: () => onOpenTemplate(kind.id) }
-                    : {})}
-                />
-              ))}
-              {group.resources.map((node) => (
-                <InstanceRow
-                  key={node.id}
-                  node={node}
-                  kindLabel={kindLabel(node)}
-                  icon={PackageOpen}
-                  held={heldBy.get(node.id) ?? 0}
-                  selected={picked(node)}
-                  onSelect={selectResource}
-                  title={`Ready-made instance from ${group.alias} — call it from a boot step or a sequence`}
-                />
-              ))}
-            </Group>
-          ))}
         </div>
       )}
     </div>
@@ -190,21 +156,16 @@ export function ModuleDrawer({
 function Group({
   label,
   count,
-  plain,
   children,
 }: {
   label: string;
   count: number;
-  /** An alias is written as it is — uppercasing it would rename it. */
-  plain?: boolean;
   children: React.ReactNode;
 }) {
   if (count === 0) return null;
   return (
     <>
-      <div className={`mt-1 flex items-center gap-1 px-1.5 pb-0.5 pt-1 text-[9px] tracking-widest text-zinc-400 ${
-          plain ? "" : "uppercase"
-        }`}>
+      <div className="mt-1 flex items-center gap-1 px-1.5 pb-0.5 pt-1 text-[9px] uppercase tracking-widest text-zinc-400">
         <span>{label}</span>
         <span className="ml-auto">{count}</span>
       </div>
@@ -225,11 +186,9 @@ function InstanceRow({
   held,
   selected,
   onSelect,
-  title,
 }: {
   node: GraphNode;
   kindLabel: string;
-  title?: string;
   icon: typeof Database;
   held: number;
   selected: boolean;
@@ -245,9 +204,7 @@ function InstanceRow({
         selected ? "bg-indigo-50 dark:bg-indigo-950/40" : ""
       }`}
       onClick={() => onSelect(node.kind, node.name)}
-      title={
-        title ?? (held > 0 ? `reached by ${held} resource(s)` : "nothing reaches this")
-      }
+      data-tooltip={held > 0 ? `reached by ${held} resource(s)` : "nothing reaches this"}
     >
       <div className="flex w-full items-center gap-1">
         <Icon className="size-2.5 shrink-0 text-zinc-400" />
@@ -299,7 +256,7 @@ function KindRow({
           {kind.abstract && (
             <span
               className="shrink-0 rounded bg-zinc-100 px-1 text-[9px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-              title="Abstract — no default implementation, must be extended"
+              data-tooltip="Abstract — no default implementation, must be extended"
             >
               abstract
             </span>
@@ -307,7 +264,7 @@ function KindRow({
           {kind.template && (
             <span
               className="shrink-0 rounded bg-zinc-100 px-1 text-[9px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-              title="Declares a body of its own rather than naming a controller"
+              data-tooltip="Declares a body of its own rather than naming a controller"
             >
               template
             </span>
@@ -315,13 +272,13 @@ function KindRow({
           {kind.exported === false && (
             <span
               className="shrink-0 rounded bg-amber-50 px-1 text-[9px] text-amber-700 dark:bg-amber-950/40 dark:text-amber-500"
-              title="Not listed in exports.kinds — an importer cannot construct one"
+              data-tooltip="Not listed in exports.kinds — an importer cannot construct one"
             >
               private
             </span>
           )}
           {kind.instances.length > 0 && (
-            <span className="ml-auto shrink-0 text-[10px] text-zinc-400" title="instances declared">
+            <span className="ml-auto shrink-0 text-[10px] text-zinc-400" data-tooltip="instances declared">
               ×{kind.instances.length}
             </span>
           )}
@@ -329,7 +286,7 @@ function KindRow({
         <div className="flex w-full items-center gap-1 text-[10px] text-zinc-400">
           <span className="truncate">{kind.capability ?? "—"}</span>
           {(kind.extendsId ?? kind.extendsName) && (
-            <span className="ml-auto flex min-w-0 items-center gap-0.5" title="specializes">
+            <span className="ml-auto flex min-w-0 items-center gap-0.5" data-tooltip="specializes">
               <Layers className="size-2.5 shrink-0" />
               <span className="truncate">{shortKind(kind.extendsId ?? kind.extendsName!)}</span>
             </span>
@@ -341,7 +298,7 @@ function KindRow({
           type="button"
           className="flex shrink-0 items-center px-1 text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-300"
           onClick={onOpen}
-          title="Open the template body"
+          data-tooltip="Open the template body"
           aria-label={`Open the body of ${kind.name}`}
         >
           <LogIn className="size-3" />

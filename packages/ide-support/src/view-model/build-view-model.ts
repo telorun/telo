@@ -104,7 +104,7 @@ export function buildViewModel(input: ViewModelInput): ViewModel {
 
   const root = input.graph.entry.owner.manifests.find((m) => m && isModuleKind(m.kind));
   const rootDefinition = root
-    ? registry.resolveDefinitionIn(root.kind, (root.metadata as { module?: string }).module)
+    ? registry.resolveDefinitionIn(root.kind, (root.metadata as { module?: string } | undefined)?.module)
     : undefined;
 
   const requirements = analysis.applicationRequirements;
@@ -144,7 +144,7 @@ function ownerModuleGraph({ graph, registry, analysis, configuration }: ViewMode
   const rootDoc = analysis.manifests.find(
     (m) =>
       isModuleKind(m.kind) &&
-      (m.metadata as { source?: string }).source === graph.entry.owner.source,
+      (m.metadata as { source?: string } | undefined)?.source === graph.entry.owner.source,
   );
   const entryModule = rootDoc?.metadata?.name as string | undefined;
   const options = {

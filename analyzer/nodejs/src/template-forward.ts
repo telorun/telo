@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { collectScopeMembers, declareInScopeOf } from "./scope-members.js";
 import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -184,7 +185,7 @@ export function formatPath(segments: readonly Segment[]): string {
   let out = "";
   for (const segment of segments) {
     if (typeof segment === "number") out += `[${segment}]`;
-    else out += out ? `.${segment}` : segment;
+    else out = appendConcreteKey(out, segment);
   }
   return out;
 }

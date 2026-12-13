@@ -16,7 +16,7 @@
  *
  * Browser-safe.
  */
-import type { ResourceDefinition } from "@telorun/sdk";
+import { appendConcreteKey, type ResourceDefinition } from "@telorun/sdk";
 import type { OutcomeEntry } from "./catch-scope.js";
 import { readCatchesFor } from "./catches-for-slot.js";
 import { catchListContext, caughtCodeChains } from "./caught-member.js";
@@ -298,7 +298,7 @@ function walkSchemaData(
   if (schema.properties && typeof data === "object" && data !== null && !Array.isArray(data)) {
     const dataObj = data as Record<string, unknown>;
     for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      const nextPath = path ? `${path}.${key}` : key;
+      const nextPath = appendConcreteKey(path, key);
       const nextKeys = [...keys, key];
       const child = dataObj[key];
       const outcome = propSchema["x-telo-outcome-list"] as "returns" | "catches" | undefined;

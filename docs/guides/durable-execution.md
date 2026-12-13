@@ -126,7 +126,9 @@ feature exists for — and `Local.Cancel` for a decision to call it off.
 
 ## 3. Retrying, and knowing when not to
 
-A retry policy lives on the step, the same `retry:` every step body accepts:
+A retry policy lives on the step, the same `retry:` every step body accepts (its
+numbers accept `!cel` over `variables`, evaluated once at start, e.g.
+`attempts: !cel "variables.payAttempts"`):
 
 ```yaml
   - name: pay

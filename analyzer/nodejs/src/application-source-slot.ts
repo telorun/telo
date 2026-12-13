@@ -34,6 +34,7 @@
  * Browser-safe: no Node built-ins.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { kindDeclarationOf } from "./kind-declaration.js";
 import { kindDocumentIn, type LoadedKindScope } from "./loaded-kind-scope.js";
 import type { LoadedModule } from "./loaded-types.js";
@@ -242,7 +243,7 @@ export function applicationSourceAnnotationProblems(
   const render = (path: readonly (string | number)[]) =>
     path.reduce<string>(
       (out, segment) =>
-        typeof segment === "number" ? `${out}[${segment}]` : out === "" ? segment : `${out}.${segment}`,
+        typeof segment === "number" ? `${out}[${segment}]` : appendConcreteKey(out, segment),
       "",
     );
   const refuse = (path: readonly (string | number)[], detail: string) => {

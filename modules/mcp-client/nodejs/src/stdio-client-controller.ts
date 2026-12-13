@@ -308,7 +308,7 @@ export class McpStdioClient {
       // process handle as part of close, so we can't read it back if the
       // close call hangs waiting for SIGTERM to take effect.
       const pid = transport?.pid ?? null;
-      let graceTimer: ReturnType<typeof setTimeout> | undefined;
+      let disarmGrace = () => {};
       try {
         // client.close() closes the transport, which sends SIGTERM to the
         // child. Wait up to `grace` ms for a clean exit; if grace expires
@@ -316,7 +316,7 @@ export class McpStdioClient {
         // the SDK doesn't expose a kill-after-timeout option.
         const closed = client.close();
         const expired = new Promise<"timeout">((resolve) => {
-          graceTimer = setTimeout(() => resolve("timeout"), grace);
+          disarmGrace = this.ctx.clock.schedule(grace, () => resolve("timeout"));
         });
         const winner = await Promise.race([closed.then(() => "ok" as const), expired]);
         if (winner === "timeout" && pid !== null) {
@@ -346,7 +346,7 @@ export class McpStdioClient {
           eventName: "mcp.close.failed",
         });
       } finally {
-        if (graceTimer) clearTimeout(graceTimer);
+        disarmGrace();
       }
     } else if (transport) {
       try {

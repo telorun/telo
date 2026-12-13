@@ -1,12 +1,13 @@
 //! A diagnostic whose message quotes a place of its own declaration, the quote recorded in
 //! `data.quotedPlace`. Mirrors the part of `../../nodejs/src/quoted-place.ts` a message
-//! quoting one dotted path at or above its own `data.path` needs (`withQuotedPath` over
+//! quoting one concrete path at or above its own `data.path` needs (`withQuotedPath` over
 //! one string), and a schema issue's message quoting its pointer (`quotingIssue`, for an
 //! issue whose text writes no backticked place); and of the relocation half, what a move that
-//! re-roots a declaration does to its quotes (`rerootedQuotes`, `reportedAtHolder`).
-//! Node's `parseKeys` / `pathText` live in `template-expansion.ts`, which has no Rust twin.
+//! re-roots a declaration does to its quotes (`rerootedQuotes`, `reportedAtHolder`). Paths are
+//! read and written by the SDK's manifest path grammar (`telorun_sdk_core::manifest_path`).
 
 use serde::{Deserialize, Serialize};
+use telorun_sdk_core::manifest_path::{concrete_path_of, parse_concrete_path, ConcretePathKey};
 
 use crate::schema_error_report::SchemaIssue;
 use crate::types::{AnalysisDiagnostic, DiagnosticResource};
@@ -36,71 +37,26 @@ pub enum QuotedForm {
     Dotted,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Key {
-    Name(String),
-    Index(u64),
+/// `a.b[0].c` → `a`, `b`, 0, `c` — Node's `parseKeys`: a path off the grammar is a defect in
+/// whatever produced it.
+fn parse_keys(path: &str) -> Vec<ConcretePathKey> {
+    parse_concrete_path(path).unwrap_or_else(|| panic!("'{path}' is not a concrete path"))
 }
 
-/// `a.b[0].c` → `a`, `b`, 0, `c`: each run of characters other than `.`, `[` and `]`, and
-/// each `[<digits>]`.
-fn parse_keys(path: &str) -> Vec<Key> {
-    let chars: Vec<char> = path.chars().collect();
-    let mut keys = Vec::new();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if !matches!(c, '.' | '[' | ']') {
-            let start = i;
-            while i < chars.len() && !matches!(chars[i], '.' | '[' | ']') {
-                i += 1;
-            }
-            keys.push(Key::Name(chars[start..i].iter().collect()));
-            continue;
-        }
-        if c == '[' {
-            let mut j = i + 1;
-            while j < chars.len() && chars[j].is_ascii_digit() {
-                j += 1;
-            }
-            if j > i + 1 && j < chars.len() && chars[j] == ']' {
-                if let Ok(index) = chars[i + 1..j].iter().collect::<String>().parse() {
-                    keys.push(Key::Index(index));
-                    i = j + 1;
-                    continue;
-                }
-            }
-        }
-        i += 1;
-    }
-    keys
+fn path_text(keys: &[ConcretePathKey]) -> String {
+    concrete_path_of(keys)
 }
 
 /// A key as text: an index and the name spelling it are one key.
-fn key_text(key: &Key) -> String {
+fn key_text(key: &ConcretePathKey) -> String {
     match key {
-        Key::Name(name) => name.clone(),
-        Key::Index(index) => index.to_string(),
+        ConcretePathKey::Key(name) => name.clone(),
+        ConcretePathKey::Index(index) => index.to_string(),
     }
-}
-
-fn path_text(keys: &[Key]) -> String {
-    let mut out = String::new();
-    for key in keys {
-        match key {
-            Key::Index(index) => out.push_str(&format!("[{index}]")),
-            Key::Name(name) if out.is_empty() => out.push_str(name),
-            Key::Name(name) => {
-                out.push('.');
-                out.push_str(name);
-            }
-        }
-    }
-    out
 }
 
 /// The pointer a message quotes for `keys`: `/` for the root.
-fn quoted_pointer(keys: &[Key]) -> String {
+fn quoted_pointer(keys: &[ConcretePathKey]) -> String {
     format!("/{}", keys.iter().map(key_text).collect::<Vec<_>>().join("/"))
 }
 
@@ -110,10 +66,11 @@ fn quoted_pointer(keys: &[Key]) -> String {
 /// quotes no place is its message as it is.
 pub fn quoting_issue(label: &str, issue: &SchemaIssue, path: &str, suffix: &str, from: usize) -> (String, Option<Vec<QuotedPlace>>) {
     let Some(prose) = &issue.prose else { return (format!("{label}{}{suffix}", issue.message), None) };
-    let keys = parse_keys(path);
-    let place = path_text(&keys[..keys.len().saturating_sub(issue.quote_trail.unwrap_or(0))]);
+    // A place no concrete path spells is quoted as written, with no quote recorded.
+    let Some(keys) = parse_concrete_path(path) else { return (format!("{label}{path} {prose}{suffix}"), None) };
+    let shown = &keys[..keys.len().saturating_sub(issue.quote_trail.unwrap_or(0))];
+    let place = concrete_path_of(shown);
     let quote = QuotedPlace { before: label.to_string(), after: format!(" {prose}{suffix}"), place, from, path: path.to_string(), form: None };
-    let shown = parse_keys(&quote.place);
     let message = format!("{}{}{}", quote.before, quoted_pointer(&shown[from.min(shown.len())..]), quote.after);
     (message, Some(vec![quote]))
 }
@@ -123,11 +80,7 @@ pub fn quoting_issue(label: &str, issue: &SchemaIssue, path: &str, suffix: &str,
 /// as it is.
 pub fn with_quoted_path(mut d: AnalysisDiagnostic, quoted: &str) -> AnalysisDiagnostic {
     let Some(path) = d.data.as_ref().and_then(|data| data.path.clone()) else { return d };
-    let keys = parse_keys(quoted);
-    if path_text(&keys) != quoted {
-        return d;
-    }
-    let under = parse_keys(&path);
+    let (Some(keys), Some(under)) = (parse_concrete_path(quoted), parse_concrete_path(&path)) else { return d };
     if keys.len() > under.len() || keys.iter().zip(&under).any(|(key, at)| key_text(key) != key_text(at)) {
         return d;
     }
@@ -285,6 +238,13 @@ mod tests {
                 form: Some(QuotedForm::Dotted),
             }]
         );
+    }
+
+    #[test]
+    fn records_a_quote_of_a_path_holding_a_quoted_key() {
+        let d = with_quoted_path(diagnostic("K/n: at '[\"font.body\"].part' here", "[\"font.body\"].part"), "[\"font.body\"].part");
+        let quotes = d.data.unwrap().quoted_place.unwrap();
+        assert_eq!((quotes[0].before.as_str(), quotes[0].place.as_str()), ("K/n: at '", "[\"font.body\"].part"));
     }
 
     #[test]

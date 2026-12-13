@@ -1,7 +1,7 @@
 import type { GraphEdge, GraphNode, ModuleGraph } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
-import { handleOffsets, NODE_WIDTH, ROW_HEIGHT } from "./box-geometry";
-import { layoutWithElk } from "./elk-layout";
+import { handleOffsets, NODE_WIDTH, ROW_HEIGHT, slotCanvas } from "./box-geometry";
+import { detachedDivider, layoutWithElk } from "./elk-layout";
 import { resolveMirrors } from "./mirrors";
 import { roundedPath } from "./RoutedEdge";
 
@@ -104,6 +104,111 @@ describe("layout", () => {
     for (const i of [0, 1, 2]) {
       expect(layout.byId.get(`t${i}`)!.x).toBeGreaterThan(box.x);
     }
+  });
+
+  it("puts boxes nothing connects to the root right of every attached one, with a divider", async () => {
+    const root = node("root", { root: true, capability: "Telo.Runnable" });
+    const nodes = [root, node("a"), node("b"), node("p"), node("q")];
+    const edges = [edge("e1", "root", "a"), edge("e2", "a", "b"), edge("e3", "p", "q")];
+    const layout = await layoutWithElk({
+      graph: graphOf(nodes, edges),
+      isOpen: open,
+      ownedBy: new Map(),
+      drawn: edges,
+      sourcePathOf: () => undefined,
+      rootId: "root",
+    });
+    expect([...(layout.detached ?? [])].sort()).toEqual(["p", "q"]);
+    const attachedRight = Math.max(...["root", "a", "b"].map((id) => layout.byId.get(id)!.x + NODE_WIDTH));
+    expect(layout.byId.get("p")!.x).toBeGreaterThan(attachedRight);
+    expect(layout.byId.get("q")!.x).toBeGreaterThan(layout.byId.get("p")!.x);
+    const divider = detachedDivider(layout)!;
+    expect(divider.x).toBeGreaterThan(attachedRight);
+    expect(divider.x).toBeLessThan(layout.byId.get("p")!.x);
+  });
+
+  it("gives each edge into one box a socket of its own, so none lies on another", async () => {
+    const nodes = [node("a"), node("b"), node("t")];
+    const edges = [edge("e1", "a", "t"), edge("e2", "b", "t")];
+    const layout = await layoutWithElk({
+      graph: graphOf(nodes, edges),
+      isOpen: open,
+      ownedBy: new Map(),
+      drawn: edges,
+      sourcePathOf: () => undefined,
+    });
+    const end = (id: string) => layout.routes.get(id)!.at(-1)!;
+    expect(end("e1").y).not.toBe(end("e2").y);
+    expect(Math.abs(end("e1").y - end("e2").y)).toBeLessThanOrEqual(24);
+  });
+
+  it("keeps step order for callers of a shared callee, whatever order the edges are declared in", async () => {
+    const callers = ["a", "b", "c"].map((id) => node(id));
+    const nodes = [seq, ...callers, node("t")];
+    const stepsTo = ["a", "b", "c"].map((id, i) => edge(`s${i}`, "seq", id, { row: `r${i}`, path: `steps[${i}]` }));
+    const callsT = (id: string) => edge(`${id}t`, id, "t");
+    const drawn = [...stepsTo, callsT("c"), callsT("b"), callsT("a")];
+    const layout = await layoutWithElk({
+      graph: graphOf(nodes, drawn),
+      isOpen: open,
+      ownedBy: new Map(),
+      drawn,
+      sourcePathOf,
+      rootId: "seq",
+    });
+    const y = (id: string) => layout.byId.get(id)!.y;
+    expect(y("a")).toBeLessThan(y("b"));
+    expect(y("b")).toBeLessThan(y("c"));
+    const end = (id: string) => layout.routes.get(id)!.at(-1)!.y;
+    expect(end("at")).toBeLessThan(end("bt"));
+    expect(end("bt")).toBeLessThan(end("ct"));
+  });
+
+  it("orders callees on a slot canvas by their socket's row, on the first solve and on every later one", async () => {
+    const holder = node("h", {
+      ports: ["a", "b", "c"].map((slot) => ({
+        slot,
+        refs: [],
+        capabilities: [],
+        array: false,
+        class: "flow" as const,
+        slots: [{ path: slot, target: slot }],
+        acceptsInline: true,
+      })),
+    });
+    const callees = ["a", "b", "c"].map((id) => node(id));
+    const nodes = [holder, ...callees, node("t")];
+    const drawn = [
+      ...["c", "b", "a"].map((id) => edge(`h${id}`, "h", id, { path: id, slot: id, use: [] })),
+      ...["c", "b", "a"].map((id) => edge(`${id}t`, id, "t")),
+    ];
+    const graph = graphOf(nodes, drawn);
+    const slots = slotCanvas({ graph, isOpen: open, isSlotOpen: (_key, byDefault) => byDefault });
+    const solve = () =>
+      layoutWithElk({ graph, isOpen: open, ownedBy: new Map(), drawn, sourcePathOf: () => undefined, rootId: "h", slots });
+    const read = (layout: Awaited<ReturnType<typeof solve>>) => ({
+      y: ["a", "b", "c"].map((id) => layout.byId.get(id)!.y),
+      ends: ["a", "b", "c"].map((id) => layout.routes.get(`${id}t`)!.at(-1)!.y),
+    });
+    const first = read(await solve());
+    expect(first.y[0]).toBeLessThan(first.y[1]);
+    expect(first.y[1]).toBeLessThan(first.y[2]);
+    expect(first.ends[0]).toBeLessThan(first.ends[1]);
+    expect(first.ends[1]).toBeLessThan(first.ends[2]);
+    expect(read(await solve())).toEqual(first);
+  });
+
+  it("draws no divider where there is no root", async () => {
+    const nodes = [node("p"), node("q")];
+    const edges = [edge("e3", "p", "q")];
+    const layout = await layoutWithElk({
+      graph: graphOf(nodes, edges),
+      isOpen: open,
+      ownedBy: new Map(),
+      drawn: edges,
+      sourcePathOf: () => undefined,
+    });
+    expect(detachedDivider(layout)).toBeNull();
   });
 
   it("routes an edge with bend points rather than a straight line through a box", async () => {

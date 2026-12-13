@@ -22,6 +22,7 @@ import {
   useDiagnosticsState,
 } from "../../../diagnostics/DiagnosticsContext";
 import { Button } from "../../../ui/button";
+import { declaredReferences } from "../declared-names";
 import { buildEntryList, entryListOf, matcherText, type EntryRow } from "../entry-list-model";
 import { summarizeValue } from "../value-summary";
 import type { TopologyViewProps } from "../topology-view";
@@ -56,6 +57,7 @@ export function EntriesView({
   resource,
   schema,
   viewData,
+  refResolver,
   selection,
   onSelect,
   onSelectResource,
@@ -83,10 +85,13 @@ export function EntriesView({
       list,
       pointer: `/${list.name}`,
       declared: new Set(
-        viewData.manifest.resources.filter((r) => !isModuleRootKind(r.kind)).map((r) => r.name),
+        declaredReferences(
+          viewData.manifest.resources.filter((r) => !isModuleRootKind(r.kind)),
+          refResolver,
+        ).keys(),
       ),
     });
-  }, [list, entries, viewData]);
+  }, [list, entries, viewData, refResolver]);
 
   const target = { kind: resource.kind, name: resource.name };
   const editable = !!onMoveField && !!onRemoveField;
@@ -277,7 +282,7 @@ function EntryRowView({
             {...attributes}
             {...listeners}
             className="shrink-0 cursor-grab text-zinc-300 hover:text-zinc-500 active:cursor-grabbing dark:text-zinc-600"
-            title="Drag to reorder"
+            data-tooltip="Drag to reorder" aria-label="Drag to reorder"
           >
             <GripVertical className="size-4" />
           </button>
@@ -305,7 +310,7 @@ function EntryRowView({
             {row.unresolved && (
               <span
                 className="flex items-center gap-0.5 text-[10px] text-amber-600 dark:text-amber-400"
-                title={`No resource named ${row.target} is declared in this module`}
+                data-tooltip={`No resource named ${row.target} is declared in this module`}
               >
                 <AlertTriangle className="size-3" />
                 unresolved
@@ -332,7 +337,7 @@ function EntryRowView({
           <button
             className="shrink-0 rounded text-zinc-300 hover:text-zinc-500 dark:text-zinc-600"
             onClick={onOpenTarget}
-            title={`Open ${row.target}`}
+            data-tooltip={`Open ${row.target}`} aria-label={`Open ${row.target}`}
           >
             <ChevronRight className="size-4" />
           </button>
@@ -341,7 +346,7 @@ function EntryRowView({
           <button
             className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
             onClick={onRemove}
-            title="Remove this entry"
+            data-tooltip="Remove this entry" aria-label="Remove this entry"
           >
             <X className="size-4" />
           </button>

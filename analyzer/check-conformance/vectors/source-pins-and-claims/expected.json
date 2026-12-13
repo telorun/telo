@@ -35,7 +35,7 @@
           "name": "SourcePinsApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.LICENSE.txt"
+        "path": "sources.addon.entries[\"LICENSE.txt\"]"
       },
       "range": {
         "start": {
@@ -59,7 +59,7 @@
           "name": "SourcePinsApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.other/unclaimed.bin"
+        "path": "sources.addon.entries[\"other/unclaimed.bin\"]"
       },
       "range": {
         "start": {
@@ -83,7 +83,7 @@
           "name": "SourcePinsApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/unpinned.node"
+        "path": "sources.addon.entries[\"native/unpinned.node\"]"
       },
       "range": {
         "start": {

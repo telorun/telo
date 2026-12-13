@@ -50,6 +50,11 @@ export class WorkspaceModels {
     return removed;
   }
 
+  /** The text the workspace last wrote into `path`'s model: what a user's typing began from. */
+  lastWritten(path: string): string | undefined {
+    return this.written.get(path);
+  }
+
   dispose(): void {
     for (const path of this.written.keys()) this.model(path)?.dispose();
     this.written.clear();

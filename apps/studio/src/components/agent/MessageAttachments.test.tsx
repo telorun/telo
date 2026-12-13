@@ -52,7 +52,7 @@ describe("a user message's attachments", () => {
     renderWith(async () => Promise.reject(new Error("not found (ERR_ATTACHMENT_NOT_FOUND)")), [image]);
 
     const chip = await screen.findByText("shot.png · 2 KB");
-    expect(chip.parentElement?.title).toBe("Could not be loaded: not found (ERR_ATTACHMENT_NOT_FOUND)");
+    expect(chip.parentElement?.getAttribute("data-tooltip")).toBe("Could not be loaded: not found (ERR_ATTACHMENT_NOT_FOUND)");
     expect(screen.queryByRole("img")).toBeNull();
   });
 

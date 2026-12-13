@@ -124,7 +124,7 @@ function History({
           <span className="w-36 shrink-0 tabular-nums text-muted-foreground">
             {new Date(deployment.createdAt).toLocaleString()}
           </span>
-          <span className="w-24 shrink-0 truncate" title={deployment.source.version}>
+          <span className="w-24 shrink-0 truncate" data-tooltip={deployment.source.version}>
             {deployment.source.version}
           </span>
           <DeploymentStatusMark status={deployment.status} />
@@ -219,7 +219,7 @@ export function EnvironmentCard({
             href={consoleUrl}
             target="_blank"
             rel="noreferrer"
-            title="Scale, stop, delete and settings are in the Telo Cloud console"
+            data-tooltip="Scale, stop, delete and settings are in the Telo Cloud console"
           >
             Console
             <ExternalLink className="size-3" />

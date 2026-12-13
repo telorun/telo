@@ -25,6 +25,7 @@
 //! * `function_controller.rs` — `sdk/nodejs/src/function-controller.ts`
 //! * `host_listener.rs` — `sdk/nodejs/src/host-listener.ts`
 //! * `logging.rs` — `sdk/nodejs/src/{logger,log-record,log-severity,log-sink}.ts`
+//! * `manifest_path.rs` — `sdk/nodejs/src/manifest-path.ts`
 //! * `meter.rs` — `sdk/nodejs/src/meter.ts` (its recording half)
 //! * `plain_encoding.rs` — `sdk/nodejs/src/plain-encoding.ts`
 //! * `text_record.rs` — `sdk/nodejs/src/text-record.ts`
@@ -50,6 +51,7 @@ pub mod function_controller;
 pub mod host_listener;
 mod invoke_context;
 pub mod logging;
+pub mod manifest_path;
 pub mod meter;
 pub mod plain_encoding;
 pub mod plain_json;
@@ -71,12 +73,17 @@ pub use cel_value_identity::{
     parse_timestamp, timestamp_nanos, CelDuration, CelError, CelEvaluationCode, CelHostValue, CelList, CelMap,
     CelMapKey, CelOptional, CelRecord, CelTimestamp, CelTypeValue, CelValue, PropertyMap, ReservedTypeName, SourceRange,
 };
-pub use clock::{Clock, Disarm, Fire};
+pub use clock::{Clock, Disarm, Fire, ScheduleOptions};
 pub use effect::{inverse, EffectBody, EffectChain, Inverse};
 pub use function_controller::{Function, FunctionContext};
 pub use host_listener::{
     listener_claim_answer_form, read_peer, ClaimedDatagramListener, ClaimedListener, CloseError, HandedConnection,
     HandedDatagram, ListenerClaimForm, ListenerSupplier, ListenerTransport, Peer, MAX_DATAGRAM_BYTES,
+};
+pub use manifest_path::{
+    append_concrete_key, assign_concrete_path, concrete_path_below, concrete_path_of, field_path_of, join_concrete_path,
+    navigate_concrete_path, parse_concrete_path, parse_field_path, AssignConcretePathError, ConcretePathKey, FieldPathSegment,
+    FieldPathWildcard,
 };
 pub use text_record::{MessageSource, TextRecord};
 pub use text_values::text_values_from_sources;

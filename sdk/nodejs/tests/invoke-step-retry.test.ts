@@ -87,6 +87,17 @@ describe("step retry", () => {
     expect(s.steps.Target).toEqual({ result: { ok: 3 } });
   });
 
+  it("honours `attempts` and `factor` evaluated to CEL integers (bigint)", async () => {
+    const { step, calls } = stepCalling(
+      (attempt) => (attempt < 3 ? new Error(`attempt ${attempt}`) : { ok: attempt }),
+      { attempts: 3n, factor: 2n, initialDelay: 1, jitter: "none" },
+    );
+    const clock = new ManualClock(0);
+    await drive(executeInvokeStep(step, fakeContext(clock), state()), clock, 1);
+
+    expect(calls()).toBe(3);
+  });
+
   it("re-dispatches the inputs it already expanded, so an instant read there is one on every attempt", async () => {
     // Each expansion reads the clock afresh; a re-attempt must not expand the inputs again.
     let expansions = 0;
@@ -335,6 +346,7 @@ describe("step retry — unretryable kernel verdicts", () => {
   it.each([
     ["ERR_RESOURCE_NOT_FOUND", "no resource named 'Typo'"],
     ["ERR_RESOURCE_NOT_INVOKABLE", "'Server' is not invocable"],
+    ["ERR_REF_UNRESOLVED", "'invoke' must be a `!ref`"],
   ])("does not re-attempt %s", async (code, message) => {
     // A misspelled target does not become spelled correctly after eight seconds
     // of backoff — the same reasoning that excludes a contract violation.

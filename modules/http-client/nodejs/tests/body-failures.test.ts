@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { HOST_CLOCK } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/http-request-controller.js";
 
@@ -14,7 +15,7 @@ async function serve(handler: Parameters<typeof createServer>[1]): Promise<strin
 async function failure(url: string, retry: Record<string, unknown>) {
   const warn = vi.fn();
   const log = { warn, info: vi.fn(), debug: vi.fn(), enabled: () => false };
-  const ctx = { log, expandValue: (value: unknown) => value, resolveRef: () => undefined };
+  const ctx = { log, clock: HOST_CLOCK, expandValue: (value: unknown) => value, resolveRef: () => undefined };
   const request = await create({ url, method: "POST", retry } as never, ctx as never);
   const err = (await request.invoke({}).catch((e: unknown) => e)) as { code?: string; data?: any };
   if (!err.code) throw err;

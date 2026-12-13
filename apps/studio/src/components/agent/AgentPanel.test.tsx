@@ -382,7 +382,7 @@ describe("the composer", () => {
     const fetchMock = stubAgent(twoTurns(), { "POST /chat": { status: 200, body: { turnId: "t3" } } });
     renderPanel();
     await screen.findByText("second");
-    expect(screen.getByRole("button", { name: "Send" }).title).toMatch(/Enter or (Ctrl\+|⌘)Enter/);
+    expect(screen.getByRole("button", { name: "Send" }).getAttribute("data-tooltip")).toMatch(/Enter or (Ctrl\+|⌘)Enter/);
 
     await userEvent.type(await composer(), "add a route{Control>}{Enter}{/Control}");
 
@@ -500,7 +500,7 @@ describe("attachments in the panel", () => {
     await screen.findByRole("button", { name: /Build a server/ });
 
     const attach = screen.getByRole<HTMLButtonElement>("button", { name: "Attach files" });
-    expect([attach.disabled, attach.title]).toEqual([true, "This agent does not accept file attachments"]);
+    expect([attach.disabled, attach.getAttribute("data-tooltip")]).toEqual([true, "This agent does not accept file attachments"]);
     const composer = screen.getByRole("textbox", { name: "Message the agent" });
     fireEvent.dragEnter(composer, { dataTransfer: { types: ["Files"], files: [notes()] } });
     expect(screen.queryByRole("status")).toBeNull();

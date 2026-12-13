@@ -17,6 +17,7 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
+use telorun_sdk_core::manifest_path::{concrete_path_of, ConcretePathKey};
 
 use crate::manifest_navigation::resolve_schema_pointer;
 use crate::named_shape_reading::NamedShapes;
@@ -24,26 +25,11 @@ use crate::ref_slot::ref_slot_kinds;
 use crate::schema_pattern::schema_pattern;
 
 /// One segment of a path into a value: a property name or a list index.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum PathSegment {
-    Key(String),
-    Index(usize),
-}
+pub type PathSegment = ConcretePathKey;
 
-/// `a.b[0].c` — the spelling `data.path` and every kernel message use.
+/// `a.b[0].c`, `tokens["font.body"]` — the concrete path `data.path` and every kernel message use.
 pub fn render_value_path(path: &[PathSegment]) -> String {
-    let mut out = String::new();
-    for segment in path {
-        match segment {
-            PathSegment::Index(index) => out.push_str(&format!("[{index}]")),
-            PathSegment::Key(key) if out.is_empty() => out.push_str(key),
-            PathSegment::Key(key) => {
-                out.push('.');
-                out.push_str(key);
-            }
-        }
-    }
-    out
+    concrete_path_of(path)
 }
 
 /// A schema node at a position: the node, the document its `#…` references resolve against,

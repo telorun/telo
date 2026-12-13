@@ -32,7 +32,9 @@ Interactive traffic passes neither the control plane nor the agent. A session's
 and the routes marked *session origin* in the tables below — the workspace routes,
 `io-tickets`, the byte channel and `GET /v1/sessions/:id/apps/:app/debug` — are
 served there, never at the runner origin. A runner that is its own front
-answers them at its own origin and its status carries no `sessionUrl`.
+answers them at its own origin and its status carries no `sessionUrl`. A runner
+reports `running` with a `sessionUrl` only once that origin is routed to the front;
+until then the session stays `starting`.
 
 `sessionUrl` is written as the session's edge answers the public: `https://<session
 id>.<base domain>`, with `:<port>` where the edge answers on another port than 443, or
@@ -252,8 +254,18 @@ replay cursor (resume with `Last-Event-ID` or `?lastEventId=`) and its `data` on
     scheme, port or a trailing dot included.
 
   A client treats a `reach` it does not know as `external`.
+  A client applies `openUrlPort` the same way to URLs printed in a run's
+  output: a loopback one is a link only at a port the run has an endpoint for.
 - `reachability { app, port, state: checking|reachable|unreachable }`.
-- `route { app?, host, port, state: pending|programmed|unprogrammed, reason? }`.
+- `route { app?, host, port?, state: pending|programmed|unprogrammed, reason? }` — `port`
+  (and `app`, where an app declares that port) is present for an app port's host; both are
+  absent for the session origin, whose `host` is `sessionUrl`'s. After `running`, a route at
+  `sessionUrl` is served while the origin's last `route` state, if one was sent, is
+  `programmed`. A route at `sessionUrl` answered `404 unknown_app`, `404 host_unrouted` (nothing
+  routes the origin) or `502 upstream_unreachable` (its front does not answer, as while it
+  restarts) is not served now: a client asks again later, and it is never an ending.
+  No order is promised between an app's events and the session's `running`
+  status. [`vectors/route-events.json`](./vectors/route-events.json) shows each shape.
 - `endpoints { app, added?, removed?, rejected? }` — an app's declared port set
   changed.
 

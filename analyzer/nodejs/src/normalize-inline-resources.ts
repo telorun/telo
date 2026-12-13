@@ -1,3 +1,4 @@
+import { joinConcretePath } from "@telorun/sdk";
 import { inlineStepTargetName, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isShallowMember, shallowMember } from "./shallow-member.js";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
@@ -119,7 +120,7 @@ interface Labelling {
 }
 
 const joinPath = (prefix: string, rest: string): string =>
-  !prefix ? rest : rest.startsWith("[") ? `${prefix}${rest}` : `${prefix}.${rest}`;
+  !prefix ? rest : joinConcretePath(prefix, rest);
 
 /** A declaration waiting to have its inline slots extracted. */
 interface Declaration extends Provenance {

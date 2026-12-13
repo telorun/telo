@@ -36,8 +36,8 @@
         "filePath": "telo.yaml",
         "path": "metadata.description",
         "resource": {
-          "kind": "Telo.Application",
-          "name": "UntaggedApp"
+          "kind": "Telo.Abstract",
+          "name": "Greeting"
         },
         "migration": {
           "id": "untagged-interpolation",
@@ -47,12 +47,12 @@
       },
       "range": {
         "start": {
-          "line": 1,
-          "character": 44
+          "line": 8,
+          "character": 41
         },
         "end": {
-          "line": 1,
-          "character": 56
+          "line": 8,
+          "character": 53
         }
       }
     },

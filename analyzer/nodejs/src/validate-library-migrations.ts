@@ -1,4 +1,4 @@
-import { canonicalTypeSchemaId, isCompiledValue, type ResourceManifest } from "@telorun/sdk";
+import { appendConcreteKey, canonicalTypeSchemaId, isCompiledValue, parseConcretePath, type ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel, isTaggedSentinel, plainChainOf } from "@telorun/templating";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
@@ -25,7 +25,6 @@ const SOURCE = "telo-analyzer";
 const INJECTED_KIND_KEYS: ReadonlySet<string> = new Set(["kind", "metadata"]);
 
 /** A rule's `set:` member path: `migrations.<CODE>.rules[<i>].set…`. */
-const SET_PATH = /^migrations\.[^.]+\.rules\[\d+\]\.set(?=$|[.[])/;
 
 /** The current schema of a type the library declares, or undefined for one it
  *  no longer declares. */
@@ -262,7 +261,7 @@ function kindsWritten(block: unknown): { kind: string; path: string }[] {
     const rules = isMigrationMap(migration) ? migration.rules : undefined;
     if (!Array.isArray(rules)) continue;
     rules.forEach((rule, i) => {
-      if (isMigrationMap(rule)) found.push(...kindsInSet(rule.set, `migrations.${code}.rules[${i}].set`));
+      if (isMigrationMap(rule)) found.push(...kindsInSet(rule.set, `${appendConcreteKey("migrations", code)}.rules[${i}].set`));
     });
   }
   return found;
@@ -277,7 +276,7 @@ function kindsInSet(set: unknown, path: string): { kind: string; path: string }[
     } else if (isMigrationMap(value)) {
       for (const [key, member] of Object.entries(value)) {
         if (key === "kind" && typeof member === "string") found.push({ kind: member, path: `${at}.kind` });
-        else walk(member, `${at}.${key}`);
+        else walk(member, appendConcreteKey(at, key));
       }
     }
   };
@@ -377,7 +376,7 @@ function opaqueSites(value: unknown, path: string): { path: string; message: str
     }
     if (Array.isArray(node)) node.forEach((item, i) => walk(item, `${at}[${i}]`));
     else if (node !== null && typeof node === "object") {
-      for (const [key, member] of Object.entries(node)) walk(member, `${at}.${key}`);
+      for (const [key, member] of Object.entries(node)) walk(member, appendConcreteKey(at, key));
     }
   };
   walk(value, path);
@@ -385,12 +384,13 @@ function opaqueSites(value: unknown, path: string): { path: string; message: str
 }
 
 function opaqueMessage(node: unknown, path: string, tag: string): string {
-  const inSet = SET_PATH.exec(path);
+  const keys = parseConcretePath(path);
+  const inSet = keys && keys[0] === "migrations" && keys[2] === "rules" && typeof keys[3] === "number" && keys[4] === "set";
   const written = tag.startsWith("!") ? `\`${tag}\`` : tag;
   if (!inSet) {
     return `A migration is data, and no expression runs in one: \`${path}\` holds ${written}. Write the value as a literal.`;
   }
-  const destination = "/" + path.slice(inSet[0].length).replace(/^\./, "").replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean).join("/");
+  const destination = "/" + keys.slice(5).map((key) => String(key).replace(/~/g, "~0").replace(/\//g, "~1")).join("/");
   const chain = plainChainOf(node);
   const source = chain?.startsWith("self.") ? `/${chain.slice("self.".length).split(".").join("/")}` : undefined;
   const carry = source && destination !== "/"

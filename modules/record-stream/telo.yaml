@@ -6,38 +6,28 @@ metadata:
   license: MIT
   categories: [Streaming, Observability, Storage]
   description: |
-    Operations on streams of structured records, whatever the format: project a mixed
-    record stream down to plain text, fan one stream out to two consumers, run a
-    handler exactly once however a stream ends, and record a stream into a keyed,
-    durable replay journal so a reader that disconnects, or outlives a restart, resumes
-    from where it left off and tails live, or reads its state in one snapshot, with
-    removal, retention, writer liveness and continuing a failed or abandoned recording.
+    Operations on streams of structured records: project a mixed record stream to
+    plain text, fan one stream out to two consumers, run a handler exactly once
+    however a stream ends, and record a stream into a keyed, durable replay journal
+    that a disconnected or restarted reader resumes from where it left off, tailing
+    live, with retention and writer liveness.
 requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The controllers read and build durations through the value domain (`isCelDuration`, `durationNanos`, `celDurationFromNanos`), which SDKs before 0.108.0 do not export; the resource dies at creation with a TypeError."
+  - requires: { telo: ">=unreleased" }
+    reason: A journal reader's wait runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports:
   kinds: [ExtractText, Tee, EndHandler, OnComplete, JournalStore, MemoryJournalStore, Journal, JournalSink, JournalClaim, JournalSource, JournalRead, JournalRemoval, JournalCancel, JournalExpiry]
   resources: [StreamOutcome]
-  # The entry point a dependent module's controller bundle resolves
-  # `@telorun/record-stream` to: the store contract a backend implements and the
-  # journal protocol, one module scope across this module and every backend.
+  # The store contract a backend implements and the journal protocol, one module
+  # scope across this module and every backend.
   code:
     - specifier: "@telorun/record-stream"
       format: js
       path: ./nodejs/record-stream.mjs
       source: ./nodejs/src/index.ts
 ---
-# Project a discriminated stream of records to a `Stream<string>`.
-#
-# Each item in `input` is matched on `record[discriminator]` against the
-# `records` map. The matched entry's `do` action selects behaviour:
-#
-#   - `do: emit` — yield `record[field]` (which must be a string) downstream
-#   - `do: drop` — silently skip the record
-#   - `do: throw` — throw using `record[field]?.message ?? String(record[field])`
-#
-# Records whose discriminator value isn't listed throw `ERR_UNKNOWN_RECORD`.
 kind: Telo.Definition
 metadata:
   name: ExtractText
@@ -87,10 +77,9 @@ schema:
         properties:
           do:
             title: Action
-            description: |
-              `emit` extracts `record[field]` (must be a string) downstream.
-              `drop` silently skips. `throw` raises with `record[field]?.message
-              ?? String(record[field])`.
+            description: >-
+              `emit` passes the string at `field` downstream, `drop` skips the record
+              and `throw` fails the stream with the message at `field`.
             type: string
             enum: [emit, drop, throw]
           field:
@@ -135,10 +124,6 @@ outputType:
     additionalProperties: false
 schema: { type: object, additionalProperties: false }
 ---
-# How a stream ended, as a handler receives it: `completed` with no error,
-# `failed` with the input's error, or `cancelled` — with the cancellation's
-# error when its invocation was cancelled, with none when its consumer stopped
-# reading. A handler types its `outcome` input against it by `!ref`.
 kind: Telo.JsonSchema
 metadata:
   name: StreamOutcome
@@ -163,27 +148,6 @@ schema:
       required: [message]
       properties: { code: { type: string }, message: { type: string }, data: {} }
 ---
-# Passthrough that runs a handler exactly once on whichever ending the stream
-# reaches. Every item forwards to `output` in order as it arrives; the handler is
-# called with the author's `inputs:` map, evaluated once per ending over three
-# bindings — `records` (every item observed up to the ending), `context` (the
-# caller's `context` input, `{}` when none) and `outcome`, a StreamOutcome:
-#
-#   - the input ran to its end              → completed, error null
-#   - the input raised                      → failed, its code, message and data
-#   - the invocation was cancelled          → cancelled, the ERR_INVOKE_CANCELLED error
-#   - the consumer stopped reading          → cancelled, error null
-#
-# The handler runs on a context without the stream's cancellation, so it can still
-# persist when the ending IS the cancellation. It is awaited before the ending
-# reaches the consumer; a handler failure ends the stream with the handler's error,
-# the original ending attached as its cause; so does a map that fails to evaluate.
-# The map is checked against the handler's `inputType` like any other call site's
-# arguments: a missing required key, a key a closed contract refuses and a
-# mistyped literal are static errors. A durable
-# suspension is not an ending:
-# it passes through and the handler is not called. Records are buffered in memory,
-# bounded by the input stream's length.
 kind: Telo.Definition
 metadata:
   name: EndHandler
@@ -191,8 +155,7 @@ metadata:
     Forwards a stream live and runs a handler exactly once when it ends — completed,
     failed, cancelled or abandoned by its reader — with every record observed and
     how it ended. The handler still runs after a cancellation, so persisting a
-    partial result, releasing a budget or marking work finished never depends on the
-    stream succeeding.
+    partial result never depends on the stream succeeding.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#EndHandlerController]
 inputType:
@@ -259,20 +222,7 @@ schema:
   required: [handler, inputs]
   additionalProperties: false
 ---
-# Deprecated: RecordStream.EndHandler runs its handler on every ending of the stream,
-# with how it ended; this kind runs it only on completion. Kept unchanged, with no
-# migration, since the two call their handler with different inputs.
-#
-# Passthrough that fires a side effect once the input completes. Every item forwards
-# to `output` in order as it arrives (the consumer streams live); when `input` runs to
-# its end, the `handler` Invocable is called once with `{ records, context }` — records
-# is the full list observed, context is the opaque caller data from the `context` input.
-# The canonical use is persist-while-streaming: stream an AI/agent response to a client
-# via `output` and, at end-of-stream, `handler` writes the turn to a store. Projection
-# from records to the store's shape lives in `handler` (typically a Run.Sequence) — this
-# kind does no CEL and knows nothing of the store. `handler` is not called if the input
-# errors or the consumer cancels early. Records are buffered in memory, bounded by the
-# input stream's length.
+# No migration: the replacement calls its handler with different inputs.
 kind: Telo.Definition
 metadata:
   name: OnComplete
@@ -318,24 +268,8 @@ schema:
   required: [handler]
   additionalProperties: false
 ---
-# RecordStream.JournalStore — the storage a journal runs over. A Telo.Provider: a
-# configured store, referenced by a journal's `store:`. Normative contract:
-# docs/store-contract.md.
-#
-#   read(key, fromId, limit)                → { header | null, entries } — one snapshot
-#   putIfAbsent(key, value)                 → version | null
-#   compareAndSet(key, version, value)      → version | null  (stamps the store clock)
-#   compareAndAppend(key, version, record)  → { id, version } | null
-#   compareAndTruncate(key, version, value) → version | null
-#   compareAndDelete(key, version)          → boolean
-#   scan(minAgeMs, cursor, limit)           → headers, oldest first
-#   wait(key, version, timeoutMs, cancellation) → resolves on a version change,
-#                                             the timeout or the cancellation;
-#                                             never rejects on the last two
-#
-# Journal-agnostic: a header value and a record are opaque typed frames, and no
-# backend names a journal state. The protocol lives once, in RecordStream.Journal
-# (`@telorun/record-stream`), so no backend re-expresses the ownership guard.
+# The method contract a backend implements: docs/store-contract.md. The journal
+# protocol lives once, in Journal, so no backend re-expresses it.
 kind: Telo.Abstract
 metadata:
   name: JournalStore
@@ -343,7 +277,7 @@ metadata:
     Storage for keyed, append-only record logs: per key a small versioned header and
     an ordered log with gap-free ids, read as one consistent snapshot, written only
     by conditional updates that report a lost race instead of failing, scanned by
-    age, and waited on for changes. What a durable, resumable stream buffer needs.
+    age, and waited on for changes.
 capability: Telo.Provider
 ---
 # The store in one process's memory: conditional writes are atomic because each
@@ -360,11 +294,6 @@ extends: Self.JournalStore
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#MemoryJournalStoreController]
 schema: { type: object, additionalProperties: false }
 ---
-# RecordStream.Journal — a keyed, offset-addressable replay journal over a store.
-# A producer claims a key and streams records into it (JournalSink); a consumer
-# reads from any id and tails live (JournalSource). The protocol — claims,
-# heartbeats, terminal states, removal markers, expiry, the stale-writer rule —
-# lives here, once, above whichever store `store:` names.
 kind: Telo.Definition
 metadata:
   name: Journal
@@ -426,34 +355,16 @@ schema:
         sets neither `retention` nor `markerRetention`; a removal marker would be kept
         forever. Set `markerRetention` to keep ended keys until they are removed.
 ---
-# Claim a key in a Journal, then drain a stream into it. The claim happens before
-# the first record is pulled. With `resume: true` an existing key is continued
-# rather than refused when its last writer failed or stopped heartbeating: the log
-# is kept and ids continue from its last one. With `writer`, a key a JournalClaim
-# left open under that writer is adopted by exactly one drain: the adoption is
-# its first heartbeat, recording this drain, and ids continue. A heartbeat runs every third of the
-# journal's writer timeout for as long as the drain does, records or not. On normal
-# completion the key is finished; on an input error it is failed (the error's
-# code, message and data recorded for readers) and the error rethrown. A refused
-# write stops the drain, cancels the input and raises its code. A cancel request
-# (JournalCancel) is seen at the next refused append or heartbeat, and while the
-# drain waits for input through a wait on its own key: the drain stops pulling,
-# cancels the input, fails the key with ERR_JOURNAL_CANCELLED and raises that
-# code. Invoke it detached to run work in the background and hand the key to a reader.
-#
-# The input stream's own error is re-raised unchanged and is NOT in `throws:` —
-# it is whatever the producer raises, which no literal list can name. So a
-# `catches:` entry naming such a code is UNDECLARED_THROW_CODE at `telo check`,
-# and a trace records the failed drain as InvokeRejected.Undeclared.
+# The input stream's own error is re-raised unchanged and is not in `throws:`:
+# no literal list can name what the producer raises.
 kind: Telo.Definition
 metadata:
   name: JournalSink
   description: >-
     Drains a stream into the replay journal under a key it claims first, appending
     each record with an increasing id and marking the key finished or failed when
-    the stream ends. Sends heartbeats while it runs, so readers can tell a slow
-    writer from a dead one, and can resume a recording whose writer failed or died,
-    continuing its ids so readers pick up where they stopped.
+    the stream ends. Sends heartbeats while it runs, and can resume a recording whose
+    writer failed or died, continuing its ids.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalSinkController]
 throws:
@@ -490,20 +401,15 @@ inputType:
         type: boolean
         default: false
         description: >-
-          Continue the key instead of refusing it when it exists and its last writer
-          failed, or its writer stopped heartbeating (that key is failed as lost
-          first). The records already there are kept and new ids follow the last
-          one. A key with a live writer, a finished key and a removed key are still
-          refused.
+          Continue the key instead of refusing it when its last writer failed or
+          stopped heartbeating; its records are kept and new ids follow the last one.
       writer:
         type: string
         minLength: 1
         description: >-
-          Writer token. A key JournalClaim left open under this same token, heartbeat
-          within its timeout and not yet adopted, is adopted instead of refused —
-          by one drain only: records continue after its last id and this sink
-          heartbeats it from then on. Omitted, the sink claims under a token of its
-          own.
+          Writer token: a key claimed ahead under the same token and not yet adopted
+          is adopted by one drain, continuing after its last id. Omitted, the sink
+          claims under a token of its own.
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -525,26 +431,14 @@ schema:
       description: The journal to write into.
       x-telo-ref: { kind: Self.Journal, use: dependency }
 ---
-# Claim a key for a named writer without draining anything into it, so the key
-# exists — and readers tail it rather than wait for it — before the work that
-# fills it starts. One JournalSink given the same `writer` adopts it; a second
-# is refused. `resume` takes a failed or abandoned key over exactly as the sink's
-# `resume` does. A key already open under the same writer is returned unchanged,
-# adopted or not, and nothing is written; so is a key a sink under the same writer
-# already finished or failed, or left open with a stale heartbeat (failed as lost
-# first), whose ending stays. The claim reports the recorded error of the failed
-# key it took over or returned. Nothing heartbeats a
-# claim until a sink adopts it, so one never drained goes stale and is failed as
-# ERR_JOURNAL_WRITER_LOST by the next reader or expiry pass.
 kind: Telo.Definition
 metadata:
   name: JournalClaim
   description: >-
     Reserves a recorded stream's key for a named writer before any record exists,
     so readers can attach at once and a later writer with the same name continues
-    it. Can take over a recording whose writer failed or died, keeping its records.
-    Reports the id of the last record already there, and the recorded error of a
-    failed recording it took over.
+    it. Can take over a recording whose writer failed or died, keeping its records,
+    and reports the id of its last record and its recorded error.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalClaimController]
 throws:
@@ -573,10 +467,8 @@ inputType:
         type: boolean
         default: false
         description: >-
-          Take the key over when its last writer failed, or stopped heartbeating
-          (that key is failed as lost first) — unless that writer is this one and
-          its sink already adopted the key, whose ending is returned unchanged.
-          Its records are kept and the next record continues after `lastId`.
+          Take the key over when its last writer failed or stopped heartbeating,
+          keeping its records; the next record continues after `lastId`.
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -590,11 +482,9 @@ outputType:
         description: Id of the key's last record at the claim; 0 when it has none.
       error:
         description: >-
-          The recorded error of the failed key the claim took over, or returned as
-          its own writer's sink ended it, at the version the claim acted on —
-          ERR_JOURNAL_WRITER_LOST for an open key whose writer went stale, which
-          the claim failed first. Null when the claim created the key, found it
-          open, or found it finished.
+          The recorded error of the failed key the claim took over or returned,
+          ERR_JOURNAL_WRITER_LOST for one whose writer went stale. Null when the
+          claim created the key or found it open or finished.
         type: [object, "null"]
         additionalProperties: false
         required: [message]
@@ -609,16 +499,6 @@ schema:
       description: The journal to claim the key in.
       x-telo-ref: { kind: Self.Journal, use: dependency }
 ---
-# Read a key back from a Journal: `{ id, data }` entries with id greater than
-# `fromId` (0 replays from the start), then the key's state decides — tail while
-# live, end once finished, raise the recorded error once failed, raise
-# ERR_JOURNAL_WRITER_LOST once its writer is judged dead, raise
-# ERR_JOURNAL_KEY_REMOVED once removed. A key never written is waited for.
-#
-# Only ERR_JOURNAL_KEY_REMOVED at open is raised by the call itself, so only it
-# is in `throws:`; everything else is raised by the returned stream, and listed
-# on `output`. The stream ends when its consumer stops, and raises
-# ERR_INVOKE_CANCELLED when this invocation is cancelled.
 kind: Telo.Definition
 metadata:
   name: JournalSource
@@ -629,9 +509,8 @@ metadata:
     removed or abandoned one says so with a distinct code.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalSourceController]
-# `throws:` is what the CALL raises; the stream it returns raises later, where
-# no `catches:` for this call can see it — so the stream's codes are listed on
-# `output` instead.
+# `throws:` is what the call raises; the returned stream's codes, which no
+# `catches:` for this call sees, are listed on `output`.
 throws:
   codes:
     ERR_JOURNAL_KEY_REMOVED: { description: Raised by the call when the key is already removed at open. }
@@ -658,13 +537,9 @@ outputType:
       output:
         x-telo-type: Telo.Stream
         description: >-
-          Async iterable of `{ id, data }` entries, then live tail until the key
-          ends. Raised by the stream, not the call: ERR_JOURNAL_KEY_REMOVED when the
-          key is removed or expired mid-read, ERR_JOURNAL_WRITER_LOST when its writer
-          stopped heartbeating, ERR_JOURNAL_CANCELLED when a cancel request ended the
-          key, a failed key's recorded error with its original code, and
-          ERR_INVOKE_CANCELLED when the reading invocation is cancelled.
-          Ends when its consumer stops.
+          `{ id, data }` entries, then the live tail until the key ends. It raises
+          ERR_JOURNAL_KEY_REMOVED, ERR_JOURNAL_WRITER_LOST, ERR_JOURNAL_CANCELLED,
+          ERR_INVOKE_CANCELLED or a failed key's recorded error.
 schema:
   type: object
   additionalProperties: false
@@ -675,11 +550,6 @@ schema:
       description: The journal to read from.
       x-telo-ref: { kind: Self.Journal, use: dependency }
 ---
-# One snapshot of a key: its state, the recorded error of a failed key, the id of
-# its last record and the entries after `fromId`. Never waits and never raises
-# for the key's state — a store failure still raises. An open key whose writer's
-# heartbeat is older than its timeout reads as failed with ERR_JOURNAL_WRITER_LOST
-# and is failed at the version that was read, as a JournalSource reader fails it.
 kind: Telo.Definition
 metadata:
   name: JournalRead
@@ -788,19 +658,14 @@ schema:
       description: The journal to remove the key from.
       x-telo-ref: { kind: Self.Journal, use: dependency }
 ---
-# Mark an open key's header with a cancel request. A stale writer is failed as
-# lost first (`ended`); the writer's sink sees the mark at its next refused
-# append or heartbeat or through its wait on the key, and fails the key with
-# ERR_JOURNAL_CANCELLED. Asking again while requested answers `requested`.
 kind: Telo.Definition
 metadata:
   name: JournalCancel
   description: >-
     Asks the writer of a recorded stream to stop, from any replica, through the
-    journal's storage alone. Reports requested for a live recording, ended when it
-    already ended or its writer had died, unknown for a key never written and
-    removed for one removed. The writer stops pulling, cancels its input and fails
-    the recording as cancelled, which readers see.
+    journal's storage alone; the writer cancels its input and fails the recording
+    as cancelled. Reports whether the request was recorded or the key had already
+    ended, was never written or was removed.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalCancelController]
 inputType:

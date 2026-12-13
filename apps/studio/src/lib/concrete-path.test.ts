@@ -9,8 +9,15 @@ import {
 
 describe("parseConcretePath", () => {
   it("splits dotted segments and trailing array indices", () => {
-    expect(parseConcretePath("routes[2].handler")).toEqual([{ key: "routes", index: 2 }, { key: "handler" }]);
-    expect(parseConcretePath("encoder")).toEqual([{ key: "encoder" }]);
+    expect(parseConcretePath("routes[2].handler")).toEqual(["routes", 2, "handler"]);
+    expect(parseConcretePath("encoder")).toEqual(["encoder"]);
+  });
+
+  it("reads a quoted key holding a dot as one key, and writes at it", () => {
+    expect(parseConcretePath('tokens["font.body"]')).toEqual(["tokens", "font.body"]);
+    const fields: Record<string, unknown> = {};
+    writeConcretePath(fields, '["font.body"]', "F");
+    expect(fields).toEqual({ "font.body": "F" });
   });
 });
 

@@ -11,7 +11,7 @@ imports:
   Osv: ../
 targets:
   - name: query
-    invoke: { kind: Osv.Query }
+    invoke: !ref advisories
     inputs:
       components:
         - { purl: pkg:npm/%40fastify/static, version: 10.1.0 }
@@ -19,7 +19,12 @@ targets:
         - purl: pkg:generic/sqlite
           version: 3.51.3
           vcs: { url: "git+https://github.com/sqlite/sqlite", revision: a5333afb9ad1aa473f8963b92caeaa955f47dc74 }
+---
+kind: Osv.Query
+metadata: { name: advisories }
 ```
+
+A boot entry's `invoke:` names a resource by `!ref`; it does not take an inline declaration.
 
 ## Configuration
 

@@ -25,6 +25,7 @@ import {
   walkTree,
   type CelNode,
 } from "@telorun/cel";
+import { appendConcreteKey } from "@telorun/sdk";
 import { isCompiledValue } from "@telorun/sdk";
 import { CEL_ENGINE, interpolateEngine, isTaggedSentinel, literalFragments, readInterpolationHoles } from "@telorun/templating";
 import type { AccessorTag } from "./accessor-binding.js";
@@ -153,7 +154,7 @@ export function delegatedFields(resource: Record<string, unknown>, sites: CelEva
     if (tagOf(node)) return;
     if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${path}[${index}]`, [...keys, index]));
     else if (isPlainObject(node)) {
-      for (const [key, child] of Object.entries(node)) walk(child, path === "" ? key : `${path}.${key}`, [...keys, key]);
+      for (const [key, child] of Object.entries(node)) walk(child, appendConcreteKey(path, key), [...keys, key]);
     }
   };
   walk(resource, "", []);
@@ -173,7 +174,7 @@ function expressionsIn(
       return;
     }
     if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${path}[${index}]`));
-    else if (isPlainObject(node)) for (const [key, child] of Object.entries(node)) walk(child, `${path}.${key}`);
+    else if (isPlainObject(node)) for (const [key, child] of Object.entries(node)) walk(child, appendConcreteKey(path, key));
   };
   walk(field.value, field.path);
   return out;
@@ -300,7 +301,7 @@ export function delegatedBindingOf(value: unknown, path: string, writing: Delega
     if (!holdsExpression(node)) return { value: node };
     if (Array.isArray(node)) return { list: node.map((item, index) => bind(item, `${at}[${index}]`)) };
     const map: Record<string, DelegatedBinding> = {};
-    for (const [key, child] of Object.entries(node as Record<string, unknown>)) setOwnProperty(map, key, bind(child, `${at}.${key}`));
+    for (const [key, child] of Object.entries(node as Record<string, unknown>)) setOwnProperty(map, key, bind(child, appendConcreteKey(at, key)));
     return { map };
   };
   return bind(value, path);

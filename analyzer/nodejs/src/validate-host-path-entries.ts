@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import {
@@ -47,7 +48,7 @@ function foundEntries(value: unknown, path: string, out: FoundModuleFile[]): voi
   }
   if (value !== null && typeof value === "object") {
     for (const [key, child] of Object.entries(value)) {
-      foundEntries(child, path ? `${path}.${key}` : key, out);
+      foundEntries(child, appendConcreteKey(path, key), out);
     }
   }
 }

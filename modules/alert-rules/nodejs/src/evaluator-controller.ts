@@ -41,13 +41,13 @@ export class Evaluator implements ResourceInstance {
   private readonly owner = crypto.randomUUID();
   /** Each saved group's prepared version, by group id; one handle per version, released when replaced. */
   private readonly prepared = new Map<string, PreparedVersion>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disarm: (() => void) | undefined;
   private pass: Promise<void> | undefined;
   /** The in-flight pass's cancellation, cancelled when the loop stops. */
   private passSource: CancellationSource | undefined;
   /** A sync wrote rows while a pass was in flight, so the next pass runs at once. */
   private woken = false;
-  private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  private disarmSync: (() => void) | undefined;
   private syncing: Promise<void> | undefined;
   private syncSource: CancellationSource | undefined;
   private stopped = true;
@@ -85,10 +85,10 @@ export class Evaluator implements ResourceInstance {
    */
   private async stop(): Promise<void> {
     this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
-    if (this.syncTimer) clearTimeout(this.syncTimer);
-    this.timer = undefined;
-    this.syncTimer = undefined;
+    this.disarm?.();
+    this.disarmSync?.();
+    this.disarm = undefined;
+    this.disarmSync = undefined;
     this.passSource?.cancel(`${this.describe} stopped`);
     this.syncSource?.cancel(`${this.describe} stopped`);
     await this.pass;
@@ -108,9 +108,10 @@ export class Evaluator implements ResourceInstance {
 
   private schedule(delayMs: number): void {
     if (this.stopped) return;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
+    this.disarm?.();
+    // Both loops' next runs are pending work on the kernel's clock: they keep the process up.
+    this.disarm = this.ctx.clock.schedule(delayMs, () => {
+      this.disarm = undefined;
       const source = this.ctx.createCancellationSource();
       this.passSource = source;
       this.pass = this.runPass(this.ctx.rootContext({ cancellation: source }))
@@ -128,7 +129,7 @@ export class Evaluator implements ResourceInstance {
           this.woken = false;
           this.schedule(woken ? 0 : next);
         });
-    }, delayMs);
+    });
   }
 
   /** Runs the next pass at once: now when none is in flight, else as soon as the one in flight ends. */
@@ -139,8 +140,8 @@ export class Evaluator implements ResourceInstance {
 
   private scheduleSync(delayMs: number): void {
     if (this.stopped) return;
-    this.syncTimer = setTimeout(() => {
-      this.syncTimer = undefined;
+    this.disarmSync = this.ctx.clock.schedule(delayMs, () => {
+      this.disarmSync = undefined;
       const source = this.ctx.createCancellationSource();
       this.syncSource = source;
       this.syncing = this.syncDeclared(this.ctx.rootContext({ cancellation: source }))
@@ -155,7 +156,7 @@ export class Evaluator implements ResourceInstance {
           this.syncing = undefined;
           this.scheduleSync(SYNC_MS);
         });
-    }, delayMs);
+    });
   }
 
   /** One pass; answers how long to wait before the next. */

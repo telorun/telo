@@ -293,15 +293,13 @@ describe("applyEdit", () => {
     expect(out).not.toContain("!cel");
   });
 
-  it("set preserves an existing tag when the JS type changes", () => {
-    // The in-place path keeps tags naturally; this test exercises the
-    // structural-replace path by changing a number to a string.
-    const text = "kind: Foo\nmetadata:\n  name: m\nexpr: !cel 42\n";
+  it("set writes a plain value over a tagged one without the tag", () => {
+    const text = "kind: Foo\nmetadata:\n  name: m\nexpr: !cel '\"Hello from the canvas!\"'\n";
     const { loaded: { documents: docs } } = parseModuleDocument("/ws/telo.yaml", text);
-    const next = applyEdit(docs, 0, { op: "set", pointer: "/expr", value: "variables.port" });
+    const next = applyEdit(docs, 0, { op: "set", pointer: "/expr", value: "Hello from the canvas!" });
     const out = serializeModuleDocument(next);
-    expect(out).toContain("!cel");
-    expect(out).toContain("variables.port");
+    expect(out).toContain("expr: Hello from the canvas!");
+    expect(out).not.toContain("!cel");
   });
 });
 
@@ -957,5 +955,43 @@ describe("saving a module with expansion tags", () => {
         .replace("as: store\n", "as: shop\n")
         .replace("kind: Run.Value", "kind: Run.Sequence"),
     );
+  });
+});
+
+describe("style of edited collections", () => {
+  const parse = (text: string) => parseModuleDocument("/ws/telo.yaml", text).loaded.documents;
+
+  it("writes a new list entry in flow style when every sibling is flow", () => {
+    const docs = parse(
+      [
+        "kind: Ui.Navbar",
+        "items:",
+        "  - { type: page, page: !ref todosPage }",
+        "  - { type: page, page: !ref doneTodosPage }",
+        "",
+      ].join("\n"),
+    );
+    const next = applyEdit(docs, 0, {
+      op: "set",
+      pointer: "/items/2",
+      value: { type: "page", page: makeTaggedSentinel("ref", "newTodoPage") },
+    });
+    expect(serializeModuleDocument(next)).toContain("  - { type: page, page: !ref newTodoPage }\n");
+  });
+
+  it("writes a new list entry in block style when a sibling is block", () => {
+    const docs = parse(
+      ["kind: Ui.Navbar", "items:", "  - { type: page }", "  - type: link", "    href: /x", ""].join("\n"),
+    );
+    const next = applyEdit(docs, 0, { op: "set", pointer: "/items/2", value: { type: "page" } });
+    expect(serializeModuleDocument(next)).toContain("  - type: page\n");
+  });
+
+  it("keeps a flow map on one line when one scalar inside it is edited", () => {
+    const line =
+      "tokens: { color.background: '#ffffff', color.text: '#111111', font.body: 'Inter, system-ui, sans-serif', radius: 4 }";
+    const docs = parse(`kind: Ui.DesignTokens\n${line}\n`);
+    const next = applyEdit(docs, 0, { op: "set", pointer: "/tokens/radius", value: 8 });
+    expect(serializeModuleDocument(next)).toContain(line.replace("radius: 4", "radius: 8"));
   });
 });

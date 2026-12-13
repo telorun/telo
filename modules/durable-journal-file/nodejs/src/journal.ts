@@ -125,6 +125,7 @@ async function renameOverReaders(from: string, to: string): Promise<void> {
       if (process.platform !== "win32" || !WINDOWS_SHARING_CODES.has(code) || Date.now() >= deadline) {
         throw err;
       }
+      // Real time: the other process holding the file decides when it is free, not the kernel's clock.
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }

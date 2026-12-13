@@ -12,6 +12,7 @@
  * each union replaced by what it reports — and decides nothing itself.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { readValueTypeSlot, schemaPatternRefusal, VALUE_TYPES, valueTypeBoundRefusal, X_TELO_TYPE } from "@telorun/sdk";
 import { membersSlotOf, membersValueRefusal } from "./members-value-slot.js";
 import { nearestNames } from "./nearest-name.js";
@@ -154,7 +155,7 @@ function describeActual(err: AjvErrorLike): string {
 
 /* --------------------------------------------------------------- rendering */
 
-/** Converts an AJV error to a dotted path compatible with PositionIndex keys.
+/** Converts an AJV error to a concrete path compatible with PositionIndex keys.
  *  e.g. instancePath "/config/routes/0/handler" → "config.routes[0].handler"
  *  For "required" keyword errors, appends the missing property to the parent path. */
 export function ajvErrorToPath(err: AjvErrorLike): string {
@@ -162,12 +163,10 @@ export function ajvErrorToPath(err: AjvErrorLike): string {
   const parts = instancePath.split("/").filter((p) => p !== "");
   let result = "";
   for (const part of parts) {
-    if (/^\d+$/.test(part)) result += `[${part}]`;
-    else result += result ? `.${unescapeSegment(part)}` : unescapeSegment(part);
+    result = /^\d+$/.test(part) ? `${result}[${part}]` : appendConcreteKey(result, unescapeSegment(part));
   }
   if (err.keyword === "required" && err.params?.missingProperty) {
-    const missing = err.params.missingProperty as string;
-    result += result ? `.${missing}` : missing;
+    result = appendConcreteKey(result, err.params.missingProperty as string);
   }
   return result;
 }

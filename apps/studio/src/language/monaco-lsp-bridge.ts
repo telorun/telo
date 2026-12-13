@@ -12,6 +12,7 @@ import {
   type CompletionItem,
   type CompletionList,
   type Diagnostic,
+  type FileEvent,
   type Hover,
   type InitializeResult,
   type Location,
@@ -112,6 +113,7 @@ const CLIENT_CAPABILITIES: ClientCapabilities = {
     codeLens: { refreshSupport: true },
     semanticTokens: { refreshSupport: true },
     executeCommand: { dynamicRegistration: true },
+    didChangeWatchedFiles: { dynamicRegistration: true },
   },
   window: { showMessage: {} },
 };
@@ -146,7 +148,9 @@ const OWN_NOTIFICATIONS = new Set(["textDocument/publishDiagnostics", "window/lo
  * server cannot answer; commands the server executes are registered as Monaco
  * commands, and its `workspace/applyEdit` requests edit the models. Any other
  * notification reaches whoever listens for it (`onNotification`), and a host
- * may send the server requests of its own (`sendRequest`).
+ * may send the server requests of its own (`sendRequest`). Files the host saw
+ * change outside the models reach the server as `workspace/didChangeWatchedFiles`
+ * (`filesChanged`) while it has a watcher registered.
  *
  * A projected model (`projections`) is served by the same providers without
  * ever being opened: each request is asked of its source document at the
@@ -160,6 +164,8 @@ export class MonacoLspBridge {
   private readonly disposables: Monaco.IDisposable[] = [];
   /** Providers registered dynamically, by registration id. */
   private readonly registered = new Map<string, Monaco.IDisposable[]>();
+  /** Registration ids of the server's file watchers. */
+  private readonly fileWatchers = new Set<string>();
   private readonly open = new Map<string, Monaco.IDisposable>();
   private readonly diagnostics = new Map<string, Diagnostic[]>();
   private readonly notificationListeners = new Map<string, Set<(params: any) => void>>();
@@ -194,7 +200,9 @@ export class MonacoLspBridge {
     });
     this.connection.onRequest("client/registerCapability", (p: RegistrationParams) => {
       for (const r of p.registrations) {
-        if (this.disposed || !(r.method in FEATURES)) continue;
+        if (this.disposed) continue;
+        if (r.method === "workspace/didChangeWatchedFiles") this.fileWatchers.add(r.id);
+        if (!(r.method in FEATURES)) continue;
         this.registered.set(r.id, this.registerFeature(r.method, r.registerOptions ?? {}));
       }
       return null;
@@ -203,6 +211,7 @@ export class MonacoLspBridge {
       for (const u of p.unregisterations) {
         for (const d of this.registered.get(u.id) ?? []) d.dispose();
         this.registered.delete(u.id);
+        this.fileWatchers.delete(u.id);
       }
       return null;
     });
@@ -249,6 +258,12 @@ export class MonacoLspBridge {
   /** A request to the server outside the features the bridge maps. */
   sendRequest<R>(method: string, params: unknown): Promise<R> {
     return this.connection.sendRequest<R>(method, params);
+  }
+
+  /** Files changed outside the models; sent only while the server watches. */
+  filesChanged(changes: FileEvent[]): void {
+    if (this.disposed || this.fileWatchers.size === 0 || changes.length === 0) return;
+    this.notify("workspace/didChangeWatchedFiles", { changes });
   }
 
   async dispose(): Promise<void> {
@@ -765,15 +780,20 @@ function mapDiagnostic(d: Diagnostic, back: MapBack): Diagnostic | undefined {
 /** The item with its edit ranges mapped, or `undefined` when an edit falls
  *  outside. */
 function mapCompletionItem(item: CompletionItem, back: MapBack): CompletionItem | undefined {
-  const edit = item.textEdit;
-  if (!edit) return item;
+  const additional = item.additionalTextEdits?.flatMap((e) => {
+    const range = mapRange(e.range, back);
+    return range ? [{ ...e, range }] : [];
+  });
+  const base = additional ? { ...item, additionalTextEdits: additional } : item;
+  const edit = base.textEdit;
+  if (!edit) return base;
   if ("range" in edit) {
     const range = mapRange(edit.range, back);
-    return range ? { ...item, textEdit: { ...edit, range } } : undefined;
+    return range ? { ...base, textEdit: { ...edit, range } } : undefined;
   }
   const insert = mapRange(edit.insert, back);
   const replace = mapRange(edit.replace, back);
-  return insert && replace ? { ...item, textEdit: { ...edit, insert, replace } } : undefined;
+  return insert && replace ? { ...base, textEdit: { ...edit, insert, replace } } : undefined;
 }
 
 /** Relative semantic tokens re-encoded for a projection: decoded to absolute

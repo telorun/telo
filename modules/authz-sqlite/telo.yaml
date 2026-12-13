@@ -10,7 +10,7 @@ metadata:
     own data, so every replica sees a created, changed or deleted role and a granted
     or revoked assignment at its next decision. Roles are managed at run time, within
     what the administrator holds, and listed with a cursor.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Authz: { source: ../authz, reexport: true }, AuthzSql: ../authz-sql, Sqlite: ../sqlite }
 exports: { kinds: [AssignmentTable, RoleTable, AssignmentStore, RoleStore] }
 ---

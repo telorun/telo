@@ -29,6 +29,7 @@
  * kernels refuse the same blocks. Browser-safe: string work only.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { normalizeNativePath } from "./native-entries.js";
 
 const SOURCE_NAME_TOKEN = /^[a-z0-9][a-z0-9_.-]*$/;
@@ -242,7 +243,7 @@ export function readModuleSources(
 
   const producers = new Map<string, { source: string; key: string }>();
   for (const [name, raw] of Object.entries(declared)) {
-    const at = `sources.${name}`;
+    const at = appendConcreteKey("sources", name);
     const label = `source '${name}'`;
     if (!isObject(raw)) {
       problem("SHAPE", at, `${label}: expected an object.`);
@@ -302,7 +303,7 @@ export function readModuleSources(
     }
     for (const key of ["version", "url"] as const) {
       if ((raw[key] as string).trim() === "") {
-        problem("SOURCE_INVALID", `${at}.${key}`, `${label}: '${key}' must not be empty.`);
+        problem("SOURCE_INVALID", appendConcreteKey(at, key), `${label}: '${key}' must not be empty.`);
         valid = false;
       }
     }
@@ -390,7 +391,7 @@ export function readModuleSources(
     // problem is not also reported as unresolved.
     const pathOfKey = new Map<string, string>();
     for (const key of Object.keys(rawEntries)) {
-      const entryAt = `${at}.entries.${key}`;
+      const entryAt = appendConcreteKey(`${at}.entries`, key);
       const verdict = normalizeNativePath(key.trim());
       if (!("path" in verdict)) {
         problem("SOURCE_ENTRY_INVALID", entryAt, `${label} entry '${key}': ${verdict.detail}`);
@@ -411,7 +412,7 @@ export function readModuleSources(
       pathOfKey.set(key, verdict.path);
     }
     for (const [key, value] of Object.entries(rawEntries)) {
-      const entryAt = `${at}.entries.${key}`;
+      const entryAt = appendConcreteKey(`${at}.entries`, key);
       const entryLabel = `${label} entry '${key}'`;
       const path = pathOfKey.get(key);
       if (path === undefined) continue;
@@ -445,7 +446,7 @@ export function readModuleSources(
       const blank = strings.filter((k) => (value[k] as string).trim() === "");
       if (blank.length > 0) {
         for (const k of blank) {
-          problem("SOURCE_ENTRY_INVALID", `${entryAt}.${k}`, `${entryLabel}: '${k}' must not be empty.`);
+          problem("SOURCE_ENTRY_INVALID", appendConcreteKey(entryAt, k), `${entryLabel}: '${k}' must not be empty.`);
         }
         valid = false;
         continue;
@@ -489,7 +490,7 @@ export function readModuleSources(
     const linkTargets = new Map<string, string>();
     for (const link of links) {
       const resolved = resolveLinkTarget(link.path, link.target);
-      const targetAt = `${at}.entries.${link.key}.target`;
+      const targetAt = `${appendConcreteKey(`${at}.entries`, link.key)}.target`;
       if (resolved === link.path) {
         problem(
           "SOURCE_LINK_CYCLE",
@@ -523,7 +524,7 @@ export function readModuleSources(
         }
         problem(
           "SOURCE_LINK_CYCLE",
-          `${at}.entries.${link.key}.target`,
+          `${appendConcreteKey(`${at}.entries`, link.key)}.target`,
           `${label} entry '${link.key}': the link never reaches a file — it cycles through ` +
             `${chain.map((p) => `'${p}'`).join(" → ")} → '${next}'. A link chain must end at a file entry.`,
         );
@@ -537,7 +538,7 @@ export function readModuleSources(
       if (other !== undefined) {
         problem(
           "SOURCE_ENTRY_DUPLICATE",
-          `${at}.entries.${entry.key}`,
+          appendConcreteKey(`${at}.entries`, entry.key),
           `${label} entry '${entry.key}': path '${entry.path}' is also produced by source ` +
             `'${other.source}'. Each staged file has exactly one source.`,
         );
@@ -553,7 +554,7 @@ export function readModuleSources(
         if (relation === undefined) continue;
         problem(
           "SOURCE_ENTRY_NESTED",
-          `${at}.entries.${entry.key}`,
+          appendConcreteKey(`${at}.entries`, entry.key),
           `${label} entry '${entry.key}': path '${entry.path}' ${relation}, and source ` +
             `'${producer.source}' entry '${producer.key}' produces '${path}'. A staged path cannot ` +
             `be both a file and a directory — give each entry its own path.`,

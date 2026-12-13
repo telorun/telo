@@ -11,7 +11,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries../native/a.node"
+        "path": "sources.addon.entries[\"./native/a.node\"]"
       },
       "range": {
         "start": {
@@ -35,7 +35,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.second.entries.native/a.node"
+        "path": "sources.second.entries[\"native/a.node\"]"
       },
       "range": {
         "start": {
@@ -59,7 +59,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.../elsewhere/a.node"
+        "path": "sources.addon.entries[\"../elsewhere/a.node\"]"
       },
       "range": {
         "start": {
@@ -83,7 +83,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/b.node.member"
+        "path": "sources.addon.entries[\"native/b.node\"].member"
       },
       "range": {
         "start": {
@@ -107,7 +107,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/c.node.sha256"
+        "path": "sources.addon.entries[\"native/c.node\"].sha256"
       },
       "range": {
         "start": {
@@ -131,7 +131,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/d.node"
+        "path": "sources.addon.entries[\"native/d.node\"]"
       },
       "range": {
         "start": {
@@ -155,7 +155,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/e.node"
+        "path": "sources.addon.entries[\"native/e.node\"]"
       },
       "range": {
         "start": {
@@ -179,7 +179,7 @@
           "name": "SourceEntriesInvalidApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.addon.entries.native/a.node/inner"
+        "path": "sources.addon.entries[\"native/a.node/inner\"]"
       },
       "range": {
         "start": {

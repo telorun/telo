@@ -2,13 +2,14 @@ import {
   durationNanos,
   isCelDuration,
   NEVER_CANCELLED,
+  type Clock,
   type InvokeContext,
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
 import type { OfferOutcome, RendezvousPoint, TakeOutcome } from "./rendezvous-point-contract.js";
 
-/** The longest delay a Node timer holds; a longer wait re-arms until its deadline. */
+/** The longest delay a host timer holds; a longer wait re-arms until its deadline. */
 const MAX_TIMER_MS = 2_147_483_647;
 const NANOS_PER_MILLISECOND = 1_000_000n;
 
@@ -25,7 +26,7 @@ interface Waiter {
 interface Held {
   payload: unknown;
   deadline: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  disarm: (() => void) | undefined;
 }
 
 const DEFAULT_HOLD_MS = 60_000;
@@ -51,7 +52,10 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
   private readonly held = new Map<string, Held>();
   private readonly holdMs: number;
 
-  constructor(resource: MemoryPointResource) {
+  constructor(
+    resource: MemoryPointResource,
+    private readonly clock: Clock,
+  ) {
     this.holdMs = holdMilliseconds(resource);
   }
 
@@ -60,7 +64,7 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
       result: undefined,
       inverse: () => {
         for (const waiter of [...this.waiters.values()]) waiter.settle({ outcome: "cancelled" });
-        for (const entry of this.held.values()) clearTimeout(entry.timer);
+        for (const entry of this.held.values()) entry.disarm?.();
         this.held.clear();
       },
     }));
@@ -72,28 +76,29 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
     if (this.waiters.has(key)) return { outcome: "busy" };
     const held = this.held.get(key);
     if (held) {
-      clearTimeout(held.timer);
+      held.disarm?.();
       this.held.delete(key);
       return { outcome: "taken", payload: held.payload };
     }
     if (timeoutMs <= 0) return { outcome: "timedOut" };
 
     return new Promise<TakeOutcome>((resolve) => {
-      const deadline = Date.now() + timeoutMs;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = this.clock.monotonicNow() + timeoutMs;
+      let disarm = () => {};
       let unsubscribe = () => {};
       let settled = false;
+      // Pending work: the take awaits it.
       const arm = () => {
-        timer = setTimeout(() => {
-          if (Date.now() >= deadline) waiter.settle({ outcome: "timedOut" });
+        disarm = this.clock.schedule(Math.min(deadline - this.clock.monotonicNow(), MAX_TIMER_MS), () => {
+          if (this.clock.monotonicNow() >= deadline) waiter.settle({ outcome: "timedOut" });
           else arm();
-        }, Math.min(deadline - Date.now(), MAX_TIMER_MS));
+        });
       };
       const waiter: Waiter = {
         settle: (outcome) => {
           if (settled) return;
           settled = true;
-          clearTimeout(timer);
+          disarm();
           unsubscribe();
           this.waiters.delete(key);
           resolve(outcome);
@@ -112,8 +117,8 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
       return { outcome: "delivered" };
     }
     const previous = this.held.get(key);
-    if (previous) clearTimeout(previous.timer);
-    const entry: Held = { payload, deadline: Date.now() + this.holdMs, timer: undefined };
+    previous?.disarm?.();
+    const entry: Held = { payload, deadline: this.clock.monotonicNow() + this.holdMs, disarm: undefined };
     this.held.set(key, entry);
     this.armExpiry(key, entry);
     return { outcome: "held" };
@@ -121,18 +126,17 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
 
   /** Expires `entry` at its deadline, re-arming in segments a Node timer can hold. */
   private armExpiry(key: string, entry: Held): void {
-    const remaining = entry.deadline - Date.now();
-    const timer = setTimeout(
+    const remaining = entry.deadline - this.clock.monotonicNow();
+    // Background: a held value must not keep the process alive on its own.
+    entry.disarm = this.clock.schedule(
+      Math.min(Math.max(Math.ceil(remaining), 1), MAX_TIMER_MS),
       () => {
         if (this.held.get(key) !== entry) return;
-        if (Date.now() >= entry.deadline) this.held.delete(key);
+        if (this.clock.monotonicNow() >= entry.deadline) this.held.delete(key);
         else this.armExpiry(key, entry);
       },
-      Math.min(Math.max(Math.ceil(remaining), 1), MAX_TIMER_MS),
+      { background: true },
     );
-    // A held value must not keep the process alive on its own.
-    timer.unref?.();
-    entry.timer = timer;
   }
 
   async provide(): Promise<MemoryPoint> {
@@ -144,6 +148,6 @@ class MemoryPoint implements RendezvousPoint, ResourceInstance {
   }
 }
 
-export async function create(resource: MemoryPointResource): Promise<MemoryPoint> {
-  return new MemoryPoint(resource);
+export async function create(resource: MemoryPointResource, ctx: ResourceContext): Promise<MemoryPoint> {
+  return new MemoryPoint(resource, ctx.clock);
 }

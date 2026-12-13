@@ -19,14 +19,20 @@
  * sibling form of `x-telo-schema-from` depends on a resource's values, so it
  * stays too and {@link SchemaLinker.schemaFrom} answers it per slot.
  *
- * Annotations (`x-telo-*`) and data (`default`, `const`, `enum`, `examples`) are
- * carried untouched. Browser-safe: no Node built-ins.
+ * Every kind and evaluation environment an annotation names is made canonical
+ * (`<Module>.<Name>`) in the module declaring the schema it is written in, a
+ * re-exported kind followed to its owner; one naming nothing keeps its text.
+ * Annotations are otherwise carried untouched, as is data (`default`, `const`,
+ * `enum`, `examples`). A node naming a structural shape is served as the object
+ * its members compose. Browser-safe: no Node built-ins.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
+import { parseCanonicalTypeSchemaId, parseTeloTypeRef, structuralShapeSchema } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
+import { isCelEnvironmentDoc } from "./cel-environment-document.js";
+import { parseExportEntry } from "./export-entries.js";
 import {
   authorSchemaChain,
   effectiveAuthorSchema,
@@ -37,6 +43,7 @@ import {
 import { kindDeclarationOf } from "./kind-declaration.js";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { readSchemaFrom } from "./schema-from-sites.js";
 import { schemaReferenceParts } from "./schema-reference.js";
@@ -55,8 +62,7 @@ export interface SchemaModule {
   /** Its `exports.kinds` / `exports.resources` as written; absent when undeclared. */
   readonly exportedKinds?: readonly string[];
   readonly exportedResources?: readonly string[];
-  /** The document it declares under `name`. Alias-qualified kinds inside an
-   *  annotation are the host's to canonicalize before handing it over. */
+  /** The document it declares under `name`, as written. */
   declaration(name: string): ResourceManifest | undefined;
 }
 
@@ -147,6 +153,13 @@ function mapValues(map: Schema, rewrite: (node: Schema) => Schema): Schema {
   return copy ?? map;
 }
 
+/** `schema` with every node naming a structural shape as the object its members
+ *  compose, so a reader sees a slot's members as properties, as the registry's
+ *  copy of the kind does. */
+function withStructuralMembers(schema: Schema): Schema {
+  return mapSchemaNodes(schema, (node) => structuralShapeSchema(node) ?? node) as Schema;
+}
+
 const hasBase = (definition: ResourceDefinition): boolean => (definition as { base?: unknown }).base != null;
 
 function linkedRef(target: LinkedTarget, pointer: string): string {
@@ -161,6 +174,7 @@ function linkedRef(target: LinkedTarget, pointer: string): string {
 export class SchemaLinker {
   private readonly modules = new Map<string, SchemaModule>();
   private readonly scopes = new Map<string, AliasResolver>();
+  private readonly annotationScopes = new Map<string, Pick<AliasResolver, "resolveKindResult" | "resolveEnvironment">>();
   private readonly targets = new Map<string, LinkedTarget | null>();
   private readonly takenKeys = new Set<string>();
   private readonly documents = new Map<string, LinkedDocument>();
@@ -176,6 +190,18 @@ export class SchemaLinker {
     const own = this.externalized(schema, module, false, targets) as Schema;
     if (targets.size === 0) return own;
     return { ...own, $defs: { ...own.$defs, ...this.hoisted(targets) } };
+  }
+
+  /** The author-facing schema of the kind `module` declares under `name`
+   *  (`effectiveAuthorSchema`: a merge-form child's parents folded in, a `base:`
+   *  child's own), self-contained. Undefined when it declares no kind so named. */
+  kindSchema(name: string, module: SchemaModule): Schema | undefined {
+    this.modules.set(module.id, module);
+    const effective = this.effectiveKindSchema(module, name);
+    if (!effective) return undefined;
+    const { schema, targets } = effective;
+    const linked = targets.size === 0 ? schema : { ...schema, $defs: { ...schema.$defs, ...this.hoisted(targets) } };
+    return withStructuralMembers(linked);
   }
 
   /**
@@ -285,7 +311,8 @@ export class SchemaLinker {
       targets.set(target.key, target);
       return linkedRef(target, pointer);
     };
-    return mapSchemaNodes(schema, (node) => {
+    const canonical = isSchema(schema) ? withCanonicalAnnotationKinds(schema, this.annotationScopeOf(module)) : schema;
+    return mapSchemaNodes(canonical, (node) => {
       if (isTaggedSentinel(node)) {
         const named = shapeRefs ? refSentinelTarget(node) : undefined;
         if (!named || named.indexes.length > 0) return node;
@@ -314,25 +341,39 @@ export class SchemaLinker {
     const known = this.documents.get(target.key);
     if (known) return known;
     const declaration = target.module.declaration(target.name)!;
-    const targets = new Map<string, LinkedTarget>();
-    let schema: Schema;
-    const kind = kindDeclarationOf(declaration) ? this.kindCopy(target.module, target.name) : undefined;
+    let document: LinkedDocument;
+    const kind = kindDeclarationOf(declaration) ? this.effectiveKindSchema(target.module, target.name) : undefined;
     if (kind) {
-      const chain = authorSchemaChain(kind, this.resolveKind);
-      const beyond = !hasBase(chain[0]!) ? resolveParent(chain[0], this.resolveKind) : undefined;
-      // A kind extending itself has no parents to fold; it is reported where it is written.
-      schema = beyond && chain.includes(beyond) ? ((kind.schema ?? {}) as Schema) : effectiveAuthorSchema(kind, this.resolveKind);
-      for (const folded of chain) {
-        for (const [key, named] of this.kindTargets.get(folded) ?? []) targets.set(key, named);
-      }
+      document = { schema: relocated(kind.schema, target), targets: kind.targets };
     } else {
+      const targets = new Map<string, LinkedTarget>();
       const written = declaration as Schema;
       const own = this.externalized(written.schema, target.module, true, targets) as Schema;
-      schema = this.foldedShape(own, written.extends, target.module, targets, new Set([target.key]));
+      const schema = this.foldedShape(own, written.extends, target.module, targets, new Set([target.key]));
+      document = { schema: relocated(schema, target), targets };
     }
-    const document = { schema: relocated(schema, target), targets };
     this.documents.set(target.key, document);
     return document;
+  }
+
+  /** A kind's author schema with its parents folded, and what its own and its
+   *  parents' schemas name. */
+  private effectiveKindSchema(
+    module: SchemaModule,
+    name: string,
+  ): { schema: Schema; targets: Map<string, LinkedTarget> } | undefined {
+    const kind = this.kindCopy(module, name);
+    if (!kind) return undefined;
+    const targets = new Map<string, LinkedTarget>();
+    const chain = authorSchemaChain(kind, this.resolveKind);
+    const beyond = !hasBase(chain[0]!) ? resolveParent(chain[0], this.resolveKind) : undefined;
+    // A kind extending itself has no parents to fold; it is reported where it is written.
+    const schema =
+      beyond && chain.includes(beyond) ? ((kind.schema ?? {}) as Schema) : effectiveAuthorSchema(kind, this.resolveKind);
+    for (const folded of chain) {
+      for (const [key, named] of this.kindTargets.get(folded) ?? []) targets.set(key, named);
+    }
+    return { schema, targets };
   }
 
   private foldedShape(
@@ -457,6 +498,46 @@ export class SchemaLinker {
     return copy;
   }
 
+  /** The module's alias table answering by module name, the spelling an
+   *  annotation's canonical name takes. */
+  private annotationScopeOf(module: SchemaModule): Pick<AliasResolver, "resolveKindResult" | "resolveEnvironment"> {
+    const known = this.annotationScopes.get(module.id);
+    if (known) return known;
+    const scope = this.scopeOf(module);
+    const spelled = (canonical: string): string => {
+      const dot = canonical.lastIndexOf(".");
+      const owner = this.modules.get(canonical.slice(0, dot));
+      return owner ? `${owner.name}${canonical.slice(dot)}` : canonical;
+    };
+    const named: Pick<AliasResolver, "resolveKindResult" | "resolveEnvironment"> = {
+      resolveKindResult: (kind) => {
+        const result = scope.resolveKindResult(kind);
+        return result.status === "ok" ? { status: "ok", kind: spelled(result.kind) } : result;
+      },
+      resolveEnvironment: (name) => {
+        const canonical = scope.resolveEnvironment(name);
+        return canonical === undefined ? undefined : spelled(canonical);
+      },
+    };
+    this.annotationScopes.set(module.id, named);
+    return named;
+  }
+
+  /** The evaluation environments `module` exports through `exports.resources`,
+   *  by the name each is exported under, spelled by the declaring module's id. */
+  private exportedEnvironments(module: SchemaModule): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const entry of module.exportedResources ?? []) {
+      const { name, alias } = parseExportEntry(entry);
+      const from = alias === undefined ? module : module.imports.get(alias);
+      const found = from && this.instance(name, from);
+      if (!found || !isCelEnvironmentDoc(found.document)) continue;
+      this.modules.set(found.module.id, found.module);
+      out[name] = `${found.module.id}.${name}`;
+    }
+    return out;
+  }
+
   /** The module's alias table, its targets spelled by module id. */
   private scopeOf(module: SchemaModule): AliasResolver {
     const known = this.scopes.get(module.id);
@@ -469,6 +550,7 @@ export class SchemaLinker {
     for (const [alias, target] of module.imports) {
       this.modules.set(target.id, target);
       scope.registerImport(alias, target.id, target.exportedKinds?.filter((kind) => !kind.includes(".")));
+      scope.registerEnvironmentExports(alias, this.exportedEnvironments(target));
       for (const entry of target.exportedKinds ?? []) {
         const dot = entry.indexOf(".");
         const canonical = dot === -1 ? undefined : this.scopeOf(target).resolveKind(entry);

@@ -9,7 +9,7 @@ both multi-file (`app-dist/`) and as one self-contained file
 The **Graph** view has two modes. Its left rail lists every traced **invocation**;
 selecting one scopes the canvas to just the resources that took part in that call,
 wired by the real parent→child **call edges** (reconstructed from event
-`metadata.invocationId` / `parentInvocationId`), each node showing its
+payload `spanId` / `parentSpanId`, string ids), each node showing its
 **inputs → outputs**. With nothing selected, the canvas shows the live **resource
 topology**: a node is born gray on `Created`, brightens on `Initialized`, and
 pulses on each invocation. The folds from frames to nodes/edges are the pure,

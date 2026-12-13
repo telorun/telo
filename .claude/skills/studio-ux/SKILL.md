@@ -20,8 +20,9 @@ Run everything from the repository root (the runner names the agent module by `$
    - `docker compose up -d control-plane agent proxy studio` (long the first time: it builds Rust);
    - when the runtime (kernel, analyzer, SDK) changed since its image was built,
      `docker compose up runtime` — sessions run that image.
-   Run builds and waits in the background (`run_in_background`, or `Monitor` with an until-loop on
-   `curl -fsS http://studio.telo.localhost:8060`), never a foreground `sleep`.
+   Run a build as a Bash command with a `timeout` of up to 1800000 ms, and wait with a `Monitor`
+   running an until-loop on `curl -fsS http://studio.telo.localhost:8060`, never a foreground
+   `sleep`.
 
 Studio is this checkout's (`http://studio.telo.localhost:8060`). What it opens is PUBLISHED: the
 examples and starters of the newest final, from the `stable` branch, whose imports are pinned

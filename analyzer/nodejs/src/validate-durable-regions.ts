@@ -17,6 +17,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { stampedIn } from "./analysis-families.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isCompiledValue } from "@telorun/sdk";
@@ -125,7 +126,7 @@ function celSources(value: unknown, path: string, out: Array<[string, string]>):
   if (path && typeof record.kind === "string") return;
   for (const [key, child] of Object.entries(record)) {
     if (key === "kind" || key === "metadata") continue;
-    celSources(child, path ? `${path}.${key}` : key, out);
+    celSources(child, appendConcreteKey(path, key), out);
   }
 }
 

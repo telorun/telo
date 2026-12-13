@@ -80,7 +80,7 @@ export function AttachmentThumbnail({
 
   if (!file && (!load || (read && "failed" in read))) {
     return (
-      <span className={CHIP} title={read && "failed" in read ? `Could not be loaded: ${read.failed}` : undefined}>
+      <span className={CHIP} data-tooltip={read && "failed" in read ? `Could not be loaded: ${read.failed}` : undefined}>
         <ImageOff className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate">{describe(attachment)}</span>
       </span>
@@ -129,7 +129,7 @@ function AttachmentFileChip({ attachment }: { attachment: Attachment }) {
     <button
       type="button"
       className={cn(CHIP, "hover:bg-muted")}
-      title={`Download ${attachment.name}`}
+      data-tooltip={`Download ${attachment.name}`}
       onClick={() =>
         load(attachment).then(
           (blob) => download(blob, attachment.name),

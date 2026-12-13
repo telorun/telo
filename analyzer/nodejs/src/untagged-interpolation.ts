@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { interpolationShape, isTaggedSentinel } from "@telorun/templating";
 import type { ModuleDocuments } from "./module-documents.js";
@@ -157,6 +158,6 @@ function walk(value: unknown, path: string, report: (path: string) => void): voi
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return;
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    walk(v, path ? `${path}.${k}` : k, report);
+    walk(v, appendConcreteKey(path, k), report);
   }
 }

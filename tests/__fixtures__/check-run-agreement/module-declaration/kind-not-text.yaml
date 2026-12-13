@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: KindNotText }
+targets: []
+---
+kind: 5
+metadata: { name: odd }

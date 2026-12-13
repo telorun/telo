@@ -1,4 +1,6 @@
 import { printedModuleName } from "./kind-spelling.js";
+import { appendConcreteKey } from "@telorun/sdk";
+import { concretePathOf } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCanonicalTypeSchemaId, VALUE_TYPES } from "@telorun/sdk";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, VALUE_DEPTH_EXCEEDED } from "./schema-validation.js";
@@ -150,7 +152,7 @@ function unresolvedEntryShapes(
           if (!shape) {
             const authoredRef = at("$ref");
             found = {
-              entry: `${block}.${name}`,
+              entry: appendConcreteKey(block, name),
               supplied,
               ref: typeof authoredRef === "string" ? authoredRef : String(ref),
               module: named.moduleName,
@@ -189,9 +191,7 @@ function valueAtKeys(root: unknown, keys: readonly (string | number)[]): unknown
 }
 
 function pathText(keys: readonly (string | number)[]): string {
-  let out = "";
-  for (const key of keys) out = typeof key === "number" ? `${out}[${key}]` : out === "" ? key : `${out}.${key}`;
-  return out;
+  return concretePathOf(keys);
 }
 
 /** One refusal of a supplied input, before it is anchored. */

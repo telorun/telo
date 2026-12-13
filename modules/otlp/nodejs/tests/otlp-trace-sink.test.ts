@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  HOST_CLOCK,
   NOOP_LOGGER,
   type ResourceContext,
   type SpanRecord,
@@ -27,7 +28,7 @@ async function receiver(): Promise<{ url: string; bodies: any[]; server: Server 
 }
 
 function stubContext(): ResourceContext {
-  return { logging: { recordDrop: () => {} }, log: NOOP_LOGGER } as unknown as ResourceContext;
+  return { logging: { recordDrop: () => {} }, log: NOOP_LOGGER, clock: HOST_CLOCK } as unknown as ResourceContext;
 }
 
 let open: Server | undefined;

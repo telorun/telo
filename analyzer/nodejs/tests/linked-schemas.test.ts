@@ -226,3 +226,78 @@ describe("a schema-from naming a sibling reference", () => {
     expect(derive({}, "Engines.Engine/$defs/Intent")).toBeUndefined();
   });
 });
+
+it("names each kind and environment an annotation holds canonically, read in the module that wrote it", () => {
+  const base = moduleOf("AcmeBase", [kindDoc("Connection", {})]);
+  const store = moduleOf("AcmeStore", [], { imports: { Base: base }, exportedKinds: ["Base.Connection"] });
+  const acme = moduleOf(
+    "Acme",
+    [
+      kindDoc("Icon", {}),
+      declare("Telo.CelEnvironment", "Renderer"),
+      kindDoc("Navbar", { properties: { icon: { "x-telo-ref": { kind: "Self.Icon" } } } }),
+      shape("NavigationGroup", {
+        $defs: { Icon: { "x-telo-ref": { kind: "Self.Icon" } } },
+        properties: {
+          icon: { $ref: "#/$defs/Icon" },
+          label: { "x-telo-eval": { mode: "delegated", environment: "Self.Renderer" } },
+          connection: { "x-telo-ref": "Store.Connection" },
+          gone: { "x-telo-ref": "Missing.Thing" },
+        },
+      }),
+    ],
+    { imports: { Store: store }, exportedResources: ["Renderer"] },
+  );
+  const app = moduleOf("App", [], { imports: { Ui: acme } });
+  const linked = new SchemaLinker().link(
+    {
+      properties: {
+        icon: { "x-telo-ref": "Ui.Icon" },
+        label: { "x-telo-eval": { mode: "delegated", environment: "Ui.Renderer" } },
+        navbar: { "x-telo-schema-from": "Ui.Navbar/properties/icon" },
+        groups: { $ref: "telo://Ui/NavigationGroup" },
+      },
+    },
+    app,
+  );
+  expect(linked.properties.icon["x-telo-ref"]).toBe("Acme.Icon");
+  expect(linked.properties.label["x-telo-eval"].environment).toBe("Acme.Renderer");
+  expect(at(linked, linked.properties.navbar)["x-telo-ref"]).toEqual({ kind: "Acme.Icon" });
+  const group = at(linked, linked.properties.groups);
+  expect(at(linked, group.properties.icon)["x-telo-ref"]).toEqual({ kind: "Acme.Icon" });
+  expect(group.properties.label["x-telo-eval"]).toEqual({ mode: "delegated", environment: "Acme.Renderer" });
+  expect(group.properties.connection["x-telo-ref"]).toBe("AcmeBase.Connection");
+  expect(group.properties.gone["x-telo-ref"]).toBe("Missing.Thing");
+});
+
+describe("a kind's schema naming a structural shape", () => {
+  const acme = moduleOf("Acme", [
+    kindDoc("Server", {
+      type: "object",
+      properties: {
+        listen: {
+          "x-telo-type": { name: "Telo.ListenAddress", protocol: "http" },
+          required: ["port"],
+          properties: { tls: { type: "object", title: "TLS" } },
+        },
+        name: { type: "string" },
+      },
+    }),
+  ]);
+
+  it("serves the slot as the object its members compose, beside what the kind wrote", () => {
+    const listen = new SchemaLinker().kindSchema("Server", acme)!.properties.listen;
+    expect(listen.type).toBe("object");
+    expect(listen.required).toEqual(["port"]);
+    expect(listen.properties.port).toMatchObject({ type: "integer", minimum: 1, maximum: 65535 });
+    expect(listen.properties.address).toMatchObject({ type: "string", default: "0.0.0.0" });
+    expect(listen.properties.tls).toMatchObject({ type: "object", title: "TLS" });
+    expect(listen["x-telo-type"]).toEqual({ name: "Telo.ListenAddress", protocol: "http" });
+  });
+
+  it("leaves a schema naming none as it was written", () => {
+    const linker = new SchemaLinker();
+    const plain = moduleOf("Acme", [kindDoc("Thing", { type: "object", properties: { name: { type: "string" } } })]);
+    expect(linker.kindSchema("Thing", plain)).toEqual({ type: "object", properties: { name: { type: "string" } } });
+  });
+});

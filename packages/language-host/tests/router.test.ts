@@ -671,6 +671,28 @@ describe("the language router", () => {
       }
     });
 
+    it("sends telo/kindSchema only to the owner's engine, and only when it advertises kindSchema", async () => {
+      const { harness } = await appRequiring("0.103.0", { ...BOTH, kindSchemaEngines: ["0.103.0"] });
+      harness.handlers["telo/kindSchema"] = (engine, params) => ({ kind: params.kind, digest: engine.version, schema: {} });
+      harness.open(OWNER);
+      await onEngine(harness, "0.103.0", OWNER);
+      await harness.until(() => harness.router.supportsKindSchema(OWNER) === true, "the owner's engine");
+      expect(await harness.client.sendRequest("telo/kindSchema", { owner: OWNER, kind: "Acme.Panel" })).toEqual({
+        kind: "Acme.Panel",
+        digest: "0.103.0",
+        schema: {},
+      });
+      expect(harness.engine(BUNDLED)!.asked("telo/kindSchema")).toEqual([]);
+
+      const { harness: older } = await appRequiring("0.103.0", BOTH);
+      older.handlers["telo/kindSchema"] = () => ({ kind: "never", digest: "never", schema: {} });
+      older.open(OWNER);
+      await onEngine(older, "0.103.0", OWNER);
+      await older.until(() => older.router.supportsKindSchema(OWNER) === false, "the owner's engine");
+      expect(await older.client.sendRequest("telo/kindSchema", { owner: OWNER, kind: "Acme.Panel" })).toBeNull();
+      for (const engine of older.engines) expect(engine.asked("telo/kindSchema")).toEqual([]);
+    });
+
     it("tells no engine from one that predates structured editing", async () => {
       const { harness, registry } = await appRequiring("0.103.0", BOTH);
       registry.offline = true;

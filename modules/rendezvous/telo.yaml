@@ -15,6 +15,8 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The controllers read a duration through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also they return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
+  - requires: { telo: ">=unreleased" }
+    reason: A wait's timeout runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports:
   kinds: [Point, MemoryPoint, Await, Deliver]
   # The point interface a backend implements. Optional for a backend — a point
@@ -32,10 +34,8 @@ metadata:
   name: Point
   description: >-
     A named meeting place where a call waiting for a value and a call supplying it
-    meet under a key. Whichever arrives first waits; a value supplied early is held
-    for a window and a value goes to at most one waiter. Two points never share
-    keys. How far a point reaches — one process or several instances — is the
-    backend's.
+    meet under a key. Whichever arrives first waits, a value supplied early is held
+    for a window, and a value goes to at most one waiter.
 capability: Telo.Provider
 schema:
   type: object
@@ -61,11 +61,9 @@ kind: Telo.Definition
 metadata:
   name: MemoryPoint
   description: >-
-    Keeps waiters and held values in this resource's own memory, handing a value
-    over the moment it is delivered. Nothing is shared between processes or survives
-    a restart: a wait and a delivery in different instances never meet, so it fits
-    single-process applications, development and tests. Held values are bounded by
-    the delivery rate times the hold window.
+    Keeps waiters and held values in this process's memory, handing a value over the
+    moment it is delivered. Nothing is shared between processes or survives a restart,
+    so it fits single-process applications, development and tests.
 extends: Self.Point
 controllers: [pkg:telo/local/js?path=./nodejs/rendezvous.mjs&local_path=./nodejs/src/index.ts#MemoryPoint]
 ---
@@ -73,11 +71,9 @@ kind: Telo.Definition
 metadata:
   name: Await
   description: >-
-    Waits for a value delivered under a key, returning it at once when one is already
-    held. Takes the key and returns the value typed by the point's payload type. Fails
-    when nothing arrives within the timeout or when another call already waits under
-    the key; a cancelled call stops waiting without consuming anything. Fits one
-    process only when the point is in memory.
+    Waits for a value delivered under a key and returns it, at once when one is
+    already held. Fails when nothing arrives within the timeout or another call
+    already waits under the key; a cancelled call stops waiting and consumes nothing.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/rendezvous.mjs&local_path=./nodejs/src/index.ts#Await]
 throws:
@@ -139,8 +135,7 @@ schema:
       x-telo-eval: compile
       description: >-
         How long a call waits (`25s`) before failing; zero or less checks for a held
-        value without waiting. Required because an unbounded wait holds its caller
-        forever.
+        value without waiting.
   examples:
     - point: !ref decisions
       timeout: 25s
@@ -150,9 +145,8 @@ metadata:
   name: Deliver
   description: >-
     Supplies a value under a key: handed to the call waiting under it, or held for
-    the point's window when nobody waits yet. Takes the key and a payload, which
-    must have the point's payload type; returns whether a waiter took it. A later delivery to a held key replaces the value, so a retry is harmless.
-    Reaches waiters in the same process only when the point is in memory.
+    the point's window when nobody waits yet. Returns whether a waiter took it; a
+    later delivery to a held key replaces the value, so a retry is harmless.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/rendezvous.mjs&local_path=./nodejs/src/index.ts#Deliver]
 inputType:

@@ -10,7 +10,7 @@ metadata:
     shared by every replica: signing people up, finding them by identifier, listing,
     renaming, disabling and deleting them, and changing or upgrading their password
     hash, each in one statement, so a change holds on every replica at the next login.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Sql: ../sql, Identity: ../identity }
 exports:
   kinds: [UserStore]

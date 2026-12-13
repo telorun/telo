@@ -11,21 +11,13 @@ metadata:
     the input when the exchange is over. Waiting for a marker that never arrives
     fails with what arrived instead, so a stuck exchange reports why rather than
     hanging.
-requires:
-  # 0.82.0: controllers return their effects from `init()` / `run()`; a runtime that
-  # does not execute a returned chain allocates nothing and undoes nothing.
-  # 0.129.0: the controllers read a `Telo.Duration` slot with `durationMs` from `@telorun/sdk`,
-  # which is external and collapsed to the runtime's own copy; a runtime without that export
-  # fails at controller load ("does not provide an export named 'durationMs'"). Verified by
-  # execution against the published 0.128.0.
-  telo: ">=0.129.0"
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: A read's timeout runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-read.
 exports: { kinds: [Text, SendLine, ReadUntil, End] }
 ---
-# Channel.Text — what something on the other end of a text conversation IS.
-#
-# Abstract rather than a union of concrete kinds: a reference slot listing
-# `[App.Instance, Shell.Session]` would make this module know about the modules
-# that implement it, which is the coupling the abstract exists to remove.
+# Abstract, so this module names none of the modules implementing it.
 kind: Telo.Abstract
 metadata:
   name: Text
@@ -74,9 +66,7 @@ inputType:
       text:
         type: string
         description: >-
-          The line to write, without its newline — the newline is what makes this
-          a line rather than a fragment, so it is appended here and never written
-          by the author.
+          The line to write, without its newline, which is appended here.
 ---
 # Channel.ReadUntil — read up to a marker.
 kind: Telo.Definition
@@ -84,10 +74,9 @@ metadata:
   name: ReadUntil
   description: >-
     Waits for the program's output to reach a literal marker, then returns
-    everything up to and including it; the rest stays for the next read. Reading a
-    line is a marker of a newline. A marker that does not arrive within the timeout
-    fails with the text that arrived instead, and a program that exits mid-read
-    fails with its exit code rather than returning what it had.
+    everything up to and including it; the rest stays for the next read. A marker
+    that does not arrive within the timeout fails with the text that arrived
+    instead, and a program exiting mid-read fails with its exit code.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/channel.mjs&local_path=./nodejs/src/index.ts#ReadUntil]
 throws:

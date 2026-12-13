@@ -220,6 +220,8 @@ pub struct ForwardView {
 /// A session as its driver sees it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionView {
+    /// Of the item it was observed under: the state, message, routes and agent are that generation's.
+    pub generation: u64,
     pub state: SessionState,
     pub message: Option<String>,
     /// Its front's `hello`, while one is attached.

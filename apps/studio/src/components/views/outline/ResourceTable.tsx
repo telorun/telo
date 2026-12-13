@@ -74,7 +74,7 @@ export function ResourceTable({
                         e.stopPropagation();
                         onNavigateResource(r.kind, r.name);
                       }}
-                      title="Show in the graph"
+                      data-tooltip="Show in the graph"
                       className="shrink-0 rounded px-1 text-xs text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
                     >
                       ↗
@@ -95,7 +95,7 @@ export function ResourceTable({
                         e.stopPropagation();
                         onDeleteResource(r.kind, r.name);
                       }}
-                      title="Delete this resource"
+                      data-tooltip="Delete this resource"
                       aria-label={`Delete ${r.name}`}
                       className="invisible rounded p-0.5 text-zinc-400 group-hover:visible touch:visible hover:bg-zinc-200 hover:text-red-600 dark:hover:bg-zinc-700"
                     >

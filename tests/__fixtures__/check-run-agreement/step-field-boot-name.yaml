@@ -1,0 +1,10 @@
+# A boot entry's name is a literal: it is the key `steps.<name>.result` is read by.
+kind: Telo.Application
+metadata: { name: StepFieldBootName }
+targets:
+  - name: !cel "'boot'"
+    invoke: !ref echo
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

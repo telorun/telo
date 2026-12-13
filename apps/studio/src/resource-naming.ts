@@ -1,3 +1,7 @@
+import { checkName } from "@telorun/analyzer";
+import type { ParsedManifest } from "./model";
+import { moduleDeclarationOptions } from "./components/resource-schema-form/module-declarations";
+
 /**
  * The name a newly-declared resource is offered.
  *
@@ -15,7 +19,10 @@ export function resourceNameBase(kind: string, capability: string | undefined): 
   return kindName.charAt(0).toLowerCase() + kindName.slice(1);
 }
 
-/** The base name, suffixed until it collides with nothing already declared. */
+/**
+ * The base name, suffixed `1`, `2`, … until it collides with nothing in `taken`
+ * and passes the analyzer's naming check at the level its capability implies.
+ */
 export function suggestedResourceName(
   kind: string,
   capability: string | undefined,
@@ -23,8 +30,34 @@ export function suggestedResourceName(
 ): string {
   const base = resourceNameBase(kind, capability);
   const used = new Set(taken);
-  if (!used.has(base)) return base;
-  let i = 2;
-  while (used.has(`${base}${i}`)) i++;
+  const level = capability === "Telo.Type" ? "type" : "value";
+  const free = (name: string) => !used.has(name) && !checkName(name, level, "resource");
+  if (free(base)) return base;
+  let i = 1;
+  while (!free(`${base}${i}`)) i++;
   return `${base}${i}`;
+}
+
+/**
+ * Every name a new resource of `manifest` may not take: its resources (partials
+ * included), the names its needs and resource inputs declare, inline
+ * declarations' own names, import aliases and the module's own name.
+ */
+export function declaredNames(manifest: ParsedManifest): string[] {
+  const names = new Set<string>([manifest.metadata.name]);
+  for (const imp of manifest.imports) names.add(imp.name);
+  for (const declaration of moduleDeclarationOptions(manifest)) names.add(declaration.name);
+  const walk = (value: unknown) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const record = value as Record<string, unknown>;
+    const inline = (record.metadata as { name?: unknown } | undefined)?.name;
+    if (typeof record.kind === "string" && typeof inline === "string") names.add(inline);
+    Object.values(record).forEach(walk);
+  };
+  for (const r of manifest.resources) {
+    names.add(r.name);
+    walk(r.fields);
+  }
+  return [...names];
 }

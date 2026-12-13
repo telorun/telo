@@ -14,6 +14,7 @@
 use std::collections::HashSet;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::module_file_claims::{claim_registry, module_document_claims};
 use crate::module_named_files::{
@@ -26,6 +27,11 @@ use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, Diagnos
 use crate::validate_native_entries::owned_by_entry;
 use crate::validate_requires::SourcedDocument;
 use crate::kind_spelling::printed_kind_in;
+
+/// The path of source `name`'s entry `key`: `sources.addon.entries["native/a.node"]`.
+fn source_entry_path(name: &str, key: &str) -> String {
+    append_concrete_key(&format!("{}.entries", append_concrete_key("sources", name)), key)
+}
 
 pub fn validate_source_entries(
     documents: &[SourcedDocument],
@@ -68,7 +74,7 @@ pub fn validate_source_entries(
             if source.build.as_ref().is_some_and(|build| build.inputs.is_none()) {
                 report(
                     "SOURCE_BUILD_UNPINNED",
-                    format!("sources.{}.build", source.name),
+                    format!("{}.build", append_concrete_key("sources", &source.name)),
                     format!(
                         "source '{}' names the crate its files are built from but records no build inputs, so a later edit to that crate cannot be caught — run `telo release stage --pin` after building its files. `telo release check` and publish refuse it.",
                         source.name
@@ -79,7 +85,7 @@ pub fn validate_source_entries(
                 let SourceEntry::File { key, pin: None, .. } = entry else { continue };
                 report(
                     "SOURCE_ENTRY_UNPINNED",
-                    format!("sources.{}.entries.{key}", source.name),
+                    source_entry_path(&source.name, key),
                     format!(
                         "source '{}' entry '{key}' carries no pin (sha256 and executable), so nothing can verify the file it stages: a kernel refuses to read it and publish refuses to ship it — run `telo release stage --pin`.",
                         source.name
@@ -97,7 +103,7 @@ pub fn validate_source_entries(
             let SourceEntry::Link { key, .. } = link.entry else { continue };
             report(
                 "SOURCE_LINK_TARGET_UNRESOLVED",
-                format!("sources.{}.entries.{key}.target", link.source.name),
+                format!("{}.target", source_entry_path(&link.source.name, key)),
                 format!(
                     "source '{}' entry '{key}': the link ships in the {} layer, but its target '{}' ships in the {} layer. A runtime extracts only the layers it needs, so the link would dangle — point it at a file of its own layer.",
                     link.source.name, link.layer, link.resolved, link.target_layer
@@ -117,7 +123,7 @@ pub fn validate_source_entries(
             let (key, path) = (unclaimed.entry.key(), unclaimed.entry.path());
             report(
                 "SOURCE_ENTRY_UNCLAIMED",
-                format!("sources.{}.entries.{key}", unclaimed.source.name),
+                source_entry_path(&unclaimed.source.name, key),
                 format!(
                     "source '{}' entry '{key}': nothing in the module names '{path}' — no native: entry's path, no platform-qualified controller candidate's path=, no assets: pattern, and none of the source's notices. Name the file where it is used, or remove the entry.",
                     unclaimed.source.name
@@ -175,11 +181,11 @@ mod tests {
         unpinned.as_object_mut().unwrap().retain(|key, _| key == "upstream" || key == "member");
         assert_eq!(
             judge(&owner(json!({ "native/a.node": unpinned }), json!({})), None),
-            [at("SOURCE_ENTRY_UNPINNED", "sources.addon.entries.native/a.node")]
+            [at("SOURCE_ENTRY_UNPINNED", "sources.addon.entries[\"native/a.node\"]")]
         );
         assert_eq!(
             judge(&owner(json!({ "native/a.node": pinned("u"), "native/other.node": pinned("v") }), json!({})), None),
-            [at("SOURCE_ENTRY_UNCLAIMED", "sources.addon.entries.native/other.node")]
+            [at("SOURCE_ENTRY_UNCLAIMED", "sources.addon.entries[\"native/other.node\"]")]
         );
         let built = json!({ "sources": { "addon": { "version": "1", "url": "https://e.test/x.tgz", "archive": "tar.gz",
             "notices": ["./LICENSE"], "entries": { "native/a.node": pinned("u") }, "build": { "cargo": "rust" } } } });
@@ -198,7 +204,7 @@ mod tests {
         let entries = json!({ "native/a.node": pinned("u"), "native/b.node": { "target": "a.node" }, });
         assert_eq!(
             judge(&owner(entries, native), None),
-            [at("SOURCE_LINK_TARGET_UNRESOLVED", "sources.addon.entries.native/b.node.target")]
+            [at("SOURCE_LINK_TARGET_UNRESOLVED", "sources.addon.entries[\"native/b.node\"].target")]
         );
     }
 
@@ -207,7 +213,7 @@ mod tests {
         let nested = json!({ "native/a.node": pinned("u"), "native/a.node/b": pinned("v") });
         assert_eq!(
             judge(&owner(nested, json!({})), None),
-            [at("SOURCE_ENTRY_NESTED", "sources.addon.entries.native/a.node/b")]
+            [at("SOURCE_ENTRY_NESTED", "sources.addon.entries[\"native/a.node/b\"]")]
         );
         let insecure = json!({ "sources": { "addon": { "version": "1", "purl": "pkg:generic/addon", "url": "http://e.test/x.tgz",
             "archive": "tar.gz", "notices": ["./LICENSE"], "entries": { "native/a.node": pinned("u") } } } });

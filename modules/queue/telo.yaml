@@ -13,13 +13,10 @@ metadata:
     delayed delivery and dead-lettering, so work survives crashes and restarts.
     Delivery is at-least-once; messages can be deduplicated, looked up,
     cancelled and requeued by id, and handled in order per group.
-requires:
-  # `x-telo-serializable`, a bounded `Telo.Duration` argument and the retry
-  # policy's duration delays, `retryAfter` and `x-telo-retry-for` are first
-  # read in 0.129.0: an older analyzer refuses the bounds and the duration
-  # delays, and enforces none of the rest. Forward-declared: 0.129.0 is the
-  # release that carries them.
-  telo: ">=0.129.0"
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports:
   kinds: [Queue, AddressableQueue, Enqueue, EnqueueMany, Worker, Drain, Stats, Status, List, Cancel, Requeue]
   resources: [GroupBy, EnqueueItem]
@@ -32,10 +29,8 @@ exports:
       path: ./nodejs/queue.mjs
       source: ./nodejs/src/index.ts
 ---
-# Queue.Queue — one durable typed queue. A backend provides a kind extending it
-# (or AddressableQueue) whose instance implements the store contract
-# (docs/store-contract.md). The operation kinds own every code and every retry
-# and dead-letter decision; a store stores.
+# A backend's instance implements docs/store-contract.md; the operation kinds own
+# every code and every retry and dead-letter decision.
 kind: Telo.Abstract
 metadata:
   name: Queue
@@ -85,10 +80,9 @@ schema:
     retention:
       title: Retention
       description: >-
-        How long a completed or cancelled message keeps its id after it settled.
-        An enqueue with that id inside the window stores nothing; after it, the
-        message reads as absent and the id is free. Dead messages are kept
-        whatever their age.
+        How long a completed or cancelled message keeps its id after it settled;
+        after it, the message reads as absent and the id is free. Dead messages are
+        kept whatever their age.
       x-telo-type: { name: Telo.Duration, minimum: 0s }
 ---
 # Queue.GroupBy — the field an ordering-capable backend declares: a path
@@ -128,9 +122,8 @@ schema:
     id:
       title: Id
       description: >-
-        The message's id. On an addressable queue an id names at most one
-        message, so an enqueue repeating one stores nothing. Omitted, a fresh id
-        is minted.
+        The message's id, minted when omitted. On an addressable queue an enqueue
+        repeating an id stores nothing.
       type: string
       minLength: 1
       maxLength: 128

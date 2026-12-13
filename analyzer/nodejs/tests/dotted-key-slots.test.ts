@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import { normalizeInlineResources } from "../src/normalize-inline-resources.js";
+import { listResolution } from "../src/reference-resolution.js";
+import { resolveRefSentinels } from "../src/resolve-ref-sentinels.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 // A property name holding a dot is one key: `font.body` is a slot of its own,
@@ -66,7 +68,7 @@ describe("a reference slot under a property name holding a dot", () => {
     const font = out.find((m) => m.metadata?.name === "tokens_font_body")!;
     expect(font).toMatchObject({ kind: "demo.Font", family: "Inter" });
     expect(font.metadata.xTeloOrigin).toMatchObject({
-      pathFromParent: "font.body",
+      pathFromParent: '["font.body"]',
       keysFromParent: ["font.body"],
     });
   });
@@ -81,7 +83,43 @@ describe("a reference slot under a property name holding a dot", () => {
 
   it("refuses a reference to a missing resource at that key", () => {
     expect(errors([tokens(makeTaggedSentinel("ref", "nope"))])).toEqual([
-      { code: "UNRESOLVED_REFERENCE", path: "font.body" },
+      { code: "UNRESOLVED_REFERENCE", path: '["font.body"]' },
     ]);
+  });
+});
+
+describe("an inline declaration under a property name holding a dot", () => {
+  const seqDef = {
+    kind: "Telo.Definition",
+    metadata: { name: "Seq", module: "demo" },
+    capability: "Telo.Runnable",
+    schema: {
+      type: "object",
+      properties: {
+        with: { "x-telo-scope": ["/targets"], type: "array", items: { type: "object" } },
+        targets: { type: "array" },
+      },
+    },
+  } as unknown as ResourceManifest;
+  const seq = (memberKind: string) => ({
+    kind: "demo.Seq",
+    with: [{ kind: memberKind, metadata: { name: "step" } }],
+    targets: [makeTaggedSentinel("ref", "step")],
+  });
+
+  it("holds its scope apart from one nested under the key's parts", () => {
+    const holder = {
+      kind: "demo.Holder",
+      metadata: { name: "holder", module: "demo" },
+      slots: { "a.b": seq("demo.First"), a: { b: seq("demo.Second") } },
+    } as unknown as ResourceManifest;
+    const defs = new DefinitionRegistry();
+    defs.register(seqDef as never);
+
+    resolveRefSentinels([holder], undefined, undefined, listResolution([holder]), defs);
+
+    const slots = (holder as Record<string, any>).slots;
+    expect(slots["a.b"].targets[0]).toMatchObject({ kind: "demo.First", name: "step" });
+    expect(slots.a.b.targets[0]).toMatchObject({ kind: "demo.Second", name: "step" });
   });
 });

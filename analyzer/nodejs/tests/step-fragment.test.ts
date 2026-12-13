@@ -4,7 +4,7 @@ import {
   manifestFragmentOf,
   MANIFEST_SCHEMA_URI,
 } from "../src/manifest-schemas.js";
-import { readStepSlot } from "../src/step-slot.js";
+import { freshStepName, readStepSlot } from "../src/step-slot.js";
 
 /** A kind declaring a step body, as an author writes it. */
 function definitionWithSteps(): Record<string, any> {
@@ -66,6 +66,7 @@ describe("the Step fragment", () => {
       invoke: "invoke",
       outputType: "outputType",
       value: "value",
+      name: "name",
     });
   });
 
@@ -79,5 +80,12 @@ describe("the Step fragment", () => {
       }),
     ).toEqual({ invoke: "run", outputType: "outputType" });
     expect(readStepSlot({ type: "array", items: { type: "object" } })).toBeUndefined();
+  });
+});
+
+describe("a new step's name", () => {
+  it("is the first step<N> no step of the body holds", () => {
+    expect(freshStepName(new Set(["step1", "step2"]))).toBe("step3");
+    expect(freshStepName(new Set())).toBe("step1");
   });
 });

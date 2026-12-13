@@ -200,6 +200,43 @@ describe("the outline", () => {
     expect(outline.entryPoints.find((e) => e.path === "routes[0].handler")?.match).toEqual({ path: "/orders" });
   });
 
+  it("reaches a declaration written inline as a resource, from the row or slot holding it", async () => {
+    const { analysis, deps, options } = await analyze(`kind: Telo.Application
+metadata: { name: Acme }
+targets:
+  - !ref main
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Wrap }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    inner: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+---
+kind: Acme.Job
+metadata: { name: shared }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: wrapped
+    invoke: { kind: Acme.Wrap, inner: !ref shared }
+`);
+    const outline = analysis.outline(deps, options);
+    const main = outline.resources.find((r) => r.name === "main")!;
+    const wrap = outline.resources.find((r) => r.kind === "Acme.Wrap")!;
+    expect(main.rows).toMatchObject([{ name: "wrapped", declaration: wrap.id, declares: "Acme.Wrap" }]);
+    expect(wrap).toMatchObject({ owner: main.id, ownerSite: "steps[0].invoke", capability: "Telo.Invocable" });
+    expect(wrap.edges.map((e) => [e.path, e.targetName])).toEqual([["inner", "shared"]]);
+    expect(outline.unreached).toEqual([]);
+  });
+
   it("keeps the module graph and the outline only for the same deps and options objects", async () => {
     const { analysis, deps, options, registry, manifests } = await analyze(APPLICATION);
     const graph = analysis.moduleGraph(deps, options);

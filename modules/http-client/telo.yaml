@@ -11,15 +11,12 @@ metadata:
     — base URL, default headers, timeout, redirect limit — live in a reusable
     client that individual requests inherit. Redirects are followed up to a limit,
     bodies can be streamed and network failures retried.
-requires:
-  # `Http.Client.tls` declares a `Telo.HostPath` file member, which 0.97.0 rejects
-  # as X_TELO_TYPE_UNKNOWN (recorded by http-server's own floor of the same
-  # type); the client controller also returns its effect chain from `init()`.
-  # Newer SDK imports are held by the restriction below.
-  telo: ">=0.138.0"
+requires: { telo: ">=0.138.0" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
+  - requires: { telo: ">=unreleased" }
+    reason: A request's timeout and retry backoff run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports: { kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request] }
 migrations:
   HTTP_FOLLOW_REDIRECTS_REPLACED:
@@ -33,18 +30,8 @@ migrations:
         match: { type: object, required: [followRedirects], properties: { followRedirects: { const: true } } }
         remove: [/followRedirects]
 ---
-# Http.Credential — how a client authenticates the requests made through it.
-#
-# The request about to be sent goes IN, so one abstract covers schemes that sign
-# or key off the request itself (HMAC, SigV4, a key in a query parameter), not
-# bearer tokens alone. What comes back is merged into the outgoing request.
-#
-# Invalidation is an INPUT, not a second operation: `forceRefresh: true` is what
-# distinguishes the retry after a 401 from the first attempt. Each implementation
-# decides what forcing means — a token credential bypasses its cache and
-# refreshes, a static API key returns the same header unchanged. That keeps this
-# a plain Telo.Invocable with one declared inputType, statically checkable and
-# implementable in any language.
+# Invalidation is an input (`forceRefresh`), not a second operation, so this stays
+# one plain invocable any language can implement.
 kind: Telo.Abstract
 metadata:
   name: Credential
@@ -72,10 +59,7 @@ inputType:
           headers:
             type: object
             additionalProperties: { type: string }
-            # The request as it stands BEFORE this credential is applied already
-            # carries the client's default headers — which is exactly where a
-            # per-module `apiKey` field used to put its material. Marked on the
-            # way IN for the same reason the result is marked on the way out.
+            # Already carries the client's default headers, which may hold a key.
             x-telo-sensitive: true
           query: { type: object, additionalProperties: { type: string }, x-telo-sensitive: true }
       forceRefresh:
@@ -95,11 +79,7 @@ outputType:
       headers:
         type: object
         additionalProperties: { type: string }
-        # Auth material BY DEFINITION, and making a credential a dispatched
-        # invocable turns it into an invoke OUTPUT — which rides the debug wire
-        # on every call under `--inspect`, i.e. every watch session. Marked here
-        # on the abstract, so every implementation inherits it rather than each
-        # one remembering.
+        # Auth material, marked on the abstract so every implementation inherits it.
         x-telo-sensitive: true
         description: >-
           Headers to apply. They override the client's default headers, and are
@@ -111,16 +91,8 @@ outputType:
         x-telo-sensitive: true
         description: Query parameters to apply, under the request's own by the same rule.
 ---
-# The credentials that are just a value the author already holds.
-#
-# Http.Credential had exactly one implementation — OAuth's — so every module
-# talking to a keyed API grew its own `apiKey` field and applied it by hand,
-# which is a second way to say the same thing and a second place for the 401
-# retry to not happen. These cover what those fields were doing.
-#
-# Static means `forceRefresh` returns the same material, which the abstract
-# already anticipates: re-acquiring a written-down value yields what it had, the
-# retry fails again, and the error propagates — the key is wrong, not stale.
+# Static credentials: `forceRefresh` returns the same material, so a rejected key
+# fails again and the error propagates.
 kind: Telo.Definition
 metadata:
   name: BearerToken
@@ -136,8 +108,7 @@ throws:
     ERR_INVALID_CREDENTIAL:
       description: >-
         The configured material was absent or empty — typically a variable that
-        resolved to `""`. Refused here rather than sent, which would surface as the
-        server's 401 one indirection from the line that has to change.
+        resolved to `""` — so nothing was sent.
 schema:
   type: object
   additionalProperties: false
@@ -173,8 +144,7 @@ throws:
     ERR_INVALID_CREDENTIAL:
       description: >-
         The configured material was absent or empty — typically a variable that
-        resolved to `""`. Refused here rather than sent, which would surface as the
-        server's 401 one indirection from the line that has to change.
+        resolved to `""` — so nothing was sent.
 schema:
   type: object
   additionalProperties: false
@@ -250,8 +220,7 @@ throws:
     ERR_INVALID_CREDENTIAL:
       description: >-
         The configured material was absent or empty — typically a variable that
-        resolved to `""`. Refused here rather than sent, which would surface as the
-        server's 401 one indirection from the line that has to change.
+        resolved to `""` — so nothing was sent.
 schema:
   type: object
   additionalProperties: false
@@ -332,11 +301,9 @@ schema:
       title: Retry
       $ref: "telo://manifest#/$defs/RetryPolicy"
       description: >-
-        Default retry policy for requests made through this client — the common
-        case, since backoff is a property of the API being called rather than of
-        one call. An individual request replaces it wholesale. Its `retryAfter` is
-        resolved once, when the client is created, so it reads no `error` and is a
-        fixed wait; one that reads each failure is written on the request.
+        Default retry policy for requests made through this client; an individual
+        request replaces it wholesale. Its `retryAfter` is resolved once, when the
+        client is created, so it reads no `error`.
       properties:
         honorRetryAfter:
           type: boolean
@@ -350,14 +317,9 @@ schema:
       additionalProperties: false
       dependencies: { cert: [key], key: [cert], passphrase: [key] }
       description: >-
-        TLS settings for every request made through this client — a private or
-        corporate CA, a client certificate for mutual TLS, a server name override.
-        They belong to this client alone: another client in the same application
-        keeps its own, and nothing process-wide changes. Unreadable or mismatched
-        material fails the client when it starts, and a certificate the server
-        presents that is not trusted fails the request as a TLS error; neither
-        falls back to the defaults. Omitted, requests use the system's public CA
-        roots exactly as before.
+        TLS settings for this client alone: a private CA, a client certificate for
+        mutual TLS, a server name override. Unreadable or mismatched material fails
+        the client when it starts; omitted, requests use the system's public CA roots.
       properties:
         ca:
           title: CA certificates
@@ -386,9 +348,8 @@ schema:
           title: Client private key
           $ref: "#/$defs/PemSource"
           description: >-
-            Private key of `cert`, which must match it. The TLS checks never log or
-            echo it, and it is not published as the client's state. Use a secret
-            or a file, not a literal in a committed manifest.
+            Private key of `cert`, which must match it; never logged or published.
+            Use a secret or a file, not a literal in a committed manifest.
         passphrase:
           title: Key passphrase
           type: string
@@ -405,18 +366,15 @@ schema:
           type: boolean
           default: false
           description: >-
-            DANGEROUS: accept any server certificate, which removes protection
-            against impersonation and interception. Meant for local development
-            only. A warning is logged each time the client starts with it set.
+            DANGEROUS: accept any server certificate, removing protection against
+            impersonation and interception; for local development only.
     credential:
       title: Credential
       x-telo-ref: { kind: Self.Credential, use: call }
       description: >-
-        Authenticates every request made through this client. The credential is
-        consulted once per request; what it returns overrides the client's own
-        default headers but not a header the individual request sets, so an
-        explicit per-call value always wins. A response rejecting the request as
-        unauthenticated re-consults it with forceRefresh and retries once.
+        Authenticates every request made through this client, overriding the
+        client's default headers but not the request's own. A 401 response
+        re-consults it with `forceRefresh` and retries once.
   $defs:
     PemSource:
       type: object
@@ -436,23 +394,13 @@ kind: "Telo.Definition"
 metadata:
   name: "Request"
   description: >-
-    Performs an outbound HTTP call — GET, POST, PUT, PATCH, DELETE or any other method
-    — with the URL, query parameters, headers and body supplied per invocation. The
-    body may be text, JSON, raw bytes or a byte stream. Returns the final URL after
-    redirects, the status, lowercase-keyed headers and a body read as JSON, text,
-    bytes or a stream. Redirects are followed first; which final statuses count as
-    success and which are worth retrying are declared per request, with exponential
-    backoff and Retry-After honoured.
+    Performs an outbound HTTP call with any method, with the URL, query, headers and
+    a text, JSON, bytes or streamed body supplied per call. Returns the final URL
+    after redirects, the status, lowercase headers and the body; which statuses
+    count as success and which are retried, with backoff, are declared per request.
 capability: Telo.Invocable
-# The call contract. The request-parameter shape is spelled in two places that
-# say different things: HERE it is what a CALLER may pass, and on `inputs:` below
-# it is what an INSTANCE bakes in. They are not merged before validation — the
-# kernel binds this contract and checks the caller's value before the controller
-# layers the instance's values over it — which is exactly why nothing here is
-# `required`: a request that bakes its own `url` is the commonest shape in the
-# module, and requiring one would reject it. What the contract buys is type,
-# unknown-key and type-argument checking on every call site; without it the
-# step-input validator skips this kind entirely.
+# What a caller may pass; `inputs:` below is what an instance bakes in. Nothing is
+# `required` because the two are layered only after this is validated.
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -468,25 +416,20 @@ inputType:
       query:
         type: object
         additionalProperties: { type: string }
-        # A key in a query parameter is the whole of what `Http.QueryKey` does,
-        # and a per-call one is the same material by a different route.
+        # May carry a key, as a query credential does.
         x-telo-sensitive: true
         description: Query parameters appended to the URL.
       headers:
         type: object
         additionalProperties: { type: string }
-        # A per-call `Authorization` is the same token a credential would have
-        # supplied, and it rides the wire on every request under `--inspect`.
+        # May carry the token a credential would have supplied.
         x-telo-sensitive: true
         description: Request headers, merged over the client's defaults.
       body:
         description: >-
-          Payload to send. A string is sent as-is (or decoded first — see
-          `bodyEncoding`); an object is serialized as JSON, or as a form body when
-          the content type says so; bytes and byte streams are sent verbatim.
-          `anyOf` rather than `oneOf`: a reader that does not know `x-telo-type`
-          sees the byte and stream branches as empty schemas matching anything, so
-          under `oneOf` a plain string would match several branches and fail.
+          Payload to send: a string as-is (or decoded, see `bodyEncoding`), an object
+          as JSON or a form body when the content type says so, bytes and byte
+          streams verbatim.
         anyOf:
           - { type: string }
           - { type: object }
@@ -497,19 +440,15 @@ inputType:
         enum: [utf8, base64]
         default: utf8
         description: >-
-          How a STRING body is interpreted. `base64` decodes it to bytes before
-          sending, which is the escape hatch when the payload reaches the manifest
-          as text. Does not apply to bytes or a byte stream, which are sent as they
-          are. Mirrors `Fs.FileWrite.encoding`.
+          How a string body is interpreted; `base64` decodes it to bytes before
+          sending. Bytes and byte streams are sent as they are.
       responseType:
         type: string
         enum: [json, text, bytes, stream]
         description: >-
-          How to read the response body. `json` (default) parses when the content
-          type says JSON and falls back to text; `text` always returns a string;
-          `bytes` buffers the body as raw bytes, which is what a binary payload
-          needs — reading one as text corrupts it; `stream` returns a byte stream
-          without buffering. Chosen per call, unlike the deprecated `mode`.
+          How to read the response body: `json` (default) parses JSON content and
+          falls back to text, `text` returns a string, `bytes` buffers raw bytes and
+          `stream` returns a byte stream without buffering.
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#HttpRequestController]
 throws:
   codes:
@@ -621,11 +560,8 @@ outputType:
         description: Response headers, normalized to lowercase keys (per §2 of the Response Contract).
       body:
         description: |
-          Parsed JSON when the media type is application/json or ends in +json
-          (application/problem+json included), or null on an empty body with such a
-          type; raw string otherwise. Open shape — per-call
-          narrowing is the manifest author's concern (use CEL or downstream
-          Type kinds).
+          Parsed JSON when the media type is application/json or ends in +json (null
+          for an empty such body); the raw string otherwise.
 schema:
   type: "object"
   examples:
@@ -654,17 +590,14 @@ schema:
       type: "boolean"
       default: false
       description: >-
-        Whether a response classified as a failure raises. `success` decides WHICH
-        responses those are; this decides what happens to them, so the two are
-        orthogonal and neither implies the other.
+        Whether a response classified as a failure raises; `success` decides which
+        responses those are.
     success:
       title: Success
       description: >-
-        Which final responses count as successful — a list of status codes, or a
-        CEL boolean over `status`, `headers` and `body`. Defaults to `status < 400`.
-        It judges the response after redirects are followed, and a successful
-        response is never retried. `body` is null when the response is streamed, so a predicate reading it
-        must guard for null — the analyzer requires the guard.
+        Which final responses, after redirects, count as successful: a list of
+        status codes, or a CEL boolean over `status`, `headers` and `body` (null
+        when streamed). Defaults to `status < 400`.
       anyOf:
         - { type: array, items: { type: integer } }
         - { type: boolean }
@@ -679,11 +612,9 @@ schema:
     retryOn:
       title: Retry On
       description: >-
-        Which FAILED responses are worth retrying — a list of status codes, or a
-        CEL boolean over the same scope as `success`. Consulted only for responses
-        `success` already rejected. Defaults to 408, 429, 500, 502, 503 and 504
-        when `retry.attempts` is non-zero. A predicate is what expresses a failure
-        whose meaning is in the body rather than the status.
+        Which responses `success` rejected are worth retrying: a list of status
+        codes, or a CEL boolean over the same scope. Defaults to 408, 429, 500, 502,
+        503 and 504 when `retry.attempts` is non-zero.
       anyOf:
         - { type: array, items: { type: integer } }
         - { type: boolean }
@@ -697,36 +628,25 @@ schema:
           body: { type: ["object", "array", "string", "number", "boolean", "null"] }
     retry:
       title: Retry
-      # The shared policy plus the one field only a RESPONSE can supply. Merging
-      # the sibling at the `$ref` is what keeps this schema CLOSED — `allOf`
-      # cannot, since a branch only ever sees its own `properties`.
+      # The sibling merged at the `$ref` keeps this schema closed; `allOf` cannot.
       $ref: "telo://manifest#/$defs/RetryPolicy"
       description: >-
-        How a retryable failure is re-attempted. Network failures
-        (`ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT`) are retried whatever
-        `retryOn` says; a response is retried when `retryOn` accepts it. Each
-        attempt follows the whole redirect chain. `retryAfter` and `nonRetryable`
-        read each failure as `error`: a network failure under its code with its
-        `data` (`url`, and `reason` for the first), and a retried response as `ERR_HTTP_STATUS` with `data`
-        holding its `status`, `url`, `headers` and `body` (null when streamed).
-        A duration `retryAfter` yields is waited instead of both the backoff and
-        the `Retry-After` header, capped by `maxDelay`.
+        How a retryable failure is re-attempted: network failures always, a
+        response when `retryOn` accepts it. `retryAfter` and `nonRetryable` read a
+        retried response as `error` with code `ERR_HTTP_STATUS` and its `status`,
+        `url`, `headers` and `body` as `data`.
       properties:
         honorRetryAfter:
           type: boolean
           default: true
           description: >-
             Wait as long as a `Retry-After` header asks, when it asks for longer
-            than the computed delay and `retryAfter` yields nothing. The server's
-            number is better information than any local curve.
+            than the computed delay and `retryAfter` yields nothing.
     retries:
       title: Retries
       $ref: "telo://manifest#/$defs/RetryAttempts"
       description: >-
         DEPRECATED — use `retry.attempts`, which this sets when `retry` is absent.
-        Kept because a migration entry matches a literal document kind and a
-        consumer writes `kind: <TheirAlias>.Request`, so no core entry can rewrite
-        it.
     mode:
       title: Mode
       type: "string"
@@ -734,17 +654,13 @@ schema:
       default: "buffer"
       description: >-
         DEPRECATED — use the per-call `responseType`, which this maps onto
-        (`buffer` → `json`, `stream` → `stream`) when a call declares none. Being
-        config rather than an input is the defect: a kind wrapping Http.Request
-        cannot vary it per call. Kept for the same reason as `retries`.
+        (`buffer` → `json`, `stream` → `stream`) when a call declares none.
     inputs:
       title: Inputs
       type: "object"
       description: >-
-        Request parameters baked into this instance, layered UNDER whatever a call
-        passes. Spelled out here as well as in `inputType` because the two say
-        different things — this is what the instance supplies, that is what a
-        caller may pass — and nothing merges them before the contract is validated.
+        Request parameters baked into this instance, layered under whatever a call
+        passes.
       examples:
         - { url: https://jsonplaceholder.typicode.com/todos/1, method: GET }
         - url: https://jsonplaceholder.typicode.com/posts
@@ -773,8 +689,7 @@ schema:
         body:
           title: Body
           description: >-
-            Payload to send. Same shape and same reason for `anyOf` as the `inputType`
-            contract's `body`.
+            Payload to send, of the same shape as the `inputType` contract's `body`.
           anyOf:
             - { type: "string" }
             - { type: "object" }

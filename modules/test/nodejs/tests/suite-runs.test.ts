@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { pathToFileURL } from "url";
-import { createCancellationSource, ManualClock, celTimestampFromMillis } from "@telorun/sdk";
+import { createCancellationSource, HOST_CLOCK, ManualClock, celTimestampFromMillis } from "@telorun/sdk";
 import type { RuntimeFailure } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/suite.js";
@@ -45,6 +45,7 @@ function harness(children: Record<string, FakeChild>, opts: { invoke?: (input: a
     stderr: { write: (t: string) => stderr.push(t) },
     env: {},
     now: () => celTimestampFromMillis(Date.now()),
+    clock: HOST_CLOCK,
     resolveModuleFile: async () => pathToFileURL(dir + path.sep).href,
     ensureKindRef: (entry: { kind: string; name: string }) => entry,
     rootContext: () => ({ cancellation: { isCancelled: false } }),

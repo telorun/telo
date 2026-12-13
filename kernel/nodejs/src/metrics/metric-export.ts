@@ -13,8 +13,8 @@ import type { KernelMeter, MetricReader } from "./kernel-meter.js";
  * One attached `Telo.MetricSink` — `kernel/specs/metrics.md` §5: a reader of
  * the meter collected every `interval` of the sink's own on the kernel's clock, in its temporality
  * preference, the batch written straight to the sink. A collection still
- * running when the next tick fires is not overlapped; the timer never keeps the
- * process alive. Detaching collects once more, so the last interval reaches the sink.
+ * running when the next tick fires is not overlapped; the timer is background, so
+ * it never keeps the host's run pending. Detaching collects once more, so the last interval reaches the sink.
  */
 
 export const DEFAULT_EXPORT_INTERVAL_MS = 60_000;
@@ -48,7 +48,7 @@ export class MetricExport {
     private readonly onSinkError: (sinkId: string, error: unknown, points: number) => void,
   ) {
     this.#reader = meter.addReader(settings.temporality);
-    this.#disarm = scheduleEvery(clock, settings.intervalMs, () => void this.#export());
+    this.#disarm = scheduleEvery(clock, settings.intervalMs, () => void this.#export(), { background: true });
   }
 
   /** Stop the timer, export what the last interval recorded, and leave the meter. */

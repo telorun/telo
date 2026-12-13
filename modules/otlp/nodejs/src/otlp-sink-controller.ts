@@ -55,7 +55,7 @@ class OtlpSink implements LogSinkInstance {
   readonly #timeoutMs: number;
   readonly #resourceAttributes: Record<string, unknown>;
   readonly #ctx: ResourceContext;
-  #timer: ReturnType<typeof setInterval> | undefined;
+  #disarm: (() => void) | undefined;
   #closed = false;
 
   constructor(sinkId: string, config: OtlpSinkConfig, policy: SinkBufferPolicy, ctx: ResourceContext) {
@@ -68,8 +68,18 @@ class OtlpSink implements LogSinkInstance {
     this.#ctx = ctx;
     this.#buffer = new RecordBuffer(policy, () => ctx.logging.recordDrop(sinkId, "buffer_full"));
 
-    this.#timer = setInterval(() => void this.flush(), policy.flushIntervalMs);
-    (this.#timer as { unref?: () => void }).unref?.();
+    // Background: nothing awaits a flush, and closing flushes what is left.
+    const arm = () => {
+      this.#disarm = ctx.clock.schedule(
+        policy.flushIntervalMs,
+        () => {
+          arm();
+          void this.flush();
+        },
+        { background: true },
+      );
+    };
+    arm();
   }
 
   write(record: LogRecord): void {
@@ -82,7 +92,7 @@ class OtlpSink implements LogSinkInstance {
     if (records.length === 0) return;
 
     const payload = toOtlpPayload(records, { resourceAttributes: this.#resourceAttributes as never });
-    const failure = await postOtlp(this.#endpoint, this.#headers, this.#timeoutMs, payload);
+    const failure = await postOtlp(this.#ctx.clock, this.#endpoint, this.#headers, this.#timeoutMs, payload);
     // A failed export loses the whole batch, so count every record, not one per
     // batch — a shutdown report that says "1" when a buffer of 8192 was lost is
     // the silent-loss §10.4 forbids. The reason is surfaced too, so an operator
@@ -108,10 +118,8 @@ class OtlpSink implements LogSinkInstance {
     if (this.#closed) return;
     await this.flush();
     this.#closed = true;
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = undefined;
-    }
+    this.#disarm?.();
+    this.#disarm = undefined;
   }
 }
 

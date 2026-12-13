@@ -1,5 +1,4 @@
 import {
-  deriveContext,
   executeInvokeStep,
   getRefIdentity,
   predicateResult,
@@ -48,15 +47,9 @@ export async function startBootEntries(
   ctx: InvokeContext,
 ): Promise<void> {
   const steps: Record<string, unknown> = {};
-  // The run's own context, carrying only the per-dispatch place of the inputs
-  // the leaf sends.
-  const dispatchCtx = (sent: InvokeContext | undefined): InvokeContext =>
-    sent?.inputsAt === undefined && sent?.calledAt === undefined
-      ? ctx
-      : deriveContext(ctx, {
-          ...(sent.inputsAt === undefined ? {} : { inputsAt: sent.inputsAt }),
-          ...(sent.calledAt === undefined ? {} : { calledAt: sent.calledAt }),
-        });
+  // The leaf derives what it sends from `ctx`: a step `timeout:`'s cancellation
+  // and the per-dispatch place of the inputs ride on it, so it is passed on whole.
+  const dispatchCtx = (sent: InvokeContext | undefined): InvokeContext => sent ?? ctx;
   const stepCtx: InvokeStepContext = {
     expandValue: (value, scope) => context.expandWith(value, scope),
     invoke: (kind, name, inputs, options?: { ctx?: InvokeContext }) =>

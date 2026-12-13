@@ -143,3 +143,49 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/* A drag on the canvas: what was lifted, where it may end, and the one it is over. */
+.react-flow__node[data-lifted-source] {
+  opacity: 0.4;
+}
+[data-drop-valid] {
+  outline: 1.5px dashed rgb(99 102 241 / 0.75);
+  outline-offset: -1px;
+}
+[data-drop-over="ok"] {
+  outline: 2px solid rgb(99 102 241);
+  outline-offset: -1px;
+  background-image: linear-gradient(rgb(99 102 241 / 0.08), rgb(99 102 241 / 0.08));
+}
+[data-drop-over="refuse"] {
+  outline: 2px solid rgb(217 119 6);
+  outline-offset: -1px;
+}
+
+/* A wire being pulled: boxes that take it stand out, the rest step back. */
+[data-wiring] .react-flow__node {
+  transition: opacity 120ms;
+}
+[data-wiring] .react-flow__node[data-wire-invalid] {
+  opacity: 0.35;
+}
+[data-wiring] .react-flow__node[data-wire-valid] {
+  outline: 2px solid rgb(99 102 241 / 0.6);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+[data-wiring] .react-flow__node[data-wire-valid]:has(.react-flow__handle.connectingto.valid) {
+  outline-color: rgb(99 102 241);
+  outline-width: 3px;
+}
+.react-flow__connection .react-flow__connection-path {
+  stroke-width: 1.5;
+}
+.react-flow__connection.valid .react-flow__connection-path {
+  stroke: rgb(99 102 241);
+  stroke-width: 2;
+}
+.react-flow__connection.invalid .react-flow__connection-path {
+  stroke: rgb(217 119 6);
+  stroke-dasharray: 4 3;
+}

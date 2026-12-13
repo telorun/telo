@@ -67,6 +67,19 @@ describe("runner-protocol-schema.json", () => {
     expect(status(reason(1025))).toBe(false);
   });
 
+  it("holds a route event of an app port's host and of the session origin, which has no port", () => {
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema(schema);
+    const event = ajv.getSchema(`${schema.$id}#/$defs/RunEvent`)!;
+    const vectors = JSON.parse(readFileSync(new URL("../vectors/route-events.json", import.meta.url), "utf8"));
+    for (const { name, event: body } of vectors.valid) {
+      expect(event(body), `${name}: ${JSON.stringify(event.errors)}`).toBe(true);
+    }
+    for (const { why, event: body } of vectors.invalid) {
+      expect(event(body), why).toBe(false);
+    }
+  });
+
   it("states the byte channel's close codes the TypeScript does", () => {
     expect(schema["x-telo-byte-channel"].closeCodes).toEqual(IO_CLOSE);
   });

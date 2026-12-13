@@ -78,6 +78,7 @@ const BROKEN_ON_PURPOSE = new Set(
     "tests/__fixtures__/check-run-agreement/scope-opening-inputs/undeclared-field.yaml",
     "tests/__fixtures__/check-run-agreement/text-parameters/choice.yaml",
     "tests/__fixtures__/check-run-agreement/text-parameters/plural-en.yaml",
+    "tests/__fixtures__/check-run-agreement/declaration-not-text.yaml",
   ].map((file) => join(REPO, file)),
 );
 

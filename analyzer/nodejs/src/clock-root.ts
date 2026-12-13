@@ -2,7 +2,7 @@
  * The `clock` root, and what makes a read of it time-varying.
  *
  * `clock` is a CEL root at every site the kernel evaluates per call — a site of eval mode
- * `runtime`, or a step body — and at the creation-time fields of a `with:` member, which is
+ * `runtime` — and at the creation-time fields of a `with:` member, which is
  * created per run of its scope; it is typed by the built-in fragment
  * `telo://manifest#/$defs/Clock`. Where a value is fixed at load (a compile-eval field of a
  * declaration created at load, a choice, a rule, a function body) it is not in scope, so a
@@ -15,7 +15,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import { pathMatchesScope, type CelEvalMode, type CelEvalSites } from "./eval-paths.js";
+import { celEvalModeAt, type CelEvalMode, type CelEvalSites } from "./eval-paths.js";
 import { manifestFragment, manifestFragmentOf } from "./manifest-schemas.js";
 import { declaringScopeOf } from "./scope-members.js";
 
@@ -33,15 +33,15 @@ export function clockRootSchema(): Record<string, any> {
 }
 
 /**
- * Whether the clock exists at `path`: only where the kernel evaluates per call. That is a
- * site of mode `runtime`, or — where the caller judges no mode, a structural kind's own
- * fields — a site inside a step body, which the kernel evaluates per call whatever the
- * kind's capability (an Application's boot targets).
+ * Whether the clock exists at `path`: only where the kernel evaluates per call, a site of
+ * mode `runtime`. Where the caller judges no mode (`undefined` — a structural kind's own
+ * fields, an Application's boot targets among them) the mode is read off `sites` at
+ * `path`, so a step's `when` reads the clock and its `timeout`, evaluated once at
+ * creation, does not.
  */
 export function clockInScope(mode: CelEvalMode | null | undefined, sites?: CelEvalSites, path?: string): boolean {
-  if (mode === "runtime") return true;
-  if (mode !== undefined && mode !== null) return false;
-  return path !== undefined && (sites?.steps ?? []).some((scope) => pathMatchesScope(path, scope));
+  const judged = mode === undefined && sites && path !== undefined ? celEvalModeAt(sites, path) : mode;
+  return judged === "runtime";
 }
 
 /**

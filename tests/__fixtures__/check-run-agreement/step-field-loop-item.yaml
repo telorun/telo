@@ -1,0 +1,15 @@
+# A loop's body reads the element it binds in a step's predicate.
+kind: Telo.Application
+metadata: { name: StepFieldLoopItem }
+imports: { Run: ../../../modules/run }
+targets:
+  - !ref each
+---
+kind: Run.Iteration
+metadata: { name: each }
+collection: !cel "[1, 2]"
+steps:
+  - name: large
+    if: !cel "item > 1"
+    then:
+      - { name: kept, value: !cel "item" }

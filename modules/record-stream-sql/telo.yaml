@@ -11,10 +11,12 @@ metadata:
     write is a single guarded statement or transaction, so the database settles races
     between processes, and ages are measured on the database clock. Works on any SQL
     backend.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The journal controller reads and builds durations through the value domain (`isCelDuration`, `durationNanos`, `celDurationFromNanos`), which SDKs before 0.108.0 do not export; the resource dies at creation with a TypeError."
+  - requires: { telo: ">=unreleased" }
+    reason: A journal reader's wait runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 imports: { RecordStream: { source: ../record-stream, reexport: true }, Sql: ../sql }
 exports: { kinds: [JournalStore] }
 ---

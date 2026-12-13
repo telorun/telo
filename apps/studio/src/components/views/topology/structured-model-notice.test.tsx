@@ -31,11 +31,12 @@ describe("StructuredModelNotice", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it("says a module the engine is not analysing has no structure yet", () => {
-    render(<StructuredModelNotice status={{ state: "absent" }} onOpenSource={() => undefined} />);
+  it.each(["loading", "absent"] as const)("shows a spinner while a %s module is analysed", (state) => {
+    render(<StructuredModelNotice status={{ state }} onOpenSource={() => undefined} />);
 
-    expect(screen.getByText("Analyzing module…")).toBeInTheDocument();
-    expect(screen.getByText("The language engine is not analysing this module yet.")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Analyzing module…");
+    expect(screen.getByRole("status").querySelector("svg.animate-spin")).not.toBeNull();
+    expect(screen.queryByText(/not analysing/)).toBeNull();
   });
 
   it("sends a remote module's reader to the source view", () => {

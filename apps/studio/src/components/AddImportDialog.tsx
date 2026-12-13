@@ -9,7 +9,16 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { Box, Check, FolderOpen, Loader2, Search, TriangleAlert } from "lucide-react";
 import { type ImportableLibrary, toPascalCase } from "../loader";
-import { type HubModuleHit, hubHitTitle, importSourceForHit, matchChips, searchHubModules } from "../hub-search";
+import { type CheckoutFiles, checkoutLibraryName } from "../loader/checkout-files";
+import {
+  type HubModuleHit,
+  hubHitTitle,
+  hubLocalPath,
+  importSourceForHit,
+  foldChips,
+  matchChips,
+  searchHubModules,
+} from "../hub-search";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -23,6 +32,8 @@ import { Input } from "./ui/input";
 interface AddImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** What the search holds when the dialog opens. */
+  initialQuery?: string;
   /** Hub base URL (from settings); the client resolves the public default. */
   hubUrl: string | undefined;
   /** Workspace-local libraries the active module can import directly. */
@@ -41,6 +52,9 @@ interface AddImportDialogProps {
   isCompatible: VersionCompatibilityCheck;
   /** Adds the import — resolves once persisted, rejects with a surfaced message. */
   onSubmit: (source: string, alias: string) => Promise<void>;
+  /** The checkout a development build reads, where a hit the hub indexed from
+   *  its own disk is found again. */
+  checkout?: CheckoutFiles;
 }
 
 /** What the dialog resolved the selected candidate's version to.
@@ -54,7 +68,8 @@ type VersionResolution =
   | { status: "checking" }
   | { status: "ok" }
   | { status: "downgraded"; version: string; held: string; reason: IncompatibilityReason }
-  | { status: "none"; held: string; reason: IncompatibilityReason };
+  | { status: "none"; held: string; reason: IncompatibilityReason }
+  | { status: "unavailable"; reason: string };
 
 /** Suggests an unused alias by suffixing `2`, `3`, … when `base` is taken. */
 function dedupeAlias(base: string, used: string[]): string {
@@ -76,6 +91,9 @@ interface Candidate {
   source: string;
   alias: string;
   label: string;
+  /** A hit the hub indexed from its own disk: the library's declared name,
+   *  which the checkout must hold at `source`. */
+  local?: { name: string | undefined };
 }
 
 function deriveAlias(ref: string): string {
@@ -92,24 +110,33 @@ function candidateForLibrary(lib: ImportableLibrary): Candidate {
   return { key: lib.source, source: lib.source, alias: lib.alias, label: lib.name };
 }
 
-function candidateForHit(hit: HubModuleHit): Candidate {
-  return {
+function candidateForHit(hit: HubModuleHit, checkout: CheckoutFiles | undefined): Candidate {
+  const candidate = {
     key: hit.module.ref,
     source: importSourceForHit(hit),
     alias: deriveAlias(hit.module.ref),
     label: hubHitTitle(hit),
+  };
+  const localPath = hubLocalPath(hit);
+  if (localPath === undefined) return candidate;
+  return {
+    ...candidate,
+    source: checkout ? `${checkout.root === "/" ? "" : checkout.root}/${localPath}` : hit.module.ref,
+    local: { name: hit.module.name || undefined },
   };
 }
 
 export function AddImportDialog({
   open,
   onOpenChange,
+  initialQuery,
   hubUrl,
   libraries,
   existingAliases,
   listVersions,
   isCompatible,
   onSubmit,
+  checkout,
 }: AddImportDialogProps) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -126,6 +153,10 @@ export function AddImportDialog({
   // Only the newest selection may paint its resolution — selecting a second
   // candidate while the first is still resolving must not adopt its answer.
   const resolveId = useRef(0);
+
+  useEffect(() => {
+    if (open && initialQuery) setQuery(initialQuery);
+  }, [open, initialQuery]);
 
   // Debounced hub search; a fresh keystroke aborts the in-flight request so a
   // slow earlier response can't overwrite a newer one.
@@ -187,7 +218,37 @@ export function AddImportDialog({
     // Suggest an alias that doesn't collide with an existing import, so the
     // default never silently clobbers one (e.g. a second `Console` → `Console2`).
     if (!aliasEdited) setAlias(dedupeAlias(candidate.alias, existingAliases));
-    void resolveVersion(candidate);
+    void (candidate.local ? resolveLocal(candidate, candidate.local.name) : resolveVersion(candidate));
+  }
+
+  /** A hit the hub read off its own disk is importable only as the same library
+   *  found at that path in this build's checkout. */
+  async function resolveLocal(candidate: Candidate, name: string | undefined) {
+    const id = ++resolveId.current;
+    if (!checkout) {
+      setResolution({
+        status: "unavailable",
+        reason:
+          "The hub read this module from files on its own disk. Only a development build of Studio served from the same checkout can import it.",
+      });
+      return;
+    }
+    setResolution({ status: "checking" });
+    try {
+      const found = await checkoutLibraryName(checkout, candidate.source);
+      if (resolveId.current !== id) return;
+      setResolution(
+        found !== undefined && (name === undefined || found === name)
+          ? { status: "ok" }
+          : {
+              status: "unavailable",
+              reason: `No library${name ? ` named ${name}` : ""} at ${candidate.source} in the checkout this Studio is served from.`,
+            },
+      );
+    } catch (err) {
+      if (resolveId.current !== id) return;
+      setResolution({ status: "unavailable", reason: err instanceof Error ? err.message : String(err) });
+    }
   }
 
   /** Re-points a versioned candidate at the newest version this telo can host.
@@ -348,8 +409,9 @@ export function AddImportDialog({
               </div>
             )}
             {hits.map((hit) => {
-              const candidate = candidateForHit(hit);
+              const candidate = candidateForHit(hit, checkout);
               const chips = matchChips(hit);
+              const folded = foldChips(chips);
               const active = selected?.key === candidate.key;
               return (
                 <button
@@ -389,10 +451,10 @@ export function AddImportDialog({
                   )}
                   {chips.length > 0 && (
                     <span className="flex flex-wrap gap-1">
-                      {chips.slice(0, 6).map((chip) => (
+                      {folded.shown.map((chip) => (
                         <span
                           key={`${chip.instance}:${chip.name}`}
-                          title={chip.instance ? "Ready-made instance" : undefined}
+                          data-tooltip={chip.instance ? "Ready-made instance" : undefined}
                           className={
                             chip.instance
                               ? "inline-flex items-center gap-1 rounded border border-dashed border-zinc-300 px-1.5 py-0.5 text-[10px] italic text-zinc-400 dark:border-zinc-600 dark:text-zinc-500"
@@ -403,6 +465,14 @@ export function AddImportDialog({
                           {chip.name}
                         </span>
                       ))}
+                      {folded.hidden.length > 0 && (
+                        <span
+                          data-tooltip={folded.hidden.map((chip) => chip.name).join(", ")}
+                          className="rounded px-1.5 py-0.5 text-[10px] text-zinc-400 dark:text-zinc-500"
+                        >
+                          +{folded.hidden.length} more
+                        </span>
+                      )}
                     </span>
                   )}
                 </button>
@@ -448,6 +518,13 @@ export function AddImportDialog({
             </p>
           )}
 
+          {selected && resolution.status === "unavailable" && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+              <span>{resolution.reason}</span>
+            </p>
+          )}
+
           {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
 
           <div className="flex justify-end gap-2">
@@ -464,7 +541,13 @@ export function AddImportDialog({
               onClick={() => void submit()}
               // Held while the version resolves: clicking early would write the
               // version the search reported rather than the one that runs here.
-              disabled={!selected || !alias.trim() || submitting || resolution.status === "checking"}
+              disabled={
+                !selected ||
+                !alias.trim() ||
+                submitting ||
+                resolution.status === "checking" ||
+                resolution.status === "unavailable"
+              }
             >
               {submitting ? "Adding…" : resolution.status === "checking" ? "Checking…" : "Add import"}
             </Button>

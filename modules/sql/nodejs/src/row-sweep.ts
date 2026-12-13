@@ -53,7 +53,7 @@ export interface RowSweepOptions {
  */
 export class RowSweep {
   private readonly intervalMs: number;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disarm: (() => void) | undefined;
   private pass: Promise<void> | undefined;
   private stopped = true;
   private started = false;
@@ -88,20 +88,24 @@ export class RowSweep {
 
   private schedule(delayMs: number): void {
     if (this.stopped) return;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.pass = this.sweep().finally(() => {
-        this.pass = undefined;
-        this.schedule(this.intervalMs);
-      });
-    }, delayMs);
-    this.timer.unref?.();
+    // Background: nothing awaits a sweep, so it never keeps the process up on its own.
+    this.disarm = this.options.ctx.clock.schedule(
+      delayMs,
+      () => {
+        this.disarm = undefined;
+        this.pass = this.sweep().finally(() => {
+          this.pass = undefined;
+          this.schedule(this.intervalMs);
+        });
+      },
+      { background: true },
+    );
   }
 
   private async stop(): Promise<void> {
     this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = undefined;
+    this.disarm?.();
+    this.disarm = undefined;
     await this.pass;
   }
 

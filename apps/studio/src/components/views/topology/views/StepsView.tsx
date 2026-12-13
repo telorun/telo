@@ -22,7 +22,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { topologyRoleOf } from "@telorun/analyzer";
+import { freshStepName, topologyRoleOf } from "@telorun/analyzer";
 import { useMemo, useState } from "react";
 import { isModuleRootKind } from "../../../../application-adapter";
 import { isRecord } from "../../../../lib/utils";
@@ -55,6 +55,7 @@ import {
   toRefValue,
 } from "../../../resource-schema-form/ref-candidates";
 import type { ResolvedResourceOption } from "../../../resource-schema-form/types";
+import { declaredReferences } from "../declared-names";
 import {
   buildStepList,
   type StepAddition,
@@ -64,7 +65,6 @@ import {
 } from "../step-list-model";
 import {
   appendAt,
-  freshStepName,
   mergeAt,
   newStep,
   pointerSegment,
@@ -141,11 +141,15 @@ export function StepsView({
     // it — the contract `telo check` validates the call site against, so the
     // form offers the keys the checker demands. Leaving it unsupplied silently
     // turns every typed `inputs:` form into a freeform map.
+    const references = declaredReferences(
+      viewData.manifest.resources.filter((r) => !isModuleRootKind(r.kind)),
+      refResolver,
+    );
     const signatureOf = (name: string) => {
-      const declared = viewData.manifest.resources.find((r) => r.name === name);
-      if (!declared || !structuredModel) return undefined;
-      const input = structuredModel.inputTypeForKind(declared.kind);
-      const output = structuredModel.outputTypeForKind(declared.kind);
+      const kind = references.get(name);
+      if (!kind || !structuredModel) return undefined;
+      const input = structuredModel.inputTypeForKind(kind);
+      const output = structuredModel.outputTypeForKind(kind);
       if (!input && !output) return undefined;
       return {
         ...(input ? { input: { schema: input, set: true } satisfies TypeSignature } : {}),
@@ -158,12 +162,10 @@ export function StepsView({
       variants,
       root: schema,
       pointer: `/${field}`,
-      declared: new Set(
-        viewData.manifest.resources.filter((r) => !isModuleRootKind(r.kind)).map((r) => r.name),
-      ),
+      declared: new Set(references.keys()),
       signatureOf,
     });
-  }, [field, stepSchema, variants, schema, steps, viewData, structuredModel]);
+  }, [field, stepSchema, variants, schema, steps, viewData, structuredModel, refResolver]);
 
   const target = { kind: resource.kind, name: resource.name };
   const editable = !!onMoveField && !!onRemoveField;
@@ -751,7 +753,7 @@ function StepCard({
             {...attributes}
             {...listeners}
             className="shrink-0 cursor-grab text-zinc-300 hover:text-zinc-500 active:cursor-grabbing dark:text-zinc-600"
-            title="Drag to reorder, or into another branch"
+            data-tooltip="Drag to reorder, or into another branch" aria-label="Drag to reorder, or into another branch"
           >
             <GripVertical className="size-4" />
           </button>
@@ -773,7 +775,7 @@ function StepCard({
             {entry.unresolved && (
               <span
                 className="flex items-center gap-0.5 text-[10px] text-amber-600 dark:text-amber-400"
-                title={`No resource named ${entry.target} is declared in this module`}
+                data-tooltip={`No resource named ${entry.target} is declared in this module`}
               >
                 <AlertTriangle className="size-3" />
                 unresolved
@@ -818,7 +820,7 @@ function StepCard({
           <button
             className="shrink-0 rounded text-zinc-300 hover:text-zinc-500 dark:text-zinc-600"
             onClick={openTarget}
-            title={`Show ${entry.target}`}
+            data-tooltip={`Show ${entry.target}`} aria-label={`Show ${entry.target}`}
           >
             <ChevronRight className="size-4" />
           </button>
@@ -827,7 +829,7 @@ function StepCard({
           <button
             className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
             onClick={() => onRemoveField(target, entry.pointer)}
-            title="Remove this step"
+            data-tooltip="Remove this step" aria-label="Remove this step"
           >
             <X className="size-4" />
           </button>
@@ -971,7 +973,7 @@ function StripBase({
 }) {
   const props = {
     className: `flex w-full items-center gap-1.5 border px-2 py-1 text-left ${className}`,
-    title,
+    "data-tooltip": title,
   };
   return as === "button" ? (
     <button {...props} onClick={onClick}>

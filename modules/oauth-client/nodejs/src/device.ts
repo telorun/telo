@@ -2,6 +2,7 @@ import {
   ERR_INVOKE_CANCELLED,
   InvokeError,
   RuntimeError,
+  type Clock,
   type InvokeContext,
   type ResourceContext,
   type ResourceInstance,
@@ -48,6 +49,7 @@ export class DeviceAuthorizationResource extends DeviceOperation {
     if (client.clientSecret !== null) body.set("client_secret", client.clientSecret);
 
     const response = await withDeadline(
+      client.clock,
       deviceAuthorizationEndpoint,
       timeoutMs,
       invokeCtx?.cancellation.signal,
@@ -87,15 +89,16 @@ export class DeviceAuthorizationResource extends DeviceOperation {
 
 /** Wait, but wake immediately if the invocation is cancelled — a poll loop that
  *  ignores the signal keeps running for minutes after SIGINT. */
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
   return new Promise<void>((resolve) => {
+    let disarm = () => {};
     const done = () => {
-      clearTimeout(timer);
+      disarm();
       signal?.removeEventListener("abort", done);
       resolve();
     };
-    const timer = setTimeout(done, ms);
+    disarm = clock.schedule(ms, done);
     signal?.addEventListener("abort", done, { once: true });
   });
 }
@@ -112,7 +115,7 @@ export class DeviceTokenResource extends DeviceOperation {
       (inputs.interval == null ? 5 : integerSetting(inputs.interval, this.label, "interval")) * 1000;
 
     while (this.source.now() < deadline) {
-      await sleep(intervalMs, signal);
+      await sleep(this.source.client.clock, intervalMs, signal);
       if (signal?.aborted) {
         throw new InvokeError(ERR_INVOKE_CANCELLED, "Device authorization polling was cancelled");
       }

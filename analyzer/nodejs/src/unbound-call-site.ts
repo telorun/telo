@@ -18,6 +18,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { resolveLocalRef } from "./schema-walk.js";
 
@@ -78,7 +79,7 @@ export function unboundCallSources(
       value.forEach((item, index) => visit(item, `${path}[${index}]`));
       return;
     }
-    for (const [key, child] of Object.entries(value)) visit(child, path ? `${path}.${key}` : key);
+    for (const [key, child] of Object.entries(value)) visit(child, appendConcreteKey(path, key));
   };
   visit(manifest, "");
   return out;

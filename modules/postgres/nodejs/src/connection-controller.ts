@@ -1,4 +1,4 @@
-import { integerInput, toPlainJson, type Logger, type ResourceContext } from "@telorun/sdk";
+import { integerInput, toPlainJson, type Clock, type Logger, type ResourceContext } from "@telorun/sdk";
 import { quoteAnsiIdentifier, SqlConnectionBase, type SqlDialect } from "@telorun/sql";
 import { CompiledQuery, Kysely, PostgresDialect } from "kysely";
 import { Pool, type ClientConfig } from "pg";
@@ -156,6 +156,7 @@ function handleDisconnects(pool: Pool, log: Logger): void {
  * Returns the stop function. `0` disables the sweep.
  */
 function startHealthCheck(
+  clock: Clock,
   pool: Pool,
   intervalMs: number,
   minConnections: number,
@@ -171,22 +172,32 @@ function startHealthCheck(
   // very mechanism that exists to detect that case, so each probe gets its own
   // deadline and the sweep moves on at the next tick. The abandoned query still
   // settles eventually and releases its connection.
+  // Every timer of the sweep is background: it must never be the reason the process stays up.
   const probe = (): Promise<unknown> => {
-    let deadline: NodeJS.Timeout;
+    let disarmDeadline = () => {};
     const timeout = new Promise((_, reject) => {
-      deadline = setTimeout(
-        () => reject(new Error(`liveness probe exceeded ${intervalMs}ms`)),
+      disarmDeadline = clock.schedule(
         intervalMs,
+        () => reject(new Error(`liveness probe exceeded ${intervalMs}ms`)),
+        { background: true },
       );
-      deadline.unref();
     });
-    return Promise.race([pool.query("SELECT 1"), timeout]).finally(() =>
-      clearTimeout(deadline),
-    );
+    return Promise.race([pool.query("SELECT 1"), timeout]).finally(() => disarmDeadline());
   };
 
   let sweeping = false;
-  const timer = setInterval(() => {
+  let disarm = () => {};
+  const arm = () => {
+    disarm = clock.schedule(
+      intervalMs,
+      () => {
+        arm();
+        sweep();
+      },
+      { background: true },
+    );
+  };
+  const sweep = () => {
     if (sweeping) return;
     const probeCount = pool.idleCount + Math.max(0, minConnections - pool.totalCount);
     if (probeCount === 0) return;
@@ -205,12 +216,10 @@ function startHealthCheck(
       .finally(() => {
         sweeping = false;
       });
-  }, intervalMs);
-  // The sweep must never be the reason the process stays alive — kernel holds
-  // decide when an app exits.
-  timer.unref();
+  };
+  arm();
 
-  return () => clearInterval(timer);
+  return () => disarm();
 }
 
 /** What `init()` opens from the need: the pool, and the configuration the
@@ -301,7 +310,7 @@ class PostgresConnection extends SqlConnectionBase {
       // pair. Performed rather than returned, because this is reached from
       // ordinary method calls — it lands on the connection's own frame and
       // closes when the connection unwinds.
-      const listener = new NotificationListener(this.#requireOpened().listenerConfig, this.ctx.log);
+      const listener = new NotificationListener(this.#requireOpened().listenerConfig, this.ctx.log, this.ctx.clock);
       await this.ctx
         .effect("notification listener", async () => {
           this.#listener = listener;
@@ -353,6 +362,7 @@ class PostgresConnection extends SqlConnectionBase {
       .effect("health check", async () => ({
         result: undefined,
         inverse: startHealthCheck(
+          ctx.clock,
           pool,
           // `pool` present but `healthCheckMs` omitted takes the schema default;
           // `pool` omitted entirely never reaches AJV's property defaults, so the

@@ -65,12 +65,16 @@ export function assignRanks(
    *  it DRAWS: a column the reader cannot see a reason for is worse than no
    *  column, and an ambient hold is collapsed to a name rather than a line. */
   edges: readonly GraphEdge[] = graph.edges,
+  /** The edges are the DRAWN ones, so a `shape` edge among them names an
+   *  instance (a page a link opens) and moves work like any reference; the rest
+   *  name a type and are never drawn. */
+  shapeEdgesMove = false,
 ): Map<string, number> {
   const ranks = new Map<string, number>();
   const out = new Map<string, string[]>();
   const hasIncoming = new Set<string>();
   for (const edge of edges) {
-    if (edge.class === "shape" || edge.class === "data") continue;
+    if ((edge.class === "shape" && !shapeEdgesMove) || edge.class === "data") continue;
     if (!edge.to || edge.to === edge.from) continue;
     out.set(edge.from, [...(out.get(edge.from) ?? []), edge.to]);
     hasIncoming.add(edge.to);
@@ -94,6 +98,39 @@ export function assignRanks(
     if (!ranks.has(node.id)) visit(node.id, 0, new Set());
   }
   return ranks;
+}
+
+/**
+ * The boxes no chain of drawn edges connects to the module root, in either
+ * direction — what a reader still has to attach. An edge into the root's tree
+ * from a box makes that box attached, so no drawn edge ever crosses between the
+ * two sets. A state read is not counted: it is drawn only while its box is
+ * selected, and selecting must not move a box to the other side.
+ */
+export function detachedBoxes(
+  ids: Iterable<string>,
+  edges: readonly GraphEdge[],
+  /** Pairs of ids that are one box for this purpose: a box and what it owns. */
+  links: Iterable<readonly [string, string]>,
+  rootId: string,
+): Set<string> {
+  const parent = new Map<string, string>();
+  const find = (id: string): string => {
+    let at = parent.get(id) ?? id;
+    while (at !== (parent.get(at) ?? at)) at = parent.get(at) ?? at;
+    parent.set(id, at);
+    return at;
+  };
+  const join = (a: string, b: string): void => void parent.set(find(a), find(b));
+  for (const [a, b] of links) join(a, b);
+  for (const edge of edges) {
+    if (edge.class === "data" || !edge.to) continue;
+    join(edge.from, edge.to);
+  }
+  const all = [...ids];
+  if (!all.includes(rootId)) return new Set();
+  const attached = find(rootId);
+  return new Set(all.filter((id) => find(id) !== attached));
 }
 
 /** Nodes a view draws as boxes of their own: everything the module declares

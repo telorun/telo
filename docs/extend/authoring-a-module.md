@@ -247,7 +247,7 @@ failed `run()`, a teardown. Three consequences worth knowing:
 - **A subclass extends its parent's chain** (`super.init(ctx).effect(…)`), and
   unwinding is the reverse of construction automatically.
 - **`acquireHold()` is an effect**, so a hold you forget to release is reclaimed
-  when the resource unwinds instead of keeping the process alive.
+  when the resource unwinds instead of keeping the application from finishing.
 
 Use the generator form when one step allocates several things — each `yield`
 registers that allocation's inverse the moment it completed:
@@ -272,6 +272,28 @@ try { … } finally { await dispose(); }
 
 Disposal is idempotent and unordered. Full contract:
 `kernel/specs/revertible-effects.md`.
+
+### Waiting on the clock
+
+Read the time with `ctx.now()` and arm every timer on `ctx.clock` — never
+`Date.now()` or `setTimeout` — so a shifted clock and a host stepping the
+application's time move your timers with everything else:
+
+```ts
+const disarm = ctx.clock.schedule(ms, () => resolve());
+```
+
+An armed timer is **pending work**: while it is armed the process stays up, so a
+call waiting on it is never cut short by the process running out of other work.
+A timer nothing awaits — a lease renewal, a sweep, a flush interval — is armed
+`background`, and never keeps the process up on its own:
+
+```ts
+ctx.clock.schedule(intervalMs, () => void this.sweep(), { background: true });
+```
+
+A hold (`acquireHold()`) is the other half: it says the application is not
+finished — a Service takes one while it runs — and keeps nothing alive itself.
 
 ## Step 3 — wire the build
 

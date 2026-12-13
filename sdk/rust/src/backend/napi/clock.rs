@@ -10,7 +10,7 @@ use napi::{Env, JsFunction, JsNumber, JsObject, JsUnknown};
 
 use super::lifecycle::{reply, HostThread, JsHandle};
 use super::napi_failure;
-use crate::{guard, Clock, ControllerError, Disarm, Fire, Result, Timestamp};
+use crate::{guard, Clock, ControllerError, Disarm, Fire, Result, ScheduleOptions, Timestamp};
 
 /// An `Env` carried with the thread it is valid on.
 #[derive(Clone, Copy)]
@@ -85,7 +85,7 @@ impl Clock for NapiClock {
         Ok(Duration::from_secs_f64(ms / 1000.0))
     }
 
-    fn schedule(&self, delay: Duration, fire: Fire) -> Result<Disarm> {
+    fn schedule(&self, delay: Duration, fire: Fire, options: ScheduleOptions) -> Result<Disarm> {
         let disarm = self.on_js_thread("clock.schedule()", move |env, clock| {
             let fire = Mutex::new(Some(fire));
             (|| -> napi::Result<JsHandle> {
@@ -101,7 +101,10 @@ impl Clock for NapiClock {
                     Ok(())
                 })?;
                 let ms = env.create_double(delay.as_secs_f64() * 1000.0)?.into_unknown();
-                let disarm: JsUnknown = schedule.call(Some(&clock_object), &[ms, on_due.into_unknown()])?;
+                let mut armed_as = env.create_object()?;
+                armed_as.set_named_property("background", env.get_boolean(options.background)?)?;
+                let disarm: JsUnknown =
+                    schedule.call(Some(&clock_object), &[ms, on_due.into_unknown(), armed_as.into_unknown()])?;
                 JsHandle::new(&env, disarm, &clock.host())
             })()
             .map_err(napi_failure)

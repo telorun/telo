@@ -8,7 +8,7 @@ controllers: [pkg:cargo/rust-clock-probe?local_path=./rust]
 schema: { type: object, additionalProperties: false }
 inputType:
   kind: Telo.JsonSchema
-  schema: { type: object, properties: { arm: { type: integer } }, additionalProperties: false }
+  schema: { type: object, properties: { arm: { type: integer }, background: { type: boolean } }, additionalProperties: false }
 outputType:
   kind: Telo.JsonSchema
   schema: { type: object, properties: { fired: { type: boolean } }, required: [fired], additionalProperties: false }

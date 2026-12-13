@@ -21,6 +21,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AccessorBinding } from "./accessor-binding.js";
 import type { DelegatedBinding } from "./delegated-binding.js";
@@ -109,7 +110,7 @@ const moduleOf = (declaration: { metadata?: unknown }): string | undefined => {
 };
 
 const joinPath = (prefix: string, path: string): string =>
-  prefix === "" ? path : path.startsWith("[") ? `${prefix}${path}` : `${prefix}.${path}`;
+  prefix === "" ? path : joinConcretePath(prefix, path);
 
 /** A slot declaring no use is read as a control transfer, as the call graph reads it. */
 const usesOf = (uses: readonly RefUse[] | undefined): readonly RefUse[] =>

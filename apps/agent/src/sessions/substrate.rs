@@ -374,8 +374,9 @@ impl Sessions {
         done.map_err(ledger)
     }
 
-    fn show(&self, tended: &Tended, state: SessionState, message: Option<String>) {
-        let view = SessionView { state, message, front: None, events: Vec::new(), routes: Vec::new(), agent: None };
+    fn show(&self, tended: &Tended, generation: u64, state: SessionState, message: Option<String>) {
+        let view =
+            SessionView { generation, state, message, front: None, events: Vec::new(), routes: Vec::new(), agent: None };
         *tended.view.borrow_mut() = Some(view);
         self.route(tended, Vec::new());
     }
@@ -419,7 +420,8 @@ impl Sessions {
         let generation = item.generation();
         let present = match item {
             DesiredSession::Absent(_) => {
-                if tended.view.borrow().as_ref().is_some_and(|view| view.state == SessionState::Absent) {
+                if let Some(view) = tended.view.borrow_mut().as_mut().filter(|view| view.state == SessionState::Absent) {
+                    view.generation = generation;
                     return Ok(());
                 }
                 self.unlink(tended);
@@ -429,14 +431,14 @@ impl Sessions {
                 *tended.record.borrow_mut() = Record::default();
                 tended.events.borrow_mut().clear();
                 *tended.hello.borrow_mut() = None;
-                self.show(tended, SessionState::Absent, None);
+                self.show(tended, generation, SessionState::Absent, None);
                 return Ok(());
             }
             DesiredSession::Present(present) => present,
         };
         if present.suspended {
             self.end(tended, None).await?;
-            self.show(tended, SessionState::Suspended, None);
+            self.show(tended, generation, SessionState::Suspended, None);
             return Ok(());
         }
         let ended = tended.record.borrow().ended.clone().filter(|ended| {
@@ -445,8 +447,8 @@ impl Sessions {
         if let Some(ended) = ended {
             self.end(tended, None).await?;
             match ended.why {
-                Why::Failed(message) => self.show(tended, SessionState::Failed, Some(message)),
-                Why::Lifetime | Why::Generation(_) => self.show(tended, SessionState::Suspended, None),
+                Why::Failed(message) => self.show(tended, generation, SessionState::Failed, Some(message)),
+                Why::Lifetime | Why::Generation(_) => self.show(tended, generation, SessionState::Suspended, None),
             }
             return Ok(());
         }
@@ -460,7 +462,7 @@ impl Sessions {
                     let message = format!("{what} cannot run on this target: {why}");
                     let why = Why::Failed(message.clone());
                     self.end(tended, Some(Ended { created_at: present.created_at.clone(), generation, why })).await?;
-                    self.show(tended, SessionState::Failed, Some(message));
+                    self.show(tended, generation, SessionState::Failed, Some(message));
                     return Ok(());
                 }
                 Err(error) => return Err(failed(error)),
@@ -490,10 +492,10 @@ impl Sessions {
             if lifetime_over(&present.created_at) {
                 let ended = Ended { created_at: present.created_at.clone(), generation, why: Why::Lifetime };
                 self.end(tended, Some(ended)).await?;
-                self.show(tended, SessionState::Suspended, None);
+                self.show(tended, generation, SessionState::Suspended, None);
                 return Ok(());
             }
-            self.show(tended, SessionState::Starting, None);
+            self.show(tended, generation, SessionState::Starting, None);
             let token = random_hex::<16>().map_err(|refusal| refusal.message)?;
             let spec = WorkloadSpec { session_id: id, created_at: &present.created_at, token: &token };
             let front = match self.workloads.start(&spec).await {
@@ -503,7 +505,7 @@ impl Sessions {
                     let ended = Ended { created_at: present.created_at.clone(), generation, why: why.clone() };
                     self.end(tended, Some(ended)).await?;
                     let Why::Failed(message) = why else { return Ok(()) };
-                    self.show(tended, SessionState::Failed, Some(message));
+                    self.show(tended, generation, SessionState::Failed, Some(message));
                     return Ok(());
                 }
                 Err(error) => return Err(failed(error)),
@@ -540,7 +542,7 @@ impl Sessions {
         if tended.link.borrow().is_none() {
             if let Some(ended) = self.link(tended, &context, generation, &present).await? {
                 self.end(tended, Some(ended)).await?;
-                self.show(tended, SessionState::Suspended, None);
+                self.show(tended, generation, SessionState::Suspended, None);
                 return Ok(());
             }
         }
@@ -549,7 +551,7 @@ impl Sessions {
             let message = format!("Its workload cannot be made: {why}");
             let why = Why::Failed(message.clone());
             self.end(tended, Some(Ended { created_at: created_at.clone(), generation, why })).await?;
-            self.show(tended, SessionState::Failed, Some(message));
+            self.show(tended, generation, SessionState::Failed, Some(message));
             Ok::<(), String>(())
         };
         if let Err(error) = self.share_ports(tended, &present).await {
@@ -592,7 +594,7 @@ impl Sessions {
             // Its runs go nowhere a front of that generation reaches.
             let why = Why::Generation(spoken);
             self.end(tended, Some(Ended { created_at: present.created_at.clone(), generation, why })).await?;
-            self.show(tended, SessionState::Suspended, None);
+            self.show(tended, generation, SessionState::Suspended, None);
             return Ok(());
         }
         let agent = agent.map(|wanted| match wanted {
@@ -964,6 +966,7 @@ impl Sessions {
             .collect();
         self.route(tended, routes);
         let view = SessionView {
+            generation: present.generation,
             state: SessionState::Running,
             message: None,
             front: Some(observed_front(&hello)),

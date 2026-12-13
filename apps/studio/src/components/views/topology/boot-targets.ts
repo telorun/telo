@@ -1,23 +1,32 @@
-import { readRefSlot, type GraphNode, type GraphRow, type ModuleGraph } from "@telorun/analyzer";
-import { isTaggedSentinel, makeTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
+import { type GraphNode, type GraphRow, type ModuleGraph } from "@telorun/analyzer";
+import { isTaggedSentinel } from "@telorun/templating";
 import { isRecord } from "../../../lib/utils";
+import type { StructuredModel } from "../../../language/structured-model";
+import type { Selection } from "../../../model";
 import { resolveRef } from "../../../schema-utils";
-import type { RefResolver } from "../../resource-schema-form/ref-candidates";
-import { accepts, isReferenceable, referenceableTargets, referenceName } from "./module-graph-view/wire";
+import { kindAsWritten } from "./module-graph-view/drawer-groups";
+import { entrySchemaFor } from "./module-graph-view/entry-schema";
+import { jsonPointer } from "./module-graph-view/field-pointer";
 
 /**
- * An Application's boot sequence, `targets:`, as the editor reads and writes it.
+ * An Application's `targets:` list, as the editor reads and writes it.
  *
- * The module root is not drawn, so the boot list is shown twice over instead:
- * on each resource it starts or invokes (a marker with its position) and as the ordered
- * Boot section of the module bar. Both read the same entries here, and the
- * resource an entry names is the one the module graph resolved it to — never a
- * second name lookup that could disagree with the checker about which box a
- * reference lands on.
+ * The canvas draws it as the Targets node. Every reader here takes the entries
+ * from the manifest, and the resource an entry names is the one the module graph
+ * resolved it to — never a second name lookup that could disagree with the
+ * checker about which box a reference lands on.
  */
 
 /** The Application field holding the boot sequence. */
 export const BOOT_FIELD = "targets";
+
+/** The Targets node's add button. */
+export const ADD_TARGET_LABEL = "Add target";
+
+/** What an empty Targets node says to do. */
+export function targetsEmptyHint(subject: string): string {
+  return `Nothing runs when ${subject} starts. Drag from this node to a resource, or press ${ADD_TARGET_LABEL}.`;
+}
 
 /** The three spellings of a boot entry: a bare `!ref`, a gated `{ ref, when }`,
  *  and an inline invoke step `{ name?, invoke, inputs?, when? }`. */
@@ -69,11 +78,6 @@ export function bootEntries(targets: unknown): BootEntry[] {
   });
 }
 
-/** What an entry is called in a list: a step's name, else what it runs. */
-export function bootEntryLabel(entry: BootEntry): string {
-  return entry.name ?? entry.target ?? `entry ${entry.index + 1}`;
-}
-
 /** JSON Pointer to one entry, for the sequence edits that move or remove it. */
 export function bootEntryPointer(index: number): string {
   return `/${BOOT_FIELD}/${index}`;
@@ -103,6 +107,85 @@ export function bootRows(entries: readonly BootEntry[], graph: ModuleGraph): Map
     }
   }
   return out;
+}
+
+/** The arguments form of a boot step at `pointer`, typed by what its target
+ *  declares it takes — the contract `telo check` validates the call against —
+ *  and chipped with that target's kind as written, none when unresolved. */
+function stepArgumentsSelection(
+  host: { kind: string; name: string },
+  pointer: string,
+  target: GraphNode | undefined,
+  graph: ModuleGraph,
+  structuredModel: StructuredModel | null,
+): Selection {
+  const targetKind = target ? (target.canonicalKind ?? target.kind) : undefined;
+  return {
+    resource: host,
+    pointer,
+    schema: (targetKind ? structuredModel?.inputTypeForKind(targetKind) : undefined) ?? {
+      type: "object",
+      additionalProperties: true,
+    },
+    calledKind: target ? kindAsWritten(graph, target) : null,
+  };
+}
+
+/** The arguments form of an existing boot step. Undefined for an entry whose
+ *  row writes no `inputs:`. */
+export function bootStepArguments(
+  host: { kind: string; name: string },
+  row: GraphRow | undefined,
+  graph: ModuleGraph,
+  structuredModel: StructuredModel | null,
+): Selection | undefined {
+  if (!row?.inputs) return undefined;
+  const target = row.targetNode ? graph.nodeById(row.targetNode) : undefined;
+  return stepArgumentsSelection(host, jsonPointer(row.inputs), target, graph, structuredModel);
+}
+
+/** The arguments form of the boot step just appended at `index`, which the
+ *  graph has no row for yet, calling `target`. */
+export function newBootStepArguments(
+  host: { kind: string; name: string },
+  index: number,
+  target: GraphNode | undefined,
+  graph: ModuleGraph,
+  structuredModel: StructuredModel | null,
+): Selection {
+  return stepArgumentsSelection(host, `${bootEntryPointer(index)}/inputs`, target, graph, structuredModel);
+}
+
+const STEP_ARGUMENTS_POINTER = new RegExp(`^/${BOOT_FIELD}/(\\d+)/inputs$`);
+
+/** The node a boot step's arguments selection calls, when `selection` is one. */
+export function bootStepArgumentsNode(
+  selection: Selection | null | undefined,
+  host: { kind: string; name: string },
+  entries: readonly BootEntry[],
+  graph: ModuleGraph,
+): string | undefined {
+  if (!selection || selection.resource.kind !== host.kind || selection.resource.name !== host.name) return undefined;
+  const match = STEP_ARGUMENTS_POINTER.exec(selection.pointer);
+  return match ? bootRows(entries, graph).get(Number(match[1]))?.targetNode : undefined;
+}
+
+/** The arguments form a click on a resource's boot marker opens: its first
+ *  invoke step that writes arguments. Undefined when it is only started. */
+export function firstInvokedStepArguments(
+  markers: readonly BootMarker[] | undefined,
+  host: { kind: string; name: string },
+  entries: readonly BootEntry[],
+  graph: ModuleGraph,
+  structuredModel: StructuredModel | null,
+): Selection | undefined {
+  const rows = bootRows(entries, graph);
+  for (const marker of markers ?? []) {
+    if (marker.variant !== "invoked") continue;
+    const selection = bootStepArguments(host, rows.get(marker.index), graph, structuredModel);
+    if (selection) return selection;
+  }
+  return undefined;
 }
 
 /** One place a resource appears in the boot sequence. */
@@ -145,134 +228,46 @@ export function bootMarkers(
   return out;
 }
 
-/**
- * The kinds a started entry accepts, read off the module root's own `targets`
- * slot — so which capabilities may be booted is the built-in schema's answer,
- * not a list restated here. Undefined for a module with no boot sequence (a
- * Library).
- */
-export function bootConstraint(graph: ModuleGraph): string[] | undefined {
-  const root = graph.root;
-  if (!root?.rowArrays.some((array) => array.field === BOOT_FIELD && array.kind === "target")) {
-    return undefined;
-  }
-  return root.ports.find((port) => port.slot === `${BOOT_FIELD}[]`)?.refs;
+/** Is the module root an Application, whose `targets:` the canvas draws as a node? */
+export function isTargetsRoot(graph: ModuleGraph): boolean {
+  return !!graph.root?.rowArrays.some((array) => array.field === BOOT_FIELD && array.kind === "target");
+}
+
+/** What the `targets` field is called to a reader: its schema's own title. */
+export function targetsTitle(moduleSchema: Record<string, unknown> | undefined): string {
+  const properties = moduleSchema?.properties;
+  const field = isRecord(properties) ? resolveRef(properties[BOOT_FIELD], moduleSchema) : undefined;
+  return isRecord(field) && typeof field.title === "string" && field.title !== "" ? field.title : "Targets";
 }
 
 /**
- * The kinds an inline invoke step's `invoke:` accepts, read off the `targets`
- * slot's own schema — the step grammar's slot, not a list restated here.
- * Undefined when the schema holds no such step.
+ * What a click on a `targets:` entry opens: its own form (its name, `when:`,
+ * timeout, retry) when it is gated or an invoke step, else the resource it
+ * starts; an entry naming nothing opens its own form. An invoke step's
+ * arguments are the row's own action ({@link bootStepArguments}), and what the
+ * click opens only where the entry's own form cannot be typed.
  */
-export function bootInvokeConstraint(
+export function bootEntryOpening(
+  host: { kind: string; name: string },
+  row: GraphRow,
+  entry: unknown,
+  graph: ModuleGraph,
+  structuredModel: StructuredModel | null,
   moduleSchema: Record<string, unknown> | undefined,
-): string[] | undefined {
-  if (!moduleSchema) return undefined;
-  const properties = moduleSchema.properties;
-  const targets = isRecord(properties) ? resolveRef(properties[BOOT_FIELD], moduleSchema) : undefined;
-  const items = isRecord(targets) ? resolveRef(targets.items, moduleSchema) : undefined;
-  if (!isRecord(items)) return undefined;
-  const kinds: string[] = [];
-  let found = false;
-  for (const branch of unionBranches(items, moduleSchema)) {
-    const branchProperties = branch.properties;
-    const invoke = isRecord(branchProperties)
-      ? resolveRef(branchProperties.invoke, moduleSchema)
-      : undefined;
-    const slot = isRecord(invoke) ? readRefSlot(invoke) : undefined;
-    if (!slot) continue;
-    found = true;
-    for (const kind of slot.kinds) if (!kinds.includes(kind)) kinds.push(kind);
-  }
-  return found ? kinds : undefined;
-}
-
-/** A schema's own shape and every branch of its `anyOf` / `oneOf`, references followed. */
-function unionBranches(
-  node: Record<string, unknown>,
-  root: Record<string, unknown>,
-): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [node];
-  for (const key of ["anyOf", "oneOf"] as const) {
-    const branches = node[key];
-    if (!Array.isArray(branches)) continue;
-    for (const branch of branches) {
-      const resolved = resolveRef(branch, root);
-      if (isRecord(resolved)) out.push(...unionBranches(resolved, root));
-    }
-  }
-  return out;
-}
-
-/** What the Boot "+" offers: the resources a bare entry may start (none an
- *  entry starts already) and those an invoke step may call, by the name a
- *  reference to each is written with. */
-export function bootAddCandidates(
-  graph: ModuleGraph,
-  resolver: RefResolver,
-  moduleSchema: Record<string, unknown> | undefined,
-  entries: readonly BootEntry[],
-): { start: string[]; call: string[] } {
-  const names = (refs: string[], skip?: ReadonlySet<string>): string[] =>
-    refs.length === 0
-      ? []
-      : [
-          ...new Set(
-            referenceableTargets({ refs }, graph.nodes, resolver)
-              .filter((node) => !skip?.has(node.id))
-              .map(referenceName),
-          ),
-        ].sort();
-  const startRefs = bootConstraint(graph);
-  return {
-    start: startRefs ? names(startRefs, new Set(bootMarkers(entries, graph).keys())) : [],
-    call: names(bootInvokeConstraint(moduleSchema) ?? []),
-  };
-}
-
-/** May this resource be started at boot? A declaration owned by another box has
- *  no name to reference it by, and the root is not a resource. On a template
- *  body only its own entries are offered: a module resource drawn there is
- *  read-only on that canvas, and a forwarded field is no declaration. */
-export function canStartAtBoot(
-  node: GraphNode,
-  graph: ModuleGraph,
-  resolver: RefResolver,
-): boolean {
-  const refs = bootConstraint(graph);
-  if (!refs || refs.length === 0) return false;
-  if (!isReferenceable(node) || node.ownership === "enclosing") return false;
-  return accepts({ refs }, node, resolver);
-}
-
-/**
- * What the boot toggle on a resource does. A resource the sequence already
- * starts or invokes is taken OUT of it — every entry naming it, an invoke step
- * included — even where a bare `!ref` could not start it, since appending one
- * beside an invoke step would run it twice. Otherwise it is started, where the
- * `targets` slot accepts it.
- */
-export function bootToggleAction(
-  node: GraphNode,
-  graph: ModuleGraph,
-  resolver: RefResolver,
-  markers: readonly BootMarker[] | undefined,
-): "start" | "stop" | undefined {
-  if (markers && markers.length > 0) return "stop";
-  return canStartAtBoot(node, graph, resolver) ? "start" : undefined;
-}
-
-/** `targets:` with a bare `!ref` to `reference` appended — the key is created
- *  when the module has none. */
-export function withBootTarget(targets: unknown, reference: string): unknown[] {
-  const ref: TaggedSentinel = makeTaggedSentinel("ref", reference);
-  return [...(Array.isArray(targets) ? targets : []), ref];
-}
-
-/** `targets:` with an invoke step calling `reference` appended. */
-export function withBootInvokeStep(targets: unknown, reference: string): unknown[] {
-  const step = { invoke: makeTaggedSentinel("ref", reference) };
-  return [...(Array.isArray(targets) ? targets : []), step];
+): { select: Selection } | { resource: GraphNode } | undefined {
+  // An engine that predates the row's `variant` still gets an invoke step's form,
+  // since the entry says what it is.
+  const invoke = row.variant === "invoke" || (isRecord(entry) && "invoke" in entry);
+  const schema = entrySchemaFor(moduleSchema, BOOT_FIELD, entry);
+  const own = schema
+    ? { select: { resource: host, pointer: bootEntryPointer(row.index), schema, document: moduleSchema } }
+    : undefined;
+  if (own && (invoke || row.predicate !== undefined)) return own;
+  const args = invoke ? bootStepArguments(host, row, graph, structuredModel) : undefined;
+  if (args) return { select: args };
+  const target = row.targetNode ? graph.nodeById(row.targetNode) : undefined;
+  if (target && !target.root) return { resource: target };
+  return own;
 }
 
 /** `targets:` without the entries at `indexes`. */

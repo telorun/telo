@@ -1,13 +1,20 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import type { ModuleSchemas } from "../../model";
 import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
-import { controlIdOf, FieldIdPrefixProvider } from "./field-naming";
+import { callInputsShape, isCallArguments } from "./call-inputs";
+import { isCanvasDrawn } from "./canvas-drawn";
+import { ClearValueButton, isClearable } from "./clear-value-button";
+import { FieldHelp } from "./field-help";
+import type { DetailLayout } from "../detail-fields";
+import { childControlIdOf, FieldIdPrefixProvider } from "./field-naming";
 import { orderedFields } from "./field-order";
 import { SeverityDot, type FieldDiagnostic } from "./field-diagnostics";
 import { resolveField, SchemaScopeContext, useSchemaScope, type SchemaScope } from "./schema-scope";
 import type { RefResolver } from "./ref-candidates";
 import { resolveSiblingTypedProp } from "./sibling-typed-field";
+import { UndeclaredEntries, undeclaredEntries } from "./undeclared-entries";
 import { UnresolvedShapeField } from "./unresolved-shape-field";
 import type {
   CelFieldTarget,
@@ -56,6 +63,8 @@ export interface ResourceSchemaFormProps {
    *  pointer). Each top-level field surfaces the ones whose path falls under
    *  it; the consumer (DetailPanel) strips the pointer prefix before passing. */
   fieldDiagnostics?: FieldDiagnostic[];
+  /** What the detail panel leaves to the canvas, and how the rest is grouped. */
+  layout?: DetailLayout;
 }
 
 export type { ResolvedResourceOption, TypeKindOption } from "./types";
@@ -79,6 +88,7 @@ export function ResourceSchemaForm({
   registry,
   flat,
   fieldDiagnostics = [],
+  layout,
 }: ResourceSchemaFormProps) {
   const enclosing = useSchemaScope();
   const idPrefix = useId();
@@ -102,9 +112,12 @@ export function ResourceSchemaForm({
     () =>
       orderedFields(
       Object.entries(properties).flatMap(([name, rawProp]) => {
+        if (isCanvasDrawn(rawProp)) return [];
         const field = resolveField(rawProp, scope);
-        const typed = resolveSiblingTypedProp(field.prop, values);
-        if (!typed) return [];
+        const sibling = resolveSiblingTypedProp(field.prop, values);
+        if (!sibling) return [];
+        const call = callInputsShape(name, sibling, properties, values, resolvedResources, registry);
+        const typed = call?.prop ?? sibling;
         return [
           {
             name,
@@ -112,13 +125,18 @@ export function ResourceSchemaForm({
             // Followed again where it renders, with the scope it is read in.
             written: typed === field.prop ? rawProp : typed,
             kind: fieldKindLabel({ ...field, prop: typed }),
+            root: call?.root,
+            // What the call's contract demands, the arguments are never without.
+            callRequired: (call?.prop.required?.length ?? 0) > 0,
+            untypedCall: !call && isCallArguments(name, properties),
+            typedCall: !!call,
           },
         ];
       }),
       required,
       values,
       ),
-    [properties, values, scope, required],
+    [properties, values, scope, required, resolvedResources, registry],
   );
 
   const errorPathsRef = useRef<Set<string>>(new Set());
@@ -150,22 +168,51 @@ export function ResourceSchemaForm({
   const shape = resolveField(schema as JsonSchemaProperty, scope);
   if (shape.problem) return <UnresolvedShapeField problem={shape.problem} />;
 
-  if (fields.length === 0) {
-    return <p className="text-xs text-zinc-400 dark:text-zinc-600">No schema fields.</p>;
+  const undeclared = undeclaredEntries(shape.prop, values);
+
+  if (fields.length === 0 && !undeclared) {
+    return (
+      <p className="text-xs text-zinc-400 dark:text-zinc-600">
+        {layout ? "Nothing to set here: the canvas draws it." : "No schema fields."}
+      </p>
+    );
+  }
+
+  // Headed groups, in the layout's order; a field in none follows, unheaded.
+  const groups: { title?: string; items: typeof fields }[] = [];
+  if (layout && layout.sections.length > 1) {
+    const placed = new Set<string>();
+    for (const section of layout.sections) {
+      const items = section.fields.flatMap((name) => fields.filter((f) => f.name === name));
+      items.forEach((f) => placed.add(f.name));
+      if (items.length > 0) groups.push({ title: section.title, items });
+    }
+    const loose = fields.filter((f) => !placed.has(f.name));
+    if (loose.length > 0) groups.push({ items: loose });
+  } else {
+    groups.push({ items: fields });
   }
 
   return (
     <FieldIdPrefixProvider value={idPrefix}>
     <SchemaScopeContext.Provider value={scope}>
       <div className="flex flex-col gap-3">
-        {fields.map(({ name, prop, written, kind }) => {
+        {groups.map((group, groupIndex) => (
+          <div key={group.title ?? groupIndex} className="flex flex-col gap-3">
+            {group.title && (
+              <h3 className="border-b border-zinc-100 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                {group.title}
+              </h3>
+            )}
+        {group.items.map(({ name, prop, written, kind, root, callRequired, untypedCall, typedCall }) => {
           const labelText = typeof prop.title === "string" ? prop.title : name;
           const fieldOwnsLabel = ownsLabel(prop, getCelEvalMode(prop, rootCelEval));
           return (
             <div key={name} className="flex flex-col gap-1">
               {!fieldOwnsLabel && (
+                <div className="flex items-center gap-1">
                 <label
-                  htmlFor={controlIdOf(idPrefix, name)}
+                  htmlFor={childControlIdOf(idPrefix, "", name)}
                   className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
                 >
                   {labelText}
@@ -176,12 +223,27 @@ export function ResourceSchemaForm({
                   {/* The label marks that something below is wrong; the MESSAGE
                       now sits at the field it is about, which for a nested one is
                       somewhere inside this field rather than under it. */}
-                  <SeverityDot diagnostics={fieldDiagnostics} fieldPath={name} />
+                  <SeverityDot diagnostics={fieldDiagnostics} fieldPath={appendConcreteKey("", name)} />
                 </label>
+                {typeof prop.description === "string" && <FieldHelp text={prop.description} label={labelText} />}
+                {isClearable(required.has(name) || callRequired, values[name]) && (
+                  <ClearValueButton
+                    label={labelText}
+                    onClear={() => setField(name, undefined)}
+                    onBlur={() => onFieldBlur?.(name)}
+                  />
+                )}
+                </div>
               )}
+              {untypedCall && (
+                <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                  Untyped until the call target is chosen on the canvas.
+                </p>
+              )}
+              <SchemaScopeContext.Provider value={root ? { ...scope, root } : scope}>
               <FieldControl
                 rootFieldName={name}
-                fieldPath={name}
+                fieldPath={appendConcreteKey("", name)}
                 prop={written}
                 value={values[name]}
                 onValueChange={(next) => setField(name, next)}
@@ -197,12 +259,39 @@ export function ResourceSchemaForm({
                 typeKinds={typeKinds}
                 registry={registry}
                 label={labelText}
-                required={required.has(name)}
+                required={required.has(name) || callRequired}
                 flat={flat}
+                helpInLabel={!fieldOwnsLabel}
+                bare={typedCall || untypedCall}
               />
+              </SchemaScopeContext.Provider>
             </div>
           );
         })}
+          </div>
+        ))}
+        {undeclared && (
+          <UndeclaredEntries
+            prop={shape.prop}
+            value={values}
+            entries={undeclared}
+            onValueChange={(next) => onChange(next ?? {})}
+            rootFieldName=""
+            fieldPath=""
+            addressPath=""
+            onFieldBlur={onFieldBlur}
+            onErrorChange={onErrorChange}
+            resolvedResources={resolvedResources}
+            rootCelEval={rootCelEval}
+            onSelectResource={onSelectResource}
+            onOpenInline={onOpenInline}
+            onMoveDeclaration={onMoveDeclaration}
+            celTarget={celTarget}
+            fieldDiagnostics={fieldDiagnostics}
+            typeKinds={typeKinds}
+            registry={registry}
+          />
+        )}
       </div>
     </SchemaScopeContext.Provider>
     </FieldIdPrefixProvider>

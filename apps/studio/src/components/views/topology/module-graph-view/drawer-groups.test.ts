@@ -62,36 +62,19 @@ describe("what the drawer files where", () => {
     expect(groups.providers.map((n) => n.id)).toEqual(["chatDb"]);
     expect(groups.types.map((n) => n.id)).toEqual(["Rows"]);
     expect(groups.kinds).toEqual([]);
-    expect(groups.imports.map((g) => g.alias)).toEqual(["ai-mcp", "console", "run", "sql"]);
-    expect(groups.imports.flatMap((g) => g.kinds.map((k) => k.id))).toEqual([
-      "run.Sequence",
-      "sql.Connection",
-    ]);
   });
 
-  it("files imported instances under the alias the module is imported as", () => {
-    const graph = graphOf([
-      node("writeLine", { external: true, module: "Console", alias: "Term", capability: "Telo.Invocable" }),
-    ], [{ ...kind("Console.WriteLine", false), module: "Console" } as GraphKind]);
-    const groups = groupsOf(graph);
-    expect(groups.imports).toHaveLength(1);
-    expect(groups.imports[0].alias).toBe("Term");
-    expect(groups.imports[0].resources.map((n) => n.id)).toEqual(["writeLine"]);
-    expect(groups.imports[0].kinds.map((k) => k.id)).toEqual(["Console.WriteLine"]);
-  });
-
-  it("files an imported instance under what it borrows from, whatever its capability", () => {
-    // Not under Providers: the group a declaration is filed in must not depend
-    // on whether something happens to call it, and where it was DECLARED is the
-    // more specific reason it is not a box.
+  it("lists nothing an import brings, its instances and kinds alike", () => {
     const groups = groupsOf(workspace());
-    expect(groups.imports.flatMap((g) => g.resources.map((n) => n.id))).toContain("registryTools");
-    expect(groups.providers.map((n) => n.id)).not.toContain("registryTools");
+    const listed = [...groups.providers, ...groups.types].map((n) => n.id);
+    expect(listed).not.toContain("writeLine");
+    expect(listed).not.toContain("registryTools");
+    expect(groups.kinds.map((k) => k.id)).not.toContain("sql.Connection");
   });
 
   it("leaves this module's own boxes and own kinds off it", () => {
     const groups = groupsOf(workspace());
-    expect(groups.imports.flatMap((g) => g.resources.map((n) => n.id))).not.toContain("chatLoop");
+    expect([...groups.providers, ...groups.types].map((n) => n.id)).not.toContain("chatLoop");
     expect(groups.kinds.map((k) => k.id)).not.toContain("app.Own");
   });
 
@@ -113,7 +96,7 @@ describe("what the drawer files where", () => {
         owner: "owner",
       }),
     ]);
-    expect(groupsOf(graph).imports.flatMap((g) => g.resources.map((n) => n.id))).toEqual(["owner"]);
+    expect(isEmpty(groupsOf(graph))).toBe(true);
   });
 
   it("draws no chrome for a module with nothing to file", () => {

@@ -41,6 +41,8 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import {
   callableReferenceNotDataMessage,
@@ -359,7 +361,7 @@ export class CallableDataReader<T, U> {
    *  declaration holds at `path`: its entry's kind does not defer the path, or
    *  the expression reads only `self`. */
   private expandedBeforeCreation(placement: Placement, path: string, computed: { tag: string; source: string }): boolean {
-    const inEntry = placement.within === "" ? path : `${placement.within}.${path}`;
+    const inEntry = joinConcretePath(placement.within, path);
     const sites = this.sitesOfEntry(placement.entry);
     const mode = sites ? celEvalModeAt(sites, inEntry) : null;
     return (mode !== "runtime" && mode !== "accessor" && mode !== "delegated") || expandedAtTemplateInit(computed);
@@ -668,7 +670,7 @@ function* expressionRefusals(
   if (path !== "" && isInlineDeclaration(node)) return;
   for (const [field, child] of Object.entries(node)) {
     if (path === "" && (field === "kind" || field === "metadata")) continue;
-    yield* expressionRefusals(child, path === "" ? field : `${path}.${field}`, referencePaths, isData);
+    yield* expressionRefusals(child, appendConcreteKey(path, field), referencePaths, isData);
   }
 }
 
@@ -789,7 +791,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
       callableDataDiagnostic(`${callableLabel(definition)}: ${callableReferenceNotDataMessage(holder, site.path, plainNotData(finding))}`, {
         resource: { kind: definition.kind, name: nameOf(definition) },
         filePath: (definition.metadata as { source?: string } | undefined)?.source,
-        path: `${at}.${site.path}`,
+        path: joinConcretePath(at, site.path),
       }),
     );
   }

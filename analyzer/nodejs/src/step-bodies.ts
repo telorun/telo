@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { reachSites } from "./reach-sites.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot } from "./step-slot.js";
@@ -116,7 +117,7 @@ function pathOfKeys(keys: readonly (string | number)[]): string {
   let path = "";
   for (const key of keys) {
     if (typeof key === "number") path += `[${key}]`;
-    else path += path ? `.${key}` : key;
+    else path = appendConcreteKey(path, key);
   }
   return path;
 }

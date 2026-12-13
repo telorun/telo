@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { celCompletionAt } from "../src/completions/cel-completion-at.js";
 import { buildViewModel } from "../src/view-model/build-view-model.js";
 import { outputSlotSites } from "../src/view-model/output-refusals.js";
+import { KindSchemas } from "../src/view-model/kind-schemas.js";
 
 const OWNER = fileURLToPath(new URL("./__fixtures__/view-model/telo.yaml", import.meta.url));
 const uriOf = (source: string) => pathToFileURL(source).href;
@@ -179,6 +180,67 @@ describe("buildViewModel", () => {
     expect(refusals.map(({ kind, pointer, refusals }) => ({ kind, pointer, refused: Object.keys(refusals) }))).toEqual([
       { kind: "Jobs.Task", pointer: "/properties/source", refused: ["src"] },
     ]);
+  });
+});
+
+describe("KindSchemas", () => {
+  /** Every value an `x-telo-*` key holds beneath `node`, under its key. */
+  function annotations(node: unknown, found: [string, unknown][] = []): [string, unknown][] {
+    if (Array.isArray(node)) node.forEach((item) => annotations(item, found));
+    else if (node && typeof node === "object") {
+      for (const [key, value] of Object.entries(node)) {
+        if (key.startsWith("x-telo-")) found.push([key, value]);
+        annotations(value, found);
+      }
+    }
+    return found;
+  }
+
+  it("serves a kind's schema naming every kind its annotations hold canonically, a linked shape's included", async () => {
+    const { graph, registry } = await analyse();
+    const answer = await new KindSchemas(graph, registry).answer("Jobs.Task");
+    const held = annotations(answer!.schema);
+    expect(held.filter(([, value]) => JSON.stringify(value).includes("Self."))).toEqual([]);
+    const refs = held.filter(([key]) => key === "x-telo-ref").map(([, value]) => (value as { kind: string }).kind);
+    expect(refs.sort()).toEqual(["Jobs.Task", "Jobs.Task", "Telo.Invocable"]);
+  });
+
+  it("answers the same new declaration for an unchanged kind of a later analysis without composing it again", async () => {
+    const first = await analyse();
+    const second = await analyse();
+    expect(second.registry).not.toBe(first.registry);
+    const before = await new KindSchemas(first.graph, first.registry).answer("Jobs.Task");
+    const after = await new KindSchemas(second.graph, second.registry).answer("Jobs.Task");
+    expect(before!.newDeclaration).toBeDefined();
+    expect(after!.newDeclaration).toBe(before!.newDeclaration);
+    expect(after!.digest).toBe(before!.digest);
+  });
+});
+
+describe("buildViewModel over a malformed module document", () => {
+  const modelOf = async (fixture: string) => {
+    const owner = fileURLToPath(new URL(`./__fixtures__/${fixture}/telo.yaml`, import.meta.url));
+    return buildViewModel({ owner: uriOf(owner), revision: 1, ...(await analyse(owner)), uriOfSource: uriOf, documents: {} });
+  };
+
+  it("draws no root for a module document whose name is not text, which the loader refuses", async () => {
+    const owner = fileURLToPath(new URL("./__fixtures__/numeric-module-name/telo.yaml", import.meta.url));
+    const { graph } = await analyse(owner);
+    expect(graph.parseDiagnostics.map((d) => [d.code, d.data?.path])).toEqual([["SCHEMA_VIOLATION", "metadata.name"]]);
+    // An empty graph, valid under the protocol, rather than a root named by a
+    // number; every graph lists the built-in kinds a module may declare.
+    const graphData = (await modelOf("numeric-module-name")).moduleGraph!;
+    expect({ ...graphData, kinds: graphData.kinds.filter((kind) => !kind.builtin) }).toEqual({
+      nodes: [],
+      edges: [],
+      regions: [],
+      kinds: [],
+    });
+  });
+
+  it("is built for a module document with no metadata", async () => {
+    const { registry } = await analyse(fileURLToPath(new URL("./__fixtures__/no-metadata/telo.yaml", import.meta.url)));
+    expect((await modelOf("no-metadata")).moduleRootSchema).toEqual(registry.resolveDefinitionIn("Telo.Application")!.schema);
   });
 });
 

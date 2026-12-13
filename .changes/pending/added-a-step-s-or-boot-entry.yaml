@@ -1,0 +1,11 @@
+units:
+  kernel: Added
+body: >-
+  A step's or boot entry's timeout and retry policy accept !cel, and the Rust kernel
+  refuses them on a boot entry.
+
+  - A step's or boot entry's timeout and retry policy fields holding !cel are evaluated
+  once, when the step's holder is created; an Application boot entry's at load.
+
+  - The Rust kernel refuses retry: and timeout: on a boot entry with
+  ERR_UNSUPPORTED_MANIFEST_FEATURE instead of running the entry once, unbounded.

@@ -1,4 +1,4 @@
-import { DEFAULT_MANIFEST_FILENAME, type ManifestSource } from "@telorun/analyzer";
+import { DEFAULT_MANIFEST_FILENAME, ManifestSourceFailure, type ManifestSource } from "@telorun/analyzer";
 import { GLOB_PRUNE_DIRS, selectByPatterns } from "@telorun/glob";
 import { TeloMethod, type ReadResult } from "@telorun/editor-protocol";
 import {
@@ -38,9 +38,9 @@ export class HostManifestSource implements ManifestSource {
     if (open !== undefined) return { text: open, source: url };
 
     const result = await this.readThroughHost(url);
-    if (result === null) {
-      throw new Error(`'${url}' does not exist (the editor host found nothing at ${uriOfSource(url)}).`);
-    }
+    // The loader words a not-found itself: a missing partial is reported at
+    // its `include:` entry and a missing import at its `imports:` entry.
+    if (result === null) throw new ManifestSourceFailure("not-found", uriOfSource(url));
     const source = sourceOfUri(result.uri);
     return { text: this.openText(source) ?? result.text, source };
   }

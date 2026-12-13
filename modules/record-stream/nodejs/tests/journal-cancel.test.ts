@@ -1,11 +1,11 @@
-import { celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { ERR_JOURNAL_CANCELLED, Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create as createSink } from "../src/journal-sink-controller.js";
 import { create as createStore } from "../src/memory-journal-store.js";
 
-const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
+const clock = { now: () => celTimestampFromMillis(Date.now()), clock: HOST_CLOCK } as unknown as ResourceContext;
 
 class TestJournal extends Journal {
   constructor(private readonly backing: JournalStore) {

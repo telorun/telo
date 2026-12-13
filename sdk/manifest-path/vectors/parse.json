@@ -1,0 +1,95 @@
+[
+  {
+    "name": "quoted key the bare form holds",
+    "path": "[\"a\"]",
+    "keys": null
+  },
+  {
+    "name": "bare star",
+    "path": "a.*",
+    "keys": null
+  },
+  {
+    "name": "bare star inside a key",
+    "path": "a*b",
+    "keys": null
+  },
+  {
+    "name": "bare parenthesis",
+    "path": "f(x)",
+    "keys": null
+  },
+  {
+    "name": "needless escape",
+    "path": "[\"a\\u002eb\"]",
+    "keys": null
+  },
+  {
+    "name": "leading zero index",
+    "path": "a[01]",
+    "keys": null
+  },
+  {
+    "name": "empty segment",
+    "path": "a..b",
+    "keys": null
+  },
+  {
+    "name": "trailing dot",
+    "path": "a.",
+    "keys": null
+  },
+  {
+    "name": "leading dot",
+    "path": ".a",
+    "keys": null
+  },
+  {
+    "name": "unterminated quote",
+    "path": "[\"a.b]",
+    "keys": null
+  },
+  {
+    "name": "quoted key without bracket",
+    "path": "[\"a.b\"",
+    "keys": null
+  },
+  {
+    "name": "list wildcard",
+    "path": "a[]",
+    "keys": null
+  },
+  {
+    "name": "map wildcard",
+    "path": "a.{}",
+    "keys": null
+  },
+  {
+    "name": "key glued to index",
+    "path": "a[0]b",
+    "keys": null
+  },
+  {
+    "name": "negative index",
+    "path": "a[-1]",
+    "keys": null
+  },
+  {
+    "name": "quoted dotted key",
+    "path": "a[\"b.c\"].d",
+    "keys": [
+      "a",
+      "b.c",
+      "d"
+    ]
+  },
+  {
+    "name": "splice key between",
+    "path": "a.....b",
+    "keys": [
+      "a",
+      "...",
+      "b"
+    ]
+  }
+]

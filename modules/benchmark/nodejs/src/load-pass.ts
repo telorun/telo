@@ -90,6 +90,7 @@ class GeneratorThread {
   }
 }
 
+// Real time: a benchmark measures the subject's real performance.
 function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);

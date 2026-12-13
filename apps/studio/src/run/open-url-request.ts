@@ -1,4 +1,4 @@
-import type { OpenUrlReach } from "@telorun/runner-protocol";
+import { openUrlPort, type OpenUrlReach } from "@telorun/runner-protocol";
 
 import type { RunnerEndpoint } from "./types";
 
@@ -95,4 +95,20 @@ function hostnameOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * What a URL printed in a session run's output opens, or null when it is not a
+ * link. A loopback URL is the runner machine's, so it opens only through the
+ * run's endpoint for its port, by the translation a `port` request takes; one
+ * at a port nothing routes (or with no endpoints, an ended run) is plain text.
+ * Any other http(s) URL opens as written.
+ */
+export function terminalLinkTarget(text: string, endpoints: readonly RunnerEndpoint[], runnerBaseUrl: string | null): string | null {
+  const url = parseWebUrl(text);
+  if (!url) return null;
+  const port = openUrlPort(url);
+  if (port === undefined) return url.href;
+  const result = openAddressFor({ app: "", generation: 0, url: url.href, reach: "port", port }, endpoints, runnerBaseUrl);
+  return result.kind === "ready" ? result.address : null;
 }

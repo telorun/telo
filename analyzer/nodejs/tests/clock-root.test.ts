@@ -156,6 +156,40 @@ steps:
     ]);
   });
 
+  it("is not in scope at a step's timeout or retry policy, evaluated once at creation", async () => {
+    const found = await check(`kind: Telo.Application
+metadata: { name: Timed }
+targets:
+  - name: boot
+    invoke: !ref echo
+    timeout: !cel "duration(string(int(clock.now)) + 's')"
+  - !ref stack
+  - !ref job
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: !cel "inputs"
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets:
+  - invoke: !ref echo
+    retry: { attempts: !cel "int(clock.now) % 2" }
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: a
+    invoke: !ref echo
+    when: !cel "clock.now > timestamp('2020-01-01T00:00:00Z')"
+    retry: { maxDelay: !cel "duration(string(int(clock.now)) + 's')" }`);
+    expect(found).toEqual([
+      ["CEL_UNKNOWN_IDENTIFIER", expect.stringContaining("unknown identifier 'clock'")],
+      ["CEL_UNKNOWN_IDENTIFIER", expect.stringContaining("unknown identifier 'clock'")],
+      ["CEL_UNKNOWN_IDENTIFIER", expect.stringContaining("unknown identifier 'clock'")],
+    ]);
+  });
+
   it("is not in scope in a function body, which takes the instant as a parameter instead", async () => {
     expect(
       await check(

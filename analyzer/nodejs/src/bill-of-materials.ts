@@ -9,6 +9,7 @@
  * Browser-safe, so the hub and the editor read a record through it too.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { selectorKey, type ArtifactSelector, type LayerRole } from "./artifact-selector.js";
 import { teloFormatFailure } from "./telo-format.js";
 
@@ -100,7 +101,7 @@ function normalize(value: unknown, member: string | undefined, at: string): Json
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
       if (child === undefined) continue;
       if (Array.isArray(child) && child.length === 0) continue;
-      out[key] = normalize(child, key, `${at}.${key}`);
+      out[key] = normalize(child, key, appendConcreteKey(at, key));
     }
     return out;
   }

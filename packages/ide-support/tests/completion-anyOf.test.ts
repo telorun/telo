@@ -163,12 +163,15 @@ describe("detectContext — indented kind", () => {
 
   it("returns plain kind ctx (no docKind) for top-level kind lines", () => {
     const ctx = detectContext("kind: ", 0, 6);
-    expect(ctx).toEqual({
+    expect(ctx).toMatchObject({
       type: "kind",
       replaceRange: {
         start: { line: 0, character: 6 },
         end: { line: 0, character: 6 },
       },
+      container: { kind: "map" },
     });
+    expect(ctx).not.toHaveProperty("docKind");
+    expect(ctx).not.toHaveProperty("yamlPath");
   });
 });

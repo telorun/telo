@@ -1,0 +1,30 @@
+# A `base:` child's own fields are evaluated at creation, but a step body among
+# them is a boundary: a step name there is still a literal.
+kind: Telo.Application
+metadata: { name: StepFieldBaseName }
+targets:
+  - !ref job
+---
+kind: Telo.Definition
+metadata: { name: Labelled }
+extends: Telo.Value
+schema:
+  type: object
+  properties:
+    label: { type: string }
+    steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } }
+base:
+  value: !cel "self.label"
+---
+kind: Self.Labelled
+metadata: { name: labelled }
+label: hello
+steps:
+  - name: !cel "'first'"
+    value: 1
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: read
+    invoke: !ref labelled

@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getStepSchema, getVariants, type VariantMeta } from "../../../schema-utils";
-import { appendAt, freshStepName, mergeAt, newStep, writeAt } from "./step-body-edit";
+import { appendAt, mergeAt, newStep, writeAt } from "./step-body-edit";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
 
@@ -71,11 +71,6 @@ describe("creating a step", () => {
   it("leaves the invoke target unset", () => {
     const step = newStep(variant("invoke"), "step1");
     expect(step).toEqual({ name: "step1" });
-  });
-
-  it("names a step against every name in the body, not just its own branch", () => {
-    expect(freshStepName(new Set(["step1", "step2"]))).toBe("step3");
-    expect(freshStepName(new Set())).toBe("step1");
   });
 });
 

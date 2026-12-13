@@ -62,11 +62,11 @@ export function ComposerAttachments({
               </div>
             </div>
             {attachment.state === "failed" && file && (
-              <Button variant="ghost" size="icon-xs" onClick={() => onRetry(attachment.key)} aria-label={`Retry ${attachment.name}`} title="Retry">
+              <Button variant="ghost" size="icon-xs" onClick={() => onRetry(attachment.key)} aria-label={`Retry ${attachment.name}`} data-tooltip="Retry">
                 <RotateCw />
               </Button>
             )}
-            <Button variant="ghost" size="icon-xs" onClick={() => onRemove(attachment.key)} aria-label={`Remove ${attachment.name}`} title="Remove from the message">
+            <Button variant="ghost" size="icon-xs" onClick={() => onRemove(attachment.key)} aria-label={`Remove ${attachment.name}`} data-tooltip="Remove from the message">
               <X />
             </Button>
           </li>

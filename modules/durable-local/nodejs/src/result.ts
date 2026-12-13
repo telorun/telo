@@ -16,6 +16,7 @@
 import {
   InvokeError,
   durationMs,
+  type Clock,
   type InvokeContext,
   type ResourceContext,
   type ResourceManifest,
@@ -60,7 +61,8 @@ class ResultController {
     const journal = journalOf(this.ctx, this.resource.journal, `DurableLocal.Result "${name}"`);
 
     const wait = this.resource.wait === undefined ? undefined : this.durationField("wait", this.resource.wait);
-    const deadline = wait === undefined ? 0 : Date.now() + wait;
+    const clock = this.ctx.clock;
+    const deadline = wait === undefined ? 0 : clock.monotonicNow() + wait;
     const poll = this.resource.poll === undefined ? DEFAULT_POLL_MS : this.durationField("poll", this.resource.poll);
 
     for (;;) {
@@ -100,12 +102,12 @@ class ResultController {
             : { replayedSteps: record.replayedSteps, replayed: record.replayedSteps > 0 }),
         };
       }
-      if (Date.now() >= deadline) {
+      if (clock.monotonicNow() >= deadline) {
         return { run, status: record?.status ?? "unknown" };
       }
       // Cancellable, for the reason every wait in this repo is: a caller that
       // was asked to stop must not stay here for the rest of the budget.
-      await sleep(Math.min(poll, deadline - Date.now()), invokeCtx);
+      await sleep(clock, Math.min(poll, deadline - clock.monotonicNow()), invokeCtx);
     }
   }
 
@@ -114,14 +116,14 @@ class ResultController {
   }
 }
 
-function sleep(ms: number, invokeCtx: InvokeContext | undefined): Promise<void> {
+function sleep(clock: Clock, ms: number, invokeCtx: InvokeContext | undefined): Promise<void> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const disarm = clock.schedule(ms, () => {
       unlink?.();
       resolve();
-    }, ms);
+    });
     const unlink = invokeCtx?.cancellation.onCancelled((reason) => {
-      clearTimeout(timer);
+      disarm();
       reject(
         new InvokeError("ERR_INVOKE_CANCELLED", `Waiting for a run's result was cancelled`, {
           reason,

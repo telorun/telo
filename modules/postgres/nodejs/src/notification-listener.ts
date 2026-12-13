@@ -16,7 +16,7 @@
  * subscribe in the first place — that one reaches the caller, because a
  * subscription nobody established is a subscription the caller thinks it has.
  */
-import type { Logger } from "@telorun/sdk";
+import type { Clock, Logger } from "@telorun/sdk";
 import { Client, type ClientConfig } from "pg";
 
 /** What a notification carries: Postgres delivers a channel and an optional
@@ -45,12 +45,13 @@ export class NotificationListener {
   #client: Client | undefined;
   #connecting: Promise<Client> | undefined;
   #reconnectDelay = INITIAL_RECONNECT_MS;
-  #reconnectTimer: NodeJS.Timeout | undefined;
+  #disarmReconnect: (() => void) | undefined;
   #closed = false;
 
   constructor(
     private readonly config: ClientConfig,
     private readonly log: Logger,
+    private readonly clock: Clock,
   ) {}
 
   /**
@@ -111,7 +112,7 @@ export class NotificationListener {
   async close(): Promise<void> {
     this.#closed = true;
     this.#handlers.clear();
-    if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer);
+    this.#disarmReconnect?.();
     // A connect already in flight is AWAITED, not abandoned. Dropping the
     // reference would leave a client that connects a moment later holding an
     // open socket nobody owns and nothing ends — and an open socket keeps the
@@ -192,27 +193,29 @@ export class NotificationListener {
     if (this.#handlers.size === 0) return;
     const delay = this.#reconnectDelay;
     this.#reconnectDelay = Math.min(delay * 2, MAX_RECONNECT_MS);
-    this.#reconnectTimer = setTimeout(() => {
-      if (this.#closed || this.#handlers.size === 0) return;
-      void this.connect()
-        .then(async (client) => {
-          for (const channel of this.#handlers.keys()) {
-            await client.query(`LISTEN ${quoteChannel(channel)}`);
-          }
-          this.log.debug("postgres listener reconnected", {
-            "db.listen.channels": this.#handlers.size,
-          });
-          this.announceReconnect();
-        })
-        .catch((error) => {
-          this.log.debug("postgres listener reconnect failed; retrying", undefined, { error });
-          this.#client = dead;
-          this.dropAndReconnect(dead);
-        });
-    }, delay);
-    // A reconnect must never be the reason the process stays alive — kernel
-    // holds decide when an app exits.
-    this.#reconnectTimer.unref();
+    // Background: a reconnect must never be the reason the process stays alive.
+    this.#disarmReconnect = this.clock.schedule(
+      delay,
+      () => {
+          if (this.#closed || this.#handlers.size === 0) return;
+          void this.connect()
+            .then(async (client) => {
+              for (const channel of this.#handlers.keys()) {
+                await client.query(`LISTEN ${quoteChannel(channel)}`);
+              }
+              this.log.debug("postgres listener reconnected", {
+                "db.listen.channels": this.#handlers.size,
+              });
+              this.announceReconnect();
+            })
+            .catch((error) => {
+              this.log.debug("postgres listener reconnect failed; retrying", undefined, { error });
+              this.#client = dead;
+              this.dropAndReconnect(dead);
+            });
+      },
+      { background: true },
+    );
   }
 }
 

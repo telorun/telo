@@ -109,10 +109,19 @@ class JournalSink implements ResourceInstance<JournalSinkInputs, JournalSinkOutp
     // an unhandled rejection before the race is entered.
     stopped.catch(() => undefined);
 
-    const heartbeat = setInterval(() => {
-      serialize(() => writer.touch()).catch(stop);
-    }, Math.min(heartbeatMs, MAX_TIMER_MS));
-    heartbeat.unref();
+    // Background: nothing awaits a heartbeat; the drain's own reads keep the process up.
+    let disarmHeartbeat = () => {};
+    const beat = () => {
+      disarmHeartbeat = this.ctx.clock.schedule(
+        Math.min(heartbeatMs, MAX_TIMER_MS),
+        () => {
+          beat();
+          serialize(() => writer.touch()).catch(stop);
+        },
+        { background: true },
+      );
+    };
+    beat();
 
     // Sees a cancel request while the drain is idle between writes.
     const watching = createCancellationSource(this.ctx.clock);
@@ -130,11 +139,11 @@ class JournalSink implements ResourceInstance<JournalSinkInputs, JournalSinkOutp
         await serialize(() => writer.append(step.value));
         count++;
       }
-      clearInterval(heartbeat);
+      disarmHeartbeat();
       await serialize(() => writer.finish());
       return { key: writer.key, count };
     } catch (err) {
-      clearInterval(heartbeat);
+      disarmHeartbeat();
       if (isCancelled(err)) {
         try {
           await serialize(() => writer.failCancelled());
@@ -167,7 +176,7 @@ class JournalSink implements ResourceInstance<JournalSinkInputs, JournalSinkOutp
       await this.cancel(iterator, pending, writer.key);
       throw err;
     } finally {
-      clearInterval(heartbeat);
+      disarmHeartbeat();
       watching.cancel();
       watching.dispose();
       await watcher;

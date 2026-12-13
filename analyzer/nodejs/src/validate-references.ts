@@ -1,3 +1,4 @@
+import { joinConcretePath } from "@telorun/sdk";
 import type { FindingOrder } from "./finding-order.js";
 import { judgeWithoutShapes, SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
@@ -26,6 +27,7 @@ import { inheritedCapability } from "./extends-resolution.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { acceptsInline } from "./normalize-inline-resources.js";
+import { scopeEntryKindProblem } from "./document-kind-refusal.js";
 import {
   answerLookup,
   importPathThrough,
@@ -601,6 +603,7 @@ export function validateReferences(
           }
         }
         diagnostics.push(...scopeEntryDiagnostics(r, e.scopeRefEntries));
+        diagnostics.push(...scopeEntryKindDiagnostics(r, e.scopeKindEntries));
       },
     },
     { aliases, aliasesByModule, skip: isKindDocument, expand: true },
@@ -844,8 +847,18 @@ function referenceObjectDiagnostics(
   const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
   const { concretePath, entry, within } = site;
 
-  // Inline resources are extracted by Phase 2 normalization.
-  if (isInlineDeclaration(refVal)) return [];
+  // Inline resources are extracted by Phase 2 normalization — where the slot
+  // accepts one. Elsewhere normalization leaves it, and the kernel cannot dispatch it.
+  if (isInlineDeclaration(refVal)) {
+    if (acceptsInline(r.kind, entry)) return [];
+    return [
+      found(
+        "INVALID_REFERENCE",
+        `${resourceLabel}: '${concretePath}' holds an inline declaration of ${refVal.kind}, but this slot only names a resource — ` +
+          `declare it as its own resource and reference it with !ref <name>.`,
+      ),
+    ];
+  }
 
   // Polymorphic ref slots accept object forms whose references live in nested
   // slots — Application `targets`' inline `{ invoke }` and gated `{ ref }`, and
@@ -938,6 +951,30 @@ export function scopeEntryDiagnostics(
         code: "SCOPE_ENTRY_NOT_INLINE",
         source: SOURCE,
         message: `${resourceLabel}: scope entry at '${concretePath}' is a reference (\`!ref ${refName}\`), but a scope declares inline resource definitions (a \`kind:\` with its config). Declare the resource inline under '${scopeField}:', or reference an outer resource from a sibling field such as 'targets:'.`,
+        data: { resource: resourceData, filePath, path: concretePath },
+      },
+      concretePath,
+    );
+  });
+}
+
+/** `SCHEMA_VIOLATION` at the `kind:` of each scope entry of `r` whose kind is
+ *  not text: it names no kind, so it declares nothing. */
+export function scopeEntryKindDiagnostics(
+  r: ResourceManifest,
+  entries: readonly { readonly path: string; readonly kind: unknown }[],
+): AnalysisDiagnostic[] {
+  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const resourceData = { kind: r.kind, name: r.metadata!.name as string };
+  const filePath = (r.metadata as { source?: string } | undefined)?.source;
+  return entries.map(({ path: entryPath, kind }) => {
+    const concretePath = `${entryPath}.kind`;
+    return withQuotedPath(
+      {
+        severity: DiagnosticSeverity.Error,
+        code: "SCHEMA_VIOLATION",
+        source: SOURCE,
+        message: `${resourceLabel}: at '${concretePath}', ${scopeEntryKindProblem(kind)}`,
         data: { resource: resourceData, filePath, path: concretePath },
       },
       concretePath,
@@ -1089,7 +1126,7 @@ export function schemaFromSiteDiagnostics(
                   ? site.path
                   : issue.path.startsWith("[")
                     ? `${site.path}${issue.path}`
-                    : `${site.path}.${issue.path}`,
+                    : joinConcretePath(site.path, issue.path),
               },
             },
             site.path,

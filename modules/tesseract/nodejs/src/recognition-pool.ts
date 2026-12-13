@@ -1,4 +1,4 @@
-import type { CancellationToken } from "@telorun/sdk";
+import type { CancellationToken, Clock } from "@telorun/sdk";
 
 /**
  * A fixed set of engines serving calls in arrival order, each engine one
@@ -40,6 +40,8 @@ export interface RecognitionPoolOptions<TJob, TResult> {
   readonly queueLimit: number;
   /** How long one job may hold an engine once it starts. */
   readonly maxRunMs: number;
+  /** The kernel's clock: the time limit is armed and measured on it. */
+  readonly clock: Clock;
   readonly startEngine: () => Promise<PoolEngine<TJob, TResult>>;
   /** Builds the error a caller receives, carrying one of the contract's codes. */
   readonly fail: (code: string, message: string) => Error;
@@ -145,7 +147,8 @@ export class RecognitionPool<TJob, TResult> {
       return;
     }
     this.busy.set(engine, call);
-    const startedAt = performance.now();
+    const clock = this.options.clock;
+    const startedAt = clock.monotonicNow();
     const exceed = () => {
       this.settle(call, () =>
         call.reject(
@@ -157,7 +160,7 @@ export class RecognitionPool<TJob, TResult> {
       );
       this.retire(engine, "a recognition exceeded the time limit");
     };
-    const timer = setTimeout(exceed, this.options.maxRunMs);
+    const disarm = clock.schedule(this.options.maxRunMs, exceed);
     call.unsubscribe = call.token.onCancelled(() => {
       this.settle(call, () => call.reject(cancellationError(call.token, this.options.fail)));
       this.retire(engine, "a running call was cancelled");
@@ -165,8 +168,8 @@ export class RecognitionPool<TJob, TResult> {
     // The engine's reply can be delivered before the overdue timer runs, so the
     // limit is also checked when the reply arrives. True when it was exceeded.
     const finish = () => {
-      clearTimeout(timer);
-      if (performance.now() - startedAt < this.options.maxRunMs) return false;
+      disarm();
+      if (clock.monotonicNow() - startedAt < this.options.maxRunMs) return false;
       exceed();
       return true;
     };

@@ -1,0 +1,15 @@
+units:
+  modules/durable-local: Fixed
+body: >-
+  Waits run on the application clock, and a failed claim renewal or a run another worker
+  holds is logged as a warning.
+
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host
+  stepping its time drives them, and housekeeping timers never keep a finished app
+  alive.
+
+  - A failed claim renewal of a running workflow is now logged as a warning naming the
+  run, instead of being ignored.
+
+  - A run another worker already holds is logged as a warning instead of being skipped
+  silently.

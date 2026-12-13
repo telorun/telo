@@ -31,6 +31,8 @@ const STEP = " › ";
 class OutlineText {
   private readonly resources = new Map<string, OutlineResource>();
   private readonly entryPoints = new Map<string, OutlineEntryPoint>();
+  /** The declarations written inline in each resource, by its id. */
+  private readonly written = new Map<string, OutlineResource[]>();
   private readonly expanded = new Set<string>();
   /** Where the tree first reaches each entry point, as the labels on the way. */
   private readonly reachedAt = new Map<string, string>();
@@ -41,6 +43,7 @@ class OutlineText {
     private readonly palette: Palette,
   ) {
     for (const r of doc.resources) this.resources.set(r.id, r);
+    for (const r of doc.resources) if (r.owner && r.ownerSite !== undefined) pushTo(this.written, r.owner, r);
     for (const e of doc.entryPoints) this.entryPoints.set(e.id, e);
   }
 
@@ -133,7 +136,8 @@ class OutlineText {
   private title(resource: OutlineResource): string {
     const kind = resource.external ? (resource.canonicalKind ?? resource.kind) : resource.kind;
     const from = resource.external ? `  from ${resource.alias ?? resource.module}` : "";
-    return `${resource.name}  ${this.palette.dim(kind)}${from}`;
+    // A declaration written inline usually has no name: its kind names it.
+    return resource.name ? `${resource.name}  ${this.palette.dim(kind)}${from}` : `${kind}${from}`;
   }
 
   private body(resource: OutlineResource, depth: number, path: string[]): void {
@@ -149,15 +153,19 @@ class OutlineText {
     for (const row of resource.rows) pushTo(children, row.parent ?? "", row);
     for (const row of children.get("") ?? []) this.row(row, children, depth, path);
     for (const edge of resource.edges) this.edge(edge, depth, path);
+    // A declaration written at a slot no row holds.
+    const docked = new Set(resource.rows.map((row) => row.declaration));
+    for (const declared of this.written.get(resource.id) ?? []) {
+      if (docked.has(declared.id)) continue;
+      this.reference(depth, `${lastSegment(declared.ownerSite!)} declares `, declared.id, declared.kind, path, "");
+    }
   }
 
   private row(row: OutlineRow, children: Map<string, OutlineRow[]>, depth: number, path: string[]): void {
     const label =
       row.kind === "entry"
         ? `${row.path.replace(/\[\d+\]$/, "")}${row.match ? ` ${matchText(row.match)}` : ""}`
-        : row.kind === "inline"
-          ? `declares ${row.declares ?? "?"}`
-          : (row.name ?? row.path);
+        : (row.name ?? row.path);
     // What a step turns on says what it is; a step turning on nothing is named
     // by the keys of its grammar branch.
     const predicate =
@@ -167,6 +175,7 @@ class OutlineText {
     this.line(depth, `${label}${variant}${predicate}`);
     const inner = row.kind === "entry" ? [...path, label] : path;
     for (const edge of row.edges) this.edge(edge, depth + 1, inner);
+    if (row.declaration) this.reference(depth + 1, "declares ", row.declaration, row.declares ?? "?", inner, "");
     const branches = new Map<string, OutlineRow[]>();
     for (const child of children.get(row.id) ?? []) pushTo(branches, child.branch ?? "", child);
     for (const [branch, rows] of branches) {

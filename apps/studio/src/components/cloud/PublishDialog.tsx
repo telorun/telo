@@ -49,7 +49,7 @@ function CopyableValue({ label, value }: { label: string; value: string }) {
       <Button
         variant="ghost"
         size="icon-xs"
-        title={`Copy ${label.toLowerCase()}`}
+        data-tooltip={`Copy ${label.toLowerCase()}`}
         aria-label={`Copy ${label.toLowerCase()}`}
         onClick={() =>
           navigator.clipboard.writeText(value).then(

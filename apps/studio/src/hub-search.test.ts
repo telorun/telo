@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hubHitTitle, matchChips, searchHubModules, type HubModuleHit } from "./hub-search";
+import { foldChips, hubHitTitle, matchChips, searchHubModules, type HubModuleHit } from "./hub-search";
 
 const hit = (matchedKinds: HubModuleHit["matchedKinds"]): HubModuleHit =>
   ({ module: { ref: "oci://x/console" }, matchedKinds }) as HubModuleHit;
@@ -19,6 +19,14 @@ describe("matchChips", () => {
       { name: "writeLine", instance: true },
       { name: "Write", instance: false },
     ]);
+  });
+});
+
+describe("foldChips", () => {
+  it("keeps six visible and hands back the names it hid", () => {
+    const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    expect(foldChips(names)).toEqual({ shown: names.slice(0, 6), hidden: ["g", "h"] });
+    expect(foldChips(names.slice(0, 6)).hidden).toEqual([]);
   });
 });
 

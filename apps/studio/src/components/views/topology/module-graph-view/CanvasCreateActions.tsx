@@ -18,16 +18,21 @@ export function AddResourceButton({ onClick }: { onClick: () => void }) {
  */
 export function EmptyCanvasActions({
   hasImports,
+  beside = false,
   onAddResource,
   onAddImport,
 }: {
   hasImports: boolean;
+  /** Something else is drawn in the middle of the canvas, so the actions sit below it. */
+  beside?: boolean;
   onAddResource: () => void;
   /** Absent where an import cannot be added. */
   onAddImport?: () => void;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+    <div
+      className={`pointer-events-none absolute inset-0 z-10 flex justify-center p-6 ${beside ? "items-end pb-16" : "items-center"}`}
+    >
       <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 text-center">
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {hasImports

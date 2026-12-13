@@ -453,7 +453,9 @@ export type RunEvent =
   | { type: "openUrl"; app: string; generation: number; url: string; reach: OpenUrlReach; port?: number }
   | ({ type: "app"; app: string } & AppState)
   | { type: "reachability"; app: string; port: number; state: ReachabilityState }
-  | { type: "route"; app?: string; host: string; port: number; state: RouteState; reason?: string }
+  /** `port` (and `app`) for an app port's host; neither for the session
+   *  origin, whose `host` is `sessionUrl`'s. */
+  | { type: "route"; app?: string; host: string; port?: number; state: RouteState; reason?: string }
   | RunOutcomeEvent
   | {
       type: "endpoints";

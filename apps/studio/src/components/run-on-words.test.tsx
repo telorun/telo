@@ -30,8 +30,8 @@ const ACME = option({ key: "https://cp.acme.test", name: "Acme Corp", signedIn: 
 /** Every word the element and its open menus show a person, tooltips and labels included. */
 function shownWords(): string {
   const parts: string[] = [document.body.textContent ?? ""];
-  for (const element of document.body.querySelectorAll("[title], [aria-label], [placeholder]")) {
-    for (const name of ["title", "aria-label", "placeholder"]) parts.push(element.getAttribute(name) ?? "");
+  for (const element of document.body.querySelectorAll("[title], [data-tooltip], [aria-label], [placeholder]")) {
+    for (const name of ["title", "data-tooltip", "aria-label", "placeholder"]) parts.push(element.getAttribute(name) ?? "");
   }
   return parts.join("\n");
 }
@@ -59,7 +59,7 @@ describe("the top bar's words", () => {
         <ControlPlaneAccountControl controlPlane={CLOUD} problem={null} />
       </>,
     );
-    expect(screen.getByRole("button", { name: "Sign In" })).toHaveAttribute("title", "Sign in to Telo Cloud");
+    expect(screen.getByRole("button", { name: "Sign In" })).toHaveAttribute("data-tooltip", "Sign in to Telo Cloud");
 
     await userEvent.click(screen.getByRole("button", { name: /todo/ }));
     await screen.findByText("Run on");
@@ -102,7 +102,7 @@ describe("the top bar's words", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: /todo/ }));
     const toggle = await screen.findByRole("menuitemcheckbox", { name: /Agent/ });
-    expect(toggle).toHaveAttribute("title", sentence);
+    expect(toggle).toHaveAttribute("data-tooltip", sentence);
     expect(within(toggle).getByLabelText("The agent is unavailable")).toBeInTheDocument();
     expect(shownWords()).not.toMatch(/runner|control plane/i);
   });

@@ -133,7 +133,7 @@ export function CloudProjectBar({
 
       <DropdownMenu onOpenChange={loadBranches}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" disabled={busy || !signedIn} title="Switch branch">
+          <Button variant="ghost" size="xs" disabled={busy || !signedIn} data-tooltip="Switch branch">
             <GitBranch />
             {active.branch}
           </Button>
@@ -189,7 +189,7 @@ export function CloudProjectBar({
         <span className="flex items-center gap-1">
           Signed out — changes stay on this device.
           {cloud.session.status === "anonymous" && (
-            <Button variant="ghost" size="xs" onClick={cloud.signIn} title="Sign in to Telo Cloud to commit and publish">
+            <Button variant="ghost" size="xs" onClick={cloud.signIn} data-tooltip="Sign in to Telo Cloud to commit and publish">
               Sign in to Telo Cloud
             </Button>
           )}
@@ -203,7 +203,7 @@ export function CloudProjectBar({
           variant="ghost"
           size="xs"
           disabled={publishBlocked !== null || busy}
-          title={
+          data-tooltip={
             publishBlocked ??
             `Publish ${activeModule.name} at the last commit, to run on telo ${"version" in activeModule.telo ? activeModule.telo.version : ""}`
           }
@@ -220,7 +220,7 @@ export function CloudProjectBar({
               variant="ghost"
               size="xs"
               disabled={publishBlocked !== null || busy}
-              title={
+              data-tooltip={
                 publishBlocked ??
                 `Publish ${activeModule.name} at the last commit and deploy it to a stage`
               }

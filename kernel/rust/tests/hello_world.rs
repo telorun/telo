@@ -160,6 +160,20 @@ fn refuses_a_sequence() {
     assert!(err.message.contains("'greet' declares `Telo.Sequence`"), "{err}");
 }
 
+/// A boot entry's `retry:` and `timeout:` need the step engine, which this kernel does not
+/// host: the load is refused at the first, before anything runs once unbounded.
+#[test]
+fn refuses_a_boot_entry_retried_or_bounded_as_a_step() {
+    let mut kernel = Kernel::new();
+    let err = kernel
+        .load(&fixture("unsupported-boot-step-fields"))
+        .expect_err("load must fail");
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert!(err.message.ends_with(
+        "document 1, line 14, column 12: targets[0].retry declares a step's `retry:`; this kernel does not run the step grammar yet"
+    ), "{err}");
+}
+
 /// CEL is not evaluated here: a declared `Telo.Value` is refused by name.
 #[test]
 fn refuses_a_value() {

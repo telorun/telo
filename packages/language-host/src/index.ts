@@ -10,6 +10,7 @@ export type {
 export {
   describeAcceptance,
   describeAutoMark,
+  describeEngineVersion,
   describeTeloStatus,
   describeVersionMark,
   type TeloStatusHost,

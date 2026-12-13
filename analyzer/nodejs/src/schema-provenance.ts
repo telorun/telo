@@ -14,6 +14,7 @@
  *
  * Browser-safe.
  */
+import { concretePathOf } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 
 /** A node of Telo's built-in vocabulary, written in no module. */
@@ -29,9 +30,7 @@ export interface WrittenSchemaPlace {
 
 /** `keys` in the position index's grammar: `a.b[0].c`. */
 export function placePath(keys: readonly (string | number)[]): string {
-  let path = "";
-  for (const key of keys) path = typeof key === "number" ? `${path}[${key}]` : path === "" ? key : `${path}.${key}`;
-  return path;
+  return concretePathOf(keys);
 }
 
 export type SchemaPlace = WrittenSchemaPlace | typeof BUILT_IN;

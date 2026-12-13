@@ -1,0 +1,39 @@
+# A provider's fields are evaluated when it is created, but not inside its step
+# body: there a predicate is the step engine's, read per call, and only a step's
+# `timeout:` is evaluated at creation. Creating the provider is the assertion.
+kind: Telo.Application
+metadata: { name: StepFieldProviderBody }
+variables:
+  bound: { env: BOUND, type: string, x-telo-type: Telo.Duration, default: 5s }
+targets:
+  - !ref job
+---
+kind: Telo.Definition
+metadata: { name: Pipeline }
+capability: Telo.Provider
+schema:
+  type: object
+  properties: { steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: body }
+    steps: !cel "self.steps"
+provide: !ref body
+---
+kind: Self.Pipeline
+metadata: { name: pipeline }
+steps:
+  - { name: first, value: 1 }
+  - name: second
+    if: !cel "steps.first.result == 1"
+    then:
+      - { name: answer, invoke: !ref echo, timeout: !cel "variables.bound" }
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 42
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - { name: done, value: 1 }

@@ -1,5 +1,6 @@
 import { checkName } from "@telorun/analyzer";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { suggestedResourceName } from "../resource-naming";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { nameViolationMessage } from "./name-violation-message";
@@ -9,11 +10,13 @@ interface ExtractInlineDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The inline resource's kind — what the extracted document declares. */
   kind: string;
-  /** Prefilled name, derived from the kind the way a new resource's is. */
-  suggestion: string;
+  /** The kind's capability: a `Telo.Type` instance is named at type level. */
+  capability?: string;
   /** Names already declared in the module, which the new one may not collide
    *  with — a duplicate would make both unreachable by reference. */
   taken: string[];
+  /** What else the extraction does — the site it also fills, said in a sentence. */
+  also?: string;
   onExtract: (name: string) => void;
 }
 
@@ -28,10 +31,13 @@ export function ExtractInlineDialog({
   open,
   onOpenChange,
   kind,
-  suggestion,
+  capability,
   taken,
+  also,
   onExtract,
 }: ExtractInlineDialogProps) {
+  const level = capability === "Telo.Type" ? "type" : "value";
+  const suggestion = useMemo(() => suggestedResourceName(kind, capability, taken), [kind, capability, taken]);
   const [name, setName] = useState(suggestion);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,9 +49,9 @@ export function ExtractInlineDialog({
 
   function submit() {
     const trimmed = name.trim();
-    const violation = checkName(trimmed, "value", "resource");
+    const violation = checkName(trimmed, level, "resource");
     if (violation) {
-      setError(nameViolationMessage(violation, "value"));
+      setError(nameViolationMessage(violation, level));
       return;
     }
     if (taken.includes(trimmed)) {
@@ -65,6 +71,7 @@ export function ExtractInlineDialog({
         <div className="flex flex-col gap-2">
           <DialogDescription className="text-xs">
             The declaration moves to its own document and the slot becomes a reference to it.
+            {also ? ` ${also}` : ""}
           </DialogDescription>
           <input
             autoFocus

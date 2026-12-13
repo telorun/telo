@@ -113,7 +113,7 @@ export function WorkspaceSwitcher({
     <>
       <DropdownMenu onOpenChange={refresh}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" title="Switch workspace">
+          <Button variant="ghost" size="sm" data-tooltip="Switch workspace">
             <CurrentIcon />
             <span className="max-w-40 truncate max-md:hidden">{labelOf(current)}</span>
             <ChevronDown className="max-md:hidden" />
@@ -134,7 +134,7 @@ export function WorkspaceSwitcher({
                 <DropdownMenuCheckboxItem
                   checked={resume.auto}
                   onCheckedChange={(checked) => resume.onChange(checked === true)}
-                  title="When the page is refreshed, wake this workspace's suspended session. Off, it stays suspended until you run an application."
+                  data-tooltip="When the page is refreshed, wake this workspace's suspended session. Off, it stays suspended until you run an application."
                 >
                   Resume session on refresh
                 </DropdownMenuCheckboxItem>
@@ -233,7 +233,7 @@ function RunOnSection({ runOn }: { runOn: RunOnMenu }) {
         }
         return (
           <DropdownMenuSub key={option.key}>
-            <DropdownMenuSubTrigger title={option.problem ?? undefined}>{label}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger data-tooltip={option.problem ?? undefined}>{label}</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuItem disabled={chosen} onSelect={() => runOn.onChoose(option.binding)}>
                 Run here
@@ -253,7 +253,7 @@ function RunOnSection({ runOn }: { runOn: RunOnMenu }) {
       {runOn.onAddServer && <DropdownMenuItem onSelect={runOn.onAddServer}>Add server…</DropdownMenuItem>}
       <DropdownMenuItem
         onSelect={() => !editOnly && runOn.onChoose(null)}
-        title="Nothing is contacted: you edit here, and nothing runs."
+        data-tooltip="Nothing is contacted: you edit here, and nothing runs."
       >
         <HardDrive />
         <span className="min-w-0 flex-1 truncate">Edit only</span>
@@ -263,7 +263,7 @@ function RunOnSection({ runOn }: { runOn: RunOnMenu }) {
         checked={!editOnly && runOn.agent.on}
         disabled={editOnly}
         onCheckedChange={(checked) => runOn.agent.onChange(checked === true)}
-        title={
+        data-tooltip={
           runOn.agent.on && runOn.agent.warning
             ? runOn.agent.warning
             : "The authoring agent beside your applications. Off, the workspace runs them with no agent."

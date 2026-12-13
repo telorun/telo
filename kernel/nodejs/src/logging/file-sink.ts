@@ -53,8 +53,8 @@ export class FileSink implements LogSinkInstance {
 
     this.#fd = openSync(options.destination, "a");
 
-    // The clock's timers never hold the process open; the shutdown flush writes the tail.
-    this.#disarm = scheduleEvery(options.clock, policy.flushIntervalMs, () => this.flushSync());
+    // Background: nothing awaits a flush, and the shutdown flush writes the tail.
+    this.#disarm = scheduleEvery(options.clock, policy.flushIntervalMs, () => this.flushSync(), { background: true });
   }
 
   write(record: LogRecord): void {

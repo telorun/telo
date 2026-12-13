@@ -34,7 +34,8 @@ function connection(read: (id: string) => Promise<SessionDocument>) {
 }
 
 const input = {
-  create: { workspace: "w", apps: [] },
+  workspace: "w",
+  create: async () => ({ apps: [] }),
   createOptions: {},
 };
 

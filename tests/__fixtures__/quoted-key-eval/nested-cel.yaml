@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: QuotedKeyNestedCel }
+imports: { Kinds: ./kinds }
+---
+kind: Kinds.Echo
+metadata: { name: echo }
+font.body: !cel "'per ' + 'call'"
+font:
+  body: !cel "'never ' + 'read'"

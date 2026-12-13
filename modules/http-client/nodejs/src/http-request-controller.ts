@@ -14,8 +14,11 @@ import {
   plainScalar,
   readUrlText,
   resolveUrl,
+  retryAttempts,
+  retryFactor,
   writePlainJson,
   writeUrlText,
+  type Clock,
   type InvokeContext,
   type Logger,
   type ResourceContext,
@@ -62,10 +65,11 @@ interface ResolvedRetry {
 }
 
 interface RetryPolicy {
-  attempts?: number;
+  /** A CEL integer arrives as a bigint. */
+  attempts?: number | bigint;
   /** A duration, or an integer number of milliseconds. */
   initialDelay?: unknown;
-  factor?: number;
+  factor?: number | bigint;
   /** A duration, or an integer number of milliseconds. */
   maxDelay?: unknown;
   jitter?: "none" | "full";
@@ -162,6 +166,8 @@ function urlValueOf(url: string): UrlValue {
 }
 
 interface ChainRequest {
+  /** The kernel's clock: the timeout is armed on it. */
+  clock: Clock;
   url: string;
   method: string;
   headers: Record<string, string>;
@@ -183,10 +189,10 @@ interface ChainRequest {
  * `Location` is a redirect; every other response is returned as it came.
  */
 async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
-  const { timeout, responseType, maxRedirects, callerSignal, transport } = req;
+  const { timeout, responseType, maxRedirects, callerSignal, transport, clock } = req;
   let { method, headers, body } = req;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  const disarmTimeout = clock.schedule(timeout, () => controller.abort());
   // Caller cancellation and the request timeout both abort the fetch.
   const signal = callerSignal
     ? AbortSignal.any([controller.signal, callerSignal])
@@ -293,7 +299,7 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
     if (controller.signal.aborted) throw timeoutError(currentUrl, timeout);
     throw networkUnreachable(err, currentUrl, { operation: OPERATION });
   } finally {
-    clearTimeout(timeoutId);
+    disarmTimeout();
   }
 }
 
@@ -503,6 +509,8 @@ function urlAttributes(url: string): Record<string, string | number> | undefined
 }
 
 interface RequestAttempt {
+  /** The kernel's clock: the timeout and every backoff are armed on it. */
+  clock: Clock;
   url: string;
   method: string;
   headers: Record<string, string>;
@@ -618,23 +626,23 @@ function parseRetryAfter(value: string | undefined): number | undefined {
 /**
  * Wait, but stay cancellable.
  *
- * A bare `setTimeout` parks a cancelled invocation for the whole delay — up to
+ * A bare timer parks a cancelled invocation for the whole delay — up to
  * `maxDelay` per attempt — because the caller's signal is threaded into `fetch`
  * and nowhere else, and the per-attempt timeout does not bound a sleep. Rejects
  * with the same structured cancellation the request path raises, so a cancelled
  * retry and a cancelled request are one error to a caller.
  */
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(new InvokeError(ERR_INVOKE_CANCELLED, "Request cancelled"));
   }
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const disarm = clock.schedule(ms, () => {
       signal?.removeEventListener("abort", onAbort);
       resolve();
-    }, ms);
+    });
     function onAbort(): void {
-      clearTimeout(timer);
+      disarm();
       reject(new InvokeError(ERR_INVOKE_CANCELLED, "Request cancelled"));
     }
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -672,6 +680,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
     retryAfter,
     callerSignal,
     transport,
+    clock,
   } = attempt;
 
   // Checked ONCE, before anything is sent. A stream body with a non-zero attempt
@@ -695,6 +704,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
         credentialHeaders,
         callerSignal,
         transport,
+        clock,
       });
       if (isSuccess(response.status, response.headers, response.body)) return response;
       if (!canResend || !isRetryable(response.status, response.headers, response.body)) {
@@ -724,7 +734,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
       // buffer, so `retryOn` on a streamed call is the author's statement that
       // the status alone decides, and the abandoned PassThrough is destroyed.
       if (responseType === "stream") (response.body as PassThrough | undefined)?.destroy();
-      await sleep(wait.delay, callerSignal);
+      await sleep(clock, wait.delay, callerSignal);
       continue;
     } catch (err) {
       const failure = networkFailure(err);
@@ -741,7 +751,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
         "http.request.resend_delay": wait.delay / 1000,
         "error.type": failure.code,
       });
-      await sleep(wait.delay, callerSignal);
+      await sleep(clock, wait.delay, callerSignal);
     }
   }
 }
@@ -1056,11 +1066,13 @@ class HttpRequestResource implements ResourceInstance {
     // `retries` is the deprecated spelling of exactly one field of `retry`, so it
     // fills that field rather than competing with the policy.
     const declaredRetry = m.retry ?? clientDefaults.retry;
-    const { delay, initialDelay, maxDelay, ...declaredRest } = declaredRetry ?? {};
+    const { delay, initialDelay, maxDelay, attempts, factor, ...declaredRest } = declaredRetry ?? {};
     const retry: ResolvedRetry = {
       ...DEFAULT_RETRY,
       ...(m.retries !== undefined ? { attempts: m.retries } : {}),
       ...declaredRest,
+      ...(attempts !== undefined ? { attempts: retryAttempts({ attempts }) } : {}),
+      ...(factor !== undefined ? { factor: retryFactor({ factor }) } : {}),
       // The deprecated spelling, resolved the way the step leaf resolves it:
       // `initialDelay` wins when both are present.
       initialDelay:
@@ -1179,6 +1191,7 @@ class HttpRequestResource implements ResourceInstance {
         retryAfter,
         callerSignal: invokeCtx?.cancellation.signal,
         transport,
+        clock: ctx.clock,
       });
       if (ctx.log.enabled(SEVERITY.debug)) {
         ctx.log.debug("Request completed", {

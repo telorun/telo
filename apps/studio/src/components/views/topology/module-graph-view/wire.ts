@@ -1,5 +1,6 @@
 import type { GraphNode, GraphPort, ModuleGraph } from "@telorun/analyzer";
 import type { RefResolver } from "../../../resource-schema-form/ref-candidates";
+import type { WriteMember } from "../ref-write";
 import { handleId } from "./graph-nodes";
 
 /**
@@ -22,6 +23,47 @@ export interface DispatchSpelling {
   /** Kinds it accepts, canonicalized — what validates a wire, and what a
    *  create-and-link may offer. */
   refs: string[];
+  /** What the engine says is written before the reference there, in order. */
+  members?: readonly WriteMember[];
+  /** A declaration may be written here instead of a reference. */
+  acceptsInline?: boolean;
+}
+
+/**
+ * What the engine says a new reference at `concretePath` of `node` is written
+ * with — a port's `addMembers`, an alternative's or a synthesized slot's
+ * `members`. Undefined where it says nothing, as an older engine never does.
+ */
+export function membersAt(node: GraphNode, concretePath: string): readonly WriteMember[] | undefined {
+  for (const port of node.ports) {
+    if (port.addPath === concretePath && port.addMembers) return port.addMembers;
+    const alternative = port.addAlternatives?.find((candidate) => candidate.path === concretePath);
+    if (alternative?.members) return alternative.members;
+    const slot = port.slots.find((candidate) => candidate.path === concretePath);
+    if (slot?.members) return slot.members;
+  }
+  return undefined;
+}
+
+/** The members a site carries, spread into a write. */
+export function withMembers(site: { members?: readonly WriteMember[] }): { members?: readonly WriteMember[] } {
+  return site.members ? { members: site.members } : {};
+}
+
+/** A spelling at `concretePath`, with what the engine says it is written with. */
+export function spellingAt(
+  node: GraphNode,
+  concretePath: string,
+  refs: string[],
+  acceptsInline?: boolean,
+): DispatchSpelling {
+  const members = membersAt(node, concretePath);
+  return {
+    concretePath,
+    refs,
+    ...(members ? { members } : {}),
+    ...(acceptsInline !== undefined ? { acceptsInline } : {}),
+  };
 }
 
 /**
@@ -44,6 +86,12 @@ export interface WireSite {
   anchor: string;
   /** Primary first. */
   spellings: DispatchSpelling[];
+  /** The site writes a NEW entry at the end of an ordered list, rather than
+   *  filling a slot that is already there. */
+  appends?: boolean;
+  /** The list holds plain names, so an entry is written as the name itself and
+   *  never as a `!ref`. */
+  plain?: boolean;
 }
 
 /**
@@ -72,7 +120,7 @@ export function siteOfHandle(node: GraphNode, handle: string | null | undefined)
         return {
           source: node,
           anchor: slot.path,
-          spellings: [{ concretePath: slot.path, refs: port.refs }],
+          spellings: [spellingAt(node, slot.path, port.refs, port.acceptsInline)],
         };
       }
     }
@@ -80,7 +128,10 @@ export function siteOfHandle(node: GraphNode, handle: string | null | undefined)
       return {
         source: node,
         anchor: port.addPath,
-        spellings: [{ concretePath: port.addPath, refs: port.refs }],
+        spellings: [
+          spellingAt(node, port.addPath, port.refs, port.acceptsInline),
+          ...(port.addAlternatives ?? []).map((alternative) => spellingAt(node, alternative.path, alternative.refs)),
+        ],
       };
     }
   }
@@ -94,10 +145,11 @@ export function siteOfHandle(node: GraphNode, handle: string | null | undefined)
       source: node,
       anchor: row.path,
       spellings: [
-        { concretePath: row.dispatch.path, refs: row.dispatch.refs },
+        { concretePath: row.dispatch.path, refs: row.dispatch.refs, acceptsInline: row.dispatch.acceptsInline },
         ...(row.dispatch.alternatives ?? []).map((alt) => ({
           concretePath: alt.path,
           refs: alt.refs,
+          acceptsInline: alt.acceptsInline,
         })),
       ],
     };
@@ -172,7 +224,7 @@ export function accepts(
  * `slot` is a single spelling or a whole site: a drag lands on a box and any
  * spelling that takes it will do, while a rail port has only the one.
  *
- * Only a {@link isReferenceable} node is offered.
+ * Only a {@link isReferenceable} node is offered, never the box the site is written in.
  */
 export function referenceableTargets(
   slot: { refs: string[] } | WireSite,
@@ -183,7 +235,9 @@ export function referenceableTargets(
     "spellings" in slot
       ? !!spellingFor(slot, node, resolver)
       : accepts(slot, node, resolver);
-  return nodes.filter((node) => isReferenceable(node) && takes(node));
+  // A box edited at a site never offers itself: a resource calling itself from its own body.
+  const holder = "spellings" in slot ? slot.source.id : undefined;
+  return nodes.filter((node) => node.id !== holder && isReferenceable(node) && takes(node));
 }
 
 /**

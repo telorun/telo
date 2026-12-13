@@ -3,6 +3,7 @@ metadata: { name: RunSequenceBasic, version: 1.0.0 }
 imports: { Run: ../, Assert: ../../assert }
 targets:
   - !ref testInvokeStep
+  - !ref expectEvents
 ---
 kind: Telo.Sequence
 metadata: { name: testInvokeStep }

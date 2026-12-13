@@ -35,6 +35,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ThrowsCodeMeta } from "./resolve-throws-union.js";
 import { drivenReads } from "./caught-member.js";
 import type { ReadReporter } from "./read-place.js";
@@ -174,7 +175,7 @@ function annotationProblems(
   }
   for (const key of Object.keys(raw)) {
     if (key !== "slot" && key !== "codes") {
-      problem(`${at}.${key}`, `\`${RETRY_FOR_ANNOTATION}\` has no key '${key}' — only 'slot' and 'codes'.`);
+      problem(appendConcreteKey(at, key), `\`${RETRY_FOR_ANNOTATION}\` has no key '${key}' — only 'slot' and 'codes'.`);
     }
   }
   if (node["x-telo-fragment"] !== RETRY_POLICY_FRAGMENT) {
@@ -220,7 +221,7 @@ function annotationProblems(
         }
         for (const key of Object.keys(meta)) {
           if (key !== "description" && key !== "data") {
-            problem(`${where}.${key}`, `describes code '${code}' with '${key}' — only 'description' and 'data'.`);
+            problem(appendConcreteKey(where, key), `describes code '${code}' with '${key}' — only 'description' and 'data'.`);
           }
         }
         if (meta.data !== undefined && !isObject(meta.data)) {

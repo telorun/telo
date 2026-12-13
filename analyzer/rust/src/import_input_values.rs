@@ -6,8 +6,9 @@
 
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
-/// Each input value of `import_doc` with its dotted path, in Node's order.
+/// Each input value of `import_doc` with its concrete path, in Node's order.
 pub fn import_input_values(import_doc: &Value) -> Vec<(String, &Value)> {
     let mut out = Vec::new();
     for block in ["variables", "secrets"] {
@@ -19,14 +20,14 @@ pub fn import_input_values(import_doc: &Value) -> Vec<(String, &Value)> {
         for (name, supply) in needs {
             // A whole supply is a `!ref`; a field-by-field one is a map of fields.
             if supply.is_object() && !is_tagged_sentinel(supply) {
-                out.push((format!("needs.{name}"), supply));
+                out.push((append_concrete_key("needs", name), supply));
             }
         }
     }
     out
 }
 
-/// The dotted paths of [`import_input_values`].
+/// The concrete paths of [`import_input_values`].
 pub fn import_input_value_paths(import_doc: &Value) -> Vec<String> {
     import_input_values(import_doc).into_iter().map(|(path, _)| path).collect()
 }

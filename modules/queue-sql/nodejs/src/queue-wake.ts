@@ -60,7 +60,7 @@ export class QueueWake {
    */
   async subscribe(): Promise<boolean> {
     if (this.subscribed) return true;
-    if (Date.now() < this.retryAt) return false;
+    if (this.ctx.clock.monotonicNow() < this.retryAt) return false;
     this.subscribing ??= this.ctx
       .effect("queue wake subscription", async () => {
         const unlisten = await this.connection.listen(this.channel, () => this.notified());
@@ -77,7 +77,7 @@ export class QueueWake {
       .then(
         () => undefined,
         (error: unknown) => {
-          this.retryAt = Date.now() + RESUBSCRIBE_AFTER_MS;
+          this.retryAt = this.ctx.clock.monotonicNow() + RESUBSCRIBE_AFTER_MS;
           this.ctx.log.warn(
             "Subscribing to the queue's wake notifications failed; claims poll until a later claim subscribes",
             { "telo.queue.wake.channel": this.channel },
@@ -100,17 +100,17 @@ export class QueueWake {
     if (this.received !== mark) return Promise.resolve(true);
     if (ms <= 0 || cancellation.isCancelled) return Promise.resolve(false);
     return new Promise((resolve) => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let disarm: () => void = () => {};
       let stopListening: () => void = () => {};
       const finish = (notified: boolean) => {
-        clearTimeout(timer);
+        disarm();
         this.waiters.delete(onNotify);
         stopListening();
         resolve(notified);
       };
       const onNotify = () => finish(true);
       this.waiters.add(onNotify);
-      timer = setTimeout(() => finish(false), ms);
+      disarm = this.ctx.clock.schedule(ms, () => finish(false));
       stopListening = cancellation.onCancelled(() => finish(false));
     });
   }

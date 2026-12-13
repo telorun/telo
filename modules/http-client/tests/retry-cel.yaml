@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRetryCelTest
+  version: 1.0.0
+  description: A retry policy whose `attempts` and `factor` are CEL integers (`!cel` integers) no longer crashes the backoff.
+imports: { Http: ../, Assert: ../../assert }
+variables:
+  attempts: { env: TELO_TEST_RETRY_ATTEMPTS, type: integer, default: 2 }
+  factor: { env: TELO_TEST_RETRY_FACTOR, type: integer, default: 2 }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: exhausted
+    try:
+      - name: call
+        invoke:
+          kind: Http.Request
+          retry:
+            attempts: !cel "variables.attempts"
+            factor: !cel "variables.factor"
+            initialDelay: 1ms
+            jitter: none
+        inputs: { url: "http://127.0.0.1:2/x" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_NETWORK_UNREACHABLE. }
+    catch:
+      - name: assertRetriedThenRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_NETWORK_UNREACHABLE

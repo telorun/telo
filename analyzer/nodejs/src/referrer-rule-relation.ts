@@ -20,7 +20,7 @@ import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
  * Browser-safe.
  */
 import type { Ask } from "./schema-comparison.js";
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { fieldPathOf, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
 import { judgedWithheld } from "./judged-declaration.js";
 import type { DefResolver } from "./extends-resolution.js";
@@ -309,7 +309,7 @@ export function referrerRuleFindings(
     // Read off the kind's declared patterns, so a declaration read in any
     // configuration answers alike.
     slotsAt: (holder, keys) => {
-      const pattern = keys.map((key, i) => (typeof key === "number" ? "[]" : `${i === 0 ? "" : "."}${key}`)).join("");
+      const pattern = fieldPathOf(keys.map((key) => (typeof key === "number" ? { wildcard: "[]" as const } : key)));
       const reach = door.defs.declaredReachOf(holder, door.aliases, door.aliasesByModule);
       return (reach?.references ?? []).filter((reference) => reference.path === pattern).flatMap((reference) => reference.entries);
     },

@@ -7,48 +7,61 @@ import {
   diffFields,
   expandInlineImportShorthand,
   findDocForResource,
+  insertResourceDocument,
   removeResourceDocument,
   type EditOp,
 } from "../yaml-document";
 import { normalizePath } from "./paths";
 import { buildParsedManifest } from "./parse";
 
+type ResourceDocIndex = Map<string, Map<string, { filePath: string; docIndex: number }>>;
+
 /** Rebuilds the per-module `${kind}::${name}` → `{filePath, docIndex}` side
  *  table from scratch. Outer key is the owner module's canonicalized filePath;
  *  inner key scopes resource identity to a single module so resources with the
- *  same kind/name in different modules don't collide.
- *
- *  Incremental patching would be fragile under resource renames (a
- *  `metadata.name` change shifts the key) and doc-index shifts (add / remove
- *  shifts everything after it). A full rebuild on every `documents` change is
- *  one pass over the docs array per module; cheap at workspace sizes of up
- *  to thousands of modules. */
+ *  same kind/name in different modules don't collide. */
 export function buildResourceDocIndex(
   modules: Map<string, ParsedManifest>,
   documents: Map<string, ModuleDocument>,
-): Map<string, Map<string, { filePath: string; docIndex: number }>> {
-  const index = new Map<string, Map<string, { filePath: string; docIndex: number }>>();
+): ResourceDocIndex {
+  const index: ResourceDocIndex = new Map();
   for (const [modulePath, manifest] of modules) {
-    const ownerKey = normalizePath(modulePath);
-    const inner = new Map<string, { filePath: string; docIndex: number }>();
-
-    // Imports are not indexed: `addImportViaAst` / `removeImportViaAst`
-    // locate the owner doc via `documents.get(modulePath)` and look up
-    // Telo.Import docs directly with `findDocForResource`. Adding them to
-    // this side-table would be dead state.
-
-    for (const r of manifest.resources) {
-      const sourceKey = normalizePath(r.sourceFile ?? modulePath);
-      const modDoc = documents.get(sourceKey);
-      if (!modDoc) continue;
-      const docIndex = findDocForResource(modDoc.loaded.documents, r.kind, r.name);
-      if (docIndex === undefined) continue;
-      inner.set(`${r.kind}::${r.name}`, { filePath: sourceKey, docIndex });
-    }
-
-    index.set(ownerKey, inner);
+    index.set(normalizePath(modulePath), moduleResourceDocIndex(modulePath, manifest, documents));
   }
   return index;
+}
+
+/** One module's entry of the side table: each file it spans read once, the
+ *  first document of each `kind` and `metadata.name` winning, as
+ *  `findDocForResource` answers. Imports are not indexed: their ops find the
+ *  `Telo.Import` documents in the owner file themselves. */
+function moduleResourceDocIndex(
+  modulePath: string,
+  manifest: ParsedManifest,
+  documents: Map<string, ModuleDocument>,
+): Map<string, { filePath: string; docIndex: number }> {
+  const inner = new Map<string, { filePath: string; docIndex: number }>();
+  const files = new Map<string, Map<string, number>>();
+  for (const r of manifest.resources) {
+    const sourceKey = normalizePath(r.sourceFile ?? modulePath);
+    let byIdentity = files.get(sourceKey);
+    if (!byIdentity) {
+      const modDoc = documents.get(sourceKey);
+      if (!modDoc) continue;
+      byIdentity = new Map();
+      modDoc.loaded.documents.forEach((doc, docIndex) => {
+        const json = doc.toJSON() as { kind?: unknown; metadata?: { name?: unknown } } | null;
+        if (!json || typeof json.kind !== "string" || typeof json.metadata?.name !== "string") return;
+        const key = `${json.kind}::${json.metadata.name}`;
+        if (!byIdentity!.has(key)) byIdentity!.set(key, docIndex);
+      });
+      files.set(sourceKey, byIdentity);
+    }
+    const docIndex = byIdentity.get(`${r.kind}::${r.name}`);
+    if (docIndex === undefined) continue;
+    inner.set(`${r.kind}::${r.name}`, { filePath: sourceKey, docIndex });
+  }
+  return inner;
 }
 
 /** Re-derives the `ParsedManifest` for a module from its AST (`workspace.documents`).
@@ -99,8 +112,22 @@ export function rebuildManifestFromDocuments(
   });
 
   const modules = new Map(workspace.modules);
-  modules.set(modulePath, { ...fresh, imports: importsWithResolved });
-  const resourceDocIndex = buildResourceDocIndex(modules, workspace.documents);
+  const rebuilt = { ...fresh, imports: importsWithResolved };
+  modules.set(modulePath, rebuilt);
+  // Only the entries naming a file of this module can have moved; re-reading
+  // every module's files on each edit is what made one edit cost the workspace.
+  const files = new Set([normalizePath(modulePath)]);
+  for (const r of [...prev.resources, ...rebuilt.resources]) {
+    if (r.sourceFile) files.add(normalizePath(r.sourceFile));
+  }
+  const resourceDocIndex: ResourceDocIndex = new Map(workspace.resourceDocIndex);
+  for (const [path, manifest] of modules) {
+    const ownerKey = normalizePath(path);
+    const touched =
+      ownerKey === normalizePath(modulePath) ||
+      manifest.resources.some((r) => files.has(normalizePath(r.sourceFile ?? path)));
+    if (touched) resourceDocIndex.set(ownerKey, moduleResourceDocIndex(path, manifest, workspace.documents));
+  }
   return { ...workspace, modules, resourceDocIndex };
 }
 
@@ -401,6 +428,26 @@ export function createResourceViaAst(
   const docs = addResourceDocument(modDoc.loaded.documents, kind, name, fields);
   const updated = withModuleDocument(workspace, modulePath, withDocs(modDoc, docs));
   return rebuildManifestFromDocuments(updated, modulePath);
+}
+
+/** Adds a resource document immediately after another resource's own, in the
+ *  file that declares that one — an owner file or a partial. */
+export function createResourceAfter(
+  workspace: Workspace,
+  modulePath: string,
+  after: { kind: string; name: string },
+  kind: string,
+  name: string,
+  fields: Record<string, unknown>,
+): Workspace {
+  const located = locateResourceDoc(workspace, modulePath, after.kind, after.name);
+  const modDoc = located && workspace.documents.get(normalizePath(located.filePath));
+  if (!located || !modDoc) return workspace;
+  const docs = insertResourceDocument(modDoc.loaded.documents, located.docIndex + 1, kind, name, fields);
+  return rebuildManifestFromDocuments(
+    withModuleDocument(workspace, located.filePath, withDocs(modDoc, docs)),
+    modulePath,
+  );
 }
 
 /** Removes a resource's document from whichever file declares it (owner or a

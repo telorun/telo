@@ -1,5 +1,6 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
@@ -7,6 +8,7 @@ import type { RefFieldEntry, SchemaFromFieldEntry } from "./reference-field-map.
 import { type Pattern } from "./reference-reach.js";
 import { siteRefEntry, type ReachRef } from "./reach-sites.js";
 import { declaredScopes, type DeclaredScope } from "./scope-declarations.js";
+import { writesNonTextKind } from "./document-kind-refusal.js";
 import type { ScopeAddress, ScopeSite } from "./scope-address.js";
 import { addressOf, scopeSiteAt, scopeSiteAtPath } from "./scoped-name-resolver.js";
 import { walkOwnCelExpressions } from "./scope-members.js";
@@ -77,6 +79,9 @@ export interface ScopeBoundaryEvent {
    *  definitions — a category error, since a scope declares its own resources.
    *  Each carries the concrete path (e.g. `with[0]`) for diagnostics. */
   scopeRefEntries: { path: string; refName: string }[];
+  /** Scope entries whose `kind:` is written but is not text: they name no
+   *  kind, so they declare nothing and are reported at their concrete path. */
+  scopeKindEntries: { path: string; kind: unknown }[];
 }
 
 export interface RefSiteEvent {
@@ -226,7 +231,7 @@ function walkRefValues(
     return;
   }
   for (const [k, v] of Object.entries(obj)) {
-    walkRefValues(v, path ? `${path}.${k}` : k, cb, authored);
+    walkRefValues(v, appendConcreteKey(path, k), cb, authored);
   }
 }
 
@@ -283,6 +288,7 @@ export function visitManifest(
       if (wantsRefs || wantsScope) {
         const scopeRefEntries: { path: string; refName: string }[] = [];
         const declarations: { manifest: ResourceManifest; path: string }[] = [];
+        const scopeKindEntries: { path: string; kind: unknown }[] = [];
         for (const site of sites) {
           if (site.scopes.length === 0) continue;
           const items = Array.isArray(site.data) ? site.data : [site.data];
@@ -300,13 +306,17 @@ export function visitManifest(
               });
               return;
             }
+            if (writesNonTextKind(v)) {
+              scopeKindEntries.push({ path: declarationPath, kind: v.kind });
+              return;
+            }
             declarations.push({ manifest: v as ResourceManifest, path: declarationPath });
           });
         }
         scopes = declaredScopes(sites);
 
         if (wantsScope) {
-          visitor.onScope!({ source: r, holder, scopes, declarations, scopeRefEntries });
+          visitor.onScope!({ source: r, holder, scopes, declarations, scopeRefEntries, scopeKindEntries });
         }
 
         if (wantsRefs) {
@@ -369,7 +379,7 @@ export function visitManifest(
         });
       };
       for (const [key, value] of Object.entries(r as Record<string, unknown>)) {
-        walkRefValues(value, key, emitNested, options.authoredReferenceForms === true);
+        walkRefValues(value, appendConcreteKey("", key), emitNested, options.authoredReferenceForms === true);
       }
     }
 

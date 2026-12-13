@@ -1,6 +1,7 @@
 import type { ResourceDefinition } from "@telorun/sdk";
 import { AnalysisRegistry, capabilityDescription, declarableCapabilities } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { buildCompletions } from "../src/completions/build.js";
 import type { IdeEnvironmentAdapter } from "../src/types.js";
 
@@ -699,5 +700,114 @@ describe("buildCompletions — inline import sources", () => {
     const character = "  source: con".length;
     const results = await buildCompletions(text, line, character, undefined, adapter());
     expect(results.map((r) => r.label)).not.toContain("std/console@1.2.3");
+  });
+});
+
+describe("buildCompletions — a new declaration's kind", () => {
+  function menuRegistry(): AnalysisRegistry {
+    const registry = new AnalysisRegistry();
+    registry.registerModuleIdentity("std", "test-module");
+    registry.registerImport("Test", "test-module", ["Menu", "Holder"]);
+    const slot = {
+      "x-telo-ref": "telo#Runnable",
+      anyOf: [{ type: "string" }, { type: "object", properties: { kind: { type: "string" } } }],
+    };
+    registry.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Holder", module: "test-module" },
+      capability: "Telo.Runnable",
+      schema: { type: "object", properties: { handler: slot, handlers: { type: "array", items: slot } } },
+    } as unknown as ResourceDefinition);
+    registry.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Menu", module: "test-module" },
+      capability: "Telo.Runnable",
+      schema: {
+        type: "object",
+        required: ["title", "items"],
+        properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } },
+      },
+    } as unknown as ResourceDefinition);
+    return registry;
+  }
+
+  it("writes the kind's new-declaration members after the declaration, only while nothing else is written", async () => {
+    const text = ["kind: Te", "metadata:", "  name: menu", ""].join("\n");
+    const menu = (await buildCompletions(text, 0, "kind: Te".length, menuRegistry())).find((r) => r.label === "Test.Menu");
+    expect(menu?.additionalEdits).toEqual([
+      { range: { start: { line: 3, character: 0 }, end: { line: 3, character: 0 } }, newText: "items: []\n" },
+    ]);
+
+    const written = ["kind: Te", "metadata:", "  name: menu", "title: Hi", ""].join("\n");
+    const again = (await buildCompletions(written, 0, "kind: Te".length, menuRegistry())).find((r) => r.label === "Test.Menu");
+    expect(again?.additionalEdits).toBeUndefined();
+  });
+
+  it("folds the members into the accepted text when the declaration ends the file", async () => {
+    const text = ["kind: Te"].join("\n");
+    const menu = (await buildCompletions(text, 0, "kind: Te".length, menuRegistry())).find((r) => r.label === "Test.Menu");
+    expect(menu?.additionalEdits).toBeUndefined();
+    expect(menu?.insertText).toBe("Test.Menu\nitems: []");
+  });
+
+  it("writes no members when a comment follows the kind at the end of the file", async () => {
+    const text = "kind: Te # note";
+    const menu = (await buildCompletions(text, 0, "kind: Te".length, menuRegistry())).find((r) => r.label === "Test.Menu");
+    expect(menu?.insertText).toBeUndefined();
+    expect(menu?.additionalEdits).toBeUndefined();
+  });
+
+  /** The file a host makes of the accepted item: it adds the leading whitespace of
+   *  the line the cursor is on to every continuation line of the inserted text. */
+  async function accepted(text: string): Promise<string> {
+    const lines = text.split("\n");
+    const line = lines.length - 1;
+    const menu = (await buildCompletions(text, line, lines[line]!.length, menuRegistry())).find(
+      (r) => r.label === "Test.Menu",
+    )!;
+    expect(menu.additionalEdits).toBeUndefined();
+    const leading = /^ */.exec(lines[line]!)![0];
+    const [first, ...rest] = menu.insertText!.split("\n");
+    const start = menu.replaceRange.start.character;
+    return [...lines.slice(0, line), lines[line]!.slice(0, start) + first, ...rest.map((l) => leading + l)].join("\n");
+  }
+
+  it("folds members under a nested declaration at the end of the file, once the host re-indents them", async () => {
+    const file = await accepted(["kind: Test.Holder", "metadata:", "  name: h", "handler:", "  kind: Te"].join("\n"));
+    expect(parse(file).handler).toEqual({ kind: "Test.Menu", items: [] });
+  });
+
+  it("folds members under a list item's declaration at the end of the file, once the host re-indents them", async () => {
+    const file = await accepted(["kind: Test.Holder", "metadata:", "  name: h", "handlers:", "  - kind: Te"].join("\n"));
+    expect(parse(file).handlers).toEqual([{ kind: "Test.Menu", items: [] }]);
+  });
+
+  it("writes no members into a map that is no declaration", async () => {
+    const library = (inner: string[]) =>
+      ["kind: Telo.Library", "metadata:", "  name: lib", "resources:", "  connection:", ...inner, ""].join("\n");
+    const input = library(["    kind: Te"]);
+    const resourceInput = (await buildCompletions(input, 4 + 1, "    kind: Te".length, menuRegistry())).find(
+      (r) => r.label === "Test.Menu",
+    );
+    expect(resourceInput).toBeDefined();
+    expect(resourceInput?.additionalEdits).toBeUndefined();
+    expect(resourceInput?.insertText).toBeUndefined();
+
+    const definition = [
+      "kind: Telo.Definition",
+      "metadata:",
+      "  name: Thing",
+      "schema:",
+      "  properties:",
+      "    target:",
+      "      x-telo-ref:",
+      "        kind: Te",
+      "",
+    ].join("\n");
+    const annotation = (await buildCompletions(definition, 7, "        kind: Te".length, menuRegistry())).find(
+      (r) => r.label === "Test.Menu",
+    );
+    expect(annotation?.additionalEdits).toBeUndefined();
+    expect(annotation?.insertText).toBeUndefined();
   });
 });

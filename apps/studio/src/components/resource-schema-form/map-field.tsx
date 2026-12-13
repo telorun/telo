@@ -1,3 +1,5 @@
+import { FieldHelp } from "./field-help";
+import { appendConcreteKey } from "@telorun/sdk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import { TrashIcon } from "lucide-react";
@@ -42,6 +44,10 @@ interface MapFieldProps {
    *  fields on one horizontal row. An editor layout choice set by the consumer,
    *  not a schema concern. */
   flat?: boolean;
+  /** Open on first render even when entries are written. */
+  defaultOpen?: boolean;
+  /** Drawn without the collapsible header — an argument map with no typed contract. */
+  bare?: boolean;
 }
 
 interface Row {
@@ -86,7 +92,9 @@ export function MapField({
   registry,
   label,
   required,
+  bare = false,
   flat = false,
+  defaultOpen = false,
 }: MapFieldProps) {
   const valueSchema: JsonSchemaProperty = isPlainSchema(prop.additionalProperties)
     ? prop.additionalProperties
@@ -131,6 +139,7 @@ export function MapField({
   };
 
   const address = addressPath ?? fieldPath;
+  const addressOf = (key: string) => appendConcreteKey(address, key);
   const [rows, setRows] = useState<Row[]>(() => deriveRows(value));
 
   const lastEmittedRef = useRef<unknown>(value);
@@ -271,13 +280,25 @@ export function MapField({
       // Open when there is something wrong inside: a message the user has to go
       // looking for is barely better than no message. `defaultOpen`, so it only
       // seeds the initial state and a deliberate collapse still holds.
-      defaultOpen={
-        entryCount === 0 || required === true || worstUnder(fieldDiagnostics, address) != null
-      }
-      className="group min-w-0 rounded border border-zinc-200 dark:border-zinc-800"
+      {...(bare
+        ? { open: true }
+        : {
+            defaultOpen:
+              defaultOpen || entryCount === 0 || required === true || worstUnder(fieldDiagnostics, address) != null,
+          })}
+      className={bare ? "min-w-0" : "group min-w-0 rounded border border-zinc-200 dark:border-zinc-800"}
     >
+      {bare ? (
+        <div className="mb-2 flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          <span>
+            {triggerTitle}
+            {required === true && <span className="ml-1 text-red-500">*</span>}
+          </span>
+          {description && <FieldHelp text={description} label={triggerTitle} />}
+        </div>
+      ) : (
       <div className="flex items-stretch">
-        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
+        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center overflow-hidden gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
           <span
             aria-hidden="true"
             className="w-3 text-zinc-500 group-data-[state=open]:hidden dark:text-zinc-500"
@@ -290,35 +311,35 @@ export function MapField({
           >
             ▾
           </span>
-          <span className="shrink-0">
+          <span className="max-w-full shrink-0 truncate" data-tooltip={triggerTitle}>
             {triggerTitle}
             {required === true && <span className="ml-1 text-red-500">*</span>}
           </span>
-          {description && (
-            <span
-              title={description}
-              className="min-w-0 truncate text-xs font-normal text-zinc-400 dark:text-zinc-500"
-            >
-              — {description}
-            </span>
-          )}
-          <span className="ml-auto shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
+          <span className="ml-auto shrink-0 whitespace-nowrap pl-2 text-xs font-normal text-zinc-400 dark:text-zinc-500">
             {entryCount} entr{entryCount === 1 ? "y" : "ies"}
           </span>
         </CollapsiblePrimitive.Trigger>
+        {description && (
+          <span className="flex shrink-0 items-center px-1.5">
+            <FieldHelp text={description} label={triggerTitle} />
+          </span>
+        )}
         {canClear && (
           <button
             type="button"
             onClick={handleClear}
             onBlur={() => onFieldBlur?.(rootFieldName)}
-            className="px-2 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
-            title="Clear all entries"
+            className="shrink-0 whitespace-nowrap border-l border-zinc-200 px-2 text-xs text-red-500 hover:bg-red-50 dark:border-zinc-800 dark:hover:bg-red-950/40"
+            data-tooltip="Clear all entries"
           >
             Clear
           </button>
         )}
       </div>
-      <CollapsiblePrimitive.Content className="flex flex-col gap-2 border-t border-zinc-200 p-2 dark:border-zinc-800">
+      )}
+      <CollapsiblePrimitive.Content
+        className={bare ? "flex flex-col gap-2" : "flex flex-col gap-2 border-t border-zinc-200 p-2 dark:border-zinc-800"}
+      >
         {rows.map((row) => {
           const err = rowErrors[row.id] ?? null;
           const errorMessage =
@@ -348,7 +369,7 @@ export function MapField({
               <div
                 className={
                   flatEntry
-                    ? "flex min-w-28 flex-1 flex-col gap-0.5"
+                    ? "flex min-w-28 max-w-full flex-1 flex-col gap-0.5 [&_input]:min-w-0"
                     : "flex min-w-0 flex-1 flex-col gap-0.5"
                 }
               >
@@ -360,7 +381,7 @@ export function MapField({
                         analyzer path addresses a map by it. */}
                     <SeverityDot
                       diagnostics={fieldDiagnostics}
-                      fieldPath={`${address}.${row.key}`}
+                      fieldPath={addressOf(row.key)}
                     />
                   </label>
                 )}
@@ -372,7 +393,7 @@ export function MapField({
                   className={keyInputClass}
                   placeholder="key"
                   aria-label={`${triggerTitle} entry key`}
-                  title={errorMessage}
+                  data-tooltip={errorMessage}
                   aria-invalid={err !== null}
                   aria-describedby={errorId}
                 />
@@ -390,11 +411,11 @@ export function MapField({
                 <SchemaScopeContext.Provider value={scope}>
                   <FieldControl
                     rootFieldName={rootFieldName}
-                    fieldPath={`${fieldPath}.${row.id}`}
+                    fieldPath={appendConcreteKey(fieldPath, row.id)}
                     // The KEY, not the row id: a manifest addresses a map entry by
                     // its key, while the id exists so renaming one does not
                     // remount the row. Two questions, two answers.
-                    addressPath={`${address}.${row.key}`}
+                    addressPath={addressOf(row.key)}
                     prop={valueSchema}
                     value={row.value}
                     onValueChange={(next) => handleValueChange(row.id, next)}
@@ -419,7 +440,7 @@ export function MapField({
                 onClick={() => handleRemove(row.id)}
                 onBlur={() => onFieldBlur?.(rootFieldName)}
                 className="shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40"
-                title="Remove entry"
+                data-tooltip="Remove entry"
                 aria-label="Remove entry"
               >
                 <TrashIcon className="size-3" />

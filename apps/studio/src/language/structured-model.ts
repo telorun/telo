@@ -1,7 +1,11 @@
 import { isLinkedDefKey, type RefSlot } from "@telorun/analyzer";
 import type { JsonSchema, OutputRefusals, ViewModel } from "@telorun/editor-protocol";
 import { outputSlotSites } from "@telorun/ide-support";
-import type { RefCandidate, RefResolver } from "../components/resource-schema-form/ref-candidates";
+import type {
+  ImportedInstance,
+  RefCandidate,
+  RefResolver,
+} from "../components/resource-schema-form/ref-candidates";
 import { isRecord } from "../lib/utils";
 import type { AvailableKind } from "../model";
 
@@ -71,6 +75,7 @@ function build(
   const contractOf = (kind: string) => model.contracts[resolveKind(kind) ?? kind];
   let slots: WeakMap<object, string> | undefined;
   let verdicts: Map<string, Record<string, string[]>> | undefined;
+  let imported: ImportedInstance[] | undefined;
 
   return {
     resolveKind,
@@ -85,6 +90,12 @@ function build(
       const spellings = model.refConstraints[refTarget]?.userFacing;
       return spellings && firstSpellingOfEach(spellings, resolveKind, kinds);
     },
+    kindNamesForRef(refTarget) {
+      const target = resolveKind(refTarget);
+      if (target === undefined) return [refTarget];
+      for (const spelling of kinds.keys()) if (resolveKind(spelling) === target) return [spelling];
+      return [target];
+    },
     outputRefusal(slot, candidate) {
       if (!slot.outputType || candidate.name === undefined) return [];
       slots ??= slotAddresses(kinds, resolveKind);
@@ -95,6 +106,20 @@ function build(
     inputTypeForKind: (kind) => contractOf(kind)?.inputType,
     outputTypeForKind: (kind) => contractOf(kind)?.outputType,
     moduleRootSchema: () => model.moduleRootSchema ?? undefined,
+    importedInstances() {
+      imported ??= (model.moduleGraph?.nodes ?? []).flatMap((node) =>
+        node.external && node.alias && node.ownership === "imported"
+          ? [
+              {
+                kind: node.canonicalKind ?? node.kind,
+                name: `${node.alias}.${node.name}`,
+                ...(node.capability ? { capability: node.capability } : {}),
+              },
+            ]
+          : [],
+      );
+      return imported;
+    },
     forTemplate(kindId) {
       let scoped = scopes.get(kindId);
       if (!scoped) {

@@ -31,6 +31,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { buildCallGraph, selectorKeysOf, type CallGraph } from "./call-graph.js";
@@ -304,7 +305,7 @@ function walkSchema(
   }
   for (const [key, value] of Object.entries(obj)) {
     if (key === "x-telo-ref" || key === "examples" || key === "default") continue;
-    walkSchema(value, path ? `${path}.${key}` : key, visited, claimedBranches, onSlot);
+    walkSchema(value, appendConcreteKey(path, key), visited, claimedBranches, onSlot);
   }
 }
 

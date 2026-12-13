@@ -1,4 +1,4 @@
-import { parseKeys, pathText } from "./template-expansion.js";
+import { appendConcreteKey, joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { valueSchemaSites } from "./derived-slots.js";
 import { type ExternalSchemaResolver, type SchemaIssue } from "./schema-compat.js";
@@ -91,8 +91,8 @@ export function valueSchemaJudgement(
           ...(valueTypeRefusalCode(issue) ? { keyword: issue.keyword, valueType: issue.valueType } : {}),
           message: `\`${path}\` does not satisfy the type declared at \`${from}\`: ${issue.message}`,
           // The places the message writes, so a placement can write them again.
-          places: [path, from].filter((place, i) => pathText(parseKeys(place)) === place && (i === 0 || place !== path)),
-          path: issue.path ? `${path}.${issue.path}` : path,
+          places: [path, from].filter((place, i) => parseConcretePath(place) !== undefined && (i === 0 || place !== path)),
+          path: joinConcretePath(path, issue.path),
         });
       }
     });
@@ -105,5 +105,10 @@ export function valueSchemaJudgement(
  *  declaration's place quotes it in full from there; any other form as written. */
 function locationAsPath(location: string): string {
   if (!/^\/[^/]/.test(location) || /[\s{},]/.test(location)) return location;
-  return pathText(location.slice(1).split("/").map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~")));
+  // A `*` segment ranges over every value there, written as the eval-path wildcard.
+  let out = "";
+  for (const segment of location.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"))) {
+    out = segment === "*" ? (out ? `${out}.*` : "*") : /^(0|[1-9]\d*)$/.test(segment) ? `${out}[${segment}]` : appendConcreteKey(out, segment);
+  }
+  return out;
 }

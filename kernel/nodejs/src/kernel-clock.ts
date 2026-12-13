@@ -7,6 +7,7 @@ import {
   timestampMillis,
   type CelTimestamp,
   type Clock,
+  type ScheduleOptions,
   type VirtualClock,
 } from "@telorun/sdk";
 
@@ -14,16 +15,80 @@ import {
 export const CLOCK_START_HOST_VALUE = "TELO_HOST_CLOCK_START";
 
 /** Calls `fire` every `ms` on `clock` until the returned function disarms it. */
-export function scheduleEvery(clock: Clock, ms: number, fire: () => void): () => void {
+export function scheduleEvery(clock: Clock, ms: number, fire: () => void, options?: ScheduleOptions): () => void {
   let disarm: () => void;
   const arm = () => {
-    disarm = clock.schedule(ms, () => {
-      arm();
-      fire();
-    });
+    disarm = clock.schedule(
+      ms,
+      () => {
+        arm();
+        fire();
+      },
+      options,
+    );
   };
   arm();
   return () => disarm();
+}
+
+interface PendingTimer {
+  due: number;
+  fire: () => void;
+  disarm: () => void;
+}
+
+/**
+ * One kernel's timers on its source: a pending one is tracked while armed, so the kernel's
+ * stop re-arms each it still has as background for its remaining time — work abandoned past
+ * `Kernel.Stopped` never keeps the host's run pending. Every timer armed after the stop is
+ * background.
+ */
+export class KernelTimers implements Clock {
+  readonly #source: Clock;
+  readonly #pending = new Set<PendingTimer>();
+  #stopped = false;
+
+  constructor(source: Clock) {
+    this.#source = source;
+  }
+
+  now(): number {
+    return this.#source.now();
+  }
+
+  monotonicNow(): number {
+    return this.#source.monotonicNow();
+  }
+
+  schedule(ms: number, fire: () => void, options?: ScheduleOptions): () => void {
+    if (options?.background || this.#stopped) return this.#source.schedule(ms, fire, { background: true });
+    const timer: PendingTimer = {
+      due: this.#source.monotonicNow() + Math.max(0, ms),
+      fire: () => {
+        this.#pending.delete(timer);
+        fire();
+      },
+      disarm: () => {},
+    };
+    timer.disarm = this.#source.schedule(ms, timer.fire);
+    this.#pending.add(timer);
+    return () => {
+      this.#pending.delete(timer);
+      timer.disarm();
+    };
+  }
+
+  /** The kernel stopped: every pending timer it still has is re-armed as background. */
+  demote(): void {
+    this.#stopped = true;
+    for (const timer of [...this.#pending]) {
+      timer.disarm();
+      timer.disarm = this.#source.schedule(Math.max(0, timer.due - this.#source.monotonicNow()), timer.fire, {
+        background: true,
+      });
+    }
+    this.#pending.clear();
+  }
 }
 
 /**
@@ -49,13 +114,14 @@ export interface KernelClock {
   now(): CelTimestamp;
 }
 
-/** The clock `offsetMs` from `source`, the host's real time without one. */
-export function kernelClock(offsetMs: number, source?: VirtualClock): KernelClock {
-  const base: Clock = source ?? HOST_CLOCK;
+/** The clock `offsetMs` from `source`, the host's real time without one; its timers armed
+ *  through `timers` when given, which must be over the same source. */
+export function kernelClock(offsetMs: number, source?: VirtualClock, timers?: KernelTimers): KernelClock {
+  const base: Clock = timers ?? source ?? HOST_CLOCK;
   const shifted: Clock = {
     now: () => base.now() + offsetMs,
     monotonicNow: () => base.monotonicNow(),
-    schedule: (ms, fire) => base.schedule(ms, fire),
+    schedule: (ms, fire, options) => base.schedule(ms, fire, options),
   };
   const served: VirtualClock | undefined = source && { ...shifted, onMoved: (listener) => source.onMoved(listener) };
   return {
@@ -93,9 +159,10 @@ export function clockOf(
   env: Record<string, string | undefined>,
   inheritedOffsetMs: number | undefined,
   source?: VirtualClock,
+  timers?: KernelTimers,
 ): KernelClock {
   const start = env[CLOCK_START_HOST_VALUE];
-  if (start === undefined) return kernelClock(inheritedOffsetMs ?? 0, source);
+  if (start === undefined) return kernelClock(inheritedOffsetMs ?? 0, source, timers);
   const instant = parseTimestamp(start);
   if (!isCelTimestamp(instant)) {
     const quoted = start.length > QUOTED_LENGTH ? `${start.slice(0, QUOTED_LENGTH)}…` : start;
@@ -106,5 +173,5 @@ export function clockOf(
         `such as 2026-03-01T09:00:00Z, or unset it to read the host's clock.`,
     );
   }
-  return kernelClock(Math.trunc(timestampMillis(instant) - (source ?? HOST_CLOCK).now()), source);
+  return kernelClock(Math.trunc(timestampMillis(instant) - (source ?? HOST_CLOCK).now()), source, timers);
 }

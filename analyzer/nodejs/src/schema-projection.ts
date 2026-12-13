@@ -35,6 +35,7 @@
  * derivation can reach.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { printedKindFor, quotedKindFor } from "./kind-spelling.js";
 import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
 import {
@@ -1235,7 +1236,7 @@ function concretePath(segments: readonly string[], containers: readonly unknown[
   let out = "";
   segments.forEach((segment, index) => {
     if (Array.isArray(containers[index])) out += `[${segment}]`;
-    else out = out === "" ? segment : `${out}.${segment}`;
+    else out = appendConcreteKey(out, segment);
   });
   return out;
 }

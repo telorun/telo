@@ -14,11 +14,7 @@
     "properties": {
       "targets": {
         "title": "Targets",
-        "description": "What starts, in order: a `!ref` to a service or task, `{ ref, when }` to start it only when `when` holds, or an inline invoke step. An entry already started by an earlier one is not started again.",
-        "x-telo-step-context": {
-          "invoke": "invoke",
-          "outputType": "outputType"
-        },
+        "description": "The boot sequence this target stands for: what runs, in order, when the target starts — a `!ref` to a service or task, `{ ref, when }` to start it only when `when` holds, or an inline invoke step. An entry already started by an earlier one is not started again.",
         "type": "array",
         "items": {
           "x-telo-ref": {
@@ -30,9 +26,11 @@
           },
           "anyOf": [
             {
+              "title": "start",
               "type": "string"
             },
             {
+              "title": "start",
               "type": "object",
               "required": [
                 "kind",
@@ -49,6 +47,7 @@
               "additionalProperties": true
             },
             {
+              "title": "start",
               "type": "object",
               "required": [
                 "ref"
@@ -87,6 +86,10 @@
                 "when": {
                   "title": "When",
                   "description": "CEL guard — the target runs only when it evaluates true.",
+                  "x-telo-context": {
+                    "type": "object",
+                    "properties": {}
+                  },
                   "x-telo-topology-role": "predicate",
                   "type": "boolean"
                 }
@@ -94,6 +97,7 @@
               "additionalProperties": false
             },
             {
+              "title": "invoke",
               "$ref": "telo://manifest#/$defs/InvokeStep"
             }
           ]

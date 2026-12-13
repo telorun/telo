@@ -1,4 +1,4 @@
-import { celDurationFromNanos, type ResourceContext } from "@telorun/sdk";
+import { celDurationFromNanos, HOST_CLOCK, type ResourceContext } from "@telorun/sdk";
 import { quoteAnsiIdentifier, SqlFragments, type SqlConnection } from "@telorun/sql";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimStoreName } from "../src/store-name-claims.js";
@@ -48,6 +48,7 @@ function build(answers: (statement: string) => Array<Record<string, unknown>>) {
   const ctx = {
     self: { ref: { kind: "Test.Store" } },
     log: { warn: () => {} },
+    clock: HOST_CLOCK,
     effect: (_reason: string, body: () => Promise<{ inverse: () => unknown }>) => ({
       perform: async () => effects.push((await body()).inverse),
     }),

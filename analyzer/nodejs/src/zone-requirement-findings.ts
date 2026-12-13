@@ -55,6 +55,7 @@ import {
   canonicalOf,
   definitionResolver,
   dottedPattern,
+  stepArrayRootPattern,
   exportNameOf,
   exportUnsatisfiable,
   importsClosure,
@@ -493,7 +494,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         const callerDef = resolveDef(callerResource.kind, moduleOf(callerResource.manifest));
         const stepNode = fromStep ? (graph.node(edge.from)?.node as StepGraphNode | undefined) : undefined;
         const bodySlot = stepNode
-          ? dottedPattern(stepNode.array.replace(/\[\d+\].*$/, ""))
+          ? stepArrayRootPattern(stepNode.array)
           : (edge.edge.slotKeys ?? dottedPattern(edge.edge.slot));
         const provides = readProvidesZone(schemaNodeAt(callerDef?.schema as Record<string, any> | undefined, bodySlot));
         const missing = provides ? req.attributes.filter((a) => !(a in provides.attributes)) : [];

@@ -94,6 +94,21 @@ describe("variables and secrets, typed per declaring module", () => {
     );
   });
 
+  it("reports a read of a block the module does not declare", () => {
+    const bare = { kind: "Telo.Application", metadata: { name: "Bare" } } as unknown as ResourceManifest;
+    const resource = {
+      kind: "Test.Thing",
+      metadata: { name: "r" },
+      label: makeTaggedSentinel("cel", "variables.foo"),
+      enabled: makeTaggedSentinel("cel", "secrets.foo != ''"),
+    } as unknown as ResourceManifest;
+    const diagnostics = new StaticAnalyzer().analyze(withSyntheticPositions([bare, KIND, resource]));
+    expect(diagnostics.filter((d) => d.code === "CEL_UNKNOWN_FIELD").map((d) => d.message).sort()).toEqual([
+      "Test.Thing/r: !cel: 'secrets.foo' is not defined (available: none)",
+      "Test.Thing/r: !cel: 'variables.foo' is not defined (available: none)",
+    ]);
+  });
+
   it("accepts a declared one", () => {
     expect(codesFor({ label: makeTaggedSentinel("cel", "variables.env") })).toEqual([]);
     expect(codesFor({ label: makeTaggedSentinel("cel", "secrets.token") })).toEqual([]);

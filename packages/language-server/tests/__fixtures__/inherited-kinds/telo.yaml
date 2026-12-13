@@ -1,0 +1,61 @@
+kind: Telo.Application
+metadata:
+  name: Shop
+  version: 1.0.0
+---
+kind: Telo.Abstract
+metadata:
+  name: Panel
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    size: { type: string, enum: [small, large] }
+---
+kind: Telo.Definition
+metadata:
+  name: Banner
+extends: Shop.Panel
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    title: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Engine
+capability: Telo.Runnable
+controllers: [pkg:npm/acme-engine@1.0.0]
+schema:
+  type: object
+  properties:
+    speed: { type: integer }
+---
+kind: Telo.Definition
+metadata:
+  name: Gearbox
+extends: Shop.Engine
+base:
+  speed: !cel "self.gear * 10"
+schema:
+  type: object
+  properties:
+    gear: { type: integer }
+---
+kind: Telo.Definition
+metadata:
+  name: Menu
+capability: Telo.Runnable
+controllers: [pkg:npm/acme-menu@1.0.0]
+schema:
+  type: object
+  required: [label, items]
+  properties:
+    label: { type: string }
+    items: { type: array, items: { type: string } }
+---
+kind: Shop.Banner
+metadata:
+  name: header
+title: Welcome

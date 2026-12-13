@@ -1,4 +1,5 @@
 import {
+  HOST_CLOCK,
   NOOP_LOGGER,
   RuntimeError,
   celDurationFromNanos,
@@ -17,6 +18,7 @@ import { ContainerInstance, EXPIRES_LABEL } from "../src/instance-controller.js"
 import { LogReady } from "../src/log-ready-controller.js";
 
 const ctx = {
+  clock: HOST_CLOCK,
   log: NOOP_LOGGER,
   resolveRef(value: unknown, guard: (candidate: unknown) => boolean, describe: () => string) {
     if (!guard(value)) throw new Error(`${describe()} is not resolvable`);

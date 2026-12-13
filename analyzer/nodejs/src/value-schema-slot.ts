@@ -10,7 +10,17 @@
  * reader, so no two of them disagree about what the annotation marks or where
  * its location leads.
  */
-import { isCompiledValue, readValueTypeSlot, X_TELO_TYPE as X_TELO_TYPE_KEYWORD } from "@telorun/sdk";
+import {
+  appendConcreteKey,
+  concretePathOf,
+  isCompiledValue,
+  parseConcretePath,
+  parseFieldPath,
+  readValueTypeSlot,
+  X_TELO_TYPE as X_TELO_TYPE_KEYWORD,
+  type FieldPathSegment,
+} from "@telorun/sdk";
+import { evalPathAsFieldPath, evalPathOfScope } from "./eval-paths.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { isRefSlot, readRefSlot } from "./ref-slot.js";
 import { setOwnProperty } from "./own-property.js";
@@ -610,7 +620,7 @@ export function valueSchemaAnnotations(schema: unknown, path = ""): ValueSchemaA
   const out: ValueSchemaAnnotation[] = [];
   const seen = new Set<object>();
   const join = (base: string, key: string | number): string =>
-    typeof key === "number" ? `${base}[${key}]` : base === "" ? key : `${base}.${key}`;
+    typeof key === "number" ? `${base}[${key}]` : appendConcreteKey(base, key);
   const walk = (node: Record<string, any>, at: string, levels: readonly ValueLevel[]): void => {
     if (seen.has(node)) return;
     seen.add(node);
@@ -863,7 +873,7 @@ export function valueSchemaSlots(
   }
   if (schema.properties) {
     for (const [key, value] of Object.entries(schema.properties as Record<string, any>)) {
-      out.push(...valueSchemaSlots(value, `${path}.${key}`, maps));
+      out.push(...valueSchemaSlots(value, appendConcreteKey(path, key), maps));
     }
   }
   if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
@@ -898,35 +908,29 @@ export function keyedMapAt(
 ): { path: string; map: ValueSchemaMap } | undefined {
   if (!("key" in member)) return undefined;
   const tokens = scopeTokens(slot.scope);
-  const segments = concreteSegments(path);
-  if (tokens.length !== segments.length) return undefined;
+  const keys = parseConcretePath(path);
+  if (!tokens || !keys || tokens.length !== keys.length) return undefined;
   const keyed = tokens.length - 1 - member.up;
-  if (keyed < 0 || tokens[keyed] !== "*") return undefined;
-  const map = slot.maps[tokens.slice(0, keyed + 1).filter((token) => token === "*").length - 1];
+  const token = tokens[keyed];
+  if (keyed < 0 || typeof token !== "object" || token.wildcard !== "{}") return undefined;
+  const map = slot.maps[tokens.slice(0, keyed + 1).filter((t) => typeof t === "object" && t.wildcard === "{}").length - 1];
   if (!map) return undefined;
-  const mapPath = segments
-    .slice(0, keyed)
-    .map((segment, i) => (tokens[i] === "[*]" ? `[${segment}]` : i === 0 ? segment : `.${segment}`))
-    .join("");
-  return { path: mapPath, map };
+  return { path: concretePathOf(keys.slice(0, keyed)), map };
 }
 
-/** A scope's steps (`$.a[*].m.*` → `a`, `[*]`, `m`, `*`). */
-function scopeTokens(scope: string): string[] {
-  const stripped = scope.startsWith("$.") ? scope.slice(2) : scope === "$" ? "" : scope;
-  if (!stripped) return [];
-  const out: string[] = [];
-  for (const part of stripped.split(".")) {
-    if (part.endsWith("[*]")) out.push(part.slice(0, -3), "[*]");
-    else out.push(part);
-  }
-  return out;
+/** A scope's steps as a field path's segments (`$.a[*].m.*` → `a`, `[]`, `m`,
+ *  `{}`), or undefined for a scope holding a repeated group. */
+function scopeTokens(scope: string): FieldPathSegment[] | undefined {
+  const path = evalPathOfScope(scope) ?? scope;
+  const fieldPath = evalPathAsFieldPath(path);
+  return fieldPath === undefined ? undefined : parseFieldPath(fieldPath);
 }
 
 /** Whether a slot's scope names one value per resource — no `[*]` or `.*`
  *  segment. */
 export function isSingleValueScope(scope: string): boolean {
-  return !scope.includes("[*]") && !scope.split(".").includes("*");
+  const tokens = scopeTokens(scope);
+  return !!tokens && tokens.every((token) => typeof token !== "object");
 }
 
 /** Expand a `$.a[*].b` / `$.m.*` scope into the concrete values present, each
@@ -935,37 +939,23 @@ export function resolveScopeValues(
   manifest: Record<string, any>,
   scope: string,
 ): Array<{ path: string; value: unknown }> {
-  const stripped = scope.startsWith("$.") ? scope.slice(2) : scope;
-  if (!stripped) return [];
+  const tokens = scopeTokens(scope);
+  if (!tokens || tokens.length === 0) return [];
   let frontier: Array<{ path: string; value: unknown }> = [{ path: "", value: manifest }];
-  for (const segment of stripped.split(".")) {
+  for (const token of tokens) {
     const next: Array<{ path: string; value: unknown }> = [];
-    if (segment === "*") {
-      for (const entry of frontier) {
-        const map = entry.value;
-        if (!map || typeof map !== "object" || Array.isArray(map)) continue;
-        for (const [key, value] of Object.entries(map)) {
-          next.push({ path: entry.path ? `${entry.path}.${key}` : key, value });
-        }
-      }
-      frontier = next;
-      if (frontier.length === 0) break;
-      continue;
-    }
-    const wildcard = segment.endsWith("[*]");
-    const name = wildcard ? segment.slice(0, -3) : segment;
     for (const entry of frontier) {
-      const container = entry.value as Record<string, unknown> | undefined;
+      const container = entry.value;
       if (!container || typeof container !== "object") continue;
-      const child = container[name];
-      if (child === undefined) continue;
-      const childPath = entry.path ? `${entry.path}.${name}` : name;
-      if (!wildcard) {
-        next.push({ path: childPath, value: child });
-        continue;
+      if (typeof token !== "object") {
+        if (Array.isArray(container)) continue;
+        const child = (container as Record<string, unknown>)[String(token)];
+        if (child !== undefined) next.push({ path: appendConcreteKey(entry.path, String(token)), value: child });
+      } else if (token.wildcard === "[]") {
+        if (Array.isArray(container)) container.forEach((item, i) => next.push({ path: `${entry.path}[${i}]`, value: item }));
+      } else if (!Array.isArray(container)) {
+        for (const [key, value] of Object.entries(container)) next.push({ path: appendConcreteKey(entry.path, key), value });
       }
-      if (!Array.isArray(child)) continue;
-      child.forEach((item, i) => next.push({ path: `${childPath}[${i}]`, value: item }));
     }
     frontier = next;
     if (frontier.length === 0) break;
@@ -973,16 +963,10 @@ export function resolveScopeValues(
   return frontier;
 }
 
-/** The segments of a concrete path (`a.b[2].c` → `a`, `b`, `2`, `c`). */
+/** The segments of a concrete path (`a.b[2].c` → `a`, `b`, `2`, `c`), or none
+ *  off the grammar. */
 export function concreteSegments(path: string): string[] {
-  const out: string[] = [];
-  for (const part of path.split(".")) {
-    const parsed = /^([^[\]]*)((?:\[\d+\])*)$/.exec(part);
-    if (!parsed) return [];
-    if (parsed[1]) out.push(parsed[1]);
-    for (const index of parsed[2]!.match(/\d+/g) ?? []) out.push(index);
-  }
-  return out;
+  return parseConcretePath(path)?.map(String) ?? [];
 }
 
 /** The member name a site's annotation names: the key `up` levels out, or the

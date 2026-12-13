@@ -1,4 +1,4 @@
-import { capabilityStartsTargets } from "@telorun/analyzer";
+import { builtinDocumentSchema, capabilityStartsTargets } from "@telorun/analyzer";
 import { ArrowLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
@@ -10,21 +10,30 @@ import { Button } from "../../../ui/button";
 import type { RefWrite } from "../ref-write";
 import type { TopologyViewProps } from "../topology-view";
 import { ModuleGraphView } from "./ModuleGraphView";
+import { dispatchRow } from "./module-root";
 import {
+  bodyPointer,
   entryAddress,
   entryAt,
   entryPointer,
   entryRefWrites,
   extractedEntries,
   isBootRoot,
+  rootPointer,
   templateBody,
   TemplateWriteRefused,
   withBootSequence,
   withCreatedEntries,
   withEntryFields,
+  withExtractedAt,
+  withExtractedEntry,
+  isBodyPointer,
+  writesFields,
+  type RootTest,
   type TemplateBody,
 } from "./template-body";
 import type { TemplateGraph } from "./template-graph";
+import { newDeclarationMembers } from "../../../../new-declaration";
 
 /**
  * A templated kind's body, as a canvas of its own.
@@ -40,6 +49,7 @@ import type { TemplateGraph } from "./template-graph";
  * A module resource the body references is drawn too, read-only: selecting it
  * opens the resource itself, and no write reaches it from here. A write the
  * body cannot take — to a name it declares twice — is refused and reported.
+ * A card extracted here becomes an entry of the body, never a module document.
  */
 export function TemplateCanvas({
   canvas,
@@ -69,22 +79,27 @@ export function TemplateCanvas({
     onSelectResource,
     onUpdateResource,
     onMoveField,
+    onRelocateField,
     onRemoveField,
     onWriteRef,
   } = canvas;
 
-  const body = useMemo<TemplateBody>(() => {
-    const declared = editable
-      ? viewData.manifest.resources.find(
-          (r) => r.kind === template.definition.kind && r.name === template.name,
-        )
-      : undefined;
-    return templateBody(declared ?? analyzedResource(template), extractedEntries(template.graph));
-  }, [editable, viewData, template]);
+  const body = useMemo<TemplateBody>(
+    () => bodyOf(template, editable, viewData.manifest.resources),
+    [editable, viewData, template],
+  );
 
   const definitionRef = useMemo(
     () => ({ kind: body.definition.kind, name: body.definition.name }),
     [body],
+  );
+
+  /** The root, by the identity the canvas writes it under: the definition, or
+   *  the boot root the projection drew it as. */
+  const graphRoot = template.graph.root;
+  const isRoot = useCallback<RootTest>(
+    (source) => isRootOf(body, template, source),
+    [body, template],
   );
 
   /** The module's resources the body reaches — drawn here, owned elsewhere. */
@@ -102,6 +117,8 @@ export function TemplateCanvas({
       enclosing.has(`${resource.kind}\0${resource.name}`),
     [enclosing],
   );
+  /** Names an entry may not take: a new one would shadow what the body reads. */
+  const shadowed = useMemo(() => shadowedBy(template), [template]);
 
   const schemaOf = useCallback(
     (kind: string) => viewData.kinds.get(kind)?.schema as JsonSchemaProperty | undefined,
@@ -147,6 +164,18 @@ export function TemplateCanvas({
         onSelect(inner);
         return;
       }
+      if (isRoot(inner.resource)) {
+        const pointer = rootPointer(body, inner.pointer);
+        const field = pointer.split("/")[1];
+        onSelect({
+          ...inner,
+          resource: definitionRef,
+          pointer,
+          // A lone `run:` is drawn as the sequence; its own field is what opens.
+          ...(pointer !== inner.pointer && field ? { schema: definitionField(field) } : {}),
+        });
+        return;
+      }
       refusing(() => {
         const address = entryAddress(body, inner.resource.name);
         const entry = body.entries.find((e) => e.name === inner.resource.name);
@@ -162,35 +191,52 @@ export function TemplateCanvas({
         });
       });
     },
-    [isEnclosing, body, onSelect, definitionRef, schemaOf],
+    [isEnclosing, isRoot, body, onSelect, definitionRef, schemaOf],
   );
 
   const updateResource = useCallback(
     (kind: string, name: string, fields: Record<string, unknown>) =>
       refusing(() => {
-        const next = isBootRoot(body, kind, name)
+        const next = isRoot({ kind, name })
           ? withBootSequence(body, bootSequenceOf(fields))
           : withEntryFields(body, entryAddress(body, name), fields);
         onUpdateResource(definitionRef.kind, definitionRef.name, next);
       }),
-    [body, onUpdateResource, definitionRef],
+    [body, isRoot, onUpdateResource, definitionRef],
   );
 
   const moveField = useMemo(
     () =>
       onMoveField
         ? (target: { kind: string; name: string }, pointer: string, toIndex: number) =>
+            refusing(() => onMoveField(definitionRef, bodyPointer(body, target, pointer, isRoot), toIndex))
+        : undefined,
+    [onMoveField, body, isRoot, definitionRef],
+  );
+
+  const relocateField = useMemo(
+    () =>
+      onRelocateField
+        ? (target: { kind: string; name: string }, pointer: string, toPointer: string, toIndex: number) =>
             refusing(() =>
-              onMoveField(
+              onRelocateField(
                 definitionRef,
-                isBootRoot(body, target.kind, target.name)
-                  ? pointer
-                  : entryPointer(entryAddress(body, target.name), pointer),
+                bodyPointer(body, target, pointer, isRoot),
+                bodyPointer(body, target, toPointer, isRoot),
                 toIndex,
               ),
             )
         : undefined,
-    [onMoveField, body, definitionRef],
+    [onRelocateField, body, isRoot, definitionRef],
+  );
+
+  const extractInline = useCallback(
+    (host: { kind: string; name: string }, pointer: string, name: string, fill?: RefWrite) =>
+      refusing(() => {
+        const extraction = withExtractedEntry(body, host, pointer, name, isRoot, shadowed, fill);
+        onUpdateResource(definitionRef.kind, definitionRef.name, extraction.fields, extraction.place);
+      }),
+    [body, isRoot, shadowed, onUpdateResource, definitionRef],
   );
 
   const removeField = useMemo(
@@ -198,8 +244,8 @@ export function TemplateCanvas({
       onRemoveField
         ? (target: { kind: string; name: string }, pointer: string) =>
             refusing(() => {
-              if (!isBootRoot(body, target.kind, target.name)) {
-                onRemoveField(definitionRef, entryPointer(entryAddress(body, target.name), pointer));
+              if (!isRoot(target)) {
+                onRemoveField(definitionRef, bodyPointer(body, target, pointer, isRoot));
                 return;
               }
               // A lone `run:` has no sequence to splice: taking its one entry
@@ -211,7 +257,7 @@ export function TemplateCanvas({
               onRemoveField(definitionRef, pointer);
             })
         : undefined,
-    [onRemoveField, onUpdateResource, body, definitionRef],
+    [onRemoveField, onUpdateResource, body, isRoot, definitionRef],
   );
 
   const writeRef = useMemo(
@@ -219,20 +265,24 @@ export function TemplateCanvas({
       onWriteRef
         ? (writes: RefWrite[]) =>
             refusing(() => {
-              if (!writes.some((write) => write.createKind)) {
-                onWriteRef(entryRefWrites(body, writes));
+              if (!writesFields(body, writes, isRoot)) {
+                onWriteRef(entryRefWrites(body, writes, isRoot));
                 return;
               }
               onUpdateResource(
                 definitionRef.kind,
                 definitionRef.name,
-                withCreatedEntries(body, writes, (kind, taken) =>
-                  suggestedResourceName(kind, viewData.kinds.get(kind)?.capability, taken),
+                withCreatedEntries(
+                  body,
+                  writes,
+                  (kind, taken) => suggestedResourceName(kind, viewData.kinds.get(kind)?.capability, taken),
+                  (kind) => newDeclarationMembers(viewData.kinds, kind),
+                  isRoot,
                 ),
               );
             })
         : undefined,
-    [onWriteRef, onUpdateResource, body, definitionRef, viewData],
+    [onWriteRef, onUpdateResource, body, isRoot, definitionRef, viewData],
   );
 
   const innerViewData = useMemo(() => {
@@ -255,23 +305,33 @@ export function TemplateCanvas({
     };
   }, [viewData, body, template, isEnclosing]);
 
+  // What the body names — its entries and the module resources it reads — so a
+  // name the extract dialog takes is neither.
   const resolvedResources = useMemo(
     () =>
-      body.entries.map((entry) => ({
-        kind: entry.kind,
-        name: entry.name,
-        capability: viewData.kinds.get(entry.kind)?.capability || undefined,
-        config: entry.fields,
+      innerViewData.manifest.resources.map((resource) => ({
+        kind: resource.kind,
+        name: resource.name,
+        capability: viewData.kinds.get(resource.kind)?.capability || undefined,
+        config: resource.fields,
       })),
-    [body, viewData],
+    [innerViewData, viewData],
   );
 
   // The body's candidates are its own entries, so an output verdict about one
-  // is the body's, never that of a module resource sharing its name.
-  const structuredModel = useMemo(
-    () => canvas.structuredModel?.forTemplate(template.kindId) ?? null,
-    [canvas.structuredModel, template.kindId],
-  );
+  // is the body's, never that of a module resource sharing its name. Its root
+  // is the definition, so the root's schema is the definition document's.
+  const structuredModel = useMemo(() => {
+    const scoped = canvas.structuredModel?.forTemplate(template.kindId);
+    return scoped ? { ...scoped, moduleRootSchema: () => DEFINITION_SCHEMA } : null;
+  }, [canvas.structuredModel, template.kindId]);
+
+  /** The root is drawn where the engine says what it stands for — an engine
+   *  that does not would title it as an Application — and only as the list
+   *  the kind has: its `targets:` when its instance runs, else its dispatch slot. */
+  const drawsModuleRoot =
+    !!graphRoot?.display &&
+    (!!dispatchRow(template.graph) || capabilityStartsTargets(template.capability));
 
   const outerIsEditable = canvas.isEditableModule;
   const isEditableModule = useCallback(
@@ -308,22 +368,23 @@ export function TemplateCanvas({
     onMoveField: editable ? moveField : undefined,
     onRemoveField: editable ? removeField : undefined,
     onWriteRef: editable ? writeRef : undefined,
-    // Each of these writes a document of its own, which a body entry does not
-    // have — extraction would move a sibling out of the body it belongs to.
-    onExtractInline: undefined,
-    onRelocateField: undefined,
+    onRelocateField: editable ? relocateField : undefined,
+    onExtractInline: editable ? extractInline : undefined,
+    // Each of these writes a module document, which a body entry is not.
     onDeleteResource: undefined,
     onCreateResource: undefined,
     onRequestAddImport: undefined,
+    onFindModule: undefined,
     onOpenTemplate: undefined,
     bootWritable:
       editable && capabilityStartsTargets(template.capability),
+    drawsModuleRoot,
   };
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-800 dark:bg-zinc-900">
-        <Button variant="ghost" size="xs" onClick={onBack} title="Back to the module">
+        <Button variant="ghost" size="xs" onClick={onBack} data-tooltip="Back to the module">
           <ArrowLeft />
           {moduleName}
         </Button>
@@ -361,6 +422,15 @@ function refusing(write: () => void): void {
   }
 }
 
+/** The `Telo.Definition` document's own schema — the template root's. */
+const DEFINITION_SCHEMA = builtinDocumentSchema("Definition");
+
+/** One field of the definition document's schema, in its document. */
+function definitionField(field: string): Record<string, unknown> {
+  const properties = DEFINITION_SCHEMA.properties as Record<string, Record<string, unknown>> | undefined;
+  return properties?.[field] ?? { type: "object", additionalProperties: true };
+}
+
 /** The boot sequence a boot-root write carries. */
 function bootSequenceOf(fields: Record<string, unknown>): unknown[] {
   const targets = fields.targets;
@@ -385,4 +455,64 @@ function templateKind(template: TemplateGraph): AvailableKind {
     schema: (schema && typeof schema === "object" ? schema : {}) as Record<string, unknown>,
     categories: [],
   };
+}
+
+/** The body of `template`, read from the module's own document when it can be
+ *  edited. */
+function bodyOf(
+  template: TemplateGraph,
+  editable: boolean,
+  resources: readonly ParsedResource[],
+): TemplateBody {
+  const declared = editable
+    ? resources.find((r) => r.kind === template.definition.kind && r.name === template.name)
+    : undefined;
+  return templateBody(declared ?? analyzedResource(template), extractedEntries(template.graph));
+}
+
+function isRootOf(
+  body: TemplateBody,
+  template: TemplateGraph,
+  source: { kind: string; name: string },
+): boolean {
+  const root = template.graph.root;
+  return (
+    isBootRoot(body, source.kind, source.name) ||
+    (!!root && source.kind === root.kind && source.name === root.name)
+  );
+}
+
+/** Names an entry may not take: a new one would shadow what the body reads. */
+function shadowedBy(template: TemplateGraph): string[] {
+  return template.graph.nodes.filter((node) => node.ownership === "enclosing").map((node) => node.name);
+}
+
+/**
+ * The detail panel's extract for a declaration open inside a template body:
+ * the same write the canvas makes. Answers false when the host is no such
+ * body, so the caller writes the module-level document.
+ */
+export function extractFromDetailPanel(
+  template: TemplateGraph,
+  editable: boolean,
+  viewData: { manifest: { resources: readonly ParsedResource[] } },
+  host: { kind: string; name: string },
+  pointer: string,
+  name: string,
+  onUpdateResource: TopologyViewProps["onUpdateResource"],
+): boolean {
+  if (host.kind !== template.definition.kind || host.name !== template.name) return false;
+  if (!isBodyPointer(pointer)) return false;
+  refusing(() => {
+    const body = bodyOf(template, editable, viewData.manifest.resources);
+    const extraction = withExtractedAt(
+      body,
+      pointer,
+      name,
+      (source) => isRootOf(body, template, source),
+      shadowedBy(template),
+    );
+    onUpdateResource(host.kind, host.name, extraction.fields, extraction.place);
+  });
+  return true;
 }

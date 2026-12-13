@@ -292,6 +292,134 @@ run: !ref chain
     expect(graph.edgesFrom(poller.id).map((e) => [e.path, e.to])).toEqual([["job", extracted.id]]);
   });
 
+  it("docks an extracted entry on the slot it was written at, as one read in place", async () => {
+    const graph = await templateGraphOf(
+      LIBRARY.replace(
+        "    job: !ref job\n  - kind: Self.Poller\n    metadata: { name: idle }\n    job: !ref job\n",
+        [
+          "    job: { __ref: true, kind: Self.Job, name: poller_job }",
+          "  - kind: Self.Job",
+          "    metadata:",
+          "      name: poller_job",
+          "      xTeloOrigin: { parentKind: Self.Poller, parentName: poller, pathFromParent: job, keysFromParent: [job] }",
+          "",
+        ].join("\n"),
+      ),
+      "App",
+    );
+    const poller = graph.nodes.find((n) => n.name === "poller")!;
+    const extracted = graph.nodes.find((n) => n.name === "poller_job")!;
+    expect(poller.ports.find((p) => p.slot === "job")!.slots).toEqual([
+      { path: "job", inline: true, targetNode: extracted.id },
+    ]);
+  });
+
+  it("docks an entry extracted from a step's call on the step's row", async () => {
+    const graph = await templateGraphOf(
+      LIBRARY.replace(
+        "  - kind: Self.Poller\n    metadata: { name: idle }\n",
+        [
+          "  - kind: Telo.Sequence",
+          "    metadata: { name: seq }",
+          "    steps:",
+          "      - name: first",
+          "        invoke: { __ref: true, kind: Self.Job, name: seq_first }",
+          "  - kind: Self.Job",
+          "    metadata:",
+          "      name: seq_first",
+          "      xTeloOrigin: { parentKind: Telo.Sequence, parentName: seq, pathFromParent: \"steps[0].invoke\", keysFromParent: [steps, 0, invoke] }",
+          "  - kind: Self.Poller",
+          "    metadata: { name: idle }",
+          "",
+        ].join("\n"),
+      ),
+      "App",
+    );
+    const seq = graph.nodes.find((n) => n.name === "seq")!;
+    const extracted = graph.nodes.find((n) => n.name === "seq_first")!;
+    const [row] = seq.rows;
+    expect(row!.dispatch).toMatchObject({ path: "steps[0].invoke", inline: true });
+    expect(row!.targetNode).toBe(extracted.id);
+    expect(row!.target).toBeUndefined();
+  });
+
+  it("draws a boot target written inline as a node docked on its row", async () => {
+    const graph = await templateGraphOf(
+      LIBRARY.replace("targets:\n  - !ref poller\n", "targets:\n  - kind: Self.Poller\n    job: !ref job\n"),
+      "App",
+    );
+    const root = graph.root!;
+    const [row] = root.rows;
+    const declared = graph.nodes.find((n) => n.ownership === "inline")!;
+    expect(declared).toMatchObject({ id: `${row!.id}#inline`, owner: root.id, ownerSite: "targets[0]" });
+    expect(row).toMatchObject({ targetNode: declared.id, dispatch: { inline: true, acceptsInline: true } });
+    expect(root.ports.find((p) => p.slot === "targets[]")!.acceptsInline).toBe(true);
+    const job = graph.nodes.find((n) => n.name === "job")!.id;
+    expect(graph.edgesFrom(declared.id).map((e) => [e.path, e.to])).toEqual([["job", job]]);
+  });
+
+  it("displays its root as the definition, keeping the boot root's identity", async () => {
+    const graph = await templateGraphOf(LIBRARY, "App");
+    expect(graph.root).toMatchObject({
+      kind: "Telo.Application",
+      name: "Blue",
+      display: { kind: "Telo.Definition", name: "App" },
+      rowArrays: [{ field: "targets", kind: "target" }],
+    });
+  });
+
+  it("draws an invocable's or provider's dispatch slot as its root's one row", async () => {
+    const text = `${LIBRARY}---
+kind: Telo.Definition
+metadata:
+  name: Handler
+capability: Telo.Invocable
+schema:
+  type: object
+resources:
+  - kind: Self.Job
+    metadata: { name: work }
+invoke: !ref work
+---
+kind: Telo.Definition
+metadata:
+  name: Source
+capability: Telo.Provider
+schema:
+  type: object
+resources:
+  - kind: Self.Job
+    metadata: { name: work }
+`;
+    const handler = await templateGraphOf(text, "Handler");
+    const work = handler.nodes.find((n) => !n.root && n.name === "work")!.id;
+    const root = handler.root!;
+    expect(root).toMatchObject({ rowArrays: [], ports: [] });
+    expect(root.rows).toEqual([
+      {
+        id: `${root.id}#dispatch:invoke`,
+        kind: "reference",
+        name: "invoke",
+        path: "invoke",
+        array: "invoke",
+        index: 0,
+        depth: 0,
+        target: "work",
+        targetNode: work,
+        dispatch: { path: "invoke", refs: [], acceptsInline: false },
+      },
+    ]);
+    expect(handler.edgesFrom(root.id).map((e) => [e.to, e.class, e.path, e.row, !!e.boot])).toEqual([
+      [work, "flow", "invoke", root.rows[0]!.id, false],
+    ]);
+
+    // Unwritten, the slot is still the row its capability dispatches through.
+    const source = await templateGraphOf(text, "Source");
+    expect(source.root!.rows).toMatchObject([{ kind: "reference", name: "provide", path: "provide" }]);
+    expect(source.root!.rows[0]!.target).toBeUndefined();
+    expect(source.edgesFrom(source.root!.id)).toEqual([]);
+  });
+
   it("boots a lone `run:` target the way it boots a `targets:` entry", async () => {
     const graph = await templateGraphOf(
       LIBRARY.replace("targets:\n  - !ref poller\n", "run: !ref idle\n"),

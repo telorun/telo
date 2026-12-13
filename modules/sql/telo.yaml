@@ -14,24 +14,17 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind. Before 0.82.1 `x-telo-referrer-rules` `peers:` is ignored and its rules are reported as defects."
+  - requires: { telo: ">=unreleased" }
+    reason: Arms its row sweeps on the kernel clock, which an older runtime does not provide, so the controller fails.
 exports:
   kinds: [Connection, Query, Command, Transaction, Selection, Table, Enum, Schema]
-  # The entry point a dependent module's controller bundle resolves
-  # `@telorun/sql` to, so this module's code is one module scope across every
-  # consumer instead of a copy inlined into each of their bundles.
+  # One module scope across every consumer instead of a copy inlined into each bundle.
   code:
     - specifier: "@telorun/sql"
       format: js
       path: ./nodejs/sql.mjs
       source: ./nodejs/src/index.ts
 ---
-# Sql.Connection — the abstract database handle every driver implements. A
-# Telo.Provider: a configured connection to a backend, NOT an operation you
-# invoke. Consumers (Sql.Query / Sql.Command / Sql.Selection / Sql.Transaction,
-# and each backend's Schema kind) reference it via `x-telo-ref: Self.Connection` and a
-# concrete implementation (Postgres.Connection / SQLite.Connection)
-# satisfies the ref. Each implementation also fixes the driver-native bind
-# placeholder style, so inline `${{ }}` parameters in queries are dialect-neutral.
 kind: Telo.Abstract
 metadata:
   name: Connection
@@ -56,8 +49,7 @@ schema:
   type: object
   description: >-
     Runs a SQL query and returns the result rows; `result.rowCount` is the
-    number of rows returned. Use for `SELECT` (and PostgreSQL `… RETURNING`).
-    For mutations with no row result, use `Sql.Command`.
+    number of rows returned.
   properties:
     connection:
       title: Connection
@@ -85,33 +77,17 @@ schema:
           title: SQL
           type: string
           description: >-
-            SQL query text. Inline CEL interpolations are bound as parameters,
-            not spliced into the text — dialect-neutral and injection-safe (the
-            connection emits its own native placeholder). Embed values, not
-            whole statements: a `!sql` whose entire body is a single
-            interpolation binds that value as one parameter, not as SQL. On
-            SQLite exactly one statement is allowed (single prepared statement);
-            PostgreSQL accepts multiple.
+            SQL query text. Interpolated values are bound as parameters, never
+            spliced into the text, so a query stays engine-neutral and injection-safe.
           contentMediaType: application/sql
           x-telo-widget: code
         bindings:
           title: Bindings
           type: array
           description: >-
-            Escape hatch for hand-written placeholders — SQLite anonymous `?`,
-            PostgreSQL numbered `$1`, `$2`, …. When set, `sql` is used verbatim
-            and these values bind positionally. Prefer inline interpolation in
-            `sql` instead (binds automatically, dialect-neutral); do not combine
-            the two. This is a regular YAML array — write one element per
-            placeholder, and tag each element that needs a dynamic value with
-            its own scalar `!cel` leaf. Do NOT build the whole array as a single
-            inline CEL list literal (`!cel "[a, b, c]"`); CEL requires list
-            literals to be homogeneously typed, so a mixed list of a string and
-            a number fails the type checker. Per-element `!cel` leaves sidestep
-            that entirely. Each value is passed to the driver as-is; drivers
-            accept only primitives (string, number, bigint, null, bytes).
-            Serialize an object/array first, e.g. `!cel "json(request.body)"`,
-            before storing it in a TEXT/JSON column.
+            Values for hand-written placeholders in `sql`, bound by position; one
+            element per placeholder, each a primitive (serialize an object first).
+            Not combined with inline interpolation.
           examples:
             - - !cel "request.body.email"
               - !cel "json(request.body.profile)"
@@ -131,10 +107,8 @@ controllers: [pkg:telo/local/js?path=./nodejs/sql.mjs&local_path=./nodejs/src/in
 schema:
   type: object
   description: >-
-    Executes a SQL statement and reports rows affected; `result.rowCount`
-    comes from the driver's affected-row count and `result.rows` is empty
-    unless the statement returns rows. Use for `INSERT` / `UPDATE` / `DELETE`
-    without `RETURNING`. To read rows back, use `Sql.Query`.
+    Executes a SQL statement and reports rows affected as `result.rowCount`;
+    `result.rows` is empty unless the statement returns rows.
   properties:
     connection:
       title: Connection
@@ -164,33 +138,18 @@ schema:
           title: SQL
           type: string
           description: >-
-            SQL statement text. Inline CEL interpolations are bound as
-            parameters, not spliced into the text — dialect-neutral and
-            injection-safe (the connection emits its own native placeholder).
-            Embed values, not whole statements: a `!sql` whose entire body is a
-            single interpolation binds that value as one parameter, not as SQL.
-            On SQLite exactly one statement is allowed (single prepared
-            statement); PostgreSQL accepts multiple.
+            SQL statement text. Interpolated values are bound as parameters, never
+            spliced into the text, so a statement stays engine-neutral and
+            injection-safe.
           contentMediaType: application/sql
           x-telo-widget: code
         bindings:
           title: Bindings
           type: array
           description: >-
-            Escape hatch for hand-written placeholders — SQLite anonymous `?`,
-            PostgreSQL numbered `$1`, `$2`, …. When set, `sql` is used verbatim
-            and these values bind positionally. Prefer inline interpolation in
-            `sql` instead (binds automatically, dialect-neutral); do not combine
-            the two. This is a regular YAML array — write one element per
-            placeholder, and tag each element that needs a dynamic value with
-            its own scalar `!cel` leaf. Do NOT build the whole array as a single
-            inline CEL list literal (`!cel "[a, b, c]"`); CEL requires list
-            literals to be homogeneously typed, so a mixed list of a string and
-            a number fails the type checker. Per-element `!cel` leaves sidestep
-            that entirely. Each value is passed to the driver as-is; drivers
-            accept only primitives (string, number, bigint, null, bytes).
-            Serialize an object/array first, e.g. `!cel "json(request.body)"`,
-            before storing it in a TEXT/JSON column.
+            Values for hand-written placeholders in `sql`, bound by position; one
+            element per placeholder, each a primitive (serialize an object first).
+            Not combined with inline interpolation.
           examples:
             - - !cel "request.body.email"
               - !cel "json(request.body.profile)"
@@ -366,12 +325,6 @@ schema:
       description: Named type reference or inline type definition for invocation outputs.
       x-telo-ref: { kind: Telo.Type, use: schema }
 ---
-# Sql.Table — a declared table. The abstract carries no column vocabulary,
-# deliberately: a neutral type language is a lowest-common-denominator one,
-# which is the ORM abstraction this design rejects. What crosses the boundary
-# instead is a JSON Schema projection of the row, declared as data by each
-# backend, so a consumer can type a row without anything here learning that
-# `citext` exists.
 kind: Telo.Abstract
 metadata:
   name: Enum
@@ -380,25 +333,20 @@ metadata:
     columns that use it. Each engine renders it natively — a first-class type
     where the engine has one, a per-column constraint where it does not — and
     projects the same enum into the row contract either way.
-# A reconciled schema object, so its capability is the one `Table` already uses.
-# `Telo.Type` would be wrong twice: a Type-capability resource is required to
-# carry a PascalCase name, which would force `MessageRole` on what is an ordinary
-# instance, and nothing here is a shape the type system resolves.
+# A reconciled schema object like `Table`, not a `Telo.Type`: nothing here is a
+# shape the type system resolves.
 capability: Telo.Provider
-# The STRUCTURAL half, as with `Table`: what the shared reconciler reads to decide
-# whether a declaration is coherent. Each engine restates these in its own
-# vocabulary — SQLite adds `baseType`, since it has no named types and must be
-# told which storage class the constraint sits on.
+# The structural half the shared reconciler reads; each engine restates it in its
+# own vocabulary.
 schema:
   type: object
   properties:
     typeName:
       title: Type Name
       description: >-
-        The physical name this declaration owns, and its DURABLE IDENTITY: the
-        ledger keys on it, never on the resource name, so renaming the resource
-        and its `!ref`s is free and invisible to the database. Renaming the
-        physical type is a schema change, declared with `renamedFrom:`.
+        The physical name this declaration owns and its durable identity, so
+        renaming the resource is invisible to the database. Renaming the physical
+        type is declared with `renamedFrom:`.
       type: string
     values:
       title: Values
@@ -412,9 +360,8 @@ schema:
     renamedFrom:
       title: Renamed From
       description: >-
-        The physical type name this declaration supersedes. Advisory: neither name
-        present simply creates the type, so a marker left in the manifest long
-        after the fact is harmless.
+        The physical type name this declaration supersedes; with neither name
+        present the type is simply created, so a stale marker is harmless.
       type: string
   x-telo-resource-rules:
     - condition: !cel "self.values.all(v, size(self.values.filter(x, x == v)) == 1)"
@@ -457,19 +404,9 @@ metadata:
     its own, in its own full type vocabulary, and projects the row shape to JSON
     Schema so consumers can type the rows they read.
 capability: Telo.Provider
-# The STRUCTURAL half of a table declaration, and only that half: the fields
-# `normalizeTable` reads to decide whether the declaration is coherent. Every
-# engine restates each of these in its own full vocabulary — a column's `type:`
-# and its parameters are the backend's, and a child's `properties` entry replaces
-# the parent's wholesale — so nothing here constrains what an engine may declare.
-#
-# It exists so the cross-field rules below can live here ONCE. They are checks on
-# relationships the shared reconciler enforces at boot for every backend
-# (`validateTable`), so declaring them per backend means each new engine silently
-# ships without them: the identical manifest was two `telo check` errors on
-# Postgres and clean on SQLite, which is precisely the failure the rules exist to
-# move earlier. Same reasoning as `Sql.Schema`'s reclaim warning, which is
-# already declared once for every backend.
+# The structural half every engine restates in its own vocabulary, declared here
+# so the cross-field rules below, which the shared reconciler enforces at boot for
+# every backend, are stated once rather than per engine.
 schema:
   type: object
   properties:
@@ -483,10 +420,9 @@ schema:
     internalColumns:
       title: Internal Columns
       description: >-
-        Columns the table holds outside its row contract, keyed by name and
-        written exactly as `columns` are. Created, compared and reclaimed like
-        any other column, and nameable by an index or a foreign key, but absent
-        from the projected row: no consumer's contract and no seed row sees one.
+        Columns the table holds outside its row contract, keyed by name and written
+        as `columns` are. Indexes and foreign keys may name them; the projected row
+        and seed rows never see one.
       type: object
     indexes:
       title: Indexes
@@ -536,30 +472,18 @@ schema:
     checks:
       title: Checks
       description: >-
-        Named table-level predicates, keyed by constraint name — their durable
-        identity. The expression is the backend's own SQL, for the reason a
-        column's type vocabulary is: a neutral predicate language would be a
-        lowest-common-denominator one, and it would fail on the predicates people
-        actually write, which correlate columns.
+        Named table-level predicates, keyed by constraint name, their durable
+        identity. The expression is the engine's own SQL.
       type: object
     seeds:
       title: Seeds
       description: >-
-        Reference data the table is declared to hold. Structural only — each
-        engine restates the entry with its own row shape — but `key:` and `rows:`
-        are named here because the rules below iterate them, and a rule may only
-        point at a collection the kind it is declared on declares.
+        Reference data the table is declared to hold; each engine restates the
+        entry with its own row shape.
       type: object
       properties: { key: { type: array }, rows: { type: array } }
-  # `condition` is TRUE when the rule holds; `this` is the element `in:` iterates
-  # and `key` its map key, `self` the whole table. Each is decidable by reading
-  # the YAML, and otherwise only at boot — several of them after
-  # `prepare:` has already changed the database.
-  #
-  # A column lives in one of two maps, either of which may be absent, and a rule
-  # about "the table's columns" reads both. `has()` rather than `.?` for the
-  # absent map, for the reason given on the enum rule above: the optional select
-  # would make the dynamic-leaf scan read the whole resource.
+  # A rule about the table's columns reads both maps; `has()` rather than `.?`
+  # names the field, so one unrelated `!cel` does not skip the rule.
   x-telo-resource-rules:
     - in: /internalColumns
       condition: !cel "!(has(self.columns) && key in self.columns)"
@@ -630,16 +554,8 @@ schema:
     - condition: !cel "!has(self.renamedFrom) || self.renamedFrom != self.table"
       code: SQL_TABLE_RENAME_FROM_SELF
       message: declares renamedFrom itself, which describes no rename.
-    # Both seed invariants are decidable from the YAML, and were previously only
-    # decidable at boot — the position `SQL_INDEX_UNKNOWN_COLUMN` already takes
-    # for the identical shape one field over. The controller keeps its guard: a
-    # library caller reaching the schema pass directly never ran `telo check`.
-    # `in: /seeds/key` rather than a guarded whole-resource form, and the reason
-    # is the dynamic-leaf scan rather than the anchor: `has(self.seeds)` READS
-    # `self.seeds`, so the scan covers the whole block and one `when: !cel …`
-    # — the conventional spelling for a conditional seed — switched the rule off
-    # for exactly the tables most likely to have one. Iterating the key reads the
-    # key alone, and anchors on the offending entry into the bargain.
+    # `in: /seeds/key` reads the key alone: a guarded whole-block form would be
+    # switched off by any conditional seed's `when: !cel`.
     - in: /seeds/key
       condition: !cel "has(self.columns) && this in self.columns"
       code: SQL_SEED_KEY_UNKNOWN_COLUMN
@@ -652,17 +568,8 @@ schema:
       message: >-
         supplies no value for a column the seed key names, so the row has no
         identity — it cannot be told from any other row, upserted, or reclaimed.
-  # A column's enum is unlisted only in relation to the OTHER declarations its
-  # schema names, which no resource rule can see — so this is a peer rule over the
-  # schema that lists me. `referrer: Self.Schema` is the abstract, and every real
-  # referrer is a backend's `Schema` that extends it.
-  #
-  # The optional select discriminates the two shapes `type:` holds with no type
-  # test, and the rule it rests on is the optional library's own: a presence-shaped
-  # read asks whether a member is THERE, so it answers absence over a value that
-  # holds no members. A storage-class string therefore yields nothing and the
-  # column short-circuits; a reference yields the name and the column is checked.
-  # A type test would have to be rewritten the day `type:` admits a third shape.
+  # Peer rules over the schema listing this table. `type.?name` yields nothing for
+  # a storage-class string and the name for an enum reference, with no type test.
   x-telo-referrer-rules:
     - referrer: Self.Schema
       peers: /enums
@@ -678,10 +585,7 @@ schema:
         has a column whose type references an enum this schema does not list in
         'enums:'. The list is what the ledger records as owned, so an unlisted
         type is one nothing creates, reclaims or renames — add it to 'enums:'.
-    # A rename marker is wrong only in relation to the OTHER tables the schema
-    # lists. Together these two make a chain (`a → b` beside `c → a`) and a swap
-    # unrepresentable — the rule a column's `renamedFrom:` already carries, one
-    # level out where only a peer rule can see it.
+    # Together these two make a chain of renames and a swap unrepresentable.
     - referrer: Self.Schema
       peers: /tables
       condition: !cel >-
@@ -702,22 +606,16 @@ schema:
         retired table has one successor, or neither rename can be told from a
         drop-and-create.
 ---
-# Sql.Schema — the backend-neutral half of a schema resource, and only that
-# half. Tables, migrations, the statement vocabulary and the runner are the
-# backend's; what a `!ref` to this abstract buys is the grace-window surface —
-# the clock an irreversible drop is gated on, the policy gating it, and the
-# observed state reporting what is still held. Contracting the full field
-# vocabulary would be two backends re-declaring identical fields with no
-# polymorphic use.
+# The engine-neutral half only: the grace-window surface. Tables, migrations and
+# the runner are each engine's.
 kind: Telo.Abstract
 metadata:
   name: Schema
   description: >-
     Brings a database to the declared schema at start-up and reclaims what has been
-    removed only once it is provably safe. Removal is recorded rather than executed:
-    an object dropped from the declaration is held until a stated number of released
-    versions and a stated time have passed, and is reported with its remaining budget
-    until then.
+    removed only once it is provably safe: a dropped object is held until a stated
+    number of released versions and a stated time have passed, and is reported with
+    its remaining budget until then.
 capability: Telo.Runnable
 schema:
   type: object
@@ -725,68 +623,42 @@ schema:
     connection:
       title: Connection
       description: >-
-        The connection the schema lives in. Structural, as `tables:` is: each
-        engine restates it as a reference to its own connection kind, and a
-        consumer holding a schema reads it to know where the tables are.
+        The connection the schema lives in; each engine restates it as a reference
+        to its own connection kind.
       x-telo-ref: { kind: Self.Connection, use: dependency }
     version:
       title: Version
       description: >-
         The released version this deployment is running, conventionally
-        `!cel "module.version"`. It is the clock reclamation is gated on: the
-        number of distinct versions observed since an object went missing is the
-        primary eligibility signal. Required when `reclaim:` is declared, and
-        read by nothing else — an app that only runs migrations declares neither. Written by the author rather than injected,
-        because `module.*` is scoped to the DECLARING module — a schema resource
-        inside a library would silently clock on the library's version — and this
-        value gates an irreversible drop.
+        `!cel "module.version"`: the clock reclamation is gated on. Required when
+        `reclaim:` is declared, and read by nothing else.
       type: string
       x-telo-eval: compile
     tables:
       title: Tables
       description: >-
-        The tables this schema declares and owns. Structural only: each engine
-        restates the entry as a reference to its OWN `Table` kind, since a child's
-        `properties` entry replaces the parent's wholesale.
+        The tables this schema declares and owns; each engine restates the entry as
+        a reference to its own table kind.
       type: array
     enums:
       title: Enums
       description: >-
-        The enum types this schema declares and owns, listed exactly as tables
-        are. That list is what the ledger records as owned, so which namespace
-        holds the type, what a removal tombstones and what a rename rewrites all
-        follow from it with no new concept.
-
-        Deriving the set from the columns instead would make deleting the last
-        column that used a type silently un-declare it, tombstone it and
-        eventually drop it — a schema removal nobody wrote — and would leave a
-        type used only by a `migrations:` entry undeclarable.
+        The enum types this schema declares and owns, listed as tables are; what a
+        removal tombstones and a rename rewrites follows from this list.
       type: array
     ledger:
       title: Ledger
       description: >-
-        Names the history this schema keeps — its applied migrations, its observed
-        versions and its tombstones — as `telo_schema_<ledger>_*` tables in the
-        namespace. Omitted, they are `telo_schema_*`.
-
-        Two schema resources over one namespace MUST name different ledgers: the
-        ledger records what its schema DECLARES, so a shared one would make each
-        read the other's tables as removed and eventually drop them. This is the
-        same separation `flyway.table` and Alembic's `version_table` provide, and
-        it has the property an identity column would not: because it is written
-        down, renaming the resource that declares it changes nothing.
-
-        Durable identity — changing it abandons the history under the old name,
-        so every migration re-runs against the new one.
+        Names the history this schema keeps as `telo_schema_<ledger>_*` tables;
+        `telo_schema_*` when omitted. Two schemas over one namespace must name
+        different ledgers, and changing it abandons the history under the old name.
       type: string
       pattern: "^[a-z][a-z0-9_]*$"
     reclaim:
       title: Reclaim
       description: >-
-        When a tombstoned object may actually be dropped. Both conditions must
-        hold. Declaring no policy means nothing is ever dropped, so reclamation is
-        opt-in by declaration; the ledger still records tombstones and reports what
-        would be eligible through observed state.
+        When a tombstoned object may actually be dropped; both conditions must hold.
+        With no policy nothing is ever dropped.
       type: object
       additionalProperties: false
       required: [afterVersions, afterDuration]
@@ -795,29 +667,20 @@ schema:
           title: After Versions
           description: >-
             How many distinct released versions must be observed after the object
-            went missing. A rollback resets this count rather than pausing it:
-            booting a version seen at or before the removal proves older code is
-            still live.
+            went missing; a rollback resets the count.
           type: integer
           minimum: 1
         afterDuration:
           title: After Duration
           description: >-
-            How much time must pass after the object went missing. The backstop to
-            `afterVersions`, since several versions can land in an afternoon. `0ms`
-            switches it off, leaving `afterVersions` alone to gate an irreversible
-            drop — allowed, and reported at boot when it happens.
+            How much time must pass after the object went missing, the backstop to
+            `afterVersions`. `0ms` switches it off.
           x-telo-type: { name: Telo.Duration, minimum: 0s }
   # The version is the reclamation clock and nothing else reads it, so an
   # implementation must require it exactly when a policy is declared.
   dependencies: { reclaim: [version] }
-  # `0ms` is legal — the tests need it, and an author may genuinely want
-  # `afterVersions` alone gating the drop — but it switches off the backstop that
-  # exists because several releases can land in an afternoon. Said out loud
-  # rather than passing silently. Inherited by every backend's Schema kind,
-  # which extends this abstract without declaring rules of its own.
-  # A rule reads the value as written (text or integer milliseconds), so the zero
-  # test matches the text form without parsing it: a malformed value never errors here.
+  # The value is read as written (text or integer milliseconds), so the zero test
+  # matches the text form without parsing it.
   x-telo-resource-rules:
     - condition: !cel "!has(self.reclaim) || (type(dyn(self.reclaim.afterDuration)) == string ? !string(dyn(self.reclaim.afterDuration)).matches('^[+-]?(0|([0.]+(ns|us|µs|μs|ms|s|m|h|d|w))+)$') : dyn(self.reclaim.afterDuration) != 0)"
       code: SQL_RECLAIM_DURATION_DISABLED
@@ -866,19 +729,15 @@ status:
     inertRenames:
       title: Inert Renames
       description: >-
-        `renamedFrom:` mentions that can no longer do anything — the source column
-        is neither present nor held by a tombstone, so the rename has finished
-        everywhere and the mention is dead manifest text that can be deleted.
+        `renamedFrom:` mentions whose source is neither present nor held by a
+        tombstone, so they can be deleted.
       type: array
       items: { type: string }
     retainedEnumValues:
       title: Retained Enum Values
       description: >-
-        Enum values the declaration has dropped and the engine is keeping. No
-        engine can remove an enum label without rewriting every table that stores
-        it, so the removal is recorded rather than executed — the tombstone rule
-        this design is already built on, applied to a value instead of an object.
-        Reported so it is visible rather than silent.
+        Enum values the declaration has dropped and the engine keeps, since no
+        engine removes an enum label without rewriting every table that stores it.
       type: array
       items: { type: string }
     reclaimed:
@@ -889,9 +748,7 @@ status:
     pendingReclamation:
       title: Pending Reclamation
       description: >-
-        Every tombstone still held, with what is left of its budget — so what the
-        schema is holding, and for how much longer, is visible without invoking
-        anything.
+        Every tombstone still held, with what is left of its budget.
       type: array
       items:
         type: object
@@ -910,8 +767,6 @@ status:
           unreclaimable:
             title: Unreclaimable
             description: >-
-              Present when this engine cannot drop an object of this kind at all.
-              The tombstone stands and this says what has to happen instead —
-              attempting it would fail this boot and, since the tombstone stays
-              eligible, every boot after it.
+              Present when this engine cannot drop an object of this kind at all;
+              says what has to happen instead.
             type: [string, "null"]

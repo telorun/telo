@@ -12,6 +12,11 @@ export function sessionUnavailableReason(session: WorkspaceSessionState): string
   return null;
 }
 
+/** Whether trying the session again can help: not while signed out, where Sign In is the remedy. */
+export function sessionRetryable(session: WorkspaceSessionState): boolean {
+  return session.phase !== "signed-out" && sessionUnavailableReason(session) !== null;
+}
+
 /** Whether the Run bar shows the session's state: while no run of its
  *  application is live, and the session is not simply up. Where it does not,
  *  the workspace header does, so exactly one of them always says it. */
@@ -27,7 +32,7 @@ export function SessionStatusChip({ session }: { session: WorkspaceSessionState 
   if (!described) return null;
   return (
     <span
-      title={described.title}
+      data-tooltip={described.title}
       className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${described.className}`}
     >
       {described.spinning && <Loader2 className="h-2.5 w-2.5 animate-spin" />}

@@ -11,6 +11,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { concretePathOf, parseConcretePath } from "@telorun/sdk";
 
 /**
  * The object ENCLOSING a concrete site — its path with the last segment
@@ -18,36 +19,26 @@
  *
  * A slot that IS an array element (`targets[0]`) has no enclosing object: its
  * siblings are other elements, and a pointer must not cross an array boundary —
- * returning the root here would silently do exactly that. The bracket test runs
- * BEFORE the no-dot early return, so a top-level array path refuses too.
+ * returning the root here would silently do exactly that, so a top-level
+ * array path refuses too.
  */
 export function enclosingOf(root: unknown, concretePath: string): unknown {
-  const lastDot = concretePath.lastIndexOf(".");
-  const lastSegment = concretePath.slice(lastDot + 1);
-  if (lastSegment.includes("[")) return undefined;
-  if (lastDot < 0) return root;
-  return navigateConcrete(root, concretePath.slice(0, lastDot));
+  const keys = parseConcretePath(concretePath);
+  if (!keys || typeof keys[keys.length - 1] === "number") return undefined;
+  return keys.length <= 1 ? root : navigateConcrete(root, concretePathOf(keys.slice(0, -1)));
 }
 
-/** Navigate a concrete dotted path (`routes[2].handler`, `content.a/b.encoder`). */
+/** Navigate a concrete path (`routes[2].handler`, `content.a/b.encoder`, `tokens["font.body"]`). */
 export function navigateConcrete(root: unknown, path: string): unknown {
+  const keys = parseConcretePath(path);
+  if (!keys) return undefined;
   let current: unknown = root;
-  for (const rawSegment of path.split(".")) {
+  for (const key of keys) {
     if (current == null || typeof current !== "object") return undefined;
-    let segment = rawSegment;
-    const indices: number[] = [];
-    const bracket = segment.indexOf("[");
-    if (bracket >= 0) {
-      for (const m of segment.slice(bracket).matchAll(/\[(\d+)\]/g)) {
-        indices.push(Number(m[1]));
-      }
-      segment = segment.slice(0, bracket);
-    }
-    if (segment) current = (current as Record<string, unknown>)[segment];
-    for (const index of indices) {
+    if (typeof key === "number") {
       if (!Array.isArray(current)) return undefined;
-      current = current[index];
-    }
+      current = current[key];
+    } else current = (current as Record<string, unknown>)[key];
   }
   return current;
 }

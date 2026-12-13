@@ -49,11 +49,13 @@ export async function answersAlready(url: string): Promise<boolean> {
   }
 }
 
+// Real time: a benchmark measures the subject's real performance.
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // True when `ms` passed first; the timer is cleared either way so it never holds the process open.
+// Real time: a benchmark measures the subject's real performance.
 async function timedOut(settled: Promise<void>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   const elapsed = new Promise<boolean>((resolve) => {

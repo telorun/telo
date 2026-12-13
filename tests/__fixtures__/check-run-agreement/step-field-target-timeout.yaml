@@ -1,0 +1,19 @@
+# A `Telo.Target` entry's `timeout:` is evaluated once, when the target is created.
+kind: Telo.Application
+metadata: { name: StepFieldTargetTimeout }
+imports: { Timer: ../../../modules/timer }
+variables:
+  bound: { env: BOUND, type: string, x-telo-type: Telo.Duration, default: 100ms }
+targets:
+  - !ref stack
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets:
+  - name: wait
+    invoke: !ref delay
+    inputs: { duration: 5s }
+    timeout: !cel "variables.bound"
+---
+kind: Timer.Delay
+metadata: { name: delay }

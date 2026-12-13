@@ -1,5 +1,6 @@
 import { expansionTagLabel } from "@telorun/templating";
 import type { LoadedGraph } from "./loaded-types.js";
+import { concretePathOf, parseConcretePath } from "@telorun/sdk";
 import type { FilePositions } from "./position-metadata.js";
 import type { AnalysisDiagnostic, PositionIndex, Range } from "./types.js";
 
@@ -178,6 +179,12 @@ export function locateDiagnostic(
  *  "secrets.openaiApiKey", "secrets"]`. For `"routes[0].handler"` →
  *  `["routes[0].handler", "routes[0]", "routes"]`. */
 function parentPaths(path: string): string[] {
+  const keys = parseConcretePath(path);
+  if (keys) {
+    const parents: string[] = [];
+    for (let end = keys.length; end > 0; end--) parents.push(concretePathOf(keys.slice(0, end)));
+    return parents;
+  }
   const out: string[] = [];
   let cur = path;
   while (cur.length > 0) {

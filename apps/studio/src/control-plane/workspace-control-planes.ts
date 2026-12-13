@@ -45,7 +45,12 @@ export interface WorkspaceControlPlanes {
 export function useWorkspaceControlPlanes(
   page: PageControlPlane,
   binding: ControlPlaneBinding | null,
+  beforeSignOut: (key: string) => Promise<void> = async () => undefined,
 ): WorkspaceControlPlanes {
+  // Signing out revokes the credentials a session suspends with, so it goes first.
+  const beforeRef = useRef(beforeSignOut);
+  beforeRef.current = beforeSignOut;
+  const signingOut = (key: string, out: () => void) => () => void beforeRef.current(key).then(out);
   const cache = useRef(new Map<string, { signature: unknown[]; value: SessionControlPlane }>());
   const { desktop, state, identity, signIn, signOut } = page;
   const options = useMemo(() => {
@@ -93,8 +98,8 @@ export function useWorkspaceControlPlanes(
           address,
           busy: false,
           problem: entry.status === "failed" ? entry.message : null,
-          ...(entry.signedIn ? { signOut: () => desktop.signOut(address) } : { signIn: () => desktop.add(address) }),
-          remove: () => desktop.remove(address),
+          ...(entry.signedIn ? { signOut: signingOut(address, () => desktop.signOut(address)) } : { signIn: () => desktop.add(address) }),
+          remove: signingOut(address, () => desktop.remove(address)),
         });
       }
     } else if (state.status === "ready") {
@@ -109,7 +114,7 @@ export function useWorkspaceControlPlanes(
         address,
         busy: state.busy,
         problem: state.problem,
-        ...(state.signedIn ? { signOut } : { signIn }),
+        ...(state.signedIn ? { signOut: signingOut(address, signOut) } : { signIn }),
       });
     }
     return found;

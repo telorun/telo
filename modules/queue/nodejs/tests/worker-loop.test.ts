@@ -137,7 +137,8 @@ function host(
       store,
       log,
       read: behaviour.read ?? (() => ({ ok: true, message: { orderId: "o-1" } })),
-      // The loop measures its lease on host time, so the handler's deadline runs there too.
+      // The loop's timers and its lease run on host time, and so does the handler's deadline.
+      clock: HOST_CLOCK,
       createCancellationSource: () => createCancellationSource(HOST_CLOCK),
       rootContext: (cancellation) => cancellation?.context ?? UNCANCELLABLE_CONTEXT,
       openSpan: async () => ({ context: UNCANCELLABLE_CONTEXT, settle: async () => undefined }),

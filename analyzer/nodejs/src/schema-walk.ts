@@ -8,6 +8,7 @@
  * (`analyzer.ts`) can both reach it without either importing the other — the
  * scope rule is consumed by the IDE, which must not pull the pass in behind it.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { MANIFEST_SCHEMA_URI, ManifestRootSchema } from "./manifest-schemas.js";
 import type { RefSlot } from "./ref-slot.js";
 import type { StepSlot } from "./step-slot.js";
@@ -108,7 +109,7 @@ export function walkStepArray(
       walkStepArray(data, stepItemSchema, rootSchema, path, visit);
     } else if (role === "case-map" && data && typeof data === "object" && !Array.isArray(data)) {
       for (const [caseKey, arr] of Object.entries(data as Record<string, unknown>)) {
-        if (Array.isArray(arr)) walkStepArray(arr, stepItemSchema, rootSchema, `${path}.${caseKey}`, visit);
+        if (Array.isArray(arr)) walkStepArray(arr, stepItemSchema, rootSchema, appendConcreteKey(path, caseKey), visit);
       }
     } else if (role === "branch-list" && Array.isArray(data)) {
       const entrySchema = resolveLocalRef(itemsSchema, rootSchema);
@@ -122,7 +123,7 @@ export function walkStepArray(
             (entry as Record<string, any>)[subKey],
             subRole,
             subSchema.items as Record<string, any> | undefined,
-            `${path}[${i}].${subKey}`,
+            appendConcreteKey(`${path}[${i}]`, subKey),
           );
         }
       });
@@ -142,7 +143,7 @@ export function walkStepArray(
         s[propKey],
         role,
         propSchema.items as Record<string, any> | undefined,
-        `${stepPath}.${propKey}`,
+        appendConcreteKey(stepPath, propKey),
       );
     }
   });

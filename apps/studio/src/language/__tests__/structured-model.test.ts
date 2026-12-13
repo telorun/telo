@@ -90,4 +90,20 @@ describe("a slot's create list", () => {
     const storeFirst = structuredModelOf(model, new Map([kind("Store.Put"), kind("Store.Get"), kind("Memory.Put")]));
     expect(storeFirst.userFacingKindsForRef("Store.Store")).toEqual(["Store.Put", "Store.Get"]);
   });
+
+  it("names a kind a slot takes as this module reaches it, never as its declaring library's own `Self`", () => {
+    const model = {
+      kindSpellings: { "Self.Icon": "Ui.Icon", "Pretty.Icon": "Ui.Icon" },
+      refConstraints: { "Self.Icon": { accepted: ["Ui.Icon"], userFacing: [] } },
+      contracts: {},
+      templates: {},
+      moduleGraph: null,
+      outputRefusals: [],
+    } as unknown as ViewModel;
+    const kinds = (names: string[]) =>
+      new Map(names.map((name) => [name, {} as AvailableKind])) as ReadonlyMap<string, AvailableKind>;
+    // Imported under an alias: the alias. Under none: the module's own name.
+    expect(structuredModelOf(model, kinds(["Pretty.Icon"])).kindNamesForRef?.("Self.Icon")).toEqual(["Pretty.Icon"]);
+    expect(structuredModelOf(model, kinds([])).kindNamesForRef?.("Self.Icon")).toEqual(["Ui.Icon"]);
+  });
 });

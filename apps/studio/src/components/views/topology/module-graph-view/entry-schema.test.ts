@@ -127,11 +127,9 @@ describe("the schema of one entry", () => {
     expect(Object.keys(schema?.properties as object)).toEqual(["name", "invoke"]);
   });
 
-  it("gives nothing for a shape the form cannot render in full", () => {
-    // A `while` carries its body as a nested step array, which reaches the
-    // grammar by reference. The form resolves none, so it would draw a text box
-    // where a list of statements belongs.
-    expect(entrySchemaFor(sequenceSchema, "steps", { while: "x", do: [] })).toBeUndefined();
+  it("types a control-flow step, whose nested step array is the canvas's and pruned from its form", () => {
+    const schema = entrySchemaFor(sequenceSchema, "steps", { while: "x", do: [] });
+    expect(Object.keys(schema?.properties as object)).toEqual(["while", "do"]);
   });
 
   it("types an entry holding another module's shape", () => {

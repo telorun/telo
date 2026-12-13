@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModuleViewData, Selection } from "../model";
 import { DetailPanel } from "./DetailPanel";
+import { getAllByTooltip, getByTooltip, queryByTooltip } from "../test-support/tooltip-queries";
 
 /**
  * A resource declared INLINE at a ref slot has no name, so every surface that
@@ -176,12 +177,12 @@ afterEach(() => {
 describe("DetailPanel inline resources", () => {
   it("names the inline declaration in the slot instead of an empty picker", () => {
     panel(mountItem);
-    expect(screen.getByTitle("Open this inline resource")).toHaveTextContent("Crud.Api");
+    expect(getByTooltip(document.body, "Open this inline resource")).toHaveTextContent("Crud.Api");
   });
 
   it("selects the inline resource by its own path", () => {
     const { onSelect } = panel(mountItem);
-    fireEvent.click(screen.getByTitle("Open this inline resource"));
+    fireEvent.click(getByTooltip(document.body, "Open this inline resource"));
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ resource: host, pointer: "/mounts/0/mount" }),
     );
@@ -212,7 +213,7 @@ describe("DetailPanel inline resources", () => {
       pointer: "/routes/0/returns/0",
       schema: returnEntrySchema,
     });
-    expect(screen.getAllByTitle("How this value is written").length).toBeGreaterThan(0);
+    expect(getAllByTooltip(document.body, "How this value is written").length).toBeGreaterThan(0);
   });
 
   it("names the extraction in the header only while the declaration is selected", () => {
@@ -227,7 +228,7 @@ describe("DetailPanel inline resources", () => {
     // The move is a property of the SLOT, so the parent's own form is enough to
     // make it — reaching it from inside the declaration costs a navigation.
     panel(mountItem);
-    fireEvent.click(screen.getByTitle("Extract to its own resource and reference it here"));
+    fireEvent.click(getByTooltip(document.body, "Extract to its own resource and reference it here"));
     expect(screen.getByText("Extract Crud.Api to a resource")).toBeInTheDocument();
   });
 
@@ -237,7 +238,7 @@ describe("DetailPanel inline resources", () => {
       pointer: "/mounts/0",
       schema: serverSchema.properties.mounts.items,
     });
-    fireEvent.click(screen.getByTitle("Inline that resource's declaration into this slot"));
+    fireEvent.click(getByTooltip(document.body, "Inline that resource's declaration into this slot"));
     expect(onInlineReference).toHaveBeenCalledWith(
       { kind: "Http.Server", name: "gateway" },
       "/mounts/0/mount",
@@ -251,10 +252,10 @@ describe("DetailPanel inline resources", () => {
       schema: serverSchema.properties.mounts.items,
     });
     expect(
-      screen.queryByTitle("Inline that resource's declaration into this slot"),
+      queryByTooltip(document.body, "Inline that resource's declaration into this slot"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByTitle("Extract to its own resource and reference it here"),
+      queryByTooltip(document.body, "Extract to its own resource and reference it here"),
     ).not.toBeInTheDocument();
   });
 });

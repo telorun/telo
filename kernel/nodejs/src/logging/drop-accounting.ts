@@ -69,7 +69,7 @@ export class DropRegistry {
     if (this.#reporting) return;
 
     counter.disarm?.();
-    counter.disarm = this.#clock.schedule(QUIESCE_MS, () => this.#report(sinkId, cause, counter!));
+    counter.disarm = this.#clock.schedule(QUIESCE_MS, () => this.#report(sinkId, cause, counter!), { background: true });
   }
 
   /** Lifetime total for a (sink, cause) pair. */

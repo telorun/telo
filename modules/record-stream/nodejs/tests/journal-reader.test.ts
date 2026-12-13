@@ -1,10 +1,10 @@
-import { celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create } from "../src/memory-journal-store.js";
 
-const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
+const clock = { now: () => celTimestampFromMillis(Date.now()), clock: HOST_CLOCK } as unknown as ResourceContext;
 
 /** Counts every call a journal makes to its store. */
 function counting(store: JournalStore): { store: JournalStore; calls: () => number } {

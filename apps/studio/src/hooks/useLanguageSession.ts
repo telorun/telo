@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { resolveHubUrl } from "../hub-search";
 import { createManifestSources } from "../loader";
 import { CLOUD_ROOT_PREFIX } from "../cloud/working-copy-adapter";
+import { checkoutFiles } from "../loader/checkout-files";
 import { isInTauri } from "../loader/open";
 import { bundledEngine } from "../language/bundled-engine";
 import { CacheStorageEngineCache } from "../language/cache-storage-engine-cache";
@@ -65,6 +66,8 @@ export function useLanguageSession(options: {
   /** The running session, for what the structured views ask its engines
    *  directly (a form field's CEL completion). */
   session: LanguageSession | null;
+  /** The workspace's document models, for what the editor typed into them started from. */
+  documentModels: WorkspaceModels | null;
 } {
   const { state, setState, settings, workspaceAdapterRef, navigate, onShowMessage } = options;
   const [monaco, setMonaco] = useState<MonacoApi | null>(null);
@@ -141,6 +144,7 @@ export function useLanguageSession(options: {
       },
       // A Telo Cloud working copy is a virtual root on every build.
       ...(isInTauri() && !rootDir.startsWith(CLOUD_ROOT_PREFIX) ? {} : { confineTo: rootDir }),
+      checkout: checkoutFiles(),
       hubUrl: () => resolveHubUrl(settingsRef.current.hubUrl),
       manifestSources: () => createManifestSources(settingsRef.current),
       spawner: webWorkerEngineSpawner,
@@ -206,12 +210,13 @@ export function useLanguageSession(options: {
     session?.setActiveDocument(activeModulePath ?? undefined);
   }, [session, activeModulePath]);
 
-  if (failure) return { language: { kind: "failed", failure }, models, viewModels: null, session: null };
-  if (!session || !status) return { language: null, models, viewModels, session };
+  if (failure) return { language: { kind: "failed", failure }, models, viewModels: null, session: null, documentModels: workspaceModels };
+  if (!session || !status) return { language: null, models, viewModels, session, documentModels: workspaceModels };
   return {
     models,
     viewModels,
     session,
+    documentModels: workspaceModels,
     language: {
       kind: "running",
       status,

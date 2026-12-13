@@ -25,6 +25,7 @@ use crate::loaded_types::{
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
 use crate::module_file_existence::collect_local_module_file_diagnostics;
 use crate::module_identity::{assign_module_identities, ModuleIdentities, ModuleIdentityGraph};
+use crate::boot_entry_refusals::boot_entry_refusals;
 use crate::module_declaration_refusals::{
     duplicate_module_target_message, module_declaration_errors, module_document_kinds, partial_failure_reason,
     partial_glob_unsupported_error, partial_kind_errors, partial_not_found_error,
@@ -83,6 +84,7 @@ impl ManifestLoader {
     pub fn load_module(&self, url: &str) -> Result<LoadedModule, LoadError> {
         let mut owner = self.load(url)?;
         let mut owner_errors = module_declaration_errors(&owner);
+        owner_errors.extend(boot_entry_refusals(&owner));
         let module_index =
             owner.manifests.iter().position(|m| m.as_ref().and_then(kind_of).is_some_and(is_module_document));
         // An entry that is not a string — an expansion tag, which the parse refused — names no file.

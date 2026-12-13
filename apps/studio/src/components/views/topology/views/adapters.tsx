@@ -50,6 +50,7 @@ export function ResourceFormView({
   onBackgroundClick,
   hideHeader,
   excludeFields,
+  sections,
 }: TopologyViewProps) {
   return (
     <ResourceCanvas
@@ -65,6 +66,7 @@ export function ResourceFormView({
       onBackgroundClick={onBackgroundClick}
       hideHeader={hideHeader}
       excludeFields={excludeFields}
+      sections={sections}
     />
   );
 }

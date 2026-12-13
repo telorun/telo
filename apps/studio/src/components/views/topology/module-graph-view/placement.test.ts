@@ -1,6 +1,6 @@
 import type { GraphEdge, GraphNode, ModuleGraph } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
-import { assignRanks, isEntryPoint, topLevelNodes } from "./placement";
+import { assignRanks, detachedBoxes, isEntryPoint, topLevelNodes } from "./placement";
 
 function node(id: string, extra: Partial<GraphNode> = {}): GraphNode {
   return {
@@ -104,6 +104,16 @@ describe("ranks", () => {
     expect(ranks.get("b")).toBe(0);
   });
 
+  it("ranks a drawn page-link edge, which names an instance, like any reference", () => {
+    const edges = [edge("a", "b", { class: "shape", use: [] })];
+    const graph = graphOf(
+      [node("a", { capability: "Telo.Runnable" }), node("b", { capability: "Telo.Runnable" })],
+      edges,
+    );
+    expect(assignRanks(graph).get("b")).toBe(0);
+    expect(assignRanks(graph, edges, true).get("b")).toBe(1);
+  });
+
   it("survives a cycle instead of refusing to lay the module out", () => {
     const graph = graphOf(
       [node("a", { capability: "Telo.Runnable" }), node("b", { capability: "Telo.Runnable" })],
@@ -117,5 +127,36 @@ describe("ranks", () => {
   it("places a node nothing flows into rather than dropping it", () => {
     const graph = graphOf([node("orphan", { capability: "Telo.Runnable" })], []);
     expect(assignRanks(graph).get("orphan")).toBe(0);
+  });
+});
+
+describe("detachedBoxes", () => {
+  const ids = ["root", "a", "cleanup", "p", "q", "lone"];
+  const none: [string, string][] = [];
+
+  it("leaves a box attached when an edge joins it to the root's tree in either direction", () => {
+    const edges = [edge("root", "a"), edge("cleanup", "a"), edge("p", "q")];
+    expect([...detachedBoxes(ids, edges, none, "root")].sort()).toEqual(["lone", "p", "q"]);
+  });
+
+  it("does not count a state read, which is drawn only while selected", () => {
+    const edges = [edge("root", "a"), edge("cleanup", "a", { class: "data", use: [] })];
+    expect([...detachedBoxes(ids, edges, none, "root")]).toContain("cleanup");
+  });
+
+  it("attaches a box through the box that owns it", () => {
+    const edges = [edge("root", "a"), edge("p", "q")];
+    expect([...detachedBoxes(ids, edges, [["a", "p"]], "root")].sort()).toEqual(["cleanup", "lone"]);
+  });
+
+  it("does not attach a box through a mirror chip, which is no wire to the real box", () => {
+    const edges = [edge("root", "server"), edge("p", "a::mirror::e"), edge("p", "q")];
+    expect([...detachedBoxes([...ids, "server", "a::mirror::e"], edges, none, "root")].sort()).toEqual(
+      ["a", "a::mirror::e", "cleanup", "lone", "p", "q"],
+    );
+  });
+
+  it("is empty when the root is not among the boxes", () => {
+    expect(detachedBoxes(["a"], [], none, "root").size).toBe(0);
   });
 });

@@ -14,6 +14,7 @@ use std::fs::Metadata;
 use std::io::Read;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telo_analyzer::host_path_slot::{
     describe_host_entry, host_anchor_for, host_child_missing_finding, host_contains_at, host_entry_at,
     host_media_type_at, host_media_type_finding, host_media_type_mismatch_at, HeldChildren, HeldContent,
@@ -206,17 +207,15 @@ pub fn declares_host_path(schema: &Value) -> bool {
     }
 }
 
-/// A JSON Pointer in the dotted / bracketed spelling diagnostics use
-/// (`roots[1]`), as the Node analyzer's `pointerToPath` writes it.
+/// A JSON Pointer as the concrete path diagnostics use (`roots[1]`), as the Node analyzer's
+/// `pointerToPath` writes it.
 fn pointer_to_path(pointer: &str) -> String {
     pointer.split('/').skip(1).fold(String::new(), |path, segment| {
         let segment = segment.replace("~1", "/").replace("~0", "~");
         if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {
             format!("{path}[{segment}]")
-        } else if path.is_empty() {
-            segment
         } else {
-            format!("{path}.{segment}")
+            append_concrete_key(&path, &segment)
         }
     })
 }

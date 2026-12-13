@@ -29,7 +29,7 @@ const SLOTS = ["alertResolved", "silenceExpired", "notificationSent", "notificat
  */
 class DispatchLoop implements ResourceInstance {
   private readonly owner = crypto.randomUUID();
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disarm: (() => void) | undefined;
   private pass: Promise<void> | undefined;
   /** Every unit of work in flight — the pass and each delivery — cancelled when the loop stops. */
   private readonly inFlight = new Set<CancellationSource>();
@@ -66,8 +66,8 @@ class DispatchLoop implements ResourceInstance {
   private async stop(): Promise<void> {
     this.stopped = true;
     this.unsubscribe?.();
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = undefined;
+    this.disarm?.();
+    this.disarm = undefined;
     for (const source of this.inFlight) source.cancel(`${this.describe} stopped`);
     await this.pass;
   }
@@ -96,9 +96,10 @@ class DispatchLoop implements ResourceInstance {
 
   private schedule(delayMs: number): void {
     if (this.stopped) return;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
+    this.disarm?.();
+    // The next pass is pending work on the kernel's clock: it keeps the process up.
+    this.disarm = this.ctx.clock.schedule(delayMs, () => {
+      this.disarm = undefined;
       const source = this.ctx.createCancellationSource();
       this.inFlight.add(source);
       this.pass = this.runPass(this.ctx.rootContext({ cancellation: source }))
@@ -114,7 +115,7 @@ class DispatchLoop implements ResourceInstance {
           this.again = false;
           this.schedule(delay);
         });
-    }, delayMs);
+    });
   }
 
   private zoned<T>(slot: (typeof SLOTS)[number], body: (session: ManagerSession) => Promise<T>, base: InvokeContext): Promise<T> {

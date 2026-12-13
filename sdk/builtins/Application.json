@@ -20,13 +20,12 @@
           "shared",
           "isolated"
         ],
-        "default": "shared"
+        "default": "shared",
+        "deprecated": true
       },
       "targets": {
-        "x-telo-step-context": {
-          "invoke": "invoke",
-          "outputType": "outputType"
-        },
+        "title": "Targets",
+        "description": "The boot sequence: what runs, in order, when the application starts — a `!ref` to a service or task, `{ ref, when }` to start it only when `when` holds, or an inline invoke step whose result later entries read.",
         "type": "array",
         "items": {
           "x-telo-ref": {
@@ -38,9 +37,11 @@
           },
           "anyOf": [
             {
+              "title": "start",
               "type": "string"
             },
             {
+              "title": "start",
               "type": "object",
               "required": [
                 "kind",
@@ -57,6 +58,7 @@
               "additionalProperties": true
             },
             {
+              "title": "start",
               "type": "object",
               "required": [
                 "ref"
@@ -95,6 +97,10 @@
                 "when": {
                   "title": "When",
                   "description": "CEL guard — the target runs only when it evaluates true.",
+                  "x-telo-context": {
+                    "type": "object",
+                    "properties": {}
+                  },
                   "x-telo-topology-role": "predicate",
                   "type": "boolean"
                 }
@@ -102,6 +108,7 @@
               "additionalProperties": false
             },
             {
+              "title": "invoke",
               "$ref": "telo://manifest#/$defs/InvokeStep"
             }
           ]
@@ -132,10 +139,12 @@
         "$ref": "telo://manifest#/$defs/ModuleSources"
       },
       "layers": {
-        "$ref": "telo://manifest#/$defs/LayerIndex"
+        "$ref": "telo://manifest#/$defs/LayerIndex",
+        "readOnly": true
       },
       "filesIntegrity": {
-        "type": "string"
+        "type": "string",
+        "readOnly": true
       },
       "imports": {
         "$ref": "telo://manifest#/$defs/ModuleImports"
@@ -514,7 +523,8 @@
         "additionalProperties": false
       },
       "requires": {
-        "$ref": "telo://manifest#/$defs/Requires"
+        "$ref": "telo://manifest#/$defs/Requires",
+        "readOnly": true
       },
       "restrictions": {
         "$ref": "telo://manifest#/$defs/Restrictions"

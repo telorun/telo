@@ -15,15 +15,15 @@ import {
   schemaExpressionAnnotationProblems,
   synthesisOf,
   type ValueSchemaHost,
-  buildEvalPaths,
   celEvalSites,
+  mergeCelEvalSites,
+  NO_CEL_EVAL_SITES,
   evalAnnotationProblem,
   isCelEnvironmentDoc,
   type CelEvalSites,
   removedKindReason,
   undeclaredKindMessage,
   evaluatedField,
-  extractCelRegionScopes,
   collectFilePositions,
   collectModuleDocuments,
   inputRequirements,
@@ -152,6 +152,7 @@ import {
   registeredCoReferrerCalls,
   type CoReferrerCall,
   stepValueSlots,
+  decodePlainLiterals,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
 import { metricViewProblems, moduleIdentityOfDocument, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
@@ -179,7 +180,6 @@ import {
   RuntimeEvent,
   type BootTarget,
   type CancellationSource,
-  type Clock,
   type VirtualClock,
   type EvaluationContext as IEvaluationContext,
   type InvokeOptions,
@@ -241,7 +241,7 @@ import {
 } from "./durable-directories.js";
 import { KERNEL_HOST_VALUES } from "./host-values.js";
 import { installLocalhostResolution } from "./localhost-resolution.js";
-import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
+import { clockOf, kernelClock, KernelTimers, type KernelClock } from "./kernel-clock.js";
 import { ReadinessListener } from "./readiness-listener.js";
 import { processSourceMirror } from "./bundle/source-mirror.js";
 import { processOciMirrors } from "./transports/oci/oci-mirrors.js";
@@ -334,6 +334,7 @@ import { resolveNeedParameterPaths } from "./need-parameter-paths.js";
 import { refuseMismatchedHostPaths, refuseRelativeHostPaths } from "./host-paths.js";
 import { refuseMalformedFormats } from "./telo-format-results.js";
 import { refuseComputedRefSlots } from "./refuse-computed-ref-slots.js";
+import { stepBodyCompilePlaces, stepBodyPatterns } from "./step-body-compile-places.js";
 import { resolveTypeFieldSchema } from "./type-field-schema.js";
 import {
   controllerBrowserEntryModule,
@@ -813,7 +814,7 @@ export class Kernel implements IKernel {
     this.env = options.env ?? hostEnv();
     this.controllerEnv = this.env;
     this.givenClock = options.clock;
-    this.clockSource = options.clock ?? HOST_CLOCK;
+    this.clockSource = new KernelTimers(options.clock ?? HOST_CLOCK);
     this.logging = new KernelLogging({
       clock: this.clockSource,
       env: this.env,
@@ -891,8 +892,9 @@ export class Kernel implements IKernel {
   readonly childCommand?: ChildCommand;
   /** See {@link KernelOptions.clock}. */
   private readonly givenClock: VirtualClock | undefined;
-  /** The given clock, else the host's real time. */
-  private readonly clockSource: Clock;
+  /** The given clock, else the host's real time, tracking the pending timers this kernel
+   *  arms so its stop demotes them. */
+  private readonly clockSource: KernelTimers;
   /** See {@link KernelOptions.traceParent}. */
   private readonly traceParent?: TraceCarrier;
   /** The runtime `ctx.runtime` serves each isolation through; `process` only
@@ -917,7 +919,7 @@ export class Kernel implements IKernel {
   /** The clock every expansion, `ctx.now()` and every child application of this
    *  kernel reads. Before the first `load()` it is the one the starter handed over. */
   get clock(): KernelClock {
-    return this._clock ?? kernelClock(this.inheritedClockOffsetMs ?? 0, this.givenClock);
+    return this._clock ?? kernelClock(this.inheritedClockOffsetMs ?? 0, this.givenClock, this.clockSource);
   }
 
   async registerController(
@@ -1411,7 +1413,7 @@ export class Kernel implements IKernel {
 
   private async loadManifest(url: string, options?: KernelLoadOptions): Promise<void> {
     // The clock is read before anything else of the load, once for the kernel's life.
-    this._clock ??= clockOf(this.env, this.inheritedClockOffsetMs, this.givenClock);
+    this._clock ??= clockOf(this.env, this.inheritedClockOffsetMs, this.givenClock, this.clockSource);
     // `writeCache: false` (`telo run --no-cache-write`) keeps the cache
     // READ-only: compiled validators, parsed YAML and the analysis stamp are
     // still loaded from disk, but never written back — so an ephemeral,
@@ -2424,7 +2426,40 @@ export class Kernel implements IKernel {
       this.listSinks(rootApplicationManifest as Record<string, any>);
       this.listCatalogs(rootApplicationManifest as Record<string, any>);
       this.resolveApplicationTimeZone(rootApplicationManifest as Record<string, any>);
+      this.expandBootEntries(rootApplicationManifest as Record<string, any>);
     }
+  }
+
+  /**
+   * The root Application's boot entries with their creation-time fields — an
+   * inline entry's `timeout` and retry policy — read as a resource's are: a
+   * plain-encoded literal (`timeout: 5s`) decoded, an expression evaluated once,
+   * at load, in the root scope, as `logging:` is, each result held to its slot.
+   * `when` and `inputs` stay the boot runner's, evaluated per entry.
+   */
+  private expandBootEntries(rootApplicationManifest: Record<string, any>): void {
+    const targets = rootApplicationManifest["targets"];
+    const applicationSchema = this.registry.effectiveKind("Telo.Application")?.schema as
+      | Record<string, any>
+      | undefined;
+    if (!Array.isArray(targets) || !applicationSchema) return;
+    const schemaForRef = (ref: string) =>
+      (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ?? this.registry.schemaForId(ref);
+    // In place: the boot runner already holds this list.
+    decodePlainLiterals(targets, applicationSchema.properties.targets, schemaForRef, applicationSchema);
+    const sites = celEvalSites(applicationSchema, this.registry.shapeLookup);
+    const written = { targets };
+    if (stepBodyCompilePlaces(written, sites).length === 0) return;
+    const expanded = this.rootContext.expandCreationFields(written, sites, []);
+    refuseMistypedResults(
+      targets,
+      expanded.targets,
+      applicationSchema.properties.targets,
+      this.sharedSchemaValidator,
+      (path, problem) => new RuntimeError("ERR_MANIFEST_VALIDATION_FAILED", `${path} ${problem}.`),
+      { root: applicationSchema, prefix: "targets" },
+    );
+    this.rootContext.setTargets(expanded.targets as BootTarget[], rootApplicationManifest as ResourceManifest);
   }
 
   /** The instances the root Application's sink lists name, by local name. Read
@@ -3185,6 +3220,8 @@ export class Kernel implements IKernel {
     this.loadTimeDocuments = [];
     this.loadAnalysis = undefined;
     this.coReferrers = undefined;
+    // Work still waiting past the stop (an abandoned detached task's backoff) keeps nothing pending.
+    this.clockSource.demote();
     try {
       await this.eventBus.emit("Kernel.Stopped", { exitCode: this._exitCode });
     } finally {
@@ -4033,16 +4070,15 @@ export class Kernel implements IKernel {
     }
     const parentDef = effective?.capability ? this.controllers.getDefinition(effective.capability) : undefined;
     const shapes = this.registry.shapeLookup;
-    const parentEval = parentDef?.schema ? buildEvalPaths(parentDef.schema, shapes) : { compile: [], runtime: [] };
-    const ownEval = buildEvalPaths(configSchema, shapes);
-    const implicitEval = implicitEvalSites(definition);
-    const compile = [...parentEval.compile, ...ownEval.compile, ...implicitEval.compile];
-    const runtime = [...parentEval.runtime, ...ownEval.runtime];
-    const parentSites = parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : undefined;
-    const ownSites = celEvalSites(configSchema, shapes);
-    const accessor = [...(parentSites?.accessor ?? []), ...(ownSites.accessor ?? [])];
-    const accessorContexts = [...(parentSites?.contexts ?? []), ...(ownSites.contexts ?? [])];
-    const delegated = [...(parentSites?.delegated ?? []), ...(ownSites.delegated ?? [])];
+    const sites = mergeCelEvalSites(
+      parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : NO_CEL_EVAL_SITES,
+      celEvalSites(configSchema, shapes),
+      implicitEvalSites(definition),
+    );
+    const { compile } = sites;
+    const accessor = [...(sites.accessor ?? [])];
+    const accessorContexts = [...(sites.contexts ?? [])];
+    const delegated = [...(sites.delegated ?? [])];
     const deliverySites: CelEvalSites = { compile: [], runtime: [], regions: [], accessor, delegated, contexts: accessorContexts };
     const schemaForRef = (ref: string) =>
       (this.sharedSchemaValidator.getSchema(ref) as Record<string, any> | undefined) ?? this.registry.schemaForId(ref);
@@ -4072,7 +4108,7 @@ export class Kernel implements IKernel {
 
     const expanded = (
       compile.length
-        ? isolated.expandPaths(resource as Record<string, unknown>, compile, runtime, [
+        ? isolated.expandCreationFields(resource as Record<string, unknown>, sites, [
             ...accessor.map((site) => site.path),
             ...delegated.map((site) => site.path),
           ])
@@ -4335,26 +4371,28 @@ export class Kernel implements IKernel {
     // configuration, so both halves see the same sites.
     const view = this.analysisViewOf(kindModule, kind);
     const shapes = view.shapeLookup;
-    const parentEval = parentDef?.schema
-      ? buildEvalPaths(parentDef.schema, shapes)
-      : { compile: [], runtime: [] };
-    const ownEval = buildEvalPaths(configSchema, shapes);
-    // A base-form child's own fields are construction inputs read once by
-    // `base:`, so they are compile-eval without annotation — the rule is the
-    // analyzer's, shared so `telo check` and dispatch agree on it.
-    const implicitEval = implicitEvalSites(definition);
-    const compile = [...parentEval.compile, ...ownEval.compile, ...implicitEval.compile];
-    const runtime = [...parentEval.runtime, ...ownEval.runtime];
+    // Every place the kind evaluates: its capability's and its own sites, and a
+    // base-form child's own fields, compile-eval without annotation — the rule
+    // is the analyzer's, shared so `telo check` and dispatch agree on it.
+    // Regions cover what a controller evaluates per call without `x-telo-eval`
+    // (a route's per-request fields); a structural kind's bodies are evaluated
+    // by rules of their own.
+    const kindSites = mergeCelEvalSites(
+      parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : NO_CEL_EVAL_SITES,
+      celEvalSites(configSchema, shapes),
+      implicitEvalSites(definition),
+    );
+    const sites: CelEvalSites =
+      effective?.capability === "Telo.Template" ? { ...kindSites, regions: [] } : kindSites;
+    const { compile, runtime, regions } = sites;
     // Fields whose value is named, never evaluated: kept out of the compile
     // expansion below and handed to the controller as bindings. The regions
     // beside them say what a chain may start at, per concrete place.
-    const parentSites = parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : undefined;
-    const ownSites = celEvalSites(configSchema, shapes);
-    const accessor = [...(parentSites?.accessor ?? []), ...(ownSites.accessor ?? [])];
-    const accessorContexts = [...(parentSites?.contexts ?? []), ...(ownSites.contexts ?? [])];
+    const accessor = [...(sites.accessor ?? [])];
+    const accessorContexts = [...(sites.contexts ?? [])];
     // Fields whose CEL a consumer of the output evaluates: judged and prepared
     // at creation, kept out of every expansion the kernel runs.
-    const delegated = [...(parentSites?.delegated ?? []), ...(ownSites.delegated ?? [])];
+    const delegated = [...(sites.delegated ?? [])];
     const deliverySites: CelEvalSites = {
       compile: [],
       runtime: [],
@@ -4363,16 +4401,6 @@ export class Kernel implements IKernel {
       delegated,
       contexts: accessorContexts,
     };
-    // Regions cover what a controller evaluates per call without `x-telo-eval`
-    // (a route's per-request fields). A structural kind's bodies are evaluated
-    // by rules of their own.
-    const regions =
-      effective?.capability === "Telo.Template"
-        ? []
-        : [
-            ...(parentDef?.schema ? extractCelRegionScopes(parentDef.schema, shapes) : []),
-            ...extractCelRegionScopes(configSchema, shapes),
-          ];
 
     // A kind may describe a slot with a shape declared elsewhere, so the walks
     // below see THROUGH that reference; otherwise the value under it reads as
@@ -4535,7 +4563,7 @@ export class Kernel implements IKernel {
       refuseComputedRefSlots(
         resourceLabel,
         this.declaringViewOf(kindModule, resource).referencePositionsOf(resource),
-        { isEvaluated: (path) => evaluatedField({ compile, runtime, regions, accessor, delegated }, path) },
+        { isEvaluated: (path) => evaluatedField(sites, path) },
       );
     }
     // A controller that forwards its configuration (a template's, an inherited
@@ -4566,28 +4594,18 @@ export class Kernel implements IKernel {
 
     // A startup read of observed state waits for its producer's `init()`.
     if (compile.length && evalContext instanceof EvaluationContext) {
-      evalContext.deferPendingStartupReads(resourceLabel, resource, {
-        compile,
-        runtime,
-        regions,
-        accessor,
-        delegated,
-      });
+      evalContext.deferPendingStartupReads(resourceLabel, resource, sites);
     }
 
     // Expand compile-time CEL fields before passing to the controller.
+    const holes = [...accessor.map((site) => site.path), ...delegated.map((site) => site.path)];
     const expandedResource = compile.length
       ? ((evalContext instanceof EvaluationContext
-          ? evalContext.expandPaths(
-              resource as Record<string, unknown>,
-              compile,
-              runtime,
-              [...accessor.map((site) => site.path), ...delegated.map((site) => site.path)],
-            )
-          : evalContext.expandPaths(resource as Record<string, unknown>, compile, [
+          ? evalContext.expandCreationFields(resource as Record<string, unknown>, sites, holes)
+          : evalContext.expandPaths(resource as Record<string, unknown>, [...compile], [
               ...runtime,
-              ...accessor.map((site) => site.path),
-              ...delegated.map((site) => site.path),
+              ...holes,
+              ...stepBodyPatterns(sites),
             ])) as ResourceManifest)
       : resource;
     // A value of a type with members an expression produced — text, or an object of
@@ -4909,7 +4927,7 @@ export class Kernel implements IKernel {
     // wrapper that declares only `inputs` silently drops it.
     const originalInvoke = instance.invoke.bind(instance);
     instance.invoke = async (inputs: any, ...rest: unknown[]) => {
-      const expanded = evalContext.expandPaths(inputs as Record<string, unknown>, runtime);
+      const expanded = evalContext.expandPaths(inputs as Record<string, unknown>, [...runtime]);
       return (originalInvoke as (i: any, ...r: unknown[]) => Promise<unknown>)(expanded, ...rest);
     };
     return { instance, ctx, resource: processedResource, received };

@@ -1,11 +1,11 @@
-import { celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, celTimestampFromMillis, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Journal, type JournalEntry } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
 import { create as createSink } from "../src/journal-sink-controller.js";
 import { create as createStore } from "../src/memory-journal-store.js";
 
-const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
+const clock = { now: () => celTimestampFromMillis(Date.now()), clock: HOST_CLOCK } as unknown as ResourceContext;
 
 const WRITER_TIMEOUT_MS = 3_000;
 
@@ -47,7 +47,7 @@ describe("RecordStream.JournalSink heartbeat", () => {
   it("touches the key every third of the writer timeout while its input is paused, so a reader never fails it", async () => {
     const { store, writes } = countingHeaderWrites(await createStore({}, clock));
     const journal = new TestJournal(store);
-    const ctx = { clock: new ManualClock(0), resolveRef: (value: unknown) => value, log: {} } as unknown as ResourceContext;
+    const ctx = { clock: HOST_CLOCK, resolveRef: (value: unknown) => value, log: {} } as unknown as ResourceContext;
     const sink = await createSink({ metadata: { name: "sink" }, journal }, ctx);
 
     let resume: () => void = () => undefined;
@@ -62,7 +62,7 @@ describe("RecordStream.JournalSink heartbeat", () => {
 
     const drained = sink.invoke({ key: "paused", input });
     await vi.advanceTimersByTimeAsync(0);
-    const reader = await journal.open("paused", 0, NEVER_CANCELLED, new ManualClock(0));
+    const reader = await journal.open("paused", 0, NEVER_CANCELLED, HOST_CLOCK);
     const received: JournalEntry[] = [];
     const reading = (async () => {
       for await (const entry of reader) received.push(entry);

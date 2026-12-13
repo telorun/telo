@@ -39,6 +39,12 @@ function host() {
     effect: (_reason: string, body: Body) => chain([body]),
     createCancellationSource: () => ({ cancel() {}, dispose() {} }),
     acquireHold: () => () => {},
+    clock: {
+      schedule(delayMs: number, run: () => void) {
+        const timer = setTimeout(run, delayMs);
+        return () => clearTimeout(timer);
+      },
+    },
     async prepareDeclaration() {
       counts.prepared++;
       counts.live++;

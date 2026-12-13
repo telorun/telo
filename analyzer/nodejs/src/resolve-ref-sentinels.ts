@@ -1,4 +1,4 @@
-import type { ResourceManifest } from "@telorun/sdk";
+import { concretePathOf, joinConcretePath, type ResourceManifest } from "@telorun/sdk";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -388,9 +388,10 @@ export function nestedAddress(
   if (scope && typeof name === "string") {
     return scopeAddress({ holder: holder.address, field: scope.path }, name);
   }
-  const place = keys.map((key) => (typeof key === "number" ? `[${key}]` : `.${key}`)).join("");
+  // The place is spelled by the manifest-path grammar, so a key holding a dot
+  // never reads as a nesting of its parts.
   return scopeAddress(
     scopeSiteAt(holder.address, holder.scopes, keys) ?? holder.address.module,
-    `${holder.address.member}${place}`,
+    joinConcretePath(holder.address.member, concretePathOf(keys)),
   );
 }

@@ -40,7 +40,7 @@ export function WorkspaceFileLink({
     <Button
       variant="link"
       size="xs"
-      title={`Open ${path}`}
+      data-tooltip={`Open ${path}`}
       className={cn("h-auto min-w-0 justify-start whitespace-normal p-0 text-left", className)}
       onClick={() => editor.navigate(file, line == null ? undefined : positionRange(line, column))}
     >

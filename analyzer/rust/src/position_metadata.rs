@@ -4,6 +4,7 @@
 //! and characters UTF-16 code units, as in Node.
 
 use telorun_cel_value::es_number;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::types::{Position, PositionIndex, Range};
 use crate::yaml_ast::{AstDocument, AstNodeKind, AstScalarValue};
@@ -72,8 +73,9 @@ pub fn offset_to_position(offset: usize, line_offsets: &[usize]) -> Position {
     Position { line, character: offset - line_offsets[line] }
 }
 
-/// Every field value's range, keyed by dotted path (`kind`, `config.routes[0].path`), and
-/// every map key's under `@key:<path>`, in document order.
+/// Every field value's range, keyed by dotted path (`kind`, `config.routes[0].path`) and, where
+/// a key needs quoting, by concrete path (`tokens["font.body"]`) as well; every map key's
+/// under `@key:<path>`, in document order.
 pub fn build_position_index(doc: &AstDocument, line_offsets: &[usize]) -> PositionIndex {
     let mut index = PositionIndex::new();
     let range_of = |id: usize| -> Range {
@@ -82,40 +84,54 @@ pub fn build_position_index(doc: &AstDocument, line_offsets: &[usize]) -> Positi
     };
     let Some(root) = doc.root else { return index };
     // Depth first, each entry filed before the entries beneath it, as Node's walk files them.
-    enum Step {
-        Walk(usize, String),
-        Entry { key: usize, value: Option<usize>, path: String },
-        Item(usize, String),
+    // A key a bare spelling cannot hold is recorded under its concrete spelling
+    // (`tokens["font.body"]`) and under the plain dotted one as well.
+    struct At {
+        dotted: String,
+        concrete: String,
     }
-    let mut stack = vec![Step::Walk(root, String::new())];
+    enum Step {
+        Walk(usize, At),
+        Entry { key: usize, value: Option<usize>, at: At },
+        Item(usize, At),
+    }
+    let record = |index: &mut PositionIndex, at: &At, prefix: &str, range: Range| {
+        index.insert(format!("{prefix}{}", at.dotted), range);
+        if at.concrete != at.dotted {
+            index.insert(format!("{prefix}{}", at.concrete), range);
+        }
+    };
+    let mut stack = vec![Step::Walk(root, At { dotted: String::new(), concrete: String::new() })];
     while let Some(step) = stack.pop() {
         match step {
-            Step::Walk(id, path) => match &doc.nodes[id].kind {
+            Step::Walk(id, at) => match &doc.nodes[id].kind {
                 AstNodeKind::Map { entries } => {
                     for pair in entries.iter().rev() {
                         let AstNodeKind::Scalar { value } = &doc.nodes[pair.key].kind else { continue };
                         let key = js_string(value);
-                        let path = if path.is_empty() { key } else { format!("{path}.{key}") };
-                        stack.push(Step::Entry { key: pair.key, value: pair.value, path });
+                        let concrete = append_concrete_key(&at.concrete, &key);
+                        let dotted = if at.dotted.is_empty() { key } else { format!("{}.{key}", at.dotted) };
+                        stack.push(Step::Entry { key: pair.key, value: pair.value, at: At { dotted, concrete } });
                     }
                 }
                 AstNodeKind::Seq { items } => {
                     for (i, item) in items.iter().enumerate().rev() {
-                        stack.push(Step::Item(*item, format!("{path}[{i}]")));
+                        let at = At { dotted: format!("{}[{i}]", at.dotted), concrete: format!("{}[{i}]", at.concrete) };
+                        stack.push(Step::Item(*item, at));
                     }
                 }
                 AstNodeKind::Scalar { .. } => {}
             },
-            Step::Entry { key, value, path } => {
-                index.insert(format!("@key:{path}"), range_of(key));
+            Step::Entry { key, value, at } => {
+                record(&mut index, &at, "@key:", range_of(key));
                 if let Some(value) = value {
-                    index.insert(path.clone(), range_of(value));
-                    stack.push(Step::Walk(value, path));
+                    record(&mut index, &at, "", range_of(value));
+                    stack.push(Step::Walk(value, at));
                 }
             }
-            Step::Item(item, path) => {
-                index.insert(path.clone(), range_of(item));
-                stack.push(Step::Walk(item, path));
+            Step::Item(item, at) => {
+                record(&mut index, &at, "", range_of(item));
+                stack.push(Step::Walk(item, at));
             }
         }
     }

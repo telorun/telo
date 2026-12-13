@@ -1,0 +1,4 @@
+units:
+  apps/agent: Fixed
+body: "A resumed session is no longer reported running with the previous generation's
+  view: a session's report carries the generation its state was observed at."

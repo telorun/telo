@@ -1,3 +1,4 @@
+import { concretePathOf } from "@telorun/sdk";
 import { useEffect, useState } from "react";
 import type { KnownValueItem } from "@telorun/editor-protocol";
 import { useCelFieldSource } from "../../language/cel-field-context";
@@ -32,7 +33,7 @@ export function useKnownValues(target: (CelFieldTarget & { path: (string | numbe
     }
     let current = true;
     session
-      .knownValues({ modulePath, resource: { kind, name }, path })
+      .knownValues({ modulePath, resource: { kind, name }, path: concretePathOf(path) })
       .then((values) => current && setAnswer({ values }))
       .catch((error: unknown) => {
         if (!current) return;

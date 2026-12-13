@@ -82,11 +82,24 @@ interface PersistedState {
   /** The user closed the workspace: nothing is reopened on the next launch,
    *  not even a browser-stored workspace found by its files. */
   closed?: boolean;
+  /** What the editor showed in the workspace the user closed, so opening that
+   *  workspace again brings back every tab. */
+  closedView?: ClosedWorkspaceView;
   activeModulePath: string | null;
   activeView?: string;
   openTabs?: EditorTab[];
   activeTabId?: string | null;
   expandedDirs?: string[];
+}
+
+/** The editor's view of a workspace at the moment it was closed. */
+export interface ClosedWorkspaceView {
+  rootDir: string;
+  activeModulePath: string | null;
+  activeView: string;
+  openTabs: EditorTab[];
+  activeTabId: string | null;
+  expandedDirs: string[];
 }
 
 /** Runtime guard for a persisted tab — localStorage may hold corrupted or
@@ -115,7 +128,9 @@ export function saveState(state: EditorState): void {
     const persisted: PersistedState = {
       rootDir: state.workspace?.rootDir ?? prev?.rootDir ?? null,
       ...(prev?.backend ? { backend: prev.backend } : {}),
-      ...(!state.workspace && prev?.closed ? { closed: true } : {}),
+      ...(!state.workspace && prev?.closed
+        ? { closed: true, ...(prev.closedView ? { closedView: prev.closedView } : {}) }
+        : {}),
       activeModulePath: state.activeModulePath,
       activeView: state.activeView,
       openTabs: state.openTabs,
@@ -174,8 +189,45 @@ export function recordWorkspaceBackend(backend: WorkspaceBackend): void {
  *  transient gap — so a deliberate close has to say so itself. */
 export function forgetWorkspaceRoot(): void {
   if (typeof window === "undefined") return;
-  const persisted: PersistedState = { rootDir: null, activeModulePath: null, closed: true };
+  const prev = readPersisted();
+  const closedView: ClosedWorkspaceView | undefined = prev?.rootDir
+    ? {
+        rootDir: prev.rootDir,
+        activeModulePath: prev.activeModulePath ?? null,
+        activeView: normalizeView(prev.activeView),
+        openTabs: Array.isArray(prev.openTabs) ? prev.openTabs.filter(isValidTab) : [],
+        activeTabId: typeof prev.activeTabId === "string" ? prev.activeTabId : null,
+        expandedDirs: Array.isArray(prev.expandedDirs)
+          ? prev.expandedDirs.filter((d): d is string => typeof d === "string")
+          : [],
+      }
+    : prev?.closedView;
+  const persisted: PersistedState = {
+    rootDir: null,
+    activeModulePath: null,
+    closed: true,
+    ...(closedView ? { closedView } : {}),
+  };
   localStorage.setItem(KEY, JSON.stringify(persisted));
+}
+
+/** The view the user left when they closed the workspace at `rootDir`, or null
+ *  when the last one closed was another. */
+export function loadClosedWorkspaceView(rootDir: string): ClosedWorkspaceView | null {
+  if (typeof window === "undefined") return null;
+  const view = readPersisted()?.closedView;
+  return view?.rootDir === rootDir ? view : null;
+}
+
+function readPersisted(): PersistedState | null {
+  const raw = localStorage.getItem(KEY);
+  if (raw === null) return null;
+  try {
+    return JSON.parse(raw) as PersistedState;
+  } catch (err) {
+    console.warn(`Ignoring unreadable editor state stored at ${KEY}:`, err);
+    return null;
+  }
 }
 
 /** Best-effort recovery hint: if any `telo-studio:workspace:` keys exist

@@ -178,6 +178,8 @@ export {
   celEvalModeAt,
   celEvalSites,
   concreteEvalPaths,
+  evalPathOfScope,
+  scopeOfEvalPath,
   declaredEvalMode,
   delegatedBindingNamesAt,
   delegatedEnvironmentOf,
@@ -190,8 +192,10 @@ export {
   governedCelEvalSites,
   implicitEvalSites,
   mergeCelEvalSites,
+  opensStepBody,
   pathMatchesScope,
   scopeMatchOf,
+  stepBodyAt,
   NO_CEL_EVAL_SITES,
   NO_NAMED_SHAPES,
 } from "./eval-paths.js";
@@ -673,17 +677,21 @@ export type {
   GraphChoice,
   GraphEdge,
   GraphKind,
+  GraphNewEntry,
   GraphNode,
   GraphPort,
   GraphRegion,
   GraphRepeat,
   GraphRow,
+  GraphRowArray,
   ModuleGraph,
   ModuleGraphDeps,
   NodeOwnership,
+  PortAlternative,
   PortSlot,
   RowKind,
 } from "./module-graph.js";
+export type { WriteMember } from "./write-site.js";
 export { canonicalLoopSource, iteratesFamilySource, type LoopView } from "./family-source.js";
 export { satisfiesValueBranch, type ValueBranchOutcome } from "./reference-field-map.js";
 export {
@@ -738,6 +746,7 @@ export { normalizeInlineResources } from "./normalize-inline-resources.js";
 export {
   bodyEntryStamps,
   METADATA_RESERVED_FIELD,
+  METADATA_STAMPS,
   metadataStampMessage,
   withoutStamps,
   writtenNestedStamps,
@@ -893,7 +902,7 @@ export {
   withRefSlotKinds,
 } from "./ref-slot.js";
 export type { CoReferrerCall, NeedConstraint, RefSlot, RefUse, RefUseCases, RestInputs } from "./ref-slot.js";
-export { isStepSlot, readStepSlot, STEP_FRAGMENT } from "./step-slot.js";
+export { freshStepName, INVOKE_STEP_FRAGMENT, isStepSlot, readStepSlot, STEP_FRAGMENT } from "./step-slot.js";
 export type { StepSlot } from "./step-slot.js";
 // The built-in text vocabulary: the fragments' and annotations' one reader, the
 // judgement both halves share, and where a manifest holds schemas.
@@ -1679,7 +1688,6 @@ export { withheldReason } from "./context-withheld.js";
 export type { CelScopeQueryContext, ContextDeclarationSite } from "./cel-scope-query.js";
 // The pairing of a registry and the manifests it analyzed — the one seam a host
 // threads for every question that needs both.
-export { navigateConcretePath } from "./manifest-path.js";
 export { ManifestAnalysis } from "./manifest-analysis.js";
 export type { ManifestRef } from "./manifest-analysis.js";
 export { DeclarationCrossing } from "./declaration-crossing.js";

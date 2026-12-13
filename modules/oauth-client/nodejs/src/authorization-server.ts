@@ -125,7 +125,7 @@ export class AuthorizationServerResource implements ResourceInstance {
     timeoutMs: number,
   ): Promise<Record<string, unknown> | null> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const disarm = this.ctx.clock.schedule(timeoutMs, () => controller.abort());
     try {
       const response = await fetch(url, {
         headers: { accept: "application/json" },
@@ -143,7 +143,7 @@ export class AuthorizationServerResource implements ResourceInstance {
       });
       return null;
     } finally {
-      clearTimeout(timer);
+      disarm();
     }
   }
 

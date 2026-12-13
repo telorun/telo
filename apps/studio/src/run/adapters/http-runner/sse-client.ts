@@ -42,19 +42,22 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
     async connect(signal) {
       const target = new URL(deps.url, window.location.href);
       target.searchParams.set("lastEventId", String(cursor.value));
-      const open = async () =>
-        deps.fetch(target.toString(), {
+      const open = async () => {
+        const sent = await deps.credentials.headers({ method: "GET", url: deps.url });
+        const res = await deps.fetch(target.toString(), {
           headers: {
-            ...(await deps.credentials.headers({ method: "GET", url: deps.url })),
+            ...sent,
             accept: "text/event-stream",
             "last-event-id": String(cursor.value),
           },
           signal,
         });
-      let res = await open();
-      if (!res.ok && deps.credentials.retry && (await deps.credentials.retry(res))) {
+        return { res, sent };
+      };
+      let { res, sent } = await open();
+      if (!res.ok && deps.credentials.retry && (await deps.credentials.retry(res, sent))) {
         await res.body?.cancel();
-        res = await open();
+        res = (await open()).res;
       }
       // Not a proxy restarting, which the reader rides out: the runner cannot
       // check the sign-in, which the user is told.

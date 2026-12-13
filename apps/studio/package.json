@@ -29,7 +29,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "tauri": "tauri",
-    "stage:runner": "node scripts/stage-runner-sidecar.mjs"
+    "stage:runner": "node scripts/stage-runner-sidecar.mjs",
+    "canvas-image": "node canvas-image/capture.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",
@@ -58,7 +59,6 @@
     "@telorun/templating": "workspace:*",
     "@xterm/addon-canvas": "^0.7.0",
     "@xterm/addon-fit": "^0.10.0",
-    "@xterm/addon-web-links": "^0.11.0",
     "@xterm/xterm": "^5.5.0",
     "@xyflow/react": "^12.10.2",
     "ansi-to-react": "^6.1.6",

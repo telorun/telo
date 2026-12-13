@@ -32,7 +32,7 @@ targets:
 
   - name: save
     when: !cel "size(steps.generate.result.images) > 0"
-    invoke: { kind: Fs.FileWrite }
+    invoke: !ref writeImage
     inputs:
       path: ./image.png
       content: !cel "steps.generate.result.images[0].data"
@@ -48,6 +48,9 @@ targets:
     invoke: !ref Console.writeLine
     inputs:
       output: !cel "'{red ✖} no image produced (' + steps.generate.result.finishReason + ')'"
+---
+kind: Fs.FileWrite
+metadata: { name: writeImage }
 ---
 kind: Ai.Image
 metadata: { name: draw }
@@ -78,3 +81,4 @@ OPENAI_API_KEY=sk-... telo run ./telo.yaml
 - **A refusal is a result, not an error.** When the model declines a prompt it returns `finishReason: content-filter` with an empty `images` array. The `save` and `report` steps are gated on there being an image, and the `refused` step reports the reason, so the run ends normally either way.
 - **The key lives on the credential.** `secrets.openaiApiKey` has no default, so a run at a terminal asks for it and any other run refuses before anything starts. It reaches the model only through the `Http.BearerToken` on the client, and being a secret it is redacted from logs.
 - **One chain, declared where it is used.** The model, its request, the client and the credential are each used once, so they are written inline in the slot that needs them. Name them (and reference them with `!ref`) when a second model or kind should share the same account.
+- **A boot step names what it calls.** A `targets:` entry's `invoke:` takes a `!ref` to a named resource, never an inline declaration, so the file writer is its own document.

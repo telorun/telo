@@ -2,6 +2,7 @@ import type { ModuleGraph } from "@telorun/analyzer";
 import type { ComponentType } from "react";
 import type { StructuredModel } from "../../../language/structured-model";
 import type { CanvasViewport, ModuleViewData, ParsedResource, Selection } from "../../../model";
+import type { DetailSection } from "../../detail-fields";
 import type { RefResolver } from "../../resource-schema-form/ref-candidates";
 import type { ResolvedResourceOption, TypeKindOption } from "../../resource-schema-form/types";
 import type { RefWrite } from "./ref-write";
@@ -56,7 +57,15 @@ export interface TopologyViewProps {
 
   onSelectResource: (kind: string, name: string) => void;
   onSelect: (selection: Selection) => void;
-  onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
+  /** Writes a resource's fields. `place` moves the sequence item the write
+   *  appended at its pointer to `toIndex`, in the same mutation: a field diff
+   *  inserts only by rewriting every item after the insertion. */
+  onUpdateResource: (
+    kind: string,
+    name: string,
+    fields: Record<string, unknown>,
+    place?: { pointer: string; toIndex: number },
+  ) => void;
   /** Creates a resource of `createKind` and writes `buildFields(newName)` back
    *  to `target` in one workspace mutation — what a ref slot offers when its
    *  kind has no instance yet. Required: a picker offers its create entries from
@@ -87,24 +96,37 @@ export interface TopologyViewProps {
     toPointer: string,
     toIndex: number,
   ) => void;
-  /** Removes one item of a sequence field. Optional with `onMoveField`. */
-  onRemoveField?: (target: { kind: string; name: string }, pointer: string) => void;
+  /** Removes one item of a sequence field. Optional with `onMoveField`; `label`
+   *  names what went, for the notice that offers its undo. */
+  onRemoveField?: (target: { kind: string; name: string }, pointer: string, label?: string) => void;
   /** Moves the resource declared INLINE at `pointer` into its own document under
    *  `name`, leaving a reference behind. Its own operation, not a field write —
    *  it adds a document and rewrites a slot in ONE mutation, and a half-applied
-   *  one is either a resource declared twice or a slot pointing at nothing. */
+   *  one is either a resource declared twice or a slot pointing at nothing.
+   *  `fill`, when given, is a site the new name is also written to, in that
+   *  same mutation. */
   onExtractInline?: (
     host: { kind: string; name: string },
     pointer: string,
     name: string,
+    fill?: RefWrite,
   ) => void;
+  /** The inverse: folds the resource referenced at `pointer` back into that
+   *  slot and removes its document. Absent on a canvas that cannot write it. */
+  onInlineReference?: (host: { kind: string; name: string }, pointer: string) => void;
   onCreateResource?: () => void;
   /** Opens the add-import dialog, from the empty canvas. Absent with `onCreateResource`. */
   onRequestAddImport?: () => void;
+  /** Opens the add-import dialog searching for `query` — what a slot with nothing to fill it offers. */
+  onFindModule?: (query: string) => void;
   onBackgroundClick: () => void;
   /** False where the root's boot sequence cannot be written from this canvas —
    *  a template body whose kind starts nothing. Defaults to true. */
   bootWritable?: boolean;
+  /** Draw the module root as the node of its list (Targets, on an Application).
+   *  Only the module's own canvas asks: a Library and a template body do not
+   *  draw it yet. Defaults to false. */
+  drawsModuleRoot?: boolean;
   /** Opens a templated kind's body as a canvas of its own, by kind id. Absent
    *  where the host offers no drill-in. */
   onOpenTemplate?: (kindId: string) => void;
@@ -118,6 +140,8 @@ export interface TopologyViewProps {
   /** Fields of the resource drawn by another editor beside this one, which the
    *  ordinary form leaves out. */
   excludeFields?: readonly string[];
+  /** How the ordinary form groups its fields under headings. */
+  sections?: readonly DetailSection[];
 }
 
 /**

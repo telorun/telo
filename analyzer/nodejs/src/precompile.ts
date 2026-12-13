@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { isCelRecord, isCompiledValue, RuntimeError } from "@telorun/sdk";
 import {
@@ -88,7 +89,7 @@ export function precompileDoc(
   if (isCelRecord(doc)) {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(doc as Record<string, unknown>)) {
-      result[k] = precompileDoc(v, env, moduleNames, path ? `${path}.${k}` : k, programSites);
+      result[k] = precompileDoc(v, env, moduleNames, appendConcreteKey(path, k), programSites);
     }
     return result;
   }

@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: Signing in no longer leaves Run unavailable or ends the debug stream with
+  invalid_dpop_proof.

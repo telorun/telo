@@ -15,6 +15,8 @@ requires: { telo: ">=0.145.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The recognizer reads its recognition time through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind, and `!module-path` naming a `sources:`-staged model counts as present only from 0.100.0."
+  - requires: { telo: ">=unreleased" }
+    reason: A recognition's time limit runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-recognition.
 imports: { Ocr: ../ocr, TesseractModel: { source: ../tesseract-model, reexport: true } }
 exports: { kinds: [Recognizer], resources: [eng, osd] }
 # The full builds, not the smaller `-lstm` ones: orientation detection runs on the

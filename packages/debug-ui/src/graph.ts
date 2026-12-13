@@ -149,8 +149,8 @@ function asOutcome(value: unknown): InvokeOutcome | undefined {
     : undefined;
 }
 
-function num(value: unknown): number | undefined {
-  return typeof value === "number" ? value : undefined;
+function spanId(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 function asCapability(value: unknown): SpanCapability | undefined {
@@ -387,8 +387,8 @@ export type SpanCapability = "invoke" | "run" | "provide" | "request";
 
 /** One invocation — a single dispatched call, identified by its `spanId`. */
 export interface Invocation {
-  id: number;
-  parentId?: number;
+  id: string;
+  parentId?: string;
   /** Trace this span belongs to — present while tracing; groups the call tree. */
   traceId?: string;
   kind: string;
@@ -416,10 +416,10 @@ export interface Invocation {
 
 export interface TraceState {
   /** Every invocation, keyed by id. */
-  byId: Map<number, Invocation>;
+  byId: Map<string, Invocation>;
   /** Child invocation ids per parent id. */
-  childrenOf: Map<number, number[]>;
-  /** Root invocations (no parent), in arrival order. */
+  childrenOf: Map<string, string[]>;
+  /** Root invocations (no parent, or a parent absent from the stream), in arrival order. */
   roots: Invocation[];
 }
 
@@ -431,22 +431,22 @@ export interface TraceState {
  * when the producer isn't tracing (no `spanId`).
  */
 export function deriveInvocations(frames: readonly DebugFrame[]): TraceState {
-  const byId = new Map<number, Invocation>();
-  const childrenOf = new Map<number, number[]>();
+  const byId = new Map<string, Invocation>();
+  const childrenOf = new Map<string, string[]>();
   const roots: Invocation[] = [];
 
   for (const frame of frames) {
     if (!isEventFrame(frame)) continue;
     const event = frame;
     const p = (event.payload ?? undefined) as Record<string, unknown> | undefined;
-    const id = num(p?.spanId);
+    const id = spanId(p?.spanId);
     if (id === undefined || byId.has(id)) continue;
     const outcome = asOutcome(p?.outcome);
     if (!outcome) continue;
     const ref = readRef(p);
     if (!ref) continue;
 
-    const parentId = num(p?.parentSpanId);
+    const parentId = spanId(p?.parentSpanId);
     const invocation: Invocation = {
       id,
       parentId,
@@ -472,7 +472,12 @@ export function deriveInvocations(frames: readonly DebugFrame[]): TraceState {
       payload: event.payload,
     };
     byId.set(id, invocation);
-    if (parentId === undefined) {
+  }
+
+  // A child's terminal event precedes its parent's, so link once all are known.
+  for (const invocation of byId.values()) {
+    const { id, parentId } = invocation;
+    if (parentId === undefined || !byId.has(parentId)) {
       roots.push(invocation);
     } else {
       const list = childrenOf.get(parentId);
@@ -514,7 +519,7 @@ export interface TraceSubgraph {
  * than once in the trace is one node holding all its calls; edges are deduped by
  * `source→target`.
  */
-export function traceSubgraph(trace: TraceState, rootId: number): TraceSubgraph {
+export function traceSubgraph(trace: TraceState, rootId: string): TraceSubgraph {
   const root = trace.byId.get(rootId);
   if (!root) return { nodes: [], edges: [] };
 
@@ -522,7 +527,7 @@ export function traceSubgraph(trace: TraceState, rootId: number): TraceSubgraph 
   const nodes = new Map<string, TraceNode>();
   const edges = new Map<string, TraceEdge>();
 
-  const visit = (id: number): void => {
+  const visit = (id: string): void => {
     const inv = trace.byId.get(id);
     if (!inv) return;
     const key = resourceKey(inv);

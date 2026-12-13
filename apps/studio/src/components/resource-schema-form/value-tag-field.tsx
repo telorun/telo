@@ -1,17 +1,29 @@
 import { makeTaggedSentinel, normalizeIncludePath } from "@telorun/templating";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { CelEvalMode } from "./cel-utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { CelExpressionEditor } from "./cel-expression-editor";
 import { useControlAttributes, useControlName } from "./field-naming";
-import { evalModeWords, holdsCel, tagOf, tagSourceOf, type ValueTagOption } from "./value-tag";
+import {
+  evalModeWords,
+  holdsCel,
+  plainFromTagSource,
+  tagOf,
+  tagSourceFromPlain,
+  tagSourceOf,
+  type ValueTagOption,
+} from "./value-tag";
 import type { CelFieldTarget } from "./types";
+import type { UnionShapes } from "./union-field";
 
 /** The untagged option. Not an engine, so it carries no entry in the authoring
  *  table — but it is always a choice, and the picker has to name it. */
@@ -27,10 +39,15 @@ interface ValueTagFieldProps {
   value: unknown;
   onValueChange: (next: unknown) => void;
   onBlur: () => void;
+  /** Sits in the corner of the block, over its title row, rather than beside it. */
+  corner?: boolean;
   /** The site this field sits at, for `!cel` completion. Without it the
    *  expression is edited as plain text — the scope is a property of the
    *  address, so there is nothing to offer without one. */
   celTarget?: (CelFieldTarget & { path: string }) | undefined;
+  /** The shapes the untagged value may take, when it is a union: offered under
+   *  "value", which on its own selects the open one. */
+  shapes?: UnionShapes | undefined;
   /** The ordinary widget for an untagged value. */
   children: React.ReactNode;
 }
@@ -57,8 +74,11 @@ export function ValueTagField({
   onValueChange,
   onBlur,
   celTarget,
+  corner = false,
+  shapes,
   children,
 }: ValueTagFieldProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const naming = useControlAttributes();
   const fieldName = useControlName();
   const [active, setActive] = useState<string>(() => tagOf(value) ?? PLAIN);
@@ -76,13 +96,33 @@ export function ValueTagField({
     else plainValue.current = value;
   }, [value]);
 
+  /** The untagged value this field returns to from a tag. */
+  function plainNow(): unknown {
+    const literal = active === PLAIN ? undefined : plainFromTagSource(active, tagSourceOf(value));
+    return literal !== undefined ? literal : plainValue.current;
+  }
+
   function select(next: string) {
     setActive(next);
     if (next === PLAIN) {
-      onValueChange(plainValue.current);
+      onValueChange(plainNow());
       return;
     }
-    onValueChange(makeTaggedSentinel(next, drafts.current.get(next) ?? ""));
+    const carried = active === PLAIN ? value : undefined;
+    onValueChange(makeTaggedSentinel(next, drafts.current.get(next) ?? tagSourceFromPlain(next, carried)));
+  }
+
+  /** Writes the value as shape `index`, leaving a tag for the plain value first. */
+  function chooseShape(index: number) {
+    if (!shapes) return;
+    if (active === PLAIN) {
+      if (index !== shapes.active) shapes.pick(index);
+      return;
+    }
+    const restored = plainNow();
+    setActive(PLAIN);
+    if (restored !== undefined && shapes.fits(restored, index)) onValueChange(restored);
+    else shapes.pick(index);
   }
 
   function write(source: string) {
@@ -98,19 +138,47 @@ export function ValueTagField({
   const pathError =
     option?.editor === "path" && source ? normalizeIncludePath(source).diagnostic?.message : undefined;
 
+  // Only a tag holding CEL is evaluated per scope, so only it is qualified by
+  // when. Saying "compile" beside `!literal` would describe the field, not the
+  // value, and the value is what the tag is about.
+  const chip =
+    option && holdsCel(active) && evalMode ? (
+      <span
+        className="text-[10px] text-violet-500 dark:text-violet-400"
+        data-tooltip={evalModeWords(evalMode).hint}
+        aria-label={`Evaluated ${evalModeWords(evalMode).label}: ${evalModeWords(evalMode).hint}`}
+      >
+        {evalModeWords(evalMode).label}
+      </span>
+    ) : null;
+
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1.5">
-        <DropdownMenu>
+    <div
+      className={
+        corner
+          ? "relative"
+          : // The dropdown and the input are one group where the control is an input: the
+            // dropdown takes the input's height and shares its edge.
+            "flex items-start [&:has(>div:last-child>label)]:items-center [&:has(>div:last-child>label)]:gap-2 [&:has(>div:last-child>:is(input:not([type=checkbox]),select,textarea,[data-cel-box]))>div:first-child>button]:rounded-r-none [&:has(>div:last-child>:is(input:not([type=checkbox]),select,textarea,[data-cel-box]))>div:first-child>button]:border-r-0 [&>div:last-child>input]:rounded-l-none [&>div:last-child>select]:rounded-l-none [&>div:last-child>[data-cel-box]]:rounded-l-none"
+      }
+    >
+      <div
+        className={
+          corner ? "absolute right-0 top-0 z-10 flex items-center gap-1.5" : "flex shrink-0 items-stretch"
+        }
+      >
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors ${
+                corner ? "py-0.5" : "min-h-[30px]"
+              } ${
                 option
-                  ? "bg-violet-100 text-violet-700 hover:bg-violet-200 dark:bg-violet-900/50 dark:text-violet-300"
-                  : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-400"
+                  ? "border-violet-300 bg-violet-100 text-violet-700 hover:bg-violet-200 dark:border-violet-700 dark:bg-violet-900/50 dark:text-violet-300"
+                  : "border-zinc-300 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
               }`}
-              title="How this value is written"
+              data-tooltip="How this value is written"
               aria-label={fieldName ? `How ${fieldName} is written` : "How this value is written"}
             >
               <span className="font-mono">{option?.label ?? "value"}</span>
@@ -118,14 +186,54 @@ export function ValueTagField({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-auto min-w-64">
-            <DropdownMenuItem className="text-xs" onSelect={() => select(PLAIN)}>
-              <span className="flex flex-col gap-0.5">
-                <span className="font-mono">value</span>
-                <span className="text-[10px] text-zinc-400">
-                  Written as itself, with no tag.
+            {shapes ? (
+              <DropdownMenuSub>
+                {/* A click on "value" itself takes the open shape; the shapes are
+                    chosen in its submenu. */}
+                <DropdownMenuSubTrigger
+                  className="text-xs"
+                  onClick={() => {
+                    chooseShape(shapes.open);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-mono">value</span>
+                    <span className="text-[10px] text-zinc-400">
+                      Written as itself, with no tag.
+                    </span>
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="min-w-40">
+                  {shapes.labels.map((label, index) => (
+                    <DropdownMenuItem
+                      key={index}
+                      className="text-xs"
+                      onSelect={() => chooseShape(index)}
+                    >
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-mono">{label}</span>
+                        {shapes.hints[index] && (
+                          <span className="text-[10px] text-zinc-400">{shapes.hints[index]}</span>
+                        )}
+                      </span>
+                      {active === PLAIN && index === shapes.active && (
+                        <Check className="ml-auto size-3 shrink-0" />
+                      )}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : (
+              <DropdownMenuItem className="text-xs" onSelect={() => select(PLAIN)}>
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-mono">value</span>
+                  <span className="text-[10px] text-zinc-400">
+                    Written as itself, with no tag.
+                  </span>
                 </span>
-              </span>
-            </DropdownMenuItem>
+              </DropdownMenuItem>
+            )}
             {options.map((o) => (
               <DropdownMenuItem key={o.id} className="text-xs" onSelect={() => select(o.id)}>
                 <span className="flex flex-col gap-0.5">
@@ -136,20 +244,10 @@ export function ValueTagField({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        {/* Only a tag holding CEL is evaluated per scope, so only it is
-            qualified by when. Saying "compile" beside `!literal` would describe
-            the field, not the value, and the value is what the tag is about. */}
-        {option && holdsCel(active) && evalMode && (
-          <span
-            className="text-[10px] text-violet-500 dark:text-violet-400"
-            title={evalModeWords(evalMode).hint}
-            aria-label={`Evaluated ${evalModeWords(evalMode).label}: ${evalModeWords(evalMode).hint}`}
-          >
-            {evalModeWords(evalMode).label}
-          </span>
-        )}
+        {corner && chip}
       </div>
 
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
       {!option ? (
         children
       ) : holdsCel(active) && celTarget ? (
@@ -192,6 +290,8 @@ export function ValueTagField({
           )}
         </>
       )}
+      {!corner && chip}
+      </div>
     </div>
   );
 }

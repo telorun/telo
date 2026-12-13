@@ -22,6 +22,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { isAmbientContractErrorCode, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -1137,7 +1138,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       // A list a run judges absent is named where it would be written.
       const last = keys[keys.length - 1];
       const parent = typeof last === "string" ? graph.relativePathBy(id, keys.slice(0, -1), read) : undefined;
-      const relative = parent === undefined ? graph.relativePathBy(id, keys, read) : parent === "" ? last : `${parent}.${last}`;
+      const relative = parent === undefined ? graph.relativePathBy(id, keys, read) : appendConcreteKey(parent, last as string);
       return ownPlace(id, `${relative}${suffix}`, read);
     };
     /** `found`, about node `id`: placement moves it to where it is written. */

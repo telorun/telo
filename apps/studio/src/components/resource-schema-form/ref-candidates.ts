@@ -44,17 +44,32 @@ export interface RefCandidate {
 
 /** What candidate resolution asks about kinds — answered by the module's
  *  structured model (`language/structured-model.ts`). */
+/** An instance an import exports, reached as `<alias>.<name>` (the name). */
+export interface ImportedInstance {
+  kind: string;
+  name: string;
+  capability?: string;
+}
+
 export interface RefResolver {
+  /** The imported instances a reference may name; optional like the rest of the
+   *  slice a host may leave out. */
+  importedInstances?(): ImportedInstance[];
   /** Canonical (`module.Type`) kinds that satisfy a ref — an abstract expands to
    *  its implementations, a concrete kind yields itself. Undefined when the ref
    *  can't be resolved. */
   acceptedKindsForRef(refTarget: string): Set<string> | undefined;
   /** Canonicalizes an alias-form kind (`Mcp.Redis` → `mcp-client.Redis`). */
   resolveKind(kind: string): string | undefined;
+  /** The kind's resolved input contract, undefined when it declares none. */
+  inputTypeForKind?(kind: string): Record<string, unknown> | undefined;
   /** Alias-form kinds an author could WRITE to fill this slot. Optional so a
    *  host that supplies only the resolution slice still type-checks; without it
    *  the picker offers existing resources and no create action. */
   userFacingKindsForRef?(refTarget: string): string[] | undefined;
+  /** How the module being edited names the kind a slot takes: its alias, else
+   *  its module's own name — never the declaring library's `Self`. */
+  kindNamesForRef?(refTarget: string): string[];
   /** Why a candidate cannot fill a slot by what it RETURNS — the slot's
    *  `x-telo-ref` `outputType` against the candidate's output contract, the
    *  verdict `telo check` reports as `REFERENCE_OUTPUT_MISMATCH`. Empty when it
@@ -167,12 +182,13 @@ export function resolveRefCandidates(
 ): ResolvedResourceOption[] {
   const seen = new Set<string>();
   const candidates: ResolvedResourceOption[] = [];
+  const pool = [...resolvedResources, ...(registry?.importedInstances?.() ?? [])];
 
   for (const refTarget of refTargets) {
     const accepted = registry?.acceptedKindsForRef(refTarget);
     let matches: ResolvedResourceOption[];
     if (accepted) {
-      matches = resolvedResources.filter((r) =>
+      matches = pool.filter((r) =>
         accepted.has(registry!.resolveKind(r.kind) ?? r.kind),
       );
     } else {
@@ -180,13 +196,13 @@ export function resolveRefCandidates(
       if (!parsed) continue;
       matches =
         parsed.scope === "telo"
-          ? resolvedResources.filter(
+          ? pool.filter(
               (resource) =>
                 resource.capability &&
                 normalizeCapability(resource.capability) ===
                   normalizeCapability(`Telo.${parsed.symbol}`),
             )
-          : resolvedResources.filter((resource) => resource.kind.endsWith(`.${parsed.symbol}`));
+          : pool.filter((resource) => resource.kind.endsWith(`.${parsed.symbol}`));
     }
 
     for (const match of matches) {
@@ -222,6 +238,15 @@ export function parseRefValue(value: unknown): string | null {
   }
   if (isResolvedReference(value)) return value.name;
   return null;
+}
+
+/** The reference as written, alias included (`Console.writeLine`): what an
+ *  imported instance's candidate is named. A resolved reference or a legacy
+ *  string reads as {@link parseRefValue} does. */
+export function refValueText(value: unknown): string | null {
+  const target = isRefSentinel(value) ? refSentinelTarget(value) : undefined;
+  if (target) return target.alias !== undefined ? `${target.alias}.${target.name}` : target.name;
+  return parseRefValue(value);
 }
 
 /**
@@ -265,3 +290,20 @@ export function collectRefTargets(prop: Record<string, unknown>): string[] {
 export function refSlotOf(prop: Record<string, unknown>): RefSlot | undefined {
   return readRefSlot(prop);
 }
+
+/** The kinds a slot takes, each named as the module being edited reaches it.
+ *  Without a resolver the slot's own spelling stands. */
+export function refKindNames(refs: readonly string[], registry?: RefResolver | null): string[] {
+  return [...new Set(refs.flatMap((ref) => registry?.kindNamesForRef?.(ref) ?? [ref]))];
+}
+
+/** What a slot says when nothing declared or creatable fits it: the kinds it
+ *  takes, and the way out. */
+export function noCandidatesText(kinds: readonly string[]): string {
+  return kinds.length > 0
+    ? `No ${kinds.join(" or ")} to link here. Import a module that provides one.`
+    : "Nothing declared fits this slot, and no imported kind can fill it.";
+}
+
+/** The hub search that finds a module providing the kinds a slot takes. */
+export const moduleQueryFor = (kinds: readonly string[]): string => kinds.join(" ");

@@ -1,0 +1,4 @@
+units:
+  packages/runner-protocol: Added
+body: The README says a client applies openUrlPort to URLs printed in a run's output,
+  linking a loopback one only at a port the run has an endpoint for.

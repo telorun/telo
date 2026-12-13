@@ -1,3 +1,4 @@
+import { useRelays } from "../../../hooks/useRelays";
 import { isRecord } from "../../../lib/utils";
 import type { ParsedResource, Selection } from "../../../model";
 import { Chip, isSelected } from "./ModuleBarChip";
@@ -22,6 +23,7 @@ export function LoggingSection({
   const moduleProperties = moduleSchema?.properties;
   const declaredLogging = isRecord(moduleProperties) ? moduleProperties.logging : undefined;
   const loggingSchema = isRecord(declaredLogging) ? declaredLogging : undefined;
+  const relay = useRelays();
 
   return (
     <Section title="Logging" addTitle="Configure logging">
@@ -31,15 +33,14 @@ export function LoggingSection({
         openTitle="Threshold, redaction, sampling and sinks"
         onOpen={
           loggingSchema
-            ? () =>
+            ? relay("open", () =>
                 onSelect({
                   resource: { kind: root.kind, name: root.name },
                   pointer: "/logging",
                   schema: loggingSchema,
                   document: moduleSchema,
-                  // The whole block resolves once, at load.
-                  celEval: "compile",
-                })
+                }),
+              )
             : undefined
         }
       />

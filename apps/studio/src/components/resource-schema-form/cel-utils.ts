@@ -3,6 +3,8 @@ import {
   celEvalSites,
   declaredEvalMode,
   declaresCelRegion,
+  opensStepBody,
+  stepBodyAt,
   type CelEvalMode,
 } from "@telorun/analyzer";
 import { isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
@@ -23,7 +25,8 @@ export type { CelEvalMode };
  * this decides is which tags to offer, which is a claim that `telo check` will
  * accept what gets written. Only the DEFAULTING is the form's own: the mode
  * propagates from the enclosing field, which is how a region reaches a
- * descendant that declares nothing.
+ * descendant that declares nothing — except across a step body, which is a
+ * boundary (`opensStepBody`).
  *
  * Everything beneath an accessor or a delegated field is part of that field's value, whatever
  * it declares itself — the analyzer reads nothing below one.
@@ -33,6 +36,9 @@ export function getCelEvalMode(
   rootFallback?: CelEvalMode | null,
 ): CelEvalMode | null {
   if (rootFallback === "accessor" || rootFallback === "delegated") return rootFallback;
+  // A step body of the shared grammar stops every enclosing site: beneath it
+  // only the step fragments' own annotations decide.
+  if (opensStepBody(prop)) return null;
   const declared = declaredEvalMode(prop);
   if (declared) return declared;
   if (declaresCelRegion(prop)) return "runtime";
@@ -70,6 +76,16 @@ export function celEvalModeAtPointer(
   return celEvalModeAt(
     celEvalSites(kindSchema as Record<string, unknown>),
     pointerToConcretePath(pointer),
+  );
+}
+
+/** Whether `pointer` lies inside a step body of the shared grammar, where only
+ *  the step fragments decide what is evaluated — no kind-level default reaches. */
+export function isInStepBody(kindSchema: JsonSchemaProperty | undefined, pointer: string): boolean {
+  if (!kindSchema) return false;
+  return (
+    stepBodyAt(celEvalSites(kindSchema as Record<string, unknown>), pointerToConcretePath(pointer)) !==
+    undefined
   );
 }
 

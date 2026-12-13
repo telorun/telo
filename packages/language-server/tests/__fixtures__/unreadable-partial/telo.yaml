@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: UnreadablePartial }
+include: [part.yaml]
+targets: []

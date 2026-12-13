@@ -5,6 +5,8 @@ import { useRef, useState, type ReactElement } from "react";
 import { useColorMode } from "../../theme/color-mode";
 import { isRunLive, useRun } from "../context";
 import type { RunBlocker, RunRecord } from "../context";
+import { outputPlaceholder } from "../output-placeholder";
+import { runStatusOf } from "../program-end";
 import type { TerminalBuffer } from "../terminal-buffer";
 import { RunUnavailable } from "./RunUnavailable";
 import { EnvFilesNotice } from "./EnvFilesNotice";
@@ -46,21 +48,22 @@ export function RunOutput({ appPath, onOpenConfig }: RunOutputProps) {
   }
 
   const terminal = getTerminal(selectedRun.id);
+  const status = runStatusOf(selectedRun);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {selectedRun.status.kind === "failed" && (
+      {status.kind === "failed" && (
         <div className="flex shrink-0 items-start gap-2 border-b border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <span className="font-medium">Run failed:</span>
-          <span className="flex-1 break-words font-mono">{selectedRun.status.message}</span>
+          <span className="flex-1 break-words font-mono">{status.message}</span>
         </div>
       )}
-      {selectedRun.status.kind === "ended" && (
+      {status.kind === "ended" && (
         <div
           role="status"
           className="shrink-0 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
         >
-          Ended — {selectedRun.status.reason}
+          Ended — {status.reason}
         </div>
       )}
       {selectedRun.unroutablePorts.size > 0 && (
@@ -151,6 +154,7 @@ function RunBlockerBody({
  *  payloads aren't resolvable in the embed yet — the workload's blob endpoint
  *  isn't reachable from the editor; events + logs work.) */
 function RunDebugPanel({ run, terminal }: { run: RunRecord; terminal: TerminalBuffer | null }) {
+  const { runnerBaseUrl } = useRun();
   const [paused, setPaused] = useState(false);
   // The sequence of the most recent Clear, not an index — `debugFrames` is a ring
   // buffer, so absolute indices drift as old frames evict. Frames with sequence
@@ -173,10 +177,16 @@ function RunDebugPanel({ run, terminal }: { run: RunRecord; terminal: TerminalBu
   const frames = paused ? snapshot.current : liveFrames;
 
   const logsSlot = terminal ? (
-    <TerminalView key={run.id} terminal={terminal} inputDisabled={!isRunLive(run.status)} />
+    <TerminalView
+      key={run.id}
+      terminal={terminal}
+      inputDisabled={!isRunLive(run.status)}
+      endpoints={run.status.kind === "running" ? run.endpoints : []}
+      runnerBaseUrl={runnerBaseUrl}
+    />
   ) : (
     <div className="flex flex-1 items-center justify-center text-sm text-zinc-400 dark:text-zinc-600">
-      {isRunLive(run.status) ? "The run's output appears here once it starts." : "This run produced no output here."}
+      {outputPlaceholder(run)}
     </div>
   );
 

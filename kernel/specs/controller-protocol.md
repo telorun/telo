@@ -1485,7 +1485,11 @@ clock that is not the host's real time is served across that link by the four
 envelope's session, with the kernel in the kernel's role: it announces each move of
 its clock with `Clock.Moved`, once per distinct instant and before any timer due
 there fires; the controller end arms a timer with `Clock.Schedule`, and the kernel
-answers its fall with `Clock.Fired` or ignores it once `Clock.Disarm`ed. A `timer`
+answers its fall with `Clock.Fired` or ignores it once `Clock.Disarm`ed. A timer is
+pending work of the kernel's clock until it fires or is disarmed, unless
+`Clock.Schedule` states `background: true` (default `false`): nothing awaits such a
+timer (a renewal, a sweep), so it never keeps the kernel's run pending, and a host
+stepping the kernel's clock does not count it. A `timer`
 is a number the controller end mints, unique within its session for the session's
 life and never reused (on the runtime link, which carries one session, that is the
 link's life). A `Clock.*` frame on a `host` session is a refused frame (§3.5), and so

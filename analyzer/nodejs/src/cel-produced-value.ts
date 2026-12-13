@@ -13,6 +13,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { resolveSchemaReference } from "./schema-reference.js";
 import { parseExpression, type CelNode } from "@telorun/cel";
 import type { CompatibilityConflict } from "./schema-compat.js";
@@ -321,7 +322,7 @@ function literalFormatMisfits(
             : !patterned && isSchema(slot.additionalProperties)
               ? slot.additionalProperties
               : undefined;
-          return memberSlot ? literalFormatMisfits(member, memberSlot, resolveRef, place ? `${place}.${key}` : key) : [];
+          return memberSlot ? literalFormatMisfits(member, memberSlot, resolveRef, appendConcreteKey(place, key)) : [];
         });
       }
       const literal = value.schema.const;

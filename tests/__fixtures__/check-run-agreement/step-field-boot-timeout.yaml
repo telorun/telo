@@ -1,0 +1,15 @@
+# An Application boot entry's `timeout:` is evaluated once, at load, in the root
+# scope.
+kind: Telo.Application
+metadata: { name: StepFieldBootTimeout }
+imports: { Timer: ../../../modules/timer }
+variables:
+  bound: { env: BOUND, type: string, x-telo-type: Telo.Duration, default: 100ms }
+targets:
+  - name: wait
+    invoke: !ref delay
+    inputs: { duration: 5s }
+    timeout: !cel "variables.bound"
+---
+kind: Timer.Delay
+metadata: { name: delay }

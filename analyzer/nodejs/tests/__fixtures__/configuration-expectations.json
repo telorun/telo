@@ -2935,7 +2935,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/library-shape-choice-eval.yaml",
       "path": "note.text",
-      "message": "Lib.Noted (LibraryShapeChoiceLib.Noted)/noted: CEL at 'note.text' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
+      "message": "Lib.Noted (LibraryShapeChoiceLib.Noted)/noted: CEL at 'note.text' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
     }
   ],
   "tests/__fixtures__/configurations/library-shape-choice-half-lib/telo.yaml": [

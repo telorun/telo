@@ -182,6 +182,19 @@ properties:
     expected: [],
   },
   {
+    // The reach never enters a step body, and the provider's compile root stops at it.
+    name: "at a step's dispatch reference, inside a step body",
+    schema: `type: object
+properties:
+  steps:
+    type: array
+    items: { $ref: "telo://manifest#/$defs/Step" }`,
+    body: `steps:
+  - name: call
+    invoke: !cel "'target'"`,
+    expected: [],
+  },
+  {
     name: "a reference",
     schema: `type: object
 properties:

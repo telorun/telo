@@ -11,10 +11,12 @@ metadata:
     a transactional outbox: a rollback discards both, a commit keeps both.
     Workers claim messages concurrently without blocking each other, with
     leases, retries, delays, deduplication by id and per-group ordering.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The controllers ask for the enqueue kinds' schema-root zone with the field-less `ctx.requireZone` and need the engine Schema's `currentInstantPlus`, `instantParameter` and `skipLockedClause` members, all first in 0.129.0."
+  - requires: { telo: ">=unreleased" }
+    reason: An idle claim's wait runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 migrations:
   QUEUE_SQL_ENQUEUE_RENAMED:
     reason: "`QueueSql.Enqueue` and `EnqueueMany`, which require a transaction, are now `TransactionalEnqueue` and `TransactionalEnqueueMany`. The old names stay unused, so an outbox is never silently a plain enqueue."
@@ -41,12 +43,8 @@ exports:
       path: ./nodejs/queue-sql.mjs
       source: ./nodejs/src/index.ts
 ---
-# QueueSql.Queue — one named queue in a table. An engine module's Queue narrows
-# `connection`, `schema` and `table` to its own kinds; the table is listed in the
-# engine Schema, which creates and migrates it, so the queue issues no DDL.
-# There is no engine-neutral table kind: an engine table kind must extend its
-# engine's Table with `base:` to be listed in that engine's Schema, and a kind
-# has one parent, so it cannot also extend a table kind declared here.
+# No engine-neutral table kind: an engine's table kind extends its engine's Table
+# with `base:` to be listed in that Schema, and a kind has one parent.
 kind: Telo.Abstract
 metadata:
   name: Queue
@@ -80,10 +78,9 @@ schema:
     name:
       title: Name
       description: >-
-        The queue's durable identity inside its table, written into every row it
-        stores. Several queues may share one table under different names. Never
-        derived from the resource's name, so renaming the resource keeps its
-        messages.
+        The queue's durable identity inside its table, so several queues may share
+        one table. Never derived from the resource's name, so renaming the resource
+        keeps its messages.
       type: string
       pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
     groupBy: { $ref: "telo://Queues/GroupBy" }
@@ -104,10 +101,8 @@ schema:
   type: object
   additionalProperties: false
   required: [queue]
-  # Unconditional: a message stored outside the caller's transaction could be
-  # delivered for data that rolled back, or lost for data that committed. Any
-  # atomic zone keyed on the queue's connection holds it — a transaction, or a
-  # change a store-generic module opens on a store enlisting that connection.
+  # Any atomic zone keyed on the queue's connection holds it: a transaction, or a
+  # change opened on a store enlisting that connection.
   x-telo-requires-zone:
     key: /queue/connection
     attributes: [atomic]

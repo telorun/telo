@@ -1,3 +1,4 @@
+import { getByTooltip } from "./test-support/tooltip-queries";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ManifestSource } from "@telorun/analyzer";
@@ -79,7 +80,7 @@ it("draws a route's catches as a list whose conditions take an expression, and i
   await open("/routes/0", (items) => items, fields.routes[0]);
   expect(screen.getByDisplayValue("404")).toBeTruthy();
   const when = screen.getByText("When").parentElement!;
-  expect(within(when).getByTitle("How this value is written")).toBeTruthy();
+  expect(getByTooltip(when, "How this value is written")).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Authentication/ })).toBeTruthy();
   expect(screen.queryByText(/could not be loaded/)).toBeNull();
 });

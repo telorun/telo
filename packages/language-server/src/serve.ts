@@ -86,7 +86,7 @@ export function serve(port: EnginePort): void {
     client.semanticTokensRefresh = workspace?.semanticTokens?.refreshSupport === true;
     watchedFilesRegistration = workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
     const experimental: TeloExperimentalCapabilities = {
-      telo: { protocol: TELO_EDITOR_PROTOCOL, viewModel: true },
+      telo: { protocol: TELO_EDITOR_PROTOCOL, viewModel: true, kindSchema: true },
     };
     return {
       serverInfo: { name: TELO_SERVER_NAME, version: TELO_ENGINE_VERSION },

@@ -80,7 +80,16 @@
  */
 import type { DeclarationRequests, NameRequests } from "./declaration-requests.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
-import type { ResourceManifest } from "@telorun/sdk";
+import {
+  appendConcreteKey,
+  concretePathBelow,
+  concretePathOf,
+  fieldPathOf,
+  joinConcretePath,
+  parseConcretePath,
+  parseFieldPath,
+  type ResourceManifest,
+} from "@telorun/sdk";
 import { isRefSentinel, MODULE_PATH_ENGINE } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { KindResolver } from "./module-alias-scope.js";
@@ -329,49 +338,36 @@ export function referenceValueOf(value: unknown): ReferenceValue | undefined {
   return undefined;
 }
 
-/** A concrete dotted/bracketed path (`mounts[1].mount`) as segments
- *  (`["mounts", "1", "mount"]`), the spelling {@link replaceAt} walks. */
+/** A concrete path (`mounts[1].mount`) as segments (`["mounts", "1",
+ *  "mount"]`), the spelling {@link replaceAt} walks. A path off the grammar is
+ *  a defect in whatever produced it. */
 function pathSegments(path: string): string[] {
-  const out: string[] = [];
-  for (const segment of path.split(".")) {
-    const parsed = /^([^[\]]*)((?:\[\d+\])*)$/.exec(segment);
-    if (!parsed) return [segment];
-    if (parsed[1] !== "") out.push(parsed[1]!);
-    for (const index of parsed[2]!.match(/\d+/g) ?? []) out.push(index);
-  }
-  return out;
+  const keys = parseConcretePath(path);
+  if (!keys) throw new Error(`'${path}' is not a concrete path`);
+  return keys.map(String);
 }
 
 /** The concrete path of the ENTRY a slot path sits in, truncated at the first
  *  `[]` / `{}` marker of the shape it matches — which is where an entry begins,
  *  everything after it being the entry's own shape. */
 export function entryBoundary(concrete: string, shape: string): string {
-  const c = concrete.split(".");
-  const s = shape.split(".");
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === "{}" || s[i].endsWith("[]")) return c.slice(0, i + 1).join(".");
-  }
-  return concrete;
+  const keys = parseConcretePath(concrete);
+  const segments = parseFieldPath(shape);
+  if (!keys || !segments) return concrete;
+  const at = segments.findIndex((segment) => typeof segment === "object");
+  return at === -1 ? concrete : concretePathOf(keys.slice(0, at + 1));
 }
 
-/** Navigate a dotted/bracketed path (`mounts[1].mount`) within a value — the
- *  spelling the call graph gives an edge, so an edge's own path is what reads
- *  the entry it came from. */
+/** Navigate a concrete path (`mounts[1].mount`) within a value — the spelling
+ *  the call graph gives an edge, so an edge's own path is what reads the entry
+ *  it came from. */
 export function navigatePath(value: unknown, path: string): unknown {
-  if (path === "") return value;
+  const keys = parseConcretePath(path);
+  if (!keys) return undefined;
   let current: unknown = value;
-  for (const segment of path.split(".")) {
-    const parsed = /^([^[\]]*)((?:\[\d+\])*)$/.exec(segment);
-    if (!parsed) return undefined;
-    const [, key, indices] = parsed;
-    if (key !== "") {
-      if (!isObject(current)) return undefined;
-      current = current[key];
-    }
-    for (const index of indices.match(/\d+/g) ?? []) {
-      if (!Array.isArray(current)) return undefined;
-      current = current[Number(index)];
-    }
+  for (const key of keys) {
+    if (typeof key === "number" ? !Array.isArray(current) : !isObject(current)) return undefined;
+    current = (current as Record<string | number, unknown>)[key];
     if (current === undefined) return undefined;
   }
   return current;
@@ -391,8 +387,8 @@ function entryShapeOf(
   collectionPath: string,
   isArray: boolean,
 ): string | undefined {
-  const wanted = isArray ? `${collectionPath}[]` : `${collectionPath}.{}`;
-  return shapes.some((shape) => shape === wanted || shape.startsWith(`${wanted}.`))
+  const wanted = fieldPathOf([...(parseFieldPath(collectionPath) ?? []), { wildcard: isArray ? "[]" : "{}" }]);
+  return shapes.some((shape) => shape === wanted || concretePathBelow(shape, wanted) !== undefined)
     ? wanted
     : undefined;
 }
@@ -435,7 +431,7 @@ function resolveEntry(value: unknown, at: string, resolver: EntryResolver): Entr
 
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    const site = resolver.siteAt(`${at}.${key}`);
+    const site = resolver.siteAt(appendConcreteKey(at, key));
     if (!site) {
       // The author's OWN entry data beside the reference (`prefix` next to
       // `mount`), as written: an expression in it is judged where a condition
@@ -448,7 +444,7 @@ function resolveEntry(value: unknown, at: string, resolver: EntryResolver): Entr
       out[key] = isInlineDeclaration(child) ? resolver.inline(child) : child;
       continue;
     }
-    const resolved = resolveReference(reference, site, `${at}.${key}`, resolver);
+    const resolved = resolveReference(reference, site, appendConcreteKey(at, key), resolver);
     if (!resolved.ok) return resolved;
     out[key] = resolved.value;
   }
@@ -799,7 +795,7 @@ export class PeerBinder {
     for (const [path, site] of sites) {
       const reference = referenceValueOf(navigatePath(written, path));
       if (!reference) continue;
-      const resolved = resolveReference(reference, site, `${name}.${path}`, resolver);
+      const resolved = resolveReference(reference, site, joinConcretePath(appendConcreteKey("", name), path), resolver);
       if (!resolved.ok) return resolved;
       value = replaceAt(value, pathSegments(path), resolved.value);
     }
@@ -897,7 +893,7 @@ export class PeerBinder {
     const values: unknown[] = [];
     const resolver = this.resolver(referrer, (path) => sites.get(path));
     for (let i = 0; i < items.length; i++) {
-      const at = Array.isArray(raw) ? `${collectionPath}[${keys[i]}]` : `${collectionPath}.${keys[i]}`;
+      const at = Array.isArray(raw) ? `${collectionPath}[${keys[i]}]` : appendConcreteKey(collectionPath, keys[i]!);
       const resolved = resolveEntry(items[i], at, resolver);
       if (!resolved.ok) return resolved;
       values.push(resolved.value);
@@ -917,10 +913,9 @@ export class PeerBinder {
       const match = /^\[(\d+)\]/.exec(slotPath.slice(collectionPath.length));
       return match ? match[1] : undefined;
     }
-    if (!slotPath.startsWith(`${collectionPath}.`)) return undefined;
-    const rest = slotPath.slice(collectionPath.length + 1);
-    const dot = rest.indexOf(".");
-    return dot === -1 ? rest : rest.slice(0, dot);
+    const rest = concretePathBelow(slotPath, collectionPath);
+    const key = rest === undefined ? undefined : parseConcretePath(rest)?.[0];
+    return typeof key === "string" ? key : undefined;
   }
 }
 
@@ -1183,10 +1178,9 @@ export function analyzerPeersTarget(
       if (!declared) continue;
       for (const { path: fieldPath } of declared.references) {
         if (
-          fieldPath === `${path}[]` ||
-          fieldPath.startsWith(`${path}[].`) ||
-          fieldPath === `${path}.{}` ||
-          fieldPath.startsWith(`${path}.{}.`)
+          [fieldPathOf([...(parseFieldPath(path) ?? []), { wildcard: "[]" }]), fieldPathOf([...(parseFieldPath(path) ?? []), { wildcard: "{}" }])].some(
+            (entry) => fieldPath === entry || concretePathBelow(fieldPath, entry) !== undefined,
+          )
         ) {
           return "ok";
         }

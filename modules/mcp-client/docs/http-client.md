@@ -53,7 +53,7 @@ retry:                                 # optional; omitted means no retry
 ## `retry:`
 
 `retry:` is the shared retry policy (`attempts`, `initialDelay`, `factor`,
-`maxDelay`, `jitter`, `nonRetryable`, `retryAfter`) that a step's `retry:` takes.
+`maxDelay`, `jitter`, `nonRetryable`, `retryAfter`) that a step's `retry:` takes. Its fields other than `retryAfter` accept `!cel`, evaluated once at start.
 It re-attempts a whole invocation, handshake included, when it fails with
 `ERR_MCP_TRANSPORT` in one of two ways:
 

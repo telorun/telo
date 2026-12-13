@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import { openShapes } from "../../test-support/value-shapes";
 import { ResourceSchemaForm } from "./index";
 
 afterEach(() => {
@@ -46,18 +47,21 @@ describe("a Text field", () => {
     expect(written()).toBe("Hello {$name}");
   });
 
-  it("draws a text with a context as its two members", () => {
+  it("draws a text with a context as its two members", async () => {
     render(<Harness initial={{ text: "Open", context: "verb" }} />);
-    expect(screen.getByRole("tab", { name: "text, context", selected: true })).toBeTruthy();
+    expect((await openShapes(userEvent.setup())).chosen("text, context")).toBe(true);
+    await userEvent.keyboard("{Escape}{Escape}");
     expect(screen.getByDisplayValue("Open")).toBeTruthy();
     expect(screen.getByDisplayValue("verb")).toBeTruthy();
   });
 
   it("switches a pattern to a plural selection", async () => {
     render(<Harness initial="Hello" />);
-    await userEvent.click(screen.getByRole("tab", { name: "plural, cases" }));
+    const user = userEvent.setup();
+    await user.click((await openShapes(user)).item("plural, cases"));
     expect(written()).toEqual({});
-    expect(screen.getByRole("tab", { name: "plural, cases", selected: true })).toBeTruthy();
+    expect((await openShapes(user)).chosen("plural, cases")).toBe(true);
+    await user.keyboard("{Escape}{Escape}");
     expect(screen.getByText("plural")).toBeTruthy();
     expect(screen.getByText("cases")).toBeTruthy();
   });

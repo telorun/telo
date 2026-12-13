@@ -1,0 +1,17 @@
+# A step's `timeout:` is evaluated once, when the sequence is created, over the
+# startup scope: the attempt is bounded by the variable's duration.
+kind: Telo.Application
+metadata: { name: StepFieldSequenceTimeout }
+imports: { Timer: ../../../modules/timer }
+variables:
+  bound: { env: BOUND, type: string, x-telo-type: Telo.Duration, default: 100ms }
+targets:
+  - !ref job
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: wait
+    invoke: { kind: Timer.Delay }
+    inputs: { duration: 5s }
+    timeout: !cel "variables.bound"

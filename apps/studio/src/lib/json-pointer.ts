@@ -1,3 +1,4 @@
+import { concretePathToPointer } from "./concrete-path";
 import { isRecord } from "./utils";
 
 /**
@@ -27,16 +28,11 @@ export function parsePointer(pointer: string): (string | number)[] {
 }
 
 /** The pointer of a field inside a pointer-scoped form: the form's own scope
- *  plus the field's path, whose segments the form joins with dots (numeric ones
- *  for array items). One reader, because a drill-in and a CEL scope lookup both
- *  ask where a rendered field sits in its resource and must get the same
- *  answer. */
+ *  plus the field's concrete path (`routes[0].handler`, `tokens["font.body"]`).
+ *  One reader, because a drill-in and a CEL scope lookup both ask where a
+ *  rendered field sits in its resource and must get the same answer. */
 export function fieldPointer(scopePointer: string, fieldPath: string): string {
-  const segments = fieldPath
-    .split(".")
-    .filter((s) => s !== "")
-    .map((s) => s.replace(/~/g, "~0").replace(/\//g, "~1"));
-  return segments.length === 0 ? scopePointer : `${scopePointer}/${segments.join("/")}`;
+  return fieldPath === "" ? scopePointer : `${scopePointer}${concretePathToPointer(fieldPath)}`;
 }
 
 export function readPointer(root: unknown, pointer: string): unknown {

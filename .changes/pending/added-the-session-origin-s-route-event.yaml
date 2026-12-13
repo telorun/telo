@@ -1,0 +1,11 @@
+units:
+  packages/runner-protocol: Added
+body: >-
+  The session origin's route event and refusals are specified.
+
+  - A `route` event omits `port` and `app` for the session origin, and a `running`
+  status with a `sessionUrl` is sent only once that origin is routed.
+
+  - The README names the session-origin refusals that mean not served now: 404
+  unknown_app, 404 host_unrouted and 502 upstream_unreachable, asked again later and
+  never an ending.

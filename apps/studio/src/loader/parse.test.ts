@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceAdapter } from "../model";
-import { buildFailureManifest } from "./parse";
+import { buildFailureManifest, buildParsedManifest } from "./parse";
 
 function adapterReading(text: string): WorkspaceAdapter {
   return { readFile: async () => text } as unknown as WorkspaceAdapter;
@@ -24,5 +24,27 @@ describe("buildFailureManifest name extraction", () => {
     const started = Date.now();
     expect(await nameOf(`metadata:\n${"\t\n".repeat(20000)}x`)).toBe("fallback");
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("buildParsedManifest metadata", () => {
+  it("keeps every key the module wrote, and none the loader stamped", () => {
+    const manifest = buildParsedManifest("/ws/app/telo.yaml", [
+      {
+        kind: "Telo.Application",
+        metadata: { name: "App", title: "Hello", categories: ["AI"], source: "/ws/app/telo.yaml" },
+      } as never,
+    ]);
+    expect(manifest.metadata).toEqual({ name: "App", title: "Hello", categories: ["AI"] });
+  });
+
+  it("lists exactly the keys written: no stamp, no defaulted key", () => {
+    const manifest = buildParsedManifest("/ws/app/telo.yaml", [
+      {
+        kind: "Telo.Application",
+        metadata: { name: "App", title: "Hello", version: "1.0.0", source: "/ws/app/telo.yaml", sourceLine: 1 },
+      } as never,
+    ]);
+    expect(Object.keys(manifest.metadata)).toEqual(["name", "title", "version"]);
   });
 });

@@ -1,6 +1,8 @@
 import { createInProcessTransports, type EngineSpawner } from "@telorun/language-host";
 import {
   createMessageConnection,
+  type FileSystemWatcher,
+  type InitializeParams,
   type MessageConnection,
   type ServerCapabilities,
 } from "vscode-languageserver-protocol";
@@ -10,11 +12,13 @@ import {
  *  answering the requests in `handlers`; the bundled one (spawned with no
  *  version) names itself `bundled`. `spawned` records every version started,
  *  `received` every message an engine was sent; `notify` sends a notification
- *  from every engine started. */
+ *  from every engine started. With `watchers`, an engine registers them once
+ *  initialized, as the real engine does, when the editor can take them. */
 export function fakeEngineSpawner(
   capabilities: ServerCapabilities | ((version: string) => ServerCapabilities),
   handlers: Record<string, (params: any) => unknown> = {},
   bundled = "0.101.0",
+  watchers?: FileSystemWatcher[],
 ): {
   spawner: EngineSpawner;
   spawned: string[];
@@ -36,7 +40,9 @@ export function fakeEngineSpawner(
         spawned.push(version);
         const { client, server } = createInProcessTransports();
         const engine = createMessageConnection(server.reader, server.writer);
-        engine.onRequest("initialize", () => {
+        let watchable = false;
+        engine.onRequest("initialize", (params: InitializeParams) => {
+          watchable = params.capabilities.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
           const advertised = typeof capabilities === "function" ? capabilities(version) : capabilities;
           return {
             capabilities: {
@@ -53,6 +59,13 @@ export function fakeEngineSpawner(
             return handler(params);
           });
         }
+        engine.onNotification("initialized", (params: unknown) => {
+          received.push({ method: "initialized", params });
+          if (!watchers || !watchable) return;
+          void engine.sendRequest("client/registerCapability", {
+            registrations: [{ id: "watch", method: "workspace/didChangeWatchedFiles", registerOptions: { watchers } }],
+          });
+        });
         engine.onNotification((method: string, params: unknown) => void received.push({ method, params }));
         engine.listen();
         engines.push(engine);

@@ -10,8 +10,16 @@ export interface Clock {
    *  a duration is measured on. */
   monotonicNow(): number;
   /** Calls `fire` once, `ms` milliseconds from now on the monotonic timeline; the returned
-   *  function disarms it. An armed timer never holds the host's event loop open. */
-  schedule(ms: number, fire: () => void): () => void;
+   *  function disarms it. An armed timer keeps the host's run pending until it fires or is
+   *  disarmed; a {@link ScheduleOptions.background} one never does. */
+  schedule(ms: number, fire: () => void, options?: ScheduleOptions): () => void;
+}
+
+/** How {@link Clock.schedule} arms a timer. */
+export interface ScheduleOptions {
+  /** Nothing awaits the timer (a renewal, a sweep, an export interval), so it never keeps
+   *  the host's run pending. Default `false`. */
+  background?: boolean;
 }
 
 /**
@@ -32,6 +40,7 @@ export interface VirtualClock extends Clock {
 interface ArmedTimer {
   due: number;
   sequence: number;
+  background: boolean;
   fire(): void;
 }
 
@@ -71,8 +80,13 @@ export class ManualClock implements VirtualClock {
     return this.#elapsed;
   }
 
-  schedule(ms: number, fire: () => void): () => void {
-    const timer = { due: this.#elapsed + Math.max(0, ms), sequence: this.#sequence++, fire };
+  schedule(ms: number, fire: () => void, options?: ScheduleOptions): () => void {
+    const timer = {
+      due: this.#elapsed + Math.max(0, ms),
+      sequence: this.#sequence++,
+      background: options?.background === true,
+      fire,
+    };
     this.#timers.push(timer);
     return () => {
       const at = this.#timers.indexOf(timer);
@@ -80,11 +94,14 @@ export class ManualClock implements VirtualClock {
     };
   }
 
-  /** How many timers are armed and have neither fired nor been disarmed — what a host
-   *  stepping this clock reads to see that nothing is left pending. A timer already
-   *  counts as removed while its `fire` runs. Never moves the clock. */
+  /** How many pending timers are armed and have neither fired nor been disarmed — what a
+   *  host stepping this clock reads to see that nothing is left pending. A background timer
+   *  is never counted, and a timer already counts as removed while its `fire` runs. Never
+   *  moves the clock. */
   timerCount(): number {
-    return this.#timers.length;
+    let pending = 0;
+    for (const timer of this.#timers) if (!timer.background) pending++;
+    return pending;
   }
 
   /** Moves the time `ms` forward, firing each timer as the time reaches it; ties fire in
@@ -109,13 +126,14 @@ export class ManualClock implements VirtualClock {
 }
 
 /** The host's real time and timers: a kernel's clock unless its host passes one
- *  (`KernelOptions.clock`). An armed timer is unref'd where the platform allows. */
+ *  (`KernelOptions.clock`). A pending timer holds the event loop open; a background one is
+ *  unref'd where the platform allows. */
 export const HOST_CLOCK: Clock = {
   now: () => Date.now(),
   monotonicNow: () => performance.now(),
-  schedule: (ms, fire) => {
+  schedule: (ms, fire, options) => {
     const timer = setTimeout(fire, ms);
-    (timer as { unref?: () => void }).unref?.();
+    if (options?.background) (timer as { unref?: () => void }).unref?.();
     return () => clearTimeout(timer);
   },
 };

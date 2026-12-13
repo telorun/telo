@@ -53,6 +53,31 @@ reaches completion and hover but never the validator. One grammar for every body
 is the point — a step body means the same thing in a sequence, a transaction and
 a workflow.
 
+**Which step fields take an expression.** A field either evaluates an
+expression, once or per call, or is a literal:
+
+| Field | Evaluated |
+| --- | --- |
+| `if`, `elseif[].if`, `while`, `switch`, `value`, `throw`, `when`, `inputs`, `retry.retryAfter` | on every call, by the step engine |
+| an invoke step's `timeout`; the retry policy's `attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter`, `nonRetryable`, `delay` | once, at start, over `variables` and `secrets` only — never `inputs` or `steps` |
+| `name`, `invoke` / `ref`, the keys of `cases` | never: a literal |
+
+A tag on a literal field is `CEL_IN_NON_EVAL_FIELD`, at `telo check` and at
+`telo run` alike. So `timeout: !cel "variables.stepTimeout"` is a per-environment
+timeout, while `name: !cel "…"` is refused. The same holds for the retry policy
+wherever a kind holds one.
+
+**A step body stops the enclosing eval sites.** Inside an array that points at
+the shared grammar, only the step fragments' own annotations say what is
+evaluated: an `x-telo-eval` on the slot that holds the array does not reach down
+into its steps.
+
+**Marking your own evaluated fields.** A field of your kind that takes an
+expression per call declares which names it may read with a field-level
+`x-telo-context`, as the `inputs` of a step does. An older spelling,
+`x-telo-step-context`, still marks a whole subtree as evaluated for a kind of
+yours; prefer the field-level annotation, which says what each field reads.
+
 **A predicate is a boolean.** A step's `when`, `if`, `elseif[].if` and `while`
 must evaluate to `true` or `false`: `telo check` reports an expression typed as
 anything else (`CEL_TYPE_ERROR` at the predicate), and the engine refuses a

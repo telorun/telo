@@ -1,4 +1,4 @@
-import type { ControllerContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import type { Clock, ControllerContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { InvokeError, Stream } from "@telorun/sdk";
 
 const DEFAULT_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -31,7 +31,10 @@ class StreamWait implements ResourceInstance<StreamWaitInputs, StreamWaitOutputs
   private readonly frames: string[];
   private readonly intervalMs: number;
 
-  constructor(private readonly resource: StreamWaitResource) {
+  constructor(
+    private readonly resource: StreamWaitResource,
+    private readonly clock: Clock,
+  ) {
     this.prefix = resource.prefix ?? "";
     this.frames = resource.frames && resource.frames.length > 0 ? resource.frames : DEFAULT_FRAMES;
     this.intervalMs = resource.intervalMs ?? DEFAULT_INTERVAL_MS;
@@ -51,6 +54,7 @@ class StreamWait implements ResourceInstance<StreamWaitInputs, StreamWaitOutputs
     const prefix = this.prefix;
     const frames = this.frames;
     const intervalMs = this.intervalMs;
+    const clock = this.clock;
 
     async function* gen(): AsyncIterable<unknown> {
       // Reserve the animation cell. ' \b' = space at the cursor's column,
@@ -70,17 +74,14 @@ class StreamWait implements ResourceInstance<StreamWaitInputs, StreamWaitOutputs
 
       let i = 1;
       let firstResult: IteratorResult<unknown> | undefined;
-      let activeTimer: ReturnType<typeof setTimeout> | null = null;
+      let disarm = (): void => {};
       let readerExhausted = false;
 
       try {
         // --- Wait loop ---
         while (firstResult === undefined) {
           const sleep = new Promise<void>((resolve) => {
-            activeTimer = setTimeout(() => {
-              activeTimer = null;
-              resolve();
-            }, intervalMs);
+            disarm = clock.schedule(intervalMs, resolve);
           });
           let winner: { kind: "first"; r: IteratorResult<unknown> } | { kind: "tick" };
           try {
@@ -124,7 +125,7 @@ class StreamWait implements ResourceInstance<StreamWaitInputs, StreamWaitOutputs
           yield next.value;
         }
       } finally {
-        if (activeTimer !== null) clearTimeout(activeTimer);
+        disarm();
         // Propagate cancellation upstream on every early-exit path
         // (consumer break, downstream throw, our own re-throw). Because
         // the generator manually drives reader.next(), the implicit
@@ -182,7 +183,7 @@ export function register(_ctx: ControllerContext): void {}
 
 export async function create(
   resource: StreamWaitResource,
-  _ctx: ResourceContext,
+  ctx: ResourceContext,
 ): Promise<StreamWait> {
-  return new StreamWait(resource);
+  return new StreamWait(resource, ctx.clock);
 }

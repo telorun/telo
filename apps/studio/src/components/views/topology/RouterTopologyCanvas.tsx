@@ -442,7 +442,7 @@ export function RouterTopologyCanvas({
                         variant="ghost"
                         size="icon-xs"
                         aria-label="Delete route"
-                        title="Delete route"
+                        data-tooltip="Delete route"
                         onClick={(event) => {
                           event.stopPropagation();
                           handleDeleteRoute(index);

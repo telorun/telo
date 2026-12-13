@@ -2,6 +2,8 @@ import type { ManifestSource } from "@telorun/analyzer";
 import {
   TeloMethod,
   type CelCompletionParams,
+  type KindSchemaParams,
+  type KindSchemaResult,
   type KnownValueItem,
   type KnownValuesParams,
   type ViewModel,
@@ -18,9 +20,17 @@ import {
   type TeloStatus,
   type VersionMarks,
 } from "@telorun/language-host";
-import type { CompletionItem, Diagnostic } from "vscode-languageserver-protocol";
+import { FileChangeType, type CompletionItem, type Diagnostic } from "vscode-languageserver-protocol";
+import type { CheckoutFiles } from "../loader/checkout-files";
+import type { CheckoutFileChange } from "../loader/checkout-files-route";
 import type { WorkspaceAdapter } from "../model";
-import { documentUri, fileUriToPath } from "./file-uri";
+import { documentUri, fileUriToPath, pathToFileUri } from "./file-uri";
+
+const FILE_CHANGE_TYPES: Record<CheckoutFileChange["change"], FileChangeType> = {
+  created: FileChangeType.Created,
+  changed: FileChangeType.Changed,
+  deleted: FileChangeType.Deleted,
+};
 import {
   localCatalogCache,
   localResolutionStore,
@@ -42,6 +52,9 @@ export interface LanguageSessionOptions {
   workspace: () => WorkspaceAdapter;
   /** Bounds a workspace whose paths are virtual (see `WorkspaceFileSystem`). */
   confineTo?: string;
+  /** The checkout a development build reads outside the workspace; each change
+   *  to a file of it the engines read is sent to them. */
+  checkout?: CheckoutFiles;
   /** The hub studio's settings name, read per lookup. */
   hubUrl: () => string;
   /** The manifest sources studio's settings add, read per remote read. */
@@ -77,6 +90,7 @@ export type CelFieldCompletionParams = Omit<CelCompletionParams, "owner"> & { mo
  */
 export class LanguageSession {
   private readonly viewModelListeners = new Set<(params: ViewModelChangedParams) => void>();
+  private readonly stopCheckoutChanges: () => void;
 
   private constructor(
     private readonly router: LanguageRouter,
@@ -87,6 +101,10 @@ export class LanguageSession {
     bridge.onNotification(TeloMethod.viewModelChanged, (params: ViewModelChangedParams) => {
       for (const listener of [...this.viewModelListeners]) listener(params);
     });
+    this.stopCheckoutChanges =
+      options.checkout?.onChange(({ path, change }) =>
+        bridge.filesChanged([{ uri: pathToFileUri(path), type: FILE_CHANGE_TYPES[change] }]),
+      ) ?? (() => undefined);
   }
 
   static async start(options: LanguageSessionOptions): Promise<LanguageSession> {
@@ -94,7 +112,7 @@ export class LanguageSession {
     const remote = remoteManifestReader(options.manifestSources);
     const router = new LanguageRouter({
       client: transports.server,
-      files: new WorkspaceFileSystem(options.workspace, options.confineTo),
+      files: new WorkspaceFileSystem(options.workspace, options.confineTo, options.checkout),
       remote,
       hub: new HubClient({ url: options.hubUrl, ...(options.fetch ? { fetch: options.fetch } : {}) }),
       spawner: options.spawner,
@@ -166,6 +184,19 @@ export class LanguageSession {
     return this.router.supportsViewModel(this.ownerOf(modulePath));
   }
 
+  /** Whether the engine serving the module serves kind schemas
+   *  (`telo/kindSchema`); `undefined` while no running engine serves it. */
+  supportsKindSchema(modulePath: string): boolean | undefined {
+    return this.router.supportsKindSchema(this.ownerOf(modulePath));
+  }
+
+  /** The kind's schema as the module's engine reads it (`telo/kindSchema`),
+   *  `kind` canonical. */
+  kindSchema(modulePath: string, kind: string): Promise<KindSchemaResult> {
+    const params: KindSchemaParams = { owner: this.ownerOf(modulePath), kind };
+    return this.bridge.sendRequest<KindSchemaResult>(TeloMethod.kindSchema, params);
+  }
+
   /** The version of the open document at canonical `uri` last sent to the
    *  engines — the number a view model's `documents` names; undefined when no
    *  model of it is open. */
@@ -216,7 +247,8 @@ export class LanguageSession {
   ): Promise<
     | {
         ok: true;
-        files: Array<{ filePath: string; text: string }>;
+        /** `before` is the model's text the edit was computed over. */
+        files: Array<{ filePath: string; text: string; before: string }>;
         apply: () => string | null;
         revert: () => void;
       }
@@ -243,7 +275,7 @@ export class LanguageSession {
     } catch (error) {
       return { ok: false, reason: error instanceof Error ? error.message : String(error) };
     }
-    const files: Array<{ filePath: string; text: string }> = [];
+    const files: Array<{ filePath: string; text: string; before: string }> = [];
     const before: Array<{ model: ReturnType<typeof monaco.editor.createModel>; text: string }> = [];
     for (const { uri, edits } of documents) {
       const target = monaco.editor.getModel(monaco.Uri.parse(uri));
@@ -261,7 +293,7 @@ export class LanguageSession {
         .sort((a, b) => b.start - a.start);
       let text = target.getValue();
       for (const r of ranges) text = text.slice(0, r.start) + r.text + text.slice(r.end);
-      files.push({ filePath: fileUriToPath(uri), text });
+      files.push({ filePath: fileUriToPath(uri), text, before: target.getValue() });
     }
     return {
       ok: true,
@@ -297,6 +329,7 @@ export class LanguageSession {
   }
 
   dispose(): Promise<void> {
+    this.stopCheckoutChanges();
     return this.bridge.dispose();
   }
 }

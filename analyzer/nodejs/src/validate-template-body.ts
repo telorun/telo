@@ -1,8 +1,11 @@
+import { joinConcretePath } from "@telorun/sdk";
 import { importerDefResolver } from "./extends-resolution.js";
 import { localRefName } from "./ref-sentinel-target.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { isEntryOwned } from "./entry-ownership.js";
 import { nearestName } from "./nearest-name.js";
+import { describeValue, KIND_AS_TEXT, scopeEntryKindProblem, writesNonTextKind } from "./document-kind-refusal.js";
+import { visitManifest } from "./manifest-visitor.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
 import { templateTargetProblems } from "./template-targets.js";
@@ -142,6 +145,28 @@ export function validateTemplateBody(
     const siblings: string[] = [];
     let anyDynamic = false;
     entries.forEach((entry, i) => {
+      if (writesNonTextKind(entry)) {
+        report(
+          "SCHEMA_VIOLATION",
+          `resources[${i}].kind`,
+          `${KIND_AS_TEXT}; the 'resources:' entry's kind is ${describeValue(entry.kind)}, so no template instance can create it.`,
+        );
+      } else if (entry && typeof entry === "object" && typeof (entry as { kind?: unknown }).kind === "string") {
+        const written = entry as ResourceManifest;
+        const label = templateEntryLabel(written, `resources[${i}]`);
+        visitManifest(
+          [{ ...written, metadata: { ...(written.metadata ?? {}), module: meta?.module } } as ResourceManifest],
+          registry,
+          {
+            onScope: (e) => {
+              for (const { path, kind } of e.scopeKindEntries) {
+                report("SCHEMA_VIOLATION", `resources[${i}].${path}.kind`, `at '${path}.kind' on ${label}, ${scopeEntryKindProblem(kind)}`);
+              }
+            },
+          },
+          { aliases, aliasesByModule },
+        );
+      }
       const entryName = (entry as { metadata?: { name?: unknown } } | undefined)?.metadata?.name;
       if (typeof entryName === "string") {
         // The kernel registers every entry into one child context by name, and
@@ -314,7 +339,7 @@ export function templateEntryChecks(
     for (const problem of accessorProblems(field, readsOnlySelf)) {
       accessors.push({
         code: "ACCESSOR_NOT_PLAIN_CHAIN",
-        path: `${prefix}.${problem.path}`,
+        path: joinConcretePath(prefix, problem.path),
         message: `${subject}: On ${label}, ${problem.message}`,
         ...(problem.fix ? { fix: problem.fix } : {}),
       });
@@ -328,7 +353,7 @@ export function templateEntryChecks(
       }
       return outcome.issues.map((issue) => {
         // The pointer is the entry's own, quoted from where it was written.
-        const path = issue.path ? `${prefix}.${issue.path}` : prefix;
+        const path = joinConcretePath(prefix, issue.path);
         const quoted = quotingIssue(`${subject}: ${label}: `, issue, path, "", parseKeys(prefix).length);
         return { code: "SCHEMA_VIOLATION", path, message: quoted.message, ...(quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {}) };
       });

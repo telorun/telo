@@ -1,4 +1,4 @@
-import { Code, TriangleAlert } from "lucide-react";
+import { Code, Loader2, TriangleAlert } from "lucide-react";
 import type { ViewModelStatus } from "../../../language/view-model-store";
 import { Button } from "../../ui/button";
 
@@ -18,13 +18,12 @@ export function StructuredModelNotice({
 }) {
   if (status.state === "loading" || status.state === "absent") {
     return (
-      <div className="flex h-full flex-1 flex-col items-center justify-center gap-1 bg-zinc-50 px-6 text-center dark:bg-zinc-900">
+      <div
+        role="status"
+        className="flex h-full flex-1 flex-col items-center justify-center gap-2 bg-zinc-50 px-6 text-center dark:bg-zinc-900"
+      >
+        <Loader2 className="size-5 animate-spin text-zinc-400 dark:text-zinc-600" />
         <span className="text-sm text-zinc-400 dark:text-zinc-600">Analyzing module…</span>
-        {status.state === "absent" && (
-          <span className="max-w-sm text-xs text-zinc-400 dark:text-zinc-600">
-            The language engine is not analysing this module yet.
-          </span>
-        )}
       </div>
     );
   }

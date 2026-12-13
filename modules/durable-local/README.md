@@ -65,7 +65,7 @@ Recording the value rather than a checksum is deliberate. Checksum-and-detect is
 
 The run is recorded **before** anything executes. That ordering is what makes recovery possible at all: a process that dies between the two leaves a run with no progress, which the resumer finds and replays.
 
-It is recorded already claimed by the process that started it, so a resumer polling at that moment does not take a run that is just starting. The claim lapses if that process dies, and the resumer takes the run then.
+It is recorded already claimed by the process that started it, so a resumer polling at that moment does not take a run that is just starting. The claim lapses if that process dies, and the resumer takes the run then. A start that finds the run claimed by another worker attaches to it without executing it, and logs a warning naming the run.
 
 ## The resumer is recovery, not scheduling
 

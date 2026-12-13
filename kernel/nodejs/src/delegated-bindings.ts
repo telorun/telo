@@ -15,7 +15,7 @@ import {
   type DelegatedLocation,
   type DelegatedWriting,
 } from "@telorun/analyzer";
-import { isCompiledValue, RuntimeError, type ResourceManifest } from "@telorun/sdk";
+import { appendConcreteKey, isCompiledValue, parseConcretePath, RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { CEL_ENGINE, isTaggedSentinel, makeTaggedSentinel } from "@telorun/templating";
 import { writtenLoopBindingsOf } from "./controllers/resource-definition/template-instance-expansion.js";
 
@@ -69,17 +69,9 @@ export function refuseMisplacedPaths(subject: string, resource: Record<string, u
 
 /** The pointer a concrete eval path (`columns[0].value`) names in the resource. */
 function pointerOf(evalPath: string): string {
-  const segments: string[] = [];
-  for (const part of evalPath.split(".")) {
-    const match = /^([^[]*)((?:\[\d+\])*)$/.exec(part);
-    if (!match) {
-      segments.push(part);
-      continue;
-    }
-    if (match[1]) segments.push(match[1]);
-    for (const index of match[2]!.matchAll(/\[(\d+)\]/g)) segments.push(index[1]!);
-  }
-  return segments.map((segment) => `/${segment.replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
+  const keys = parseConcretePath(evalPath);
+  if (!keys) throw new Error(`'${evalPath}' is not a concrete path`);
+  return keys.map((key) => `/${String(key).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
 }
 
 function moduleRelative(host: DelegatedHost, file: string): string {
@@ -108,7 +100,7 @@ function leavesOf(fields: readonly DelegatedField[]): Map<string, object> {
     }
     if (Array.isArray(node)) node.forEach((item, index) => walk(item, `${at}[${index}]`));
     else if (node && typeof node === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(node))) {
-      for (const [key, child] of Object.entries(node)) walk(child, `${at}.${key}`);
+      for (const [key, child] of Object.entries(node)) walk(child, appendConcreteKey(at, key));
     }
   };
   for (const field of fields) walk(field.value, field.path);

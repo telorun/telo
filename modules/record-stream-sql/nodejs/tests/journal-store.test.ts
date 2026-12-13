@@ -1,4 +1,4 @@
-import { createCancellationSource, ManualClock } from "@telorun/sdk";
+import { HOST_CLOCK, createCancellationSource, ManualClock } from "@telorun/sdk";
 import type { ResourceContext } from "@telorun/sdk";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
@@ -23,6 +23,7 @@ function fakeConnection(dialect: Record<string, unknown>) {
 }
 
 const ctx = {
+  clock: HOST_CLOCK,
   resolveRef: (value: unknown) => value,
   self: { id: "store", ref: { kind: "RecordStreamSql.JournalStore", name: "store" } },
 } as unknown as ResourceContext;

@@ -9,6 +9,7 @@
  *  the in-memory rewrite and the on-disk repair cannot disagree about what an
  *  operation means. */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { isTaggedSentinel, makeTaggedSentinel, readInterpolationHoles } from "@telorun/templating";
 import { deepEquals } from "./match.js";
 import type {
@@ -353,7 +354,7 @@ export function formatMigrationPath(path: MigrationPath): string {
   let out = "";
   for (const segment of path) {
     if (typeof segment === "number") out += `[${segment}]`;
-    else out += out.length === 0 ? segment : `.${segment}`;
+    else out = appendConcreteKey(out, segment);
   }
   return out;
 }

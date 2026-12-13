@@ -1,12 +1,19 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 import { isRecord } from "../../lib/utils";
 import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
-import { controlIdOf, useFieldIdPrefix } from "./field-naming";
+import { childControlIdOf, useFieldIdPrefix } from "./field-naming";
 import { orderedFields } from "./field-order";
 import { resolveField, SchemaScopeContext, useSchemaScope } from "./schema-scope";
+import { callInputsShape } from "./call-inputs";
+import { isCanvasDrawn } from "./canvas-drawn";
+import { ClearValueButton, isClearable } from "./clear-value-button";
+import { FieldHelp } from "./field-help";
+import { isRetryPolicy } from "./retry-policy";
 import { resolveSiblingTypedProp } from "./sibling-typed-field";
 import type { RefResolver } from "./ref-candidates";
+import { UndeclaredEntries, undeclaredEntries } from "./undeclared-entries";
 import { SeverityDot, worstUnder, type FieldDiagnostic } from "./field-diagnostics";
 import type {
   CelFieldTarget,
@@ -47,6 +54,9 @@ interface ObjectFieldProps {
    *  collapsible accordion. An editor layout choice, not a schema concern — set
    *  by the consumer (e.g. the module-root variables/secrets form). */
   flat?: boolean;
+  /** Drawn without the collapsible header: its title, then its fields — an
+   *  argument map, which is the thing a call is about. */
+  bare?: boolean;
 }
 
 function setObjectChild(
@@ -55,7 +65,8 @@ function setObjectChild(
   next: unknown,
 ): Record<string, unknown> | undefined {
   const updated: Record<string, unknown> = { ...source };
-  if (next === undefined || next === null || next === "") {
+  // Only Clear removes a key; an emptied text box keeps `""`, as at the top level.
+  if (next === undefined || next === null) {
     delete updated[key];
   } else {
     updated[key] = next;
@@ -84,6 +95,7 @@ export function ObjectField({
   label,
   required,
   flat = false,
+  bare = false,
 }: ObjectFieldProps) {
   const objectValue = isRecord(value) ? value : {};
   const scope = { ...useSchemaScope(), holder: objectValue };
@@ -97,12 +109,15 @@ export function ObjectField({
 
   const address = addressPath ?? fieldPath;
   const idPrefix = useFieldIdPrefix();
-  const drawn = Object.entries(properties).flatMap(([childName, rawChildProp]) => {
+  const build = (childName: string, rawChildProp: JsonSchemaProperty, labelled: boolean) => {
+    if (isCanvasDrawn(rawChildProp)) return [];
     // Same resolution the form root performs, so a sibling-typed field behaves
     // identically at any depth.
     const field = resolveField(rawChildProp, scope);
-    const childProp = resolveSiblingTypedProp(field.prop, objectValue);
-    if (!childProp) return [];
+    const siblingProp = resolveSiblingTypedProp(field.prop, objectValue);
+    if (!siblingProp) return [];
+    const call = callInputsShape(childName, siblingProp, properties, objectValue, resolvedResources, registry);
+    const childProp = call?.prop ?? siblingProp;
     const childValue = objectValue[childName];
     const childKind = fieldKindLabel({ ...field, prop: childProp });
     const childLabel = typeof childProp.title === "string" ? childProp.title : childName;
@@ -110,25 +125,38 @@ export function ObjectField({
 
     const element = (
       <div
-        key={`${fieldPath}.${childName}`}
-        className={flat ? "flex min-w-28 flex-1 flex-col gap-0.5" : "flex flex-col gap-1"}
+        key={appendConcreteKey(fieldPath, childName)}
+        className={flat ? "flex min-w-28 max-w-full flex-1 flex-col gap-0.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_select]:max-w-full" : "flex flex-col gap-1"}
       >
-        {!childOwnsLabel && (
-          <label
-            htmlFor={controlIdOf(idPrefix, `${fieldPath}.${childName}`)}
-            className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
-          >
-            {childLabel}
-            {objectRequired.has(childName) ? <span className="ml-1 text-red-500">*</span> : null}
-            {childKind ? (
-              <span className="ml-1 text-zinc-400 dark:text-zinc-600">({childKind})</span>
-            ) : null}
-            <SeverityDot diagnostics={fieldDiagnostics} fieldPath={`${address}.${childName}`} />
-          </label>
+        {!childOwnsLabel && labelled && (
+          <div className="flex items-center gap-1">
+            <label
+              htmlFor={childControlIdOf(idPrefix, fieldPath, childName)}
+              className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
+            >
+              {childLabel}
+              {objectRequired.has(childName) ? <span className="ml-1 text-red-500">*</span> : null}
+              {childKind ? (
+                <span className="ml-1 text-zinc-400 dark:text-zinc-600">({childKind})</span>
+              ) : null}
+              <SeverityDot diagnostics={fieldDiagnostics} fieldPath={appendConcreteKey(address, childName)} />
+            </label>
+            {typeof childProp.description === "string" && (
+              <FieldHelp text={childProp.description} label={childLabel} />
+            )}
+            {isClearable(objectRequired.has(childName), childValue) && (
+              <ClearValueButton
+                label={childLabel}
+                onClear={() => onValueChange(setObjectChild(objectValue, childName, undefined))}
+                onBlur={() => onFieldBlur?.(rootFieldName)}
+              />
+            )}
+          </div>
         )}
+        <SchemaScopeContext.Provider value={call ? { ...scope, root: call.root } : scope}>
         <FieldControl
           rootFieldName={rootFieldName}
-          fieldPath={`${fieldPath}.${childName}`}
+          fieldPath={appendConcreteKey(fieldPath, childName)}
           prop={childProp === field.prop ? rawChildProp : childProp}
           value={childValue}
           onValueChange={(next) => onValueChange(setObjectChild(objectValue, childName, next))}
@@ -141,22 +169,111 @@ export function ObjectField({
           onMoveDeclaration={onMoveDeclaration}
           celTarget={celTarget}
           fieldDiagnostics={fieldDiagnostics}
-          addressPath={`${address}.${childName}`}
+          addressPath={appendConcreteKey(address, childName)}
           typeKinds={typeKinds}
           registry={registry}
           label={childLabel}
           required={objectRequired.has(childName)}
+          helpInLabel={!childOwnsLabel}
         />
+        </SchemaScopeContext.Provider>
       </div>
     );
     return [{ name: childName, prop: childProp, element }];
-  });
-  const fields = orderedFields(drawn, objectRequired, objectValue).map(({ element }) => element);
+  };
+  const drawn = Object.entries(properties).flatMap(([name, child]) => build(name, child, true));
+  // A retry policy is mostly its attempt count, so that stays in view and the rest folds away.
+  const retry = isRetryPolicy(prop);
+  const attempts = retry ? drawn.find(({ name }) => name === "attempts")?.element : undefined;
+  const fields = orderedFields(drawn, objectRequired, objectValue)
+    .filter(({ name }) => !(attempts && name === "attempts"))
+    .map(({ element }) => element);
 
-  const scoped = <SchemaScopeContext.Provider value={scope}>{fields}</SchemaScopeContext.Provider>;
+  const undeclared = undeclaredEntries(prop, objectValue);
+  const scoped = (
+    <SchemaScopeContext.Provider value={scope}>
+      {fields}
+      {undeclared && (
+        <UndeclaredEntries
+          prop={prop}
+          value={objectValue}
+          entries={undeclared}
+          onValueChange={onValueChange}
+          rootFieldName={rootFieldName}
+          fieldPath={fieldPath}
+          addressPath={address}
+          onFieldBlur={onFieldBlur}
+          onErrorChange={onErrorChange}
+          resolvedResources={resolvedResources}
+          rootCelEval={rootCelEval}
+          onSelectResource={onSelectResource}
+          onOpenInline={onOpenInline}
+          onMoveDeclaration={onMoveDeclaration}
+          celTarget={celTarget}
+          fieldDiagnostics={fieldDiagnostics}
+          typeKinds={typeKinds}
+          registry={registry}
+        />
+      )}
+    </SchemaScopeContext.Provider>
+  );
 
   if (flat) {
-    return <div className="flex flex-1 flex-wrap items-start gap-2">{scoped}</div>;
+    return <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-start gap-2">{scoped}</div>;
+  }
+
+  if (bare) {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          <span>
+            {triggerTitle}
+            {required === true && <span className="ml-1 text-red-500">*</span>}
+          </span>
+          {description && <FieldHelp text={description} label={triggerTitle} />}
+        </div>
+        {scoped}
+      </div>
+    );
+  }
+
+  if (attempts) {
+    const tuned = Object.keys(objectValue).some((key) => key !== "attempts");
+    return (
+      <div className="min-w-0 rounded border border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-stretch">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            <span>
+              {triggerTitle}
+              {required === true && <span className="ml-1 text-red-500">*</span>}
+            </span>
+            {description && <FieldHelp text={description} label={triggerTitle} />}
+          </div>
+          {canClear && (
+            <button
+              type="button"
+              onClick={() => onValueChange(undefined)}
+              onBlur={() => onFieldBlur?.(rootFieldName)}
+              className="shrink-0 whitespace-nowrap border-l border-zinc-200 px-2 text-xs text-red-500 hover:bg-red-50 dark:border-zinc-800 dark:hover:bg-red-950/40"
+              data-tooltip="Clear this field"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="flex flex-col gap-2 border-t border-zinc-200 p-2 dark:border-zinc-800">
+          {attempts}
+          <CollapsiblePrimitive.Root defaultOpen={tuned} className="group min-w-0">
+            <CollapsiblePrimitive.Trigger className="flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200">
+              <span aria-hidden="true" className="w-3 group-data-[state=open]:hidden">▸</span>
+              <span aria-hidden="true" className="hidden w-3 group-data-[state=open]:inline">▾</span>
+              Tuning
+            </CollapsiblePrimitive.Trigger>
+            <CollapsiblePrimitive.Content className="flex flex-col gap-2 pt-2">{scoped}</CollapsiblePrimitive.Content>
+          </CollapsiblePrimitive.Root>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -167,7 +284,7 @@ export function ObjectField({
       className="group min-w-0 rounded border border-zinc-200 dark:border-zinc-800"
     >
       <div className="flex items-stretch">
-        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
+        <CollapsiblePrimitive.Trigger className="flex min-w-0 flex-1 items-center overflow-hidden gap-2 px-2 py-1 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/60">
           <span
             aria-hidden="true"
             className="w-3 text-zinc-500 group-data-[state=open]:hidden dark:text-zinc-500"
@@ -180,29 +297,23 @@ export function ObjectField({
           >
             ▾
           </span>
-          <span className="shrink-0">
+          <span className="max-w-full shrink-0 truncate" data-tooltip={triggerTitle}>
             {triggerTitle}
             {required === true && <span className="ml-1 text-red-500">*</span>}
           </span>
-          {description && (
-            <span
-              title={description}
-              className="min-w-0 truncate text-xs font-normal text-zinc-400 dark:text-zinc-500"
-            >
-              — {description}
-            </span>
-          )}
-          <span className="ml-auto shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
-            {propertyCount} field{propertyCount === 1 ? "" : "s"}
-          </span>
         </CollapsiblePrimitive.Trigger>
+        {description && (
+          <span className="flex shrink-0 items-center px-1.5">
+            <FieldHelp text={description} label={triggerTitle} />
+          </span>
+        )}
         {canClear && (
           <button
             type="button"
             onClick={() => onValueChange(undefined)}
             onBlur={() => onFieldBlur?.(rootFieldName)}
-            className="px-2 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
-            title="Clear this field"
+            className="shrink-0 whitespace-nowrap border-l border-zinc-200 px-2 text-xs text-red-500 hover:bg-red-50 dark:border-zinc-800 dark:hover:bg-red-950/40"
+            data-tooltip="Clear this field"
           >
             Clear
           </button>

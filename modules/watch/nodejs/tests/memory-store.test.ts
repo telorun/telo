@@ -1,6 +1,15 @@
-import { NEVER_CANCELLED, type Inverse, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, NEVER_CANCELLED, type Clock, type Inverse, type ResourceContext } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create as createStore } from "../src/memory-store-controller.js";
+
+/** Reads the faked global timers, which vi.useFakeTimers drives. */
+const FAKE_TIMER_CLOCK: Clock = {
+  now: () => Date.now(),
+  monotonicNow: () => Date.now(),
+  schedule: HOST_CLOCK.schedule,
+};
+
+const storeContext = { clock: FAKE_TIMER_CLOCK } as unknown as ResourceContext;
 
 type Store = Awaited<ReturnType<typeof createStore>>;
 
@@ -33,7 +42,7 @@ describe("Watch.MemoryStore", () => {
   });
 
   it("never forgets a waited topic past maxTopics, and forgets only topics nobody waits on", async () => {
-    const store = await createStore({ metadata: { name: "store" }, maxTopics: 2 });
+    const store = await createStore({ metadata: { name: "store" }, maxTopics: 2 }, storeContext);
     await store.raise("a", 1n);
     await store.raise("b", 1n);
     const waitingA = store.wait("a", 1n, 30_000, NEVER_CANCELLED);
@@ -61,7 +70,7 @@ describe("Watch.MemoryStore", () => {
   });
 
   it("returns changed: false at its timeout when the topic was forgotten before the wait opened", async () => {
-    const store = await createStore({ metadata: { name: "store" }, maxTopics: 1 });
+    const store = await createStore({ metadata: { name: "store" }, maxTopics: 1 }, storeContext);
     await store.raise("plan", 5n);
     await store.raise("other", 1n);
 
@@ -77,7 +86,7 @@ describe("Watch.MemoryStore", () => {
   });
 
   it("resolves a pending wait with changed: false at teardown and leaves no timer", async () => {
-    const store = await createStore({ metadata: { name: "store" } });
+    const store = await createStore({ metadata: { name: "store" } }, storeContext);
     const inverse = await initialize(store);
     await store.raise("plan", 3n);
     const waiting = store.wait("plan", 3n, 30_000, NEVER_CANCELLED);

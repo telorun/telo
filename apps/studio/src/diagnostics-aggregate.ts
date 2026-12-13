@@ -16,6 +16,11 @@ export interface DiagnosticsSummary {
   diagnostics: LocatedDiagnostic[];
 }
 
+/** The summary of an already collected list of diagnostics. */
+export function summaryOfLocated(located: LocatedDiagnostic[]): DiagnosticsSummary | null {
+  return finalize(located);
+}
+
 function finalize(located: LocatedDiagnostic[]): DiagnosticsSummary | null {
   if (located.length === 0) return null;
   let worst = located[0].diagnostic.severity;

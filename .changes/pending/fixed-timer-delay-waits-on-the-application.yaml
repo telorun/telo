@@ -1,0 +1,4 @@
+units:
+  modules/timer: Fixed
+body: "Timer.Delay waits on the application clock: a host stepping time completes it
+  without real waiting, and a run waiting only on a delay is no longer ended early."

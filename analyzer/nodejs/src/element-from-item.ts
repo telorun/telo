@@ -15,6 +15,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { concretePathOf } from "@telorun/sdk";
 import { declaredEvalMode, scopeMatchOf, type NamedShapeLookup } from "./eval-paths.js";
 import { followSchemaReferences } from "./schema-reference.js";
 import { dispatchReads } from "./invocation-contract.js";
@@ -61,7 +62,7 @@ function tokensOf(path: string): Token[] {
 }
 
 function pathOf(tokens: readonly Token[]): string {
-  return tokens.map((token, i) => (typeof token === "number" ? `[${token}]` : i === 0 ? token : `.${token}`)).join("");
+  return concretePathOf(tokens);
 }
 
 /**

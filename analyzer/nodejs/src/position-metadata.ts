@@ -1,5 +1,6 @@
 import type { Position, PositionIndex } from "./types.js";
 import type { AstDocument, AstNode } from "./yaml-ast.js";
+import { appendConcreteKey } from "@telorun/sdk";
 
 /** Single source of truth for "given the source text of a multi-document YAML
  *  file, where does each document start, and what is the byte→(line,char)
@@ -82,7 +83,8 @@ export function offsetToPosition(offset: number, lineOffsets: number[]): Positio
 }
 
 /** Walks the AST and records source ranges for every field value, keyed
- *  by dotted path (e.g. "kind", "config.handler", "config.routes[0].path").
+ *  by dotted path (e.g. "kind", "config.handler", "config.routes[0].path"),
+ *  and by concrete path where a key needs quoting (`tokens["font.body"]`).
  *  Map keys are also recorded under the `@key:<path>` namespace so diagnostic
  *  resolvers can squiggle just the key identifier instead of the full value
  *  block — used when a diagnostic targets a missing child property and the
@@ -98,30 +100,38 @@ export function buildPositionIndex(doc: AstDocument, lineOffsets: number[]): Pos
     });
   }
 
-  function walk(node: AstNode, path: string): void {
+  // A key a bare spelling cannot hold is recorded under its concrete spelling
+  // (`tokens["font.body"]`) and under the plain dotted one as well.
+  function record(node: AstNode, dotted: string, concrete: string): void {
+    recordNode(node, dotted);
+    if (concrete !== dotted) recordNode(node, concrete);
+  }
+
+  function walk(node: AstNode, dotted: string, concrete: string): void {
     if (node.kind === "map") {
       for (const pair of node.entries) {
         const key = pair.key.kind === "scalar" ? String(pair.key.value) : null;
         if (key == null) continue;
-        const childPath = path ? `${path}.${key}` : key;
-        recordNode(pair.key, `@key:${childPath}`);
+        const childDotted = dotted ? `${dotted}.${key}` : key;
+        const childConcrete = appendConcreteKey(concrete, key);
+        recordNode(pair.key, `@key:${childDotted}`);
+        if (childConcrete !== childDotted) recordNode(pair.key, `@key:${childConcrete}`);
         if (pair.value) {
-          recordNode(pair.value, childPath);
-          walk(pair.value, childPath);
+          record(pair.value, childDotted, childConcrete);
+          walk(pair.value, childDotted, childConcrete);
         }
       }
     } else if (node.kind === "seq") {
       for (let i = 0; i < node.items.length; i++) {
         const item = node.items[i];
-        const childPath = `${path}[${i}]`;
-        recordNode(item, childPath);
-        walk(item, childPath);
+        record(item, `${dotted}[${i}]`, `${concrete}[${i}]`);
+        walk(item, `${dotted}[${i}]`, `${concrete}[${i}]`);
       }
     }
   }
 
   if (doc.root) {
-    walk(doc.root, "");
+    walk(doc.root, "", "");
   }
 
   return index;

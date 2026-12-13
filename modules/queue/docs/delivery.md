@@ -36,7 +36,7 @@ storage only stores.
 | `lease` | `30s` | How long a claim holds a message; renewed every third of it while the handler runs. The handler is cancelled when no renewal has been confirmed with a third of the lease left. |
 | `timeout` | required | How long one attempt may run before it is cancelled. |
 | `shutdownGrace` | `5s` | How long an in-flight delivery may finish when the application shuts down. |
-| `retry` | required | The shared retry policy; `attempts` is required. |
+| `retry` | required | The shared retry policy; `attempts` is required. Its fields other than `retryAfter` accept `!cel`, evaluated once at start. |
 | `onDead` | none | `{ invoke, inputs }`: runs before a message is marked dead. |
 | `defer` | none | A value over `result`, `message` and `delivery`, evaluated after the handler returned: a duration or an instant makes the message visible again then, without counting an attempt; null completes it. See [Deferring](#deferring). |
 

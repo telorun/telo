@@ -15,11 +15,11 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.116.0" }
     reason: "The controllers report a port's address from `init()` and consumers read it in startup fields, which a Provider's observed state carries only from 0.116.0: an older analyzer refuses the read (OBSERVED_STATE_NEVER_RUN) and an older kernel refuses the report (ERR_OBSERVED_STATE_BEFORE_START)."
+  - requires: { telo: ">=unreleased" }
+    reason: The startup deadline runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-start.
 exports:
   kinds: [Engine, Instance, Port, Readiness, LogReady]
-  # The entry point an engine's or a readiness kind's controller bundle resolves
-  # `@telorun/container` to: the two contracts and their guards. Optional for an
-  # implementation — an engine and a readiness check are recognised by their
+  # The two contracts and their guards; an implementation is recognised by its
   # methods, never by having imported this.
   code:
     - specifier: "@telorun/container"
@@ -27,12 +27,7 @@ exports:
       path: ./nodejs/container.mjs
       source: ./nodejs/src/index.ts
 ---
-# Container.Engine — what runs containers. A Telo.Provider an Instance names
-# through `engine:`. Normative contract: docs/engine-contract.md.
-#
-#   ping / hasImage / pullImage / create / start / inspect / logs / list / remove
-#
-# The abstract declares no schema — how an engine is reached is each backend's own.
+# The method contract an engine implements: docs/engine-contract.md.
 kind: Telo.Abstract
 metadata:
   name: Engine
@@ -78,9 +73,8 @@ schema:
     image:
       title: Image
       description: >-
-        The image reference (`postgres:18`, `ghcr.io/acme/svc@sha256:…`). An
-        image with no tag or digest is the `latest` tag. Pulled only when the
-        engine does not already hold it.
+        The image reference (`postgres:18`, `ghcr.io/acme/svc@sha256:…`), `latest`
+        when it names no tag or digest; pulled only when the engine lacks it.
       type: string
       minLength: 1
     command:
@@ -137,11 +131,9 @@ schema:
     lifetime:
       title: Lifetime
       description: >-
-        The longest the container may outlive the start. It is written on the
-        container as the label `run.telo.container.expires` (Unix seconds), and
-        any later `Container.Instance` start on the same engine removes it once
-        that moment passes — the cleanup for a process that was killed before it
-        could remove its own. Set it above the longest the application runs.
+        The longest the container may outlive the start, written as the label
+        `run.telo.container.expires`; any later start on the same engine removes it
+        once that moment passes. Set it above the longest the application runs.
       x-telo-type: Telo.Duration
   examples:
     - engine: !ref docker

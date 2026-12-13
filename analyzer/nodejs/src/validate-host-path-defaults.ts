@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { hostAnchorOf, isAbsoluteHostPath, valueTypeOf, type ResourceManifest } from "@telorun/sdk";
 import { isHoistedFragmentDefKey } from "./manifest-schemas.js";
 import { hostPathRelativeMessage } from "./value-type-keyword.js";
@@ -91,7 +92,7 @@ function hostPathDefaults(
         const entries = (manifest as Record<string, unknown>)[block];
         if (!entries || typeof entries !== "object" || Array.isArray(entries)) continue;
         for (const [key, entry] of Object.entries(entries as Record<string, unknown>)) {
-          walk(entry, `${block}.${key}`, (path, value, schema) =>
+          walk(entry, appendConcreteKey(block, key), (path, value, schema) =>
             report(
               path,
               value,
@@ -133,5 +134,5 @@ function walk(
     const list = schema[key];
     if (Array.isArray(list)) list.forEach((child, i) => walk(child, `${path}.${key}[${i}]`, found));
   }
-  for (const key of SCHEMA_NODES) walk(schema[key], `${path}.${key}`, found);
+  for (const key of SCHEMA_NODES) walk(schema[key], appendConcreteKey(path, key), found);
 }

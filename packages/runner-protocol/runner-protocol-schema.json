@@ -548,7 +548,7 @@
         },
         {
           "type": "object",
-          "required": ["type", "host", "port", "state"],
+          "required": ["type", "host", "state"],
           "additionalProperties": false,
           "properties": {
             "type": { "const": "route" },
@@ -557,7 +557,8 @@
             "port": { "type": "integer" },
             "state": { "enum": ["pending", "programmed", "unprogrammed"] },
             "reason": { "type": "string" }
-          }
+          },
+          "dependencies": { "app": ["port"] }
         },
         {
           "type": "object",

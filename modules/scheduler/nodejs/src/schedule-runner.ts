@@ -16,9 +16,10 @@ export interface ScheduleResource {
 export type NextDelay = () => number | null;
 
 /**
- * The shared body of both schedule kinds: arm a one-shot timer, fire, re-arm.
+ * The shared body of both schedule kinds: arm a one-shot timer on the kernel's
+ * clock, fire, re-arm. The next fire is pending work, so it keeps the process up.
  *
- * A repeating `setInterval` is deliberately not used. Re-arming only after a
+ * A repeating interval is deliberately not used. Re-arming only after a
  * tick settles means a body slower than the period can never stack up an
  * unbounded queue of overlapping runs, and it is the only shape a cron schedule
  * (whose gaps are irregular) can use at all — so both kinds share one path.
@@ -31,7 +32,7 @@ export type NextDelay = () => number | null;
  * after a migration target.
  */
 export class ScheduleRunner {
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disarmTimer: (() => void) | undefined;
   private inFlight: Promise<void> | undefined;
   private stopped = false;
   private releaseHold: (() => void) | undefined;
@@ -48,12 +49,11 @@ export class ScheduleRunner {
   /**
    * Two effects, in the order they must unwind in reverse.
    *
-   * The hold is what keeps the application alive between ticks. An armed timer
-   * does not decide when the app exits — `waitForIdle()` resolves at zero holds
-   * — so without one an app whose only work is scheduled reached its first tick
-   * only if something ELSE (a server) happened to be holding, and exited
-   * immediately otherwise. A schedule is an inbound trigger like a listening
-   * socket, and the two now say so the same way.
+   * The hold says the application is not finished between ticks: `waitForIdle()`
+   * resolves at zero holds, so without one an app whose only work is scheduled
+   * would finish before its first tick. The armed timer is what keeps the process
+   * up meanwhile. A schedule is an inbound trigger like a listening socket, and
+   * the two say so the same way.
    *
    * Taken here rather than in `init()` because a schedule that is never started
    * must not keep the process up, and released by the run frame — so arming and
@@ -82,10 +82,8 @@ export class ScheduleRunner {
    *  awaited rather than abandoned, so a schedule cannot be torn down mid-run. */
   private async disarm(): Promise<void> {
     this.stopped = true;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    this.disarmTimer?.();
+    this.disarmTimer = undefined;
     await this.inFlight;
   }
 
@@ -103,12 +101,13 @@ export class ScheduleRunner {
     if (this.ctx.log.enabled(SEVERITY.debug)) {
       this.ctx.log.debug("Armed for the next occurrence", { "schedule.delay_ms": delay });
     }
-    this.timer = setTimeout(() => {
+    this.disarmTimer = this.ctx.clock.schedule(delay, () => {
+      this.disarmTimer = undefined;
       this.inFlight = this.tick().finally(() => {
         this.inFlight = undefined;
         this.arm();
       });
-    }, delay);
+    });
   }
 
   /** One tick. Never throws: a failing body must not kill the schedule, but the

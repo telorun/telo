@@ -31,6 +31,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { listRequests } from "./declaration-requests.js";
 import { BOOL, DOUBLE, formatType, INT, STRING, type CelType, type PrimitiveName } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
@@ -1884,7 +1885,7 @@ export function pathOf(keys: readonly (string | number)[]): string {
   let out = "";
   for (const key of keys) {
     if (typeof key === "number") out += `[${key}]`;
-    else out += out.length === 0 ? key : `.${key}`;
+    else out = appendConcreteKey(out, key);
   }
   return out;
 }

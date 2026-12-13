@@ -85,6 +85,8 @@ export class WorkspaceSession {
    *  are serialized, so every read between its start and its end is its own. */
   private reads = new Map<string, number>();
   private readonly owners = new Map<string, OwnerAnalysis>();
+  /** Owner → why its last load or analysis threw; such an owner has no analysis. */
+  private readonly failures = new Map<string, string>();
   /** Per owner, never reset — a dropped and re-analysed owner keeps counting. */
   private readonly revisions = new Map<string, number>();
   private readonly documentOwner = new Map<string, string>();
@@ -163,6 +165,16 @@ export class WorkspaceSession {
     return undefined;
   }
 
+  /** Why the owner a URI names could not be analysed, when its last load or
+   *  analysis threw. */
+  ownerFailure(ownerUri: string): string | undefined {
+    const wanted = canonicalDocumentUri(ownerUri);
+    for (const [owner, reason] of this.failures) {
+      if (uriOfSource(owner) === wanted) return reason;
+    }
+    return undefined;
+  }
+
   private schedule(source: string): void {
     this.pending.add(source);
     this.draining ??= this.drain().finally(() => (this.draining = undefined));
@@ -210,6 +222,12 @@ export class WorkspaceSession {
       if (member === undefined) this.dropOwner(owner);
       else await this.analyzeDocument(member, done);
     }
+    // A failed owner read no closure, so any change may be the one that fixes it.
+    for (const owner of [...this.failures.keys()]) {
+      if (done.has(owner)) continue;
+      const member = [...this.documentOwner].find(([, o]) => o === owner)?.[0];
+      if (member !== undefined) await this.analyzeDocument(member, done);
+    }
   }
 
   private async analyzeDocument(source: string, done: Set<string>): Promise<void> {
@@ -224,6 +242,9 @@ export class WorkspaceSession {
     }
 
     const loader = new Loader([this.source]);
+    // The owner a load that throws fails: a module document is its own, a
+    // partial keeps the one it last belonged to.
+    const knownOwner = this.documentOwner.get(source) ?? (TELO_KIND_RE.test(text) ? source : undefined);
     let owner: string;
     let graph: LoadedGraph;
     try {
@@ -241,8 +262,9 @@ export class WorkspaceSession {
         owner = graph.rootSource;
       }
     } catch (error) {
-      this.documentOwner.delete(source);
       const line = (error as { sourceLine?: number }).sourceLine ?? 0;
+      if (knownOwner === undefined) this.documentOwner.delete(source);
+      else this.ownerFailed(knownOwner, source, error, done);
       this.documentDiagnostics.set(source, [
         documentDiagnostic(errorText(error), DiagnosticSeverity.Error, line),
       ]);
@@ -271,7 +293,30 @@ export class WorkspaceSession {
     }
     if (done.has(owner)) return;
     done.add(owner);
-    await this.analyzeGraph(owner, graph);
+    try {
+      await this.analyzeGraph(owner, graph);
+    } catch (error) {
+      this.events.failed(source, error);
+      this.ownerFailed(owner, source, error, done);
+      this.documentDiagnostics.set(source, [
+        documentDiagnostic(
+          `telo: the language server failed while analysing this file — ${errorText(error)}`,
+          DiagnosticSeverity.Error,
+        ),
+      ]);
+    }
+  }
+
+  /** Record that `owner` could not be analysed: its stored analysis is dropped,
+   *  and the view model answers the failure until an analysis succeeds. */
+  private ownerFailed(owner: string, source: string, error: unknown, done: Set<string>): void {
+    done.add(owner);
+    this.documentOwner.set(source, owner);
+    const reason = errorText(error);
+    const unchanged = this.failures.get(owner) === reason && !this.owners.has(owner);
+    this.owners.delete(owner);
+    this.failures.set(owner, reason);
+    if (!unchanged) this.viewModelMoved(owner);
   }
 
   /** The analysis `telo check` performs — the entry's and every library's own
@@ -303,6 +348,7 @@ export class WorkspaceSession {
     const documents: Record<string, number> = {};
     for (const [source, version] of this.reads) if (closure.has(source)) documents[uriOfSource(source)] = version;
 
+    this.failures.delete(owner);
     this.owners.set(owner, {
       graph,
       registry,
@@ -332,6 +378,11 @@ export class WorkspaceSession {
     const used = new Set(this.documentOwner.values());
     for (const owner of [...this.owners.keys()]) {
       if (!used.has(owner)) this.dropOwner(owner);
+    }
+    for (const owner of [...this.failures.keys()]) {
+      if (used.has(owner)) continue;
+      this.failures.delete(owner);
+      this.viewModelMoved(owner);
     }
   }
 

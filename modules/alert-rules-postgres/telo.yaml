@@ -10,7 +10,7 @@ metadata:
     and firing state live in the application's own PostgreSQL database, so replicas
     share one schedule and a restart neither drops nor repeats an alert. One import
     gives the rules, the ruler and evaluator, the runtime group operations and the store.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { AlertRulesSql: { source: ../alert-rules-sql, reexport: true }, AlertRules: { source: ../alert-rules, reexport: true }, Postgres: ../postgres }
 exports: { kinds: [GroupTable, StateTable, Store] }
 ---

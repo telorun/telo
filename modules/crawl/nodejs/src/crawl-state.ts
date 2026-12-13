@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { InvokeError, isCancellationError, isSuspension } from "@telorun/sdk";
+import { InvokeError, isCancellationError, isSuspension, type Clock } from "@telorun/sdk";
 import type { KvStore, VersionedValue } from "@telorun/kv-store";
 
 export const ERR_CRAWL_STATE_UNAVAILABLE = "ERR_CRAWL_STATE_UNAVAILABLE";
@@ -136,6 +136,7 @@ export class CrawlState {
   constructor(
     private readonly store: KvStore,
     private readonly prefix: string,
+    private readonly clock: Clock,
   ) {}
 
   async robots(origin: string, now: number): Promise<RobotsRecord | undefined> {
@@ -256,7 +257,7 @@ export class CrawlState {
     change: (current: T | undefined) => { value?: T; result: R },
   ): Promise<R> {
     for (let attempt = 0; attempt < MAX_CONTENTION; attempt++) {
-      if (attempt > 0) await backoff(attempt);
+      if (attempt > 0) await backoff(this.clock, attempt);
       const found: VersionedValue | null = await this.guard(() => this.store.get(key));
       const next = change(found?.value as T | undefined);
       if (!("value" in next)) return next.result;
@@ -288,9 +289,9 @@ export class CrawlState {
   }
 }
 
-function backoff(attempt: number): Promise<void> {
+function backoff(clock: Clock, attempt: number): Promise<void> {
   const cap = Math.min(MAX_BACKOFF_MS, 2 ** attempt);
-  return new Promise((resolve) => setTimeout(resolve, Math.random() * cap));
+  return new Promise((resolve) => clock.schedule(Math.random() * cap, resolve));
 }
 
 function withZeros(counts: Partial<RunCounts> | undefined): RunCounts {

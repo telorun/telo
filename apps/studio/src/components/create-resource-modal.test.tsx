@@ -57,12 +57,12 @@ describe("the create-resource dialog", () => {
     );
     fireEvent.click(screen.getByText("Acme.Server"));
     expect(screen.getByText("Name it, then create it.")).toBeTruthy();
-    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("server2");
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("server1");
     fireEvent.click(screen.getByRole("button", { name: "Back to kinds" }));
     expect(screen.getByLabelText("Search kinds")).toBeTruthy();
     fireEvent.click(screen.getByText("Acme.Server"));
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(onCreate).toHaveBeenCalledWith("Acme.Server", "server2", {});
+    expect(onCreate).toHaveBeenCalledWith("Acme.Server", "server1", {});
     rerender(<CreateResourceModal open={false} onOpenChange={() => undefined} kinds={kinds} onCreate={onCreate} />);
     rerender(<CreateResourceModal open onOpenChange={() => undefined} kinds={kinds} onCreate={onCreate} />);
     expect(screen.getByLabelText("Search kinds")).toBeTruthy();

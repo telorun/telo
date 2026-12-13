@@ -61,6 +61,14 @@ describe("walkCelExpressions", () => {
     expect(collect({ bag })).toEqual([["a", "bag.x", "cel"]]);
   });
 
+  it("spells a key the bare form cannot hold quoted, apart from a nested key", () => {
+    const value = { "font.body": makeTaggedSentinel("cel", "a"), font: { body: makeTaggedSentinel("cel", "b") } };
+    expect(collect(value)).toEqual([
+      ["a", '["font.body"]', "cel"],
+      ["b", "font.body", "cel"],
+    ]);
+  });
+
   it("returns no callbacks for plain primitives without ${{ }}", () => {
     expect(collect({ port: 8080, host: "localhost", flag: true })).toEqual([]);
   });

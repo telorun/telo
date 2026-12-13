@@ -8,7 +8,8 @@ import {
   FolderPlus,
   MoreVertical,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
+import { useRelays } from "../../hooks/useRelays";
 import type { FileNode } from "../../loader";
 import { pathDirname } from "../../loader/paths";
 import { Button } from "../ui/button";
@@ -102,24 +103,28 @@ export function FileExplorer({
     else await onCreateFile(current.parentDir, trimmed);
   }
 
-  const ctx: RowContext = {
-    expandedDirs,
-    activeFilePath,
-    selectedPath: selected?.path ?? null,
-    editing,
-    rootDir,
-    onToggleDir,
-    onOpenFile,
-    onSelect: (node) => setSelected({ path: node.path, isDirectory: node.isDirectory }),
-    onMove,
-    onDelete,
-    startCreate,
-    afterMenuClose,
-    onMenuCloseFocus,
-    startRename: (path: string) => setEditing({ mode: "rename", path }),
-    commitEditing,
-    cancelEditing: () => setEditing(null),
+  // The rows' callbacks keep their identity and the context changes only with
+  // what the rows draw, so an editor re-render redraws no row.
+  const relay = useRelays();
+  const handlers = {
+    onToggleDir: relay("toggleDir", onToggleDir),
+    onOpenFile: relay("openFile", onOpenFile),
+    onSelect: relay("select", (node: FileNode) => setSelected({ path: node.path, isDirectory: node.isDirectory })),
+    onMove: relay("move", onMove),
+    onDelete: relay("delete", onDelete),
+    startCreate: relay("startCreate", startCreate),
+    afterMenuClose: relay("afterMenuClose", afterMenuClose),
+    onMenuCloseFocus: relay("menuCloseFocus", onMenuCloseFocus),
+    startRename: relay("startRename", (path: string) => setEditing({ mode: "rename", path })),
+    commitEditing: relay("commitEditing", commitEditing),
+    cancelEditing: relay("cancelEditing", () => setEditing(null)),
   };
+  const selectedPath = selected?.path ?? null;
+  const ctx: RowContext = useMemo(
+    () => ({ expandedDirs, activeFilePath, selectedPath, editing, rootDir, ...handlers }),
+    // The handlers are relays, the same every render.
+    [expandedDirs, activeFilePath, selectedPath, editing, rootDir],
+  );
 
   return (
     <div className="pb-1 pt-2">
@@ -132,7 +137,7 @@ export function FileExplorer({
             variant="ghost"
             size="icon-xs"
             className="max-md:size-9"
-            title="New file"
+            data-tooltip="New file" aria-label="New file"
             onClick={() => startCreate(createTargetDir(), "create-file")}
           >
             <FilePlus className="size-3 max-md:size-4" />
@@ -141,7 +146,7 @@ export function FileExplorer({
             variant="ghost"
             size="icon-xs"
             className="max-md:size-9"
-            title="New folder"
+            data-tooltip="New folder" aria-label="New folder"
             onClick={() => startCreate(createTargetDir(), "create-folder")}
           >
             <FolderPlus className="size-3 max-md:size-4" />
@@ -194,7 +199,7 @@ interface RowContext {
   cancelEditing: () => void;
 }
 
-function TreeRow({ node, depth, ctx }: { node: FileNode; depth: number; ctx: RowContext }) {
+const TreeRow = memo(function TreeRow({ node, depth, ctx }: { node: FileNode; depth: number; ctx: RowContext }) {
   const expanded = ctx.expandedDirs.has(node.path);
   const isRenaming = ctx.editing?.mode === "rename" && ctx.editing.path === node.path;
   const indent = { paddingLeft: `${depth * 12 + 12}px` };
@@ -334,7 +339,7 @@ function TreeRow({ node, depth, ctx }: { node: FileNode; depth: number; ctx: Row
       )}
     </>
   );
-}
+});
 
 function EditingInput({
   depth,

@@ -33,12 +33,12 @@ export function templateGraphOf(
   const moduleDoc = analysis.manifests.find(
     (m) => isModuleKind(m.kind) && (!module || moduleIdentityOfDocument(m) === module),
   );
-  const body = templateModule(definition, moduleDoc, analysis.manifests);
+  const asDefinition = definition as unknown as ResourceDefinition;
+  const capability = inheritedCapability(asDefinition, registry.resolverForDefinition(asDefinition));
+  const body = templateModule(definition, moduleDoc, analysis.manifests, capability);
   const manifests = [...body.resources, body.root];
   const bodyAnalysis = registry.analysisOf(manifests);
   const graph = bodyAnalysis.moduleGraph(registry.moduleGraphDeps(manifests, body.options), body.options);
-  const asDefinition = definition as unknown as ResourceDefinition;
-  const capability = inheritedCapability(asDefinition, registry.resolverForDefinition(asDefinition));
   return {
     kindId,
     name: definition.metadata?.name as string,

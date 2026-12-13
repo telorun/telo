@@ -145,10 +145,11 @@ never yours.
 ## 3. Keep CI green
 
 - **Watch the PR's checks, and wake on the first failure.** The first poll is **10 minutes**
-  after the push, then every **minute**, until a check fails or none is pending. Use a background
-  watch that wakes you, never a foreground sleep. Run this in the background
-  (`run_in_background`), with the PR's number in place of `<n>`; it prints the checks and exits,
-  which is what wakes you:
+  after the push, then every **minute**, until a check fails or none is pending. Use a watch that
+  wakes you, never a foreground sleep. Run this as a `Monitor` with `timeout_ms` 1800000, with the
+  PR's number in place of `<n>`; it prints the checks and exits, which is what wakes you. A monitor
+  expires after 30 minutes: while checks are still pending, re-arm it without the leading
+  `sleep 600;`.
 
   ```sh
   sleep 600; while true; do out=$(gh pr checks <n> --json name,bucket,link 2>&1); echo "$out" | jq -e 'any(.[]; .bucket == "fail") or all(.[]; .bucket != "pending")' >/dev/null; s=$?; if [ $s -ne 1 ]; then echo "$out"; break; fi; sleep 60; done

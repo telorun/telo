@@ -19,6 +19,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of, parse_concrete_path};
 use telo_templating::{expansion_tag_of, is_tagged_sentinel, EXPANSION_MARKER};
 
 use super::declaration::{read_library_migrations, root_kind_written, LibraryMigration};
@@ -196,7 +197,7 @@ fn scan_file(file: &LoadedFile) -> Vec<ScannedMap<'_>> {
             match manifest.get(*container) {
                 Some(Value::Object(entries)) if expansion_tag_of(&manifest[*container]).is_none() => {
                     for (key, entry) in entries {
-                        collect_maps(file, document, entry, format!("{container}.{key}"), &mut out);
+                        collect_maps(file, document, entry, append_concrete_key(container, key), &mut out);
                     }
                 }
                 Some(Value::Array(items)) => {
@@ -220,7 +221,7 @@ fn collect_maps<'g>(file: &'g LoadedFile, document: usize, value: &'g Value, pat
         if is_tagged_sentinel(value) {
             continue;
         }
-        let child = |key: &str| if path.is_empty() { key.to_string() } else { format!("{path}.{key}") };
+        let child = |key: &str| append_concrete_key(&path, key);
         match value {
             Value::Object(map) => {
                 let expansion = expansion_tag_of(value).is_some();
@@ -248,12 +249,12 @@ fn collect_maps<'g>(file: &'g LoadedFile, document: usize, value: &'g Value, pat
 /// enclosing one the position index holds, else the document's first entry.
 fn node_position(file: &LoadedFile, document: usize, path: &str) -> Position {
     let Some(positions) = file.positions.get(document) else { return Position { line: 0, character: 0 } };
-    let mut at = path;
+    let mut at = path.to_string();
     while !at.is_empty() {
-        if let Some(range) = positions.position_index.get(at) {
+        if let Some(range) = positions.position_index.get(&at) {
             return range.start;
         }
-        at = parent_path(at);
+        at = parent_path(&at);
     }
     positions
         .position_index
@@ -263,11 +264,7 @@ fn node_position(file: &LoadedFile, document: usize, path: &str) -> Position {
         .unwrap_or(Position { line: positions.source_line, character: 0 })
 }
 
-fn parent_path(path: &str) -> &str {
-    if path.ends_with(']') {
-        if let Some(open) = path.rfind('[') {
-            return &path[..open];
-        }
-    }
-    path.rfind('.').map_or("", |dot| &path[..dot])
+fn parent_path(path: &str) -> String {
+    let keys = parse_concrete_path(path).expect("a scanned map's path is a concrete path");
+    concrete_path_of(&keys[..keys.len() - 1])
 }
