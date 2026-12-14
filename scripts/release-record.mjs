@@ -6,9 +6,9 @@
 // parent of the publication commit it points at, so no pinned import is read) it copies,
 // for every release unit main's `telo-workspace.yaml` names, the unit's version into
 // every version location of it — each anchor's `package.json`, `Cargo.toml` (and its
-// `Cargo.lock` entry), `Chart.yaml` or `telo.yaml`, a module manifest's own npm
-// pins and every chart's `file://` dependency on its chart — its `CHANGELOG.md` and its `.changes/ledger.yaml` entry; and it deletes each
-// fragment the tag released (`carried-changes.ts`). Floors are computed afterwards by
+// `Cargo.lock` entry), `Chart.yaml` or `telo.yaml`, a module manifest's own npm pins
+// and every chart's `file://` dependency on its chart — its `CHANGELOG.md` and its
+// `.changes/ledger.yaml` entry; and it deletes each fragment the tag released (`carried-changes.ts`). Floors are computed afterwards by
 // the workflow (`telo release floor`), never copied; imports stay relative on main, so
 // no pin is written. Every write goes through the release package's own stamps.
 //
@@ -180,6 +180,7 @@ export function recordPlan({ tag, measured = false }) {
   };
   const workspace = releaseWorkspace(root);
   const units = workspace?.units ?? [];
+  const charts = units.flatMap((unit) => unit.anchors.filter((anchor) => anchor.ecosystem === "helm"));
   for (const unit of units) {
     const version = readUnitVersions(unit, textAt, workspace.adapters).find((reading) => reading.value)?.value;
     if (!version) continue;
@@ -187,6 +188,16 @@ export function recordPlan({ tag, measured = false }) {
     for (const location of unit.versionLocations) {
       const handler = workspace.adapters.handlerFor(location.file.slice(location.file.lastIndexOf("/") + 1));
       for (const companion of handler?.companions?.(location.file, version, current) ?? []) put(companion.file, companion.text);
+    }
+    // Another chart's `file://` dependency on this unit's chart pins its version, which
+    // `apply` moved with it on the branch.
+    for (const target of unit.anchors.filter((anchor) => anchor.ecosystem === "helm")) {
+      for (const chart of charts) {
+        if (chart.dir === target.dir) continue;
+        const file = chart.dir === "" ? CHART_YAML : `${chart.dir}/${CHART_YAML}`;
+        const text = current(file);
+        if (text !== undefined) put(file, stampFileDependencyVersions(text, chart.dir, target.dir, version, file));
+      }
     }
     // A module delivering its controller from npm pins its own package in its manifest.
     const manifest = `${unit.dir}/telo.yaml`;
@@ -198,21 +209,6 @@ export function recordPlan({ tag, measured = false }) {
     }
     const taggedManifest = textAt(manifest);
     if (taggedManifest !== undefined) put(manifest, carryResolvedFloors(current(manifest), taggedManifest, { measured }).text);
-  }
-  // A chart's `file://` dependency on another unit's chart pins its version, which
-  // `apply` rewrote with that chart's on the branch.
-  const charts = units.flatMap((unit) => unit.anchors.filter((anchor) => anchor.ecosystem === "helm"));
-  for (const unit of units) {
-    const version = readUnitVersions(unit, textAt, workspace.adapters).find((reading) => reading.value)?.value;
-    if (!version) continue;
-    for (const target of unit.anchors.filter((anchor) => anchor.ecosystem === "helm")) {
-      for (const chart of charts) {
-        if (chart.dir === target.dir) continue;
-        const file = chart.dir === "" ? CHART_YAML : `${chart.dir}/${CHART_YAML}`;
-        const text = current(file);
-        if (text !== undefined) put(file, stampFileDependencyVersions(text, chart.dir, target.dir, version, file));
-      }
-    }
   }
   const unitDirs = new Set(units.map((unit) => unit.dir));
   for (const file of tagged) {
