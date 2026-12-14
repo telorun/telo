@@ -19,7 +19,6 @@ import {
 import { forEachDeclaredSlot } from "./schema-walk.js";
 import {
   CatchLadder,
-  collectOutcomeLists,
   type CatchEntryReading,
   type CatchList,
   type OutcomeEntry,
@@ -565,6 +564,8 @@ export function validateThrowsCoverage(
     if (isKindDocument(manifest)) continue;
     const definition = ladder.definitionOf(manifest);
     if (!definition) continue;
+    const lists = ladder.resolveCtx.sites.of(manifest, definition).returns;
+    if (lists.length === 0) continue;
     // A scoped declaration is reported against the document it is WRITTEN in —
     // its owner's — at its own position inside that owner's scope array.
     const enclosing = ladder.scopedBy.get(manifest);
@@ -573,17 +574,12 @@ export function validateThrowsCoverage(
     const resource = { kind: manifest.kind, name: manifest.metadata.name as string };
     const routing = enclosing ? { kind: anchor.kind, name: anchor.metadata!.name as string } : resource;
     const filePath = (anchor.metadata as { source?: string } | undefined)?.source;
-    collectOutcomeLists(
-      manifest,
-      defs.effectiveSchemaOf(definition),
-      (entries, arrayPath) => {
-        if (bodyWroteWhole?.(manifest, arrayPath)) return;
-        diagnostics.push(
-          ...checkCatchAllPlacement(entries, resource, "returns", filePath, `${pathPrefix}${arrayPath}`, routing),
-        );
-      },
-      () => {},
-    );
+    for (const { entries, path: arrayPath } of lists) {
+      if (bodyWroteWhole?.(manifest, arrayPath)) continue;
+      diagnostics.push(
+        ...checkCatchAllPlacement(entries, resource, "returns", filePath, `${pathPrefix}${arrayPath}`, routing),
+      );
+    }
   }
 
   // Each list against its own denominator, and each dispatch site against

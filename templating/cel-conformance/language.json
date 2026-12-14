@@ -69847,7 +69847,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b"
+              "pointer": "/properties/a/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -69920,7 +69921,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             },
             {
               "document": "self",
@@ -70034,7 +70036,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b/properties/c/properties/d"
+              "pointer": "/properties/a/properties/b/properties/c/properties/d",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -70659,11 +70662,13 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/x"
+              "pointer": "/properties/u/anyOf/0/properties/x",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/2/properties/x"
+              "pointer": "/properties/u/anyOf/2/properties/x",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -70765,7 +70770,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/m/allOf/0/properties/a"
+              "pointer": "/properties/m/allOf/0/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -71129,7 +71135,8 @@
           "schemaDependencies": [
             {
               "document": "Ns.item",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "Ns.item",
@@ -71236,7 +71243,8 @@
             },
             {
               "document": "Shape",
-              "pointer": "/properties/x"
+              "pointer": "/properties/x",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -71608,7 +71616,8 @@
           "schemaDependencies": [
             {
               "document": "self",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "self",
@@ -71828,6 +71837,633 @@
             "end": 9
           }
         }
+      }
+    },
+    {
+      "id": "telo/literalEntries/values_not_read",
+      "source": "variables.a + variables.b",
+      "declarations": {
+        "variables": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "y"
+                ]
+              },
+              "b": {
+                "enum": [
+                  "p",
+                  "q"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "variants": {
+        "variables": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string",
+              "enum": [
+                "x",
+                "z"
+              ]
+            },
+            "b": {
+              "enum": [
+                1,
+                2
+              ]
+            }
+          }
+        }
+      },
+      "bindings": {
+        "variables": {
+          "a": "x",
+          "b": "p"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "variables",
+              "pointer": ""
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/a"
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/b"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 25
+              },
+              "type": "string"
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "variables",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/a",
+              "agrees": true
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/b",
+              "agrees": false
+            }
+          ]
+        },
+        "value": "xp"
+      }
+    },
+    {
+      "id": "telo/literalEntries/discriminant_test",
+      "source": "u.k == 'a'",
+      "declarations": {
+        "u": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "k": {
+                "type": "string",
+                "enum": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "variants": {
+        "u": {
+          "type": "object",
+          "properties": {
+            "k": {
+              "type": "string",
+              "enum": [
+                "a",
+                "c"
+              ]
+            }
+          }
+        }
+      },
+      "bindings": {
+        "u": {
+          "k": "a"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "u",
+              "pointer": ""
+            },
+            {
+              "document": "u",
+              "pointer": "/properties/k",
+              "literal": true
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 10
+              },
+              "type": "bool"
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "u",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "u",
+              "pointer": "/properties/k",
+              "agrees": false
+            }
+          ]
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "telo/literalEntries/narrowing_read",
+      "source": "u.p + 1",
+      "declarations": {
+        "u": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "const": "a"
+                  },
+                  "p": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "k",
+                  "p"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "const": "b"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "k"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "variants": {
+        "u": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "k": {
+                  "const": "c"
+                },
+                "p": {
+                  "type": "integer"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "k",
+                "p"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "k": {
+                  "const": "b"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "k"
+              ]
+            }
+          ]
+        }
+      },
+      "assumptions": [
+        {
+          "condition": "u.k == 'a'",
+          "holds": true
+        }
+      ],
+      "bindings": {
+        "u": {
+          "k": "a",
+          "p": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "int",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "u",
+              "pointer": ""
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/p"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 7
+              },
+              "type": "int"
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "u",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0",
+              "agrees": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1",
+              "agrees": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/k",
+              "agrees": false
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/properties/k",
+              "agrees": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/p",
+              "agrees": true
+            }
+          ]
+        },
+        "value": {
+          "$telo": "int",
+          "value": "2"
+        }
+      }
+    },
+    {
+      "id": "telo/literalEntries/result_origin",
+      "source": "variables.a",
+      "declarations": {
+        "variables": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "y"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "variants": {
+        "variables": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string",
+              "enum": [
+                "x",
+                "z"
+              ]
+            }
+          }
+        }
+      },
+      "bindings": {
+        "variables": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "variables",
+              "pointer": ""
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/a",
+              "literal": true
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 11
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "variables",
+                "pointer": "/properties/a"
+              }
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "variables",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "variables",
+              "pointer": "/properties/a",
+              "agrees": false
+            }
+          ]
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "telo/literalEntries/record_used_whole",
+      "source": "size(x)",
+      "declarations": {
+        "x": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "k": {
+                "type": "string",
+                "enum": [
+                  "a",
+                  "b"
+                ]
+              },
+              "n": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "variants": {
+        "x": {
+          "type": "object",
+          "properties": {
+            "k": {
+              "type": "string",
+              "enum": [
+                "a",
+                "c"
+              ]
+            },
+            "n": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "k": "a",
+          "n": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "int",
+          "calls": [
+            {
+              "name": "size",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 0,
+                "end": 7
+              },
+              "signature": "size(map<K, V>): int",
+              "returns": "int",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/k",
+              "literal": true
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/n"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 7
+              },
+              "type": "int"
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "x",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/k",
+              "agrees": false
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/n",
+              "agrees": true
+            }
+          ]
+        },
+        "value": {
+          "$telo": "int",
+          "value": "2"
+        }
+      }
+    },
+    {
+      "id": "telo/literalEntries/const_met_with_enum",
+      "source": "x.k + 'z'",
+      "declarations": {
+        "x": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "k": {
+                "type": "string",
+                "const": "a",
+                "enum": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "variants": {
+        "x": {
+          "type": "object",
+          "properties": {
+            "k": {
+              "type": "string",
+              "const": "a",
+              "enum": [
+                "b",
+                "c"
+              ]
+            }
+          }
+        }
+      },
+      "bindings": {
+        "x": {
+          "k": "a"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/k",
+              "literal": true
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 9
+              },
+              "type": "string"
+            }
+          ],
+          "variantAgreement": [
+            {
+              "document": "x",
+              "pointer": "",
+              "agrees": true
+            },
+            {
+              "document": "x",
+              "pointer": "/properties/k",
+              "agrees": false
+            }
+          ]
+        },
+        "value": "az"
       }
     },
     {
@@ -72324,7 +72960,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/n/properties/b"
+              "pointer": "/properties/n/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -72415,7 +73052,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -72646,7 +73284,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b"
+              "pointer": "/properties/a/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -72710,7 +73349,8 @@
             },
             {
               "document": "self",
-              "pointer": "/$defs/S"
+              "pointer": "/$defs/S",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -72839,11 +73479,13 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/1/properties/p"
+              "pointer": "/properties/u/anyOf/1/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -72938,11 +73580,13 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/1/properties/p"
+              "pointer": "/properties/u/anyOf/1/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73027,7 +73671,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b"
+              "pointer": "/properties/a/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73267,7 +73912,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b/properties/c"
+              "pointer": "/properties/a/properties/b/properties/c",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73346,7 +73992,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b/properties/c"
+              "pointer": "/properties/a/properties/b/properties/c",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73425,7 +74072,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b/properties/c"
+              "pointer": "/properties/a/properties/b/properties/c",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73596,7 +74244,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b/properties/c"
+              "pointer": "/properties/a/properties/b/properties/c",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -73669,7 +74318,8 @@
           "schemaDependencies": [
             {
               "document": "note",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -74258,7 +74908,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -74672,7 +75323,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -74972,7 +75624,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75154,7 +75807,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75254,7 +75908,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75342,7 +75997,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0/properties/p"
+              "pointer": "/properties/u/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75442,7 +76098,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/1/properties/q"
+              "pointer": "/properties/u/anyOf/1/properties/q",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75504,7 +76161,8 @@
           "schemaDependencies": [
             {
               "document": "n",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -75565,7 +76223,8 @@
           "schemaDependencies": [
             {
               "document": "u",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "u",
@@ -75693,7 +76352,8 @@
             },
             {
               "document": "steps",
-              "pointer": "/properties/made/properties/result/properties/error"
+              "pointer": "/properties/made/properties/result/properties/error",
+              "literal": true
             },
             {
               "document": "steps",
@@ -76079,7 +76739,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/a/properties/b"
+              "pointer": "/properties/a/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -76219,11 +76880,13 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/u"
+              "pointer": "/properties/u",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/u/anyOf/0"
+              "pointer": "/properties/u/anyOf/0",
+              "literal": true
             },
             {
               "document": "self",
@@ -76526,7 +77189,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/m/properties/a"
+              "pointer": "/properties/m/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -77265,7 +77929,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/pair/additionalItems"
+              "pointer": "/properties/pair/additionalItems",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -77414,7 +78079,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/pair/additionalItems"
+              "pointer": "/properties/pair/additionalItems",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -77853,7 +78519,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/pair/items"
+              "pointer": "/properties/pair/items",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -78004,7 +78671,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/xs/items"
+              "pointer": "/properties/xs/items",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -78165,7 +78833,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/pair"
+              "pointer": "/properties/pair",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -78247,7 +78916,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/n"
+              "pointer": "/properties/n",
+              "literal": true
             },
             {
               "document": "self",
@@ -78310,7 +78980,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/n"
+              "pointer": "/properties/n",
+              "literal": true
             },
             {
               "document": "self",
@@ -78399,7 +79070,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/n"
+              "pointer": "/properties/n",
+              "literal": true
             },
             {
               "document": "self",
@@ -78476,11 +79148,13 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/n"
+              "pointer": "/properties/n",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/n/not"
+              "pointer": "/properties/n/not",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -79118,7 +79792,8 @@
             },
             {
               "document": "x",
-              "pointer": "/anyOf/0/properties/user"
+              "pointer": "/anyOf/0/properties/user",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -79297,7 +79972,8 @@
             },
             {
               "document": "x",
-              "pointer": "/if/properties/kind"
+              "pointer": "/if/properties/kind",
+              "literal": true
             },
             {
               "document": "x",
@@ -79305,7 +79981,8 @@
             },
             {
               "document": "x",
-              "pointer": "/then/properties/v"
+              "pointer": "/then/properties/v",
+              "literal": true
             },
             {
               "document": "x",
@@ -79313,7 +79990,8 @@
             },
             {
               "document": "x",
-              "pointer": "/else/properties/v"
+              "pointer": "/else/properties/v",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -79384,7 +80062,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -79464,7 +80143,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -80239,7 +80919,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/additionalProperties"
+              "pointer": "/anyOf/1/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -80429,7 +81110,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0"
+              "pointer": "/anyOf/0",
+              "literal": true
             },
             {
               "document": "u",
@@ -80437,7 +81119,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/additionalProperties"
+              "pointer": "/anyOf/1/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -81096,7 +81779,8 @@
           "schemaDependencies": [
             {
               "document": "u",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "u",
@@ -83254,7 +83938,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -83262,7 +83947,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
@@ -83530,7 +84216,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/properties/b"
+              "pointer": "/allOf/1/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -83688,7 +84375,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/properties/b"
+              "pointer": "/allOf/1/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -84092,7 +84780,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/additionalProperties"
+              "pointer": "/allOf/0/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -84596,7 +85285,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -84736,7 +85426,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/P"
+              "pointer": "/$defs/P",
+              "literal": true
             },
             {
               "document": "x",
@@ -85229,7 +85920,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/items"
+              "pointer": "/allOf/1/items",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -85379,7 +86071,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/prefixItems/1"
+              "pointer": "/allOf/1/prefixItems/1",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -85517,7 +86210,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/additionalProperties"
+              "pointer": "/allOf/0/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -85613,7 +86307,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/properties/a"
+              "pointer": "/allOf/0/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -85691,7 +86386,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -85794,7 +86490,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/properties/a"
+              "pointer": "/allOf/0/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -85966,7 +86663,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/properties/a"
+              "pointer": "/allOf/0/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -86246,7 +86944,8 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/m/additionalProperties"
+              "pointer": "/properties/m/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -86803,7 +87502,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -86811,7 +87511,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
@@ -86888,7 +87589,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -86896,7 +87598,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
@@ -86992,15 +87695,18 @@
             },
             {
               "document": "self",
-              "pointer": "/properties/m/properties/a"
+              "pointer": "/properties/m/properties/a",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/m/patternProperties/^b"
+              "pointer": "/properties/m/patternProperties/^b",
+              "literal": true
             },
             {
               "document": "self",
-              "pointer": "/properties/m/additionalProperties"
+              "pointer": "/properties/m/additionalProperties",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -87243,7 +87949,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/patternProperties/^a"
+              "pointer": "/allOf/0/patternProperties/^a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -87355,7 +88062,8 @@
             },
             {
               "document": "x",
-              "pointer": "/patternProperties/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/properties/reason"
+              "pointer": "/patternProperties/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/properties/reason",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -87442,7 +88150,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/patternProperties/^x-"
+              "pointer": "/allOf/0/patternProperties/^x-",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -87704,7 +88413,8 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/patternProperties/^a"
+              "pointer": "/allOf/0/patternProperties/^a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -88000,7 +88710,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -88036,7 +88747,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
@@ -88149,7 +88861,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -88177,7 +88890,8 @@
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
@@ -88882,7 +89596,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -89044,11 +89759,13 @@
             },
             {
               "document": "x",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/properties/b"
+              "pointer": "/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89145,15 +89862,18 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/patternProperties/^x-"
+              "pointer": "/allOf/0/patternProperties/^x-",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/additionalProperties"
+              "pointer": "/allOf/0/additionalProperties",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/patternProperties/y-"
+              "pointer": "/allOf/1/patternProperties/y-",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89493,15 +90213,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89599,15 +90322,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89705,15 +90431,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89811,15 +90540,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -89917,15 +90649,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90023,15 +90758,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90129,15 +90867,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90235,11 +90976,13 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
@@ -90323,11 +91066,13 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
@@ -90415,15 +91160,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90533,15 +91281,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90651,15 +91402,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90769,7 +91523,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -90893,11 +91658,13 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "v",
@@ -90913,7 +91680,8 @@
             },
             {
               "document": "v",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "v",
@@ -90921,7 +91689,8 @@
             },
             {
               "document": "v",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91025,15 +91794,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91135,7 +91907,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91231,15 +92004,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/n"
+              "pointer": "/anyOf/0/properties/n",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/n"
+              "pointer": "/anyOf/1/properties/n",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91382,7 +92158,8 @@
           "schemaDependencies": [
             {
               "document": "u",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "u",
@@ -91394,7 +92171,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/k"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
@@ -91402,7 +92180,8 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
@@ -91523,19 +92302,23 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/allOf/0/properties/k"
+              "pointer": "/anyOf/0/allOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/allOf/1/properties/k"
+              "pointer": "/anyOf/0/allOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/k"
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "u",
-              "pointer": "/anyOf/1/properties/q"
+              "pointer": "/anyOf/1/properties/q",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91627,11 +92410,13 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/properties/k"
+              "pointer": "/allOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/properties/k"
+              "pointer": "/allOf/1/properties/k",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91707,11 +92492,13 @@
             },
             {
               "document": "x",
-              "pointer": "/allOf/0/properties/k"
+              "pointer": "/allOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/allOf/1/properties/k"
+              "pointer": "/allOf/1/properties/k",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91781,11 +92568,13 @@
             },
             {
               "document": "x",
-              "pointer": "/properties/k/allOf/0"
+              "pointer": "/properties/k/allOf/0",
+              "literal": true
             },
             {
               "document": "x",
-              "pointer": "/properties/k/allOf/1"
+              "pointer": "/properties/k/allOf/1",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -91882,7 +92671,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/0/properties/k"
+              "pointer": "/items/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -91890,7 +92680,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/1/properties/k"
+              "pointer": "/items/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -91994,7 +92785,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/0/properties/k"
+              "pointer": "/items/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92002,7 +92794,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/1/properties/k"
+              "pointer": "/items/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92087,7 +92880,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items"
+              "pointer": "/items",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92099,7 +92893,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/0/properties/k"
+              "pointer": "/items/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92107,7 +92902,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/1/properties/k"
+              "pointer": "/items/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92202,7 +92998,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items"
+              "pointer": "/items",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92214,7 +93011,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/0/properties/k"
+              "pointer": "/items/anyOf/0/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92222,7 +93020,8 @@
             },
             {
               "document": "ms",
-              "pointer": "/items/anyOf/1/properties/k"
+              "pointer": "/items/anyOf/1/properties/k",
+              "literal": true
             },
             {
               "document": "ms",
@@ -92286,7 +93085,8 @@
           "schemaDependencies": [
             {
               "document": "u",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92357,11 +93157,13 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "y",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92469,7 +93271,8 @@
             },
             {
               "document": "a",
-              "pointer": "/properties/b"
+              "pointer": "/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92537,7 +93340,8 @@
             },
             {
               "document": "a",
-              "pointer": "/properties/b"
+              "pointer": "/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92616,7 +93420,8 @@
             },
             {
               "document": "a",
-              "pointer": "/properties/b"
+              "pointer": "/properties/b",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92704,7 +93509,8 @@
             },
             {
               "document": "s",
-              "pointer": "/properties/n/properties/d"
+              "pointer": "/properties/n/properties/d",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -92806,6 +93612,16 @@
             },
             {
               "document": "u",
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
               "pointer": "/anyOf/0/properties/p"
             }
           ],
@@ -92899,7 +93715,18 @@
             },
             {
               "document": "u",
-              "pointer": "/anyOf/0/properties/p"
+              "pointer": "/anyOf/0/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/properties/k",
+              "literal": true
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/properties/p",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -93047,7 +93874,8 @@
             },
             {
               "document": "a",
-              "pointer": "/properties/b/properties/c"
+              "pointer": "/properties/b/properties/c",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -93997,7 +94825,8 @@
             },
             {
               "document": "rows",
-              "pointer": "/items/properties/a"
+              "pointer": "/items/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -94079,7 +94908,8 @@
             },
             {
               "document": "maybe",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -94169,7 +94999,8 @@
             },
             {
               "document": "Ns.find",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -94239,7 +95070,8 @@
             },
             {
               "document": "item",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -94469,7 +95301,8 @@
             },
             {
               "document": "maybe",
-              "pointer": "/properties/a"
+              "pointer": "/properties/a",
+              "literal": true
             }
           ],
           "resultOrigins": [
@@ -95827,7 +96660,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/d4"
+              "pointer": "/$defs/d4",
+              "literal": true
             },
             {
               "document": "x",
@@ -97488,7 +98322,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/d4"
+              "pointer": "/$defs/d4",
+              "literal": true
             },
             {
               "document": "x",
@@ -98738,7 +99573,8 @@
             },
             {
               "document": "x",
-              "pointer": "/properties/q"
+              "pointer": "/properties/q",
+              "literal": true
             },
             {
               "document": "x",
@@ -98879,7 +99715,8 @@
             },
             {
               "document": "x",
-              "pointer": "/properties/p"
+              "pointer": "/properties/p",
+              "literal": true
             },
             {
               "document": "x",
@@ -98891,7 +99728,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/U/oneOf/0/properties/a"
+              "pointer": "/$defs/U/oneOf/0/properties/a",
+              "literal": true
             },
             {
               "document": "x",
@@ -98899,7 +99737,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/U/oneOf/1/properties/a"
+              "pointer": "/$defs/U/oneOf/1/properties/a",
+              "literal": true
             },
             {
               "document": "x",
@@ -98919,7 +99758,8 @@
             },
             {
               "document": "x",
-              "pointer": "/properties/q"
+              "pointer": "/properties/q",
+              "literal": true
             },
             {
               "document": "x",
@@ -99743,7 +100583,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -100228,7 +101069,8 @@
           "schemaDependencies": [
             {
               "document": "x",
-              "pointer": ""
+              "pointer": "",
+              "literal": true
             },
             {
               "document": "x",
@@ -100790,7 +101632,8 @@
             },
             {
               "document": "x",
-              "pointer": "/$defs/d16"
+              "pointer": "/$defs/d16",
+              "literal": true
             },
             {
               "document": "x",

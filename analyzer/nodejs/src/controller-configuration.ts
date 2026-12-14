@@ -40,15 +40,9 @@ export function controllerConfiguration(
   authorSchemaOf: (definition: ResourceDefinition) => Record<string, any> | undefined,
 ): ControllerConfiguration {
   const writers = new WeakMap<object, string>();
-  let def = definition;
+  const chain = mappingChain(definition, resolveDef);
   let data = manifest;
-  const seen = new Set<ResourceDefinition>();
-  let mapped = false;
-  for (let mapper = mapperOf(def, resolveDef); mapper && !seen.has(mapper); mapper = mapperOf(def, resolveDef)) {
-    seen.add(mapper);
-    mapped = true;
-    const parent = resolveParent(mapper, resolveDef);
-    if (!parent) break;
+  for (const mapper of chain.mappers) {
     const writer = (mapper.metadata as { module?: string } | undefined)?.module;
     const from = data;
     data = readBaseMapping((mapper as { base?: unknown }).base, {
@@ -62,15 +56,49 @@ export function controllerConfiguration(
         if (writer) writers.set(container, writer);
       },
     });
-    def = parent;
   }
-  const schema = authorSchemaOf(def);
+  const mapped = chain.mapped;
+  const schema = authorSchemaOf(chain.controlled);
   return {
     schema,
     data,
     computedAboveSlot: mapped && schema !== undefined && computedPlaces(data).some((at) => drivesBelow(schema, at)),
     writerOf: (value) => (value && typeof value === "object" ? writers.get(value) : undefined),
   };
+}
+
+/** The definition whose author schema the configuration `definition`'s
+ *  controller receives is read under — itself, or the kind the last of its
+ *  `base:` mappings builds for — and whether a mapping builds it. A fact of
+ *  the definition alone. */
+export function configuredDefinition(
+  definition: ResourceDefinition,
+  resolveDef: DefResolver,
+): { readonly definition: ResourceDefinition; readonly mapped: boolean } {
+  const { controlled, mapped } = mappingChain(definition, resolveDef);
+  return { definition: controlled, mapped };
+}
+
+/** The `base:` mappings `definition`'s configuration passes through, in order,
+ *  each building for the next kind; whether one was found; and the kind the
+ *  last builds for. */
+function mappingChain(
+  definition: ResourceDefinition,
+  resolveDef: DefResolver,
+): { mappers: ResourceDefinition[]; mapped: boolean; controlled: ResourceDefinition } {
+  const mappers: ResourceDefinition[] = [];
+  let def = definition;
+  const seen = new Set<ResourceDefinition>();
+  let mapped = false;
+  for (let mapper = mapperOf(def, resolveDef); mapper && !seen.has(mapper); mapper = mapperOf(def, resolveDef)) {
+    seen.add(mapper);
+    mapped = true;
+    const parent = resolveParent(mapper, resolveDef);
+    if (!parent) break;
+    mappers.push(mapper);
+    def = parent;
+  }
+  return { mappers, mapped, controlled: def };
 }
 
 /** The definition whose `base:` maps the configuration `def`'s controller

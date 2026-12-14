@@ -291,7 +291,7 @@ export function referrerRuleFindings(
   const referrer: Referrer = { manifest: holder, kind: holder.kind, name: holder.metadata?.name as string, path };
   const matches = referrerKindMatches(door.defs, door.aliases);
   if (!groups.some(({ rules }) => rules.some((rule) => rule.referrer === undefined || matches(rule.referrer, holder.kind)))) return [];
-  reportRuleEvaluation("referrerRules", false);
+  reportRuleEvaluation("referrerRules");
   const binder = binderOf(door);
   const resolveDef = ruleResolver(door);
   const subjectModule = (subject.metadata as { module?: string } | undefined)?.module;

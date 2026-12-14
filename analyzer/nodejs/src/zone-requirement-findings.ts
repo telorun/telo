@@ -197,7 +197,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         depth++;
       }
       const at = top ? graph.resourceNodes().findIndex((r) => r.id === top!.id) : -1;
-      return { node: n, order: [at, depth, ...n.place] };
+      return { node: n, order: [at, depth, ...graph.placeOf(n)] };
     })
     .sort((a, b) => compareRanks(a.order, b.order))
     .map((entry) => entry.node);
@@ -278,7 +278,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
       let value: unknown = node.declaration.manifest;
       for (const key of keys) {
         while (isAlternatives(value)) {
-          const option = value.options[node.taken.get(value) ?? -1];
+          const option = value.options[graph.takenOf(node).get(value) ?? -1];
           if (!option?.present) return undefined;
           value = option.value;
         }

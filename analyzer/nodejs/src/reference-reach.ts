@@ -56,6 +56,7 @@ import { isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
 import { schemaWithinDocument } from "./schema-at-pointer.js";
 import { writtenReferences } from "./schema-in-place-cycle.js";
 import { readStepSlot, type StepSlot } from "./step-slot.js";
+import { isShallowMember } from "./shallow-member.js";
 import type {
   RefFieldEntry,
   SchemaFromFieldEntry,
@@ -1604,7 +1605,8 @@ function enumerateSites(
     expanded.clear();
   }
 
-  return [...sites.values()].map(({ from, holding, ...site }) => {
+  // A shallow member beside a region's way holds no reference of its own.
+  return [...sites.values()].filter((site) => !isShallowMember(site.data)).map(({ from, holding, ...site }) => {
     if (!holding) return site;
     const { index, ...kept } = holding;
     return { ...site, holding: kept };

@@ -20,6 +20,12 @@
  *
  * A pointer naming no node in either document agrees; naming one in only one of them does
  * not.
+ *
+ * **Asked at a check's entry, the agreement reads the node as the check did**: at an entry
+ * without `literal` the check read no value of the node's `const` or `enum`, only the JSON
+ * kinds they read as, so each is compared by its kinds — a `const` by its value's, an `enum`
+ * by the order its values' kinds first appear in — and two documents differing only in those
+ * values agree. At a `literal` entry, or asked at a bare pointer, they are compared by value.
  */
 
 import type { JsonSchemaDocument, JsonSchemaNode, SchemaTypeAnswer, SchemaTypeResolver } from "./json-schema-type.js";
@@ -36,21 +42,28 @@ export interface SchemaOwnTypeAgreement {
   readonly answersAgree?: (left: SchemaTypeAnswer, right: SchemaTypeAnswer) => boolean;
 }
 
+/** Where an agreement is asked: a check's `schemaDependencies` entry, `literal` where the check read the node's values. */
+export interface SchemaOwnTypeEntry {
+  readonly pointer: string;
+  readonly literal?: true;
+}
+
 /**
- * Whether `pointer` names a node of the same own type in both documents, each pointer
- * relative to its document's `node` and each `#…` reference within it read against its
- * `root` (the node itself where absent).
+ * Whether `at` names a node of the same own type in both documents, each pointer relative to
+ * its document's `node` and each `#…` reference within it read against its `root` (the node
+ * itself where absent). `at` is a pointer, or a check's entry read as the check read it.
  */
 export function schemaOwnTypesAgree(
   left: JsonSchemaDocument,
   right: JsonSchemaDocument,
-  pointer: string,
+  at: string | SchemaOwnTypeEntry,
   agreement: SchemaOwnTypeAgreement = {},
 ): boolean {
+  const [pointer, byValue] = typeof at === "string" ? [at, true] : [at.pointer, at.literal === true];
   const leftNode = nodeAtPointer(left.node, pointer);
   const rightNode = nodeAtPointer(right.node, pointer);
   if (leftNode === undefined || rightNode === undefined) return leftNode === rightNode;
-  if (!jsonEqual(ownType(leftNode), ownType(rightNode))) return false;
+  if (!jsonEqual(ownType(leftNode, byValue), ownType(rightNode, byValue))) return false;
   const resolve = agreement.resolveSchemaType;
   if (!resolve) return true;
   const leftAnswer = resolve({ node: leftNode, root: left.root ?? left.node });
@@ -67,14 +80,17 @@ function form(value: unknown): unknown {
   return typeof value === "boolean" ? value : SUBSCHEMA;
 }
 
-/** A node's own type as plain data, each subschema position masked. */
-function ownType(node: JsonSchemaNode): Record<string, unknown> {
+/** A node's own type as plain data, each subschema position masked, a `const` / `enum` by value or by kind. */
+function ownType(node: JsonSchemaNode, byValue: boolean): Record<string, unknown> {
   const own: Record<string, unknown> = {};
   const held = node as Record<string, unknown>;
-  for (const keyword of ["type", "const", "$ref"]) {
+  for (const keyword of ["type", "$ref"]) {
     if (Object.hasOwn(held, keyword)) own[keyword] = held[keyword];
   }
-  if (Object.hasOwn(held, "enum")) own.enum = Array.isArray(held.enum) ? enumSet(held.enum) : { value: held.enum };
+  if (Object.hasOwn(held, "const")) own.const = byValue ? held.const : { kind: jsonKind(held.const) };
+  if (Object.hasOwn(held, "enum")) {
+    own.enum = !Array.isArray(held.enum) ? { value: held.enum } : byValue ? enumSet(held.enum) : { kinds: enumKinds(held.enum) };
+  }
   for (const keyword of ["properties", "patternProperties"]) {
     if (!Object.hasOwn(held, keyword)) continue;
     const entries = held[keyword];
@@ -110,12 +126,17 @@ function ownType(node: JsonSchemaNode): Record<string, unknown> {
 /** An `enum` as a set: its distinct values in one order, and the order its JSON types first appear in. */
 function enumSet(values: readonly unknown[]): Record<string, unknown> {
   const texts = [...new Set(values.map(canonicalJson))].sort();
+  return { values: texts, kinds: enumKinds(values) };
+}
+
+/** The JSON types an `enum`'s values hold, in the order each first appears: the union it reads as. */
+function enumKinds(values: readonly unknown[]): string[] {
   const kinds: string[] = [];
   for (const value of values) {
     const kind = jsonKind(value);
     if (!kinds.includes(kind)) kinds.push(kind);
   }
-  return { values: texts, kinds };
+  return kinds;
 }
 
 function jsonKind(value: unknown): string {

@@ -1,6 +1,6 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { nodeIdFor, type CallGraph, type CallGraphEdge } from "./call-graph.js";
-import type { ConditionedCallGraph, HeldGraphEdge, HeldGraphNode } from "./conditioned-call-graph.js";
+import type { ConditionedCallGraph, HeldEdgeInput, HeldGraphNode } from "./conditioned-call-graph.js";
 import type { ConditionedDeclaration, ConditionedExpansion, ConditionedView } from "./conditioned-expansion.js";
 import { dispatchTargetOf } from "./template-body.js";
 import type { TemplateForwardViews } from "./template-forward.js";
@@ -145,7 +145,7 @@ function withConditionedEdges(
     const name = upstream.manifest.metadata?.name;
     return nodesOf.get(upstream.declaredIn)?.find((node) => node.keys.length > 0 && (node.node as { name?: unknown }).name === name);
   };
-  const added: HeldGraphEdge[] = [];
+  const added: HeldEdgeInput[] = [];
   for (const view of union.views) {
     const paths = pathsOf(view);
     if (!paths) continue;

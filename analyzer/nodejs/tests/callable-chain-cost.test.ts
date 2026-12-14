@@ -9,13 +9,12 @@ import { callableChain, loadGenerated, nestedSignatureChain } from "./configurat
  * The function index gate: F(k), k functions chained by calls, each varying
  * under its own flag, and a value calling the first. One index reads every
  * callable over the union, and a call's key holds its callee's signature and
- * the class its flags are decided in — never the bodies below — so until the
- * first configuration run
+ * the class its flags are decided in — never the bodies below — so
  *
- * - one function index is built over the union, and one per configuration
- *   run (the setup run), and only the modules that build one per analysis —
- *   the union's, a configuration's, a template body's, a choice reading's and
- *   a standalone query's — construct one;
+ * - one function index is built over the union, and one per plain run, and
+ *   only the modules that build one per analysis — the
+ *   union's, a plain run's, a template body's, a choice reading's and a
+ *   standalone query's — construct one;
  * - each derivation (signature, flags, body program) runs at most once per
  *   class, 2k in all;
  * - derivations and key doors grow at most 2.5× per doubling of k.
@@ -23,8 +22,6 @@ import { callableChain, loadGenerated, nestedSignatureChain } from "./configurat
 
 const KS = [4, 8, 16] as const;
 const RATIO = 2.5;
-
-class Ended extends Error {}
 
 interface Measured {
   readonly indexes: number;
@@ -42,31 +39,23 @@ async function measure(k: number, chain: (k: number) => string = callableChain, 
   const derivations: Record<CallableDerivation, number> = { signature: 0, flags: 0, body: 0 };
   const seen = new Set<string>();
   const repeated: string[] = [];
-  let ended = false;
   const stopIndexes = observeFunctionIndexes(() => {
-    if (!ended) indexes++;
+    indexes++;
   });
   const stopDoors = observeKeyCosts((cost) => {
-    if (!ended && cost.kind === "door") doors++;
+    if (cost.kind === "door") doors++;
   });
   const stopDerivations = observeCallableDerivations((kind, name, index) => {
-    if (ended) return;
     derivations[kind]++;
     const key = `${kind} ${name}#${index}`;
     if (seen.has(key)) repeated.push(key);
     seen.add(key);
   });
   const stopRuns = observeAnalysisRuns((purpose) => {
-    if (ended) return;
-    if (purpose === "setup" || purpose === "whole") runs++;
-    if (purpose !== "configuration" && purpose !== "unreachable") return;
-    ended = true;
-    throw new Ended(`F(${k}) reached its first ${purpose} run`);
+    if (purpose === "whole") runs++;
   });
   try {
     new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
-  } catch (error) {
-    if (!(error instanceof Ended)) throw error;
   } finally {
     stopIndexes();
     stopDoors();
@@ -88,7 +77,7 @@ describe("the module functions of an analysis", () => {
       if (count > 0) constructing[path.slice(SOURCES.pathname.length).replace(/^\//, "")] = count;
     }
     expect(constructing).toEqual({
-      // The union's and a configuration's.
+      // The union's and a plain run's.
       "analyzer.ts": 2,
       "cel-scope-query.ts": 1,
       "choice-scope.ts": 1,

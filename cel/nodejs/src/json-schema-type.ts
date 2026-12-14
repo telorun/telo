@@ -58,6 +58,7 @@ import {
   ELEMENT_EDGE,
   joinedReads,
   keptIn,
+  literalReads,
   NO_SCHEMA_READS,
   partAdditionalEdge,
   patternEdge,
@@ -373,6 +374,8 @@ interface OwnRead {
   readonly node?: SchemaDependency;
   readonly none?: NoValue;
   readonly values?: readonly JsonScalar[];
+  /** The node's own values were met with another set, so reading it reads them. */
+  readonly literal?: true;
 }
 
 /** A container member's reads and, where it was read straight from one, its node. */
@@ -486,7 +489,7 @@ class SchemaReader {
     let read: Read;
     try {
       const own = this.readNode(node, root, base, pointer, through);
-      read = this.nodeRead(own.type, base, pointer, own.reads, own.node);
+      read = this.nodeRead(own.type, base, pointer, own.reads, own.node, own.literal);
       if (own.none) read = { ...read, none: own.none };
       if (own.values) read = { ...read, values: own.values };
     } finally {
@@ -514,9 +517,16 @@ class SchemaReader {
   }
 
   /** {@link nodeRead}, counting the node it reads. */
-  private nodeRead(type: CelType, document: JsonSchemaNode, pointer: string, reads: SchemaReads, from?: SchemaDependency): Read {
+  private nodeRead(
+    type: CelType,
+    document: JsonSchemaNode,
+    pointer: string,
+    reads: SchemaReads,
+    from?: SchemaDependency,
+    literal?: true,
+  ): Read {
     this.readsEntries += 1;
-    return nodeRead(type, document, pointer, reads, from);
+    return nodeRead(type, document, pointer, reads, from, literal);
   }
 
   private documentState(root: JsonSchemaNode): DocumentState {
@@ -554,8 +564,12 @@ class SchemaReader {
     const met = this.meet(this.parts(node, root, base, pointer, through), pointer, through);
     const read = node.not === undefined ? met : this.negated(node.not, met, base, pointer, through);
     // `not` takes no value out of a finite set: a set wider than the node admits is still sound.
-    const values = intersectValues([met.values, ownValues(node)]);
-    return values === undefined ? read : { ...read, values };
+    const own = ownValues(node);
+    const values = intersectValues([met.values, own]);
+    if (values === undefined) return read;
+    // A set met with another is read by value: this node's, and what the parts' came from.
+    if (met.values !== undefined && own !== undefined) return { ...read, reads: literalReads(read.reads), values, literal: true };
+    return "const" in node && Array.isArray(node.enum) && own !== undefined ? { ...read, values, literal: true } : { ...read, values };
   }
 
   /**
@@ -571,7 +585,9 @@ class SchemaReader {
     through: string | undefined,
   ): OwnRead {
     if (own.none || negation === false) return own;
-    const reads = this.joined([own.reads, this.nodeRead(DYN, base, `${pointer}/not`, NO_SCHEMA_READS).reads]);
+    // A `const` or `enum` there excludes a member by its values.
+    const byValue = isSchemaObject(negation) && ("const" in negation || "enum" in negation) ? true : undefined;
+    const reads = this.joined([own.reads, this.nodeRead(DYN, base, `${pointer}/not`, NO_SCHEMA_READS, undefined, byValue).reads]);
     if (negation === true || (isSchemaObject(negation) && admitsEveryValue(negation))) {
       return { type: DYN, reads, none: { keywords: ["not"] } };
     }
@@ -616,6 +632,11 @@ class SchemaReader {
       const typed = held.filter((holder) => holder.typed).length;
       for (const holder of held) if (!holder.typed || typed > 1) compared.push(holder.reads);
     }
+  }
+
+  /** The fields at `names` whose value sets a meeting of `first` and `second` met, read for their values. */
+  compareValues(compared: SchemaReads[], first: CelType, second: CelType, names: readonly string[]): void {
+    for (const name of names) compared.push(literalReads(this.joined(this.heldByBoth(first, second, name).map((holder) => holder.reads))));
   }
 
   /** A site's meet past the limit, reported at its node and read as {@link joinedMembers} of what it met. */
@@ -1204,7 +1225,10 @@ class SchemaReader {
     if (parts.length === 0) return { type: DYN, reads: NO_SCHEMA_READS };
     if (parts.length === 1) return parts[0]!;
     const compared: SchemaReads[] = [];
-    const reads = () => this.joined([...parts.map((part) => part.reads), ...compared]);
+    // Parts whose sets meet each other are read for their values.
+    const valued = parts.filter((part) => part.values !== undefined).length > 1;
+    const partReads = parts.map((part) => (valued && part.values !== undefined ? literalReads(part.reads) : part.reads));
+    const reads = () => this.joined([...partReads, ...compared]);
     // A part admitting no value leaves nothing for the others to admit.
     const none = parts.find((part) => part.none)?.none;
     if (none) return { type: DYN, reads: reads(), none };
@@ -1225,7 +1249,7 @@ class SchemaReader {
         through,
         parts.map((part) => part.keyword),
       );
-      return { type: joined, reads: this.joined(parts.map((part) => part.reads)), ...(values === undefined ? {} : { values }) };
+      return { type: joined, reads: this.joined(partReads), ...(values === undefined ? {} : { values }) };
     }
     return { type, reads: reads(), ...(values === undefined ? {} : { values }) };
   }
@@ -1266,8 +1290,10 @@ function nodeRead(
   pointer: string,
   reads: SchemaReads,
   from?: SchemaDependency,
+  literal?: true,
 ): Read {
-  return { type, reads: { nodes: [{ document, pointer, reads }], whole: [] }, node: from ?? { document, pointer } };
+  const node = literal ? { document, pointer, reads, literal } : { document, pointer, reads };
+  return { type, reads: { nodes: [node], whole: [] }, node: from ?? { document, pointer } };
 }
 
 /** The JSON type a constant or an enumerated value holds. */
@@ -1446,6 +1472,14 @@ class Meeting {
     if (!site) return;
     if (this.mode === 1) site.reader.compare(site.compared, second, first, keys.map(swappedPosition));
     else site.reader.compare(site.compared, first, second, keys);
+  }
+
+  /** The fields at `names` whose value sets this meeting meets. */
+  compareValues(first: CelType, second: CelType, names: readonly string[]): void {
+    const site = this.site;
+    if (!site || names.length === 0) return;
+    if (this.mode === 1) site.reader.compareValues(site.compared, second, first, names);
+    else site.reader.compareValues(site.compared, first, second, names);
   }
 
   place<T extends CelType>(built: T, first: CelType, second: CelType, positions?: ReadonlyMap<EdgeKey, MemberPosition>): T {
@@ -1690,6 +1724,11 @@ function intersectRecords(left: RecordType, right: RecordType, meeting: Meeting)
   if (both) keys.push(ADDITIONAL_EDGE);
   keys.push(...positions.values());
   meeting.compare(left, right, keys);
+  meeting.compareValues(
+    left,
+    right,
+    plans.filter((plan) => left.fieldEnums?.has(plan.name) && right.fieldEnums?.has(plan.name)).map((plan) => plan.name),
+  );
   const fields = new Map<string, CelType>();
   const enums = new Map<string, readonly FieldEnumValue[]>();
   for (const plan of plans) {

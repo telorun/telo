@@ -6,32 +6,28 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadFile, ROOT } from "./configuration-corpus.js";
-import { flagTargets, loadGenerated } from "./configuration-cost-fixtures.js";
+import { flagTargets, loadGenerated, RUN } from "./configuration-cost-fixtures.js";
 
-/** How often each per-declaration own stage is evaluated while `analyze` runs,
- *  and whether any evaluation ran inside a configuration run. */
-function stageEvaluations(analyze: () => void): { counts: Map<OwnStage, number>; inRuns: OwnStage[] } {
+/** How often each per-declaration own stage is evaluated while `analyze` runs. */
+function stageEvaluations(analyze: () => void): { counts: Map<OwnStage, number> } {
   const counts = new Map<OwnStage, number>();
-  const inRuns: OwnStage[] = [];
-  const stop = observeOwnStages((stage, configurationRun) => {
+  const stop = observeOwnStages((stage) => {
     counts.set(stage, (counts.get(stage) ?? 0) + 1);
-    if (configurationRun) inRuns.push(stage);
   });
   try {
     analyze();
   } finally {
     stop();
   }
-  return { counts, inRuns };
+  return { counts };
 }
 
 describe("the per-declaration own stages", () => {
-  it("are evaluated once per key of a declaration's own region and in no run: fixture S at N=1, 4 and 8 — linear in its choices, not in its configurations", async () => {
+  it("are evaluated once per key of a declaration's own region: fixture S at N=1, 4 and 8 — linear in its choices, not in its configurations", async () => {
     const totals: number[] = [];
     for (const n of [1, 4, 8]) {
       const loaded = await loadGenerated(`own-stage-count-S-${n}.yaml`, flagTargets(n));
-      const { counts, inRuns } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
-      expect(inRuns).toEqual([]);
+      const { counts } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
       // Every stage judges the same keys' declarations.
       const evaluated = new Set(OWN_STAGES.filter((stage) => counts.has(stage)).map((stage) => counts.get(stage)));
       expect(evaluated.size).toBe(1);
@@ -46,11 +42,10 @@ describe("the per-declaration own stages", () => {
 });
 
 describe("a named shape's own reference-slot checks", () => {
-  it("are evaluated per key of the shape's own region and in no run", async () => {
+  it("are evaluated per key of the shape's own region", async () => {
     const text = readFileSync(fileURLToPath(new URL("../../../tests/__fixtures__/configurations/shape-ref-slot-choice.yaml", import.meta.url)), "utf8");
     const loaded = await loadGenerated("own-stage-count-shape.yaml", text);
-    const { counts, inRuns } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
-    expect(inRuns).toEqual([]);
+    const { counts } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
     expect(counts.get("shapeRefSlots")).toBeGreaterThan(0);
   }, 60_000);
 });
@@ -93,4 +88,64 @@ describe("an own-check site at a slot a varying named shape declares", () => {
     // not; the inner slot's, beneath the drawn-out declaration, the same.
     expect(doors).toEqual({ "": 1, handler: 2, "handler.child": 2 });
   }, 60_000);
+});
+
+describe("a declaration nothing in it varies", () => {
+  /** A templated kind whose body emits one sequence per item: a forward view
+   *  per item, each cut into sites at its step and the step's value. */
+  const fannedSequences = (n: number): string =>
+    [
+      "kind: Telo.Application",
+      "metadata: { name: FannedSequences }",
+      "imports:",
+      `  Run: ${RUN}`,
+      "targets:",
+      "  - !ref fan",
+      "---",
+      "kind: Telo.Definition",
+      "metadata: { name: Fan }",
+      "capability: Telo.Runnable",
+      "schema:",
+      "  type: object",
+      "  required: [items]",
+      "  properties:",
+      "    items: { type: array, items: { type: string } }",
+      "resources:",
+      "  - !for-each",
+      "    metadata: { name: members }",
+      '    in: !cel "self.items"',
+      "    emit:",
+      "      kind: Telo.Sequence",
+      "      steps:",
+      '        - { name: s, value: !cel "each.value" }',
+      "targets:",
+      "  - !for-each",
+      '    in: !cel "self.items"',
+      "    emit: !ref members[each.index]",
+      "---",
+      "kind: FannedSequences.Fan",
+      "metadata: { name: fan }",
+      `items: [${Array.from({ length: n }, (_, i) => `item${i}`).join(", ")}]`,
+      "",
+    ].join("\n");
+
+  it("is judged by one own-check door, whatever sites it is cut into", async () => {
+    const n = 4;
+    const loaded = await loadGenerated("own-stage-count-fanned.yaml", fannedSequences(n));
+    const doors = new Map<string, number>();
+    const stop = observeKeyCosts((cost) => {
+      if (cost.kind !== "door" || cost.family !== "schema") return;
+      const view = String((JSON.parse(cost.site) as unknown[])[5]);
+      doors.set(view, (doors.get(view) ?? 0) + 1);
+    });
+    let diagnostics: readonly { code?: unknown }[];
+    try {
+      diagnostics = new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+    } finally {
+      stop();
+    }
+    expect(diagnostics).toEqual([]);
+    const views = Array.from({ length: n }, (_, i) => `fan→members[${i}]`);
+    expect(Object.fromEntries(views.map((view) => [view, doors.get(view)]))).toEqual(Object.fromEntries(views.map((view) => [view, 1])));
+  }, 120_000);
 });

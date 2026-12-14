@@ -83,10 +83,10 @@ export function provenWhereTrue(condition: CelNode): readonly Proof[] {
   switch (condition.kind) {
     case "binary":
       if (condition.operator === "!=") {
-        return [...nullTest(condition), ...typeTest(condition, false), ...equalityTest(condition, false)];
+        return [...nullTest(condition), ...typeTest(condition, false), ...comparisonTest(condition, false)];
       }
-      if (condition.operator === "==") return [...typeTest(condition, true), ...equalityTest(condition, true)];
-      if (condition.operator === "in") return membershipTest(condition, true);
+      if (condition.operator === "==") return [...typeTest(condition, true), ...comparisonTest(condition, true)];
+      if (condition.operator === "in") return comparisonTest(condition, true);
       if (condition.operator === "&&") {
         return [...provenWhereTrue(condition.left), ...provenWhereTrue(condition.right)];
       }
@@ -105,10 +105,10 @@ export function provenWhereFalse(condition: CelNode): readonly Proof[] {
   switch (condition.kind) {
     case "binary":
       if (condition.operator === "==") {
-        return [...nullTest(condition), ...typeTest(condition, false), ...equalityTest(condition, false)];
+        return [...nullTest(condition), ...typeTest(condition, false), ...comparisonTest(condition, false)];
       }
-      if (condition.operator === "!=") return [...typeTest(condition, true), ...equalityTest(condition, true)];
-      if (condition.operator === "in") return membershipTest(condition, false);
+      if (condition.operator === "!=") return [...typeTest(condition, true), ...comparisonTest(condition, true)];
+      if (condition.operator === "in") return comparisonTest(condition, false);
       if (condition.operator === "||") {
         return [...provenWhereFalse(condition.left), ...provenWhereFalse(condition.right)];
       }
@@ -158,26 +158,50 @@ function memberTest(call: Extract<CelNode, { kind: "call" }>): readonly Proof[] 
   return chain === undefined ? [] : [{ chain, member: argument.field }];
 }
 
-/** What `x == lit` (either order) proves where it holds (`holds`) or fails. */
-function equalityTest(comparison: Extract<CelNode, { kind: "binary" }>, holds: boolean): readonly Proof[] {
-  const { left, right } = comparison;
-  const literal = literalValue(right);
-  if (literal !== undefined) return comparedProofs(left, [literal.value], holds);
-  const other = literalValue(left);
-  return other === undefined ? [] : comparedProofs(right, [other.value], holds);
+/** What `x == lit` (either order) or `x in [lit, …]` proves where it holds (`holds`) or fails. */
+function comparisonTest(comparison: Extract<CelNode, { kind: "binary" }>, holds: boolean): readonly Proof[] {
+  const compared = comparedWithLiterals(comparison);
+  return compared === undefined ? [] : comparedProofs(compared.node, compared.values, holds);
 }
 
-/** What `x in [lit, …]` proves, every element a literal written plainly. */
-function membershipTest(comparison: Extract<CelNode, { kind: "binary" }>, holds: boolean): readonly Proof[] {
-  const list = comparison.right;
-  if (list.kind !== "list") return [];
+/**
+ * The side an equality (`x == lit`, either order, or `!=`) or a membership (`x in [lit, …]`,
+ * every element a literal written plainly) compares with literals, and the literals.
+ */
+function comparedWithLiterals(comparison: CelNode): { node: CelNode; values: readonly CelValue[] } | undefined {
+  if (comparison.kind !== "binary") return undefined;
+  const { left, right } = comparison;
+  if (comparison.operator === "==" || comparison.operator === "!=") {
+    const literal = literalValue(right);
+    if (literal !== undefined) return { node: left, values: [literal.value] };
+    const other = literalValue(left);
+    return other === undefined ? undefined : { node: right, values: [other.value] };
+  }
+  if (comparison.operator !== "in" || right.kind !== "list") return undefined;
   const values: CelValue[] = [];
-  for (const element of list.elements) {
+  for (const element of right.elements) {
     const literal = element.optional ? undefined : literalValue(element.value);
-    if (literal === undefined) return [];
+    if (literal === undefined) return undefined;
     values.push(literal.value);
   }
-  return comparedProofs(comparison.left, values, holds);
+  return { node: left, values };
+}
+
+/**
+ * The member read a comparison with literals tests — `<chain>.m` or `<chain>['m']` — whose
+ * proof tells the shapes of its chain apart by the member's values: a discriminant test. A
+ * test against `null` alone is none, since whether a set holds null is its kinds' to say.
+ */
+export function discriminantRead(comparison: CelNode): CelNode | undefined {
+  const compared = comparedWithLiterals(comparison);
+  if (compared === undefined || !comparesValues(compared.values)) return undefined;
+  const read = memberByName(compared.node);
+  return read !== undefined && chainText(read.operand) !== undefined ? compared.node : undefined;
+}
+
+/** Whether a test against these literals reads a value set's values rather than its kinds: some literal is not `null`. */
+export function comparesValues(values: readonly CelValue[]): boolean {
+  return values.some((value) => value !== null);
 }
 
 /**

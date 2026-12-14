@@ -277,7 +277,7 @@ export function visitManifest(
     let scopes: readonly DeclaredScope[] = [];
 
     if (wantsRefs || wantsScope || wantsSchemaFrom) {
-      const sites = registry.referenceSites(r, aliases, aliasesByModule);
+      const sites = registry.referenceSites(r, aliases, aliasesByModule, r, options.shapes);
 
       if (wantsRefs || wantsScope) {
         const scopeRefEntries: { path: string; refName: string }[] = [];

@@ -59,7 +59,7 @@ use crate::json_value::JsonValue;
 use crate::type_expression::CelTypeTextError;
 use crate::type_visits::count_type_visit;
 use crate::schema_dependencies::{
-    joined_reads, kept_in, no_schema_reads, node_read, type_identity, EdgeKey, MemberReads,
+    joined_reads, kept_in, literal_reads, no_schema_reads, node_read, type_identity, EdgeKey, MemberReads,
     SchemaProvenance, SchemaReads, ELEMENT_EDGE,
 };
 use crate::schema_nodes::{same_type, SchemaNodeAt};
@@ -270,6 +270,7 @@ pub(crate) fn read_schema_type(
         containers: HashMap::new(),
         holder_table: HashMap::new(),
         met_unions: HashMap::new(),
+        literal_nodes: HashSet::new(),
     };
     let root = document.root.clone().unwrap_or_else(|| Arc::clone(&document.node));
     reader.tasks.push(Task::Read(Visit {
@@ -760,6 +761,8 @@ struct SchemaReader<'c, 'a> {
     holder_table: HashMap<((u8, usize), EdgeKey, bool), (CelType, Arc<Holder>)>,
     /// The unions a meet built rather than answered as a side, held.
     met_unions: HashMap<(u8, usize), CelType>,
+    /// The nodes being read whose own values were met with another set, so reading them reads them.
+    literal_nodes: HashSet<usize>,
 }
 
 /// One meet's answer, beside the two sides it was asked of (held, so their addresses are never
@@ -874,7 +877,8 @@ impl SchemaReader<'_, '_> {
                 Task::Read(visit) => self.read(visit)?,
                 Task::Finish { root, node, base, pointer } => {
                     let (ty, own, from, none, values) = self.values.pop().expect("a read leaves its type");
-                    let read = self.node_read(&base, &pointer, own);
+                    let literal = self.literal_nodes.remove(&identity(&node));
+                    let read = self.node_read(&base, &pointer, own, literal);
                     let from = from.unwrap_or(SchemaNodeAt { document: base, pointer });
                     // A union a meet built is the conversion's one copy of it, which containers
                     // hold: this node places its own.
@@ -961,7 +965,18 @@ impl SchemaReader<'_, '_> {
                 }
                 Task::OwnValues(node) => {
                     let read = self.values.last_mut().expect("the node's own type");
-                    read.4 = intersect_values(vec![read.4.take(), own_values(&node)]);
+                    let own = own_values(&node);
+                    let met = read.4.take();
+                    // A set met with another is read by value: this node's, and what the parts' came from.
+                    let intersected = met.is_some() && own.is_some();
+                    let both = keyword(&node, "const").is_some() && array_keyword(&node, "enum").is_some() && own.is_some();
+                    read.4 = intersect_values(vec![met, own]);
+                    if intersected {
+                        read.1 = literal_reads(Arc::clone(&read.1));
+                    }
+                    if intersected || both {
+                        self.literal_nodes.insert(identity(&node));
+                    }
                 }
             }
         }
@@ -1504,7 +1519,7 @@ impl SchemaReader<'_, '_> {
             self.report(&at, vec!["$ref"], UnjudgedReason::ReferenceUnresolved, None);
             // Where it points is read all the same: a node appearing there would answer it. The
             // type is still read from the reference, since nothing stands where it points.
-            let reads = self.node_read(&at.root, &Pointer::written(pointer), no_schema_reads());
+            let reads = self.node_read(&at.root, &Pointer::written(pointer), no_schema_reads(), false);
             self.values.push((DYN, reads, None, None, None));
             return;
         };
@@ -1526,7 +1541,12 @@ impl SchemaReader<'_, '_> {
         if parts.len() <= 1 {
             return parts.pop().unwrap_or_else(|| (DYN, no_schema_reads(), None, None, None));
         }
-        let own: Vec<Arc<SchemaReads>> = parts.iter().map(|(_, reads, ..)| Arc::clone(reads)).collect();
+        // Parts whose sets meet each other are read for their values.
+        let valued = parts.iter().filter(|(.., values)| values.is_some()).count() > 1;
+        let own: Vec<Arc<SchemaReads>> = parts
+            .iter()
+            .map(|(_, reads, .., values)| if valued && values.is_some() { literal_reads(Arc::clone(reads)) } else { Arc::clone(reads) })
+            .collect();
         // A part admitting no value leaves nothing for the others to admit.
         if let Some(none) = parts.iter().find_map(|(_, _, _, none, _)| none.clone()) {
             return (DYN, self.joined(own), None, Some(none), None);
@@ -1809,7 +1829,9 @@ impl SchemaReader<'_, '_> {
         if none.is_some() || matches!(*negation, JsonValue::Bool(false)) {
             return (ty, reads, from, none, None);
         }
-        let not = self.node_read(&at.base, &at.pointer.extended("/not".into()), no_schema_reads());
+        // A `const` or `enum` there excludes a member by its values.
+        let by_value = matches!(*negation, JsonValue::Object(_)) && (keyword(&negation, "const").is_some() || keyword(&negation, "enum").is_some());
+        let not = self.node_read(&at.base, &at.pointer.extended("/not".into()), no_schema_reads(), by_value);
         let reads = self.joined(vec![reads, not]);
         let nothing = || Some(vec!["not"]);
         match &*negation {
@@ -1942,21 +1964,21 @@ impl SchemaReader<'_, '_> {
     }
 
     /// [`node_read`], counting the node it reads.
-    fn node_read(&mut self, document: &Arc<JsonValue>, pointer: &Pointer, reads: Arc<SchemaReads>) -> Arc<SchemaReads> {
+    fn node_read(&mut self, document: &Arc<JsonValue>, pointer: &Pointer, reads: Arc<SchemaReads>, literal: bool) -> Arc<SchemaReads> {
         self.reads_entries += 1;
-        node_read(document, pointer, reads)
+        node_read(document, pointer, reads, literal)
     }
 
     /// The type a node read as itself, and that node.
     fn this_node(&mut self, visit: &Visit, ty: CelType) -> Value {
-        let reads = self.node_read(&visit.base, &visit.pointer, no_schema_reads());
+        let reads = self.node_read(&visit.base, &visit.pointer, no_schema_reads(), false);
         (ty, reads, Some(SchemaNodeAt { document: Arc::clone(&visit.base), pointer: visit.pointer.clone() }), None, None)
     }
 
     /// A reading of types read whole.
     fn whole_reads(&mut self, whole: Vec<(CelType, Arc<SchemaReads>)>) -> Arc<SchemaReads> {
         self.reads_entries += whole.len();
-        Arc::new(SchemaReads { nodes: Vec::new(), whole, parts: Vec::new() })
+        Arc::new(SchemaReads { nodes: Vec::new(), whole, parts: Vec::new(), literal: false })
     }
 
     /// The node the first branch holding a member read it from.
@@ -2138,6 +2160,8 @@ impl Position {
 /// it built (`place`), with what each member of a record met from pattern parts stands on.
 trait Meeting {
     fn compare(&mut self, first: &CelType, second: &CelType, keys: &[Position]);
+    /// The fields at `names` whose value sets this meeting meets, read for their values.
+    fn compare_values(&mut self, first: &CelType, second: &CelType, names: &[&str]);
     /// The container the conversion keeps for one a meet built.
     fn place(&mut self, built: CelType, first: &CelType, second: &CelType, positions: &HashMap<EdgeKey, Position>) -> CelType;
     /// The union the conversion keeps for one a meet built.
@@ -2176,6 +2200,14 @@ impl Meeting for PartMeeting<'_, '_, '_> {
             }
             let typed = held.iter().filter(|holder| holder.typed).count();
             self.compared.extend(held.iter().filter(|holder| !holder.typed || typed > 1).map(|holder| Arc::clone(&holder.reads)));
+        }
+    }
+
+    fn compare_values(&mut self, first: &CelType, second: &CelType, names: &[&str]) {
+        for name in names {
+            let held = self.reader.held_by_both(first, second, &Position::member(name));
+            let joined = self.reader.joined(held.iter().map(|holder| Arc::clone(&holder.reads)).collect());
+            self.compared.push(literal_reads(joined));
         }
     }
 
@@ -2244,6 +2276,7 @@ struct Unobserved {
 
 impl Meeting for Unobserved {
     fn compare(&mut self, _: &CelType, _: &CelType, _: &[Position]) {}
+    fn compare_values(&mut self, _: &CelType, _: &CelType, _: &[&str]) {}
     fn place(&mut self, built: CelType, _: &CelType, _: &CelType, _: &HashMap<EdgeKey, Position>) -> CelType {
         built
     }
@@ -3037,6 +3070,14 @@ fn intersect_types(left: &CelType, right: &CelType, meeting: &mut dyn Meeting) -
                 let sides = plan.sides;
                 if quiet == 0 {
                     meeting.compare(sides.0, sides.1, &keys);
+                    let valued: Vec<&str> = plan
+                        .fields
+                        .iter()
+                        .zip(&plan.enums)
+                        .filter(|(_, (left, right))| left.is_some() && right.is_some())
+                        .map(|((name, _), _)| *name)
+                        .collect();
+                    meeting.compare_values(sides.0, sides.1, &valued);
                 }
                 steps.push(Step::Records(RecordMeet {
                     left: plan.a,

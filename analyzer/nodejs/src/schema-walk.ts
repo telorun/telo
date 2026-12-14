@@ -172,8 +172,8 @@ export interface DrivenRef {
  *  a union — a branch that does not apply to this resource can only add what
  *  counts, never remove it. */
 export type DrivenSlot =
-  | { kind: "step"; slots: StepSlot[]; data: unknown[]; path: string }
-  | { kind: "ref"; slots: DrivenRef[]; data: unknown; path: string };
+  | { kind: "step"; slots: StepSlot[]; data: unknown[]; path: string; keys: (string | number)[] }
+  | { kind: "ref"; slots: DrivenRef[]; data: unknown; path: string; keys: (string | number)[] };
 
 /**
  * Every slot a kind's schema declares through which its resources drive
@@ -216,10 +216,10 @@ export function forEachDrivenSlot(
   if (!schema || typeof schema !== "object") return;
   for (const site of drivenSites(schema as Record<string, any>, data)) {
     if (site.steps.length > 0 && Array.isArray(site.data)) {
-      visit({ kind: "step", slots: site.steps, data: site.data, path: site.path });
+      visit({ kind: "step", slots: site.steps, data: site.data, path: site.path, keys: site.keys });
     } else if (site.refs.length > 0) {
       const slots = site.refs.map((ref) => ({ slot: ref.slot, fieldPath: ref.fieldPath, ref }));
-      visit({ kind: "ref", slots, data: site.data, path: site.path });
+      visit({ kind: "ref", slots, data: site.data, path: site.path, keys: site.keys });
     }
   }
 }

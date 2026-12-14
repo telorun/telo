@@ -1,7 +1,6 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeRelationParity, type RelationParityReport } from "../src/cel-site-judgements.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import { guardedReaders, UNGUARDED_READER_GROUPS, type RelationReader, type RelationReaderTable } from "../src/relation-sites.js";
 import { checkSchemaCompatibility } from "../src/schema-compat.js";
@@ -183,26 +182,16 @@ function conditionalDefaults(choices: boolean): string {
 describe("a projected contract's conditional modifier default", () => {
   const found = async (name: string, choices: boolean) => {
     const loaded = await loadGenerated(name, conditionalDefaults(choices));
-    const reports: RelationParityReport[] = [];
-    const stop = observeRelationParity((report) => reports.push(report));
-    try {
-      const diagnostics = new StaticAnalyzer()
-        .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments })
-        .filter((d) => d.code === "CONTRACT_INPUTS_MISMATCH" || d.code === "SCHEMA_NESTING_EXCEEDED")
-        .map((d) => `${d.code} ${(d.data as { path?: string }).path ?? ""}: ${d.message.replace(/ \(when [^)]*\)$/, "")}`.replace(/\.then(?=\.|$)/g, ""));
-      return { diagnostics: [...new Set(diagnostics)].sort(), reports };
-    } finally {
-      stop();
-    }
+    const diagnostics = new StaticAnalyzer()
+      .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments })
+      .filter((d) => d.code === "CONTRACT_INPUTS_MISMATCH" || d.code === "SCHEMA_NESTING_EXCEEDED")
+      .map((d) => `${d.code} ${(d.data as { path?: string }).path ?? ""}: ${d.message.replace(/ \(when [^)]*\)$/, "")}`.replace(/\.then(?=\.|$)/g, ""));
+    return { diagnostics: [...new Set(diagnostics)].sort() };
   };
 
   it("is decided per entry, through both drivers alike", async () => {
     const plain = await found("conditional-defaults-plain.yaml", false);
     const keyed = await found("conditional-defaults-choices.yaml", true);
-    expect(keyed.reports.flatMap((r) => [...r.census, ...r.regions, ...r.carves, ...r.observed, ...r.byName])).toEqual([]);
-    const by: Record<string, number> = {};
-    for (const r of keyed.reports) for (const [g, n] of Object.entries(r.anchorsByGroup)) by[g] = (by[g] ?? 0) + n;
-    expect(by.stepInputs).toBeGreaterThan(0);
     expect(keyed.diagnostics).toEqual(plain.diagnostics);
     // The key column takes the `then` default and refuses null; `name` takes
     // `else`; the nested entry's condition cannot be judged.

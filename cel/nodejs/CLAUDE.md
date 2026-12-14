@@ -639,7 +639,7 @@ hold dropped and a field none of whose values it holds carrying none. Each set i
 (null, bools, ints, doubles, strings by code point; a double's negative zero is zero) and is part of the
 record's type: record equality, the environment digest and the own-type agreement (which reads an `enum` as
 the set of its values beside the order its values' JSON types first appear in, the order of the union it
-reads as) all compare it as a set, so two shapes differing only in a constant are two members of a union.
+reads as — by those kinds alone at a `schemaDependencies` entry without `literal`) all compare it as a set, so two shapes differing only in a constant are two members of a union.
 A meet intersects the sets — `allOf` of `k: enum [a, b]` and `k: enum [b, c]` is `{b}`, and a `number` set met
 with `integer` keeps its integral values as ints — and an empty
 intersection makes the field absent, at a node met with itself and at a record meet alike; a field whose
@@ -1037,7 +1037,25 @@ position as `dyn`, and where several parts type a position other than `dyn` each
 positions beneath it — so a member one part alone types is listed only when a descent or a use reaches it.
 Entries are listed once, in the
 order the checker first read them. **Opt-in, because it costs**: unasked, nothing is collected (the
-recorder is never built); asked, each type and each reading is walked at most once per check.
+recorder is never built); asked, each type and each reading is walked at most once per check each way
+(plain, `literal`).
+
+**An entry carries `literal: true` where the check read the node's value set** — its `enum` / `const`
+values, not just the JSON kinds they read as. Everywhere else an input's values cannot move the answer,
+so a host keys the check by the declared type there, and two documents differing only in such a
+node's values give the check one answer. The engine marks: a **discriminant test** — the member read
+`<chain>.m == lit` (either order), `!=` or `in [lit, …]` compares, unless every literal is `null`
+(whether a set holds null is its kinds' to say); a **narrowing** by such a proof — the member's node in
+each shape of the union, read wherever the narrowed chain is, an assumption's proof included; the
+**discriminant hint** — each field whose sets the hint compared; a **record used whole** — the reading
+of each field the record carries a value set for; a **result origin's node**, when the check answers
+`resultOrigins`, since a host holds it to a slot schema; and the **conversion's own value reads** — a
+node whose `const` and `enum` intersect, or whose own set meets the set its parts say (it and those
+parts), the parts of an `allOf` meeting two sets, the fields two records' meet intersects the sets of,
+and a `not` holding `const` or `enum`, which excludes by value. A reading marked `literal` lists
+everything beneath it so; a node read both ways is listed once, `literal`, at its first place. A union
+branch kept beside an equal dropped one is the one value comparison not marked: the dropped branch is
+read whole, the kept one as a member, which is the listing's existing treatment of any difference there.
 
 **A namespaced function's result may be declared as a JSON Schema document** (`{ name, returns: { schema,
 document? } }`), converted through the environment's resolver exactly as a schema-typed variable is: a call
@@ -1045,10 +1063,14 @@ lists the result's root, a read through it lists what it reads, and what the con
 is in `schemaReports()` under `<namespace>.<name>`. The provenance is the environment's, beside the
 declaration rather than on `NamespaceFunction`, whose fields stay the declaration a host can build. **The
 engine answers whether two versions agree on a listed node's own type** (`schemaOwnTypesAgree(left, right,
-pointer, { resolveSchemaType?, answersAgree? })`, `schema-own-type.ts`), by the one definition above with
+at, { resolveSchemaType?, answersAgree? })`, `schema-own-type.ts`), by the one definition above with
 every subschema position masked to its presence and form: a node missing in both agrees, missing in one
 does not, and a resolver answer is compared by name and arguments or by the document's identity unless the
-host says how. A host never compares keywords itself, so the definition lives in one place.
+host says how. `at` is a pointer or a check's entry (`SchemaOwnTypeEntry`, which a `schemaDependencies`
+entry is): **at an entry without `literal` a `const` is compared by its value's JSON kind and an `enum` by
+the order its values' kinds first appear in**, so two documents differing only in such values agree;
+at a `literal` entry, or a bare pointer, both are compared by value. A host never compares keywords
+itself, so the definition lives in one place.
 
 **A check can name the node each verdict and its result were read from** (`check(source, { schemaNodes:
 true })`, `schema-nodes.ts`), so a host words a finding from the node the engine judged, reading only that

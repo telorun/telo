@@ -1,0 +1,5 @@
+units:
+  analyzer: Fixed
+body: telo check no longer refuses with BRANCH_UNDECIDABLE a template body's choice
+  decided by a resource that only some configurations declare; it judges each value the
+  resource's input takes.

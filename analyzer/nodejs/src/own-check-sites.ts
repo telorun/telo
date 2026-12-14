@@ -26,7 +26,7 @@
  * extracted position itself is never cut, its holder's verdict reading the
  * reference. Beneath a scope member, left in place, its holder's and its own
  * kind's together. An object holding a `kind` anywhere else is the holder's
- * content. Which is which is the configuration runs' own enumeration
+ * content. Which is which is the enumeration of nested declarations
  * ({@link nestedPlacesOf}), never an object's shape.
  *
  * A slot a varying named shape declares draws its value out only where the

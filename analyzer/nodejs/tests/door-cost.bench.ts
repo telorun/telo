@@ -23,6 +23,7 @@ import {
   relationPadding,
   scopePadding,
 } from "./configuration-cost-fixtures.js";
+import { configurationsWithin } from "./configuration-enumeration.js";
 
 /**
  * What building the keys' environments costs, read off the analysis's counters
@@ -37,7 +38,7 @@ import {
  *    globals base plus the entries its classes narrow, so the nodes per CEL and
  *    schema key and the time per key stay flat in P.
  *  - `V` at N = 1, 2, 4, 8 and the configuration-cost application (`isolated`
- *    and `reached`) at none, 1, 2 and 4 configurations: shared setups, door environments,
+ *    and `reached`) at none, 1, 2 and 4 configurations: whole runs, door environments,
  *    keys, own-check keys, `scopeFor` calls, typed CEL environments built (each a distinct
  *    content, at most one per key) and declarations normalized (an invariant
  *    one once per distinct outcome of the references it stamps); of the
@@ -151,7 +152,7 @@ import {
 const V = (process.env.DOOR_COST_V ?? "1,2,3,4,8").split(",").map(Number);
 
 interface Counted {
-  setups: number;
+  wholes: number;
   doors: number;
   owns: number;
   scopes: number;
@@ -206,7 +207,6 @@ interface Counted {
    *  keys whose by-name nodes differ from those declarations' read extent. */
   door: Record<Family, { perKey: number; total: number; byName: number; byNameOff: number; whole: number; wholeReads: Set<string> }>;
   totalMs: number;
-  loopMs: number;
 }
 
 type Family = "cel" | "schema" | "relation";
@@ -234,7 +234,7 @@ function ofDeclaration(site: string, name: string): boolean {
 
 function counted(run: () => void, sequenceName = "sequence"): Counted {
   const out: Counted = {
-    setups: 0,
+    wholes: 0,
     doors: 0,
     owns: 0,
     scopes: 0,
@@ -290,7 +290,6 @@ function counted(run: () => void, sequenceName = "sequence"): Counted {
       relation: { perKey: 0, total: 0, byName: 0, byNameOff: 0, whole: 0, wholeReads: new Set() },
     },
     totalMs: 0,
-    loopMs: 0,
   };
   /** The by-name extent of the key whose door was last built, by site. */
   const byNameExtents = new Map<string, number>();
@@ -301,7 +300,7 @@ function counted(run: () => void, sequenceName = "sequence"): Counted {
   const extents = new Map<string, number>();
   const celExtents = new Map<string, number>();
   const stopRuns = observeAnalysisRuns((purpose) => {
-    if (purpose === "setup") out.setups++;
+    if (purpose === "whole") out.wholes++;
     else if (purpose === "own") out.owns++;
   });
   const stopCosts = observeKeyCosts((cost) => {
@@ -373,9 +372,7 @@ function counted(run: () => void, sequenceName = "sequence"): Counted {
         }
       }
     }
-    else if (cost.kind === "run") {
-      if (cost.purpose === "configuration" || cost.purpose === "unreachable") out.loopMs += cost.milliseconds;
-    } else if (cost.kind === "region") out.regionNodes += cost.nodes;
+    else if (cost.kind === "region") out.regionNodes += cost.nodes;
     else if (cost.kind === "door" && cost.family === "cel") {
       out.doors++;
       out.doorMs += cost.milliseconds;
@@ -420,7 +417,7 @@ function counted(run: () => void, sequenceName = "sequence"): Counted {
 
 function row(label: string, c: Counted): string {
   return (
-    `${label}: setups=${c.setups} doors(keys)=${c.doors} own(keys)=${c.owns} scopeFor=${c.scopes} typedEnvironments=${c.environments} ` +
+    `${label}: wholes=${c.wholes} doors(keys)=${c.doors} own(keys)=${c.owns} scopeFor=${c.scopes} typedEnvironments=${c.environments} ` +
     `normalizations=${c.normalizations} invariant=${c.invariant} (distinct pairs ${c.invariantPairs}) ` +
     `relation(keys)=${c.relationKeys} over ${c.relationSites} sites (≤${c.keysPerSite} per site; ≤${c.nodesPerKey} nodes per key, ` +
     `${c.relationNodes} in all; regions normalized ${c.regionNodes} nodes) other own(keys)=${c.owns - c.relationKeys} ` +
@@ -444,7 +441,7 @@ function row(label: string, c: Counted): string {
     `in all ${FAMILIES.map((f) => c.door[f].total).join("/")}, of declarations reached by name ` +
     `${FAMILIES.map((f) => c.door[f].byName).join("/")} (${FAMILIES.map((f) => c.door[f].byNameOff).join("/")} keys off their read extent) ` +
     `whole by name ${FAMILIES.map((f) => `${c.door[f].whole}${c.door[f].wholeReads.size > 0 ? ` [${[...c.door[f].wholeReads].sort().join(",")}]` : ""}`).join("/")} ` +
-    `analyze=${c.totalMs.toFixed(0)}ms post-loop=${(c.totalMs - c.loopMs).toFixed(0)}ms`
+    `analyze=${c.totalMs.toFixed(0)}ms`
   );
 }
 
@@ -962,7 +959,7 @@ describe("within", () => {
       `${label} within each configuration`,
       () => {
         const options = { moduleDocuments };
-        const { configurations } = new StaticAnalyzer().configurationsOf(manifests, options);
+        const configurations = configurationsWithin(new StaticAnalyzer().configurationsOf(manifests, options).dimensions);
         let keysPerSite = 0;
         let held = 0;
         let varying = 0;

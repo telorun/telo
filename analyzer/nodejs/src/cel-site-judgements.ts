@@ -1,7 +1,6 @@
 /**
  * Every judgement of a CEL site, for whoever counts them: which site, under
- * which key, and whether a configuration run made it — which none should, a
- * site being judged once per key outside every configuration run.
+ * which key.
  *
  * Browser-safe.
  */
@@ -13,7 +12,6 @@ export interface CelSiteJudgement {
   /** The site judged, at a run judging sites; undefined elsewhere. */
   readonly site: string | undefined;
   readonly key: string | undefined;
-  readonly configurationRun: boolean;
 }
 
 let observer: ((judgement: CelSiteJudgement) => void) | undefined;
@@ -32,12 +30,11 @@ export function reportCelSiteJudgement(judgement: CelSiteJudgement): void {
 
 /**
  * What one analysis pass over a manifest set is for: the whole analysis of a
- * set holding no choice, the registration every configuration reads, one
- * configuration, a branch no configuration takes — or the environment one key
- * of a CEL site (`door`) or of a declaration's own checks (`own`) is judged in,
- * which is no analysis of a configuration at all.
+ * set holding no choice — or the environment one key of a CEL site (`door`)
+ * or of a declaration's own checks (`own`) is judged in, which is no analysis
+ * of a configuration at all.
  */
-export type AnalysisRunPurpose = "whole" | "setup" | "configuration" | "unreachable" | "door" | "own";
+export type AnalysisRunPurpose = "whole" | "door" | "own";
 
 let runObserver: ((purpose: AnalysisRunPurpose) => void) | undefined;
 
@@ -51,30 +48,6 @@ export function observeAnalysisRuns(listener: (purpose: AnalysisRunPurpose) => v
 
 export function reportAnalysisRun(purpose: AnalysisRunPurpose): void {
   runObserver?.(purpose);
-}
-
-/** What one analysis pass returns toward the output: its findings, whether it
- *  settled rule verdicts of its own, and what it found in the dependency
- *  definitions it reached. */
-export interface RunContribution {
-  readonly diagnostics: readonly AnalysisDiagnostic[];
-  readonly ruleVerdicts: boolean;
-  readonly dependencyDefinitionFindings: readonly AnalysisDiagnostic[];
-}
-
-let runFindingObserver: ((purpose: AnalysisRunPurpose, contribution: RunContribution) => void) | undefined;
-
-/** Observe, until the returned function is called, what each analysis pass
- *  contributes as it returns it. */
-export function observeRunFindings(listener: (purpose: AnalysisRunPurpose, contribution: RunContribution) => void): () => void {
-  runFindingObserver = listener;
-  return () => {
-    if (runFindingObserver === listener) runFindingObserver = undefined;
-  };
-}
-
-export function reportRunFindings(purpose: AnalysisRunPurpose, contribution: () => RunContribution): void {
-  if (runFindingObserver) runFindingObserver(purpose, contribution());
 }
 
 /** A finding inside a lifted template body, as the analysis emits it: where
@@ -139,23 +112,43 @@ export type KeyCost =
   /** One reach of the boot walk read: an instance's declaration, or none. */
   | { readonly kind: "boot-visit"; readonly declaration: object | undefined }
   | { readonly kind: "typed-environment"; readonly content: string }
+  /** A site's context derived: its named shapes inlined, its fragments lifted
+   *  and its partial and nullable nodes marked, by the content it is keyed on. */
+  | { readonly kind: "context-derivation"; readonly content: string }
   /** One key's environment built: whether its key is one a kept configuration
    *  holds, and how many declarations and forward views present at its
    *  witness the configurations it is judged for vary. */
   | { readonly kind: "varying"; readonly live: boolean; readonly declarations: number }
+  /** A key's text derived from its classes — or the empty key's, once per
+   *  family judging it — by the text. */
+  | { readonly kind: "key-text"; readonly text: string }
   /** A region of a declaration normalized on its own, and the nodes it holds. */
   | { readonly kind: "region"; readonly declaration: object; readonly nodes: number }
   /** One reading of a pass over the union: a region it judged at a witness,
    *  for every configuration reading it alike. */
   | { readonly kind: "pass-reading"; readonly pass: "markReach" | "scopeMembers" | "zoneRequirements" | "zoneRegions" | "throwsCoverage" | "resourceInputs" | "optionalInputReferences" | "templateBody" | "referenceForms" | "needTable" | "texts" | "importHostPaths"; readonly declaration: object }
+  /** One walk of a declaration for its throws sites: its driven slots, or its
+   *  outcome lists (`throws-sites.ts`). */
+  | { readonly kind: "site-walk"; readonly walk: "driven" | "outcomes"; readonly declaration: object }
+  /** One catch list the throws stage judged in its own connectives, rather
+   *  than off the catch ladder of the one configuration: the declaration
+   *  writing it. */
+  | { readonly kind: "conditioned-catch-list"; readonly declaration: object }
   /** A union pass's table built: the findings it lists, each held under its
    *  own condition. */
   | { readonly kind: "pass-table"; readonly pass: string; readonly entries: number }
   /** One view of a declaration the call graph over every configuration reads:
    *  one chain of its options. */
   | { readonly kind: "graph-reading"; readonly declaration: object }
-  /** One side of a view's cut points the call graph reads the view on. */
-  | { readonly kind: "graph-side"; readonly declaration: object }
+  /** One element of a declaration holding a choice or a cut point entered in
+   *  the call graph's condition overlay: a node, an edge or a view. */
+  | { readonly kind: "graph-record"; readonly declaration: object }
+  /** One side of a view's cut points the call graph reads the view on, and
+   *  the nodes of the view it reads there. */
+  | { readonly kind: "graph-side"; readonly declaration: object; readonly nodes: number }
+  /** One graph build of the call graph over every configuration: a view's own,
+   *  or one a layer of views shares, and the views it serves. */
+  | { readonly kind: "graph-build"; readonly views: number }
   /** One key of a relation site judged, and the nodes of its declaration its
    *  environment holds: the anchor, the places it reads and what encloses
    *  them. */
@@ -287,120 +280,37 @@ export function observingKeyCosts(): boolean {
   return costObserver !== undefined;
 }
 
-/**
- * What the relation census and the region parts are held to, for whoever
- * checks them: at every configuration and every forced branch, a group's
- * enumeration of a declaration normalized whole against the census anchors
- * holding there, and each anchor's and read place's region normalized on its
- * own against the whole normalization restricted to it. Each mismatch names
- * what differs; none is reported where they agree. Checked only while
- * observed.
- */
-export interface RelationParityReport {
-  readonly witness: string;
-  readonly census: readonly string[];
-  readonly regions: readonly string[];
-  /** Each relation site whose findings judged on its carved regions differ
-   *  from those judged on the same regions whole, and each CEL or own-check
-   *  site whose findings judged in its key's environment differ from those
-   *  judged on its declarations whole with the module documents whole. */
-  readonly carves: readonly string[];
-  /** Where the observed-state class's flag differs from that of every
-   *  declaration and view present, or from a configuration run's own. */
-  readonly observed: readonly string[];
-  /** Each CEL, own-check or relation site whose findings — and a CEL site's
-   *  facts — judged with the declarations its key reaches by name held whole
-   *  differ from those judged with the parts its key holds of them. */
-  readonly byName: readonly string[];
-  /** How many CEL and own-check sites the carve comparison judged, and how
-   *  many of the CEL sites are a forward view's. */
-  readonly keySites: { readonly cel: number; readonly own: number; readonly views: number };
-  /** How many anchors were compared, by group, and region places. */
-  readonly anchors: number;
-  readonly anchorsByGroup: Readonly<Record<string, number>>;
-  readonly places: number;
-}
+let identifierObserver: (() => void) | undefined;
 
-let parityObserver: ((report: RelationParityReport) => void) | undefined;
-
-/** Observe the parity of every witness until the returned function is called. */
-export function observeRelationParity(listener: (report: RelationParityReport) => void): () => void {
-  parityObserver = listener;
-  return () => {
-    if (parityObserver === listener) parityObserver = undefined;
-  };
-}
-
-export function reportRelationParity(report: RelationParityReport): void {
-  parityObserver?.(report);
-}
-
-export function observingRelationParity(): boolean {
-  return parityObserver !== undefined;
-}
-
-/** One configuration's boot order as its run builds it, against the one the
- *  call graph over every configuration holds there. */
-export interface DependencyParityReport {
-  readonly assignment: string;
-  readonly run: readonly string[];
-  readonly lifted: readonly string[];
-  /** Every edge of the run's call graph, and the lifted graph's there. */
-  readonly edges: { readonly run: readonly string[]; readonly lifted: readonly string[] };
-  /** The edges reaching each node, in the order the graph lists them. */
-  readonly incoming: { readonly run: readonly string[]; readonly lifted: readonly string[] };
-}
-
-let dependencyParityObserver: ((report: DependencyParityReport) => void) | undefined;
-
-/** Observe the boot order's parity in every configuration until the returned
- *  function is called. */
-export function observeDependencyParity(listener: (report: DependencyParityReport) => void): () => void {
-  dependencyParityObserver = listener;
-  return () => {
-    if (dependencyParityObserver === listener) dependencyParityObserver = undefined;
-  };
-}
-
-export function reportDependencyParity(report: DependencyParityReport): void {
-  dependencyParityObserver?.(report);
-}
-
-export function observingDependencyParity(): boolean {
-  return dependencyParityObserver !== undefined;
-}
-
-let identifierObserver: ((configurationRun: boolean) => void) | undefined;
-
-/** Observe every run of the identifier pass — inside a configuration run or
+/** Observe every run of the identifier pass — in the plain driver or
  *  judging a key — until the returned function is called. */
-export function observeIdentifierPasses(listener: (configurationRun: boolean) => void): () => void {
+export function observeIdentifierPasses(listener: () => void): () => void {
   identifierObserver = listener;
   return () => {
     if (identifierObserver === listener) identifierObserver = undefined;
   };
 }
 
-export function reportIdentifierPass(configurationRun: boolean): void {
-  identifierObserver?.(configurationRun);
+export function reportIdentifierPass(): void {
+  identifierObserver?.();
 }
 
 /** The whole-application passes that carry presence conditions. */
 export type ConditionedPass = UnionPassName | "ruleAbsence" | "references" | "scopedImportCollisions";
 
-let conditionedPassObserver: ((pass: ConditionedPass, configurationRun: boolean) => void) | undefined;
+let conditionedPassObserver: ((pass: ConditionedPass) => void) | undefined;
 
 /** Observe every run of a condition-carrying pass — over the union, once, or
- *  inside a configuration run — until the returned function is called. */
-export function observeConditionedPasses(listener: (pass: ConditionedPass, configurationRun: boolean) => void): () => void {
+ *  in the plain driver — until the returned function is called. */
+export function observeConditionedPasses(listener: (pass: ConditionedPass) => void): () => void {
   conditionedPassObserver = listener;
   return () => {
     if (conditionedPassObserver === listener) conditionedPassObserver = undefined;
   };
 }
 
-export function reportConditionedPass(pass: ConditionedPass, configurationRun: boolean): void {
-  conditionedPassObserver?.(pass, configurationRun);
+export function reportConditionedPass(pass: ConditionedPass): void {
+  conditionedPassObserver?.(pass);
 }
 
 let passBranchObserver: ((pass: ConditionedPass, branch: object) => void) | undefined;
@@ -418,69 +328,68 @@ export function reportPassBranch(pass: ConditionedPass, branch: object): void {
   passBranchObserver?.(pass, branch);
 }
 
-let documentStageObserver: ((stage: DocumentStage, configurationRun: boolean) => void) | undefined;
+let documentStageObserver: ((stage: DocumentStage) => void) | undefined;
 
 /** Observe every evaluation of a document-level stage — over its keys, once
  *  for a kind document, or in a plain analysis — until the returned function
  *  is called. */
-export function observeDocumentStages(listener: (stage: DocumentStage, configurationRun: boolean) => void): () => void {
+export function observeDocumentStages(listener: (stage: DocumentStage) => void): () => void {
   documentStageObserver = listener;
   return () => {
     if (documentStageObserver === listener) documentStageObserver = undefined;
   };
 }
 
-export function reportDocumentStage(stage: DocumentStage, configurationRun: boolean): void {
-  documentStageObserver?.(stage, configurationRun);
+export function reportDocumentStage(stage: DocumentStage): void {
+  documentStageObserver?.(stage);
 }
 
-let ownStageObserver: ((stage: OwnStage, configurationRun: boolean) => void) | undefined;
+let ownStageObserver: ((stage: OwnStage) => void) | undefined;
 
 /** Observe every evaluation of a per-declaration own stage — judging a key, or
  *  in a plain analysis — until the returned function is called. */
-export function observeOwnStages(listener: (stage: OwnStage, configurationRun: boolean) => void): () => void {
+export function observeOwnStages(listener: (stage: OwnStage) => void): () => void {
   ownStageObserver = listener;
   return () => {
     if (ownStageObserver === listener) ownStageObserver = undefined;
   };
 }
 
-export function reportOwnStage(stage: OwnStage, configurationRun: boolean): void {
-  ownStageObserver?.(stage, configurationRun);
+export function reportOwnStage(stage: OwnStage): void {
+  ownStageObserver?.(stage);
 }
 
-let relationStageObserver: ((stage: RelationStage, configurationRun: boolean) => void) | undefined;
+let relationStageObserver: ((stage: RelationStage) => void) | undefined;
 
 /** Observe every evaluation of a per-declaration relational stage — judging a
  *  relation key, or in a plain analysis — until the returned function is called. */
-export function observeRelationStages(listener: (stage: RelationStage, configurationRun: boolean) => void): () => void {
+export function observeRelationStages(listener: (stage: RelationStage) => void): () => void {
   relationStageObserver = listener;
   return () => {
     if (relationStageObserver === listener) relationStageObserver = undefined;
   };
 }
 
-export function reportRelationStage(stage: RelationStage, configurationRun: boolean): void {
-  relationStageObserver?.(stage, configurationRun);
+export function reportRelationStage(stage: RelationStage): void {
+  relationStageObserver?.(stage);
 }
 
 /** The families whose rules are evaluated: a kind's resource rules and its
  *  referrer rules. */
 export type RuleFamily = "resourceRules" | "referrerRules";
 
-let ruleObserver: ((family: RuleFamily, configurationRun: boolean) => void) | undefined;
+let ruleObserver: ((family: RuleFamily) => void) | undefined;
 
-/** Observe every evaluation of a rule family — inside a keyed configuration
- *  run or judging a key — until the returned function is called. */
-export function observeRuleEvaluations(listener: (family: RuleFamily, configurationRun: boolean) => void): () => void {
+/** Observe every evaluation of a rule family — in the plain driver or judging a key — until the returned function is called. */
+export function observeRuleEvaluations(listener: (family: RuleFamily) => void): () => void {
   ruleObserver = listener;
   return () => {
     if (ruleObserver === listener) ruleObserver = undefined;
   };
 }
 
-export function reportRuleEvaluation(family: RuleFamily, configurationRun: boolean): void {
-  ruleObserver?.(family, configurationRun);
+export function reportRuleEvaluation(family: RuleFamily): void {
+  ruleObserver?.(family);
 }
 
 /**
@@ -490,10 +399,7 @@ export function reportRuleEvaluation(family: RuleFamily, configurationRun: boole
  */
 export type AnalysisStage =
   | "choices"
-  | "setupRun"
   | "definitions"
-  | "configurationList"
-  | "configurationCondition"
   | "union"
   | "namedShapes"
   | "keyParts"
@@ -515,9 +421,7 @@ export type AnalysisStage =
   | "passFindings"
   | "scopedImportCollisions"
   | "bodyFindings"
-  | "dependencyDefinitions"
-  | "configurationRuns"
-  | "deadBranchRuns";
+  | "dependencyDefinitions";
 
 let stageObserver: ((stage: AnalysisStage, phase: "start" | "end") => void) | undefined;
 

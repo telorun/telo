@@ -13,6 +13,7 @@ import type { ConditionDimension } from "../src/presence-condition.js";
 import { TEMPLATE_BODY_FIELDS } from "../src/template-expansion.js";
 import type { ManifestSource } from "../src/types.js";
 import { loadGenerated, RUN } from "./configuration-cost-fixtures.js";
+import { configurationsWithin } from "./configuration-enumeration.js";
 
 /**
  * The definition differential: for each definition and each assignment of its
@@ -56,7 +57,7 @@ function assignmentsOf(dimensions: readonly ConditionDimension[], flips: boolean
 function differential(loaded: Loaded, flips: boolean): number {
   const analyzer = new StaticAnalyzer();
   const options = { moduleDocuments: loaded.moduleDocuments as never };
-  const { templates, configurations } = analyzer.configurationsOf(loaded.manifests, options);
+  const { templates, dimensions } = analyzer.configurationsOf(loaded.manifests, options);
   if (!templates) return 0;
   const reports: BodyFindingReport[] = [];
   const stop = observeBodyFindings((report) => reports.push(report));
@@ -65,7 +66,7 @@ function differential(loaded: Loaded, flips: boolean): number {
   } finally {
     stop();
   }
-  const configuration = configurations[0] ?? {};
+  const configuration = configurationsWithin(dimensions)[0] ?? {};
   let compared = 0;
   for (const definition of templates.definitions) {
     // A refused construct stays as written in every decided expansion.

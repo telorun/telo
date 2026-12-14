@@ -416,7 +416,7 @@ export function resourceRuleFindings(
   // The kind as its declaring module's aliases resolve it, which a judgement's
   // library peer cannot be read by through the analysed modules' aliases.
   const subjectKind = declared.resolvedKind ?? subject.kind;
-  reportRuleEvaluation("resourceRules", false);
+  reportRuleEvaluation("resourceRules");
   const binder = binderOf(door);
   const out: RelationFinding[] = [];
   const definitionName = definition.metadata?.name as string;

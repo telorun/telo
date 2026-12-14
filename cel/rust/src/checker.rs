@@ -47,8 +47,8 @@ use crate::macro_check::{is_macro_call, macro_hands_on, resume_macro, start_macr
 use crate::macro_shape::macro_shape_findings;
 use crate::nominal_type::RegisteredType;
 use crate::nullable_access::{
-    chain_text, chain_text_root, is_type_call, proven_where_false, proven_where_true, select_chain_text, type_tested_chain,
-    EqualityProof, Proof,
+    chain_text, chain_text_root, compares_values, discriminant_read, is_type_call, proven_where_false, proven_where_true,
+    select_chain_text, type_tested_chain, EqualityProof, Proof,
 };
 use crate::record_member::{read_record_member, record_member_edges, record_members};
 use crate::resolved_call::ResolvedCall;
@@ -166,6 +166,7 @@ pub(crate) fn check_expression(expression: &CelExpression, context: &CheckerCont
         source_units: None,
         reads: context.schema_dependencies.then(SchemaDependencyRecorder::default),
         nodes: context.schema_nodes.then(SchemaNodeLocator::default),
+        discriminants: HashSet::new(),
     }
     .run()
 }
@@ -258,6 +259,8 @@ struct Checker<'a, 'e> {
     reads: Option<SchemaDependencyRecorder>,
     /// The schema node each subexpression was read from, where the host asked for them.
     nodes: Option<SchemaNodeLocator>,
+    /// The member reads a comparison tests against literals, by node key: each node is read for its values.
+    discriminants: HashSet<usize>,
 }
 
 impl MacroHost for Checker<'_, '_> {
@@ -318,6 +321,12 @@ impl<'a> Checker<'a, '_> {
         let ty = without_parameters(&answered);
         let result_origins =
             self.nodes.as_ref().map(|nodes| nodes.origins(node_key(&expression.root), expression.root.range(), answered));
+        // A host holds an origin's node to a slot schema, values and all.
+        if let (Some(reads), Some(origins)) = (&mut self.reads, &result_origins) {
+            for node in origins.iter().filter_map(|origin| origin.schema_node.as_ref()) {
+                reads.mark_literal(&node.document, &node.pointer);
+            }
+        }
         CheckResult {
             valid: self.diagnostics.iter().all(|diagnostic| diagnostic.warning),
             type_name: format_type(&ty, true),
@@ -511,6 +520,28 @@ impl<'a> Checker<'a, '_> {
         if let Some(reads) = &mut self.reads {
             reads.read_whole(ty);
         }
+    }
+
+    /// `body`, with every schema read it begins read for its values where `literal`.
+    fn literally<T>(&mut self, literal: bool, body: impl FnOnce(&mut Self) -> T) -> T {
+        let Some(outer) = self.reads.as_mut().filter(|_| literal).map(|reads| reads.set_literal(true)) else { return body(self) };
+        let answer = body(self);
+        if let Some(reads) = &mut self.reads {
+            reads.set_literal(outer);
+        }
+        answer
+    }
+
+    /// The value set each record declares `field` with, read for its values: it tells the shapes apart.
+    fn read_sets(&mut self, shapes: &[CelType], field: &str) {
+        let Some(reads) = &mut self.reads else { return };
+        let outer = reads.set_literal(true);
+        for shape in shapes {
+            if matches!(shape, CelType::Record(record) if record.field_enum(field).is_some()) {
+                reads.read_member(shape, &EdgeKey::member(field));
+            }
+        }
+        reads.set_literal(outer);
     }
 
     fn resume(&mut self, cont: Cont<'a>, ty: CelType, stack: &mut Vec<Cont<'a>>) -> Step<'a> {
@@ -822,6 +853,7 @@ impl<'a> Checker<'a, '_> {
         let Some(proofs) = chain().and_then(|chain| self.proven.get(&self.proof_key(&chain))) else { return ty };
         let mut narrowed = ty.clone();
         let mut changed = false;
+        let mut sets: Vec<(Vec<CelType>, String)> = Vec::new();
         for proof in proofs {
             match proof {
                 Fact::TypeIs { key: tested, holds } => {
@@ -854,6 +886,9 @@ impl<'a> Checker<'a, '_> {
                 }
                 Fact::Equals(equals) => {
                     let CelType::Union(union) = &narrowed else { continue };
+                    if let (Some(field), true) = (&equals.member, compares_values(&equals.values)) {
+                        sets.push((union.members().to_vec(), field.clone()));
+                    }
                     let kept: Vec<CelType> = union
                         .members()
                         .iter()
@@ -869,6 +904,9 @@ impl<'a> Checker<'a, '_> {
                     }
                 }
             }
+        }
+        for (shapes, field) in sets {
+            self.read_sets(&shapes, &field);
         }
         if changed && self.nodes.is_some() {
             let whole = self.nodes.as_ref().and_then(|nodes| nodes.at(key));
@@ -1086,7 +1124,10 @@ impl<'a> Checker<'a, '_> {
         let guarded = self.check_nullable(NullableRead::Select(node), operand, presence);
         let subject = from.and_then(|from| self.narrowed_node(&from, &guarded, self.node_at(&node.operand)));
         let mut branches = self.nodes.is_some().then(Vec::new);
-        let held = self.member_type(&guarded, &node.field, node.field_range, presence, subject, branches.as_mut(), Some(&node.operand));
+        let tested = self.discriminants.contains(&address(node));
+        let held = self.literally(tested, |this| {
+            this.member_type(&guarded, &node.field, node.field_range, presence, subject, branches.as_mut(), Some(&node.operand))
+        });
         let at = self.read_node(&guarded, Some(&node.field), None);
         self.locate(address(node), at);
         // Reading through an optional answers an optional, whichever form the read is
@@ -1133,9 +1174,11 @@ impl<'a> Checker<'a, '_> {
             return None;
         }
         let mut held = variable(&split.name).expect("the split names a declared variable").clone();
-        let mut at = self.read_variable(&split.name);
-        for (name, range) in &segments[segments.len() - split.rest.len()..] {
-            let read = self.member_type(&held, name, *range, false, at, None, None);
+        let tested = self.discriminants.contains(&address(node));
+        let mut at = self.literally(tested && split.rest.is_empty(), |this| this.read_variable(&split.name));
+        let rest = &segments[segments.len() - split.rest.len()..];
+        for (index, (name, range)) in rest.iter().enumerate() {
+            let read = self.literally(tested && index == rest.len() - 1, |this| this.member_type(&held, name, *range, false, at, None, None));
             at = self.read_node(&held, Some(name), None);
             // Reading through an optional answers an optional, as a select does.
             held = if matches!(held, CelType::Optional(_)) { optional_of(read) } else { read };
@@ -1399,7 +1442,8 @@ impl<'a> Checker<'a, '_> {
         let guarded = self.check_nullable(NullableRead::Index(node), operand, node.optional);
         let subject = from.and_then(|from| self.narrowed_node(&from, &guarded, self.node_at(&node.operand)));
         let mut branches = self.nodes.is_some().then(Vec::new);
-        let held = self.element_type(&guarded, &index, node, node.optional, subject, branches.as_mut());
+        let tested = self.discriminants.contains(&address(node));
+        let held = self.literally(tested, |this| this.element_type(&guarded, &index, node, node.optional, subject, branches.as_mut()));
         let at = self.read_node(&guarded, literal_key(node), literal_position(node));
         self.locate(address(node), at);
         let wrapped = node.optional || matches!(guarded, CelType::Optional(_));
@@ -1566,7 +1610,8 @@ impl<'a> Checker<'a, '_> {
             return judged;
         }
         if !presence {
-            let message = partly_declared_message(member) + &discriminant_hint(union, member, operand_node);
+            let hint = discriminant_hint(union, member, operand_node, &mut |field| self.read_sets(union.members(), field));
+            let message = partly_declared_message(member) + &hint;
             self.report_at(CelCheckCode::UnknownField, message, range, subject.clone());
         }
         judged.into_iter().filter(|branch| !lacks_member(branch, member, layered)).collect()
@@ -1648,6 +1693,9 @@ impl<'a> Checker<'a, '_> {
         stack: &mut Vec<Cont<'a>>,
     ) -> Step<'a> {
         let first = operands[0];
+        if let Some(read) = comparison.and_then(discriminant_read) {
+            self.discriminants.insert(node_key(read));
+        }
         stack.push(Cont::Operator { operator, operands, args: Vec::new(), range, comparison });
         Step::Eval(first, false)
     }
@@ -2479,8 +2527,9 @@ fn discriminant_keeps(ty: &CelType, member: &str, equals: &EqualityProof) -> boo
 
 /// The test telling the shapes of a union holding a member from the others, where a field
 /// every shape declares with a finite set does — the first such in the first shape's written
-/// order — as the tail of the refusal naming `.?<member>`.
-fn discriminant_hint(union: &UnionType, member: &str, operand: Option<&CelNode>) -> String {
+/// order — as the tail of the refusal naming `.?<member>`. `read_sets` is told each field whose
+/// sets it compares.
+fn discriminant_hint(union: &UnionType, member: &str, operand: Option<&CelNode>, read_sets: &mut dyn FnMut(&str)) -> String {
     let (Some(operand), Some(read)) = (operand, member_name_source(member)) else { return String::new() };
     if chain_text(operand).is_none() {
         return String::new();
@@ -2507,6 +2556,7 @@ fn discriminant_hint(union: &UnionType, member: &str, operand: Option<&CelNode>)
         if field == member || !shapes.iter().all(|shape| shape.field_enum(field).is_some()) {
             continue;
         }
+        read_sets(field);
         let held = united_sets(&holding, field);
         let rest = united_sets(&others, field);
         if held.iter().any(|value| rest.iter().any(|other| cel_equal(&enum_value(value), &enum_value(other), None))) {

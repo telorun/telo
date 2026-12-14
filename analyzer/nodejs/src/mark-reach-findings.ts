@@ -13,8 +13,7 @@
  * they read hold as there: what a contract in it reaches outside its own
  * definition is reached where some value the definition can be given makes
  * it, and what is found in it is a finding of the body, as written. Every
- * other finding is held in the raw form a configuration run's own would
- * take, so the union world places it as a run places the rest.
+ * other finding is held in the raw form the plain driver's own would take, so the union world places it as a run places the rest.
  *
  * Browser-safe.
  */

@@ -1,7 +1,7 @@
 /**
  * Which definition a declaration's own checks are judged against: its kind
  * resolved through the scope that declared it, exactly as the kernel resolves
- * it — or why it has none. One reader for a configuration's run, which reports
+ * it — or why it has none. One reader for the plain driver, which reports
  * each refusal, and for a key's environment, which judges a declaration's own
  * checks only where this answers a definition.
  *

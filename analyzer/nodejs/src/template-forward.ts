@@ -438,7 +438,7 @@ export function buildTemplateForwardViews(
   return views;
 }
 
-/** A declaration the configuration runs analyse beneath one of `declarations`:
+/** A declaration an analysis of one expansion analyses beneath one of `declarations`:
  *  an inline one at any depth, extracted, or a scope member — where it is
  *  written in that declaration, and the name the run gives it. */
 export interface NestedDeclaration {
@@ -455,7 +455,7 @@ export interface NestedDeclaration {
 }
 
 /**
- * Every declaration a configuration run analyses beneath `declarations` (one
+ * Every declaration an analysis of one expansion analyses beneath `declarations` (one
  * configuration's, as expanded): what inline normalization extracts, at any
  * depth, and every scope member — each unfolded, innermost first, through its
  * extraction origin and its scope membership to where it is written in the
@@ -507,7 +507,7 @@ export function nestedDeclarationsOf(
 }
 
 /** A value of the union written beneath one of its declarations that a
- *  configuration run may analyse as a consumer of its own. */
+ *  an analysis of one expansion may analyse as a consumer of its own. */
 export interface NestedCandidate {
   readonly declaration: ConditionedDeclaration;
   readonly value: Record<string, unknown>;

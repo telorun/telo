@@ -50,10 +50,10 @@ describe("controller selectors are read off kind documents only", () => {
     expect(diagnostics.filter((d) => d.code?.startsWith("CONTROLLER_"))).toEqual([]);
   });
 
-  it("judges a kind document's unknown qualifier once, evaluated once and in no run", () => {
-    const evaluations: boolean[] = [];
-    const stop = observeDocumentStages((stage, configurationRun) => {
-      if (stage === "controllerSelectors") evaluations.push(configurationRun);
+  it("judges a kind document's unknown qualifier once, evaluated once", () => {
+    const evaluations: string[] = [];
+    const stop = observeDocumentStages((stage) => {
+      if (stage === "controllerSelectors") evaluations.push(stage);
     });
     let diagnostics;
     try {
@@ -64,7 +64,7 @@ describe("controller selectors are read off kind documents only", () => {
       stop();
     }
     expect(diagnostics.filter((d) => d.code === "CONTROLLER_UNKNOWN_QUALIFIER")).toHaveLength(1);
-    expect(evaluations).toEqual([false]);
+    expect(evaluations).toEqual(["controllerSelectors"]);
   });
 });
 

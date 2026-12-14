@@ -59,8 +59,8 @@ interface Measured {
   readonly findings: readonly { code: string; message: string; path: unknown }[];
   /** Keys judged, per family, and the entries of every union pass's table. */
   readonly keys: { readonly cel: number; readonly schema: number; readonly relation: number; readonly tables: number };
-  /** The configuration runs the analysis made: one per configuration, none
-   *  per way of deciding a body. */
+  /** The analyses of a whole manifest set the analysis made — every pass but
+   *  a key's environment: none per way of deciding a body. */
   readonly runs: number;
   readonly seconds: number;
 }
@@ -74,7 +74,7 @@ async function measure(name: string, text: string): Promise<Measured> {
   });
   let runs = 0;
   const stopRuns = observeAnalysisRuns((purpose) => {
-    if (purpose === "configuration" || purpose === "unreachable") runs++;
+    if (purpose !== "door" && purpose !== "own") runs++;
   });
   const analyze = () =>
     new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
@@ -103,9 +103,9 @@ async function measure(name: string, text: string): Promise<Measured> {
 const KS = (process.env.ROW_KS ?? "1,2,4,8,16").split(",").map(Number);
 const record = process.env.ROW_RECORD;
 
-/** No way of deciding a body is enumerated: one run, the one configuration. */
-function expectOneRun(found: Measured, k: number): void {
-  expect(found.runs, `configuration runs at k=${k}`).toBe(1);
+/** No way of deciding a body is enumerated, and no whole-set run is made. */
+function expectNoWholeRun(found: Measured, k: number): void {
+  expect(found.runs, `whole-set runs at k=${k}`).toBe(0);
 }
 
 /** Time grows at most linearly: each doubling of k at most 2.5× the time. */
@@ -147,7 +147,7 @@ describe("a body's structural choices", () => {
       recorded[k] = found;
       keys.set(k, found.keys);
       if (record) continue;
-      expectOneRun(found, k);
+      expectNoWholeRun(found, k);
       expect(found.findings.filter((f) => f.code === "CEL_TYPE_ERROR").map((f) => [f.code, f.message])).toEqual(
         Array.from({ length: k }, (_, i) => [
           "CEL_TYPE_ERROR",
@@ -193,7 +193,7 @@ describe("a body's structural choices", () => {
       recorded[k] = found;
       keys.set(k, found.keys);
       if (record) continue;
-      expectOneRun(found, k);
+      expectNoWholeRun(found, k);
       const written = [...Array.from({ length: k }, (_, i) => `e${i + 1}`), "main"];
       expect(found.findings.map((f) => [f.code, f.message])).toEqual(
         Array.from({ length: k - 1 }, (_, i) => {

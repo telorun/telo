@@ -127,8 +127,6 @@ export interface CelJudgeWorld {
   scopeMemberClause(m: ResourceManifest, path: string, message: string): string;
   /** The schema a resource of this kind is validated against. */
   validationSchemaFor(definition: ResourceDefinition): Record<string, any>;
-  /** Whether the judging is a configuration run's (counted). */
-  readonly configurationRun: boolean;
   /** Handed every schema node each check read, where a caller asks. */
   readonly onSchemaDependencies?: (dependencies: readonly SchemaDependency[]) => void;
 }
@@ -324,22 +322,15 @@ export class CelJudge {
     };
   }
 
-  /** What a site's key found, read back where the checks over the whole
-   *  application look an expression's type up. */
-  replay(m: ResourceManifest, path: string, facts: CelOccurrenceFacts | undefined): void {
-    replayCelFacts(this, m, path, facts);
-  }
-
   /**
    * Judge one CEL occurrence of the entered declaration into `diagnostics`:
    * `all` of it; in a key's environment (`site`), everything, a status read
    * whose producer must be started as a candidate the call graph's cover
-   * decides; at a configuration run no key judged, only what starts a
-   * resource. `counted` names the site and key counted.
+   * decides. `counted` names the site and key counted.
    */
   judge(
     e: CelSiteEvent,
-    part: "all" | "site" | "never-run",
+    part: "all" | "site",
     diagnostics: AnalysisDiagnostic[],
     counted?: { readonly site: string; readonly key: string },
   ): void {
@@ -370,7 +361,7 @@ export class CelJudge {
     // A `!path` names a place for whoever resolves the field: it stands only
     // where an accessor field's value does, a template body's entry's included.
     if (isPath && delivered !== "accessor") {
-      if (part !== "never-run" && this.pathResolvedByNobody(m, path)) {
+      if (this.pathResolvedByNobody(m, path)) {
         diagnostics.push({
           severity: DiagnosticSeverity.Error,
           code: "PATH_OUTSIDE_ACCESSOR",
@@ -400,7 +391,7 @@ export class CelJudge {
       expressions.length > 0 &&
       !isDelegatedExpression({ engine: engineName, source: expr })
     ) {
-      if (part !== "never-run") diagnostics.push({
+      diagnostics.push({
         severity: DiagnosticSeverity.Error,
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
@@ -425,7 +416,7 @@ export class CelJudge {
       evalMode === null &&
       !pathCrossesNestedResource(m, path)
     ) {
-      if (part !== "never-run") diagnostics.push({
+      diagnostics.push({
         severity: DiagnosticSeverity.Error,
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
@@ -495,7 +486,7 @@ export class CelJudge {
         if (reportsFromInit(reported?.capability)) continue;
 
         if ((evalMode ?? w.bodyEvalModeAt(m as unknown as ResourceManifest, path)) === "compile") {
-          if (part !== "never-run") diagnostics.push({
+          diagnostics.push({
             severity: DiagnosticSeverity.Error,
             code: "OBSERVED_STATE_IN_STARTUP_FIELD",
             source: SOURCE,
@@ -532,7 +523,6 @@ export class CelJudge {
       }
     }
 
-    if (part === "never-run") return;
     const siteRef: CelSiteRef = {
       source: m,
       path,
@@ -588,7 +578,6 @@ export class CelJudge {
       reportCelSiteJudgement({
         site: counted?.site,
         key: counted?.key,
-        configurationRun: w.configurationRun,
       });
       const result = engine.analyze(expr, {
         celEnv: typedEnv,

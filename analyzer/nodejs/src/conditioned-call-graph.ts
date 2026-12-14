@@ -4,13 +4,18 @@
  * keys, a list item keeping the index it is written at whichever items a
  * configuration drops.
  *
- * A declaration is read once per CHAIN of options inside it — the options
+ * A declaration holding no choice and no cut point is read as written, in
+ * one plain build with every other such declaration, and holds where it is
+ * declared: none of its elements enters the CONDITION OVERLAY, which keeps
+ * where each element of every other declaration holds.
+ *
+ * Every other declaration is read once per CHAIN of options inside it — the options
  * enclosing one place, innermost last, the empty chain included — and, beside
  * a chain not passing through it, once per option of a choice written at one
  * of its kind's scope fields, whose members every name in its regions reads
  * first. A view takes exactly those options and drops every other choice (a
  * list item it decides is held as `null`, so the indices stand), and the
- * graph builder reads it as a configuration's run would: inline declarations
+ * graph builder reads it as the plain driver's would: inline declarations
  * extracted, step lists walked, module calls read. What the view's graph holds
  * at a place is taken from the one view whose chain is the options enclosing
  * that place, so an element is read once per chain, never once per
@@ -34,13 +39,15 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { isCompiledValue } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
-import { reportKeyCost } from "./cel-site-judgements.js";
+import { observingKeyCosts, reportKeyCost } from "./cel-site-judgements.js";
 import {
   buildCallGraph,
-  edgeParityLine,
+  isGraphDeclaration,
   selectorKeysOf,
   nodeIdFor,
+  type CallGraph,
   type CallGraphEdge,
+  type CallGraphNode,
   type ResourceGraphNode,
   type StepGraphNode,
 } from "./call-graph.js";
@@ -60,7 +67,7 @@ import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import type { DefinitionRegistry, ReachDecision, VaryingShapeClasses } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { normalizeInlineResources } from "./normalize-inline-resources.js";
+import { normalizeEachInlineResource, normalizeInlineResources } from "./normalize-inline-resources.js";
 import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
@@ -72,6 +79,9 @@ import { isKindDocumentOrImport } from "./system-kinds.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import { patternKey } from "./reference-reach.js";
 import { placeByUnionKeysBy } from "./region-part.js";
+import { countNodes } from "./key-parts.js";
+import type { CutPointHolder } from "./key-door.js";
+import { wayTo } from "./shallow-member.js";
 import { isAtOrAbove } from "./relation-sites.js";
 import type { ConditionedReachSite } from "./reference-reach.js";
 import { APP_DOMAIN, lifetimeDomains, reExportedOwner, type LifetimeDomain } from "./call-graph.js";
@@ -82,7 +92,6 @@ import type { LoopLogic } from "./dependency-graph.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import type { ScopedImportIndex } from "./scoped-import-index.js";
 import { pointerToPath } from "./resource-rule.js";
-import { splitByReads, type WorldReader } from "./world-reader.js";
 
 type Keys = readonly (string | number)[];
 
@@ -94,7 +103,7 @@ export interface HeldAt {
 }
 
 /** A node of some configuration's graph. */
-export interface HeldGraphNode extends HeldAt {
+export interface HeldGraphNode {
   /** Its identity over every configuration. */
   readonly id: string;
   /** The node as the view's graph holds it. */
@@ -102,10 +111,6 @@ export interface HeldGraphNode extends HeldAt {
   /** The declaration of the union it is written in, and where. */
   readonly declaration: ConditionedDeclaration;
   readonly keys: Keys;
-  /** Where {@link keys} stands in document order. */
-  readonly place: readonly number[];
-  /** The options the view reading it takes. */
-  readonly taken: ReadonlyMap<Alternatives, number>;
   /** For a step, the resource declaring it; for a scope member, the scope it
    *  is declared in. */
   readonly owner?: string;
@@ -116,21 +121,89 @@ export interface HeldGraphNode extends HeldAt {
   readonly depth?: number;
 }
 
-/** One reading of a declaration: what it normalizes to, and the places it
- *  holds as its own. */
-export interface HeldView extends HeldAt {
+/** One reading of a declaration: what it normalizes to. */
+export interface HeldView {
   readonly declaration: ConditionedDeclaration;
   /** The declaration and each inline declaration it extracts, with its node
    *  id and where it is written. */
   readonly manifests: readonly { readonly manifest: ResourceManifest; readonly id: string; readonly keys: Keys }[];
-  /** Whether the place at `keys` of the declaration is this view's: the
-   *  options enclosing it are exactly the view's chain. */
-  home(keys: Keys): boolean;
-  /** Where the place at `keys` stands in document order, as {@link
-   *  HeldGraphEdge.rank} orders. */
-  orderOf(keys: Keys): number[];
-  /** Where the place at `keys`, one of this view's own, holds. */
-  heldAt(keys: Keys): HeldAt;
+}
+
+/**
+ * Where an element of a declaration holding a choice or a cut point holds —
+ * its entry in the graph's CONDITION OVERLAY, the only place a condition
+ * differing from its declaration's own is kept. An element with no entry
+ * holds where its declaration does, takes no option, is at home wherever its
+ * declaration writes the place, and stands at its keys' document order.
+ */
+interface HeldFacts extends HeldAt {
+  /** A node's: the options the view reading it takes, and where its keys
+   *  stand in document order. */
+  readonly taken?: ReadonlyMap<Alternatives, number>;
+  readonly place?: readonly number[];
+  /** A view's: whether the place at `keys` of the declaration is its own —
+   *  the options enclosing it exactly the view's chain — where that place
+   *  stands in document order, as an edge's rank orders, and where it holds. */
+  readonly home?: (keys: Keys) => boolean;
+  readonly orderOf?: (keys: Keys) => number[];
+  readonly heldAt?: (keys: Keys) => HeldAt;
+}
+
+/** Each element of a declaration holding a choice or a cut point, to where it
+ *  holds. */
+type ConditionOverlay = Map<object, HeldFacts>;
+
+/** Anything that holds somewhere: a plain {@link HeldAt} or a graph element. */
+export type Held = HeldAt | HeldGraphNode | HeldGraphEdge | HeldView;
+/** An edge as built to be added to a graph. */
+export type HeldEdgeInput = HeldGraphEdge & HeldAt;
+
+/** The options a declaration holding no choice takes. */
+const NO_OPTIONS: ReadonlyMap<Alternatives, number> = new Map();
+const NO_KEYS: Keys = [];
+const NO_WRITERS: ReadonlyMap<string, string> = new Map();
+const NO_NODES: CallGraphNode[] = [];
+const NO_EDGES: CallGraphEdge[] = [];
+
+/** `edge` as a build not holding its target holds it. */
+function unresolved(edge: CallGraphEdge): CallGraphEdge {
+  const { to, scoped, ...rest } = edge;
+  return rest;
+}
+
+/** Whether `root`, holding no choice, writes a value at `keys`. */
+function writtenAt(root: unknown, keys: Keys): boolean {
+  let node = root;
+  for (const key of keys) {
+    if (node === null || typeof node !== "object") return false;
+    node = (node as Record<string | number, unknown>)[key];
+    if (node === undefined) return false;
+  }
+  return true;
+}
+
+/** Each object of `value`, written at `keys`, by where it stands. */
+function indexObjects(out: Map<object, Keys>, value: unknown, keys: Keys): void {
+  if (value === null || typeof value !== "object" || isRefSentinel(value) || isTaggedSentinel(value) || isCompiledValue(value)) return;
+  if (out.has(value)) return;
+  out.set(value, keys);
+  if (Array.isArray(value)) value.forEach((item, i) => indexObjects(out, item, [...keys, i]));
+  else for (const [key, member] of Object.entries(value)) indexObjects(out, member, [...keys, key]);
+}
+
+/** What one declaration read as written holds of the plain build. */
+interface PlainReading {
+  readonly normalized: readonly ResourceManifest[];
+  readonly nodes: readonly CallGraphNode[];
+  /** Its edges in the order the build adds them, one reaching another
+   *  declaration left unresolved. */
+  readonly edges: readonly CallGraphEdge[];
+}
+
+/** The one build of every declaration read as written. */
+interface PlainBuild {
+  readonly graph: CallGraph;
+  readonly reads: ReadonlyMap<ConditionedDeclaration, PlainReading>;
 }
 
 /** A CUT POINT of a declaration: a reference site some configuration's
@@ -267,7 +340,7 @@ export type TargetRequest =
   | { readonly form: "none" };
 
 /** An edge of some configuration's graph. */
-export interface HeldGraphEdge extends HeldAt {
+export interface HeldGraphEdge {
   /** The edge as the view's graph holds it — `from` and `to` are the view's. */
   readonly edge: CallGraphEdge;
   /** The node it leaves (a resource or a step) and the resource declaring it. */
@@ -310,12 +383,13 @@ export interface ConditionedCallGraphInputs {
    *  reference slot one declares is a cut point of the declaration, read once
    *  per side of it. */
   readonly varying?: VaryingShapeClasses<Condition>;
+  /** Where named shapes vary: whether a declaration holds a cut point its
+   *  normalization writes. A declaration none is known of is read per chain
+   *  of its options. */
+  readonly holdsCutPoint?: CutPointHolder;
   /** Every imported library's full documents — the order a library instance's
    *  declarations are read in. */
   readonly libraries?: readonly ModuleDocuments[];
-  /** While dependency parity is observed: the configurations the graph's
-   *  parity lines are emitted over. */
-  readonly parity?: Condition;
   /** Every scoped `Telo.Import` the union writes, with where it is present:
    *  what a scoped import's instance lives as long as. */
   readonly scopedImports?: () => ScopedImportIndex;
@@ -334,18 +408,11 @@ export interface HeldLifetime {
   readonly readings: readonly HeldAt[];
 }
 
-/** A graph's edge and incoming parity lines where `condition` holds. */
-export interface GraphParityPart {
-  readonly condition: Condition;
-  readonly edges: readonly string[];
-  readonly incoming: readonly string[];
-}
-
 /** How graph elements hold, in the connectives `logic` computes in: under
  *  conditions over every configuration, or at one witness. */
 export interface GraphWorld<T> {
   readonly logic: LoopLogic<T>;
-  at(element: HeldAt): T;
+  at(element: Held): T;
   targets(edge: HeldGraphEdge): HeldTarget<T>[];
   /** The edges reaching node `id`, in the order a run's graph lists them. */
   incoming(id: string): { edge: HeldGraphEdge; held: T }[];
@@ -373,11 +440,21 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
+/** Whether `value` writes a choice anywhere a view reads one. */
+function writesChoice(value: unknown): boolean {
+  if (isAlternatives(value)) return true;
+  if (value === null || typeof value !== "object" || isRefSentinel(value) || isTaggedSentinel(value) || isCompiledValue(value)) return false;
+  if (Array.isArray(value)) return value.some(writesChoice);
+  for (const key in value) if (writesChoice((value as Record<string, unknown>)[key])) return true;
+  return false;
+}
+
 /** Every chain of options inside `root`, the empty one first. */
-function chainsOf(root: unknown, space: ConditionSpace, base: Holding): Chain[] {
+function chainsOf(root: unknown, space: ConditionSpace, base: Holding, met?: { choice: boolean }): Chain[] {
   const out: Chain[] = [{ taken: [], holdings: [base], condition: base.condition }];
   const visit = (value: unknown, chain: Chain, seen: Set<object>): void => {
     if (isAlternatives(value)) {
+      if (met) met.choice = true;
       value.options.forEach((option, index) => {
         if (!option.present) return;
         const next: Chain = {
@@ -497,6 +574,8 @@ export class ConditionedCallGraph {
   /** Every reading, a `Telo.Import`'s included. */
   readonly views: readonly HeldView[];
   private readonly byId = new Map<string, HeldGraphNode>();
+  /** Every reading of each node id, in node order. */
+  private readonly readingIndex = new Map<string, HeldGraphNode[]>();
   private readonly fromIndex = new Map<string, HeldGraphEdge[]>();
   private readonly byFrom = new Map<string, HeldGraphEdge[]>();
   private readonly stepIndex = new Map<string, HeldGraphNode[]>();
@@ -504,12 +583,10 @@ export class ConditionedCallGraph {
   private readonly nodeOrders = new Map<string, readonly number[]>();
   private incomingIndex: Map<string, HeldGraphEdge[]> | undefined;
   private readonly runKeys = new Map<HeldGraphEdge, readonly number[]>();
+  /** Where each declaration holds, as an element of it with no overlay entry does. */
+  private readonly declared = new Map<ConditionedDeclaration, HeldAt>();
   /** Each re-exported copy's node, to the node of the declaration it stands for. */
   private readonly owners = new Map<string, string>();
-
-  /** While dependency parity is observed: the edge and incoming parity lines,
-   *  each with the configurations it holds in. */
-  readonly parity?: readonly GraphParityPart[];
 
   constructor(
     private readonly union: ConditionedExpansion,
@@ -518,62 +595,75 @@ export class ConditionedCallGraph {
     nodes: HeldGraphNode[],
     edges: HeldGraphEdge[],
     views: HeldView[],
-    parityOver?: Condition,
+    private readonly overlay: ConditionOverlay,
     private readonly lifetimeInputs: LifetimeInputs = { libraries: undefined, scopedImports: undefined },
   ) {
     this.nodes = nodes;
     this.edges = edges;
     this.views = views;
-    const declarationIndex = new Map([...union.declarations, ...union.views].map((d, i) => [d as object, i]));
+    const declarationIndex = new Map<object, number>();
+    let at = 0;
+    for (const declaration of union.declarations) declarationIndex.set(declaration, at++);
+    for (const view of union.views) declarationIndex.set(view, at++);
     const viewCount = union.declarations.length;
     for (const node of nodes) {
-      if (!this.byId.has(node.id)) this.byId.set(node.id, node);
-      if (node.node.type === "step" && node.owner !== undefined) {
-        const list = this.stepIndex.get(node.owner) ?? [];
-        list.push(node);
-        this.stepIndex.set(node.owner, list);
+      const readings = this.readingIndex.get(node.id);
+      if (readings) readings.push(node);
+      else {
+        this.readingIndex.set(node.id, [node]);
+        this.byId.set(node.id, node);
       }
-      if (node.node.type !== "resource" || node.site || this.nodeOrders.has(node.id)) continue;
+      if (node.node.type === "step" && node.owner !== undefined) {
+        const list = this.stepIndex.get(node.owner);
+        if (list) list.push(node);
+        else this.stepIndex.set(node.owner, [node]);
+      }
+      if (readings || node.node.type !== "resource" || node.site) continue;
       // Declarations in the union's order, then what extraction draws out of
       // them, by depth — as a run's graph lists its nodes.
       const index = declarationIndex.get(node.declaration) ?? 0;
       const view = index >= viewCount ? 1 : 0;
-      this.nodeOrders.set(node.id, node.extracted ? [view * 2 + 1, node.depth ?? 1, index, ...node.place] : [view * 2, index]);
+      this.nodeOrders.set(node.id, node.extracted ? [view * 2 + 1, node.depth ?? 1, index, ...this.placeOf(node)] : [view * 2, index]);
     }
-    for (const list of this.stepIndex.values()) list.sort((a, b) => compareRanks(a.place, b.place));
+    for (const [owner, list] of this.stepIndex) {
+      if (list.length < 2) continue;
+      const places = new Map(list.map((step) => [step, this.placeOf(step)] as const));
+      this.stepIndex.set(owner, list.sort((a, b) => compareRanks(places.get(a)!, places.get(b)!)));
+    }
     // A resource named directly and through a re-export is one target.
-    const byName = new Map<string, HeldGraphNode[]>();
+    const byName = new Map<string, HeldGraphNode | HeldGraphNode[]>();
     for (const node of this.byId.values()) {
       if (node.node.type !== "resource" || node.site) continue;
-      const list = byName.get(node.node.name);
-      if (list) list.push(node);
-      else byName.set(node.node.name, [node]);
+      const known = byName.get(node.node.name);
+      if (!known) byName.set(node.node.name, node);
+      else if (Array.isArray(known)) known.push(node);
+      else byName.set(node.node.name, [known, node]);
     }
-    for (const [name, list] of byName) {
+    for (const list of byName.values()) {
+      // A copy is one of several declarations of its name.
+      if (!Array.isArray(list)) continue;
       for (const node of list) {
-        const owner = reExportedOwner((node.node as ResourceGraphNode).manifest, byName.get(name)!, (n) => (n.node as ResourceGraphNode).manifest);
+        const owner = reExportedOwner((node.node as ResourceGraphNode).manifest, list, (n) => (n.node as ResourceGraphNode).manifest);
         if (owner) this.owners.set(node.id, owner.id);
       }
     }
     for (const edge of edges) {
-      const list = this.fromIndex.get(edge.owner) ?? [];
-      list.push(edge);
-      this.fromIndex.set(edge.owner, list);
+      const list = this.fromIndex.get(edge.owner);
+      if (list) list.push(edge);
+      else this.fromIndex.set(edge.owner, [edge]);
     }
     for (const list of this.fromIndex.values()) {
-      list.sort((a, b) => compareRanks(a.rank, b.rank));
+      if (list.length > 1) list.sort((a, b) => compareRanks(a.rank, b.rank));
       for (const edge of list) {
-        const from = this.byFrom.get(edge.from) ?? [];
-        from.push(edge);
-        this.byFrom.set(edge.from, from);
+        const from = this.byFrom.get(edge.from);
+        if (from) from.push(edge);
+        else this.byFrom.set(edge.from, [edge]);
       }
     }
-    if (parityOver !== undefined) this.parity = this.parityLines(parityOver);
   }
 
-  /** This graph with `added` beside its own edges — a projection's own edges,
-   *  no parity read. */
-  withEdges(added: readonly HeldGraphEdge[]): ConditionedCallGraph {
+  /** This graph with `added` beside its own edges — a projection's own edges. */
+  withEdges(added: readonly HeldEdgeInput[]): ConditionedCallGraph {
     if (added.length === 0) return this;
     return new ConditionedCallGraph(
       this.union,
@@ -582,7 +672,7 @@ export class ConditionedCallGraph {
       [...this.nodes],
       [...this.edges, ...added],
       [...this.views],
-      undefined,
+      this.overlay,
       this.lifetimeInputs,
     );
   }
@@ -662,8 +752,8 @@ export class ConditionedCallGraph {
   }
 
   /** Every reading of node `id` — one per view holding it at home. */
-  readingsOf(id: string): HeldGraphNode[] {
-    return this.nodes.filter((node) => node.id === id);
+  readingsOf(id: string): readonly HeldGraphNode[] {
+    return this.readingIndex.get(id) ?? [];
   }
 
   /** The step nodes a resource declares, in lexical order. */
@@ -725,7 +815,7 @@ export class ConditionedCallGraph {
       const order = (top && this.nodeOrders.get(top.id)) ?? [];
       if (members.length > 0) {
         const member = members[members.length - 1]!;
-        key = [1, ...order, 0, ...member.place, -1, category === STEP_EDGES ? 1 : 0, ...edge.rank];
+        key = [1, ...order, 0, ...this.placeOf(member), -1, category === STEP_EDGES ? 1 : 0, ...edge.rank];
       } else if (category === STEP_EDGES) key = [0, ...order, ...edge.rank];
       else if (category === MODULE_CALLS) key = [2, ...order, ...edge.rank];
       else key = [1, ...order, 1, ...edge.rank];
@@ -746,7 +836,7 @@ export class ConditionedCallGraph {
         not: (a) => space.not(a),
         isFalse: (a) => a === FALSE,
       },
-      at: (element) => element.condition,
+      at: (element) => this.conditionOf(element),
       targets: (edge) => this.targets(edge),
       incoming: (id) =>
         this.edgesTo(id).flatMap((edge) => {
@@ -795,10 +885,11 @@ export class ConditionedCallGraph {
   /** Where the member `member` of the object `node` stands at is written: one
    *  holding list per way it is there — none where it never is, an empty one
    *  where it is wherever the node is. */
-  memberHoldings(node: HeldGraphNode, member: string): Holding[][] {
-    let value: unknown = node.declaration.manifest;
-    for (const key of [...node.keys, member]) {
-      while (isAlternatives(value)) value = value.options[node.taken.get(value) ?? 0]?.value;
+  memberHoldings(held: HeldGraphNode, member: string): Holding[][] {
+    const taken = this.takenOf(held);
+    let value: unknown = held.declaration.manifest;
+    for (const key of [...held.keys, member]) {
+      while (isAlternatives(value)) value = value.options[taken.get(value) ?? 0]?.value;
       if (value === null || typeof value !== "object") return [];
       value = (value as Record<string | number, unknown>)[key];
     }
@@ -886,69 +977,74 @@ export class ConditionedCallGraph {
     return name ?? ((held.node as ResourceGraphNode).manifest.metadata?.name as string);
   }
 
-  /** The edge and incoming parity lines over `over`, each part of it read
-   *  once, as a parity check compares them with a run's graph. */
-  private parityLines(over: Condition): GraphParityPart[] {
-    const world = this.conditionWorld();
-    return splitByReads(this.union.space, over, (read) => ({ edges: this.edgeLinesBy(read), incoming: this.incomingLinesBy(read, world) })).map(
-      ({ condition, value }) => ({ condition, ...value }),
-    );
+  /** Where `element` holds, as a condition over every configuration. */
+  conditionOf(element: Held): Condition {
+    return this.heldOf(element).condition;
   }
 
-  private parityIdentity(id: string, read: ChoiceDecider): string {
-    const node = this.identityBy(id, read);
-    return `${node.kind} ${node.name} ${(node.manifest.metadata as { module?: string } | undefined)?.module ?? ""}`;
+  /** The holdings whose conjunction is where `element` holds. */
+  holdingsOf(element: Held): readonly Holding[] {
+    return this.heldOf(element).holdings;
   }
 
-  /** Every edge holding where `read` reads with each target it reaches there. */
-  private edgeLinesBy(read: WorldReader<Condition>): string[] {
-    const identity = (id: string | undefined): string | undefined =>
-      id === undefined ? undefined : this.byId.has(id) ? this.parityIdentity(id, read) : `? ${id}`;
-    const out: string[] = [];
-    for (const edge of this.edges) {
-      if (!read.holds(edge.condition)) continue;
-      for (const target of this.targets(edge)) {
-        if (!read.holds(target.held)) continue;
-        out.push(edgeParityLine(identity(edge.owner)!, { ...edge.edge, path: this.relativePathBy(edge.owner, edge.keys, read) }, identity(target.to)));
-      }
+  /** Where `element` holds: its overlay entry, what a plain {@link HeldAt}
+   *  says, or else its declaration's holding. */
+  private heldOf(element: Held): HeldAt {
+    const facts = this.overlay.get(element);
+    if (facts) return facts;
+    if ("condition" in element) return element;
+    return this.declarationHeld(element.declaration);
+  }
+
+  private declarationHeld(declaration: ConditionedDeclaration): HeldAt {
+    let held = this.declared.get(declaration);
+    if (!held) {
+      held = { condition: declaration.condition, holdings: [{ condition: declaration.condition, path: declaration.path }] };
+      this.declared.set(declaration, held);
     }
-    return out.sort();
+    return held;
   }
 
-  /** The edges reaching each node holding where `read` reads, in the order
-   *  the graph lists them. */
-  private incomingLinesBy(read: WorldReader<Condition>, world: GraphWorld<Condition>): string[] {
-    const groups: string[][] = [];
-    const seen = new Set<string>();
-    for (const node of this.nodes) {
-      if (node.node.type !== "resource" || seen.has(node.id)) continue;
-      if (!this.readingsOf(node.id).some((r) => r.holdings.every((h) => read.holds(h.condition)))) continue;
-      seen.add(node.id);
-      const to = this.parityIdentity(node.id, read);
-      groups.push(
-        world
-          .incoming(node.id)
-          .filter(({ held }) => read.holds(held))
-          .map(
-            ({ edge }) =>
-              `${to} <- ${edgeParityLine(this.parityIdentity(edge.owner, read), { ...edge.edge, path: this.relativePathBy(edge.owner, edge.keys, read) }, to)}`,
-          ),
-      );
-    }
-    return groups.sort((a, b) => (a[0] ?? "").localeCompare(b[0] ?? "")).flat();
+  /** The options the view reading `node` takes. */
+  takenOf(node: HeldGraphNode): ReadonlyMap<Alternatives, number> {
+    return this.overlay.get(node)?.taken ?? NO_OPTIONS;
+  }
+
+  /** Where `node`'s keys stand in document order. */
+  placeOf(node: HeldGraphNode): readonly number[] {
+    return this.overlay.get(node)?.place ?? documentOrder(node.declaration.manifest, node.keys, NO_OPTIONS);
+  }
+
+  /** Whether the place at `keys` of the declaration is `view`'s own. */
+  homeOf(view: HeldView, keys: Keys): boolean {
+    const home = this.overlay.get(view)?.home;
+    return home ? home(keys) : writtenAt(view.declaration.manifest, keys);
+  }
+
+  /** Where the place at `keys` stands in document order, as an edge's rank orders. */
+  orderOf(view: HeldView, keys: Keys): number[] {
+    const orderOf = this.overlay.get(view)?.orderOf;
+    return orderOf ? orderOf(keys) : documentOrder(view.declaration.manifest, keys, NO_OPTIONS);
+  }
+
+  /** Where the place at `keys`, one of `view`'s own, holds. */
+  heldAtOf(view: HeldView, keys: Keys): HeldAt {
+    const heldAt = this.overlay.get(view)?.heldAt;
+    return heldAt ? heldAt(keys) : this.declarationHeld(view.declaration);
   }
 
   /** Whether `element` is in the graph at `witness`. */
-  holdsAt(element: HeldAt, witness: World): boolean {
-    return element.holdings.every((h) => takenAt(this.union.space, h.condition, h.path, witness.assignment, witness.forcing));
+  holdsAt(element: Held, witness: World): boolean {
+    return this.holdingsOf(element).every((h) => takenAt(this.union.space, h.condition, h.path, witness.assignment, witness.forcing));
   }
 
   /** What `edge` reaches, each outcome with where it holds, the edge's own
    *  condition included. */
   targets(edge: HeldGraphEdge): HeldTarget<Condition>[] {
     const { space } = this.union;
+    const held = this.conditionOf(edge);
     return this.outcomes(edge)
-      .map(({ to, scoped, condition }) => ({ to, scoped, held: space.and(edge.condition, condition) }))
+      .map(({ to, scoped, condition }) => ({ to, scoped, held: space.and(held, condition) }))
       .filter((t) => t.held !== FALSE);
   }
 
@@ -1039,7 +1135,7 @@ export class ConditionedCallGraph {
         for (const outcome of this.outcomes(held)) {
           if (outcome.to === request.target) condition = space.or(condition, outcome.condition);
         }
-        return own ? condition : space.and(held.condition, condition);
+        return own ? condition : space.and(this.conditionOf(held), condition);
       };
       const condition = space.and(reaching(request.via, true), reaching(request.referrer, false));
       return condition === FALSE ? [] : [{ to: request.id, scoped: false, condition }];
@@ -1099,6 +1195,45 @@ export class ConditionedCallGraph {
   }
 }
 
+/** A view's scope-field options beside a chain. */
+interface ViewContext {
+  readonly taken: Taken[];
+  readonly holdings: Holding[];
+  readonly condition: Condition;
+}
+
+/** One view of a declaration's plan. */
+interface ViewPlan {
+  readonly chain: Chain;
+  readonly context: ViewContext;
+  /** The view the declaration's own node is read off. */
+  readonly first: boolean;
+}
+
+/** A view normalized, and the nodes and edges its own graph holds, each edge
+ *  at the place that build adds it. */
+interface BuiltView {
+  /** The view as read: the declaration with its options taken. */
+  readonly view: ResourceManifest;
+  readonly normalized: ResourceManifest[];
+  readonly graph: {
+    readonly nodes: ReadonlyMap<string, CallGraphNode>;
+    readonly edges: readonly CallGraphEdge[];
+    readonly positions: readonly number[];
+  };
+}
+
+/** The phase of a graph build adding `edge`: a module-level declaration's
+ *  steps (1), the declarations' own sites and their scopes (2), module calls
+ *  (3). */
+function edgePhase(nodes: ReadonlyMap<string, CallGraphNode>, edge: CallGraphEdge): 1 | 2 | 3 {
+  if (edge.moduleCall) return 3;
+  const from = nodes.get(edge.from);
+  if (from?.type !== "step") return 2;
+  const owner = nodes.get(from.owner);
+  return owner?.type === "resource" && !owner.scoped ? 1 : 2;
+}
+
 /** The node an outcome names, and whether it is a scope member. */
 export function reachedBy(outcome: ConditionedOutcome): { to: string | undefined; scoped: boolean } {
   const resolved = outcome.outcome;
@@ -1135,8 +1270,10 @@ function namingDocuments(union: ConditionedExpansion): ResourceManifest[] {
 }
 
 /**
- * The call graph of every configuration of `union`: its declarations and its
- * forward views, each read per chain of its options.
+ * The call graph of every configuration of `union`: one plain graph of the
+ * declarations holding no choice and no cut point, read as written, beside
+ * every other declaration and the forward views, each read per chain of its
+ * options — only their elements entering the condition overlay.
  */
 export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): ConditionedCallGraph {
   const { union, names, defs, aliases, aliasesByModule, scopeFieldsOf, withShapes, varying } = inputs;
@@ -1145,6 +1282,22 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
   const nodes: HeldGraphNode[] = [];
   const edges: HeldGraphEdge[] = [];
   const views: HeldView[] = [];
+  const overlay: ConditionOverlay = new Map();
+  /** Each concrete path's keys, parsed once. */
+  const parsed = new Map<string, Keys>();
+  const keysAt = (path: string): Keys => {
+    let keys = parsed.get(path);
+    if (!keys) parsed.set(path, (keys = parseKeys(path)));
+    return keys;
+  };
+  /** `keys` beneath the place at `at`. */
+  const beneath = (at: Keys, keys: Keys): Keys => (at.length === 0 ? keys : keys.length === 0 ? at : [...at, ...keys]);
+  /** `element`, of a declaration holding a choice or a cut point, held as `facts` say. */
+  const hold = <T extends object>(element: T, facts: HeldFacts, declaration: ConditionedDeclaration): T => {
+    overlay.set(element, facts);
+    reportKeyCost({ kind: "graph-record", declaration });
+    return element;
+  };
   /** Per owner, the order each view's graph adds the owner's edges in. */
   const sequences = new Map<string, string[][]>();
   /** Where a reference site's slot stands among its kind's, the order the
@@ -1162,6 +1315,9 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     return ranks.get(patternKey(edge.slotKeys)) ?? ranks.size;
   };
   const viewSet = new Set<ConditionedDeclaration>(union.views);
+  const plans = new Map<ConditionedDeclaration, ViewPlan[]>();
+  /** The declarations holding no choice: each its own one view. */
+  const choiceFree = new Set<ConditionedDeclaration>();
   /** Every inline declaration a declaration of the union extracts, by node id. */
   const extractedIds = new Set<string>();
   let writtenIn: WeakMap<object, { declaration: ConditionedDeclaration; keys: Keys }> | undefined;
@@ -1193,26 +1349,347 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
   };
   // A view is read after every declaration, so what each extracts is known.
   const declarations = [...union.declarations, ...union.views] as ConditionedDeclaration[];
-  for (const declaration of declarations) {
+  const isRead = (declaration: ConditionedDeclaration): boolean => {
     const root = declaration.manifest;
-    if (!root.metadata?.name || !root.kind) continue;
     // An import is no node, and what it supplies is read off its views.
-    if (root.kind !== "Telo.Import" && isKindDocumentOrImport(root)) continue;
-    readDeclaration(declaration);
+    return !!root.metadata?.name && !!root.kind && (root.kind === "Telo.Import" || !isKindDocumentOrImport(root));
+  };
+  const read = declarations.filter(isRead);
+  /** The imports holding no choice: each read as its one view. */
+  const plainImports = new Set<ConditionedDeclaration>();
+  // A declaration holding no choice and no cut point is read as written, in
+  // one build with every other such declaration.
+  const plain = plainBuild(plainCandidates());
+  // Where nothing varies, the views' graphs are built as the plain driver
+  // builds its one: a build per layer of views, never one per view.
+  const built =
+    !space.varies && !varying ? builtViews(read.filter((d) => d.manifest.kind !== "Telo.Import" && !plain?.reads.has(d) && !plainImports.has(d))) : undefined;
+  for (const declaration of read) {
+    const reading = plain?.reads.get(declaration);
+    if (reading) readPlain(declaration, reading, plain!.graph);
+    else if (plainImports.has(declaration)) {
+      views.push({ declaration, manifests: [{ manifest: declaration.manifest, id: nodeIdFor(declaration.manifest), keys: NO_KEYS }] });
+    } else readDeclaration(declaration);
   }
   const scope = { defs, aliases, aliasesByModule, ...(varying ? { varying } : {}) };
-  const ranked = ordered(edges, sequences);
+  const ranked = ordered(edges, sequences, overlay);
   const lifetimes: LifetimeInputs = { libraries: inputs.libraries, scopedImports: inputs.scopedImports };
-  const read = new ConditionedCallGraph(union, names, scope, nodes, ranked, views, undefined, lifetimes);
-  const coReferrers = coReferrerEdges(read, scope);
-  if (coReferrers.length === 0 && inputs.parity === undefined) return read;
-  return new ConditionedCallGraph(union, names, scope, nodes, [...ranked, ...coReferrers], views, inputs.parity, lifetimes);
+  const graph = new ConditionedCallGraph(union, names, scope, nodes, ranked, views, overlay, lifetimes);
+  const coReferrers = coReferrerEdges(graph, scope, overlay);
+  if (coReferrers.length === 0) return graph;
+  return new ConditionedCallGraph(union, names, scope, nodes, [...ranked, ...coReferrers], views, overlay, lifetimes);
 
-  function readDeclaration(declaration: ConditionedDeclaration): void {
+  /** The declarations that may be read as written: of the union — never a
+   *  forward view — holding no choice and, where named shapes vary, no cut
+   *  point its normalization writes, named like no declaration read per chain
+   *  of its options. An import among them is read as its one view. */
+  function plainCandidates(): ConditionedDeclaration[] {
+    const out: ConditionedDeclaration[] = [];
+    const others = new Set<unknown>();
+    for (const declaration of read) {
+      const root = declaration.manifest;
+      const candidate =
+        !viewSet.has(declaration) &&
+        !writesChoice(root) &&
+        (root.kind === "Telo.Import" || !varying || (inputs.holdsCutPoint !== undefined && !inputs.holdsCutPoint(declaration)));
+      if (!candidate) {
+        if (root.kind !== "Telo.Import") others.add(root.metadata?.name);
+      } else if (root.kind === "Telo.Import") plainImports.add(declaration);
+      else out.push(declaration);
+    }
+    // One build holds one node per identity: a name shared with one read
+    // otherwise is read that way too.
+    return others.size === 0 ? out : out.filter((declaration) => !others.has(declaration.manifest.metadata?.name));
+  }
+
+  /**
+   * `candidates` normalized and built in one graph, as the plain driver builds
+   * its one — each read off the build as its own would hold it: an edge
+   * reaching another candidate left unresolved, as that build leaves it. A
+   * candidate declaring a name another, or a naming document, declares, and
+   * one meeting a reference site the varying named shapes read differently,
+   * is read per chain of its options instead.
+   */
+  function plainBuild(candidates: readonly ConditionedDeclaration[]): PlainBuild | undefined {
+    if (candidates.length === 0) return undefined;
+    // A candidate module document stands for its own naming document.
+    const ownMetadata = new Set<unknown>();
+    for (const declaration of candidates) if (isModuleKind(declaration.manifest.kind as string)) ownMetadata.add(declaration.manifest.metadata);
+    const namingHere = ownMetadata.size === 0 ? naming : naming.filter((doc) => !ownMetadata.has(doc.metadata));
+    const own = new Map<ResourceManifest, number>();
+    /** The candidates a reference site the varying named shapes read differently cuts. */
+    const cut = new Set<number>();
+    const sidesOf = new WeakMap<object, SlotSide[]>();
+    const decision: ReachDecision<Condition> = (condition, site, resource) => {
+      if (condition === TRUE) return true;
+      const at = own.get(resource);
+      if (at === undefined) return true;
+      let sides = sidesOf.get(site);
+      if (!sides) sidesOf.set(site, (sides = slotSides(site, space)));
+      if (sides.length > 1) cut.add(at);
+      return true;
+    };
+    const shared = new Set<number>();
+    const claimed = new Map<string, number>();
+    const claim = (name: string, at: number): void => {
+      const other = claimed.get(name);
+      if (other === undefined) claimed.set(name, at);
+      else if (other !== at) {
+        shared.add(at);
+        if (other >= 0) shared.add(other);
+      }
+    };
+    const { normalized, graph } = withShapes(() => {
+      const decided = <T>(body: () => T): T => (varying ? defs.withDecidedReach(varying, decision, body) : body());
+      const normalized = decided(() => normalizeEachInlineResource(candidates.map((d) => d.manifest), defs, aliases, aliasesByModule));
+      for (const doc of namingHere) if (isGraphDeclaration(doc)) claimed.set(String(doc.metadata?.name), -1);
+      normalized.forEach((manifests, i) => {
+        for (const m of manifests) if (isGraphDeclaration(m)) claim(String(m.metadata?.name), i);
+      });
+      normalized.forEach((manifests, i) => {
+        if (!shared.has(i)) for (const m of manifests) own.set(m, i);
+      });
+      const graph = decided(() =>
+        buildCallGraph([...normalized.filter((_, i) => !shared.has(i)).flat(), ...namingHere], defs, { aliases, aliasesByModule, coReferrers: false }),
+      );
+      return { normalized, graph };
+    });
+    reportKeyCost({ kind: "graph-build", views: candidates.length - shared.size });
+    const within = new Map<CallGraphNode, number | undefined>();
+    const candidateOf = (node: CallGraphNode): number | undefined => {
+      const owner = node.type === "step" ? node.owner : node.scoped ? node.scopeOwner : undefined;
+      if (owner === undefined) return node.type === "resource" ? own.get(node.manifest) : undefined;
+      if (within.has(node)) return within.get(node);
+      const holder = graph.nodes.get(owner);
+      const found = holder ? candidateOf(holder) : undefined;
+      within.set(node, found);
+      return found;
+    };
+    const grouped = candidates.map((_, i): { normalized: ResourceManifest[]; nodes: CallGraphNode[]; edges: CallGraphEdge[] } => ({
+      normalized: normalized[i]!,
+      nodes: NO_NODES,
+      edges: NO_EDGES,
+    }));
+    for (const node of graph.nodes.values()) {
+      const i = candidateOf(node);
+      if (i === undefined) continue;
+      const group = grouped[i]!;
+      if (group.nodes === NO_NODES) group.nodes = [node];
+      else group.nodes.push(node);
+      if (node.type === "resource" && node.scoped) claim(node.name, i);
+    }
+    for (const edge of graph.edges) {
+      const from = graph.nodes.get(edge.from);
+      const i = from ? candidateOf(from) : undefined;
+      if (i === undefined || shared.has(i)) continue;
+      // A target another candidate declares is none its own build holds.
+      const target = edge.to === undefined ? undefined : graph.nodes.get(edge.to);
+      const reached = target ? candidateOf(target) : undefined;
+      const held = reached !== undefined && reached !== i ? unresolved(edge) : edge;
+      const group = grouped[i]!;
+      if (group.edges === NO_EDGES) group.edges = [held];
+      else group.edges.push(held);
+    }
+    const reads = new Map<ConditionedDeclaration, PlainReading>();
+    candidates.forEach((declaration, i) => {
+      if (!shared.has(i) && !cut.has(i)) reads.set(declaration, grouped[i]!);
+    });
+    return { graph, reads };
+  }
+
+  /** One declaration read as written off the plain build: its nodes, its one
+   *  view and its edges, none entering the overlay. */
+  function readPlain(declaration: ConditionedDeclaration, reading: PlainReading, graph: CallGraph): void {
     const root = declaration.manifest;
-    const rootId = nodeIdFor(root);
+    const viewRoot = reading.normalized[0]!;
+    // The normalized root is a copy of the declaration: its node's id is the declaration's.
+    const first = reading.nodes[0];
+    const rootId = first?.type === "resource" && first.manifest === viewRoot ? first.id : nodeIdFor(root);
+    if (reading.normalized.length === 1 && reading.nodes.length <= 1) {
+      // Nothing drawn out, no step, no scope member: the declaration alone,
+      // every edge its own.
+      const node = reading.nodes[0];
+      const element: HeldGraphNode | undefined =
+        node?.type === "resource" && node.manifest === viewRoot ? { id: rootId, node, declaration, keys: NO_KEYS } : undefined;
+      if (element) nodes.push(element);
+      views.push({ declaration, manifests: [{ manifest: viewRoot, id: rootId, keys: NO_KEYS }] });
+      if (element && reading.edges.length > 0) {
+        const name = viewRoot.metadata?.name;
+        const own = new Map([[node!.id, element]]);
+        readPlainEdges(declaration, reading.edges, graph, (from) => (from === node!.id ? element : undefined), (to) => (to === name ? viewRoot : undefined), own);
+      }
+      return;
+    }
+    const module = (root.metadata as { module?: string } | undefined)?.module;
+    const byName = new Map<string, ResourceManifest>();
+    for (const m of reading.normalized) if (typeof m.metadata?.name === "string") byName.set(m.metadata.name, m);
+    const placed = new Map<ResourceManifest, Keys>([[viewRoot, NO_KEYS]]);
+    const keysOf = (m: ResourceManifest): Keys | undefined => {
+      let keys = placed.get(m);
+      if (keys) return keys;
+      const origin = readOrigin(m);
+      const parent = origin ? byName.get(origin.parentName) : undefined;
+      const at = parent && parent !== m ? keysOf(parent) : undefined;
+      if (!at || !origin) return undefined;
+      keys = [...at, ...(origin.keysFromParent ?? parseKeys(origin.pathFromParent))];
+      placed.set(m, keys);
+      return keys;
+    };
+    const depthOf = (m: ResourceManifest): number => {
+      const origin = readOrigin(m);
+      const parent = origin ? byName.get(origin.parentName) : undefined;
+      return parent && parent !== m ? 1 + depthOf(parent) : 0;
+    };
+    const inlineId = (keys: Keys): string => `${rootId}#inline#${JSON.stringify(keys)}`;
+    /** The nodes of the declaration by the build's ids, and where each
+     *  inline declaration it draws out is written. */
+    const unionIdOf = new Map<string, HeldGraphNode>();
+    const drawnOut = new Map<ResourceManifest, Keys>();
+    for (const node of reading.nodes) {
+      if (node.type !== "resource" || node.scoped) continue;
+      if (node.manifest === viewRoot) {
+        const element: HeldGraphNode = { id: rootId, node, declaration, keys: NO_KEYS };
+        unionIdOf.set(node.id, element);
+        nodes.push(element);
+        continue;
+      }
+      const keys = keysOf(node.manifest);
+      if (!keys) continue;
+      const element: HeldGraphNode = { id: inlineId(keys), node, declaration, keys, extracted: true, depth: depthOf(node.manifest) };
+      unionIdOf.set(node.id, element);
+      drawnOut.set(node.manifest, keys);
+      extractedIds.add(element.id);
+      if (writtenAt(root, keys)) nodes.push(element);
+    }
+    const manifests: { manifest: ResourceManifest; id: string; keys: Keys }[] = [];
+    for (const manifest of reading.normalized) {
+      const keys = keysOf(manifest);
+      if (keys) manifests.push({ manifest, id: keys.length === 0 ? rootId : inlineId(keys), keys });
+    }
+    views.push({ declaration, manifests });
+    let objectKeys: Map<object, Keys> | undefined;
+    const objectKeysOf = (value: object): Keys | undefined => {
+      if (!objectKeys) {
+        objectKeys = new Map();
+        for (const m of reading.normalized) {
+          const at = keysOf(m);
+          if (at) indexObjects(objectKeys, m, at);
+        }
+      }
+      return objectKeys.get(value);
+    };
+    for (const node of reading.nodes) {
+      if (node.type !== "resource" || !node.scoped || !node.scopeOwner || !node.scopeSite) continue;
+      const owner = graph.nodes.get(node.scopeOwner);
+      if (owner?.type !== "resource") continue;
+      const drawnAt = drawnOut.get(owner.manifest);
+      const holder = addressOf(owner.manifest);
+      if (drawnAt && holder) names.declareInline(holder, declaration, drawnAt);
+      const keys = objectKeysOf(node.manifest);
+      if (!holder || !keys) continue;
+      const ownerUnion = unionIdOf.get(owner.id);
+      const site: ScopeSite = { holder, field: node.scopeSite };
+      const element: HeldGraphNode = {
+        id: scopedMemberId(site, node.kind, node.name),
+        node,
+        declaration,
+        keys,
+        ...(ownerUnion ? { owner: ownerUnion.id } : {}),
+        site,
+      };
+      unionIdOf.set(node.id, element);
+      if (writtenAt(root, keys)) nodes.push(element);
+    }
+    for (const node of reading.nodes) {
+      if (node.type !== "step") continue;
+      const owner = unionIdOf.get(node.owner);
+      if (!owner) continue;
+      const keys = beneath(owner.keys, keysAt(node.path));
+      if (!writtenAt(root, keys)) continue;
+      nodes.push({ id: `${owner.id}#${node.path}`, node, declaration, keys, owner: owner.id });
+    }
+    readPlainEdges(
+      declaration,
+      reading.edges,
+      graph,
+      (from) => {
+        const node = graph.nodes.get(from);
+        return unionIdOf.get(node?.type === "step" ? node.owner : from);
+      },
+      (name) => byName.get(name),
+      unionIdOf,
+    );
+  }
+
+  /** The edges of a declaration read as written, each owner's together in the
+   *  order its build adds them, an edge sharing its site with an earlier one
+   *  beside it. */
+  function readPlainEdges(
+    declaration: ConditionedDeclaration,
+    read: readonly CallGraphEdge[],
+    graph: CallGraph,
+    ownerOf: (from: string) => HeldGraphNode | undefined,
+    named: (name: string) => ResourceManifest | undefined,
+    unionIdOf: ReadonlyMap<string, { id: string }>,
+  ): void {
+    const root = declaration.manifest;
+    const module = (root.metadata as { module?: string } | undefined)?.module;
+    const forwarded = isForwardedDeclaration(root);
+    type Owned = { readonly owner: string; readonly identities: string[]; readonly edges: HeldGraphEdge[] };
+    let first: Owned | undefined;
+    let others: Map<string, Owned> | undefined;
+    for (let index = 0; index < read.length; index++) {
+      const edge = read[index]!;
+      const owner = ownerOf(edge.from);
+      if (!owner) continue;
+      const keys = beneath(owner.keys, keysAt(edge.path));
+      if (!writtenAt(root, keys)) continue;
+      const fromNode = owner.node.id === edge.from ? owner.node : graph.nodes.get(edge.from);
+      const step = fromNode?.type === "step";
+      const category = edge.moduleCall ? MODULE_CALLS : step ? STEP_EDGES : REFERENCE_EDGES;
+      const identity = edgeIdentity(edge, step, keys);
+      let ordinal = 0;
+      let owned: Owned | undefined;
+      // A declaration's one edge stands alone.
+      if (read.length > 1) {
+        owned = first?.owner === owner.id ? first : others?.get(owner.id);
+        if (!owned) {
+          owned = { owner: owner.id, identities: [], edges: [] };
+          if (!first) first = owned;
+          else (others ??= new Map()).set(owner.id, owned);
+        }
+        ordinal = owned.identities.indexOf(identity);
+        if (ordinal < 0) ordinal = owned.identities.push(identity) - 1;
+      }
+      const source = (owner.node as ResourceGraphNode).manifest;
+      const element: HeldGraphEdge = {
+        edge,
+        from: step ? `${owner.id}#${(fromNode as StepGraphNode).path}` : owner.id,
+        owner: owner.id,
+        declaration,
+        keys,
+        reading: source,
+        target: targetRequest(edge, source, module, forwarded, named, unionIdOf, graph.nodes, NO_WRITERS),
+        rank: [ordinal, category, index],
+        identity,
+      };
+      if (owned) owned.edges.push(element);
+      else edges.push(element);
+    }
+    if (first) for (const edge of first.edges) edges.push(edge);
+    for (const owned of others?.values() ?? []) for (const edge of owned.edges) edges.push(edge);
+  }
+
+  /** Each view of `declaration` read, in order: a chain of its options, beside
+   *  each way of deciding a choice written at a scope field outside it. */
+  function viewPlan(declaration: ConditionedDeclaration): ViewPlan[] {
+    let known = plans.get(declaration);
+    if (known) return known;
+    const root = declaration.manifest;
     const base: Holding = { condition: declaration.condition, path: declaration.path };
-    const chains = chainsOf(root, space, base);
+    const met = { choice: false };
+    const chains = chainsOf(root, space, base, met);
+    if (!met.choice) choiceFree.add(declaration);
     // A choice written at a scope field: what its members are is read beside
     // every chain outside it.
     const scopeChoices: Alternatives[] = [];
@@ -1220,11 +1697,12 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       const value = (root as Record<string, unknown>)[field];
       if (isAlternatives(value)) scopeChoices.push(value);
     }
+    known = [];
     for (const chain of chains) {
-      const through = new Set(chain.taken.map((t) => t.alternatives));
-      let contexts: { taken: Taken[]; holdings: Holding[]; condition: Condition }[] = [{ taken: [], holdings: [], condition: TRUE }];
+      let contexts: ViewContext[] = [{ taken: [], holdings: [], condition: TRUE }];
+      const through = scopeChoices.length > 0 ? new Set(chain.taken.map((t) => t.alternatives)) : undefined;
       for (const choice of scopeChoices) {
-        if (through.has(choice)) continue;
+        if (through!.has(choice)) continue;
         contexts = contexts.flatMap((context) =>
           choice.options.map((option, index) => ({
             taken: [...context.taken, { alternatives: choice, option: index }],
@@ -1233,8 +1711,128 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
           })),
         );
       }
-      contexts.forEach((context, i) => readView(declaration, rootId, chain, context, chain.taken.length === 0 && i === 0));
+      contexts.forEach((context, i) => known!.push({ chain, context, first: chain.taken.length === 0 && i === 0 }));
     }
+    plans.set(declaration, known);
+    return known;
+  }
+
+  function readDeclaration(declaration: ConditionedDeclaration): void {
+    const rootId = nodeIdFor(declaration.manifest);
+    const views = built?.get(declaration);
+    viewPlan(declaration).forEach(({ chain, context, first }, i) =>
+      readView(declaration, rootId, chain, context, first, undefined, views?.[i]),
+    );
+  }
+
+  /** The options a view of `root` takes. */
+  function takenOf(chain: Chain, context: ViewContext): Map<Alternatives, number> {
+    const taken = new Map<Alternatives, number>();
+    for (const t of [...chain.taken, ...context.taken]) taken.set(t.alternatives, t.option);
+    return taken;
+  }
+
+  /**
+   * Every view of `declarations` normalized and its graph read off one build
+   * per layer — the views at one place of their declarations' plans — each
+   * view's nodes and edges as its own build holds them: an edge reaching past
+   * the view left unresolved there, and placed where that build adds it. A
+   * view sharing a name with another of its layer is built on its own.
+   */
+  function builtViews(declarations: readonly ConditionedDeclaration[]): Map<ConditionedDeclaration, (BuiltView | undefined)[]> {
+    const out = new Map<ConditionedDeclaration, (BuiltView | undefined)[]>();
+    const layers: { declaration: ConditionedDeclaration; index: number; read: ResourceManifest }[][] = [];
+    const namingMetadata = new Set(naming.map((doc) => doc.metadata));
+    for (const declaration of declarations) {
+      const root = declaration.manifest;
+      // An import builds no graph; a module document's view holds the naming
+      // documents less its own.
+      if (root.kind === "Telo.Import" || namingMetadata.has(root.metadata)) continue;
+      viewPlan(declaration).forEach(({ chain, context }, index) => {
+        const read = choiceFree.has(declaration) ? root : (viewOf(root, takenOf(chain, context)) as ResourceManifest);
+        (layers[index] ??= []).push({ declaration, index, read });
+      });
+    }
+    if (layers.length === 0) return out;
+    const options = { aliases, aliasesByModule, coReferrers: false };
+    // What the naming documents add to every view's build, phase by phase.
+    const namingEdges = withShapes(() => buildCallGraph(naming, defs, options));
+    const namingPhases = [0, 0, 0];
+    for (const edge of namingEdges.edges) namingPhases[edgePhase(namingEdges.nodes, edge) - 1]!++;
+    for (const layer of layers) {
+      withShapes(() => {
+        const normalized = normalizeEachInlineResource(layer.map((entry) => entry.read), defs, aliases, aliasesByModule);
+        // A view declaring a name another view of the layer, or a naming
+        // document, declares is built on its own: one build would resolve a
+        // reference to that name otherwise.
+        const shared = new Set<number>();
+        const names = new Map<string, number>();
+        for (const doc of naming) if (isGraphDeclaration(doc)) names.set(String(doc.metadata?.name), -1);
+        const claim = (name: string, at: number): void => {
+          const other = names.get(name);
+          if (other === undefined) names.set(name, at);
+          else if (other !== at) {
+            shared.add(at);
+            if (other >= 0) shared.add(other);
+          }
+        };
+        normalized.forEach((manifests, i) => {
+          for (const m of manifests) if (isGraphDeclaration(m)) claim(String(m.metadata?.name), i);
+        });
+        const own = new Map<ResourceManifest, number>();
+        normalized.forEach((manifests, i) => {
+          if (!shared.has(i)) for (const m of manifests) own.set(m, i);
+        });
+        const graph = buildCallGraph([...normalized.filter((_, i) => !shared.has(i)).flat(), ...naming], defs, options);
+        reportKeyCost({ kind: "graph-build", views: layer.length - shared.size });
+        const views = new Map<CallGraphNode, number | undefined>();
+        const viewOfNode = (node: CallGraphNode): number | undefined => {
+          if (views.has(node)) return views.get(node);
+          let at: number | undefined;
+          if (node.type === "step") {
+            const owner = graph.nodes.get(node.owner);
+            at = owner ? viewOfNode(owner) : undefined;
+          } else if (node.scoped && node.scopeOwner !== undefined) {
+            const owner = graph.nodes.get(node.scopeOwner);
+            at = owner ? viewOfNode(owner) : undefined;
+          } else at = own.get(node.manifest);
+          views.set(node, at);
+          return at;
+        };
+        const nodesOf = layer.map(() => new Map<string, CallGraphNode>());
+        for (const node of graph.nodes.values()) {
+          const at = viewOfNode(node);
+          if (at === undefined) continue;
+          nodesOf[at]!.set(node.id, node);
+          if (node.type === "resource" && node.scoped) claim(node.name, at);
+        }
+        const edgesOf = layer.map(() => ({ edges: [] as CallGraphEdge[], positions: [] as number[] }));
+        for (const edge of graph.edges) {
+          const from = graph.nodes.get(edge.from);
+          const at = from ? viewOfNode(from) : undefined;
+          if (at === undefined || shared.has(at)) continue;
+          const view = edgesOf[at]!;
+          // Placed where the view's own build adds it, after the naming
+          // documents' edges of each earlier phase.
+          const phase = edgePhase(graph.nodes, edge);
+          let position = view.edges.length;
+          for (let p = 1; p < phase; p++) position += namingPhases[p - 1]!;
+          // A target another view declares is none its own build holds.
+          const target = edge.to === undefined ? undefined : graph.nodes.get(edge.to);
+          const reached = target ? viewOfNode(target) : undefined;
+          view.edges.push(reached !== undefined && reached !== at ? unresolved(edge) : edge);
+          view.positions.push(position);
+        }
+        layer.forEach((entry, i) => {
+          const list = out.get(entry.declaration) ?? [];
+          list[entry.index] = shared.has(i)
+            ? undefined
+            : { view: entry.read, normalized: normalized[i]!, graph: { nodes: nodesOf[i]!, edges: edgesOf[i]!.edges, positions: edgesOf[i]!.positions } };
+          out.set(entry.declaration, list);
+        });
+      });
+    }
+    return out;
   }
 
   function readView(
@@ -1248,6 +1846,8 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
      *  choice at the selector, whose option it takes — only those edges are
      *  read off it. */
     selector?: Alternatives,
+    /** The view normalized and its graph, read off its layer's build. */
+    prebuilt?: BuiltView,
   ): void {
     const root = declaration.manifest;
     // Everything a declaration holds is written in its module.
@@ -1258,14 +1858,16 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     const holdings = [...chain.holdings, ...context.holdings];
     const condition = space.and(chain.condition, context.condition);
     reportKeyCost({ kind: "graph-reading", declaration });
-    const view = viewOf(root, taken) as ResourceManifest;
+    const view = prebuilt?.view ?? ((choiceFree.has(declaration) ? root : viewOf(root, taken)) as ResourceManifest);
     const home = (keys: Keys): boolean => {
       const on = choicesOnTheWay(root, keys, taken);
       return !!on && on.length === chainChoices.length && on.every((choice, i) => choice === chainChoices[i]);
     };
     const orderOf = (keys: Keys) => documentOrder(root, keys, taken);
     if (root.kind === "Telo.Import") {
-      views.push({ declaration, manifests: [{ manifest: view, id: rootId, keys: [] }], home, orderOf, heldAt: () => ({ condition, holdings }), condition, holdings });
+      views.push(
+        hold({ declaration, manifests: [{ manifest: view, id: rootId, keys: [] }] }, { home, orderOf, heldAt: () => ({ condition, holdings }), condition, holdings }, declaration),
+      );
       return;
     }
     /** The choices on the way to a case map's selector of the edge at `keys`,
@@ -1298,20 +1900,29 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     const known = new Set<string>(["[]"]);
     for (let r = 0; r < readings.length; r++) readSide(readings[r]!, r === 0);
     function readSide(reading: SlotReading, firstReading: boolean): void {
-    reportKeyCost({ kind: "graph-side", declaration });
+    // Another side of a cut point holds only the places beneath it: it reads
+    // the way there and what the cut point holds.
+    const cut = reading.chain[reading.chain.length - 1]?.slot;
+    const read = cut ? (wayTo(view, cut.keys) as ResourceManifest) : view;
+    if (observingKeyCosts()) reportKeyCost({ kind: "graph-side", declaration, nodes: countNodes(read) });
     const met = new Map<string, MetSlot>();
-    const read = () => {
-      const normalized = normalizeInlineResources([view], defs, aliases, aliasesByModule);
+    const readGraph = () => {
+      const normalized = normalizeInlineResources([read], defs, aliases, aliasesByModule);
       const graph = buildCallGraph([...normalized, ...naming.filter((doc) => doc.metadata !== root.metadata)], defs, {
         aliases,
         aliasesByModule,
         coReferrers: false,
       });
+      reportKeyCost({ kind: "graph-build", views: 1 });
       return { normalized, graph };
     };
-    const { normalized, graph } = withShapes(() =>
-      varying ? defs.withDecidedReach(varying, slotDecision(reading, met, space, view), read) : read(),
-    );
+    const { normalized, graph } =
+      prebuilt && firstReading
+        ? prebuilt
+        : withShapes(() =>
+            varying ? defs.withDecidedReach(varying, slotDecision(reading, met, space, read), readGraph) : readGraph(),
+          );
+    const positions = prebuilt && firstReading ? prebuilt.graph.positions : undefined;
     // Each slot this side met beneath the cut point it reads another side of
     // has sides of its own; one outside it is read off the reading enclosing
     // it, whose places this one does not hold.
@@ -1339,7 +1950,11 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       for (const { slot } of reading.chain) if (!met.has(slot.id) && isAtOrAbove(slot.keys, keys)) held = space.and(held, sideAt(slot));
       return held;
     };
-    const homeHere = (keys: Keys): boolean => home(keys) && sideOf(keys) !== undefined && sideOf(keys) !== FALSE;
+    const homeHere = (keys: Keys): boolean => {
+      if (!home(keys)) return false;
+      const side = sideOf(keys);
+      return side !== undefined && side !== FALSE;
+    };
     const heldHere = (keys: Keys): { condition: Condition; holdings: Holding[] } => {
       const side = sideOf(keys) ?? TRUE;
       return side === TRUE
@@ -1368,19 +1983,26 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       const parent = origin ? byName.get(origin.parentName) : undefined;
       return parent && parent !== m ? 1 + depthOf(parent) : 0;
     };
-    // Where each object of a view manifest stands, for a scope member.
-    const objectKeys = new Map<object, Keys>();
+    // Where each object of a view manifest stands, for a scope member: indexed
+    // when a scope member is first read.
+    let objectKeys: Map<object, Keys> | undefined;
     const indexObjects = (value: unknown, keys: Keys): void => {
       if (value === null || typeof value !== "object" || isRefSentinel(value) || isTaggedSentinel(value) || isCompiledValue(value)) return;
-      if (objectKeys.has(value)) return;
-      objectKeys.set(value, keys);
+      if (objectKeys!.has(value)) return;
+      objectKeys!.set(value, keys);
       if (Array.isArray(value)) value.forEach((item, i) => indexObjects(item, [...keys, i]));
       else for (const [key, member] of Object.entries(value)) indexObjects(member, [...keys, key]);
     };
-    for (const m of normalized) {
-      const at = placeOf(m);
-      if (at) indexObjects(m, at);
-    }
+    const objectKeysOf = (value: object): Keys | undefined => {
+      if (!objectKeys) {
+        objectKeys = new Map();
+        for (const m of normalized) {
+          const at = placeOf(m);
+          if (at) indexObjects(m, at);
+        }
+      }
+      return objectKeys.get(value);
+    };
     // The view's nodes, by the view's ids.
     const unionIdOf = new Map<string, { id: string; keys: Keys; manifest: ResourceManifest }>();
     /** Where each declaration the view draws out is written in the declaration. */
@@ -1397,7 +2019,9 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       if (manifest === viewRoot) {
         unionIdOf.set(node.id, { id: rootId, keys: [], manifest });
         const base = chain.holdings[0]!;
-        if (first && firstReading && !selector) nodes.push({ id: rootId, node, declaration, keys: [], place: [], condition: base.condition, holdings: [base], taken });
+        if (first && firstReading && !selector) {
+          nodes.push(hold({ id: rootId, node, declaration, keys: [] }, { place: [], condition: base.condition, holdings: [base], taken }, declaration));
+        }
         continue;
       }
       if (!normalized.includes(manifest)) continue;
@@ -1414,31 +2038,27 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       drawnOut.set(manifest, keys);
       if (!viewSet.has(declaration)) extractedIds.add(id);
       if (!selector && homeHere(keys)) {
-        nodes.push({
-          id,
-          node,
-          declaration,
-          keys,
-          place: orderOf(keys),
-          taken,
-          ...heldHere(keys),
-          extracted: true,
-          depth: depthOf(manifest),
-        });
+        nodes.push(
+          hold({ id, node, declaration, keys, extracted: true, depth: depthOf(manifest) }, { place: orderOf(keys), taken, ...heldHere(keys) }, declaration),
+        );
       }
     }
-    if (!selector) views.push({
-      declaration,
-      manifests: normalized.flatMap((manifest) => {
-        if (writtenElsewhere.has(manifest)) return [];
-        const keys = placeOf(manifest);
-        return keys ? [{ manifest, id: keys.length === 0 ? rootId : `${rootId}#inline#${JSON.stringify(keys)}`, keys }] : [];
-      }),
-      home: homeHere,
-      orderOf,
-      heldAt: heldHere,
-      ...(inner ? heldHere(inner.keys) : { condition, holdings }),
-    });
+    if (!selector) {
+      views.push(
+        hold(
+          {
+            declaration,
+            manifests: normalized.flatMap((manifest) => {
+              if (writtenElsewhere.has(manifest)) return [];
+              const keys = placeOf(manifest);
+              return keys ? [{ manifest, id: keys.length === 0 ? rootId : `${rootId}#inline#${JSON.stringify(keys)}`, keys }] : [];
+            }),
+          },
+          { home: homeHere, orderOf, heldAt: heldHere, ...(inner ? heldHere(inner.keys) : { condition, holdings }) },
+          declaration,
+        ),
+      );
+    }
     for (const node of graph.nodes.values()) {
       if (node.type !== "resource" || !node.scoped || !node.scopeOwner || !node.scopeSite) continue;
       // A drawn-out holder's scope is read, by name, off where it is written.
@@ -1458,48 +2078,37 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
         const owner = graph.nodes.get(node.scopeOwner);
         const ownerUnion = owner?.type === "resource" ? unionIdOf.get(owner.id) : undefined;
         const holder = owner?.type === "resource" ? addressOf(owner.manifest) : undefined;
-        const keys = objectKeys.get(node.manifest);
+        const keys = objectKeysOf(node.manifest);
         if (holder && keys && ownerUnion) unionIdOf.set(node.id, { id: scopedMemberId({ holder, field: node.scopeSite }, node.kind, node.name), keys, manifest: node.manifest });
         continue;
       }
       const owner = graph.nodes.get(node.scopeOwner);
       const ownerUnion = owner?.type === "resource" ? (unionIdOf.get(owner.id) ?? undefined) : undefined;
       const holder = owner?.type === "resource" ? addressOf(owner.manifest) : undefined;
-      const keys = objectKeys.get(node.manifest);
+      const keys = objectKeysOf(node.manifest);
       if (!holder || !keys) continue;
       const site: ScopeSite = { holder, field: node.scopeSite };
       const id = scopedMemberId(site, node.kind, node.name);
       unionIdOf.set(node.id, { id, keys, manifest: node.manifest });
       if (homeHere(keys)) {
-        nodes.push({
-          id,
-          node,
-          declaration,
-          keys,
-          place: orderOf(keys),
-          taken,
-          ...heldHere(keys),
-          ...(ownerUnion ? { owner: ownerUnion.id } : {}),
-          site,
-        });
+        nodes.push(
+          hold(
+            { id, node, declaration, keys, ...(ownerUnion ? { owner: ownerUnion.id } : {}), site },
+            { place: orderOf(keys), taken, ...heldHere(keys) },
+            declaration,
+          ),
+        );
       }
     }
     for (const node of selector ? [] : graph.nodes.values()) {
       if (node.type !== "step") continue;
       const owner = unionIdOf.get(node.owner);
       if (!owner) continue;
-      const keys = [...owner.keys, ...parseKeys(node.path)];
+      const keys = beneath(owner.keys, keysAt(node.path));
       if (!homeHere(keys)) continue;
-      nodes.push({
-        id: `${owner.id}#${node.path}`,
-        node,
-        declaration,
-        keys,
-        place: orderOf(keys),
-        taken,
-        ...heldHere(keys),
-        owner: owner.id,
-      });
+      nodes.push(
+        hold({ id: `${owner.id}#${node.path}`, node, declaration, keys, owner: owner.id }, { place: orderOf(keys), taken, ...heldHere(keys) }, declaration),
+      );
     }
     const ownerOf = (from: string): { id: string; keys: Keys; manifest: ResourceManifest } | undefined => {
       const node = graph.nodes.get(from);
@@ -1512,7 +2121,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     graph.edges.forEach((edge) => {
       const owner = ownerOf(edge.from);
       if (!owner) return;
-      const keys = [...owner.keys, ...parseKeys(edge.path)];
+      const keys = beneath(owner.keys, keysAt(edge.path));
       const list = seen.get(owner.id) ?? [];
       list.push(edgeIdentity(edge, graph.nodes.get(edge.from)?.type === "step", keys));
       seen.set(owner.id, list);
@@ -1522,10 +2131,11 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       all.push(list);
       sequences.set(owner, all);
     }
-    graph.edges.forEach((edge, position) => {
+    graph.edges.forEach((edge, index) => {
       const owner = ownerOf(edge.from);
       if (!owner) return;
-      const keys = [...owner.keys, ...parseKeys(edge.path)];
+      const position = positions ? positions[index]! : index;
+      const keys = beneath(owner.keys, keysAt(edge.path));
       if (!homeHere(keys)) return;
       if (edge.useBy !== undefined) {
         const way = selectorWay(keys, edge.useBy);
@@ -1538,18 +2148,23 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       const fromNode = graph.nodes.get(edge.from);
       const from = fromNode?.type === "step" ? `${owner.id}#${fromNode.path}` : owner.id;
       const category = edge.moduleCall ? MODULE_CALLS : fromNode?.type === "step" ? STEP_EDGES : REFERENCE_EDGES;
-      edges.push({
-        edge,
-        from,
-        owner: owner.id,
-        declaration,
-        keys,
-        reading: owner.manifest,
-        ...heldHere(keys),
-        target: targetRequest(edge, owner.manifest, module, isForwardedDeclaration(root), byName, unionIdOf, graph.nodes, writers),
-        rank: [category, patternRank(owner.manifest, edge), ...orderOf(keys), position],
-        identity: edgeIdentity(edge, fromNode?.type === "step", keys),
-      } as HeldGraphEdge);
+      edges.push(
+        hold(
+          {
+            edge,
+            from,
+            owner: owner.id,
+            declaration,
+            keys,
+            reading: owner.manifest,
+            target: targetRequest(edge, owner.manifest, module, isForwardedDeclaration(root), (name) => byName.get(name), unionIdOf, graph.nodes, writers),
+            rank: [category, patternRank(owner.manifest, edge), ...orderOf(keys), position],
+            identity: edgeIdentity(edge, fromNode?.type === "step", keys),
+          },
+          heldHere(keys),
+          declaration,
+        ),
+      );
     });
     }
     for (const choice of split) {
@@ -1575,7 +2190,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     source: ResourceManifest,
     module: string | undefined,
     forwarded: boolean,
-    byName: ReadonlyMap<string, ResourceManifest>,
+    named: (name: string) => ResourceManifest | undefined,
     unionIdOf: ReadonlyMap<string, { id: string }>,
     viewNodes: ReadonlyMap<string, unknown>,
     /** The view's extractions its writer extracts, each the writer's node. */
@@ -1590,10 +2205,10 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     if (writer !== undefined) return { form: "extracted", id: writer };
     // An inline declaration the view extracted is its holder's own.
     if (edge.to && viewNodes.has(edge.to) && unionIdOf.has(edge.to)) {
-      const reached = byName.get(edge.toName);
+      const reached = named(edge.toName);
       if (reached && readOrigin(reached)) return { form: "extracted", id: unionIdOf.get(edge.to)!.id };
     }
-    const value = valueAt(source, parseKeys(edge.path));
+    const value = valueAt(source, keysAt(edge.path));
     const written: ReferenceName | undefined = refSentinelTarget(value) ?? (isResolvedReference(value) ? value : undefined);
     if (!written) return { form: "none" };
     const scope = moduleAliasScope(source.metadata, aliases, aliasesByModule);
@@ -1633,6 +2248,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
 function coReferrerEdges(
   graph: ConditionedCallGraph,
   scope: Pick<ConditionedCallGraphInputs, "defs" | "aliases" | "aliasesByModule">,
+  overlay: ConditionOverlay,
 ): HeldGraphEdge[] {
   const calling = graph.edges.filter((edge) => edge.edge.callsCoReferrers);
   if (calling.length === 0) return [];
@@ -1645,6 +2261,8 @@ function coReferrerEdges(
   };
   const out: HeldGraphEdge[] = [];
   for (const via of calling) {
+    // Each edge holds where the calling one does.
+    const facts = overlay.get(via);
     const call = via.edge.callsCoReferrers!;
     const path = pointerToPath(call.slot);
     for (const target of new Set(graph.targets(via).map((t) => t.to))) {
@@ -1662,7 +2280,7 @@ function coReferrerEdges(
             const { edge } = referrer;
             if (edge.nested || edge.moduleCall || edge.coReferrer || edge.path !== path) continue;
             if (!graph.targets(referrer).some((t) => t.to === target)) continue;
-            out.push({
+            const added: HeldGraphEdge = {
               ...via,
               edge: {
                 from: via.edge.from,
@@ -1676,7 +2294,12 @@ function coReferrerEdges(
               target: { form: "coReferrer", via, referrer, target, id: declaration.id },
               rank: [Number.MAX_SAFE_INTEGER, ...via.rank, position],
               identity: `coReferrer:${via.identity}:${declaration.id}:${referrer.identity}`,
-            });
+            };
+            if (facts) {
+              overlay.set(added, facts);
+              reportKeyCost({ kind: "graph-record", declaration: via.declaration });
+            }
+            out.push(added);
           }
         }
       }
@@ -1693,19 +2316,21 @@ function edgeIdentity(edge: CallGraphEdge, fromStep: boolean, keys: Keys): strin
 }
 
 /**
- * `edges` ranked, per owner, by one order holding every view's own: each
- * view's graph adds an owner's edges in a run's order, and two edges no view
- * holds together fall back on their kind of site, their slot's place in the
- * reach and where each is written.
+ * `edges` grouped by owner, in the order owners first appear, each owner's
+ * ranked by one order holding every view's own: each view's graph adds an
+ * owner's edges in a run's order, and two edges no view holds together fall
+ * back on their kind of site, their slot's place in the reach and where each
+ * is written. An edge read as written — none in `overlay` — keeps the rank its
+ * build gave it, its owner's edges already together.
  */
-function ordered(edges: HeldGraphEdge[], sequences: ReadonlyMap<string, readonly string[][]>): HeldGraphEdge[] {
+function ordered(edges: HeldGraphEdge[], sequences: ReadonlyMap<string, readonly string[][]>, overlay: ConditionOverlay): HeldGraphEdge[] {
   const byOwner = new Map<string, HeldGraphEdge[]>();
   for (const edge of edges) {
-    const list = byOwner.get(edge.owner) ?? [];
-    list.push(edge);
-    byOwner.set(edge.owner, list);
+    if (!overlay.has(edge)) continue;
+    const list = byOwner.get(edge.owner);
+    if (list) list.push(edge);
+    else byOwner.set(edge.owner, [edge]);
   }
-  const out: HeldGraphEdge[] = [];
   for (const [owner, list] of byOwner) {
     const fallback = new Map<string, readonly number[]>();
     for (const edge of list) {
@@ -1745,7 +2370,17 @@ function ordered(edges: HeldGraphEdge[], sequences: ReadonlyMap<string, readonly
         if (waiting.size === 0 && !position.has(later)) ready.push(later);
       }
     }
-    for (const edge of list) out.push({ ...edge, rank: [position.get(edge.identity)!, ...edge.rank] });
+    for (const edge of list) (edge as { rank: readonly number[] }).rank = [position.get(edge.identity)!, ...edge.rank];
+  }
+  const out: HeldGraphEdge[] = [];
+  for (const edge of edges) {
+    if (!overlay.has(edge)) out.push(edge);
+    else {
+      const list = byOwner.get(edge.owner);
+      if (!list) continue;
+      byOwner.delete(edge.owner);
+      for (const each of list) out.push(each);
+    }
   }
   return out;
 }

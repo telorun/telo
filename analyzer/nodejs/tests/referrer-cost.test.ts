@@ -2,7 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { observeReferenceWalks } from "../src/call-graph.js";
-import { keyIsOpen, observeAnalysisRuns, observeKeyCosts } from "../src/cel-site-judgements.js";
+import { keyIsOpen, observeKeyCosts } from "../src/cel-site-judgements.js";
 import { loadGenerated } from "./configuration-cost-fixtures.js";
 
 /**
@@ -58,41 +58,30 @@ function referrerScale(n: number): string {
   return `${lines.join("\n")}\n`;
 }
 
-class Ended extends Error {}
-
 describe("R(n), n buckets each claimed twice under a co-referrer rule", () => {
   it("walks each bucket and claim once in its keys, whose key doors grow at most 2.5× per doubling", async () => {
-    /** Until the first configuration run: the walks of R(n)'s declarations,
-     *  those made while a key is open, and the key doors. */
+    /** The walks of R(n)'s declarations, those made while a key is open, and
+     *  the key doors. */
     const measure = async (n: number) => {
       const loaded = await loadGenerated(`referrer-scale-${n}.yaml`, referrerScale(n));
       let keyWalks = 0;
       let walks = 0;
       let doors = 0;
-      let ended = false;
       const stopWalks = observeReferenceWalks((declaration) => {
         const name = (declaration as ResourceManifest).metadata?.name;
-        if (ended || typeof name !== "string" || !/^(bucket|claim)\d+[ab]?$/.test(name)) return;
+        if (typeof name !== "string" || !/^(bucket|claim)\d+[ab]?$/.test(name)) return;
         walks++;
         if (keyIsOpen()) keyWalks++;
       });
       const stopDoors = observeKeyCosts((cost) => {
-        if (ended || cost.kind !== "door") return;
+        if (cost.kind !== "door") return;
         doors++;
-      });
-      const stopRuns = observeAnalysisRuns((purpose) => {
-        if (ended || (purpose !== "configuration" && purpose !== "unreachable")) return;
-        ended = true;
-        throw new Ended(`R(${n}) reached its first ${purpose} run`);
       });
       try {
         new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
-      } catch (error) {
-        if (!(error instanceof Ended)) throw error;
       } finally {
         stopWalks();
         stopDoors();
-        stopRuns();
       }
       return { keyWalks, walks, doors };
     };

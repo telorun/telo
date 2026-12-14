@@ -18,6 +18,7 @@ import { celResourceReads } from "./cel-access-chains.js";
 import {
   compareRanks,
   type ConditionedCallGraph,
+  type Held,
   type HeldAt,
   type HeldGraphEdge,
   type HeldGraphNode,
@@ -30,7 +31,6 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   BOOLEAN_LOGIC,
   dependencyLoops,
-  dependencyParityLines,
   formatCycle,
   type ComponentReadings,
   type HeldDependencies,
@@ -50,7 +50,7 @@ import { parseKeys } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type PassTable } from "./union-passes.js";
 import { startupObservedStateReads } from "./validate-observed-state.js";
-import { splitByReads, type DeadBranchRun, type WorldReader } from "./world-reader.js";
+import { type DeadBranchRun } from "./world-reader.js";
 
 const SOURCE = "telo-analyzer";
 type Keys = readonly (string | number)[];
@@ -70,14 +70,12 @@ export interface CycleFindingsInputs {
   readonly withShapes: <T>(read: () => T) => T;
   /** The branches no configuration takes, each searched once. */
   readonly deadBranches: readonly DeadBranchRun[];
-  /** Emit the boot order's parity lines, for a check comparing them with a run's. */
-  readonly parity?: boolean;
 }
 
 /** How a graph element holds, in the connectives `logic` computes in. */
 interface CycleWorld<T> {
   readonly logic: LoopLogic<T>;
-  at(element: HeldAt): T;
+  at(element: Held): T;
   targets(edge: HeldGraphEdge): HeldTarget<T>[];
   /** What `name`, read module-level in `module`, resolves to among every
    *  declaration, each outcome with where it holds. */
@@ -148,13 +146,7 @@ function needSupplyNames(supplied: Record<string, unknown>): { keys: Keys; name:
   return out;
 }
 
-/** The cycle pass's table, and — asked for — the boot order's parity lines,
- *  each part with the configurations it is read in. */
-export interface CycleFindings extends PassTable {
-  readonly parity?: readonly { readonly condition: Condition; readonly lines: readonly string[] }[];
-}
-
-export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
+export function cycleFindings(inputs: CycleFindingsInputs): PassTable {
   const { graph, union, names, defs, aliases, aliasesByModule, rootModules, universe, withShapes } = inputs;
   const { space } = union;
   const declarationIndex = new Map([...union.declarations, ...union.views].map((d, i) => [d as object, i]));
@@ -172,8 +164,8 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
     }
     const index = declarationIndex.get(node.declaration) ?? 0;
     const view = index >= viewCount ? 1 : 0;
-    const order = node.extracted ? [view * 2 + 1, node.depth ?? 1, index, ...node.place] : [view * 2, index];
-    const boot: BootNode = { ...node, order, held: node, manifest: node.extracted ? node.node.manifest : node.declaration.manifest, also: [] };
+    const order = node.extracted ? [view * 2 + 1, node.depth ?? 1, index, ...graph.placeOf(node)] : [view * 2, index];
+    const boot: BootNode = { ...node, condition: graph.conditionOf(node), holdings: graph.holdingsOf(node), order, held: node, manifest: node.extracted ? node.node.manifest : node.declaration.manifest, also: [] };
     firstOf.set(node.id, boot);
     bootNodes.push(boot);
   }
@@ -216,7 +208,7 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
     const one = found.length === 1 ? found[0] : found.find((d) => moduleOf(d.manifest) === module);
     return one ? nodeId(one.manifest) : undefined;
   };
-  // Read once per kind, before any configuration's run opens its shapes.
+  // Read once per kind, in the shapes `withShapes` opens.
   const sitesByDefinition = new Map<object, ReturnType<typeof governedCelEvalSites>>();
   const sitesOf = (definition: ResourceDefinition | undefined) => {
     if (!definition) return undefined;
@@ -267,8 +259,8 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
         }
         reads.push(...needSupplyNames(readSuppliedNeeds(manifest)));
         for (const read of reads) {
-          if (!view.home(read.keys)) continue;
-          const order = view.orderOf(read.keys);
+          if (!graph.homeOf(view, read.keys)) continue;
+          const order = graph.orderOf(view, read.keys);
           const viewHeld = world.at(view);
           const viaImport = importNamed(read.name, module);
           if (viaImport) {
@@ -308,8 +300,8 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
         const module = moduleOf(manifest);
         for (const read of startupObservedStateReads(manifest, sites)) {
           const keys = [...entry.keys, ...parseKeys(read.path ?? "")];
-          if (!view.home(keys)) continue;
-          const order = view.orderOf(keys);
+          if (!graph.homeOf(view, keys)) continue;
+          const order = graph.orderOf(view, keys);
           if (read.alias !== undefined) {
             found.push({ order, to: importNodeOf(manifest, read.alias), held: world.at(view) });
             continue;
@@ -357,7 +349,7 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
         }
         memberArcs.set(member.id, list);
       }
-      const ordered = [...members].sort((a, b) => compareRanks(a.place, b.place));
+      const ordered = [...members].sort((a, b) => compareRanks(graph.placeOf(a), graph.placeOf(b)));
       // A member is read once per view holding it; it is there where any is.
       const present = new Map<string, T>();
       for (const node of graph.nodes) {
@@ -381,7 +373,7 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
       not: (a) => space.not(a),
       isFalse: (a) => a === FALSE,
     },
-    at: (element) => element.condition,
+    at: (element) => graph.conditionOf(element),
     targets: (edge) => graph.targets(edge),
     named: (population, name, module) =>
       names.locate(population, name, module).map((o) => ({ to: outcomeTarget(o), held: o.condition })),
@@ -429,17 +421,6 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
     return graph.identityBy(id, read);
   };
 
-  /** `held`'s nodes and their targets where `read` holds, each target where
-   *  its first arc holding there puts it. */
-  const heldBy = (held: HeldDependencies<Condition>, read: WorldReader<Condition>) => ({
-    nodes: held.nodes.filter((id) => read.holds(held.present(id))),
-    targets: (id: string) => [...new Set(held.arcs(id).filter((arc) => read.holds(arc.held)).map((arc) => arc.to))],
-  });
-  const identity = (id: string, read: ChoiceDecider): string => {
-    const node = resourceNodeBy(id, read);
-    return `${node.kind} ${node.name} ${moduleOf(node.manifest) ?? ""}`;
-  };
-
   const dead = readDeadBranches("cycles", inputs.deadBranches, (branch) => {
     const witness: World = branch.world;
     const world: CycleWorld<boolean> = {
@@ -461,17 +442,7 @@ export function cycleFindings(inputs: CycleFindingsInputs): CycleFindings {
       ...found.scopes.flatMap((scope) => dependencyLoops(BOOLEAN_LOGIC, scope, world.readings, { firstLoop: false })),
     ].map((loop) => ({ branch, render: (read: ChoiceDecider) => render(loop.keys, read) }));
   });
-  const parity = inputs.parity
-    ? splitByReads(space, universe, (read) =>
-        dependencyParityLines(
-          heldBy(boot, read),
-          scopes.map((scope) => heldBy(scope, read)),
-          (id) => identity(id, read),
-        ),
-      ).map(({ condition, value }) => ({ condition, lines: value }))
-    : undefined;
   return {
-    ...(parity ? { parity } : {}),
     found: entries.map((entry) => ({ held: entry.loop.held, render: (read) => render(entry.loop.keys, read) })),
     dead,
   };

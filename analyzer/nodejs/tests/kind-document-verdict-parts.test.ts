@@ -107,14 +107,14 @@ function shapeVerdicts(n: number): string {
 }
 
 describe("the kind verdicts reading a varying named shape", () => {
-  it("are judged in the kind documents' stage alone, each shape class read once, never in a run: N=1, 4 and 8", async () => {
+  it("are judged in the kind documents' stage alone, each shape class read once: N=1, 4 and 8", async () => {
     const counts: number[] = [];
     for (const n of [1, 4, 8]) {
       const loaded = await loadGenerated(`kind-shape-verdicts-${n}.yaml`, shapeVerdicts(n));
-      const stages: { stage: string; inRun: boolean }[] = [];
+      const stages: string[] = [];
       const read: string[] = [];
-      const stopStages = observeDocumentStages((stage, inRun) => {
-        if (stage === "kindAnnotations" || stage === "kindSlotAnnotations" || stage === "kindRefSlots") stages.push({ stage, inRun });
+      const stopStages = observeDocumentStages((stage) => {
+        if (stage === "kindAnnotations" || stage === "kindSlotAnnotations" || stage === "kindRefSlots") stages.push(stage);
       });
       const stopShapes = observeShapeVerdicts((verdict, id, index) => {
         if (/^(pathStep|valueSchemaAnnotations)/.test(verdict)) read.push(JSON.stringify([verdict, id, index]));
@@ -126,9 +126,8 @@ describe("the kind verdicts reading a varying named shape", () => {
         stopStages();
         stopShapes();
       }
-      expect(stages.filter((s) => s.inRun)).toEqual([]);
       for (const stage of ["kindAnnotations", "kindSlotAnnotations", "kindRefSlots"]) {
-        expect(stages.filter((s) => s.stage === stage), stage).toHaveLength(1);
+        expect(stages.filter((s) => s === stage), stage).toHaveLength(1);
       }
       expect(new Set(read).size).toBe(read.length);
       counts.push(read.length);
@@ -197,13 +196,13 @@ describe("a union's eval modes and a completedWhen through varying named shapes"
     const pairs: number[] = [];
     for (const k of [1, 4, 8]) {
       const loaded = await loadGenerated(`eval-mode-chain-${k}.yaml`, evalModeChain(k));
-      const stages: { stage: string; inRun: boolean }[] = [];
+      const stages: string[] = [];
       const walked: string[] = [];
       const compared: string[] = [];
       let renders = 0;
       const stopRenders = observeEvalModeBranchRenders(() => renders++);
-      const stopStages = observeDocumentStages((stage, inRun) => {
-        if (stage === "kindAnnotations") stages.push({ stage, inRun });
+      const stopStages = observeDocumentStages((stage) => {
+        if (stage === "kindAnnotations") stages.push(stage);
       });
       const stopShapes = observeShapeVerdicts((verdict, id, index) => {
         if (verdict.startsWith("evalModeWalk:")) walked.push(JSON.stringify([verdict, id, index]));
@@ -217,7 +216,7 @@ describe("a union's eval modes and a completedWhen through varying named shapes"
         stopShapes();
         stopRenders();
       }
-      expect(stages).toEqual([{ stage: "kindAnnotations", inRun: false }]);
+      expect(stages).toEqual(["kindAnnotations"]);
       expect(new Set(walked).size).toBe(walked.length);
       expect(new Set(compared).size).toBe(compared.length);
       walks.push(walked.length);

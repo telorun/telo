@@ -1,0 +1,17 @@
+# A consumer declared only where `variables.present` holds, whose mode — which
+# a choice of the template body decides on — reads `variables.mode`: that input
+# is a configuration dimension, and what the body's `b` mode leaves out is
+# labelled with it.
+kind: Telo.Application
+metadata: { name: ConsumerUnderChoiceReads }
+imports: { Lib: ./consumer-expansion }
+variables:
+  present: { env: PRESENT, type: boolean, default: false }
+  mode: { env: MODE, type: string, enum: [a, b], default: a }
+---
+!if
+metadata: { name: moded }
+if: !cel "variables.present"
+then:
+  kind: Lib.Moded
+  mode: !cel "variables.mode"

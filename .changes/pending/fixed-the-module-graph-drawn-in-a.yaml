@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+  packages/ide-support: Fixed
+  apps/studio: Fixed
+body: The module graph drawn in a configuration shows the reference slots a named shape
+  declares in some configurations only as that configuration holds them, and draws the
+  callsCoReferrers fan-out there.

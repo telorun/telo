@@ -38,8 +38,8 @@ export function rethrowFindings(
     // Where the step stands decides the rule, never the index it is held at.
     if (!placement.issue(resource, { path: written.path, ...(written.name ? { name: written.name } : {}) })) continue;
     for (const holdings of graph.memberHoldings(step, "rethrow")) {
-      const condition = holdings.reduce((held, h) => space.and(held, h.condition), step.condition);
-      entries.push({ step, owner: step.owner, condition, holdings: [...step.holdings, ...holdings] });
+      const condition = holdings.reduce((held, h) => space.and(held, h.condition), graph.conditionOf(step));
+      entries.push({ step, owner: step.owner, condition, holdings: [...graph.holdingsOf(step), ...holdings] });
     }
   }
 

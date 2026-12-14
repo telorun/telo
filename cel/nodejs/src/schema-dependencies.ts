@@ -27,6 +27,13 @@
  * element — lists the member's node alone. Any other **use** of a type — an operand, an
  * argument, a branch, the expression's own result — lists everything beneath it, since a
  * verdict about a type may rest on any part of it.
+ *
+ * **An entry is `literal` where the check read the node's value set** — its `enum` / `const`
+ * values rather than the JSON kinds they read as: a field a record used whole carries a set
+ * for, a member a discriminant test compares or a narrowing tells shapes apart by, a node a
+ * result origin names, and a node whose values a conversion intersected or a `not` excluded
+ * by. A reading marked `literal` lists everything beneath it so; a node read once each way is
+ * listed once, `literal`.
  */
 
 import type { CelType } from "./cel-type.js";
@@ -44,13 +51,16 @@ import type { JsonSchemaNode } from "./json-schema-type.js";
 export interface SchemaDependency {
   readonly document: JsonSchemaNode;
   readonly pointer: string;
+  /** The check read the node's value set, so its `enum` / `const` count by value, not by kind. */
+  readonly literal?: true;
 }
 
-/** A schema node, and what reading it continues into. */
+/** A schema node, and what reading it continues into; `literal` where reading it read its values. */
 export interface SchemaNodeRead {
   readonly document: JsonSchemaNode;
   readonly pointer: string;
   readonly reads: SchemaReads;
+  readonly literal?: true;
 }
 
 /**
@@ -62,6 +72,8 @@ export interface SchemaReads {
   readonly whole: readonly WholeRead[];
   /** The readings a joined one holds, in order; absent on one read at one place. */
   readonly parts?: readonly SchemaReads[];
+  /** Everything this reading lists is read for its values. */
+  readonly literal?: true;
 }
 
 /** A type read whole, and what reading it reads. */
@@ -121,17 +133,41 @@ export interface SchemaProvenance {
   readonly unionNodes: ReadonlyMap<CelType, readonly SchemaDependency[]>;
 }
 
-type Pending = { readonly reads: SchemaReads } | { readonly type: CelType } | { readonly cursor: PartsCursor };
+type Pending =
+  | { readonly reads: SchemaReads; readonly literal: boolean }
+  | { readonly type: CelType; readonly literal: boolean }
+  | { readonly cursor: PartsCursor };
 
 /**
  * Where reading a joined bundle's parts has got to, for its nodes' readings or for its whole
- * types: one per bundle and check, so wherever the bundle is reached again its parts go on
- * from here rather than from the start.
+ * types: one per bundle, way of reading and check, so wherever the bundle is reached again its
+ * parts go on from here rather than from the start.
  */
 interface PartsCursor {
   readonly parts: readonly SchemaReads[];
   readonly whole: boolean;
+  readonly literal: boolean;
   at: number;
+}
+
+/** A listed entry, `literal` set once some read reads its values. */
+interface ListedDependency {
+  readonly document: JsonSchemaNode;
+  readonly pointer: string;
+  literal?: true;
+}
+
+/** Per way of reading: `[plain, literal]`. A literal walk lists everything a plain one does, so it counts as both. */
+type ByWay<T> = readonly [T, T];
+
+function way(literal: boolean): 0 | 1 {
+  return literal ? 1 : 0;
+}
+
+/** {@link SchemaReads} read for its values: everything it lists, `literal`. */
+export function literalReads(reads: SchemaReads): SchemaReads {
+  if (reads === NO_SCHEMA_READS || reads.literal) return reads;
+  return { nodes: [], whole: [], parts: [reads], literal: true };
 }
 
 /**
@@ -141,16 +177,29 @@ interface PartsCursor {
  * it — in the order a copy of every part would have been read.
  */
 export class SchemaDependencyRecorder {
-  private readonly listed: SchemaDependency[] = [];
-  private readonly seen = new Map<JsonSchemaNode, Set<string>>();
-  private readonly recorded = new Set<SchemaReads>();
-  private readonly walked = new Set<CelType>();
+  private readonly listed: ListedDependency[] = [];
+  private readonly seen = new Map<JsonSchemaNode, Map<string, number>>();
+  private readonly recorded: ByWay<Set<SchemaReads>> = [new Set(), new Set()];
+  private readonly walked: ByWay<Set<CelType>> = [new Set(), new Set()];
   private readonly touched: SchemaProvenance[] = [];
   /** Joined bundles whose every node is listed. */
-  private readonly joinedListed = new Set<SchemaReads>();
-  private readonly cursors = new Map<SchemaReads, readonly [PartsCursor, PartsCursor]>();
+  private readonly joinedListed: ByWay<Set<SchemaReads>> = [new Set(), new Set()];
+  private readonly cursors: ByWay<Map<SchemaReads, readonly [PartsCursor, PartsCursor]>> = [new Map(), new Map()];
+  /** Whether a read begun now reads values ({@link literally}). */
+  private literal = false;
   /** How many reading entries — nodes, whole types, parts — this check has stepped through. */
   visited = 0;
+
+  /** Runs `body` with every read it begins read for its values. */
+  literally<T>(body: () => T): T {
+    const outer = this.literal;
+    this.literal = true;
+    try {
+      return body();
+    } finally {
+      this.literal = outer;
+    }
+  }
 
   /**
    * A registration read: a variable by name, or a namespaced function's result at a call.
@@ -159,19 +208,25 @@ export class SchemaDependencyRecorder {
   readRegistration(provenance: SchemaProvenance | undefined): void {
     if (!provenance) return;
     if (!this.touched.includes(provenance)) this.touched.push(provenance);
-    this.run([{ reads: provenance.root }]);
+    this.run([{ reads: provenance.root, literal: this.literal }]);
   }
 
   /** A descent from a container into one member: that member's node alone. */
   readMember(container: CelType, key: EdgeKey): void {
     const reads = this.edge(container, key);
-    if (reads) this.run([{ reads }]);
+    if (reads) this.run([{ reads, literal: this.literal }]);
   }
 
   /** A use of a type: everything beneath it. */
   readWhole(type: CelType): void {
-    if (!holdsTypes(type) || this.walked.has(type)) return;
-    this.run([{ type }]);
+    if (!holdsTypes(type) || this.walked[way(this.literal)].has(type)) return;
+    this.run([{ type, literal: this.literal }]);
+  }
+
+  /** A listed node read for its values after all: a node a result origin names. */
+  markLiteral(node: SchemaDependency): void {
+    const at = this.seen.get(node.document)?.get(node.pointer);
+    if (at !== undefined) this.listed[at]!.literal = true;
   }
 
   dependencies(): readonly SchemaDependency[] {
@@ -202,125 +257,140 @@ export class SchemaDependencyRecorder {
         const part = cursor.parts[cursor.at++]!;
         this.visited += 1;
         stack.push(next);
-        if (part.parts) children.push({ cursor: this.cursorsOf(part)[cursor.whole ? 1 : 0] });
-        else if (cursor.whole) this.wholeChildren(part, children);
-        else this.nodeChildren(part, children);
+        const literal = cursor.literal || part.literal === true;
+        if (part.parts) children.push({ cursor: this.cursorsOf(part, literal)[cursor.whole ? 1 : 0] });
+        else if (cursor.whole) this.wholeChildren(part, children, literal);
+        else this.nodeChildren(part, children, literal);
       } else if ("reads" in next) {
-        if (this.recorded.has(next.reads)) continue;
-        this.recorded.add(next.reads);
-        this.listAll(next.reads);
-        this.nodeChildren(next.reads, children);
-        if (next.reads.parts) children.push({ cursor: this.cursorsOf(next.reads)[0] });
-        this.wholeChildren(next.reads, children);
-        if (next.reads.parts) children.push({ cursor: this.cursorsOf(next.reads)[1] });
+        const reads = next.reads;
+        const literal = next.literal || reads.literal === true;
+        if (this.recorded[way(literal)].has(reads)) continue;
+        this.recorded[way(literal)].add(reads);
+        if (literal) this.recorded[0].add(reads);
+        this.listAll(reads, literal);
+        this.nodeChildren(reads, children, literal);
+        if (reads.parts) children.push({ cursor: this.cursorsOf(reads, literal)[0] });
+        this.wholeChildren(reads, children, literal);
+        if (reads.parts) children.push({ cursor: this.cursorsOf(reads, literal)[1] });
       } else {
-        if (this.walked.has(next.type)) continue;
-        this.walked.add(next.type);
-        this.typeChildren(next.type, children);
+        if (this.walked[way(next.literal)].has(next.type)) continue;
+        this.walked[way(next.literal)].add(next.type);
+        if (next.literal) this.walked[0].add(next.type);
+        this.typeChildren(next.type, children, next.literal);
       }
       for (let at = children.length - 1; at >= 0; at -= 1) stack.push(children[at]!);
     }
   }
 
-  private nodeChildren(reads: SchemaReads, children: Pending[]): void {
+  private nodeChildren(reads: SchemaReads, children: Pending[], literal: boolean): void {
     this.visited += reads.nodes.length;
-    for (const node of reads.nodes) children.push({ reads: node.reads });
+    for (const node of reads.nodes) children.push({ reads: node.reads, literal });
   }
 
-  private wholeChildren(reads: SchemaReads, children: Pending[]): void {
+  private wholeChildren(reads: SchemaReads, children: Pending[], literal: boolean): void {
     this.visited += reads.whole.length;
-    for (const part of reads.whole) children.push({ reads: part.reads }, { type: part.type });
+    for (const part of reads.whole) children.push({ reads: part.reads, literal }, { type: part.type, literal });
   }
 
-  private cursorsOf(reads: SchemaReads): readonly [PartsCursor, PartsCursor] {
-    let held = this.cursors.get(reads);
+  private cursorsOf(reads: SchemaReads, literal: boolean): readonly [PartsCursor, PartsCursor] {
+    const cursors = this.cursors[way(literal)];
+    let held = cursors.get(reads);
     if (!held) {
       held = [
-        { parts: reads.parts!, whole: false, at: 0 },
-        { parts: reads.parts!, whole: true, at: 0 },
+        { parts: reads.parts!, whole: false, literal, at: 0 },
+        { parts: reads.parts!, whole: true, literal, at: 0 },
       ];
-      this.cursors.set(reads, held);
+      cursors.set(reads, held);
     }
     return held;
   }
 
   /** Every node a bundle holds, its own then each part's in turn, a joined part already listed skipped. */
-  private listAll(reads: SchemaReads): void {
-    if (reads.parts) {
-      if (this.joinedListed.has(reads)) return;
-      this.joinedListed.add(reads);
-    }
-    const pending = [reads];
+  private listAll(reads: SchemaReads, literal: boolean): void {
+    if (reads.parts && !this.firstListing(reads, literal)) return;
+    const pending: [SchemaReads, boolean][] = [[reads, literal]];
     while (pending.length > 0) {
-      const next = pending.pop()!;
+      const [next, nextLiteral] = pending.pop()!;
       this.visited += next.nodes.length;
-      for (const node of next.nodes) this.list(node);
+      for (const node of next.nodes) this.list(node, nextLiteral);
       if (!next.parts) continue;
       this.visited += next.parts.length;
       for (let at = next.parts.length - 1; at >= 0; at -= 1) {
         const part = next.parts[at]!;
-        if (part.parts) {
-          if (this.joinedListed.has(part)) continue;
-          this.joinedListed.add(part);
-        }
-        pending.push(part);
+        const partLiteral = nextLiteral || part.literal === true;
+        if (part.parts && !this.firstListing(part, partLiteral)) continue;
+        pending.push([part, partLiteral]);
       }
     }
   }
 
-  private typeChildren(type: CelType, children: Pending[]): void {
+  /** Whether a joined bundle is listed this way for the first time, marking it listed. */
+  private firstListing(reads: SchemaReads, literal: boolean): boolean {
+    if (this.joinedListed[way(literal)].has(reads)) return false;
+    this.joinedListed[way(literal)].add(reads);
+    if (literal) this.joinedListed[0].add(reads);
+    return true;
+  }
+
+  /** What a type read whole reads: a field a record carries a value set for is read for its values. */
+  private typeChildren(type: CelType, children: Pending[], literal: boolean): void {
     switch (type.kind) {
       case "record": {
         // Every member edge, an absent member's, each pattern's and the undeclared members' included.
         const edges = this.edgesOf(type);
         for (const [name, field] of type.fields) {
           const reads = edges?.get(name);
-          if (reads) children.push({ reads });
-          children.push({ type: field });
+          if (reads) children.push({ reads, literal: literal || type.fieldEnums?.has(name) === true });
+          children.push({ type: field, literal });
         }
         for (const [key, reads] of edges ?? []) {
           if (typeof key === "string" && type.fields.has(key)) continue;
-          children.push({ reads });
+          children.push({ reads, literal });
         }
         for (const part of type.patternParts ?? []) {
-          for (const entry of part.fields) if (entry.type) children.push({ type: entry.type });
-          if (part.additionalFields) children.push({ type: part.additionalFields });
+          for (const entry of part.fields) if (entry.type) children.push({ type: entry.type, literal });
+          if (part.additionalFields) children.push({ type: part.additionalFields, literal });
         }
-        if (type.additionalFields) children.push({ type: type.additionalFields });
+        if (type.additionalFields) children.push({ type: type.additionalFields, literal });
         return;
       }
       case "list": {
         const reads = this.edge(type, ELEMENT_EDGE);
-        if (reads) children.push({ reads });
-        children.push({ type: type.element });
+        if (reads) children.push({ reads, literal });
+        children.push({ type: type.element, literal });
         return;
       }
       case "map": {
         const reads = this.edge(type, ELEMENT_EDGE);
-        if (reads) children.push({ reads });
-        children.push({ type: type.key }, { type: type.value });
+        if (reads) children.push({ reads, literal });
+        children.push({ type: type.key, literal }, { type: type.value, literal });
         return;
       }
       case "optional":
-        children.push({ type: type.value });
+        children.push({ type: type.value, literal });
         return;
       case "union":
-        for (const member of type.members) children.push({ type: member });
+        for (const member of type.members) children.push({ type: member, literal });
         return;
       default:
         return;
     }
   }
 
-  private list(node: SchemaNodeRead): void {
+  private list(node: SchemaNodeRead, literal: boolean): void {
+    const marked = literal || node.literal === true;
     let pointers = this.seen.get(node.document);
     if (!pointers) {
-      pointers = new Set();
+      pointers = new Map();
       this.seen.set(node.document, pointers);
     }
-    if (pointers.has(node.pointer)) return;
-    pointers.add(node.pointer);
-    this.listed.push({ document: node.document, pointer: node.pointer });
+    const at = pointers.get(node.pointer);
+    if (at !== undefined) {
+      if (marked) this.listed[at]!.literal = true;
+      return;
+    }
+    pointers.set(node.pointer, this.listed.length);
+    this.listed.push(marked ? { document: node.document, pointer: node.pointer, literal: true } : { document: node.document, pointer: node.pointer });
   }
 }
 

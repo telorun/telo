@@ -357,11 +357,51 @@ function globalsBlocks(doc: ModuleGlobals | Record<string, any> | undefined): Gl
 export class ModuleGlobalsOverlays {
   private readonly bases = new WeakMap<object, GlobalsBlocks>();
   private readonly overlaid = new WeakMap<object, Map<string, GlobalsBlocks>>();
+  /** Each `variables` / `secrets` block built, and each entry's node in it. */
+  private readonly inputBlocks = new WeakMap<object, InputNodeOwner>();
+  private readonly inputEntries = new WeakMap<object, InputNodeOwner & { readonly name: string }>();
+
+  /**
+   * The module input a schema node a check read belongs to — `document` one
+   * of the blocks built here or an entry's node in one — and the pointer
+   * within that input's node; undefined for any other node, and for a block's
+   * own node, which no configuration changes.
+   */
+  inputAt(document: object, pointer: string): InputNodeRead | undefined {
+    const entry = this.inputEntries.get(document);
+    if (entry) return { ...entry, node: document as Record<string, any>, pointer };
+    const owner = this.inputBlocks.get(document);
+    const match = owner ? /^\/properties\/([^/]+)(\/.*)?$/.exec(pointer) : null;
+    if (!owner || !match) return undefined;
+    const name = match[1]!.replace(/~1/g, "/").replace(/~0/g, "~");
+    const node = (document as Record<string, any>).properties?.[name];
+    return node && typeof node === "object" ? { ...owner, name, node, pointer: match[2] ?? "" } : undefined;
+  }
+
+  /** The node `input` is typed by where `decided` is what a configuration
+   *  decides of its module's inputs. */
+  inputNode(input: InputNodeRead, decided: DecidedInputs | undefined): Record<string, any> | undefined {
+    return this.blocks(input.doc, decided)[input.block].properties?.[input.name];
+  }
+
+  private registerInputs(doc: object, blocks: GlobalsBlocks, names?: { variables: Iterable<string>; secrets: Iterable<string> }): void {
+    for (const block of ["variables", "secrets"] as const) {
+      const built = blocks[block];
+      this.inputBlocks.set(built, { doc, block });
+      for (const name of names?.[block] ?? Object.keys(built.properties ?? {})) {
+        const node = built.properties?.[name];
+        if (node && typeof node === "object") this.inputEntries.set(node, { doc, block, name });
+      }
+    }
+  }
 
   blocks(doc: ModuleGlobals | Record<string, any> | undefined, decided: DecidedInputs | undefined): GlobalsBlocks {
     if (!doc) return globalsBlocks(doc);
     let base = this.bases.get(doc);
-    if (!base) this.bases.set(doc, (base = globalsBlocks(doc)));
+    if (!base) {
+      this.bases.set(doc, (base = globalsBlocks(doc)));
+      this.registerInputs(doc, base);
+    }
     if (!decided) return base;
     const variables = narrowedEntries("variables", moduleInputBlock(doc, "variables"), decided);
     const secrets = narrowedEntries("secrets", moduleInputBlock(doc, "secrets"), decided);
@@ -382,9 +422,26 @@ export class ModuleGlobalsOverlays {
       variables: over(base.variables, variables),
       secrets: over(base.secrets, secrets),
     };
+    this.registerInputs(doc, blocks, { variables: variables.keys(), secrets: secrets.keys() });
     byText.set(text, blocks);
     return blocks;
   }
+}
+
+/** The declaring module's document a `variables` / `secrets` block was built
+ *  from, and which block. */
+interface InputNodeOwner {
+  readonly doc: object;
+  readonly block: "variables" | "secrets";
+}
+
+/** A schema node read within one module input's node. */
+export interface InputNodeRead extends InputNodeOwner {
+  readonly name: string;
+  /** The input's node the check read. */
+  readonly node: Record<string, any>;
+  /** Within the input's node. */
+  readonly pointer: string;
 }
 
 const byName = (a: readonly [string, unknown], b: readonly [string, unknown]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);

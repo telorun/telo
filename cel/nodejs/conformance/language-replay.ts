@@ -48,7 +48,7 @@ import {
 export const DRIVEN_FILE = "language.json";
 
 /** How many rows the file holds. A row deleted leaves every other count true, so it is pinned. */
-export const LANGUAGE_ROWS = 2199;
+export const LANGUAGE_ROWS = 2205;
 
 /** The prefix of an authored row's id: a row cel-spec's import did not produce. */
 export const AUTHORED_ROW_PREFIX = "telo/";
@@ -135,6 +135,8 @@ export type RowNamespaceFunction =
 export interface RecordedSchemaDependency {
   readonly document: string;
   readonly pointer: string;
+  /** On a `schemaDependencies` entry: the check read the node's value set. */
+  readonly literal?: true;
 }
 
 export interface LanguageExpect {
@@ -330,10 +332,11 @@ function documentNames(row: LanguageRow): Map<JsonSchemaNode, string> {
 function variantAgreement(row: LanguageRow, dependencies: readonly RecordedSchemaDependency[]): RecordedAgreement[] {
   const documents = new Map([...documentNames(row)].map(([document, name]) => [name, document]));
   const resolver = rowResolver(row);
-  return dependencies.flatMap(({ document, pointer }) => {
+  return dependencies.flatMap((entry) => {
+    const { document, pointer } = entry;
     const variant = row.variants?.[document];
     if (variant === undefined) return [];
-    const agrees = schemaOwnTypesAgree({ node: documents.get(document)! }, { node: variant }, pointer, {
+    const agrees = schemaOwnTypesAgree({ node: documents.get(document)! }, { node: variant }, entry, {
       ...(resolver ? { resolveSchemaType: resolver } : {}),
     });
     return [{ document, pointer, agrees }];
@@ -360,7 +363,7 @@ function recordedReport(report: SchemaRegistrationReport): RecordedSchemaReport 
 
 function recordedDependencies(row: LanguageRow, dependencies: readonly SchemaDependency[]): RecordedSchemaDependency[] {
   const names = documentNames(row);
-  return dependencies.map((dependency) => recordedNode(names, dependency));
+  return dependencies.map((dependency) => ({ ...recordedNode(names, dependency), ...(dependency.literal ? { literal: true as const } : {}) }));
 }
 
 function recordedNode(names: ReadonlyMap<JsonSchemaNode, string>, node: SchemaDependency): RecordedSchemaDependency {

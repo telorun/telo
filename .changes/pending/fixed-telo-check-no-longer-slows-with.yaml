@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: "telo check no longer slows with the square of an application's resource count:
+  its time grows in proportion to the resources it checks."

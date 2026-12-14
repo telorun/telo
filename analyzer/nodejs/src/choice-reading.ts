@@ -145,9 +145,6 @@ export interface StandInConstruct {
 export interface ChoiceReading {
   readonly sites: readonly ChoiceSite[];
   readonly dimensions: readonly Dimension[];
-  /** The first configuration in enumeration order — every dimension at its
-   *  first value the configurations admit; empty when no choice reads one. */
-  readonly firstConfiguration: Assignment;
   readonly diagnostics: readonly ConfigurationDiagnostic[];
   /** The branch each choice takes under `assignment`. */
   decide(assignment: Assignment): Decisions;
@@ -195,6 +192,13 @@ export interface ChoiceReading {
     input: "variables" | "secrets" | "resources",
     name?: string,
   ): readonly Dimension[];
+  /** Every chain some assignment's {@link narrowing} may decide for one module
+   *  instance (`variables.dialect`, `secrets.databaseUrl.scheme`,
+   *  `resources.databaseAccess.url.scheme`), with the input it reads. */
+  narrowableChains(
+    module: string | undefined,
+    importPath: readonly string[] | undefined,
+  ): ReadonlyMap<string, { readonly input: "variables" | "secrets" | "resources"; readonly name: string }>;
   /** What a module-input read written in `holder` — a template body's choice
    *  among them — amounts to: a dimension of this reading (a library's input
    *  carried through its import's bare-chain binding is the importer's), a
@@ -327,7 +331,6 @@ export function readChoices(
     return {
       sites,
       dimensions: [],
-      firstConfiguration: {},
       diagnostics: [],
       decide: () => new Map(),
       narrowing: () => () => undefined,
@@ -336,6 +339,7 @@ export function readChoices(
       refusedBranches: [],
       branchConditions: () => new Map(),
       inputDimensions: () => [],
+      narrowableChains: () => new Map(),
       inputRead: () => ({ kind: "open" }),
       inputValuesIn: () => ({ variables: {}, secrets: {} }),
       valueIn: (holder, source) => moduleOnlyValue(source),
@@ -764,7 +768,6 @@ export function readChoices(
   // configuration, only once per assignment of what its own condition reads.
   const space = new ConditionSpace(dimensions);
   const universe = configurationUniverse(space, dimensions);
-  const firstConfiguration = space.firstAssignment(universe) as Assignment;
 
   /** What `resources.<name>` holds in `assignment` for a module instance's
    *  decisions: `null` where the need is absent, else its decided members. */
@@ -1544,12 +1547,45 @@ export function readChoices(
     });
   };
 
+  const narrowable = new Map<string, Map<string, { input: "variables" | "secrets" | "resources"; name: string }>>();
+  const narrowableChains = (module: string | undefined, importPath: readonly string[] | undefined) => {
+    const owner = module ?? firstRoot;
+    if (!owner) return new Map();
+    const key = instanceKey(owner, importPath);
+    const known = narrowable.get(key);
+    if (known) return known;
+    const out = new Map<string, { input: "variables" | "secrets" | "resources"; name: string }>();
+    if (roots.has(owner)) {
+      for (const dimension of dimensions) {
+        if (dimension.projection === "presence") continue;
+        if (dimension.input === "resources") {
+          if (dimension.needPath?.length !== 1 || dimension.projection !== "member") continue;
+          const name = dimension.needPath[0]!;
+          out.set(`resources.${name}.${dimension.field}.${dimension.member}`, { input: "resources", name });
+          continue;
+        }
+        if (dimensionModule.get(dimension.key) !== owner) continue;
+        const chain = dimension.projection === "whole" ? `${dimension.input}.${dimension.name}` : `${dimension.input}.${dimension.name}.${dimension.member}`;
+        out.set(chain, { input: dimension.input, name: dimension.name });
+      }
+    } else {
+      for (const { input, name, projections } of libraryReads.get(key)?.values() ?? []) {
+        if (projections.has("whole")) out.set(`${input}.${name}`, { input, name });
+        for (const projection of projections) {
+          if (projection.startsWith("member:")) out.set(`${input}.${name}.${projection.slice("member:".length)}`, { input, name });
+        }
+      }
+    }
+    narrowable.set(key, out);
+    return out;
+  };
+
   return {
     sites,
     dimensions,
-    firstConfiguration,
     branchConditions,
     inputDimensions,
+    narrowableChains,
     diagnostics: reported,
     decide,
     narrowing,

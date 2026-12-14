@@ -189,18 +189,32 @@ export function createAjv(
 /**
  * Instances {@link createAjv} built, kept blank between uses, for a reader
  * whose instance lives only while it judges — a named-shape layer's run, a
- * stand-in compile — so that reader compiles the meta-schema no more often
- * than one shared instance does. A returned instance is cleared of every
- * schema and compiled validator but the meta-schema's, and holds again only
- * what a new one holds; nothing it compiled for one reader answers another.
+ * stand-in compile — so that reader compiles the meta-schema and the manifest
+ * root no more often than one shared instance does. A returned instance is
+ * cleared of every schema and compiled validator but those two's, and holds
+ * again only what a new one holds; nothing it compiled for one reader answers
+ * another.
  * Each is retired after {@link BLANK_USES} uses, since AJV's code scope grows
  * with every compile.
  */
 const blankInstances = new Map<string, SchemaAjv[]>();
+/** What a blank instance holds, entry by entry: its schemas, its references and
+ *  its schema environments — the meta-schemas' and the manifest root's, which
+ *  no reader changes, so they are kept, compiled, across uses. */
+interface BlankEntries {
+  readonly schemas: ReadonlyMap<string, unknown>;
+  readonly refs: ReadonlyMap<string, unknown>;
+  readonly environments: ReadonlyMap<unknown, unknown>;
+}
 const blankUses = new WeakMap<
   object,
-  { key: string; uses: number; aliases: [string, string][]; manifestRoot: boolean }
+  { key: string; uses: number; aliases: [string, string][]; manifestRoot: boolean; blank: BlankEntries }
 >();
+
+/** The environments AJV keeps by schema: not part of its typed surface. */
+function environmentsOf(instance: SchemaAjv): Map<unknown, unknown> {
+  return (instance as unknown as { _cache: Map<unknown, unknown> })._cache;
+}
 const BLANK_USES = 64;
 
 /** A blank instance of the flavour `key` names, `make` building one when none
@@ -211,7 +225,13 @@ export function takeBlankAjv(key: string, make: () => SchemaAjv): SchemaAjv {
   const made = make();
   // The meta-schema aliases a new instance holds, which clearing its references drops.
   const aliases = Object.entries(made.refs).filter((entry): entry is [string, string] => typeof entry[1] === "string");
-  blankUses.set(made, { key, uses: 0, aliases, manifestRoot: made.getSchema(MANIFEST_SCHEMA_URI) !== undefined });
+  const manifestRoot = made.getSchema(MANIFEST_SCHEMA_URI) !== undefined;
+  const blank: BlankEntries = {
+    schemas: new Map(Object.entries(made.schemas)),
+    refs: new Map(Object.entries(made.refs)),
+    environments: new Map(environmentsOf(made)),
+  };
+  blankUses.set(made, { key, uses: 0, aliases, manifestRoot, blank });
   return made;
 }
 
@@ -221,12 +241,41 @@ export function returnBlankAjv(instance: SchemaAjv): void {
   const record = blankUses.get(instance);
   if (!record) throw new Error("internal: an AJV instance returned that was never taken blank.");
   if (++record.uses >= BLANK_USES) return;
-  instance.removeSchema();
-  for (const [id, target] of record.aliases) instance.refs[id] = target;
-  if (record.manifestRoot) instance.addSchema(ManifestRootSchema, undefined, undefined, false);
+  clearToBlank(instance, record);
   const kept = blankInstances.get(record.key);
   if (kept) kept.push(instance);
   else blankInstances.set(record.key, [instance]);
+}
+
+/** `instance` holding again only what it held blank: every schema, reference
+ *  and environment added since dropped, those it held blank kept as they are.
+ *  One a reader replaced clears it whole, the meta-schema's kept. */
+function clearToBlank(
+  instance: SchemaAjv,
+  record: { aliases: [string, string][]; manifestRoot: boolean; blank: BlankEntries },
+): void {
+  const { blank } = record;
+  const schemas = instance.schemas as Record<string, unknown>;
+  const refs = instance.refs as Record<string, unknown>;
+  const environments = environmentsOf(instance);
+  const intact =
+    [...blank.schemas].every(([key, value]) => schemas[key] === value) &&
+    [...blank.refs].every(([key, value]) => refs[key] === value) &&
+    [...blank.environments].every(([key, value]) => environments.get(key) === value);
+  if (!intact) {
+    instance.removeSchema();
+    for (const [id, target] of record.aliases) instance.refs[id] = target;
+    if (record.manifestRoot) instance.addSchema(ManifestRootSchema, undefined, undefined, false);
+    record.blank = {
+      schemas: new Map(Object.entries(instance.schemas)),
+      refs: new Map(Object.entries(instance.refs)),
+      environments: new Map(environments),
+    };
+    return;
+  }
+  for (const key of Object.keys(schemas)) if (!blank.schemas.has(key)) delete schemas[key];
+  for (const key of Object.keys(refs)) if (!blank.refs.has(key)) delete refs[key];
+  for (const key of [...environments.keys()]) if (!blank.environments.has(key)) environments.delete(key);
 }
 
 /** The verbose twin of each instance a failure is judged on, created by the first

@@ -6,31 +6,28 @@ import { loadGenerated, relationReaderPadding } from "./configuration-cost-fixtu
 
 const READERS: readonly RelationStage[] = ["ruleCalls", "slotWiring", "fillCycles", "applicationNeeds"];
 
-/** How often each stage is evaluated while `analyze` runs, and which ran inside a run. */
-function stageEvaluations(analyze: () => unknown): { counts: Map<RelationStage, number>; inRuns: RelationStage[]; found: unknown } {
+/** How often each stage is evaluated while `analyze` runs. */
+function stageEvaluations(analyze: () => unknown): { counts: Map<RelationStage, number>; found: unknown } {
   const counts = new Map<RelationStage, number>();
-  const inRuns: RelationStage[] = [];
-  const stop = observeRelationStages((stage, configurationRun) => {
+  const stop = observeRelationStages((stage) => {
     counts.set(stage, (counts.get(stage) ?? 0) + 1);
-    if (configurationRun) inRuns.push(stage);
   });
   try {
     const found = analyze();
-    return { counts, inRuns, found };
+    return { counts, found };
   } finally {
     stop();
   }
 }
 
 describe("the relation readers of rule calls, reference-slot wiring, context fill cycles and application needs", () => {
-  it("judge each relation once, in no run: fixture S at N=1, 4 and 8, whose 2, 16 and 256 configurations add no relation", async () => {
+  it("judge each relation once: fixture S at N=1, 4 and 8, whose 2, 16 and 256 configurations add no relation", async () => {
     const perN: number[][] = [];
     for (const n of [1, 4, 8]) {
       const loaded = await loadGenerated(`relation-reader-count-S-${n}.yaml`, relationReaderPadding(n));
-      const { counts, inRuns, found } = stageEvaluations(() =>
+      const { counts, found } = stageEvaluations(() =>
         new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources }),
       );
-      expect(inRuns).toEqual([]);
       const codes = (found as { code: string }[]).map((d) => d.code);
       for (const code of ["CONTEXT_FILL_CYCLE", "CONTRACT_INPUTS_AT_RUN_SITE", "NEED_FORWARD_INCOMPATIBLE"]) {
         expect(codes, `${code} at N=${n}`).toContain(code);

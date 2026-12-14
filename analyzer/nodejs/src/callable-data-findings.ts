@@ -29,7 +29,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import { callableReferenceNotDataMessage, isNativeCallableKind } from "./callable-data-slot.js";
 import { nodeIdFor } from "./call-graph.js";
-import { reachedBy, type ConditionedCallGraph, type HeldAt, type HeldGraphEdge, type HeldGraphNode, type HeldView } from "./conditioned-call-graph.js";
+import { reachedBy, type ConditionedCallGraph, type Held, type HeldGraphEdge, type HeldGraphNode, type HeldView } from "./conditioned-call-graph.js";
 import {
   takenAt,
   type ChoiceDecider,
@@ -140,7 +140,7 @@ export interface CallableDataPassInputs {
  *  configuration takes. */
 interface CallableWorld<T> {
   readonly logic: LoopLogic<T>;
-  at(element: HeldAt): T;
+  at(element: Held): T;
   present(declaration: ConditionedDeclaration): T;
   /** What `name` read in `module` inside `within` names among the members of
    *  its scopes, innermost out, each where it holds. */
@@ -192,7 +192,7 @@ export function callableDataPass(inputs: CallableDataPassInputs): PassTable {
         not: (a) => space.not(a),
         isFalse: (a) => a === FALSE,
       },
-      at: (element) => element.condition,
+      at: (element) => graph.conditionOf(element),
       present: (declaration) => declaration.condition,
       scoped: (name, module, within) => names.locate("localNodes", name, module, within).map((o) => ({ outcome: o.outcome, held: o.condition })),
       split: (render) => splitByReads(space, inputs.universe, (read) => render(read.holds)).map((part) => ({ held: part.condition, value: part.value })),
@@ -514,10 +514,10 @@ class CallableData<T> {
     }
     const keys = ["resources", name];
     for (const view of this.viewsOf.get(entry.declaration) ?? []) {
-      if (!view.home(keys)) continue;
+      if (!this.pass.graph.homeOf(view, keys)) continue;
       const value = readSuppliedResources(view.manifests[0]!.manifest)[name];
       if (value === undefined) continue;
-      const at = this.logic.and(held, this.world.at(view.heldAt(keys)));
+      const at = this.logic.and(held, this.world.at(this.pass.graph.heldAtOf(view, keys)));
       if (this.logic.isFalse(at)) continue;
       yield* this.resolveIn(value, entry.holder, scopeReadAt(entry.holder), trail, at, viaInput, reported);
     }
@@ -598,7 +598,7 @@ class CallableData<T> {
   private writtenAt(edge: HeldGraphEdge, id: string): WrittenRef | undefined {
     const places = this.referencesOf(id).get(JSON.stringify(edge.keys));
     if (!places) return undefined;
-    const home = places.filter((place) => place.view.declaration === edge.declaration && place.view.home(edge.keys));
+    const home = places.filter((place) => place.view.declaration === edge.declaration && this.pass.graph.homeOf(place.view, edge.keys));
     return (
       home.find((place) => {
         const ref = readProjectionRef(place.value);
@@ -679,8 +679,8 @@ class CallableData<T> {
         for (const part of this.world.split((holds) => this.ownReasonsIn(object, definition, view, holds))) {
           for (const reason of part.value) {
             const keys = [...at, ...parseKeys(reason.at)];
-            if (!each.home(keys)) continue;
-            const held = logic.and(part.held, this.world.at(each.heldAt(keys)));
+            if (!this.pass.graph.homeOf(each, keys)) continue;
+            const held = logic.and(part.held, this.world.at(this.pass.graph.heldAtOf(each, keys)));
             if (logic.isFalse(held)) continue;
             const identity = JSON.stringify([written, reason.kind, keys, reason.kind === "expression" ? reason.tag : null]);
             const known = own.get(identity);
@@ -692,7 +692,7 @@ class CallableData<T> {
             own.set(identity, {
               reason: reason.kind === "scope" ? { kind: "scope", at: place } : { kind: "expression", at: place, tag: reason.tag },
               held,
-              order: [reason.kind === "scope" ? 0 : 1, ...each.orderOf(keys)],
+              order: [reason.kind === "scope" ? 0 : 1, ...this.pass.graph.orderOf(each, keys)],
             });
           }
         }

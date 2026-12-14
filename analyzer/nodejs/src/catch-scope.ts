@@ -21,13 +21,12 @@ import { scopeResolverForModule, type AliasResolver } from "./alias-resolver.js"
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { visitManifest } from "./manifest-visitor.js";
-import { forEachDrivenSlot } from "./schema-walk.js";
 import { manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
+import type { ThrowsSites } from "./throws-sites.js";
 import {
   createResolveCtx,
   resolveRefManifest,
   type RefOrigin,
-  receivedConfiguration,
   resolveScopeUnion,
   resolveThrowsUnion,
   throwsBlockOf,
@@ -38,8 +37,6 @@ import {
 import { isResolvedReference } from "./resolved-reference.js";
 import { AMBIENT_CONTRACT_ERROR_CODES, builtinErrorCode } from "@telorun/sdk";
 import {
-  caughtCodeChains,
-  catchListContext,
   drivenReads,
   intersectDataSchemas,
 } from "./caught-member.js";
@@ -171,81 +168,6 @@ export function collectScopedManifests(
   return scoped;
 }
 
-/** Walk a kind's schema and a resource in tandem, reporting every array the
- *  schema annotates `x-telo-outcome-list`: a `returns` list, and a `catches`
- *  list with the sibling its `x-telo-catches-for` names (the EMPTY pointer for a
- *  scope list). */
-export function collectOutcomeLists(
-  manifest: ResourceManifest,
-  schema: Record<string, any> | undefined,
-  onReturns: (entries: OutcomeEntry[], arrayPath: string) => void,
-  onCatches: (
-    entries: OutcomeEntry[],
-    arrayPath: string,
-    siblingData: Record<string, any>,
-    parentPath: string,
-    catchesFor: string,
-    listSchema: Record<string, any>,
-  ) => void,
-): void {
-  if (!schema) return;
-  walkSchemaData(schema, manifest as Record<string, any>, "", onReturns, onCatches);
-}
-
-function walkSchemaData(
-  schema: Record<string, any>,
-  data: unknown,
-  path: string,
-  onReturns: (entries: OutcomeEntry[], arrayPath: string) => void,
-  onCatches: (
-    entries: OutcomeEntry[],
-    arrayPath: string,
-    siblingData: Record<string, any>,
-    parentPath: string,
-    catchesFor: string,
-    listSchema: Record<string, any>,
-  ) => void,
-): void {
-  if (!schema || typeof schema !== "object") return;
-
-  const outcomeKind = schema["x-telo-outcome-list"] as "returns" | "catches" | undefined;
-  if (outcomeKind && Array.isArray(data)) {
-    // A top-level outcome list has no sibling to read; never occurs in practice.
-    if (outcomeKind === "returns") onReturns(data as OutcomeEntry[], path);
-    return;
-  }
-
-  if (schema.properties && typeof data === "object" && data !== null && !Array.isArray(data)) {
-    const dataObj = data as Record<string, unknown>;
-    for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      const nextPath = path ? `${path}.${key}` : key;
-      const child = dataObj[key];
-      const outcome = propSchema["x-telo-outcome-list"] as "returns" | "catches" | undefined;
-      if (outcome) {
-        const entries = Array.isArray(child) ? (child as OutcomeEntry[]) : [];
-        if (outcome === "returns") {
-          // Only present arrays — a missing `returns` is the schema's to report.
-          if (Array.isArray(child)) onReturns(entries, nextPath);
-        } else {
-          const catchesFor = readCatchesFor(propSchema)?.slot;
-          // The EMPTY pointer names the resource the list is written on, so the
-          // test is presence, never truthiness. Reported even when absent, so a
-          // site whose union is non-empty but whose list is missing is judged.
-          if (catchesFor !== undefined) onCatches(entries, nextPath, dataObj, path, catchesFor, propSchema);
-        }
-        continue;
-      }
-      if (child !== undefined) walkSchemaData(propSchema, child, nextPath, onReturns, onCatches);
-    }
-  }
-
-  if (schema.items && Array.isArray(data)) {
-    for (const [i, item] of data.entries()) {
-      walkSchemaData(schema.items, item, `${path}[${i}]`, onReturns, onCatches);
-    }
-  }
-}
-
 /** Parse a `when:` CEL expression and extract the set of code literals it
  *  covers. A proving `when:` is a disjunction (`||`, parenthesised nestings
  *  flattened) of `<chain> == 'FOO'` and `<chain> in ['FOO', 'BAR']`, where
@@ -256,17 +178,33 @@ export function extractCoveredCodes(
   whenExpr: unknown,
   env: CelEnvironment,
   codeChains: readonly (readonly string[])[],
-): { proven: boolean; codes: Set<string> } {
+): { proven: boolean; codes: ReadonlySet<string> } {
   const source =
     isTaggedSentinel(whenExpr) && whenExpr.engine === CEL_ENGINE ? whenExpr.source : undefined;
   if (!source || codeChains.length === 0) return { proven: false, codes: new Set() };
-  const parsed = env.parse(source.trim());
-  if (parsed.diagnostics.length > 0) return { proven: false, codes: new Set() };
-  const codes = new Set<string>();
-  const chains = new Set(codeChains.map((chain) => chain.join(".")));
-  const proven = extractFromNode(parsed.root, codes, chains);
-  return { proven, codes };
+  // What an expression proves is a fact of its text and the chains it may
+  // compare, read once per environment however many readers ask.
+  let byText = proofs.get(env);
+  if (!byText) proofs.set(env, (byText = new Map()));
+  let chainsKey = chainKeys.get(codeChains);
+  if (chainsKey === undefined) chainKeys.set(codeChains, (chainsKey = codeChains.map((chain) => chain.join(".")).join("\0")));
+  const key = `${chainsKey}\u0001${source}`;
+  let known = byText.get(key);
+  if (!known) {
+    const parsed = env.parse(source.trim());
+    if (parsed.diagnostics.length > 0) known = { proven: false, codes: new Set() };
+    else {
+      const codes = new Set<string>();
+      const chains = new Set(codeChains.map((chain) => chain.join(".")));
+      known = { proven: extractFromNode(parsed.root, codes, chains), codes };
+    }
+    byText.set(key, known);
+  }
+  return known;
 }
+
+const proofs = new WeakMap<CelEnvironment, Map<string, { proven: boolean; codes: ReadonlySet<string> }>>();
+const chainKeys = new WeakMap<object, string>();
 
 function extractFromNode(node: CelNode, codes: Set<string>, chains: ReadonlySet<string>): boolean {
   if (node.kind !== "binary") return false;
@@ -367,10 +305,10 @@ function buildEnclosers(
   for (const manifest of manifests) {
     const definition = definitionOf(manifest);
     if (!definition) continue;
-    const configured = receivedConfiguration(manifest, definition, ctx);
-    forEachDrivenSlot(configured.schema, configured.data, (driven) => {
-      if (driven.kind !== "ref" || !driven.slots.some(({ slot }) => slot.throwsThrough)) return;
-      const writer = configured.writerOf(driven.data);
+    const sites = ctx.sites.of(manifest, definition);
+    for (const driven of sites.driven) {
+      if (driven.kind !== "ref" || !driven.slots.some(({ slot }) => slot.throwsThrough)) continue;
+      const writer = sites.writerOf(driven.data);
       const target = resolveRefManifest(
         driven.data,
         ctx,
@@ -378,12 +316,12 @@ function buildEnclosers(
           ? { module: writer }
           : { module: moduleOf(manifest), within: scopeReadAt(manifest, driven.path) },
       );
-      if (!target || target === manifest) return;
+      if (!target || target === manifest) continue;
       edges.push({ holder: manifest, path: driven.path, target });
       const list = enclosers.get(target);
       if (list) list.push(manifest);
       else enclosers.set(target, [manifest]);
-    });
+    }
   }
   return enclosers;
 }
@@ -417,11 +355,13 @@ export class CatchLadder {
   private readonly scopeOf = new Map<ResourceManifest, CatchList>();
   /** Each dispatch site's own list, by manifest and handler path. */
   private readonly sites = new Map<ResourceManifest, Map<string, CatchList>>();
-  private readonly enclosers: Map<ResourceManifest, ResourceManifest[]>;
-  /** What each resource encloses through a `throwsThrough` slot — the inverse
-   *  of {@link enclosers}. */
-  private readonly enclosed = new Map<ResourceManifest, ResourceManifest[]>();
-  private readonly throughEdges: ThroughEdge[] = [];
+  /** Who encloses each resource through a `throwsThrough` slot, what each
+   *  encloses, and the edges — built at the first question needing them. */
+  private throughs?: {
+    readonly enclosers: Map<ResourceManifest, ResourceManifest[]>;
+    readonly enclosed: Map<ResourceManifest, ResourceManifest[]>;
+    readonly edges: ThroughEdge[];
+  };
   private readonly denominators = new Map<CatchList, ThrowsUnion>();
   private received?: Map<CatchList, Set<string>>;
   private readonly declarations: DeclarationRequests;
@@ -440,6 +380,9 @@ export class CatchLadder {
     /** Each imported library's full document set, so a union follows an
      *  exported entry point into the siblings it invokes. */
     moduleManifests: Map<string, ResourceManifest[]> = new Map(),
+    /** The analysis's reading of throws sites, shared with every other throws
+     *  reader of the analysis; one of the ladder's own by default. */
+    sites?: ThrowsSites,
   ) {
     const scoped = collectScopedManifests(declarations, defs, aliases, aliasesByModule, rootModules);
     for (const s of scoped) this.scopedBy.set(s.manifest, s);
@@ -451,29 +394,18 @@ export class CatchLadder {
       aliasesByModule,
       rootModules,
       moduleManifests,
+      sites,
     );
     this.declarations = declarations;
-    this.enclosers = buildEnclosers(
-      this.allManifests,
-      (m) => this.definitionOf(m),
-      (m) => this.moduleOf(m),
-      this.resolveCtx,
-      this.throughEdges,
-    );
-    for (const [target, holders] of this.enclosers) {
-      for (const holder of holders) {
-        const list = this.enclosed.get(holder);
-        if (list) list.push(target);
-        else this.enclosed.set(holder, [target]);
-      }
-    }
 
     for (const manifest of this.allManifests) {
       if (!manifest.kind || !manifest.metadata?.name) continue;
       if (isKindDocument(manifest)) continue;
       const definition = this.definitionOf(manifest);
       if (!definition) continue;
-      const declaredCodes = throwsBlockOf(definition, this.resolveCtx)?.codes ?? {};
+      const lists = this.resolveCtx.sites.of(manifest, definition).catches;
+      if (lists.length === 0) continue;
+      const declaredCodes = this.blockOf(definition)?.codes ?? {};
       // A scoped declaration is reported against the document it is WRITTEN
       // in — its owner's — at its own position inside that owner's scope array,
       // because position lookup finds a TOP-LEVEL doc by (kind, name).
@@ -483,48 +415,76 @@ export class CatchLadder {
       const resource = { kind: manifest.kind, name: manifest.metadata.name as string };
       const routing = enclosing ? { kind: anchor.kind, name: anchor.metadata!.name as string } : resource;
       const filePath = (anchor.metadata as { source?: string } | undefined)?.source;
-      collectOutcomeLists(
-        manifest,
-        this.defs.effectiveSchemaOf(definition),
-        () => {},
-        (entries, arrayPath, siblingData, parentPath, catchesFor, listSchema) => {
-          const isScope = catchesFor === "";
-          const codeChains = caughtCodeChains(catchListContext(listSchema));
-          const raises = new Map<string, ThrowsCodeMeta>();
-          for (const code of readCatchesFor(listSchema)?.raises ?? []) {
-            const meta = (declaredCodes as Record<string, { data?: Record<string, any> } | undefined>)[code];
-            // An undeclared code is `CATCHES_FOR_INVALID` at the kind.
-            if (meta) raises.set(code, meta.data ? { data: meta.data } : {});
-          }
-          const list: CatchList = {
-            manifest,
-            definition,
-            resource,
-            routing,
-            filePath,
-            entries,
-            codeChains,
-            readings: readCatchEntries(entries, env, codeChains),
-            arrayPath: `${pathPrefix}${arrayPath}`,
-            ownPath: arrayPath,
-            scopeResolver: this.scopeResolverOf(anchor),
-            handler: isScope ? undefined : siblingData[catchesFor],
-            ...(isScope ? {} : { handlerPath: parentPath ? `${parentPath}.${catchesFor}` : catchesFor }),
-            isScope,
-            raises,
-          };
-          this.lists.push(list);
-          const own = this.listsByManifest.get(manifest);
-          if (own) own.push(list);
-          else this.listsByManifest.set(manifest, [list]);
-          if (isScope) this.scopeOf.set(manifest, list);
-          else {
-            const byPath = this.siteListsOf(manifest);
-            if (!byPath.has(list.handlerPath!)) byPath.set(list.handlerPath!, list);
-          }
-        },
-      );
+      for (const { entries, path: arrayPath, siblingData, parentPath, catchesFor, listSchema, codeChains } of lists) {
+        let readings: CatchEntryReading[] | undefined;
+        const isScope = catchesFor === "";
+        const raises = new Map<string, ThrowsCodeMeta>();
+        for (const code of readCatchesFor(listSchema)?.raises ?? []) {
+          const meta = (declaredCodes as Record<string, { data?: Record<string, any> } | undefined>)[code];
+          // An undeclared code is `CATCHES_FOR_INVALID` at the kind.
+          if (meta) raises.set(code, meta.data ? { data: meta.data } : {});
+        }
+        const list: CatchList = {
+          manifest,
+          definition,
+          resource,
+          routing,
+          filePath,
+          entries,
+          codeChains,
+          get readings() {
+            return (readings ??= readCatchEntries(entries, env, codeChains));
+          },
+          arrayPath: `${pathPrefix}${arrayPath}`,
+          ownPath: arrayPath,
+          scopeResolver: this.scopeResolverOf(anchor),
+          handler: isScope ? undefined : siblingData[catchesFor],
+          ...(isScope ? {} : { handlerPath: parentPath ? `${parentPath}.${catchesFor}` : catchesFor }),
+          isScope,
+          raises,
+        };
+        this.lists.push(list);
+        const own = this.listsByManifest.get(manifest);
+        if (own) own.push(list);
+        else this.listsByManifest.set(manifest, [list]);
+        if (isScope) this.scopeOf.set(manifest, list);
+        else {
+          const byPath = this.siteListsOf(manifest);
+          if (!byPath.has(list.handlerPath!)) byPath.set(list.handlerPath!, list);
+        }
+      }
     }
+  }
+
+  private readonly blocks = new Map<ResourceDefinition, ReturnType<typeof throwsBlockOf>>();
+  /** The `throws:` block governing `definition`, read once. */
+  private blockOf(definition: ResourceDefinition): ReturnType<typeof throwsBlockOf> {
+    if (!this.blocks.has(definition)) this.blocks.set(definition, throwsBlockOf(definition, this.resolveCtx));
+    return this.blocks.get(definition);
+  }
+
+  /** The `throwsThrough` edges among the ladder's manifests, both ways. */
+  private throughsOf(): NonNullable<CatchLadder["throughs"]> {
+    if (!this.throughs) {
+      const edges: ThroughEdge[] = [];
+      const enclosers = buildEnclosers(
+        this.allManifests,
+        (m) => this.definitionOf(m),
+        (m) => this.moduleOf(m),
+        this.resolveCtx,
+        edges,
+      );
+      const enclosed = new Map<ResourceManifest, ResourceManifest[]>();
+      for (const [target, holders] of enclosers) {
+        for (const holder of holders) {
+          const list = enclosed.get(holder);
+          if (list) list.push(target);
+          else enclosed.set(holder, [target]);
+        }
+      }
+      this.throughs = { enclosers, enclosed, edges };
+    }
+    return this.throughs;
   }
 
   /** The list rendering what the handler at `handlerPath` of `manifest` throws. */
@@ -580,7 +540,7 @@ export class CatchLadder {
     const list = this.scopeOf.get(manifest);
     const answer = list ? answerFor(list.readings, code) : undefined;
     walking.add(manifest);
-    const enclosers = (this.enclosers.get(manifest) ?? []).map((e) =>
+    const enclosers = (this.throughsOf().enclosers.get(manifest) ?? []).map((e) =>
       walking.has(e)
         ? { resource: e, enclosers: [], covered: false }
         : this.rungOf(e, code, memo, walking),
@@ -610,13 +570,7 @@ export class CatchLadder {
   /** Whether `path` of `manifest` lies inside an entry of one of its catch
    *  lists — where {@link caughtDataAt} may answer. */
   holdsCatchEntryAt(manifest: ResourceManifest, path: string): boolean {
-    return (this.listsByManifest.get(manifest) ?? []).some((list) => {
-      const prefix = `${list.ownPath}[`;
-      if (!path.startsWith(prefix)) return false;
-      const close = path.indexOf("]", prefix.length);
-      const after = close < 0 ? undefined : path[close + 1];
-      return close >= 0 && (after === undefined || after === ".") && Number.isInteger(Number(path.slice(prefix.length, close)));
-    });
+    return insideCatchEntry((this.listsByManifest.get(manifest) ?? []).map((list) => list.ownPath), path);
   }
 
   caughtDataAt(manifest: ResourceManifest, path: string): Record<string, any> | undefined {
@@ -702,7 +656,7 @@ export class CatchLadder {
           if (seen.has(manifest)) return;
           seen.add(manifest);
           for (const other of this.listsByManifest.get(manifest) ?? []) raise(other);
-          for (const target of this.enclosed.get(manifest) ?? []) walk(target);
+          for (const target of this.throughsOf().enclosed.get(manifest) ?? []) walk(target);
         };
         walk(list.manifest);
       }
@@ -752,7 +706,7 @@ export class CatchLadder {
       seen.add(manifest);
       const scope = this.scopeOf.get(manifest);
       if (scope) out.add(scope);
-      for (const encloser of this.enclosers.get(manifest) ?? []) scopesAbove(encloser, out, seen);
+      for (const encloser of this.throughsOf().enclosers.get(manifest) ?? []) scopesAbove(encloser, out, seen);
     };
     for (const manifest of this.allManifests) {
       if (!manifest.kind || isKindDocument(manifest)) continue;
@@ -764,7 +718,7 @@ export class CatchLadder {
           if (withinHolder(list.ownPath, site.holder)) targets.add(list);
         }
         scopesAbove(manifest, targets);
-        for (const edge of this.throughEdges) {
+        for (const edge of this.throughsOf().edges) {
           if (edge.holder !== manifest || !withinHolder(edge.path, site.holder)) continue;
           for (const list of this.listsByManifest.get(edge.target) ?? []) targets.add(list);
           scopesAbove(edge.target, targets);
@@ -792,7 +746,7 @@ export class CatchLadder {
     const visit = (manifest: ResourceManifest) => {
       if (open.has(manifest)) return;
       open.add(manifest);
-      for (const target of this.enclosed.get(manifest) ?? []) visit(target);
+      for (const target of this.throughsOf().enclosed.get(manifest) ?? []) visit(target);
     };
     for (const manifest of this.allManifests) {
       const module = this.moduleOf(manifest);
@@ -846,10 +800,7 @@ export class CatchLadder {
   /** A manifest's definition — a scoped declaration's kind is written in the
    *  alias scope of the module that declared the ENCLOSING resource. */
   definitionOf(manifest: ResourceManifest): ResourceDefinition | undefined {
-    const anchor = this.scopedBy.get(manifest)?.owner ?? manifest;
-    const scopeResolver = this.scopeResolverOf(anchor);
-    const resolvedKind = scopeResolver?.resolveKind(manifest.kind) ?? this.aliases.resolveKind(manifest.kind);
-    return this.defs.resolve(manifest.kind) ?? (resolvedKind ? this.defs.resolve(resolvedKind) : undefined);
+    return listHolderDefinition(manifest, this.scopedBy.get(manifest)?.owner ?? manifest, this.defs, this.aliases, this.aliasesByModule, this.rootModules);
   }
 
   private moduleOf(manifest: ResourceManifest): string | undefined {
@@ -867,6 +818,56 @@ export class CatchLadder {
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
+
+/** The definition of a declaration whose catch lists a ladder reads: its kind
+ *  read in the alias scope of `anchor`'s module — the enclosing resource's,
+ *  for a scoped declaration. */
+function listHolderDefinition(
+  manifest: ResourceManifest,
+  anchor: ResourceManifest,
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+  rootModules: Set<string>,
+): ResourceDefinition | undefined {
+  const direct = defs.resolve(manifest.kind);
+  if (direct) return direct;
+  const scopeResolver = scopeResolverForModule((anchor.metadata as { module?: string } | undefined)?.module, rootModules, aliasesByModule);
+  const resolvedKind = scopeResolver?.resolveKind(manifest.kind) ?? aliases.resolveKind(manifest.kind);
+  return resolvedKind ? defs.resolve(resolvedKind) : undefined;
+}
+
+/** Whether `path` of a resource lies inside an entry of one of its catch
+ *  lists, each written at one of `listPaths`. */
+function insideCatchEntry(listPaths: readonly string[], path: string): boolean {
+  return listPaths.some((listPath) => {
+    const prefix = `${listPath}[`;
+    if (!path.startsWith(prefix)) return false;
+    const close = path.indexOf("]", prefix.length);
+    const after = close < 0 ? undefined : path[close + 1];
+    return close >= 0 && (after === undefined || after === ".") && Number.isInteger(Number(path.slice(prefix.length, close)));
+  });
+}
+
+/**
+ * Whether `path` of `manifest` — a declaration a ladder would read on its own,
+ * not as a member found inside its holder — lies inside an entry of one of its
+ * catch lists: what {@link CatchLadder.holdsCatchEntryAt} answers for it, read
+ * off the analysis's site reading with no ladder built.
+ */
+export function holdsOwnCatchEntryAt(
+  manifest: ResourceManifest,
+  path: string,
+  sites: ThrowsSites,
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+  rootModules: Set<string>,
+): boolean {
+  if (!manifest.kind || !manifest.metadata?.name || isKindDocument(manifest)) return false;
+  const definition = listHolderDefinition(manifest, manifest, defs, aliases, aliasesByModule, rootModules);
+  return !!definition && insideCatchEntry(sites.of(manifest, definition).catches.map((list) => list.path), path);
+}
 
 /** What `x-telo-catches-for` reads: the sibling naming the handler whose
  *  failures the list renders — and what it reaches — or, for the empty string,

@@ -46,6 +46,12 @@ export function schemaPlaceOf(node: object): SchemaPlace | undefined {
   return places.get(node);
 }
 
+/** Where `node` was written, read as part of its identity rather than to place
+ *  a finding: not counted. */
+export function recordedPlaceOf(node: object): SchemaPlace | undefined {
+  return places.get(node);
+}
+
 /** The loaded document `copy` is a copy of — the document whose root its own
  *  place is — or undefined. Not a placement, so not counted. */
 export function sourceDocumentOf(copy: object): ResourceManifest | undefined {

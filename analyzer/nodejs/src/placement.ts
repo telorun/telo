@@ -1,6 +1,5 @@
 /**
- * THE placement of findings: how a finding computed in one world — a
- * configuration run, a key's carve, a part of the union — moves to where its
+ * THE placement of findings: how a finding computed in one world — the plain driver, a key's carve, a part of the union — moves to where its
  * author wrote it. Every world constructs one {@link Placement} over its own
  * coordinates; none places a finding any other way.
  *

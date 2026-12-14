@@ -97,6 +97,7 @@ import {
   type ModuleInstance,
 } from "./module-instance-tree.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import {
   answerLookup,
   importPathOf,
@@ -878,9 +879,13 @@ export interface BuildCallGraphOptions {
   /** Every imported library's full documents — the order a library instance's
    *  declarations are read in. */
   libraries?: readonly ModuleDocuments[];
+  /** The lookup every reach read takes a named shape through — a running
+   *  configuration's view (`AnalysisRegistry.forConfiguration`); the
+   *  registry's when omitted. */
+  shapes?: NamedShapeLookup;
 }
 
-type AliasOptions = Pick<BuildCallGraphOptions, "aliases" | "aliasesByModule">;
+type AliasOptions = Pick<BuildCallGraphOptions, "aliases" | "aliasesByModule" | "shapes">;
 
 /**
  * A resource's definition, resolved in the scope of the module that DECLARED
@@ -952,7 +957,7 @@ function memberReferences(
         module !== undefined && declaringModule(manifest) === undefined
           ? ({ ...manifest, metadata: { ...manifest.metadata, module } } as ResourceManifest)
           : manifest;
-      const sites = registry.referenceSites(view, options.aliases, options.aliasesByModule, manifest);
+      const sites = registry.referenceSites(view, options.aliases, options.aliasesByModule, manifest, options.shapes);
       const ownScopes = declaredScopes(sites);
       const places: ReferencePlace[] = [];
       for (const each of sites) {
@@ -1018,7 +1023,9 @@ const referencesMemo = new WeakMap<
 
 /**
  * `manifest`'s outgoing references, unresolved — computed once per declaration
- * object and registry, the only entry to the step recursion.
+ * object, registry and shape lookup (a configuration's expansion shares its
+ * unchanged declarations with the written set), the only entry to the step
+ * recursion.
  *
  * Every place where the declaration, its steps or its scope members reference
  * another declaration, each with its path, its target as written, its scope
@@ -1034,7 +1041,21 @@ export function declarationReferences(
   let byDeclaration = referencesMemo.get(registry);
   if (!byDeclaration) referencesMemo.set(registry, (byDeclaration = new WeakMap()));
   const known = byDeclaration.get(manifest);
-  if (known && known.options.aliases === options.aliases && known.options.aliasesByModule === options.aliasesByModule) {
+  const { shapes } = options;
+  // Walked through a configuration's shapes, a declaration none of whose kinds
+  // reads one apart from the registry reads as the registry's walk does, and
+  // is memoized so.
+  const readsShapes = (m: ResourceManifest): boolean =>
+    shapes !== undefined && registry.kindReadsConfiguredShape(m, options.aliases, options.aliasesByModule, shapes);
+  const membersRead = (scopes: readonly ScopeReferences[]): boolean =>
+    scopes.some(({ members }) => members.some((member) => readsShapes(member.view) || membersRead(member.members)));
+  if (
+    known &&
+    known.options.aliases === options.aliases &&
+    known.options.aliasesByModule === options.aliasesByModule &&
+    (known.options.shapes === shapes ||
+      (known.options.shapes === undefined && !readsShapes(manifest) && !membersRead(known.references.members)))
+  ) {
     return known.references;
   }
   walkObserver?.(manifest, registry);
@@ -1095,10 +1116,20 @@ export function declarationReferences(
         });
       },
     },
-    { aliases: options.aliases, aliasesByModule: options.aliasesByModule, expand: true, discoverNestedRefs: true },
+    {
+      aliases: options.aliases,
+      aliasesByModule: options.aliasesByModule,
+      ...(options.shapes ? { shapes: options.shapes } : {}),
+      expand: true,
+      discoverNestedRefs: true,
+    },
   );
   const references: DeclarationReferences = { manifest, steps, stepPlaces, holder, scopes, members, visit };
-  byDeclaration.set(manifest, { options, references });
+  const readsAny = readsShapes(manifest) || membersRead(members);
+  byDeclaration.set(manifest, {
+    options: { aliases: options.aliases, aliasesByModule: options.aliasesByModule, ...(readsAny ? { shapes } : {}) },
+    references,
+  });
   return references;
 }
 
@@ -1240,7 +1271,11 @@ export function buildCallGraph(
   const edges: CallGraphEdge[] = [];
   const stepsByOwner = new Map<string, StepGraphNode[]>();
   const stepEdgesByPath = new Map<string, CallGraphEdge>();
-  const aliasOptions: AliasOptions = { aliases: options.aliases, aliasesByModule: options.aliasesByModule };
+  const aliasOptions: AliasOptions = {
+    aliases: options.aliases,
+    aliasesByModule: options.aliasesByModule,
+    ...(options.shapes ? { shapes: options.shapes } : {}),
+  };
   const referencesOf = (manifest: ResourceManifest) => declarationReferences(manifest, registry, aliasOptions);
 
   for (const manifest of resources) {
@@ -1820,23 +1855,6 @@ function refTargetName(value: unknown): string | undefined {
   // Qualified like the `!ref` it was resolved from, so a bare-name lookup never
   // lands on a same-named resource of the referring module.
   return value.alias !== undefined && value.alias !== "Self" ? `${value.alias}.${value.name}` : value.name;
-}
-
-/** One edge as a parity check compares it: the resource declaring it, its
- *  site, its target and what is done with it. */
-export function edgeParityLine(
-  owner: string,
-  edge: Pick<CallGraphEdge, "path" | "use" | "injected" | "moduleCall" | "nested" | "unresolvedReason" | "coReferrer">,
-  target: string | undefined,
-): string {
-  const flags = [
-    edge.injected ? "injected" : "",
-    edge.moduleCall ? "call" : "",
-    edge.nested ? "nested" : "",
-    edge.coReferrer ? "coReferrer" : "",
-    edge.unresolvedReason ?? "",
-  ].filter(Boolean);
-  return `${owner} ${edge.path} -> ${target ?? "-"} [${edge.use.join("|")}]${flags.length > 0 ? ` ${flags.join(" ")}` : ""}`;
 }
 
 export interface ProjectToPairsOptions {

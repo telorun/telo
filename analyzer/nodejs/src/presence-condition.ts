@@ -106,6 +106,12 @@ export class ConditionSpace {
     return this.steps;
   }
 
+  /** Whether some dimension varies (holds more than one value). Where none
+   *  does, every condition over the space is TRUE or FALSE. */
+  get varies(): boolean {
+    return this.dimensions.some((d) => d.values.length > 1);
+  }
+
   /** The definition dimension `key` names, or undefined for a configuration
    *  dimension or a key of no dimension. */
   definitionOf(key: string): DefinitionDimension | undefined {

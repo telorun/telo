@@ -1,4 +1,5 @@
 import { inlineStepTargetName, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
+import { isShallowMember, shallowMember } from "./shallow-member.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -75,6 +76,7 @@ function sanitizeName(raw: string): string {
 export function cloneForMutation(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
   if ((value as { __compiled?: unknown }).__compiled) return value;
+  if (isShallowMember(value)) return shallowMember(value);
   // A copy is written where its source is (`schema-provenance.ts`).
   if (Array.isArray(value)) return inheritSchemaPlace(value.map(cloneForMutation), value);
   const out: Record<string, unknown> = {};
@@ -247,6 +249,27 @@ export function normalizeInlineResources(
   return normalizeAll(resources, registry, aliases, aliasesByModule, emittedName, onWrittenStamp, undefined).manifests;
 }
 
+/**
+ * Each of `resources` normalized as {@link normalizeInlineResources} normalizes
+ * it alone — its clone, then every top-level extraction drawn out of it — read
+ * in one pass over all of them.
+ */
+export function normalizeEachInlineResource(
+  resources: ResourceManifest[],
+  registry: DefinitionRegistry,
+  aliases?: AliasResolver,
+  aliasesByModule?: Map<string, AliasResolver>,
+): ResourceManifest[][] {
+  const roots = new Map<ResourceManifest, ResourceManifest>();
+  const { manifests } = normalizeAll(resources, registry, aliases, aliasesByModule, undefined, undefined, undefined, roots);
+  const each = resources.map((_, i) => [manifests[i]!]);
+  if (manifests.length === resources.length) return each;
+  const index = new Map<ResourceManifest, number>();
+  for (let i = 0; i < resources.length; i++) index.set(manifests[i]!, i);
+  for (let i = resources.length; i < manifests.length; i++) each[index.get(roots.get(manifests[i]!)!)!]!.push(manifests[i]!);
+  return each;
+}
+
 /** How a normalization over the classes of the varying named shapes reads a
  *  reference site some classes declare: conditions over the configurations,
  *  and each way the site's reference items are decided. */
@@ -310,6 +333,8 @@ function normalizeAll<C>(
   emittedName: ((definition: ResourceManifest, entry: number, keys: readonly (string | number)[]) => string | undefined) | undefined,
   onWrittenStamp: ((stamp: WrittenStampPlace) => void) | undefined,
   classes: ClassCuts<C> | undefined,
+  /** Filled with the document each top-level extraction is drawn out of. */
+  roots?: Map<ResourceManifest, ResourceManifest>,
 ): ClassNormalization<C> {
   const cuts: CutPoint<C>[] = [];
   const presence = new Map<object, C>();
@@ -387,7 +412,10 @@ function normalizeAll<C>(
     bodyOf?: BodyPlace,
   ) => {
     if (into) into.push(manifest);
-    else result.push(manifest);
+    else {
+      result.push(manifest);
+      roots?.set(manifest, written.root);
+    }
     if (classes && held !== undefined && held !== classes.always) presence.set(manifest, held as C);
     queue.push({
       manifest: manifest as NamedManifest,

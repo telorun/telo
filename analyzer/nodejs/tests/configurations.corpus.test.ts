@@ -9,7 +9,8 @@ import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { readChoices } from "../src/choice-reading.js";
 import { choiceScopeOf } from "../src/choice-scope.js";
 import { registeredNeedTable } from "../src/validate-needs.js";
-import { describeConfigurations, enumerateConfigurations, type Dimension } from "../src/configuration-dimensions.js";
+import type { Dimension } from "../src/configuration-dimensions.js";
+import { describeConfigurations, enumerateConfigurations } from "./configuration-enumeration.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
 import { frozenDocuments } from "./frozen-documents.js";
@@ -171,7 +172,7 @@ describe("configurations", () => {
       ["variables.level", [1, 2]],
     ]);
     expect(enumerateConfigurations(choices.dimensions)).toHaveLength(8);
-    expect(choices.firstConfiguration).toEqual({
+    expect(enumerateConfigurations(choices.dimensions)[0]).toEqual({
       "secrets.databaseUrl.scheme": "postgres",
       "variables.flag": false,
       "variables.level": 1,

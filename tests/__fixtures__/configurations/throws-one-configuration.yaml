@@ -1,0 +1,71 @@
+# One configuration: `variables.mode` takes one value, so the choice decides
+# nothing. Catch lists written with no choice — a route's, a router's scope
+# list, a scope member's — each break a throws rule, beside a router holding
+# the choice.
+kind: Telo.Application
+metadata: { name: ThrowsOneConfiguration }
+imports: { T: ./throws/kinds }
+variables:
+  mode: { env: MODE, type: string, enum: [only], default: only }
+---
+kind: T.FailA
+metadata: { name: failA }
+---
+kind: T.FailB
+metadata: { name: failB }
+---
+kind: Telo.Sequence
+metadata: { name: open }
+steps:
+  - name: fail
+    throw: { code: !cel "'ERR_' + 'OPEN'" }
+---
+kind: T.Router
+metadata: { name: router }
+routes:
+  - handler: !ref failA
+    catches:
+      - { status: 500 }
+      - { when: !cel "error.code == 'ERR_A'", status: 409 }
+  - handler: !ref failB
+    catches:
+      - { when: !cel "error.code == 'ERR_A'", status: 409 }
+  - handler: !ref open
+    catches:
+      - { when: !cel "error.code == 'ERR_OPEN'", status: 409 }
+catches:
+  - { when: !cel "error.code == 'ERR_C'", status: 400 }
+---
+kind: T.Router
+metadata: { name: chosen }
+routes:
+  - handler: !switch
+      switch: !cel "variables.mode"
+      cases: { only: !ref failB }
+    catches:
+      - { when: !cel "error.code == 'ERR_A'", status: 409 }
+---
+kind: T.Router
+metadata: { name: mounted }
+routes:
+  - handler: !ref failA
+  - handler: !ref failB
+---
+kind: T.Server
+metadata: { name: server }
+mounts: [!ref mounted]
+catches:
+  - { when: !cel "error.code == 'ERR_A'", status: 409 }
+---
+kind: Telo.Sequence
+metadata: { name: holder }
+with:
+  - kind: T.Router
+    metadata: { name: inner }
+    routes:
+      - handler: !ref failB
+        catches:
+          - { status: 500 }
+          - { status: 503 }
+steps:
+  - { name: done, value: 1 }

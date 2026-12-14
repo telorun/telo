@@ -3,8 +3,7 @@
  * sharing a name, and a sink declared in a scope, which no list can attach.
  * Each scope is read once per distinct set of members the fields declaring it
  * hold — what each member holds beside its identity is not read — never once
- * per configuration, and each finding is held in the raw form a
- * configuration run's own would take — already moved onto the member's place
+ * per configuration, and each finding is held in the raw form the plain driver's own would take — already moved onto the member's place
  * in its holder, and out of a declaration extraction draws out to where it is
  * written, which the union world's placement could not. One drawn out at a
  * slot a varying named shape declares holds a scope only where it is drawn out.
@@ -154,7 +153,7 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
     const sinks: { diagnostic: AnalysisDiagnostic; holder: ResourceManifest; index: number }[] = [];
     const kindDocuments: { diagnostic: AnalysisDiagnostic; holder: ResourceManifest; index: number }[] = [];
     if (region.kindMembers.length > 0) {
-      reportDocumentStage("scopedKindDocuments", false);
+      reportDocumentStage("scopedKindDocuments");
       region.kindMembers.forEach((member, index) => {
         for (const found of validateScopedKindMembers([member], rootModules, inputs.validateKindDocument)) {
           kindDocuments.push({ diagnostic: relocated(found), holder: holderOf(region, member), index });

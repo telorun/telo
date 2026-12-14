@@ -3,56 +3,24 @@ import { join, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeKeyCosts, observeRelationParity, type RelationParityReport } from "../src/cel-site-judgements.js";
+import { observeKeyCosts } from "../src/cel-site-judgements.js";
 import {
-  careIdentityNested,
   flagSequenceInTry,
   flagSequenceInTryRefused,
   forwardedSequence,
   forwardedSequenceNested,
-  generatedCorpus,
   loadGenerated,
-  mergedPlaceViews,
-  nameReadPadding,
-  rulePadding,
-  zonePadding,
-  valueSchemaCrossing,
-  referentPadding,
-  referentPaddingFlaggedOutput,
-  relationPadding,
   derivedEntryChoice,
   derivedEntrySibling,
-  dispatchDerivedInput,
-  valueSchemaCrossingFit,
   kindDocumentReferentChoice,
-  nestedConsumers,
   RUN,
-  scopeMemberCrossing,
-  scopeMemberOnwardCrossing,
-  scopeMemberMisspelled,
   scopePadding,
-  topLevelCrossing,
-  viewOnlyStatus,
-  shiftedConsumerName,
-  drawnOutOrder,
-  nestedInlinePlaces,
-  SWEPT_CHOICES,
 } from "./configuration-cost-fixtures.js";
-import { fileCorpus, loadFile, ROOT } from "./configuration-corpus.js";
+import { loadFile, ROOT } from "./configuration-corpus.js";
 
 /**
- * The relation census and the region parts, held at every configuration of
- * every corpus fixture and at every forced branch no configuration takes to
- * what normalizing each declaration whole gives there: the census holds
- * exactly the anchors a group's enumeration of the whole finds, each anchor's
- * and read place's region normalized on its own is the whole normalization
- * restricted to it, and each relation instance finds the same judged on the
- * regions its key reads with its own group's nested anchors carved out as on
- * the same regions whole — and each CEL site and own-check site finds the same
- * judged in its key's environment (its module's globals base, the entries its
- * classes narrow laid over it) as on its declarations normalized whole with the
- * module documents whole, and every key reaching a declaration by name finds
- * the same with that declaration whole as with the parts it holds of it.
+ * The relation sites and the keys judging them: what each finds inside a
+ * declaration's options, what splits a key, and what a key's door holds.
  */
 const SRC = join(ROOT, "analyzer/nodejs/src");
 
@@ -144,126 +112,14 @@ function relationFixture(choices: boolean): string {
   ].join("\n");
 }
 
-async function parity(loaded: Awaited<ReturnType<typeof loadFile>>): Promise<RelationParityReport[]> {
-  const reports: RelationParityReport[] = [];
-  const stop = observeRelationParity((report) => reports.push(report));
-  try {
-    new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
-  } finally {
-    stop();
-  }
-  return reports;
-}
-
 /** What the relational groups judged per instance report in the fixture. */
 const RELATIONAL_CODES = new Set(["TEMPLATE_TARGET_MISMATCH", "SCHEMA_VIOLATION", "CONTRACT_INPUTS_MISMATCH"]);
 
-function mismatches(reports: readonly RelationParityReport[]): string[] {
-  return reports.flatMap((r) => [...r.census, ...r.regions, ...r.carves, ...r.observed, ...r.byName].map((m) => `${r.witness}: ${m}`));
-}
-
-describe("relation census and region parity", () => {
-  let anchors = 0;
-  const keySites = { cel: 0, own: 0, views: 0 };
-  for (const file of fileCorpus()) {
-    it(file, async () => {
-      const reports = await parity(await loadFile(join(ROOT, file)));
-      anchors += reports.reduce((n, r) => n + r.anchors, 0);
-      for (const r of reports) {
-        keySites.cel += r.keySites.cel;
-        keySites.own += r.keySites.own;
-        keySites.views += r.keySites.views;
-      }
-      expect(mismatches(reports)).toEqual([]);
-    }, 120_000);
-  }
-  for (const [name, text] of generatedCorpus(SWEPT_CHOICES)) {
-    it(`generated ${name}`, async () => {
-      const reports = await parity(await loadGenerated(name, text));
-      expect(mismatches(reports)).toEqual([]);
-    }, 120_000);
-  }
-  // Steps nested in one `try:` step: each a step-inputs anchor beneath the
-  // compound step's own, which its key reads carved.
-  for (let n = 1; n <= SWEPT_CHOICES; n++) {
-    it(`generated flag-sequence-in-try-${n}.yaml (parity only)`, async () => {
-      const reports = await parity(await loadGenerated(`flag-sequence-in-try-${n}.yaml`, flagSequenceInTry(n)));
-      expect(mismatches(reports)).toEqual([]);
-    }, 120_000);
-  }
-  // A consumer's steps forwarded into a template body's sequence: each CEL
-  // site a view holds is keyed on the view's regions.
-  for (let n = 1; n <= SWEPT_CHOICES; n++) {
-    it(`generated forwarded-sequence-${n}.yaml (parity only)`, async () => {
-      const reports = await parity(await loadGenerated(`forwarded-sequence-${n}.yaml`, forwardedSequence(n)));
-      keySites.views += reports.reduce((sum, r) => sum + r.keySites.views, 0);
-      expect(mismatches(reports)).toEqual([]);
-    }, 120_000);
-  }
-  // Sites sharing one written place, an exact forward among them crossing into
-  // referents that hold a choice: each view's CEL site keyed on its regions.
-  it("generated merged-place-views.yaml (parity only)", async () => {
-    const reports = await parity(await loadGenerated("merged-place-views.yaml", mergedPlaceViews()));
-    keySites.views += reports.reduce((sum, r) => sum + r.keySites.views, 0);
-    expect(mismatches(reports)).toEqual([]);
-  }, 120_000);
-  // Consumers written beneath a declaration — inline at a step's target, as a
-  // `with:` member — whose views are new routes into every key their sites read.
-  const nested: Array<[string, string]> = [
-    ["nested-consumers.yaml", nestedConsumers()],
-    ["care-identity-nested.yaml", careIdentityNested()],
-    ["scope-member-crossing.yaml", scopeMemberCrossing(false)],
-    ["scope-member-crossing-shadowed.yaml", scopeMemberCrossing(true)],
-    ["top-level-crossing.yaml", topLevelCrossing()],
-    ["scope-member-onward-crossing.yaml", scopeMemberOnwardCrossing(false)],
-    ["scope-member-onward-crossing-top-level.yaml", scopeMemberOnwardCrossing(true)],
-    ["scope-padding.yaml", scopePadding(2)],
-    ["scope-member-misspelled.yaml", scopeMemberMisspelled()],
-    ["view-only-status.yaml", viewOnlyStatus()],
-    ["shifted-consumer-name.yaml", shiftedConsumerName()],
-    ["drawn-out-order.yaml", drawnOutOrder()],
-    ["nested-inline-places.yaml", nestedInlinePlaces(false)],
-    ["nested-inline-places-lead.yaml", nestedInlinePlaces(true)],
-    ["nested-inline-places-named.yaml", nestedInlinePlaces(false, true)],
-    ["name-read-padding.yaml", nameReadPadding(0)],
-    ["rule-padding.yaml", rulePadding(0)],
-    ["zone-padding.yaml", zonePadding(0)],
-    ["value-schema-crossing.yaml", valueSchemaCrossing()],
-    ["referent-padding.yaml", referentPadding(0)],
-    ["referent-padding-flagged-output.yaml", referentPaddingFlaggedOutput(0)],
-    ["relation-padding.yaml", relationPadding(0)],
-    ["derived-entry-choice.yaml", derivedEntryChoice()],
-    ["derived-entry-sibling.yaml", derivedEntrySibling()],
-    ["dispatch-derived-input.yaml", dispatchDerivedInput()],
-    ["value-schema-crossing-fit.yaml", valueSchemaCrossingFit()],
-    ["kind-document-referent-choice.yaml", kindDocumentReferentChoice()],
-    ...(["inline", "with"] as const).flatMap((form) =>
-      [1, 2, 3].map((n): [string, string] => [`forwarded-sequence-${form}-${n}.yaml`, forwardedSequenceNested(n, form)]),
-    ),
-  ];
-  for (const [name, text] of nested) {
-    it(`generated ${name} (parity only)`, async () => {
-      const reports = await parity(await loadGenerated(name, text));
-      keySites.views += reports.reduce((sum, r) => sum + r.keySites.views, 0);
-      expect(mismatches(reports)).toEqual([]);
-    }, 120_000);
-  }
-  it("compares anchors, CEL sites, own-check sites and a view's CEL sites somewhere in the corpus", () => {
-    expect(anchors).toBeGreaterThan(0);
-    expect(keySites.cel).toBeGreaterThan(0);
-    expect(keySites.own).toBeGreaterThan(0);
-    expect(keySites.views).toBeGreaterThan(0);
-  });
+describe("relation sites inside a declaration's options", () => {
   // Anchors only an option inside a declaration holds — one in a field, one in
-  // a scope list item — which the census finds by a region run of their own,
-  // and a template definition's entry point, whose key reads its dispatch
-  // target by place.
-  it("holds anchors inside a declaration's options, and judges them as a plain analysis does", async () => {
-    const reports = await parity(await loadGenerated("relation-census-options.yaml", relationFixture(true)));
-    expect(mismatches(reports)).toEqual([]);
-    const by: Record<string, number> = {};
-    for (const r of reports) for (const [g, n] of Object.entries(r.anchorsByGroup)) by[g] = (by[g] ?? 0) + n;
-    for (const group of ["annotations", "templateTargets", "nested", "stepInputs", "slotInputs"]) expect(by[group]).toBeGreaterThan(0);
+  // a scope list item — and a template definition's entry point, whose key
+  // reads its dispatch target by place.
+  it("are judged as a plain analysis judges them", async () => {
     const found = async (name: string, text: string) => {
       const loaded = await loadGenerated(name, text);
       return new StaticAnalyzer()

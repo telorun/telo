@@ -20,7 +20,8 @@ import {
 } from "../src/cel-site-judgements.js";
 import { ConditionedNameIndex } from "../src/conditioned-name-index.js";
 import { KeyParts } from "../src/key-parts.js";
-import { flagSequence, flagTargets, forwardedSequence, loadGenerated, RUN } from "./configuration-cost-fixtures.js";
+import { costApplication, flagSequence, flagTargets, forwardedSequence, loadGenerated, RUN } from "./configuration-cost-fixtures.js";
+import { configurationsWithin } from "./configuration-enumeration.js";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -49,7 +50,7 @@ function expectedKeys(n: number, k: number): number {
 
 describe("CEL sites of fixture V", () => {
   for (const n of [2, 3, 4]) {
-    it(`judges each step's expression once per key at N=${n}, none inside a configuration run`, async () => {
+    it(`judges each step's expression once per key at N=${n}`, async () => {
       const loaded = await loadGenerated(`flag-sequence-${n}.yaml`, flagSequence(n));
       const judgements: CelSiteJudgement[] = [];
       const stop = observeCelSiteJudgements((judgement) => judgements.push(judgement));
@@ -58,7 +59,6 @@ describe("CEL sites of fixture V", () => {
       } finally {
         stop();
       }
-      expect(judgements.filter((j) => j.configurationRun)).toEqual([]);
       const bySite = new Map<string, string[]>();
       for (const { site, key } of judgements) bySite.set(site!, [...(bySite.get(site!) ?? []), key!]);
       const counts: Record<string, number> = {};
@@ -184,20 +184,20 @@ describe("the analyses one analysis makes", () => {
       `fixture V at N=${n}`,
       () => loadGenerated(`flag-sequence-${n}.yaml`, flagSequence(n)),
     ]),
-    // A branch no configuration takes, and its own run.
+    // A branch no configuration takes.
     ["a dead branch", () => loadFixture("dead-branch.yaml")],
-    // And an option inside it its baseline does not take, a run of its own.
+    // And an option inside it its baseline does not take.
     ["an option inside a dead branch", () => loadFixture("dead-branch-nested-option.yaml")],
   ];
   for (const [label, load] of cases) {
-    it(`builds one environment per key and no configuration's analysis to judge: ${label}`, async () => {
+    it(`builds one environment per key: ${label}`, async () => {
       const loaded = await load();
       const runs: AnalysisRunPurpose[] = [];
       const judgements: CelSiteJudgement[] = [];
-      const identifierPasses: boolean[] = [];
+      let identifierPasses = 0;
       const stopRuns = observeAnalysisRuns((purpose) => runs.push(purpose));
       const stopJudgements = observeCelSiteJudgements((judgement) => judgements.push(judgement));
-      const stopIdentifiers = observeIdentifierPasses((configurationRun) => identifierPasses.push(configurationRun));
+      const stopIdentifiers = observeIdentifierPasses(() => (identifierPasses += 1));
       const analyzer = new StaticAnalyzer();
       try {
         analyzer.analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
@@ -206,71 +206,13 @@ describe("the analyses one analysis makes", () => {
         stopJudgements();
         stopIdentifiers();
       }
-      // Names are judged with a declaration's schema sites, never in a run.
-      expect(identifierPasses.filter((inRun) => inRun)).toEqual([]);
-      expect(identifierPasses.length).toBeGreaterThan(0);
-      const { configurations, unreachable } = new StaticAnalyzer().configurationsOf(loaded.manifests, {
-        moduleDocuments: loaded.moduleDocuments,
-      });
+      expect(identifierPasses).toBeGreaterThan(0);
       const count = (purpose: AnalysisRunPurpose) => runs.filter((run) => run === purpose).length;
-      // One shared setup, one run per configuration and per branch no
-      // configuration takes, and nothing else analyses a configuration.
-      expect(count("setup")).toBe(1);
-      expect(count("configuration")).toBe(configurations.length);
-      expect(count("unreachable")).toBe(unreachable.length);
-      expect(count("whole")).toBe(0);
       // One environment per key.
       const keys = new Set(judgements.map((j) => `${j.site}\0${j.key}`));
       expect(count("door")).toBe(keys.size);
     }, 120_000);
   }
-});
-
-/** A branch no configuration takes holding `k` steps, each an '!if' on a flag
- *  of its own whose `then:` its baseline does not take. */
-function deadBranchOptions(k: number): string {
-  const lines = [
-    "kind: Telo.Application",
-    "metadata: { name: DeadBranchOptions, version: 1.0.0 }",
-    "variables:",
-    ...Array.from({ length: k }, (_, i) => `  flag${i + 1}: { env: FLAG_${i + 1}, type: boolean, default: false }`),
-    "targets:",
-    "  - !ref main",
-    "--- !if",
-    "metadata: { name: main }",
-    `if: !cel "module.version == '1.0.0'"`,
-    "then: { kind: Telo.Sequence, steps: [{ name: idle, value: 1 }] }",
-    "else:",
-    "  kind: Telo.Sequence",
-    "  steps:",
-  ];
-  for (let i = 1; i <= k; i++) {
-    lines.push(
-      "    - !if",
-      `      if: !cel "variables.flag${i}"`,
-      `      then: { name: step${i}, value: ${i} }`,
-      `      else: { name: step${i}, value: 0 }`,
-    );
-  }
-  return [...lines, ""].join("\n");
-}
-
-describe("the options inside a branch no configuration takes", () => {
-  it("are each checked by one run beside the branch's own, so the runs grow linearly", async () => {
-    for (const k of [1, 2, 4]) {
-      const loaded = await loadGenerated(`dead-branch-options-${k}.yaml`, deadBranchOptions(k));
-      let runs = 0;
-      const stop = observeAnalysisRuns((purpose) => {
-        if (purpose === "unreachable") runs++;
-      });
-      try {
-        new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
-      } finally {
-        stop();
-      }
-      expect(runs, `k=${k}`).toBe(1 + k);
-    }
-  }, 120_000);
 });
 
 /** What one analysis of `loaded` costs: every cost reported, and the keys. */
@@ -368,7 +310,8 @@ value: !if
     const options = { moduleDocuments: loaded.moduleDocuments };
     const registry = new AnalysisRegistry();
     new StaticAnalyzer().analyze(loaded.manifests, options, registry);
-    const { union, configurations } = new StaticAnalyzer().configurationsOf(loaded.manifests, options);
+    const { union, dimensions } = new StaticAnalyzer().configurationsOf(loaded.manifests, options);
+    const configurations = configurationsWithin(dimensions);
     const ctx = registry._context();
     const care = doorCare(union, union.space.some(configurations.map((c) => union.space.assignment(c))));
     const parts = new KeyParts({
@@ -396,6 +339,40 @@ value: !if
     expect(b.fixed).toBe(true);
     for (const [x, y] of [[false, true], [true, false], [true, true]] as const) {
       expect(parts.partAt(named("b"), at(x, y), 0)).toBe(b);
+    }
+  }, 120_000);
+});
+
+describe("what deriving the sites' contexts costs", () => {
+  // Every site's context holds the kernel globals, which list every resource:
+  // derived per site, the analysis is quadratic in the resources.
+  it("derives each distinct context once, the same contexts however many sites read them", async () => {
+    for (const shape of ["reached", "isolated"] as const) {
+      for (const configurations of [0, 1] as const) {
+        const at = await Promise.all(
+          [20, 40].map(async (resources) => {
+            const loaded = await loadGenerated(
+              `context-derivations-${shape}-${configurations}-${resources}.yaml`,
+              costApplication(shape, configurations, resources),
+            );
+            const derivations: string[] = [];
+            let sites = 0;
+            const stop = observeKeyCosts((cost) => {
+              if (cost.kind === "context-derivation") derivations.push(cost.content);
+              else if (cost.kind === "scope") sites++;
+            });
+            try {
+              new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+            } finally {
+              stop();
+            }
+            expect(new Set(derivations).size).toBe(derivations.length);
+            return { sites, derivations: derivations.length };
+          }),
+        );
+        expect(at[1]!.sites).toBeGreaterThan(at[0]!.sites);
+        expect(at[1]!.derivations).toBe(at[0]!.derivations);
+      }
     }
   }, 120_000);
 });
