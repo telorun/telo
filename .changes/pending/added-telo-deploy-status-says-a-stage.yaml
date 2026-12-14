@@ -1,3 +1,0 @@
-units:
-  cli: Added
-body: telo deploy status says a stage its user closed was closed by the user.

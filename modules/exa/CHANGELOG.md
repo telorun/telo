@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-13
+### Added
+* The module re-exports the web-search contract's request and result shapes (`Query`, `Results`), so typing a search call needs no import of `web-search`.
+
 ## 0.10.0 - 2026-12-07
 ### Fixed
 * Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.

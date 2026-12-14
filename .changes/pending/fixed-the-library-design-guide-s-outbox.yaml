@@ -1,4 +1,0 @@
-units:
-  apps/hub: Fixed
-body: The library design guide's outbox example uses `QueueSql.TransactionalEnqueue`,
-  renamed from `QueueSql.Enqueue`.

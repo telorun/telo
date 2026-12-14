@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`OBSERVED_STATE_NEVER_RUN` is now also reported for a status read inside a
-  template body that writes a choice (`!if` / `!switch`), where nothing starts the
-  resource it reads, labelled by the configurations taking the branch holding the read;
-  such a read was not checked at all."

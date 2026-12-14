@@ -1,4 +1,0 @@
-units:
-  modules/auth-basic: Added
-body: The README shows a declared user behind `Identity.PasswordVerifier`, which now
-  holds the hasher, with roles assigned through `Authz.DeclaredAssignments`.

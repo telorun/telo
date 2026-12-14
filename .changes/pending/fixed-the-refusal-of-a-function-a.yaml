@@ -1,8 +1,0 @@
-units:
-  analyzer: Fixed
-body: The refusal of a function a rule condition calls, a reference slot's wiring to a
-  target whose contract cannot be supplied, a context fill cycle and a whole reference
-  supplied to a child application's need are each checked once, labelled with the
-  configurations they hold in, instead of once in every configuration. A reference slot
-  started with `run()` whose target names its input contract by `$ref` is now held to
-  `{}` as well, `CONTRACT_INPUTS_AT_RUN_SITE`, as the kernel refuses it at run.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-13
+### Fixed
+* Imports only the local durable backend and writes the await kind under its alias.
+
 ## 0.10.0 - 2026-12-07
 ### Added
 * Requires the telo release in which a port declares its application `protocol`, `transport` and `exposure` and may be supplied `0`, since the HTTP server it imports needs it.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.46.0 - 2026-12-13
+### Added
+* The agent knows role-based access: Authz.Permissions, roles and assignments declared or stored, Authz.RbacPolicy, Authorize and GetEffectivePermissions, the bounded role and assignment operations, Http.Authorization inputs, and x-telo-known-values.
+* The authoring agent knows a Test.Suite's reporters: Test.JUnitReporter writing a JUnit file from a Telo.HostPath variable defaulting to null, and Test.GitHubActionsReporter annotating failures and filling the job summary.
+* The primer describes deploying to a machine, a cluster or the user's own computer through the one agent, desktop apps deploying only to This computer, and Studio sessions in place of runners.
+* The primer describes inline fields (a table column's `field`, a layout's `fields`), writes ordered by the paths they name, and the removal of `concurrency` from `Ui.Mutation`.
+* The primer says every Telo runtime resolves *.localhost to loopback itself, and that a supplied TELO_HOST_DESKTOP_STATE_DIR stands for a desktop app per-user directory as a whole: its own lock and host files in desktop-host/ and state in state/.
+* The primer teaches importing what you configure: a backend marks its contracts reexport: true, an application imports only the backend it configures (an outbox on Postgres imports postgres and queue-postgres) and writes each operation under its alias, reading a hit's reexportedBy or get_kinds' re-exported by line first.
+* The primer teaches stored users: `Identity.PasswordVerifier` over ordered lookups, declared users first, a SQL user store per engine with its operations, and identifiers compared in one normal form.
+### Fixed
+* Ships its own Sustainable Use `LICENSE`: the package's license field and the container image's `/LICENSE` name it, no longer the repository's root license, which is now MIT with a list of the Sustainable Use directories.
+* The authoring agent knows what starts a resource whose status it reads: a `targets:` entry, a service or runnable that is itself started, or a handler, a mounted router or another resource that is neither invoking, calling or triggering it. A service or runnable nothing starts (a `Telo.Target` among them) starts nothing, and starting another resource of the same name (a `with:` member, another library's) does not count.
+* The chat app imports only the SQLite, journal and blob backends it configures and writes the contract kinds under their aliases.
+* The primer names the transactional outbox kinds `QueueSql.TransactionalEnqueue` / `QueueSql.TransactionalEnqueueMany`, renamed from `QueueSql.Enqueue` / `EnqueueMany`.
+
 ## 0.45.0 - 2026-12-07
 ### Added
 * HUB_MCP_URL names the Telo hub's MCP endpoint discovery reads (default https://telo.sh/mcp), so a gateway or a local stand-in can take its place.

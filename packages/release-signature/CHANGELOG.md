@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* A release payload of `release: 2` lists `libc` (`gnu`, `musl` or `null`) on every file that has an `os`, with `os` and `arch` in the OCI vocabulary. Both generations are read into one model: a `release: 1` payload is normalised by a frozen reading of the v1 asset grammar (a `cli` linux file's `libc` from its name, `x64` read as `amd64`, every other file `null`), so no consumer parses a file name.
+* The README names the agent's state directory /var/lib/telo-agent.
+### Fixed
+* The README lists every role and the libc a control-plane release's files carry.
+
 ## 0.2.1 - 2026-12-05
 ### Security
 * The embedded root keys are the real offline roots and the embedded keys file lists the real release key, so a published verifier no longer trusts the committed test roots, whose private keys anyone can derive. Rust tests embed the test roots through the crate's new test-roots feature, which a build with TELO_REQUIRE_RELEASE_ROOTS=1 refuses.

@@ -1,4 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`telo check` on a chain of named shapes that vary by configuration now takes time
-  proportional to the chain's length; it grew with the square of it."

@@ -1,3 +1,0 @@
-units:
-  packages/release-signature: Fixed
-body: The README lists every role and the libc a control-plane release's files carry.

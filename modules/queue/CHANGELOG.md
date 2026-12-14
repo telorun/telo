@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-13
+### Fixed
+* Docs name the transactional enqueue by its new kind, `QueueSql.TransactionalEnqueue`, instead of the removed `QueueSql.Enqueue`.
+
 ## 0.6.0 - 2026-12-07
 ### Added
 * A queue store's `settings()` may answer `name`, the queue's durable identity, for a backend that has one, so a consumer keeps state about a queue under the name that survives renaming its resource.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-13
+### Added
+* `CheckTheme` draws a scene of inline fields — a table column's field and a record's `row-fields`, an object field's and a key-value field's popover opened — and reports a theme that leaves `row-field`, `row-fields` or `row-field-trigger` unstyled.
+
 ## 0.17.0 - 2026-12-07
 ### Added
 * Checks the `FileInput` vectors and file scenes of `ui_react_controls-7` against a control set, and judges a theme's file field parts; the supplied-packages check follows the new generation.

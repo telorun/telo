@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+### Added
+* Re-exports the sql operations (Query, Command, Selection, Transaction), so an application imports this module alone and writes them under its alias.
+* The connection's dialect classifies unique-index violations (SQLSTATE 23505, `isUniqueViolation`), so `@telorun/sql`'s `isUniqueViolation(connection, error)` answers for PostgreSQL.
+
 ## 0.14.0 - 2026-12-07
 ### Added
 * Postgres.Schema renders `textInList(expression, values)` as `= ANY(CAST(? AS text[]))` with the list bound as one array value.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* Export the contract's shapes: Message, PhoneNumber and SendResult, which Transport now takes as its input and output, so a library or application types a message without restating it. Validation is unchanged.
+
 ## 0.2.1 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

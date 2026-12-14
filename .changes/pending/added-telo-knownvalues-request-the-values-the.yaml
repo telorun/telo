@@ -1,3 +1,0 @@
-units:
-  packages/editor-protocol: Added
-body: "telo/knownValues request: the values the analyzer lists for a form field"

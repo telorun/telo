@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-13
+### Added
+* The module re-exports `Language` and `OrientationModel` by marking its `tesseract-model` import, replacing the hand-written qualified entries in `exports.kinds`.
+
 ## 0.5.0 - 2026-11-22
 ### Added
 * Each staged source declares the package its files are a release of (`purl` in `sources:`), and the `tessdata` source is split into `tessdata-eng` and `tessdata-osd`, one package each.

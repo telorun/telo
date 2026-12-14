@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* The module marks its `metrics` and `metrics-sql` imports `reexport: true` in place of hand-written `Metrics.*` and `MetricsSql.*` export entries; one import still gives every instrument, recording, writing, every query kind, maintenance, the expression shape, the purge event and the runtime's own instruments.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A stored series is identified by its name, scope, target and attributes: job (service.namespace/service.name) and instance (service.instance.id) are labels of every series, so two replicas of one service are two series and sum(rate(...)) adds them up, and the resource's other attributes are one target_info series per target. A point attribute named like a label the view fills reads as exported_<name>, and an instrument declaring one is refused. maxSeriesPerMetric counts only series with a point in the last hour, and a Metrics.Write sample's optional job and instance labels name the target it is stored under.

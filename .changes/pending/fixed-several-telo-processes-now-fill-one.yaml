@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: Several telo processes now fill one .telo/cache with no lock, so a killed process
-  no longer stalls the next start; a cache from an earlier version is not read — run
-  telo install again to warm one.

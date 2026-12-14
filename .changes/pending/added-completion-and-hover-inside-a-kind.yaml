@@ -1,5 +1,0 @@
-units:
-  packages/ide-support: Added
-body: "Completion and hover inside a kind's `x-telo-ref` mapping and each
-  `x-telo-referrer-rules` entry: every key the analyzer reads (`passes`, `outputTo`,
-  `resolveInputs`, `in`, …) is offered with its description."

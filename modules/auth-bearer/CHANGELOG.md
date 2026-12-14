@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-13
+### Added
+* Docs note that Authz.RbacPolicy never reads a principal's asserted roles and permissions.
+* The module re-exports the `auth` contract's shapes its verifiers name (`TokenPresentation`, `VerifierOutput`, …), so typing against them needs no import of `auth`.
+
 ## 0.5.0 - 2026-12-07
 ### Fixed
 * Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.

@@ -1,4 +1,0 @@
-units:
-  modules/app: Added
-body: "App.Instance takes isolation: process to run the child application in an OS
-  process of its own; the default, none, runs it in this application's process."

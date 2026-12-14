@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 - 2026-12-13
+### Added
+* Re-export the ai module's operations and shapes (Text, TextStream, Agent, AgentStream, Image, Buffered, Tools, StructuredOutput, Message, ContentPart, AcceptedContent and more) under this module's alias, so an application calling an OpenAI model imports this module alone. The provider's own ceiling shape is renamed OpenAIAcceptedContent, so that AcceptedContent under this alias is ai's shape; a manifest naming OpenAI.AcceptedContent for the provider ceiling now writes OpenAI.OpenAIAcceptedContent.
+
 ## 0.25.0 - 2026-12-07
 ### Added
 * A request failing with ERR_NETWORK_TIMEOUT is ERR_MODEL_TIMEOUT and one failing with ERR_NETWORK_UNREACHABLE is ERR_MODEL_UNREACHABLE, following Http.Request's network failure codes, which replace the bare TIMEOUT, CONNECTION_REFUSED, DNS_RESOLUTION_FAILED and SSL_ERROR. A client's reading carries maxRedirects instead of followRedirects.

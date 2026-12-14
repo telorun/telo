@@ -1,4 +1,0 @@
-units:
-  packages/agent-protocol: Added
-body: A session item's `agent` carries `portEnv`, the variable the agent's port is
-  supplied through.

@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-body: '`telo check` now reports `PORT_LOOPBACK_BIND` / `PORT_LOCAL_BIND_EXPOSED` at a
-  bind endpoint inside a branch no configuration takes — an `!if` whose condition is the
-  same in every configuration — labelled "(in a branch no configuration takes)", where
-  before such a bind went unchecked.'
