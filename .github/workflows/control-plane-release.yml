@@ -318,7 +318,9 @@ jobs:
             docker buildx imagetools create "${args[@]}"
             digest=$(docker buildx imagetools inspect "docker.io/telorun/$repository:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
             [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::telorun/$repository:$VERSION answers no index digest."; exit 1; }
-            echo "$image=docker.io/telorun/$repository@$digest" >> "$GITHUB_OUTPUT"
+            # The digest alone: a reference naming the Docker Hub account matches that secret, and
+            # GitHub drops an output holding a secret's value.
+            echo "$image=$digest" >> "$GITHUB_OUTPUT"
           done
 
   # The native agent's executable, `telo-agent-<version>-linux-<arch>`: dynamic (glibc), built on Debian 12 so
@@ -385,8 +387,8 @@ jobs:
       - name: Render
         env:
           VERSION: ${{ needs.context.outputs.version }}
-          CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
-          AGENT_IMAGE: ${{ needs.index.outputs.agent }}
+          CONTROL_PLANE_IMAGE: docker.io/telorun/control-plane@${{ needs.index.outputs.control-plane }}
+          AGENT_IMAGE: docker.io/telorun/telo-agent@${{ needs.index.outputs.agent }}
         run: |
           set -euo pipefail
           node scripts/agent-release-files.mjs --version "$VERSION" \
@@ -434,8 +436,8 @@ jobs:
       - name: Write the payload
         env:
           VERSION: ${{ needs.context.outputs.version }}
-          CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
-          AGENT_IMAGE: ${{ needs.index.outputs.agent }}
+          CONTROL_PLANE_IMAGE: docker.io/telorun/control-plane@${{ needs.index.outputs.control-plane }}
+          AGENT_IMAGE: docker.io/telorun/telo-agent@${{ needs.index.outputs.agent }}
         run: |
           set -euo pipefail
           jq -n --arg version "$VERSION" --arg cp "$CONTROL_PLANE_IMAGE" --arg agent "$AGENT_IMAGE" '[
