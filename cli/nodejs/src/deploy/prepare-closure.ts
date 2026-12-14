@@ -4,6 +4,7 @@ import {
   LocalFileSource,
   LocalManifestCacheSource,
   TELO_RUNTIME_VERSION,
+  defaultTransportRegistry,
   prepareControllers,
   resolveEntryDir,
   writeManifestCache,
@@ -98,7 +99,7 @@ async function warm(
 
   await writeManifestCache(graph, entryDir, manifestsDir);
   await writeNestedOriginDigests(graph, manifestsDir);
-  const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot);
+  const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot, defaultTransportRegistry());
   if (warmed.gaps.length > 0) findings.error(shown, describeGaps(warmed.gaps));
   report(`materialized ${warmed.materialized} module layers`);
 

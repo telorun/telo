@@ -20,6 +20,7 @@ import * as fs from "node:fs/promises";
 import { rmSync } from "node:fs";
 import * as path from "node:path";
 
+import { judgeCacheRoot } from "../cache-writability.js";
 import { temporaryName } from "../cache-entries.js";
 import { computeFilesIntegrity, isPayloadLink, readPayloadFile, type PayloadFile } from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
@@ -113,6 +114,13 @@ async function writeLayer(dir: string, files: readonly PayloadFile[]): Promise<v
  * placed in a directory of this process's own for this run, and `log` (else the
  * process's warning channel) names the corrupt copy to remove.
  *
+ * A cache root that cannot be written (`judgeCacheRoot`, the one rule of
+ * `kernel/specs/runtime-seam.md` §9) is read and never written: the verified
+ * fetch is returned from memory, without a `dir`. A write that fails although
+ * the root was judged writable is reported as `TELO_CACHE_WRITE_FAILED` and the
+ * layer is likewise returned from memory. `dir` is present only when the layer
+ * is in the store, which a caller whose purpose is storing must check.
+ *
  * `sealedRoot` is a store that is read and never written: a copy there that
  * verifies is used; a missing or mismatching one is left as it is and the layer
  * is fetched into `cacheRoot` instead.
@@ -124,7 +132,7 @@ export async function materializeStoredLayer(options: {
   readonly transports: LayerFetcher;
   readonly sealedRoot?: string;
   readonly log?: Logger;
-}): Promise<{ dir: string; files: PayloadFile[] }> {
+}): Promise<{ dir?: string; files: PayloadFile[] }> {
   const { cacheRoot, pinnedRef, layer, transports, sealedRoot, log } = options;
   if (sealedRoot !== undefined) {
     const sealed = await readStoredLayer(sealedRoot, layer);
@@ -158,6 +166,31 @@ export async function materializeStoredLayer(options: {
     );
   }
 
+  const corruptMessage = (corrupt: string, own: string) =>
+    `The stored ${layer.role} layer of ${pinnedRef} at ${corrupt} no longer matches its integrity ` +
+    `${layer.integrity}; it is left in place, and this run uses a verified copy of ${own}. ` +
+    `Remove ${corrupt} to store the layer again.`;
+  const warnCorrupt = (corrupt: string, own: string) => {
+    const message = corruptMessage(corrupt, own);
+    if (log) log.warn(message, { "telo.cache.dir": corrupt });
+    else process.emitWarning(message, { code: "TELO_CACHE_ENTRY_CORRUPT" });
+  };
+
+  if (!judgeCacheRoot(cacheRoot, log)) {
+    if (stored.state === "corrupt") warnCorrupt(stored.dir, "its own, held in memory");
+    return { files };
+  }
+
+  const writeFailed = (err: unknown) => {
+    const cause = err instanceof Error ? err.message : String(err);
+    const message =
+      `The ${layer.role} layer of ${pinnedRef} could not be stored under the cache ${cacheRoot}: ${cause} ` +
+      `This run uses the verified layer from memory and the cache is left without it. ` +
+      `Set TELO_CACHE_DIR to a directory that can be written.`;
+    if (log) log.warn(message, { "telo.cache.dir": cacheRoot });
+    else process.emitWarning(message, { code: "TELO_CACHE_WRITE_FAILED" });
+  };
+
   if (stored.state === "corrupt") {
     ownUntilExit(tmp);
     try {
@@ -165,14 +198,11 @@ export async function materializeStoredLayer(options: {
     } catch (err) {
       ownedDirectories.delete(tmp);
       await fs.rm(tmp, { recursive: true, force: true });
-      throw err;
+      writeFailed(err);
+      warnCorrupt(stored.dir, "its own, held in memory");
+      return { files };
     }
-    const message =
-      `The stored ${layer.role} layer of ${pinnedRef} at ${stored.dir} no longer matches its integrity ` +
-      `${layer.integrity}; it is left in place, and this run uses a verified copy of its own. ` +
-      `Remove ${stored.dir} to store the layer again.`;
-    if (log) log.warn(message, { "telo.cache.dir": stored.dir });
-    else process.emitWarning(message, { code: "TELO_CACHE_ENTRY_CORRUPT" });
+    warnCorrupt(stored.dir, "its own");
     return { dir: tmp, files };
   }
 
@@ -185,7 +215,8 @@ export async function materializeStoredLayer(options: {
     // A peer storing the same blob renamed first; its copy is read and verified.
     const peer = await readStoredLayer(cacheRoot, layer);
     if (peer) return peer;
-    throw err;
+    writeFailed(err);
+    return { files };
   }
   return { dir, files };
 }

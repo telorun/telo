@@ -14,7 +14,9 @@
 # Failures are RETURNED, not thrown: registration answers a bad ref with a 400
 # carrying the reason, while ingest turns the same failure into a recorded
 # attempt. Throwing here would force one of the two to catch and re-derive what
-# the other reads directly.
+# the other reads directly. `temporary` says the CLI exited 75 — the origin was
+# unreachable, timed out or answered 429 / 5xx — so the caller retries instead
+# of recording it; any other non-zero exit is terminal.
 kind: Telo.Library
 metadata:
   name: HubOrigin
@@ -87,6 +89,7 @@ outputType:
     additionalProperties: false
     properties:
       ok: { type: boolean }
+      temporary: { type: boolean }
       error: { type: string }
       versions:
         type: array
@@ -103,32 +106,46 @@ outputType:
           required: [version, digest, error]
       # '' when the ref resolves but publishes no concrete version.
       latest: { type: string }
-    required: [ok, error, versions, latest]
+    required: [ok, temporary, error, versions, latest]
 steps:
   - name: run
     invoke: !ref teloCli
     inputs:
       args: !cel "variables.teloCommand + ['module', 'versions', inputs.ref, '--json', '--digests']"
       timeoutMs: 120000
+  # Exit 75 still prints the document when only some digests failed
+  # temporarily: those entries carry `error`, the rest are usable.
   - name: parsed
-    if: !cel "steps.run.result.exitCode == 0"
+    if: !cel "steps.run.result.exitCode in [0, 75]"
     then:
-      - name: docs
-        invoke: !ref parseYaml
-        inputs:
-          text: !cel "steps.run.result.stdout"
-      - name: concrete
-        value: !cel >-
-          steps.docs.result.docs[0]
-            .filter(e, string(e.version) != 'latest' && !string(e.version).contains('-'))
-            .map(e, {
-            'version': string(e.version),
-            'digest': 'digest' in e ? string(e.digest) : '',
-            'error': 'error' in e ? string(e.error) : ''
-          })
+      - name: read
+        try:
+          - name: docs
+            invoke: !ref parseYaml
+            inputs:
+              text: !cel "steps.run.result.stdout"
+          - name: concrete
+            value: !cel >-
+              steps.docs.result.docs[0]
+                .filter(e, string(e.version) != 'latest' && !string(e.version).contains('-'))
+                .map(e, {
+                'version': string(e.version),
+                'digest': 'digest' in e ? string(e.digest) : '',
+                'error': 'error' in e ? string(e.error) : ''
+              })
+        catch:
+          - name: unreadable
+            value: !cel "error.code + ': ' + error.message"
 outputs:
-  ok: !cel "steps.run.result.exitCode == 0"
-  error: !cel "steps.run.result.exitCode == 0 ? '' : steps.run.result.stderr"
+  ok: !cel "'concrete' in steps"
+  temporary: !cel "steps.run.result.exitCode == 75"
+  error: !cel >-
+    'concrete' in steps && steps.run.result.exitCode == 0 ? ''
+      : steps.run.result.exitCode == 0 && 'unreadable' in steps
+        ? 'versions document unreadable: ' + steps.unreadable.result
+      : steps.run.result.stderr != '' ? steps.run.result.stderr
+      : 'unreadable' in steps ? 'versions document unreadable: ' + steps.unreadable.result
+      : 'no versions document on stdout'
   versions: !cel "'concrete' in steps ? steps.concrete.result : []"
   latest: !cel >-
     'concrete' in steps && size(steps.concrete.result) > 0 ? steps.concrete.result[0].version : ''
@@ -156,10 +173,11 @@ outputType:
     additionalProperties: false
     properties:
       ok: { type: boolean }
+      temporary: { type: boolean }
       error: { type: string }
       payload: { type: object, additionalProperties: true }
       docs: { type: array }
-    required: [ok, error, payload, docs]
+    required: [ok, temporary, error, payload, docs]
 steps:
   - name: pinned
     invoke: !ref pinnedRef
@@ -184,6 +202,7 @@ steps:
           text: !cel "steps.payload.result.docs[0].manifest"
 outputs:
   ok: !cel "steps.run.result.exitCode == 0"
+  temporary: !cel "steps.run.result.exitCode == 75"
   error: !cel "steps.run.result.exitCode == 0 ? '' : steps.run.result.stderr"
   payload: !cel "'payload' in steps ? steps.payload.result.docs[0] : {}"
   docs: !cel "'docs' in steps ? steps.docs.result.docs : []"
@@ -228,6 +247,7 @@ outputType:
     additionalProperties: false
     properties:
       ok: { type: boolean }
+      temporary: { type: boolean }
       error: { type: string }
       recorded: { type: boolean }
       complete: { type: boolean }
@@ -246,7 +266,7 @@ outputType:
             vcsUrl: { type: string }
             vcsRevision: { type: string }
           required: [purl, version, cpe, vcsUrl, vcsRevision]
-    required: [ok, error, recorded, complete, components]
+    required: [ok, temporary, error, recorded, complete, components]
 steps:
   - name: local
     value: !cel "inputs.ref.startsWith('./')"
@@ -283,6 +303,8 @@ outputs:
   ok: !cel >-
     steps.local.result || !steps.layered.result || steps.run.result.exitCode == 0
       || steps.run.result.stderr.contains('SBOM_INCOMPLETE')
+  temporary: !cel >-
+    !steps.local.result && steps.layered.result && steps.run.result.exitCode == 75
   error: !cel >-
     steps.local.result || !steps.layered.result || steps.run.result.exitCode == 0
       || steps.run.result.stderr.contains('SBOM_INCOMPLETE')
@@ -328,8 +350,12 @@ outputType:
   schema:
     type: object
     additionalProperties: false
-    properties: { ok: { type: boolean }, error: { type: string }, docs: { type: array } }
-    required: [ok, error, docs]
+    properties:
+      ok: { type: boolean }
+      temporary: { type: boolean }
+      error: { type: string }
+      docs: { type: array }
+    required: [ok, temporary, error, docs]
 steps:
   - name: run
     invoke: !ref teloCli
@@ -346,5 +372,6 @@ steps:
           text: !cel "steps.run.result.stdout"
 outputs:
   ok: !cel "steps.run.result.exitCode == 0"
+  temporary: !cel "steps.run.result.exitCode == 75"
   error: !cel "steps.run.result.exitCode == 0 ? '' : steps.run.result.stderr"
   docs: !cel "'docs' in steps ? steps.docs.result.docs : []"

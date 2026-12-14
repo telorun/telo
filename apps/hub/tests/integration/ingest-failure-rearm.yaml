@@ -1,0 +1,513 @@
+kind: Telo.Application
+metadata:
+  name: HubIngestFailureRearmTest
+  version: 1.0.0
+  description: |
+    A failed version is recorded against the pipeline that produced it and read
+    again only when that pipeline changes:
+
+    - A failure recorded under one ingest revision and hub version is not claimed
+      on the next pass; it is claimed once under a new hub version, and once under
+      a new ingest revision.
+    - At most 16 failed versions are in flight at once; a version waiting behind
+      them is claimed when one completes.
+    - A temporary origin failure (the CLI exiting 75) is retried inside the run:
+      the run stays in flight, records no failure, and the version is indexed when
+      the origin answers.
+    - A terminal read (the CLI exiting 1) is recorded at once with its pipeline
+      key, is not retried, and is not claimed again under the same pair.
+
+    The origin reads run the fixture `__fixtures__/recorded-origin` through
+    `__fixtures__/flaky-origin.sh`, which answers the first read of one ref as an
+    unreachable origin. The retry waits are real time: the kernel clock only
+    shifts, it cannot be advanced, so the test keeps to one temporary failure
+    (a wait of at most the 5s first delay). The embedder and the manifest bucket are local stand-ins.
+
+    NEEDS A LIVE POSTGRES — a database `pnpm run test:e2e:hub` supplies from its
+    own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME, never a
+    developer's database. Run only by the hub's own suite through that command.
+imports:
+  Run: ../../../../modules/run
+  Http: ../../../../modules/http-server
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../modules/shell
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStoreMemory: ../../../../modules/vector-store-memory
+  Timer: ../../../../modules/timer
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Ingest:
+    source: ../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables:
+      # The count file is the test's own, removed by `temporaryOrigin`.
+      teloCommand: !cel >-
+        ['sh', 'flaky-origin.sh', '/tmp/telo-hub-flaky-9843.count', 'example.test/flaky',
+         'bun', '../../../../../cli/nodejs/bin/telo.ts', 'recorded-origin']
+      ingestRev: 14
+      hubVersion: "1.0.0"
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref pipelineKey
+  - !ref failedBound
+  - !ref terminalRead
+  - !ref unreadableRead
+  - !ref temporaryOrigin
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+cwd: !module-path __fixtures__
+---
+kind: S3.Bucket
+metadata: { name: standInBucket }
+bucketName: fixture-bucket
+endpoint: http://127.0.0.1:8995
+forcePathStyle: true
+accessKeyId: fixture
+secretAccessKey: fixture
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef: !ref standInBucket
+---
+kind: OpenAI.EmbeddingModel
+metadata: { name: standInEmbedder }
+model: stand-in
+request:
+  kind: HttpClient.Request
+  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8995 }
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model: !ref standInEmbedder
+---
+kind: VectorStoreMemory.Store
+metadata: { name: vectorIndex }
+dimensions: 3
+metric: cosine
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: Http.Api
+metadata: { name: standInApi }
+routes:
+  - request:
+      path: /embeddings
+      method: POST
+      schema:
+        body:
+          type: object
+          properties: { input: { type: array, items: { type: string } } }
+          required: [input]
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties: { input: { type: array, items: { type: string } } }
+          required: [input]
+      value: !cel "{'data': inputs.input.map(t, {'embedding': [1.0, 0.0, 0.0]})}"
+    inputs:
+      input: !cel "request.body.input"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+  - request:
+      path: /fixture-bucket/*
+      method: PUT
+      schema: { body: { x-telo-type: { name: Telo.Stream } } }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - { status: 200 }
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+# A failure recorded under (revision 5, hub h1) is claimed again exactly when
+# that pair changes. The rows are seeded as a failed ingest leaves them.
+kind: Telo.Sequence
+metadata: { name: pipelineKey }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9841 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9841, 'oci://example.test/rearm', 'oci')
+  - name: seedFailure
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest
+          (module_id, version, digest, ingest_rev, attempt, claimed_at, completed_at,
+           last_error, failed_rev, failed_hub_version)
+        VALUES (9841, '1.0.0', 'sha256:rearm', 0, 1, NOW(), NOW(), 'INGEST_X: boom', 5, 'h1')
+  - name: samePipeline
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9841", version: 1.0.0, digest: "sha256:rearm", rev: 5, hubVersion: h1 }
+  - name: newHub
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9841", version: 1.0.0, digest: "sha256:rearm", rev: 5, hubVersion: h2 }
+  - name: failAgain
+    invoke: !ref Schema.failVersion
+    inputs: { moduleId: "9841", version: 1.0.0, message: "INGEST_X: boom", rev: 5, hubVersion: h2 }
+  - name: newHubAgain
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9841", version: 1.0.0, digest: "sha256:rearm", rev: 5, hubVersion: h2 }
+  - name: newRevision
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9841", version: 1.0.0, digest: "sha256:rearm", rev: 6, hubVersion: h2 }
+  - name: assert
+    inputs:
+      actual:
+        samePipeline: !cel "steps.samePipeline.result.claimed"
+        newHub: !cel "steps.newHub.result.claimed"
+        newHubAgain: !cel "steps.newHubAgain.result.claimed"
+        newRevision: !cel "steps.newRevision.result.claimed"
+      expected: { samePipeline: false, newHub: true, newHubAgain: false, newRevision: true }
+    invoke: { kind: Assert.Equals }
+---
+# Seventeen failed versions, all due under a new hub version: the bound of 16
+# failed versions in flight, which counts the whole table, leaves room for what
+# other modules' failures do not hold, and the rest wait until one completes.
+kind: Telo.Sequence
+metadata: { name: failedBound }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9842 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9842, 'oci://example.test/bound', 'oci')
+  - name: others
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT COUNT(*)::int AS held FROM version_ingest
+        WHERE claimed_at IS NOT NULL AND completed_at IS NULL AND last_error <> ''
+          AND module_id <> 9842
+  - name: seedFailures
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest
+          (module_id, version, digest, ingest_rev, attempt, claimed_at, completed_at,
+           last_error, failed_rev, failed_hub_version)
+        SELECT 9842, 'v' || n, 'sha256:bound', 0, 1, NOW(), NOW(), 'INGEST_X: boom', 5, 'h1'
+        FROM generate_series(1, 17) AS n
+  - name: claimAll
+    invoke:
+      kind: Run.Iteration
+      collection: !cel "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]"
+      steps:
+        - name: claim
+          invoke: !ref Schema.claimVersion
+          inputs:
+            moduleId: "9842"
+            version: !interpolate "v${{ item }}"
+            digest: "sha256:bound"
+            rev: 5
+            hubVersion: h2
+  - name: held
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT COUNT(*) FILTER (WHERE completed_at IS NULL)::int AS "inFlight",
+               COUNT(*) FILTER (WHERE completed_at IS NOT NULL)::int AS waiting,
+               MIN(version) FILTER (WHERE completed_at IS NOT NULL) AS version
+        FROM version_ingest WHERE module_id = 9842
+  - name: finishOne
+    invoke: !ref Schema.completeVersion
+    inputs: { moduleId: "9842", version: v1, digest: "sha256:bound", rev: 5 }
+  - name: claimWaiting
+    invoke: !ref Schema.claimVersion
+    inputs:
+      moduleId: "9842"
+      version: !cel "steps.held.result.rows[0].version"
+      digest: "sha256:bound"
+      rev: 5
+      hubVersion: h2
+  - name: assert
+    inputs:
+      actual:
+        inFlight: !cel "steps.held.result.rows[0].inFlight"
+        waiting: !cel "steps.held.result.rows[0].waiting"
+        claimedAfterRoom: !cel "steps.claimWaiting.result.claimed"
+      expected:
+        inFlight: !cel "16 - int(steps.others.result.rows[0].held)"
+        waiting: !cel "1 + int(steps.others.result.rows[0].held)"
+        claimedAfterRoom: true
+    invoke: { kind: Assert.Equals }
+  # Its failed rows would hold the whole database's budget until another test's cleanup.
+  - name: cleanUp
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9842 }
+---
+# A read the origin refuses outright (exit 1) is terminal: the failure is recorded
+# at once with the pipeline key it was read under, nothing is retried, and the
+# version is not claimed again under that same pair.
+kind: Telo.Sequence
+metadata: { name: terminalRead }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9844 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9844, 'oci://example.test/unrecorded', 'oci')
+  # A clock-derived attempt: a durable run id is never reused.
+  - name: seedIngest
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest (module_id, version, attempt, completed_at)
+        VALUES (9844, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9844", version: 1.0.0, digest: "sha256:1.0.0", rev: 14, hubVersion: "1.0.0" }
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: "9844"
+      ref: oci://example.test/unrecorded
+      version: 1.0.0
+      digest: "sha256:1.0.0"
+      latestVersion: 1.0.0
+      attempt: !cel "steps.claim.result.attempt"
+  # Bounded: a read retried for the horizon would keep the run in flight far past it.
+  - name: await
+    invoke:
+      kind: Run.Loop
+      maxIterations: 60
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            sql: >-
+              SELECT completed_at IS NOT NULL AS completed
+              FROM version_ingest WHERE module_id = 9844 AND version = '1.0.0'
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+  - name: again
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9844", version: 1.0.0, digest: "sha256:1.0.0", rev: 14, hubVersion: "1.0.0" }
+  - name: state
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT starts_with(vi.last_error, 'INGEST_MANIFEST_FAILED: telo module manifest oci://example.test/unrecorded@1.0.0 failed: ') AS "recorded",
+               vi.failed_rev AS "failedRev", vi.failed_hub_version AS "failedHubVersion"
+        FROM version_ingest vi WHERE vi.module_id = 9844 AND vi.version = '1.0.0'
+  - name: assert
+    inputs:
+      actual:
+        completed: !cel "steps.await.result.completed"
+        reclaimed: !cel "steps.again.result.claimed"
+        state: !cel "steps.state.result.rows"
+      expected:
+        completed: true
+        reclaimed: false
+        state: [{ recorded: true, failedRev: 14, failedHubVersion: "1.0.0" }]
+    invoke: { kind: Assert.Equals }
+---
+# The origin answers its first read as unreachable: the run retries it,
+# stays in flight with no failure recorded, and indexes the version.
+kind: Telo.Sequence
+metadata: { name: temporaryOrigin }
+with:
+  - kind: Http.Server
+    metadata: { name: standIns }
+    listen: { address: 127.0.0.1, port: 8995 }
+    contentTypeParsers:
+      - { contentType: text/yaml, stream: true }
+    mounts: [{ path: /, mount: !ref standInApi }]
+targets: [!ref standIns]
+steps:
+  - name: resetCount
+    invoke:
+      kind: Shell.Command
+      host: !ref localShell
+    inputs: { args: [rm, -f, /tmp/telo-hub-flaky-9843.count] }
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9843 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9843, 'oci://example.test/flaky', 'oci')
+  # A clock-derived attempt: a durable run id is never reused.
+  - name: seedIngest
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest (module_id, version, attempt, completed_at)
+        VALUES (9843, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9843", version: 1.0.0, digest: "sha256:1.0.0", rev: 14, hubVersion: "1.0.0" }
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: "9843"
+      ref: oci://example.test/flaky
+      version: 1.0.0
+      digest: "sha256:1.0.0"
+      latestVersion: 1.0.0
+      attempt: !cel "steps.claim.result.attempt"
+  - name: await
+    invoke:
+      kind: Run.Loop
+      maxIterations: 90
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            sql: >-
+              SELECT completed_at IS NOT NULL AS completed
+              FROM version_ingest WHERE module_id = 9843 AND version = '1.0.0'
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+  - name: state
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT vi.last_error AS "lastError", vi.failed_rev AS "failedRev",
+               (SELECT COUNT(*)::int FROM module_versions mv WHERE mv.module_id = 9843) AS versions
+        FROM version_ingest vi WHERE vi.module_id = 9843 AND vi.version = '1.0.0'
+  - name: assert
+    inputs:
+      actual:
+        completed: !cel "steps.await.result.completed"
+        state: !cel "steps.state.result.rows"
+      expected:
+        completed: true
+        state: [{ lastError: "", failedRev: null, versions: 1 }]
+    invoke: { kind: Assert.Equals }
+  # The recorded ref is another test's too, and a module's ref is unique.
+  - name: cleanUp
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id BETWEEN 9841 AND 9845 }
+  - name: cleanUpCount
+    invoke:
+      kind: Shell.Command
+      host: !ref localShell
+    inputs: { args: [rm, -f, /tmp/telo-hub-flaky-9843.count] }
+---
+# A read that exits 0 with stdout no reader can parse is a terminal failure of the
+# first attempt: it is recorded at once, where a retry would keep the run in flight.
+kind: Telo.Sequence
+metadata: { name: unreadableRead }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9845 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9845, 'oci://example.test/unparseable', 'oci')
+  # A clock-derived attempt: a durable run id is never reused.
+  - name: seedIngest
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest (module_id, version, attempt, completed_at)
+        VALUES (9845, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs: { moduleId: "9845", version: 1.0.0, digest: "sha256:1.0.0", rev: 14, hubVersion: "1.0.0" }
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: "9845"
+      ref: oci://example.test/unparseable
+      version: 1.0.0
+      digest: "sha256:1.0.0"
+      latestVersion: 1.0.0
+      attempt: !cel "steps.claim.result.attempt"
+  - name: await
+    invoke:
+      kind: Run.Loop
+      maxIterations: 60
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            sql: >-
+              SELECT completed_at IS NOT NULL AS completed
+              FROM version_ingest WHERE module_id = 9845 AND version = '1.0.0'
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+  - name: state
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT starts_with(last_error, 'INGEST_MANIFEST_FAILED: telo module manifest oci://example.test/unparseable@1.0.0 failed: ') AS "recorded"
+        FROM version_ingest WHERE module_id = 9845 AND version = '1.0.0'
+  - name: assert
+    inputs:
+      actual:
+        completed: !cel "steps.await.result.completed"
+        state: !cel "steps.state.result.rows"
+      expected:
+        completed: true
+        state: [{ recorded: true }]
+    invoke: { kind: Assert.Equals }
+  - name: cleanUp
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9845 }

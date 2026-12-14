@@ -1,7 +1,7 @@
 import { refuseSchemaExpressionAnnotations } from "./controllers/resource-definition/schema-expression-guard.js";
 import { registerDerivedShape } from "./derived-shapes.js";
 import { randomUUID } from "crypto";
-import { accessSync, constants } from "fs";
+import { judgeCacheRoot } from "./cache-writability.js";
 import {
   AnalysisRegistry,
   authoredModuleMetadata,
@@ -1409,7 +1409,7 @@ export class Kernel implements IKernel {
     // Resolving the entry parses it, so a cache root the caller names is
     // attached before that.
     if (options?.cacheDir !== undefined) {
-      writeCache &&= this.canWriteCache(options.cacheDir);
+      writeCache &&= judgeCacheRoot(options.cacheDir, this.logging.kernelLogger());
       this.attachParseCache(options.cacheDir, writeCache);
     }
     const sourceUrl = await this.loader.resolveEntryPoint(url);
@@ -1424,7 +1424,7 @@ export class Kernel implements IKernel {
         : // A remote entry served from the cache reads as a file there; its own ref names the root.
           resolveCacheRoot(isRemoteEntry(url) ? url : sourceUrl);
     if (options?.cacheDir === undefined) {
-      writeCache &&= this.canWriteCache(cacheRoot);
+      writeCache &&= judgeCacheRoot(cacheRoot, this.logging.kernelLogger());
       this.attachParseCache(cacheRoot, writeCache);
     }
     this._cacheRoot = cacheRoot;
@@ -1495,23 +1495,6 @@ export class Kernel implements IKernel {
     if (!produced) return;
     this._declarationSignatures = produced.signatures;
     await this.installManifests(produced.manifests, options?.inputResolver);
-  }
-
-  /** Whether an existing cache root can be added to. One that cannot — a prepared
-   *  tree mounted read-only — is read as it is, and no write is attempted. */
-  private canWriteCache(cacheRoot: string | null): boolean {
-    if (!cacheRoot) return true;
-    try {
-      accessSync(cacheRoot, constants.W_OK);
-      return true;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EROFS" && code !== "EACCES") return true;
-      this.logging.kernelLogger().info("The cache is read-only: what it holds is used and nothing is added", {
-        "telo.cache.dir": cacheRoot,
-      });
-      return false;
-    }
   }
 
   /** Parsed YAML is restored from `<cache-root>/yaml-parses/`; a memory- or

@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: "/register/status no longer returns nextAttemptAt: a failed module is read again
+  when its digest, INGEST_REV or the hub version changes."

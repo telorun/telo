@@ -168,6 +168,7 @@ steps:
       version: 1.0.0
       digest: sha256:stale
       rev: 6
+      hubVersion: test
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:
@@ -247,6 +248,7 @@ steps:
       version: 1.0.0
       digest: sha256:definition-root
       rev: 6
+      hubVersion: test
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:

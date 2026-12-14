@@ -1,4 +1,4 @@
-import { analyzeLoadedGraph, diagnosticIdentity } from "@telorun/analyzer";
+import { DiagnosticSeverity, analyzeLoadedGraph, diagnosticIdentity } from "@telorun/analyzer";
 import { nodeHostVersions, writeManifestCache } from "@telorun/kernel";
 import * as path from "path";
 import type { Argv } from "yargs";
@@ -22,10 +22,14 @@ import { resolveManifestInput, type ManifestInput } from "../manifest-input.js";
 import { writeOriginDigests } from "../manifest-freshness.js";
 import { verdictStoreFor } from "../dependency-verdict-store.js";
 import { outErrLine, output } from "../output.js";
+import { EXIT_TEMPORARY } from "../exit-status.js";
+import { isTemporaryDiagnostic, isTemporaryFailure } from "../temporary-failure.js";
 
 interface CheckOutcome {
   errorCount: number;
   warnCount: number;
+  /** How many of `errorCount` say only that a remote was temporarily unavailable. */
+  temporaryErrorCount: number;
   /** The same diagnostics the text form printed, as data for `-o json`. */
   diagnostics: JsonDiagnostic[];
 }
@@ -86,7 +90,10 @@ export async function checkOne(
       }
     }
 
-    return counts;
+    const temporaryErrorCount = diagnostics.filter(
+      (d) => d.severity === DiagnosticSeverity.Error && isTemporaryDiagnostic(d, graph.errors),
+    ).length;
+    return { ...counts, temporaryErrorCount };
   } catch (err) {
     const sourceLine = (err as any).sourceLine as number | undefined;
     const displayPath = isUrl ? entryPath : path.relative(process.cwd(), entryPath);
@@ -109,6 +116,7 @@ function loadFailure(
   return {
     errorCount: 1,
     warnCount: 0,
+    temporaryErrorCount: isTemporaryFailure(err) ? 1 : 0,
     diagnostics: [
       {
         file: displayPath,
@@ -155,6 +163,7 @@ export async function check(argv: {
 
   let totalErrors = 0;
   let totalWarns = 0;
+  let temporaryErrors = 0;
   const allDiagnostics: JsonDiagnostic[] = [];
   const reported = new Set<string>();
 
@@ -164,6 +173,7 @@ export async function check(argv: {
       : loadFailure(p, failure, log);
     totalErrors += outcome.errorCount;
     totalWarns += outcome.warnCount;
+    temporaryErrors += outcome.temporaryErrorCount;
     allDiagnostics.push(...outcome.diagnostics);
   }
 
@@ -193,7 +203,7 @@ export async function check(argv: {
   // large diagnostic set exceeds the 64 KB pipe buffer, and truncated JSON is a
   // parse failure for the one consumer this format exists for. Returning lets
   // the event loop drain.
-  if (totalErrors > 0) process.exitCode = 1;
+  if (totalErrors > 0) process.exitCode = temporaryErrors === totalErrors ? EXIT_TEMPORARY : 1;
 }
 
 export function checkCommand(yargs: Argv): Argv {

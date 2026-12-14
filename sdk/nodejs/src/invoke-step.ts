@@ -504,7 +504,11 @@ async function withStepRetry<T>(
       // preserved because the replayed attempts still count against it.
       if (handle && backoff >= SUSPENDING_BACKOFF_MS) {
         const attemptPath = stepPath(path, "retry", resend);
-        const dueAt = (await handle.decide(attemptPath, "value", () => clock.now() + delay)) as number;
+        // Integral: the journal stores the instant as a bigint, and jitter or a
+        // fractional `factor` makes `delay` fractional.
+        const dueAt = (await handle.decide(attemptPath, "value", () =>
+          Math.ceil(clock.now() + delay),
+        )) as number;
         if (clock.now() < dueAt) {
           // Refused inside a region that promised nothing in it suspends. The
           // check is here rather than at the policy, because a short backoff

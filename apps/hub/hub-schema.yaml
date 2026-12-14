@@ -287,8 +287,7 @@ migrations:
   # this version, so raising the revision makes every version due exactly once;
   # it replaces the per-column backfill probes (`integrity IS NULL`,
   # `NOT runtimes_asked`), which had to be added one at a time and read one at a
-  # time. `last_error` with a NULL `next_attempt_at` is a permanent stop: an
-  # artifact that is no longer a Telo module is not retried forever.
+  # time.
   #
   # Rows already fully ingested are seeded AT the first revision so this
   # migration is not itself a full re-ingest; rows that the old probes would have
@@ -1118,6 +1117,21 @@ migrations:
           ADD COLUMN owner_version TEXT NOT NULL DEFAULT '',
           ADD UNIQUE (module_id, version, list, name)
       - CREATE INDEX module_reexported_kinds_owner ON module_reexported_kinds (kind_ref, name)
+  # A failure is recorded against the pipeline that produced it: the ingest
+  # revision and the hub's own version. The columns are null unless the last
+  # outcome is a failure, so every failure recorded before this one is due once
+  # under the running pair, within the bound the claim keeps. A temporary failure
+  # is retried inside the run and a terminal one is re-armed by the pair, never by
+  # a timer. The partial index is the claim's count of failed versions in flight.
+  # `next_attempt_at` is no longer read or written; it stays so the previous
+  # release can still claim, and a later release drops it.
+  "20261214090000_AddVersionIngestFailureKey":
+    statements:
+      - ALTER TABLE version_ingest ADD COLUMN failed_rev INTEGER, ADD COLUMN failed_hub_version TEXT
+      - |
+        CREATE INDEX version_ingest_failed_inflight_idx
+        ON version_ingest (module_id, version)
+        WHERE claimed_at IS NOT NULL AND completed_at IS NULL AND last_error <> ''
 ---
 # CLAIM — the single statement that decides a version is due and mints the
 # identity of the attempt that will ingest it.
@@ -1145,7 +1159,9 @@ inputType:
       version: { type: string }
       digest: { type: string }
       rev: { type: integer }
-    required: [moduleId, version, digest, rev]
+      # The hub's own version, which keys a failure beside `rev`.
+      hubVersion: { type: string }
+    required: [moduleId, version, digest, rev, hubVersion]
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -1159,27 +1175,30 @@ steps:
     inputs:
       sql: >-
         INSERT INTO version_ingest AS vi
-          (module_id, version, digest, ingest_rev, attempt, claimed_at, completed_at,
-           last_error, next_attempt_at)
-        VALUES ($1, $2, $3, 0, 1, NOW(), NULL, '', NULL)
+          (module_id, version, digest, ingest_rev, attempt, claimed_at, completed_at, last_error)
+        VALUES ($1, $2, $3, 0, 1, NOW(), NULL, '')
         ON CONFLICT (module_id, version) DO UPDATE SET
           digest = EXCLUDED.digest,
           attempt = vi.attempt + 1,
           claimed_at = NOW(),
-          completed_at = NULL,
-          last_error = '',
-          next_attempt_at = NULL
+          completed_at = NULL
         WHERE (vi.claimed_at IS NULL OR vi.completed_at IS NOT NULL)
-          AND (vi.ingest_rev < $4::int
-               OR vi.digest IS DISTINCT FROM $3
-               OR (vi.last_error <> '' AND vi.next_attempt_at IS NOT NULL
-                   AND vi.next_attempt_at <= NOW()))
+          AND (vi.digest IS DISTINCT FROM $3
+               OR (vi.last_error = '' AND vi.ingest_rev < $4::int)
+               OR (vi.last_error <> ''
+                   AND (vi.failed_rev, vi.failed_hub_version) IS DISTINCT FROM ($4::int, $5::text)
+                   AND (SELECT COUNT(*) FROM version_ingest f
+                        WHERE f.claimed_at IS NOT NULL AND f.completed_at IS NULL
+                          AND f.last_error <> ''
+                          -- a claim lost without a run (past the ~7-day retry horizon) frees its slot
+                          AND f.claimed_at > NOW() - INTERVAL '8 days') < 16))
         RETURNING vi.attempt
       bindings:
         - !cel "inputs.moduleId"
         - !cel "inputs.version"
         - !cel "inputs.digest"
         - !cel "inputs.rev"
+        - !cel "inputs.hubVersion"
 outputs:
   claimed: !cel "steps.claim.result.rows.size() > 0"
   attempt: !cel "steps.claim.result.rows.size() > 0 ? steps.claim.result.rows[0].attempt : 0"
@@ -1207,7 +1226,7 @@ steps:
       sql: >-
         UPDATE version_ingest
         SET ingest_rev = $4::int, digest = $3, completed_at = NOW(),
-            last_error = '', next_attempt_at = NULL
+            last_error = '', failed_rev = NULL, failed_hub_version = NULL
         WHERE module_id = $1 AND version = $2
       bindings:
         - !cel "inputs.moduleId"
@@ -1215,13 +1234,12 @@ steps:
         - !cel "inputs.digest"
         - !cel "inputs.rev"
 ---
-# Closes a claim that failed, and decides whether there will be another.
-#
-# The backoff doubles from a minute; past the attempt ceiling nothing is
-# scheduled at all, so a ref that is no longer a Telo module stops being read
-# on every reconcile pass forever. Clearing the row's `ingest_rev` is the
-# operator's per-version override — clearing `last_error` alone would leave the
-# row current at the running revision and therefore not due.
+# Closes a claim that failed, recording it against the pipeline that produced it:
+# the running ingest revision and the hub's version. The version is due again
+# exactly once when either moves or its digest does, never on a timer; a
+# temporary origin failure never reaches here, the run retries it. The
+# operator's per-version override is clearing the row's `failed_rev` —
+# clearing `last_error` alone would make the failure read as no failure.
 kind: Telo.Sequence
 metadata: { name: failVersion }
 inputType:
@@ -1233,23 +1251,21 @@ inputType:
       moduleId: { type: string }
       version: { type: string }
       message: { type: string }
-      attempt: { type: integer }
-    required: [moduleId, version, message, attempt]
+      rev: { type: integer }
+      hubVersion: { type: string }
+    required: [moduleId, version, message, rev, hubVersion]
 steps:
   - name: record
     invoke: !ref exec
     inputs:
       sql: >-
         UPDATE version_ingest
-        SET completed_at = NOW(),
-            last_error = $3,
-            next_attempt_at = CASE
-              WHEN $4::int >= 8 THEN NULL
-              ELSE NOW() + make_interval(secs => (60 * POWER(2, LEAST($4::int - 1, 6)))::int)
-            END
+        SET completed_at = NOW(), last_error = $3,
+            failed_rev = $4::int, failed_hub_version = $5
         WHERE module_id = $1 AND version = $2
       bindings:
         - !cel "inputs.moduleId"
         - !cel "inputs.version"
         - !cel "inputs.message"
-        - !cel "inputs.attempt"
+        - !cel "inputs.rev"
+        - !cel "inputs.hubVersion"

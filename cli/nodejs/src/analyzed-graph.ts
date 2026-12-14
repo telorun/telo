@@ -13,6 +13,8 @@ import { cacheTargetFor, loadFreshGraph, openSession } from "./check-session.js"
 import { resolveLocation, type Logger } from "./logger.js";
 import { resolveManifestInput, type ManifestInput } from "./manifest-input.js";
 import { output, type Output } from "./output.js";
+import { EXIT_TEMPORARY } from "./exit-status.js";
+import { diagnosticsStatus, failureStatus, isTemporaryFailure } from "./temporary-failure.js";
 
 /** A manifest's graph, loaded and analyzed with nothing booted. */
 export interface AnalyzedGraph {
@@ -49,7 +51,7 @@ export async function loadCheckedGraph(
     input = await resolveManifestInput(manifest);
   } catch (err) {
     out.errLine(`${log.err.error("error")}  ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 1;
+    process.exitCode = failureStatus(err);
     return undefined;
   }
   const entryPath = input.entryPath;
@@ -67,7 +69,7 @@ export async function loadCheckedGraph(
       `${at}${sourceLine !== undefined ? `:${sourceLine + 1}` : ""}  ${log.err.error("error")}  ` +
         (err instanceof Error ? err.message : String(err)),
     );
-    process.exitCode = 1;
+    process.exitCode = failureStatus(err);
     return undefined;
   }
 
@@ -77,7 +79,10 @@ export async function loadCheckedGraph(
   ];
   if (loadFailures.length > 0) {
     for (const message of loadFailures) out.errLine(`${log.err.error("error")}  ${message}`);
-    process.exitCode = 1;
+    const temporary =
+      graph.parseDiagnostics.length === 0 &&
+      graph.errors.every((e) => isTemporaryFailure(e.error));
+    process.exitCode = temporary ? EXIT_TEMPORARY : 1;
     return undefined;
   }
 
@@ -127,5 +132,5 @@ export function printRefusals(
   out.errLine(
     `\n${refusals.length} error${refusals.length === 1 ? "" : "s"} — the ${subject} does not load, so it has no ${product}.`,
   );
-  process.exitCode = 1;
+  process.exitCode = diagnosticsStatus(refusals, analyzed.graph.errors);
 }

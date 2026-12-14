@@ -205,6 +205,16 @@ steps:
             version: 1.0.0
         integrity: sha256-Z3aQs8Q0qiXMrxwC8RFylKFbxqMv4BE1d1wJ_akPtb8
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+      oci://example.test/flaky@1.0.0:
+        ref: oci://example.test/flaky@1.0.0
+        cacheKey: oci/example.test/flaky/1.0.0/telo.yaml
+        manifest: |
+          kind: Telo.Library
+          metadata:
+            name: Flaky
+            version: 1.0.0
+        integrity: sha256-Oe9EoyfCRvkdfKQnb7evzSq7uyUIvhEv4Ra9Xuzz2WY
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/embeds@1.0.0:
         ref: oci://example.test/embeds@1.0.0
         cacheKey: oci/example.test/embeds/1.0.0/telo.yaml

@@ -38,8 +38,9 @@ export interface LayerGap {
   readonly module: string;
   /** `undetermined` names axes the target left open; `fetch` is a transfer that
    *  failed. Two causes, two repairs — one message for both would name a flag at
-   *  a network failure. */
-  readonly cause: "undetermined" | "fetch";
+   *  a network failure; `unstored` is a layer fetched and verified that the cache
+   *  root could not take. */
+  readonly cause: "undetermined" | "fetch" | "unstored";
   readonly detail: string;
 }
 
@@ -106,8 +107,8 @@ export async function warmModuleLayers(
   manifestsDir: string,
   target: PlatformTarget,
   cacheRoot: string,
+  transports: TransportRegistry,
 ): Promise<WarmedLayers> {
-  const transports = defaultTransportRegistry();
   const { modules, artifacts, libraries } = readModuleArtifacts(graph, entryDir, manifestsDir, transports);
   const gaps: LayerGap[] = [];
   let materialized = 0;
@@ -128,14 +129,24 @@ export async function warmModuleLayers(
       materialized += (await artifact.materializeAll(target)).length;
       const record = singletonLayer(owner.layers ?? [], "sbom");
       if (record) {
-        await materializeStoredLayer({
+        const stored = await materializeStoredLayer({
           cacheRoot,
           pinnedRef: file.requestedUrl,
           layer: record,
           transports,
           log: storeWarnings,
         });
-        materialized += 1;
+        if (stored.dir === undefined) {
+          gaps.push({
+            module: file.requestedUrl,
+            cause: "unstored",
+            detail:
+              `the ${record.role} layer was fetched and verified but the cache ${cacheRoot} cannot be written, ` +
+              `so it was not stored. Set TELO_CACHE_DIR to a directory that can be written.`,
+          });
+        } else {
+          materialized += 1;
+        }
       }
     } catch (err) {
       if (err instanceof IntegrityError) throw err;

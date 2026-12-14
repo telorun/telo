@@ -108,6 +108,7 @@ imports:
     variables:
       teloCommand: !cel "variables.teloCommand"
       ingestRev: !cel "variables.ingestRev"
+      hubVersion: !cel "module.version"
       builtinsRef: !cel "variables.builtinsRef"
   Advisories:
     source: ./hub-advisories.yaml
@@ -124,6 +125,7 @@ imports:
     variables:
       teloCommand: !cel "variables.teloCommand"
       ingestRev: !cel "variables.ingestRev"
+      hubVersion: !cel "module.version"
       allowLocalRefs: !cel "variables.allowLocalRefs"
       builtinsRef: !cel "variables.builtinsRef"
 ports: { http: { env: PORT, default: 8040, protocol: http } }
@@ -155,7 +157,8 @@ variables:
   # The revision of the ingest pipeline. Raising it makes every tracked version
   # due exactly once — the whole-registry re-ingest control, and what a change to
   # what ingest EXTRACTS is deployed with. Per-version and per-module re-ingest
-  # is a write to `version_ingest.ingest_rev` instead; see the README.
+  # is a write to `version_ingest.ingest_rev` (or, for a failed version,
+  # `failed_rev`) instead; see the README.
   ingestRev: { env: INGEST_REV, type: integer, default: 14 }
   # Where the built-in vocabulary is published — one version per telo release,
   # the module every `Telo.<Kind>` names. Registered on every boot, so a
@@ -1167,7 +1170,6 @@ routes:
               versionsKnown: !cel "result.versionsKnown"
               versionsIngested: !cel "result.versionsIngested"
               error: !cel "result.error"
-              nextAttemptAt: !cel "result.nextAttemptAt"
 
   - request: { path: /health, method: GET }
     handler: { kind: Run.Value, value: { status: ok } }

@@ -61,6 +61,8 @@ variables:
     minItems: 1
     default: [telo]
   ingestRev: { type: integer, default: 9 }
+  # The hub's own version, which keys a recorded failure beside `ingestRev`.
+  hubVersion: { type: string, default: "" }
   # The one ref a `Telo.Builtins` root may be registered at — the built-in
   # vocabulary the hub tracks. Registration is open, so anywhere else such a
   # root is refused.
@@ -272,6 +274,7 @@ steps:
                   version: !cel "steps.versions.result.latest"
                   digest: !cel "steps.versions.result.versions[0].digest"
                   rev: !cel "variables.ingestRev"
+                  hubVersion: !cel "variables.hubVersion"
               - name: due
                 if: !cel "steps.take.result.claimed"
                 then:

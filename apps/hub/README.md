@@ -34,14 +34,15 @@ being linearized into a chain.
   encapsulated behind the CLI and no discovery-specific resource kind exists.
 - **Digest-reconciles every version on every pass.** Version content
   immutability is a convention no transport enforces; an unchanged digest is
-  skipped (cheap read), a moved digest re-ingests that version. Enumeration and
+  skipped (cheap read), a moved digest re-ingests that version, and a failed
+  version is read again only when the pipeline that failed it changes. Enumeration and
   digest resolution are ordinary work; only the ingest itself is a durable run.
 - **Ingests one version as one durable run.** The manifest read, the bucket
   write, the relational writes and the re-embed are recorded step by step, so a
   crash part-way is resumed rather than restarted — and the relational writes
   commit as one transaction on the same connection the journal records through,
   which is what makes each step's record commit with the step it describes. A
-  transient origin failure is retried inside the run, and once the backoff passes
+  temporary origin failure is retried inside the run, and once the backoff passes
   30s the run **parks**: an origin outage costs nothing while it waits.
 - **Caches each version's `telo.yaml`** to an S3-compatible bucket at the
   deterministic key `<transport>/<host>/<path…>/<version>/telo.yaml` — the key
@@ -1035,38 +1036,62 @@ publisher is `local`.
 
 The `version_ingest` table is the ingest control plane, one row per
 `(module, version)`. A version is due when its recorded digest no longer matches
-the origin's, when its `ingest_rev` is below `INGEST_REV`, or when a recorded
-failure's `next_attempt_at` has passed — and the statement that decides this also
-increments `attempt` and stamps `claimed_at`, in one write. That is what makes
-two concurrent passes over one version collapse to one run, and what makes every
-attempt a fresh durable run id (`ingest:<moduleId>:<version>:<attempt>`) rather
-than one burnt by the attempt that failed.
+the origin's, when it has no recorded failure and its `ingest_rev` is below
+`INGEST_REV`, or when it has a recorded failure that was produced by another
+pipeline — and the statement that decides this also increments `attempt` and
+stamps `claimed_at`, in one write. That is what makes two concurrent passes over
+one version collapse to one run, and what makes every attempt a fresh durable
+run id (`ingest:<moduleId>:<version>:<attempt>`) rather than one burnt by the
+attempt that failed.
 
 An in-flight claim (`claimed_at` set, `completed_at` null) is never re-claimed:
 recovering a run whose process died is the resumer's job, and a second recovery
-path here would compete with it.
+path here would compete with it. The claim keeps the last outcome (`last_error`)
+until the attempt in flight records its own, so `/register/status` reports
+`ingesting` with the error that is being retried beside it.
 
-Failure backoff doubles from a minute; past eight attempts `next_attempt_at` is
-left null and the version is **not** retried again — an artifact that is no
-longer a Telo module stops being read on every reconcile pass forever.
+**A failure is recorded against the pipeline that produced it.** A terminal
+failure — the origin refused the read (`INGEST_MANIFEST_FAILED`,
+`INGEST_SBOM_FAILED`), or a gate refused the version (`INGEST_ROOT_KIND_UNSUPPORTED`,
+`INGEST_CONTRACT_MISSING`, `INGEST_REEXPORTS_MISSING`) — sets `failed_rev` to the
+running `INGEST_REV` and `failed_hub_version` to the hub's own version (the
+`hubVersion` variable, bound by the composition root to its `module.version`).
+The version is due again exactly once when either differs from the running
+pair, or when its digest moves; never on a timer. At most 16 such re-attempts
+are in flight at once, so new versions never queue behind them. A hub image's
+version identifies its content; a development hub whose `TELO_COMMAND` names the
+checkout's CLI does not change version between edits, so raise `INGEST_REV` or
+clear `failed_rev` to re-arm it.
+
+**A temporary origin failure is never recorded.** The `telo` CLI exits 75 when
+the origin was unreachable, timed out or answered 429 or 5xx, and 1 for any other
+failure. The origin reads report that as `temporary`, ingest raises
+`INGEST_ORIGIN_UNAVAILABLE`, and the read step retries it — as it retries any
+code it does not list as terminal — doubling (with full jitter) from 5s to a
+1-hour ceiling for about 7 days, the run parking while it waits. The manifest
+bucket and the embedder are retried the same way. A run that exhausts the
+horizon records a terminal failure. A reconcile pass that finds a module's origin
+unreachable records `TRACK_VERSIONS_UNAVAILABLE` on the module and reads it again
+on the next pass.
 
 Three levels of re-ingest, all writes to that table:
 
 ```sql
 -- one version
-UPDATE version_ingest SET ingest_rev = 0
+UPDATE version_ingest SET ingest_rev = 0, failed_rev = NULL
 WHERE module_id = $1 AND version = $2;
 
 -- every version of one module
-UPDATE version_ingest SET ingest_rev = 0 WHERE module_id = $1;
+UPDATE version_ingest SET ingest_rev = 0, failed_rev = NULL WHERE module_id = $1;
 
 -- a claim whose run was lost beyond the resumer's reach
 UPDATE version_ingest SET claimed_at = NULL WHERE module_id = $1 AND version = $2;
 ```
 
-Clearing `last_error` alone does **not** make a version due — the digest still
-matches and the revision is still current. Raising `INGEST_REV` re-ingests
-everything, once.
+A failed row with a null `failed_rev` (one recorded before the key existed) is
+due once under the running pair. Clearing `last_error` alone makes a failed version
+due when its `ingest_rev` is below `INGEST_REV`, since it then reads as never failed.
+Raising `INGEST_REV` re-ingests everything, once.
 
 Revision `10` stores an application's requiredness as `telo module manifest
 --json` reports it — each input's `requiredWhen` (`application_inputs.required_when`)
@@ -1101,9 +1126,10 @@ carry no entry type and take no part in the vector arm. An application
 version whose `telo module manifest --json` payload carries no `application`
 field is refused (`INGEST_CONTRACT_MISSING` in `version_ingest.last_error`)
 rather than indexed as asking for nothing — `TELO_COMMAND` names a telo older
-than the hub. A refused version never reaches the current `ingest_rev`, so every
-reconcile pass claims it again: point `TELO_COMMAND` at the hub's telo and the
-next pass indexes it.
+than the hub. A refused version is recorded against the running revision and hub version
+and read again once either changes: point `TELO_COMMAND` at the hub's telo and
+raise `INGEST_REV` — a `TELO_COMMAND` change alone leaves the hub's version, and
+so the recorded refusal, as it is.
 
 ## Limitations & follow-ups
 

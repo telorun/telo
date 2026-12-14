@@ -34,6 +34,7 @@ imports:
   Embedding: ../../modules/embedding
   VectorStore: ../../modules/vector-store
   Durable: ../../modules/durable-local
+  Region: ../../modules/durable
   Journal: ../../modules/durable-journal-postgres
   Schema:
     source: ./hub-schema.yaml
@@ -90,11 +91,14 @@ variables:
   # application protocol, transport and exposure. 14 records what a library
   # re-exports, as the CLI reports it, and registers each owner it names.
   ingestRev: { type: integer, default: 14 }
+  # The hub's own version, which a recorded failure is keyed by beside `ingestRev`:
+  # a failed version is due again once when either moves.
+  hubVersion: { type: string, default: "" }
   # The one ref whose `Telo.Builtins` root is indexed — the built-in vocabulary
   # every `Telo.<Kind>` names. Registration is open, so at any other ref such a
   # root is refused: nobody else may publish "built-in" kinds.
   builtinsRef: { type: string, default: oci://ghcr.io/telorun/telo }
-exports: { resources: [ingestVersion, scheduleIngest, scheduleDueVersions] }
+exports: { resources: [ingestVersion, scheduleIngest, scheduleDueVersions, scheduleModule] }
 ---
 kind: Sql.Query
 metadata: { name: query }
@@ -138,24 +142,15 @@ steps:
   # decides whether this version is ever attempted again, would never learn why.
   - name: guarded
     try:
-      # Retried with a growing backoff, and once that backoff passes 30s the run
-      # PARKS rather than sleeping: an origin outage then costs nothing while it
-      # waits, and the process is free to go away in the meantime.
+      # A temporary origin failure is retried for about 7 days; a terminal one ends the
+      # loop and reaches the row. Full jitter halves the mean delay: 10 doubling
+      # attempts (5s..43m, 0.7h mean) then 0.5h each at the 1h ceiling, so 345 attempts.
       - name: manifest
-        invoke: !ref Origin.moduleManifest
+        invoke: !ref readManifest
         inputs:
           ref: !cel "inputs.ref"
           version: !cel "inputs.version"
-        retry: { attempts: 6, initialDelay: 2000, maxDelay: 300000 }
-      - name: manifestGate
-        if: !cel "!steps.manifest.result.ok"
-        then:
-          - name: fail
-            throw:
-              code: INGEST_MANIFEST_FAILED
-              message: !cel >-
-                'telo module manifest ' + inputs.ref + '@' + inputs.version + ' failed: '
-                  + steps.manifest.result.error
+        retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full, nonRetryable: [INGEST_MANIFEST_FAILED] }
       # The root kind is recorded from the manifest and nothing else, so a root
       # that is neither module kind is refused rather than recorded as one. The
       # built-in vocabulary is a third root kind, indexed at `builtinsRef` only.
@@ -178,10 +173,9 @@ steps:
       # as `application`, with the `dimensions` its requiredness is keyed by. A
       # CLI too old to report either would leave the application indexed with an
       # empty contract, which reads as "asks for nothing", or with `required`
-      # meaning only "declares no default" — so the version is refused. A refused
-      # version never reaches the current `ingest_rev`, so every reconcile pass
-      # claims it again, and it is indexed on the first pass after the origin
-      # reads run a telo that reports both.
+      # meaning only "declares no default" — so the version is refused. The
+      # refusal is recorded against this hub's version and revision, and the
+      # version is read again once the hub that runs it changes.
       - name: contractGate
         if: !cel >-
           steps.manifest.result.docs[0].kind == 'Telo.Application'
@@ -199,8 +193,8 @@ steps:
       # `reexports` — the hub resolves no alias and computes nothing. A CLI that
       # predates the member would leave the version indexed as re-exporting
       # nothing, so a library whose manifest marks an import `reexport: true` or
-      # names an `<Alias>.<Kind>` export is refused, and indexed on the first
-      # pass after the origin reads run a telo that reports it.
+      # names an `<Alias>.<Kind>` export is refused, and read again once the
+      # hub that runs it changes.
       - name: reexportsGate
         if: !cel >-
           steps.manifest.result.docs[0].kind == 'Telo.Library'
@@ -227,21 +221,12 @@ steps:
       # fails is a failure, recorded on the row like any other, so a transient
       # one is retried rather than stored as "ships nothing".
       - name: sbom
-        invoke: !ref Origin.moduleSbom
+        invoke: !ref readSbom
         inputs:
           ref: !cel "inputs.ref"
           version: !cel "inputs.version"
           layers: !cel "steps.manifest.result.docs[0].?layers.orValue([])"
-        retry: { attempts: 3, initialDelay: 2000, maxDelay: 60000 }
-      - name: sbomGate
-        if: !cel "!steps.sbom.result.ok"
-        then:
-          - name: failSbom
-            throw:
-              code: INGEST_SBOM_FAILED
-              message: !cel >-
-                'telo module sbom ' + inputs.ref + '@' + inputs.version + ' failed: '
-                  + steps.sbom.result.error
+        retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full, nonRetryable: [INGEST_SBOM_FAILED] }
       # The modules nested in the artifact (`oci://<repo>@sha256:<digest>/<path>`),
       # found through the relative imports of the version and of each nested
       # module in turn, each read like the version itself. A nested module whose
@@ -275,39 +260,22 @@ steps:
           - name: current
             value: !cel "steps.nestedStart.result.pending[0]"
           - name: nestedManifest
-            invoke: !ref Origin.nestedManifest
+            invoke: !ref readNestedManifest
             inputs:
               ref: !cel "inputs.ref"
+              version: !cel "inputs.version"
               path: !cel "steps.current.result"
               digest: !cel "inputs.digest"
-            retry: { attempts: 3, initialDelay: 2000, maxDelay: 60000 }
-          - name: nestedManifestGate
-            if: !cel "!steps.nestedManifest.result.ok"
-            then:
-              - name: failNestedManifest
-                throw:
-                  code: INGEST_SBOM_FAILED
-                  message: !cel >-
-                    'reading the module nested at ' + steps.current.result + ' in ' + inputs.ref + '@'
-                      + inputs.version + ' failed: ' + steps.nestedManifest.result.error
+            retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full, nonRetryable: [INGEST_SBOM_FAILED] }
           - name: nestedSbom
-            invoke: !ref Origin.moduleSbom
+            invoke: !ref readSbom
             inputs:
               ref: !cel "inputs.ref"
               version: !cel "inputs.version"
               layers: !cel "steps.nestedManifest.result.docs[0].?layers.orValue([])"
               path: !cel "steps.current.result"
               digest: !cel "inputs.digest"
-            retry: { attempts: 3, initialDelay: 2000, maxDelay: 60000 }
-          - name: nestedGate
-            if: !cel "!steps.nestedSbom.result.ok"
-            then:
-              - name: failNested
-                throw:
-                  code: INGEST_SBOM_FAILED
-                  message: !cel >-
-                    'reading the module nested at ' + steps.current.result + ' in ' + inputs.ref + '@'
-                      + inputs.version + ' failed: ' + steps.nestedSbom.result.error
+            retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full, nonRetryable: [INGEST_SBOM_FAILED] }
           - name: nestedImports
             value: !cel >-
               ('imports' in steps.nestedManifest.result.docs[0] ? steps.nestedManifest.result.docs[0].imports : {})
@@ -358,6 +326,7 @@ steps:
           key: !cel "steps.cacheKey.result"
           body: !cel "steps.manifest.result.payload.manifest"
           contentType: text/yaml
+        retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full, nonRetryable: [ERR_INVALID_INPUT, ERR_INVALID_REFERENCE] }
       - name: rows
         invoke: !ref ingestTransaction
         inputs:
@@ -371,6 +340,10 @@ steps:
           docs: !cel "steps.manifest.result.docs"
           sbom: !cel "steps.sbom.result"
           nested: !cel "steps.nestedStart.result.done"
+        # A rolled-back transaction is safe to run again, so a deadlock or a dropped
+        # connection is not recorded as terminal. The SQL kinds declare no codes to
+        # tell a deterministic refusal apart, so it is retried for the horizon too.
+        retry: { attempts: 345, initialDelay: 5s, factor: 2, maxDelay: 1h, jitter: full }
       # Embed only the module's latest version, superseding any prior vectors so
       # the vector table holds exactly one vector per (module, resource-kind).
       # Older versions keep their relational rows (pinned reads, history) but no
@@ -387,7 +360,14 @@ steps:
               moduleId: !cel "inputs.moduleId"
               version: !cel "inputs.version"
               docs: !cel "steps.manifest.result.docs"
-            retry: { attempts: 4, initialDelay: 2000, maxDelay: 120000 }
+            retry:
+              attempts: 345
+              initialDelay: 5s
+              factor: 2
+              maxDelay: 1h
+              jitter: full
+              nonRetryable:
+                [ERR_INVALID_INPUT, ERR_MODEL_ACCESS_DENIED, ERR_MODEL_QUOTA_EXCEEDED, ERR_MODEL_CONTEXT_TOO_LONG, ERR_MODEL_CONTENT_REFUSED]
     catch:
       - name: log
         invoke: !ref logLine
@@ -401,7 +381,288 @@ steps:
           moduleId: !cel "inputs.moduleId"
           version: !cel "inputs.version"
           message: !cel "error.code + ': ' + error.message"
-          attempt: !cel "inputs.attempt"
+          rev: !cel "variables.ingestRev"
+          hubVersion: !cel "variables.hubVersion"
+---
+# The typed face of each origin read, which a step's `retry:` targets: a terminal
+# refusal is raised here, where the analyzer sees it; the region inside raises only
+# a temporary failure, so each attempt asks again. The outputType repeats Origin's.
+kind: Telo.Sequence
+metadata: { name: readManifest }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { ref: { type: string }, version: { type: string } }
+    required: [ref, version]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      ok: { type: boolean }
+      temporary: { type: boolean }
+      error: { type: string }
+      payload: { type: object, additionalProperties: true }
+      docs: { type: array }
+    required: [ok, temporary, error, payload, docs]
+steps:
+  - name: guard
+    try:
+      - name: region
+        invoke: !ref manifestRegion
+        inputs:
+          ref: !cel "inputs.ref"
+          version: !cel "inputs.version"
+    catch:
+      - name: classify
+        if: !cel "error.code == 'INGEST_ORIGIN_UNAVAILABLE'"
+        then:
+          - { name: temporary, rethrow: {} }
+        else:
+          - name: terminal
+            throw:
+              code: INGEST_MANIFEST_FAILED
+              message: !cel >-
+                'telo module manifest ' + inputs.ref + '@' + inputs.version + ' failed: '
+                  + error.code + ': ' + error.message
+  - name: gate
+    if: !cel "!steps.region.result.steps.read.result.ok"
+    then:
+      - name: failed
+        throw:
+          code: INGEST_MANIFEST_FAILED
+          message: !cel >-
+            'telo module manifest ' + inputs.ref + '@' + inputs.version + ' failed: '
+              + steps.region.result.steps.read.result.error
+outputs:
+  ok: !cel "steps.region.result.steps.read.result.ok"
+  temporary: !cel "steps.region.result.steps.read.result.temporary"
+  error: !cel "steps.region.result.steps.read.result.error"
+  payload: !cel "steps.region.result.steps.read.result.payload"
+  docs: !cel "steps.region.result.steps.read.result.docs"
+---
+kind: Telo.Sequence
+metadata: { name: readNestedManifest }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { ref: { type: string }, version: { type: string }, path: { type: string }, digest: { type: string } }
+    required: [ref, version, path, digest]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      ok: { type: boolean }
+      temporary: { type: boolean }
+      error: { type: string }
+      docs: { type: array }
+    required: [ok, temporary, error, docs]
+steps:
+  - name: guard
+    try:
+      - name: region
+        invoke: !ref nestedManifestRegion
+        inputs:
+          ref: !cel "inputs.ref"
+          version: !cel "inputs.version"
+          path: !cel "inputs.path"
+          digest: !cel "inputs.digest"
+    catch:
+      - name: classify
+        if: !cel "error.code == 'INGEST_ORIGIN_UNAVAILABLE'"
+        then:
+          - { name: temporary, rethrow: {} }
+        else:
+          - name: terminal
+            throw:
+              code: INGEST_SBOM_FAILED
+              message: !cel >-
+                'reading the module nested at ' + inputs.path + ' in ' + inputs.ref + '@'
+                  + inputs.version + ' failed: ' + error.code + ': ' + error.message
+  - name: gate
+    if: !cel "!steps.region.result.steps.read.result.ok"
+    then:
+      - name: failed
+        throw:
+          code: INGEST_SBOM_FAILED
+          message: !cel >-
+            'reading the module nested at ' + inputs.path + ' in ' + inputs.ref + '@'
+              + inputs.version + ' failed: ' + steps.region.result.steps.read.result.error
+outputs:
+  ok: !cel "steps.region.result.steps.read.result.ok"
+  temporary: !cel "steps.region.result.steps.read.result.temporary"
+  error: !cel "steps.region.result.steps.read.result.error"
+  docs: !cel "steps.region.result.steps.read.result.docs"
+---
+# An artifact with no record is an answer; a read that fails is not.
+kind: Telo.Sequence
+metadata: { name: readSbom }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      ref: { type: string }
+      version: { type: string }
+      layers: { type: array }
+      path: { type: string }
+      digest: { type: string }
+    required: [ref, version, layers]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      ok: { type: boolean }
+      temporary: { type: boolean }
+      error: { type: string }
+      recorded: { type: boolean }
+      complete: { type: boolean }
+      components:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          # `vcsUrl` / `vcsRevision`: the record's `vcs_url` qualifier split at its
+          # `@`, both '' unless it splits into a vcs-url and a vcs-revision, as the
+          # analyzer's splitVcsQualifier reads it.
+          properties:
+            purl: { type: string }
+            version: { type: string }
+            cpe: { type: string }
+            vcsUrl: { type: string }
+            vcsRevision: { type: string }
+          required: [purl, version, cpe, vcsUrl, vcsRevision]
+    required: [ok, temporary, error, recorded, complete, components]
+steps:
+  - name: guard
+    try:
+      - name: region
+        invoke: !ref sbomRegion
+        inputs:
+          ref: !cel "inputs.ref"
+          version: !cel "inputs.version"
+          layers: !cel "inputs.layers"
+          path: !cel "inputs.?path.orValue('')"
+          digest: !cel "inputs.?digest.orValue('')"
+    catch:
+      - name: classify
+        if: !cel "error.code == 'INGEST_ORIGIN_UNAVAILABLE'"
+        then:
+          - { name: temporary, rethrow: {} }
+        else:
+          - name: terminal
+            throw:
+              code: INGEST_SBOM_FAILED
+              message: !cel >-
+                'telo module sbom ' + inputs.ref + '@' + inputs.version
+                  + (inputs.?path.orValue('') == '' ? '' : ' (nested at ' + inputs.path + ')')
+                  + ' failed: ' + error.code + ': ' + error.message
+  - name: gate
+    if: !cel "!steps.region.result.steps.read.result.ok"
+    then:
+      - name: failed
+        throw:
+          code: INGEST_SBOM_FAILED
+          message: !cel >-
+            'telo module sbom ' + inputs.ref + '@' + inputs.version
+              + (inputs.?path.orValue('') == '' ? '' : ' (nested at ' + inputs.path + ')')
+              + ' failed: ' + steps.region.result.steps.read.result.error
+outputs:
+  ok: !cel "steps.region.result.steps.read.result.ok"
+  temporary: !cel "steps.region.result.steps.read.result.temporary"
+  error: !cel "steps.region.result.steps.read.result.error"
+  recorded: !cel "steps.region.result.steps.read.result.recorded"
+  complete: !cel "steps.region.result.steps.read.result.complete"
+  components: !cel "steps.region.result.steps.read.result.components"
+---
+# The regions raise INGEST_ORIGIN_UNAVAILABLE for a temporary failure, so the step
+# retrying them sees it. Idempotent: a re-attempt must ask the origin again, where
+# a journaled body would replay the first answer.
+kind: Region.Idempotent
+metadata: { name: manifestRegion }
+reason: a read changes nothing, so a re-attempt asks the origin again
+inputs:
+  ref: !cel "inputs.ref"
+  version: !cel "inputs.version"
+steps:
+  - name: read
+    invoke: !ref Origin.moduleManifest
+    inputs:
+      ref: !cel "inputs.ref"
+      version: !cel "inputs.version"
+  - name: unavailable
+    if: !cel "steps.read.result.temporary"
+    then:
+      - name: raise
+        throw:
+          code: INGEST_ORIGIN_UNAVAILABLE
+          message: !cel >-
+            'telo module manifest ' + inputs.ref + '@' + inputs.version + ' unavailable: '
+              + steps.read.result.error
+---
+kind: Region.Idempotent
+metadata: { name: nestedManifestRegion }
+reason: a read changes nothing, so a re-attempt asks the origin again
+inputs:
+  ref: !cel "inputs.ref"
+  version: !cel "inputs.version"
+  path: !cel "inputs.path"
+  digest: !cel "inputs.digest"
+steps:
+  - name: read
+    invoke: !ref Origin.nestedManifest
+    inputs:
+      ref: !cel "inputs.ref"
+      path: !cel "inputs.path"
+      digest: !cel "inputs.digest"
+  - name: unavailable
+    if: !cel "steps.read.result.temporary"
+    then:
+      - name: raise
+        throw:
+          code: INGEST_ORIGIN_UNAVAILABLE
+          message: !cel >-
+            'reading the module nested at ' + inputs.path + ' in ' + inputs.ref + '@'
+              + inputs.version + ' unavailable: ' + steps.read.result.error
+---
+kind: Region.Idempotent
+metadata: { name: sbomRegion }
+reason: a read changes nothing, so a re-attempt asks the origin again
+inputs:
+  ref: !cel "inputs.ref"
+  version: !cel "inputs.version"
+  layers: !cel "inputs.layers"
+  path: !cel "inputs.?path.orValue('')"
+  digest: !cel "inputs.?digest.orValue('')"
+steps:
+  - name: read
+    invoke: !ref Origin.moduleSbom
+    inputs:
+      ref: !cel "inputs.ref"
+      version: !cel "inputs.version"
+      layers: !cel "inputs.layers"
+      path: !cel "inputs.?path.orValue('')"
+      digest: !cel "inputs.?digest.orValue('')"
+  - name: unavailable
+    if: !cel "steps.read.result.temporary"
+    then:
+      - name: raise
+        throw:
+          code: INGEST_ORIGIN_UNAVAILABLE
+          message: !cel >-
+            'telo module sbom ' + inputs.ref + '@' + inputs.version
+              + (inputs.?path.orValue('') == '' ? '' : ' (nested at ' + inputs.path + ')')
+              + ' unavailable: ' + steps.read.result.error
 ---
 # Admit the run now, execute it later. The resumer is what picks it up, so the
 # caller — a cron tick or an anonymous registration — returns immediately.
@@ -1141,27 +1402,41 @@ inputType:
 collection: !cel "inputs.modules"
 concurrency: 2
 steps:
-  # A module whose origin cannot be read must not abort the pass — the failure
-  # is recorded on its row (surfaced via /refs and the module tables), never
-  # swallowed.
+  - name: schedule
+    invoke: !ref scheduleModule
+    inputs:
+      moduleId: !cel "item.id"
+      ref: !cel "item.ref"
+---
+# One module's reconcile, exported so an operator (or a test) can run it alone.
+# A module whose origin cannot be read must not abort a pass — the failure is
+# recorded on its row (surfaced via /refs and the module tables), never swallowed.
+kind: Telo.Sequence
+metadata: { name: scheduleModule }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { moduleId: { type: string }, ref: { type: string } }
+steps:
   - name: guard
     try:
       - name: schedule
-        invoke: !ref scheduleModule
+        invoke: !ref trackModule
         inputs:
-          moduleId: !cel "item.id"
-          ref: !cel "item.ref"
+          moduleId: !cel "inputs.moduleId"
+          ref: !cel "inputs.ref"
     catch:
       - name: recordFailure
         invoke: !ref exec
         inputs:
           sql: UPDATE modules SET last_error = $2, last_tracked_at = NOW() WHERE id = $1
           bindings:
-            - !cel "item.id"
+            - !cel "inputs.moduleId"
             - !cel "error.code + ': ' + error.message"
 ---
 kind: Telo.Sequence
-metadata: { name: scheduleModule }
+metadata: { name: trackModule }
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -1172,9 +1447,19 @@ steps:
     invoke: !ref Origin.moduleVersions
     inputs:
       ref: !cel "inputs.ref"
+  # An origin that is only temporarily unavailable (the CLI exited 75) is recorded
+  # as such, and read again on the next pass like any other.
   - name: gate
     if: !cel "!steps.versions.result.ok"
     then:
+      - name: unavailable
+        if: !cel "steps.versions.result.temporary"
+        then:
+          - name: raise
+            throw:
+              code: TRACK_VERSIONS_UNAVAILABLE
+              message: !cel >-
+                'telo module versions ' + inputs.ref + ' unavailable: ' + steps.versions.result.error
       - name: fail
         throw:
           code: TRACK_VERSIONS_FAILED
@@ -1311,6 +1596,7 @@ steps:
       version: !cel "inputs.version"
       digest: !cel "inputs.digest"
       rev: !cel "variables.ingestRev"
+      hubVersion: !cel "variables.hubVersion"
   - name: due
     if: !cel "steps.claim.result.claimed"
     then:

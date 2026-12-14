@@ -340,6 +340,7 @@ steps:
       version: !cel "inputs.version"
       digest: !cel "'sha256:' + inputs.version"
       rev: 12
+      hubVersion: test
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:

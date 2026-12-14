@@ -33,9 +33,9 @@ export async function registerModule(origin: string, ref: string): Promise<Regis
  *
  *  `pending` — recorded, nothing of it indexed yet. `ingesting` — some versions
  *  are in, more are arriving. `ready` — searchable. `failed` — the last attempt
- *  recorded an error; `nextAttemptAt` is empty when the hub has given up and an
- *  operator has to intervene. `unknown` — the hub answered, and has no such
- *  module.
+ *  recorded an error; the hub reads the version again when its digest, the
+ *  ingest revision or the hub's version changes. `unknown` — the hub answered,
+ *  and has no such module.
  *
  *  `unavailable` is NOT one of those: it means the hub could not be reached or
  *  did not answer, which is a fact about the connection rather than about the
@@ -57,7 +57,6 @@ export interface RegistrationStatus {
   versionsKnown: number;
   versionsIngested: number;
   error: string;
-  nextAttemptAt: string;
 }
 
 /** The states the HUB reports. `unavailable` is this client's own and is never
@@ -93,7 +92,6 @@ export async function registrationStatus(
     versionsKnown: 0,
     versionsIngested: 0,
     error: "",
-    nextAttemptAt: "",
   };
   try {
     const res = await fetch(`${origin}/register/status?ref=${encodeURIComponent(ref)}`);
@@ -109,7 +107,6 @@ export async function registrationStatus(
       versionsKnown: asCount(d.versionsKnown),
       versionsIngested: asCount(d.versionsIngested),
       error: asText(d.error),
-      nextAttemptAt: asText(d.nextAttemptAt),
     };
   } catch {
     return unavailable;

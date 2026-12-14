@@ -118,6 +118,7 @@ describe("install over an artifact with a nested library", () => {
       manifestsDir,
       hostPlatformTarget(),
       path.dirname(manifestsDir),
+      defaultTransportRegistry(),
     );
     expect(warmed.gaps).toEqual([]);
 
