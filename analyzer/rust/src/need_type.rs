@@ -3,10 +3,39 @@
 //! `../../nodejs/src/need-type.ts`: only the `parameters:` half of `readNeeds`,
 //! `needParametersPaths` and `isAtOrBeneathPath`, which the include-placement pass and the
 //! module-file walk read, and the document's kind with the kernel entry serving the kind it
-//! declares, which the kind-declaration reader reads. The need type's shape, the definition
-//! synthesized from it (`needTypeDefinition`) and the need table are owed to `3e-20 need types`.
+//! declares, which the kind-declaration reader reads, and of the need type's shape the
+//! constraints a need may state (`version`, `features`), which the observing-slot check reads
+//! (`needTypeOf`). The rest of the shape, the definition synthesized from it
+//! (`needTypeDefinition`) and the need table are owed to `3e-20 need types`.
 
 use serde_json::Value;
+
+use crate::kind_declaration::{Definition, Synthesized};
+
+/// What a need type declares of the constraints a need of it may state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeedTypeConstraints {
+    /// `version: semver`: fulfilments are versioned.
+    pub versioned: bool,
+    /// The feature names a need may ask for, as `readNeedTypeShape` reads them.
+    pub features: Option<Vec<String>>,
+}
+
+/// The constraints of the need type `definition` is synthesized from, or `None` for a kind that
+/// is no need type.
+pub fn need_type_of(definition: &Definition) -> Option<NeedTypeConstraints> {
+    if definition.synthesized() != Some(Synthesized::NeedType) {
+        return None;
+    }
+    let document = definition.document();
+    Some(NeedTypeConstraints {
+        versioned: document.get("version").and_then(Value::as_str) == Some("semver"),
+        features: document
+            .get("features")
+            .and_then(Value::as_array)
+            .map(|features| features.iter().filter_map(Value::as_str).map(str::to_string).collect()),
+    })
+}
 
 pub const NEED_TYPE_KIND: &str = "Telo.NeedType";
 

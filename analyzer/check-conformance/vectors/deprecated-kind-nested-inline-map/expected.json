@@ -1,0 +1,56 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CAPABILITY_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unrun"
+        },
+        "filePath": "telo.yaml",
+        "path": "capability"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 12
+        },
+        "end": {
+          "line": 27,
+          "character": 26
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "DEPRECATED_KIND",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "Kind 'Self.Legacy' (MapApp.Legacy) is deprecated: Kept for one more release.",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "first.kind"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 15
+        },
+        "end": {
+          "line": 21,
+          "character": 26
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+}

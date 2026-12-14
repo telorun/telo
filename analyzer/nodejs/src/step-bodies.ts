@@ -1,4 +1,4 @@
-import { reachSites } from "./reference-reach.js";
+import { reachSites } from "./reach-sites.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot } from "./step-slot.js";
 

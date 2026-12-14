@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: DuplicateSchemaIdApp }
+---
+kind: Telo.Definition
+metadata: { name: Money }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Telo.JsonSchema
+    metadata: { name: Money }
+    schema: { type: string }
+  - kind: Telo.JsonSchema
+    metadata: { name: Amount }
+    schema: { type: number }
+steps: []

@@ -2,7 +2,8 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { describe, expect, it } from "vitest";
 import { PeerBinder, type ReferenceValue } from "../src/peer-binding.js";
-import { declaredReach, reachSites } from "../src/reference-reach.js";
+import { declaredReach } from "../src/declared-reach.js";
+import { reachSites } from "../src/reach-sites.js";
 import { resolvedReference } from "../src/resolved-reference.js";
 import { evaluateResourceRules } from "../src/validate-resource-rules.js";
 

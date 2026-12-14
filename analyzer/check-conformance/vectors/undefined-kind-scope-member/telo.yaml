@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: App }
+targets: [!ref main]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Nope.Member
+    metadata: { name: member }
+  - kind: Telo.Sequence
+    metadata: { name: inner }
+    with:
+      - kind: Nope.Deeper
+        metadata: { name: deeper }
+    steps:
+      - name: step
+        invoke: { kind: Nope.InnerStep }
+steps:
+  - name: first
+    invoke: !ref inner

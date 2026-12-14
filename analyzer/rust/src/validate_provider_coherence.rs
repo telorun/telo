@@ -21,7 +21,7 @@ fn capability_text(capability: Option<CapabilityReading>, m: &Value) -> String {
     match capability {
         None => "<unset>".into(),
         Some(CapabilityReading::Named(name)) => name.to_string(),
-        Some(CapabilityReading::NotText) => crate::schema_error_report::js_string(m.get("capability").unwrap_or(&Value::Null)),
+        Some(CapabilityReading::NotText(_)) => crate::schema_error_report::js_string(m.get("capability").unwrap_or(&Value::Null)),
     }
 }
 

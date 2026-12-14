@@ -1,7 +1,9 @@
 //! What a reference slot declares. A PARTIAL twin of `../../nodejs/src/ref-slot.ts`:
-//! `readRefSlot`'s kinds and its `inputs:` pointer, read off the node and each `anyOf` /
-//! `oneOf` branch carrying an `x-telo-ref`, and the JSON Pointer grammar (`isJsonPointer`); a
-//! slot's uses, contracts and value branches are read by nothing here, and its `passes` is read
+//! `readRefSlot`'s kinds, its `inputs:` pointer and the need constraints it observes, read off the
+//! node and each `anyOf` / `oneOf` branch carrying an `x-telo-ref`; whether a node is a slot
+//! (`isRefSlot`); the closed vocabularies (`REF_USES`, `REST_INPUTS`, `NEED_CONSTRAINTS`) and their
+//! predicates, `isHolderInputType`, `readOutputTo` and the JSON Pointer grammar (`isJsonPointer`).
+//! A slot's uses, contracts and value branches are read by nothing here, and its `passes` is read
 //! where it is judged (`passes_slot`).
 
 use serde_json::Value;
@@ -57,6 +59,86 @@ pub fn ref_slot_kinds(node: &Value) -> Option<Vec<String>> {
 /// takes it.
 pub fn ref_slot_inputs(node: &Value) -> Option<&str> {
     annotation_nodes(node).into_iter().find_map(|carrier| carrier[X_TELO_REF].get("inputs").and_then(Value::as_str))
+}
+
+/// The relations a declaring resource may have with a slot's target.
+pub const REF_USES: [&str; 6] = ["schema", "dependency", "call", "detached", "trigger.inbound", "trigger.consumer"];
+
+pub fn is_ref_use(value: &Value) -> bool {
+    value.as_str().is_some_and(|use_| REF_USES.contains(&use_))
+}
+
+/// Where the inputs a slot's holder does not pass come from: a closed set of sources.
+pub const REST_INPUTS: [&str; 1] = ["data"];
+
+pub fn is_rest_inputs(value: &Value) -> bool {
+    value.as_str() == Some("data")
+}
+
+/// The constraints a need may state and a reference slot may observe.
+pub const NEED_CONSTRAINTS: [&str; 2] = ["version", "features"];
+
+pub fn is_need_constraint(value: &Value) -> bool {
+    value.as_str().is_some_and(|token| NEED_CONSTRAINTS.contains(&token))
+}
+
+/// An `inputType` the reader takes: a schema object naming the members the holder passes under
+/// `properties`.
+pub fn is_holder_input_type(value: &Value) -> bool {
+    value.is_object() && value.get("properties").is_some_and(Value::is_object)
+}
+
+/// True when the node declares a reference slot in any accepted shape.
+pub fn is_ref_slot(node: &Value) -> bool {
+    !annotation_nodes(node).is_empty()
+}
+
+/// The need constraints the slot at `node` observes, in [`NEED_CONSTRAINTS`] order — only
+/// recognised tokens are read.
+pub fn ref_slot_observes(node: &Value) -> Vec<&'static str> {
+    let carriers = annotation_nodes(node);
+    NEED_CONSTRAINTS
+        .into_iter()
+        .filter(|constraint| {
+            carriers.iter().any(|carrier| {
+                carrier[X_TELO_REF]
+                    .get("observes")
+                    .and_then(Value::as_array)
+                    .is_some_and(|tokens| tokens.iter().any(|token| token.as_str() == Some(constraint)))
+            })
+        })
+        .collect()
+}
+
+/// An `outputTo` as `readOutputTo` reads it: where a slot's target's output goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefOutputTo {
+    pub slot: String,
+    pub member: String,
+    /// A JSON Pointer into the output; absent for the whole output (`""` is read as absent).
+    pub from: Option<String>,
+}
+
+/// Whether `value` is one or more `/`-led segments, each non-empty, every `~` escaped.
+fn is_slot_pointer(value: &str) -> bool {
+    !value.is_empty() && value.starts_with('/') && value[1..].split('/').all(|segment| !segment.is_empty()) && is_json_pointer(value)
+}
+
+/// The `outputTo` an annotation declares, or `None` for anything else.
+pub fn read_output_to(value: &Value) -> Option<RefOutputTo> {
+    let object = value.as_object()?;
+    let slot = object.get("slot").and_then(Value::as_str).filter(|slot| is_slot_pointer(slot))?;
+    let member = object.get("member").and_then(Value::as_str).filter(|member| !member.is_empty())?;
+    let from = match object.get("from") {
+        None => None,
+        Some(Value::String(from)) if is_json_pointer(from) => Some(from.as_str()),
+        Some(_) => return None,
+    };
+    Some(RefOutputTo {
+        slot: slot.to_string(),
+        member: member.to_string(),
+        from: from.filter(|from| !from.is_empty()).map(str::to_string),
+    })
 }
 
 /// Whether `value` is a JSON Pointer: empty, or `/`-led segments whose every `~` is `~0` or `~1`.

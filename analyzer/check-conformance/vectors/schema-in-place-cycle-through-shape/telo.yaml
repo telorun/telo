@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata: { name: ShapeCycleApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    value: { $ref: "telo://Self/Left" }
+    tree: { $ref: "telo://Self/Tree" }
+    loop: { $ref: "telo://Lib/Loop" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Left }
+schema:
+  anyOf:
+    - { $ref: "telo://Self/Right" }
+    - { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Right }
+schema:
+  allOf:
+    - { $ref: "telo://Self/Left" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Tree }
+schema:
+  type: object
+  properties: { children: { type: array, items: { $ref: "telo://Self/Tree" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Pointer }
+schema: { $defs: { inner: { not: { $ref: "telo://Self/Pointer#/$defs/inner" } } } }

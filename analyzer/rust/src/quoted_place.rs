@@ -2,14 +2,14 @@
 //! `data.quotedPlace`. Mirrors the part of `../../nodejs/src/quoted-place.ts` a message
 //! quoting one dotted path at or above its own `data.path` needs (`withQuotedPath` over
 //! one string), and a schema issue's message quoting its pointer (`quotingIssue`, for an
-//! issue whose text writes no backticked place); the relocation half has no twin, since
-//! this analyzer moves no finding.
+//! issue whose text writes no backticked place); and of the relocation half, what a move that
+//! re-roots a declaration does to its quotes (`rerootedQuotes`, `reportedAtHolder`).
 //! Node's `parseKeys` / `pathText` live in `template-expansion.ts`, which has no Rust twin.
 
 use serde::{Deserialize, Serialize};
 
 use crate::schema_error_report::SchemaIssue;
-use crate::types::AnalysisDiagnostic;
+use crate::types::{AnalysisDiagnostic, DiagnosticResource};
 
 /// How a message quotes one place of its declaration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +145,115 @@ pub fn with_quoted_path(mut d: AnalysisDiagnostic, quoted: &str) -> AnalysisDiag
     if let Some(data) = d.data.as_mut() {
         data.quoted_place = Some(vec![quote]);
     }
+    d
+}
+
+/// The text a quote writes for its place.
+fn quote_text(quote: &QuotedPlace) -> String {
+    let keys = parse_keys(&quote.place);
+    let shown = &keys[quote.from.min(keys.len())..];
+    match quote.form {
+        Some(QuotedForm::Dotted) => path_text(shown),
+        _ => quoted_pointer(shown),
+    }
+}
+
+/// A message rendered from its quotes, in order.
+fn rendered_text(quotes: &[QuotedPlace]) -> String {
+    let mut out: String = quotes.iter().map(|quote| format!("{}{}", quote.before, quote_text(quote))).collect();
+    if let Some(last) = quotes.last() {
+        out.push_str(&last.after);
+    }
+    out
+}
+
+/// `relabelled`: `d` labelled by the declaration it is now reported at — the `<kind>/<name>: `
+/// its message and its first quote open with names `to` instead of `from`.
+fn relabelled(mut d: AnalysisDiagnostic, from: &DiagnosticResource, to: &DiagnosticResource, to_kind_label: &str) -> AnalysisDiagnostic {
+    if from == to {
+        return d;
+    }
+    let now = format!("{to_kind_label}/{}: ", to.name);
+    let label_end = |text: &str| -> Option<usize> {
+        let mut at = text.strip_prefix(from.kind.as_str()).map(|_| from.kind.len())?;
+        if text[at..].starts_with(" (") {
+            at = at + text[at..].find(')')? + 1;
+        }
+        let rest = format!("/{}: ", from.name);
+        text[at..].starts_with(&rest).then_some(at + rest.len())
+    };
+    let swap = |text: &str| match label_end(text) {
+        Some(end) => format!("{now}{}", &text[end..]),
+        None => text.to_string(),
+    };
+    d.message = swap(&d.message);
+    if let Some(first) = d.data.as_mut().and_then(|data| data.quoted_place.as_mut()).and_then(|quotes| quotes.first_mut()) {
+        first.before = swap(&first.before);
+    }
+    d
+}
+
+/// `reportedAtHolder`: `d` after an extracted declaration's finding is reported where the author
+/// wrote the declaration, at `path` in its holder: labelled by the holder and each quoted place
+/// written in full from it.
+pub fn reported_at_holder(
+    d: AnalysisDiagnostic,
+    path: &str,
+    from: Option<&DiagnosticResource>,
+    to: &DiagnosticResource,
+    to_kind_label: Option<&str>,
+) -> AnalysisDiagnostic {
+    let mut labelled = match from {
+        Some(from) => relabelled(d, from, to, to_kind_label.unwrap_or(&to.kind)),
+        None => d,
+    };
+    let Some(data) = labelled.data.as_mut() else { return labelled };
+    let (Some(quotes), Some(_)) = (data.quoted_place.as_ref().filter(|quotes| !quotes.is_empty()), data.path.as_ref()) else {
+        return labelled;
+    };
+    if path == quotes[0].path {
+        return labelled;
+    }
+    let keys = parse_keys(path);
+    let shift = keys.len().saturating_sub(parse_keys(&quotes[0].path).len());
+    let next: Vec<QuotedPlace> = quotes
+        .iter()
+        .map(|quote| QuotedPlace {
+            from: if quote.from == 0 { 0 } else { quote.from + shift },
+            place: path_text(&keys[..shift].iter().cloned().chain(parse_keys(&quote.place)).collect::<Vec<_>>()),
+            path: path.to_string(),
+            ..quote.clone()
+        })
+        .collect();
+    labelled.message = rendered_text(&next);
+    if let Some(data) = labelled.data.as_mut() {
+        data.quoted_place = Some(next);
+    }
+    labelled
+}
+
+/// `rerootedQuotes`: `d` after a move that re-roots its declaration — each quoted place keeps its
+/// text, relative to the declaration it was found in, which now begins deeper in the path.
+pub fn rerooted_quotes(mut d: AnalysisDiagnostic) -> AnalysisDiagnostic {
+    let Some(data) = d.data.as_mut() else { return d };
+    let (Some(quotes), Some(path)) = (data.quoted_place.as_ref().filter(|quotes| !quotes.is_empty()), data.path.as_ref()) else {
+        return d;
+    };
+    if *path == quotes[0].path {
+        return d;
+    }
+    let moved = parse_keys(path);
+    let shift = moved.len().saturating_sub(parse_keys(&quotes[0].path).len());
+    let next: Vec<QuotedPlace> = quotes
+        .iter()
+        .map(|quote| QuotedPlace {
+            from: quote.from + shift,
+            place: path_text(&moved[..shift].iter().cloned().chain(parse_keys(&quote.place)).collect::<Vec<_>>()),
+            path: path.clone(),
+            ..quote.clone()
+        })
+        .collect();
+    data.quoted_place = Some(next);
     d
 }
 

@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: RestInputs }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    call: { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: all } }
+    either:
+      anyOf:
+        - { type: string }
+        - { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: 3 } }
+    fine: { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: data } }

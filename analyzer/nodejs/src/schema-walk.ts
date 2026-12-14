@@ -12,13 +12,8 @@ import { MANIFEST_SCHEMA_URI, ManifestRootSchema } from "./manifest-schemas.js";
 import type { RefSlot } from "./ref-slot.js";
 import type { StepSlot } from "./step-slot.js";
 import { topologyRoleOf, type TopologyRole } from "./topology-role.js";
-import {
-  drivenSites,
-  patternText,
-  reachOfSchema,
-  refSlotOfEntry,
-  type ReachRef,
-} from "./reference-reach.js";
+import { patternText, reachOfSchema, refSlotOfEntry } from "./reference-reach.js";
+import { drivenSites, type ReachRef } from "./reach-sites.js";
 
 /** Resolve a local `$ref` (only `#/$defs/<name>` form) against the root schema.
  *  Non-refs and unresolved refs pass through unchanged. */

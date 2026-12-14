@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: App }
+targets: [!ref main]
+---
+kind: Inner.Thing
+metadata: { name: thing }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Telo.Import
+    metadata: { name: Inner }
+    source: ./lib
+  - kind: Inner.Member
+    metadata: { name: member }
+steps: []

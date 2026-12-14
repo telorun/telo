@@ -38,7 +38,7 @@ use serde_json::Value;
 use telo_templating::{is_tagged_sentinel, ref_sentinel_source};
 
 use crate::contract_shapes::KIND_SHAPE_FIELDS;
-use crate::definition_kind_map::{parse_canonical_type_schema_id, parse_telo_type_ref};
+use telorun_sdk_core::{parse_canonical_type_schema_id, parse_telo_type_ref};
 use crate::export_entries::parse_export_entry;
 use crate::kind_declaration::{ABSTRACT_KIND, DEFINITION_KIND};
 use crate::loaded_kind_scope::{export_owner, import_target, kind_document_in, module_name_of};
@@ -624,7 +624,7 @@ impl<'g> ReexportReader<'g> {
     fn add_slots(&mut self, out: &mut Vec<SlotKind<'g>>, module: &'g LoadedModule, reach: &SchemaReach, single: bool, entered: &mut HashSet<String>) {
         for path in &reach.paths {
             let one = single && path.single_valued();
-            for kind in path.refs.iter().flatten() {
+            for kind in path.refs.iter().flat_map(|entry| &entry.kinds) {
                 out.push(SlotKind { node: self.resolve(module, kind), single: one });
             }
         }

@@ -16,7 +16,7 @@ import type { AnalysisRegistry } from "./analysis-registry.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
 import { importAnchoredDiagnostic } from "./reaching-import.js";
 import { isModuleKind } from "./module-kinds.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { type AnalysisDiagnostic, DiagnosticSeverity } from "./types.js";
 
 const SOURCE = "telo-analyzer";

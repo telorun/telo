@@ -8,7 +8,7 @@ import {
   transfersControl,
   withRefSlotKinds,
 } from "../src/ref-slot.js";
-import { declaredReach } from "../src/reference-reach.js";
+import { declaredReach } from "../src/declared-reach.js";
 
 /** The entry the declared reach records at each pattern. */
 const declaredEntries = (schema: Record<string, any>) =>

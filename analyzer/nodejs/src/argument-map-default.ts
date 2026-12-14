@@ -11,8 +11,8 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import type { EnclosedProperty } from "./reference-reach.js";
-import { declaredArgumentMaps } from "./reference-reach.js";
+import type { EnclosedProperty } from "./reach-sites.js";
+import { declaredArgumentMaps } from "./reach-sites.js";
 import { resolveLocalRef } from "./schema-walk.js";
 import { readStepSlot } from "./step-slot.js";
 import { topologyRoleOf } from "./topology-role.js";

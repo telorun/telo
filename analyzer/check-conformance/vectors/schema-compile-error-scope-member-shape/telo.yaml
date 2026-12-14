@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: MemberShapeApp }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    amount: { $ref: "telo:MemberShapeApp/Amount" }
+    currency: { $ref: "telo:MemberShapeApp/Amount#/properties/currency" }
+    absent: { $ref: "telo:MemberShapeApp/Amount#/properties/absent" }
+    loop: { $ref: "telo:MemberShapeApp/Loop" }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Telo.JsonSchema
+    metadata: { name: Amount }
+    schema: { type: object, properties: { currency: { type: string } } }
+  - kind: Telo.JsonSchema
+    metadata: { name: Loop }
+    schema: { oneOf: [{ $ref: "telo:MemberShapeApp/Loop" }] }
+steps: []

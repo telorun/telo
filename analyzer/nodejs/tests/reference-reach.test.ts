@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { RefSlot } from "../src/ref-slot.js";
 import { buildDrivenSlotMap } from "../src/reference-field-map.js";
-import {
-  declaredReach,
-  reachOfSchema,
-  reachSites,
-  type ReachSite,
-  type SchemaFromResolver,
-} from "../src/reference-reach.js";
+import { reachOfSchema, type SchemaFromResolver } from "../src/reference-reach.js";
+import { declaredReach } from "../src/declared-reach.js";
+import { reachSites, type ReachSite } from "../src/reach-sites.js";
 import { forEachDrivenSlot } from "../src/schema-walk.js";
 
 const slot = (kind: string) => ({ "x-telo-ref": { kind, use: "call" } });

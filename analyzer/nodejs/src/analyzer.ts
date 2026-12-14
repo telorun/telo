@@ -4,6 +4,9 @@ import { scopedImportIndex, type ScopedImportEntry, type ScopedImportIndex, type
 import { isScopedImport, scopedImportKindMessage, scopeHoldersOf, type ScopedImportPlace } from "./scoped-import-identity.js";
 import { moduleImportAliases, scopeArrayNameCollisions, scopedImportAliasCollisions } from "./validate-scoped-imports.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { assembleAnalyzedSet, duplicateSchemaIdDiagnostic, registerNamedShapeSchemas } from "./assemble-analyzed-set.js";
+import { declarationKindFindings } from "./own-checks/declaration-kind-findings.js";
+import type { OwnCheckWorld, OwnCreation, OwnFinding } from "./own-checks/own-check-world.js";
 import {
   canonicalTypeSchemaId,
   isCompiledValue,
@@ -40,12 +43,11 @@ import {
   AliasResolver,
   moduleScopedDefResolver,
   type ModuleScopes,
-  scopeResolverForModule,
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
-import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, quoteKindFor, quoteWrittenKind, quotedKindOf, withKindScopes } from "./kind-spelling.js";
-import { BUILTIN_VOCABULARY_KIND, BUILTIN_VOCABULARY_NOT_A_MODULE } from "./builtin-vocabulary.js";
+import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKindFor, quoteWrittenKind, withKindScopes } from "./kind-spelling.js";
+import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
 import {
   buildCelEnvironment,
   buildImportInputCelEnvironment,
@@ -54,7 +56,6 @@ import {
   type CelHandlers,
 } from "./cel-environment.js";
 import { DefinitionRegistry, type VaryingShapeClasses, type DefinitionLookup } from "./definition-registry.js";
-import { readDeprecation } from "./deprecation.js";
 import {
   deliversToController,
   type ContractDirection,
@@ -109,7 +110,6 @@ import {
   observedStateRequiredDiagnostics,
 } from "./validate-observed-state.js";
 import { bodyResourcesFor } from "./template-body-resources.js";
-import { computeSuggestKind } from "./kind-suggest.js";
 import {
   isInstantiableDefinition,
   userFacingImplementationsOf,
@@ -209,7 +209,6 @@ import {
   projectionScopeOf,
   resolveSchemaProjections,
   type ProjectionFailure,
-  type ProjectionScope,
 } from "./schema-projection.js";
 import {
   validateDynamicSelectors,
@@ -273,7 +272,6 @@ import { configuredNamedShapes, libraryNamedShapes, namedShapesAmong, shapeSchem
 import { foldedNamedShapes } from "./named-shape-extends.js";
 import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import {
-  collectScopeMembers,
   isScopeMemberDeclaration,
   outOfReachNames,
   ScopeMembers,
@@ -360,7 +358,6 @@ import {
 } from "./derived-slots.js";
 import {
   DiagnosticSeverity,
-  DiagnosticTag,
   type AnalysisDiagnostic,
   type AnalysisOptions,
 } from "./types.js";
@@ -504,7 +501,7 @@ import {
   validateReferences,
   type ReferenceSiteScope,
 } from "./validate-references.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import {
   formPlaces,
   formSiteOf,
@@ -739,7 +736,7 @@ import {
   type ImportersByModule,
 } from "./declared-definition.js";
 import { removedKindReason, undeclaredKindMessage } from "./undeclared-kind.js";
-import { resolveScopeValues, synthesisOf, valueSchemaSlots, type ValueSchemaHost } from "./value-schema-slot.js";
+import { resolveScopeValues, synthesisOf, valueSchemaSlots } from "./value-schema-slot.js";
 import { fieldPlace, pointerReads, READS_IDENTITY, READS_WHOLE, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads } from "./read-place.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { type SlotOrigin } from "./cel-slot-origin.js";
@@ -2325,73 +2322,6 @@ function reportDoorNodes(family: "cel" | "schema" | "relation", site: string, no
   });
 }
 
-/** What a declaration's own checks read: the registries, the declarations
- *  named through requests, and what the configuration decides of the declaring
- *  module's inputs. */
-interface OwnCheckWorld {
-  readonly defs: DefinitionRegistry;
-  readonly aliases: AliasResolver;
-  readonly aliasesByModule: Map<string, AliasResolver>;
-  readonly rootModules: Set<string>;
-  readonly libraries: LibraryDeclarations | undefined;
-  /** The names a CEL call's receiver may be, per declaring module. */
-  readonly moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>;
-  /** What each expression was typed as, by the key judging it. */
-  readonly celFacts: CelFactMaps;
-  /** Each imported library's full documents. */
-  readonly moduleDocuments: NonNullable<AnalysisOptions["moduleDocuments"]>;
-  /** The child applications the loader followed, by declaring file and source. */
-  readonly applicationSources: NonNullable<AnalysisOptions["applicationSources"]>;
-  /** Which definition a declaration's own checks read. */
-  readonly declaredScope: DeclaredDefinitionScope;
-  readonly validationSchemaFor: (definition: ResourceDefinition) => Record<string, any>;
-  readonly projectionScope: ProjectionScope;
-  readonly narrowing: InputNarrowing | undefined;
-  readonly validator: ShapeAwareValidator;
-  readonly valueSchemaHost: ValueSchemaHost;
-  readonly types: DeclarationRequests;
-  /** The names a declaration writes and its steps', judged. */
-  readonly identifierNames: (m: ResourceManifest) => OwnFinding[];
-  /** The documents of the libraries the module documents carry, whose text keys
-   *  are judged with them. */
-  readonly libraryModules: ReadonlySet<string>;
-  /** The scoped `Telo.Import` a kind's alias names, which names no module: its
-   *  place, or — where which one is present varies — the alias, decided where
-   *  the finding is emitted. */
-  readonly scopedImportNamed: (m: ResourceManifest) => ScopedImportReading | undefined;
-  /** `m` as written, where it is the root of what a key judges. */
-  readonly rawOf: (m: ResourceManifest) => ResourceManifest | undefined;
-  /** Every declaration a key judges, where `m` is the root of what it judges. */
-  readonly groupOf: (m: ResourceManifest) => readonly ResourceManifest[] | undefined;
-  /** A sub-verdict's position: the declaration is held to the shape its
-   *  reference names there, and to nothing else. */
-  readonly focus?: { readonly ref: string; readonly at: readonly (string | number)[] };
-  /** How a key's door fills `m`'s defaults, where it stands boundaries in. */
-  readonly creation?: (m: ResourceManifest) => OwnCreation | undefined;
-}
-
-/** How the walk filling a declaration's defaults meets the boundaries a key's
- *  door stands in. */
-interface OwnCreation {
-  /** What a sub-verdict's holder filled at its position before reaching it;
-   *  `way`, where its door holds nothing of the position, which the holder
-   *  filled whole: the way to it is written empty first. */
-  readonly prefill?: { readonly at: readonly (string | number)[]; readonly fill: BoundaryFill; readonly way?: boolean };
-  /** Only what the walk reaches is asked for: nothing is validated. */
-  readonly discover: boolean;
-  /** `prepare`, each boundary's fill written where the walk reaches its stand-in. */
-  filling<T>(prepare: () => T): T;
-  /** Told the schema the value was filled against, as handed and as filled. */
-  prepared(schema: Record<string, any>, handed: unknown, filled: unknown): void;
-}
-
-/** One own-check finding and the place its check judged: where a keyword is
- *  evaluated — a missing member's parent for `required` — else its own. */
-interface OwnFinding {
-  readonly diagnostic: AnalysisDiagnostic;
-  readonly judgedAt: string;
-}
-
 /** Every literal an import supplies, held to the entry its library declares. */
 function importInputFindings(world: OwnCheckWorld, m: ResourceManifest): OwnFinding[] {
   reportOwnStage("importInputs");
@@ -2507,23 +2437,6 @@ function duplicateSchemaIdFindings(world: OwnCheckWorld, m: ResourceManifest): A
   return [duplicateSchemaIdDiagnostic(m, ownModule, typeName)];
 }
 
-function duplicateSchemaIdDiagnostic(m: ResourceManifest, ownModule: string, typeName: string): AnalysisDiagnostic {
-  return {
-    severity: DiagnosticSeverity.Error,
-    code: "DUPLICATE_SCHEMA_ID",
-    source: SOURCE,
-    message:
-      `Type '${typeName}' collides with the kind '${ownModule}.${typeName}': both claim the ` +
-      `schema id '${canonicalTypeSchemaId(ownModule, typeName)}'. A '$ref' to it would ` +
-      `resolve to the kind's schema. Rename one of them.`,
-    data: {
-      resource: { kind: m.kind, name: typeName },
-      filePath: (m.metadata as { source?: string } | undefined)?.source,
-      path: "metadata.name",
-    },
-  };
-}
-
 /** `x-telo-text-keys` outside a kind's `schema:` on a document the entry's own
  *  modules write. A library's own documents are judged with the module documents. */
 function textKeysPlacementFindings(world: OwnCheckWorld, m: ResourceManifest): AnalysisDiagnostic[] {
@@ -2566,172 +2479,6 @@ function applicationInputsScope(world: OwnCheckWorld): ApplicationInputsScope {
     needType: (kind) => needTypeOf(defs.resolve(kind)),
     defs,
   };
-}
-
-/** What a declaration's `kind` says of it: no kind or name, a kind its module
- *  does not export or does not import, one nothing declares, an abstract one, a
- *  deprecated one. */
-function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, declared: DeclaredDefinition): AnalysisDiagnostic[] {
-  reportOwnStage("kindSite");
-  const { defs, aliases, aliasesByModule, rootModules } = world;
-  const filePath = (m.metadata as { source?: string } | undefined)?.source;
-  const resource = { kind: m.kind, name: m.metadata?.name as string };
-  const found = (diagnostic: AnalysisDiagnostic): AnalysisDiagnostic[] => [diagnostic];
-  switch (declared.status) {
-    case "missing":
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "MISSING_KIND_OR_NAME",
-        source: SOURCE,
-        message: "Resource is missing required 'kind' or 'metadata.name' field.",
-        data: { filePath, path: declared.path },
-      });
-    case "gated":
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "KIND_NOT_EXPORTED",
-        source: SOURCE,
-        message:
-          `Kind ${quoteKind(`${declared.module}.${m.kind.slice(m.kind.indexOf(".") + 1)}`, undefined, m.kind)} is not exported by module '${declared.module}'. ` +
-          `Add '${m.kind.slice(m.kind.indexOf(".") + 1)}' to that module's exports.kinds ` +
-          `to make it importable. Exported kinds: ${declared.exported.join(", ") || "(none)"}.`,
-        data: { resource, filePath, path: "kind" },
-      });
-    case "undeclared": {
-      const libraryDoc = world.moduleDocuments
-        .find((doc) => doc.module === declared.module)
-        ?.manifests.find((doc) => doc.kind === "Telo.Library");
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message: undeclaredKindMessage(m.kind, declared.module, declared.name, removedKindReason(libraryDoc, declared.name)),
-        data: { resource, filePath, path: "kind" },
-      });
-    }
-    case "unimported": {
-      // The kernel resolves an entry-module resource's kind through that module's
-      // own aliases alone, so a module another module imports is not reachable by
-      // its name from here, however the registry keys its definitions.
-      const { prefix, ownAliases } = declared;
-      const suffix = m.kind.slice(prefix.length + 1);
-      const repair =
-        ownAliases.length > 0
-          ? `This module imports it as '${ownAliases[0]}' — write '${ownAliases[0]}.${suffix}'.`
-          : `It is loaded through another module's imports, which does not make its kinds ` +
-            `available here — add it to this module's 'imports:'.`;
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message:
-          `Kind '${m.kind}': no module imported with alias '${prefix}' in this module. ` +
-          `${repair} Known aliases: ${aliases.knownAliases().join(", ") || "(none)"}.`,
-        data: {
-          resource,
-          filePath,
-          path: "kind",
-          ...(ownAliases.length > 0
-            ? { suggestedKind: `${ownAliases[0]}.${suffix}`, fix: { replacement: `${ownAliases[0]}.${suffix}` } }
-            : {}),
-        },
-      });
-    }
-    case "builtin-vocabulary":
-      // Registered nowhere on purpose; say what the document is rather than
-      // suggesting a kind of a similar spelling.
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message: BUILTIN_VOCABULARY_NOT_A_MODULE,
-        data: { resource, filePath, path: "kind" },
-      });
-    case "undefined": {
-      // Worded by the scoped-import index's reader, which decides where each wording holds.
-      const scopedImport = world.scopedImportNamed(m);
-      const worded = (diagnostic: AnalysisDiagnostic) => found(stampedIn("scopedImportKinds", diagnostic));
-      if (scopedImport && "place" in scopedImport) {
-        return worded({
-          severity: DiagnosticSeverity.Error,
-          code: "UNDEFINED_KIND",
-          source: SOURCE,
-          message: scopedImportKindMessage(m.kind, scopedImport.place),
-          data: { resource, filePath, path: "kind" },
-        });
-      }
-      const suggestedKind = computeSuggestKind(m.kind, aliases, defs);
-      const hint = suggestedKind ? ` Did you mean '${suggestedKind}'?` : "";
-      return worded({
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message: `No Telo.Definition found for kind '${m.kind}'.${hint}`,
-        // `suggestedKind` is kept beside the generic `fix` because it names
-        // what the replacement IS; the fix is how to apply it.
-        data: {
-          resource,
-          filePath,
-          path: "kind",
-          suggestedKind,
-          ...(suggestedKind ? { fix: { replacement: suggestedKind } } : {}),
-          ...(scopedImport ? { scopedImportOf: { ...scopedImport, kind: m.kind } } : {}),
-        },
-      });
-    }
-    case "not-instantiable": {
-      // An abstract names a CONTRACT for reference slots, not something to
-      // instantiate — the kernel refuses it outright at `create()`. Reported at
-      // the declaration, with the kernel's hint: the concrete implementations
-      // this analysis holds, spelled through the aliases this scope has, or the
-      // reason there are none.
-      const canonical = declared.resolvedKind ?? m.kind;
-      const impls = userFacingImplementationsOf(canonical, declared.scopeResolver ?? aliases, defs);
-      const kindInfo = quoteKind(canonical, undefined, m.kind);
-      const hint = impls.length
-        ? `instantiate a concrete implementation: ${impls.join(", ")}`
-        : "no concrete implementations are registered — import a module that provides one";
-      return found({
-        severity: DiagnosticSeverity.Error,
-        code: "ABSTRACT_KIND_INSTANTIATED",
-        source: SOURCE,
-        message: `Kind ${kindInfo} is abstract and cannot be instantiated directly; ${hint}.`,
-        data: { resource, filePath, path: "kind" },
-      });
-    }
-    case "ok": {
-      // A kind its own author marked `metadata.deprecated` still works exactly as
-      // it did, so this is a WARNING at the line that has to change. It reads the
-      // kind THIS resolution found — alias- and gate-aware and scope-dependent —
-      // and is entry-module-scoped: a library's internal use of a kind its own
-      // author deprecated is that author's concern. No `DiagnosticFix`: `replacedBy`
-      // names a kind through the DECLARING module's aliases, and a kind swap is not
-      // a whole-value replacement.
-      const { definition, ownModule } = declared;
-      const deprecation = readDeprecation(definition.metadata);
-      if (!deprecation || (ownModule && !rootModules.has(ownModule))) return [];
-      // Resolved in the declaring library's scope, then spelled for the file the
-      // warning lands in: `Self.Thing` means nothing there.
-      const declaringScope =
-        scopeResolverForModule((definition.metadata as { module?: string } | undefined)?.module, rootModules, aliasesByModule) ?? aliases;
-      const replacement = deprecation.replacedBy
-        ? quoteKindFor(m, declaringScope.resolveKind(deprecation.replacedBy) ?? deprecation.replacedBy)
-        : undefined;
-      return found({
-        severity: DiagnosticSeverity.Warning,
-        code: "DEPRECATED_KIND",
-        source: SOURCE,
-        // Warning-grade AND a deprecation: the severity says it must eventually be
-        // dealt with, the tag says what it is, and an editor strikes the kind
-        // through on the strength of the second.
-        tags: [DiagnosticTag.Deprecated],
-        message: `Kind ${quotedKindOf(m)} is deprecated: ${deprecation.reason}` + (replacement ? ` Use ${replacement} instead.` : ""),
-        data: { resource, filePath, path: "kind" },
-      });
-    }
-    default:
-      return [];
-  }
 }
 
 /** The alias tables a load-time pass over `manifests` spells kinds in: the
@@ -10105,7 +9852,9 @@ export class StaticAnalyzer {
                   path: pathText(keys),
                 },
               };
-              return importAnchoredDiagnostic(code, documents.module, anchor, written.message, writtenPlaceOf(written));
+              // A holder the reporting analysis checks itself has no written place of its own to cover.
+              const own = rootModules.has(moduleOfManifest(holder) ?? "");
+              return importAnchoredDiagnostic(code, documents.module, anchor, written.message, own ? null : writtenPlaceOf(written));
             },
           }));
           out.push({ expanded, reaches });
@@ -13084,28 +12833,8 @@ export class StaticAnalyzer {
       );
     }
 
-    // Phase 2: extract inline resources from x-telo-ref slots into first-class
-    // manifests, each stamped with its holder's module.
-    const allManifests = normalizeInlineResources(manifests, defs, aliases, aliasesByModule);
-
-    // Phase 2.5: resolve `!ref <name>` sentinels at every ref slot to canonical
-    // {kind, name} objects so downstream phases (validation, dependency graph,
-    // kernel controllers) see a uniform shape. Runs after normalize so both
-    // original and inline-extracted manifests have their sentinels resolved.
-    resolveRefSentinels(allManifests, aliases, aliasesByModule, listResolution(allManifests), defs);
-
-    // Every `x-telo-scope` member is a declaration of its holder's module,
-    // scoped to the holder: it joins the analysed set and runs through every
-    // pass a top-level resource does, and `scopeMembers.relocate` below reports
-    // what a pass finds about it at its place inside the holder.
-    const collectedMembers = collectScopeMembers(allManifests as unknown as ResourceManifest[], (d) =>
-      defs.referenceSites(d, aliases, aliasesByModule),
-    );
-    const scopeMembers = new ScopeMembers([
-      ...collectedMembers.analysed,
-      ...collectedMembers.kindDocuments,
-    ]);
-    allManifests.push(...collectedMembers.analysed.map((member) => member.declaration));
+    // Phases 2 and 2.5 and the scope members: the set every later pass reads.
+    const { allManifests, collectedMembers, scopeMembers } = assembleAnalyzedSet(manifests, defs, aliases, aliasesByModule);
     // A scoped import is no analysed member, yet its `variables:` /
     // `secrets:` are judged as an `imports:` entry's are: its CEL in the
     // import's environment, its inputs against its library's.
@@ -13374,19 +13103,9 @@ export class StaticAnalyzer {
     // The schema registered is the shape's with its `extends` parents folded —
     // what the kernel registers, so a nested `$ref` to it reads the inherited
     // members too.
-    for (const { m, id, schema } of foldedShapesOf(allManifests as unknown as ResourceManifest[], true)) {
-      const typeName = m.metadata.name as string;
-      const ownModule = (m.metadata as { module: string }).module;
-      const registered = defs.registerNamedTypeSchema(id, schema);
-      // Kinds and named types share one `telo://<module>/<Name>` id space. A
-      // collision would leave every `$ref` to that id resolving to the kind's
-      // schema — validating the wrong shape, silently — so it is an error, not
-      // a last-writer-wins.
-      // Judged with the declaration's names.
-      if (!registered && !options?.skipValidation) {
-        diagnostics.push(duplicateSchemaIdDiagnostic(m, ownModule, typeName));
-      }
-    }
+    const duplicateSchemaIds = registerNamedShapeSchemas(defs, foldedShapesOf(allManifests as unknown as ResourceManifest[], true));
+    // Judged with the declaration's names.
+    if (!options?.skipValidation) diagnostics.push(...duplicateSchemaIds);
     // Declared runtime requirements, FIRST among the validators and suppressing
     // the rest for any module this runtime cannot read. A module that adopted
     // newer syntax also produces the vocabulary errors that syntax causes here —

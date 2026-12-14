@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: App }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: ""
+    metadata: { name: member }
+steps:
+  - name: first
+    invoke: { kind: "" }

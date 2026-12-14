@@ -35,7 +35,7 @@ import {
 import { assignConcretePath, navigateConcretePath } from "./manifest-path.js";
 import { visitManifest } from "./manifest-visitor.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reference-reach.js";
+import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reach-sites.js";
 import { holderInputNames } from "./ref-slot.js";
 import { readArgumentMapDefault, stepArgumentMapOf, type ArgumentMapDefault } from "./argument-map-default.js";
 import { withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";

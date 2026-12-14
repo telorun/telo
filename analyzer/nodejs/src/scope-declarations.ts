@@ -2,7 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import { isRefSentinel } from "@telorun/templating";
 import { celEvalModeAt, type CelEvalSites } from "./eval-paths.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { pointerSegments } from "./resource-rule.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
 import { forEachStep, stepBodiesOf } from "./step-bodies.js";

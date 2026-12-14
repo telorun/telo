@@ -1,0 +1,101 @@
+{
+  "diagnostics": [
+    {
+      "code": "SCHEMA_COMPILE_ERROR",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "variables.limit.not.$ref",
+        "resource": {
+          "kind": "Telo.Library",
+          "name": "DanglingRefLib"
+        }
+      },
+      "message": "Telo.Library 'DanglingRefLib': the schema at 'variables.limit' does not compile: its $ref '#/$defs/Negative' names no node of it. A '#' reference is read from the root of 'variables.limit', which is a schema of its own.",
+      "range": {
+        "end": {
+          "character": 68,
+          "line": 2
+        },
+        "start": {
+          "character": 50,
+          "line": 2
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "SCHEMA_COMPILE_ERROR",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "fields.url.allOf[0].$ref",
+        "resource": {
+          "kind": "Telo.NeedType",
+          "name": "Store"
+        }
+      },
+      "message": "Telo.NeedType 'Store': the schema at 'fields.url' does not compile: its $ref '#/properties/url' names no node of it. A '#' reference is read from the root of 'fields.url', which is a schema of its own.",
+      "range": {
+        "end": {
+          "character": 57,
+          "line": 22
+        },
+        "start": {
+          "character": 39,
+          "line": 22
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "SCHEMA_COMPILE_ERROR",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "secrets.token.allOf[0].$ref",
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "DanglingRefApp"
+        }
+      },
+      "message": "Telo.Application 'DanglingRefApp': the schema at 'secrets.token' does not compile: its $ref '#/properties/token' names no node of it. A '#' reference is read from the root of 'secrets.token', which is a schema of its own.",
+      "range": {
+        "end": {
+          "character": 73,
+          "line": 10
+        },
+        "start": {
+          "character": 53,
+          "line": 10
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "SCHEMA_COMPILE_ERROR",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "variables.settings.properties.mode.$ref",
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "DanglingRefApp"
+        }
+      },
+      "message": "Telo.Application 'DanglingRefApp': the schema at 'variables.settings' does not compile: its $ref '#/$defs/Mode' names no node of it. A '#' reference is read from the root of 'variables.settings', which is a schema of its own.",
+      "range": {
+        "end": {
+          "character": 46,
+          "line": 6
+        },
+        "start": {
+          "character": 32,
+          "line": 6
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Application 'DanglingRefApp': the schema at 'variables.settings' does not compile: its $ref '#/$defs/Mode' names no node of it. A '#' reference is read from the root of 'variables.settings', which is a schema of its own.\n  [SCHEMA_COMPILE_ERROR] Telo.Application 'DanglingRefApp': the schema at 'secrets.token' does not compile: its $ref '#/properties/token' names no node of it. A '#' reference is read from the root of 'secrets.token', which is a schema of its own.\n  [SCHEMA_COMPILE_ERROR] Imported library 'DanglingRefLib', reached through import 'Lib': Telo.Library 'DanglingRefLib': the schema at 'variables.limit' does not compile: its $ref '#/$defs/Negative' names no node of it. A '#' reference is read from the root of 'variables.limit', which is a schema of its own.\n  [SCHEMA_COMPILE_ERROR] Telo.NeedType 'Store': the schema at 'fields.url' does not compile: its $ref '#/properties/url' names no node of it. A '#' reference is read from the root of 'fields.url', which is a schema of its own."
+}

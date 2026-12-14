@@ -1,0 +1,4 @@
+kind: Telo.Library
+metadata: { name: DanglingRefLib }
+variables: { limit: { type: integer, not: { $ref: "#/$defs/Negative" } } }
+secrets: { key: { type: string } }

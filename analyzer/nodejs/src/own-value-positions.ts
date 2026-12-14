@@ -10,7 +10,7 @@
  */
 
 import { slotInputsPath, stepItemsOf } from "./derived-slots.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { parseKeys } from "./template-expansion.js";
 import type { OwnValuePositions } from "./value-depth.js";
 

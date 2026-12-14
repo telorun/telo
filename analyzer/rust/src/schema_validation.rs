@@ -386,6 +386,31 @@ impl SchemaValidation {
         self.ajv.registered_document(id)
     }
 
+    /// `addSchema(schema, key, undefined, validate)` over a document already read as JavaScript
+    /// reads it: held to the meta-schema only when `validate`.
+    pub(crate) fn add_json(&mut self, schema: Arc<JsonValue>, key: &str, validate: bool) -> Result<(), String> {
+        self.ajv.add_schema(schema.clone(), Some(key), validate)?;
+        self.documents.insert(key.to_string(), crate::ajv_runtime::json_of(&schema));
+        Ok(())
+    }
+
+    /// Whether a schema is registered under `key`, by key or by id.
+    pub(crate) fn holds_key(&self, key: &str) -> bool {
+        self.ajv.holds_key(key)
+    }
+
+    /// `removeSchema(key)`.
+    pub(crate) fn remove_schema(&mut self, key: &str) {
+        self.ajv.remove_schema(key);
+        self.documents.remove(key);
+    }
+
+    /// The schema id the last failed compile could not resolve — a `MissingRefError`'s
+    /// `missingSchema` — taken.
+    pub(crate) fn take_missing_schema(&mut self) -> Option<String> {
+        self.ajv.take_missing_schema()
+    }
+
     /// Register `schema` under `key` (AJV's `addSchema`), held to the meta-schema first.
     pub fn add_schema(&mut self, schema: &Value, key: &str) -> Result<(), String> {
         self.ajv.add_schema(json_value_of(schema), Some(key), true)?;
@@ -449,6 +474,17 @@ pub fn judged_schema_issues(
     schema: &Arc<JsonValue>,
     stand_ins: StandIns,
 ) -> Result<Vec<SchemaIssue>, String> {
+    Ok(schema_issues(&judged_schema_findings(host, errors, data, schema, stand_ins)?, Some(data)))
+}
+
+/// [`judged_schema_issues`]'s findings, before they are read as issues.
+pub fn judged_schema_findings(
+    host: &SchemaValidation,
+    errors: &[SchemaError],
+    data: &CelValue,
+    schema: &Arc<JsonValue>,
+    stand_ins: StandIns,
+) -> Result<Vec<SchemaError>, String> {
     let twin = std::cell::RefCell::new(SchemaNodeValidator::new(
         SchemaValidation::new(SchemaValidationConfiguration::AnalysisVerbose),
         NodeValidatorOptions { resolve_reference: Box::new(|id| host.registered_document(id)), canonical: None, fill_defaults: None },
@@ -456,8 +492,7 @@ pub fn judged_schema_issues(
     let validate = |node: &Arc<JsonValue>, value: &mut CelValue| twin.borrow_mut().findings(schema, node, value);
     let reference = |node: &Arc<JsonValue>, reference: &str| twin.borrow_mut().reference(node, reference);
     let mut judgment = SchemaJudgment { value: data.clone(), schema: schema.clone(), stand_ins, validate: &validate, reference: &reference };
-    let judged = judge_schema_findings(errors, &mut judgment)?;
-    Ok(schema_issues(&judged, Some(data)))
+    judge_schema_findings(errors, &mut judgment)
 }
 
 /// `validateAgainstSchema`: a value validated under `analysis`, an instance value opaque —
@@ -472,6 +507,66 @@ pub fn validate_against_schema(data: &CelValue, schema: &Value) -> Result<Vec<Sc
     }
     check_value_depth(data)?;
     let mut host = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
+    let arc = json_value_of(schema);
+    let Ok(compiled) = host.compile_json(arc.clone()) else { return Ok(Vec::new()) };
+    let errors = compiled.validate(data)?.errors;
+    if errors.is_empty() {
+        return Ok(Vec::new());
+    }
+    judged_schema_issues(&host, &errors, data, &arc, StandIns::new())
+}
+
+/// `validateAgainstSchemaWithShapes`: [`validate_against_schema`] where `schema` may reference
+/// named shapes by canonical id, each read through `shape_of` and registered on a fresh instance
+/// under its id. A reference `shape_of` does not answer, or a shape recursing in place, leaves
+/// the value unjudged.
+pub fn validate_against_schema_with_shapes(
+    data: &CelValue,
+    schema: &Value,
+    shape_of: &dyn Fn(&str) -> Option<Value>,
+) -> Result<Vec<SchemaIssue>, String> {
+    fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, reached: &mut indexmap::IndexMap<String, Value>, unresolved: &mut bool) {
+        match node {
+            Value::Array(items) => items.iter().for_each(|item| visit(item, shape_of, reached, unresolved)),
+            Value::Object(map) => {
+                for (key, value) in map {
+                    if key == "$ref" {
+                        let Some(reference) = value.as_str() else { continue };
+                        let id = reference.split('#').next().unwrap_or_default();
+                        if telorun_sdk_core::parse_canonical_type_schema_id(id).is_none() || reached.contains_key(id) {
+                            continue;
+                        }
+                        let Some(shape) = shape_of(id) else {
+                            *unresolved = true;
+                            continue;
+                        };
+                        reached.insert(id.to_string(), shape.clone());
+                        visit(&shape, shape_of, reached, unresolved);
+                    } else if !key.starts_with("x-telo-") {
+                        visit(value, shape_of, reached, unresolved);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut reached = indexmap::IndexMap::new();
+    let mut unresolved = false;
+    visit(schema, shape_of, &mut reached, &mut unresolved);
+    if reached.is_empty() && !unresolved {
+        return validate_against_schema(data, schema);
+    }
+    if unresolved || crate::schema_in_place_cycle::recurses_in_place(schema, &|id| reached.get(id).cloned()) {
+        return Ok(Vec::new());
+    }
+    check_value_depth(data)?;
+    let mut host = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
+    for (id, shape) in &reached {
+        // A shape that does not register is its author's, reported where it is declared.
+        if host.add_json(json_value_of(shape), id, false).is_err() {
+            return Ok(Vec::new());
+        }
+    }
     let arc = json_value_of(schema);
     let Ok(compiled) = host.compile_json(arc.clone()) else { return Ok(Vec::new()) };
     let errors = compiled.validate(data)?.errors;

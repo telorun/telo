@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: DeprecatedApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Legacy, deprecated: { reason: Kept for one more release. } }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Lib.Old
+    metadata: { name: member }
+steps:
+  - name: library
+    invoke: { kind: Lib.Old }
+  - name: own
+    invoke: { kind: Self.Legacy }
+---
+# Neither kernel runs the deprecated kinds, so a misspelled capability refuses the load
+# in both on that alone.
+kind: Telo.Definition
+metadata: { name: Unrun }
+capability: Telo.Invokable

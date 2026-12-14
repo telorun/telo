@@ -1,0 +1,221 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_INPUT_TYPE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.passing",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.passing' declares 'inputType: {\"type\":\"object\"}', which is not a JSON Schema object naming the members the holder passes under 'properties' (e.g. '{ properties: { time: { x-telo-type: Telo.Timestamp } } }'); anything else reads as absent, so the target would be judged as if the author's map were the whole call.",
+      "range": {
+        "end": {
+          "character": 93,
+          "line": 17
+        },
+        "start": {
+          "character": 13,
+          "line": 17
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TYPE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.returning",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.returning' declares 'outputType: [\"object\"]', which is not a JSON Schema object. It names the shape the target's output must have (e.g. '{ type: object, required: [output] }'); anything else reads as absent, so the slot would accept a target returning anything.",
+      "range": {
+        "end": {
+          "character": 88,
+          "line": 16
+        },
+        "start": {
+          "character": 15,
+          "line": 16
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_THROWS_THROUGH",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.throwing",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.throwing' declares 'throwsThrough: \"yes\"', which is not a boolean. Only 'true' declares that throws from this slot's target surface through the declaring resource; anything else reads as absent, which silently stops its catch list from enclosing what it holds.",
+      "range": {
+        "end": {
+          "character": 87,
+          "line": 15
+        },
+        "start": {
+          "character": 14,
+          "line": 15
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_USE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.cased",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.cased' declares unrecognized use 'dispatch'. Valid uses: schema, dependency, call, detached, trigger.inbound, trigger.consumer. An unrecognized token would silently degrade the slot to the legacy no-use reading.",
+      "range": {
+        "end": {
+          "character": 0,
+          "line": 15
+        },
+        "start": {
+          "character": 6,
+          "line": 12
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_USE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.cased",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.cased' has a 'use' case map whose 'by' is not a JSON Pointer. 'by' names a sibling field of the object enclosing the slot, e.g. '/detach'.",
+      "range": {
+        "end": {
+          "character": 0,
+          "line": 15
+        },
+        "start": {
+          "character": 6,
+          "line": 12
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_USE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.misspelled",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.misspelled' declares unrecognized use 'cal'. Valid uses: schema, dependency, call, detached, trigger.inbound, trigger.consumer. An unrecognized token would silently degrade the slot to the legacy no-use reading.",
+      "range": {
+        "end": {
+          "character": 66,
+          "line": 10
+        },
+        "start": {
+          "character": 16,
+          "line": 10
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_MISSING_KIND",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.kindless",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.kindless' declares no 'kind'. The structured form is '{ kind: <Alias>.<Kind> | [<kinds>], use: <use> }' — without a kind the slot constrains nothing and the editor has nothing to pick against.",
+      "range": {
+        "end": {
+          "character": 43,
+          "line": 9
+        },
+        "start": {
+          "character": 14,
+          "line": 9
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_UNKNOWN_KEY",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.typo",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.typo' declares unrecognized key 'input'. Known keys: callsCoReferrers, completedWhen, inputType, inputs, kind, observes, outputTo, outputType, passes, restInputs, throwsThrough, use. An unrecognized key is read by nothing, so it has exactly the effect of leaving it out.",
+      "range": {
+        "end": {
+          "character": 75,
+          "line": 18
+        },
+        "start": {
+          "character": 10,
+          "line": 18
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_USE_CONFLICT",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.either",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref branches at 'schema.properties.either' declare disagreeing uses (call vs dependency). 'use' is a property of the slot, never of a branch — declare several acceptable kinds as one 'kind: [<kinds>]' list with one 'use'.",
+      "range": {
+        "end": {
+          "character": 0,
+          "line": 23
+        },
+        "start": {
+          "character": 6,
+          "line": 20
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_MISSING_KIND] x-telo-ref at 'schema.properties.kindless' declares no 'kind'. The structured form is '{ kind: <Alias>.<Kind> | [<kinds>], use: <use> }' — without a kind the slot constrains nothing and the editor has nothing to pick against.\n  [X_TELO_REF_INVALID_USE] x-telo-ref at 'schema.properties.misspelled' declares unrecognized use 'cal'. Valid uses: schema, dependency, call, detached, trigger.inbound, trigger.consumer. An unrecognized token would silently degrade the slot to the legacy no-use reading.\n  [X_TELO_REF_INVALID_USE] x-telo-ref at 'schema.properties.cased' declares unrecognized use 'dispatch'. Valid uses: schema, dependency, call, detached, trigger.inbound, trigger.consumer. An unrecognized token would silently degrade the slot to the legacy no-use reading.\n  [X_TELO_REF_INVALID_USE] x-telo-ref at 'schema.properties.cased' has a 'use' case map whose 'by' is not a JSON Pointer. 'by' names a sibling field of the object enclosing the slot, e.g. '/detach'.\n  [X_TELO_REF_INVALID_THROWS_THROUGH] x-telo-ref at 'schema.properties.throwing' declares 'throwsThrough: \"yes\"', which is not a boolean. Only 'true' declares that throws from this slot's target surface through the declaring resource; anything else reads as absent, which silently stops its catch list from enclosing what it holds.\n  [X_TELO_REF_INVALID_OUTPUT_TYPE] x-telo-ref at 'schema.properties.returning' declares 'outputType: [\"object\"]', which is not a JSON Schema object. It names the shape the target's output must have (e.g. '{ type: object, required: [output] }'); anything else reads as absent, so the slot would accept a target returning anything.\n  [X_TELO_REF_INVALID_INPUT_TYPE] x-telo-ref at 'schema.properties.passing' declares 'inputType: {\"type\":\"object\"}', which is not a JSON Schema object naming the members the holder passes under 'properties' (e.g. '{ properties: { time: { x-telo-type: Telo.Timestamp } } }'); anything else reads as absent, so the target would be judged as if the author's map were the whole call.\n  [X_TELO_REF_UNKNOWN_KEY] x-telo-ref at 'schema.properties.typo' declares unrecognized key 'input'. Known keys: callsCoReferrers, completedWhen, inputType, inputs, kind, observes, outputTo, outputType, passes, restInputs, throwsThrough, use. An unrecognized key is read by nothing, so it has exactly the effect of leaving it out.\n  [X_TELO_REF_USE_CONFLICT] x-telo-ref branches at 'schema.properties.either' declare disagreeing uses (call vs dependency). 'use' is a property of the slot, never of a branch — declare several acceptable kinds as one 'kind: [<kinds>]' list with one 'use'."
+}

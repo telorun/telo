@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use telo_templating::{expansion_tag_of, ref_sentinel_source};
 
-use crate::definition_kind_map::{parse_canonical_type_schema_id, parse_telo_type_ref};
+use telorun_sdk_core::{parse_canonical_type_schema_id, parse_telo_type_ref};
 use crate::loaded_types::{LoadedGraph, LoadedModule};
 use crate::manifest_navigation::resolve_schema_pointer;
 use crate::manifest_schemas::manifest_fragment;
@@ -19,6 +19,7 @@ use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::schema_reference::schema_reference_parts;
 use crate::system_kinds::JSON_SCHEMA;
 use crate::types::{kind_of, name_of};
+use crate::validate_resource_rules::{Place, RuleShapeLookup};
 
 /// The named shapes of a loaded graph, by the module declaring them.
 pub struct NamedShapes<'g> {
@@ -89,6 +90,17 @@ impl<'g> NamedShapes<'g> {
             Some(alias) if alias == module => self.shape(module, &target.name),
             Some(_) => None,
         }
+    }
+}
+
+impl<'g> RuleShapeLookup<'g> for NamedShapes<'g> {
+    fn referenced(&self, reference: &str, at: &Place<'g>) -> Option<Place<'g>> {
+        let (node, root) = self.reference(reference, at.module)?;
+        Some(Place { node, root, module: at.module })
+    }
+
+    fn named_place(&self, value: &Value, module: Option<&'g str>) -> Option<Place<'g>> {
+        self.named(value, module).map(|schema| Place::root_of(schema, module))
     }
 }
 

@@ -59,6 +59,17 @@ describe("a repeat past references in an imported library", () => {
     ]);
   });
 
+  it("names no written place for a holder the reporting analysis checks itself", async () => {
+    const written = (await check("app-odd.yaml"))
+      .filter((d) => d.code === "REPEAT_NUMERIC_KEY")
+      .map((d) => [(d.data as { path?: string }).path, (d.data as { writtenAt?: unknown }).writtenAt])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    expect(written).toEqual([
+      ["imports.Borrowing", undefined],
+      ["imports.OddStack", { filePath: expect.stringMatching(/stack-odd\.yaml$/), path: "items.2024", resource: { kind: "Acme.Holder", name: "oddHolder" } }],
+    ]);
+  });
+
   it("leaves a holder supplied from another library to the run", async () => {
     expect(await errors("app-open.yaml")).toEqual([numericKey("OddStack", "oddHolder", "Board")]);
   });

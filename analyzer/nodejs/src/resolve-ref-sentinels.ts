@@ -3,7 +3,7 @@ import { inheritSchemaPlace } from "./schema-provenance.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { KindResolver } from "./module-alias-scope.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { isForwardedDeclaration, isForwardedShape } from "./forwarded-declaration.js";

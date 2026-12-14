@@ -28,7 +28,7 @@ import type { DefinitionLookup } from "./definition-registry.js";
 import { effectiveContractField } from "./extends-resolution.js";
 import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
 import { holderInputNames } from "./ref-slot.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";

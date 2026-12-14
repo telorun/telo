@@ -83,7 +83,7 @@ import { countNodes } from "./key-parts.js";
 import type { CutPointHolder } from "./key-door.js";
 import { wayTo } from "./shallow-member.js";
 import { isAtOrAbove } from "./relation-sites.js";
-import type { ConditionedReachSite } from "./reference-reach.js";
+import type { ConditionedReachSite } from "./reach-sites.js";
 import { APP_DOMAIN, lifetimeDomains, reExportedOwner, type LifetimeDomain } from "./call-graph.js";
 import { kindIsA } from "./co-referrer-slot.js";
 import { coReferrerKindIn } from "./validate-co-referrers.js";

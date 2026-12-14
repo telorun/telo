@@ -32,6 +32,8 @@ pub struct AliasResolver {
     re_exported_kinds: HashMap<String, String>,
     /// Aliases crossing no import boundary, whose module's names are never gated.
     ungated: HashSet<String>,
+    /// `<alias>.<name>` → the module declaring an instance or named shape an import re-exports.
+    re_exported_resources: HashMap<String, String>,
 }
 
 impl AliasResolver {
@@ -59,6 +61,18 @@ impl AliasResolver {
     /// `<alias>.<suffix>` re-exports the kind canonically named `canonical_kind`.
     pub fn register_kind_re_export(&mut self, alias: &str, suffix: &str, canonical_kind: &str) {
         self.re_exported_kinds.insert(format!("{alias}.{suffix}"), canonical_kind.to_string());
+    }
+
+    /// `<alias>.<name>` re-exports the instance or named shape `owner_module` declares.
+    pub fn register_resource_re_export(&mut self, alias: &str, name: &str, owner_module: &str) {
+        self.re_exported_resources.insert(format!("{alias}.{name}"), owner_module.to_string());
+    }
+
+    /// The module declaring the instance or named shape `name` reached through `alias`: the
+    /// owner a re-export leads to, else the alias's target — so a re-exported shape keeps its
+    /// owner's identity.
+    pub fn declaring_module(&self, alias: &str, name: &str) -> Option<&str> {
+        self.re_exported_resources.get(&format!("{alias}.{name}")).or_else(|| self.import_aliases.get(alias)).map(String::as_str)
     }
 
     /// The module an alias names.

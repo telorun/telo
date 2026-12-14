@@ -1,6 +1,6 @@
 import type { ResourceDefinition } from "@telorun/sdk";
 import { effectiveAuthorSchema, type DefResolver } from "./extends-resolution.js";
-import { declaredReach } from "./reference-reach.js";
+import { declaredReach } from "./declared-reach.js";
 import { pointerToPath } from "./resource-rule.js";
 import { readRefSlot } from "./ref-slot.js";
 import { forEachRefSlotNode } from "./validate-ref-slots.js";

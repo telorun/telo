@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.textual' declares 'completedWhen: /flags/label', but '/flags/label' is not declared 'type: boolean'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.textual.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "after": "' declares 'completedWhen: /flags/label', but '/flags/label' is not declared 'type: boolean'.",
+            "place": "schema.properties.textual",
+            "from": 0,
+            "path": "schema.properties.textual.x-telo-ref.completedWhen",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 92
+        },
+        "end": {
+          "line": 18,
+          "character": 104
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.textual' declares 'completedWhen: /flags/label', but '/flags/label' is not declared 'type: boolean'."
+}

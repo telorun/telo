@@ -5,7 +5,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { type DefResolver, effectiveContractField } from "./extends-resolution.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { reachSites, siteRefEntry, type ReachSite } from "./reference-reach.js";
+import { reachSites, siteRefEntry, type ReachSite } from "./reach-sites.js";
 import { holderPassedNames, slotHolderInputs } from "./derived-slots.js";
 import { holderInputNames } from "./ref-slot.js";
 import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";

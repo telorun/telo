@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:MemberShapeApp/Amount#/properties/absent from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 2
+        },
+        "end": {
+          "line": 13,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[1].schema"
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 12
+        },
+        "end": {
+          "line": 22,
+          "character": 61
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:MemberShapeApp/Amount#/properties/absent from id #\n  [SCHEMA_IN_PLACE_CYCLE] Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'."
+}

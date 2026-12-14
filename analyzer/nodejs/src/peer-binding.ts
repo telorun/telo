@@ -84,7 +84,8 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, MODULE_PATH_ENGINE } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { KindResolver } from "./module-alias-scope.js";
-import type { DeclaredReach, ReachSite } from "./reference-reach.js";
+import type { DeclaredReach } from "./declared-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import {
   dynamicNode,

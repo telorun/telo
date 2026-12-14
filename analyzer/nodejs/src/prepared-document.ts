@@ -28,7 +28,7 @@ import { parseYamlText } from "./parse-loaded-file.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { precompileDoc } from "./precompile.js";
 import { METADATA_RESERVED_FIELD, metadataStampMessage, writtenMetadataStamps } from "./metadata-stamps.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { setOwnProperty } from "./own-property.js";
 import { possibleUses, type RefUse } from "./ref-slot.js";
 import {

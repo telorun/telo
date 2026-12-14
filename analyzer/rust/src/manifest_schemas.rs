@@ -2,7 +2,9 @@
 //! `$ref` the shared fragments (`telo://manifest#/$defs/<Name>`). Mirrors
 //! `ManifestRootSchema` of `../../nodejs/src/manifest-schemas.ts`: the fragments of
 //! `sdk/builtins/fragments/`, each as written, lexically by name — and the validation half of
-//! that file's `expandManifestFragments` ([`expand_manifest_fragments`]).
+//! that file's `expandManifestFragments` ([`expand_manifest_fragments`]), and the reference
+//! reach's reading of it: a reference to a recursive fragment localized and stamped with its
+//! name, followed into the fragment's expanded body ([`expanded_for_reach`]).
 
 use std::sync::{Arc, OnceLock};
 
@@ -13,6 +15,15 @@ include!(concat!(env!("OUT_DIR"), "/manifest_fragments.rs"));
 
 /// The id the manifest root is registered under.
 pub const MANIFEST_SCHEMA_URI: &str = "telo://manifest";
+
+/// A `$defs` key the analyzer reserves for a hoisted copy of a manifest fragment.
+pub fn is_hoisted_fragment_def_key(key: &str) -> bool {
+    key.starts_with("telo:")
+}
+
+/// The keywords whose value maps names an author chose to schemas.
+pub const NAME_MAP_KEYWORDS: [&str; 6] =
+    ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"];
 
 /// The manifest root: `{ $id: telo://manifest, $defs: { <fragment>… } }`.
 pub fn manifest_root_schema() -> Arc<JsonValue> {
@@ -78,6 +89,55 @@ fn referenced_fragments(node: &serde_json::Value, out: &mut std::collections::Ha
         }
         _ => {}
     }
+}
+
+/// The recursive fragment a reference names once expansion localized it: a
+/// `telo://manifest#/$defs/<Name>` reference to a recursive fragment, stamped with its name.
+pub fn localized_fragment_name(node: &serde_json::Value) -> Option<&str> {
+    let name = fragment_name_of(node)?;
+    (recursive_fragments().contains(name) && node.get(X_TELO_FRAGMENT).and_then(serde_json::Value::as_str) == Some(name))
+        .then_some(name)
+}
+
+/// [`expand_manifest_fragments`] as the reference reach reads its result: every reference to a
+/// recursive fragment stamped with its name, as Node's localized reference is.
+pub fn expanded_for_reach(schema: &serde_json::Value) -> serde_json::Value {
+    let mut expanded = expand_manifest_fragments(schema);
+    stamp_recursive_references(&mut expanded);
+    expanded
+}
+
+fn stamp_recursive_references(node: &mut serde_json::Value) {
+    match node {
+        serde_json::Value::Array(items) => items.iter_mut().for_each(stamp_recursive_references),
+        serde_json::Value::Object(_) => {
+            if let Some(name) = fragment_name_of(node).filter(|name| recursive_fragments().contains(*name)).map(str::to_string) {
+                node[X_TELO_FRAGMENT] = serde_json::Value::String(name);
+            }
+            if let serde_json::Value::Object(map) = node {
+                map.values_mut().for_each(stamp_recursive_references);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The node a localized reference to the recursive fragment `name` resolves to: its body,
+/// expanded for the reach and stamped with its name, as Node hoists it.
+pub fn localized_fragment_body(name: &str) -> Option<&'static serde_json::Value> {
+    static BODIES: OnceLock<std::collections::HashMap<String, serde_json::Value>> = OnceLock::new();
+    BODIES
+        .get_or_init(|| {
+            recursive_fragments()
+                .iter()
+                .filter_map(|name| {
+                    let mut body = expanded_for_reach(manifest_fragment(&format!("{FRAGMENT_PREFIX}{name}"))?);
+                    body.as_object_mut()?.insert(X_TELO_FRAGMENT.into(), serde_json::Value::String(name.clone()));
+                    Some((name.clone(), body))
+                })
+                .collect()
+        })
+        .get(name)
 }
 
 /// `RECURSIVE_FRAGMENTS`: the fragments that reach themselves through their references.

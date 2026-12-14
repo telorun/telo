@@ -33,7 +33,7 @@
 //   policy Never. The `ingress` and `gateway` configurations also run an editor session through the
 //   control plane's `/runner/v1`, signed in at its own sign-in page with a DPoP key of the script's, and
 //   reach it over the routing layer: they read the newest published http-server, docker and container
-//   modules, so the cluster's nodes reach ghcr.io and Docker Hub. The runtime image is what deployed applications run, pushed to a registry both the
+//   modules this runtime accepts (the version `telo upgrade` of this tree's CLI selects), so the cluster's nodes reach ghcr.io and Docker Hub. The runtime image is what deployed applications run, pushed to a registry both the
 //   control plane and the nodes reach. The two `next` images are the control plane at the next
 //   release and at one whose agent image no node holds: the self-update and its rollback; the stack's
 //   `helm upgrade` moves to the next control plane image and the next agent image.
@@ -1566,11 +1566,20 @@ class RunnerClient {
   }
 }
 
-/** The import line of the newest published version of `repository`, pinned, and its module document (the first). */
+/** The import line of the newest published version of `repository` this runtime accepts, pinned, and its module document (the first).
+ *  The selection is `telo upgrade`'s over this tree's CLI: a pin no registry holds is moved to the newest version the runtime
+ *  accepts, which a release published ahead of this tree's record is not. */
 function published(repository) {
-  const said = JSON.parse(teloCli(["module", "manifest", repository, "--json"]));
-  const ref = said.ref.startsWith("oci://") ? said.ref : `${repository}@${said.ref}`;
-  return { source: `${ref}#${said.integrity}`, manifest: parseAllDocuments(said.manifest)[0].toJS() };
+  const probe = join(work, `select-${repository.split("/").pop()}.yaml`);
+  writeFileSync(probe, `kind: Telo.Application\nmetadata: { name: Select, version: 1.0.0 }\nimports:\n  Module: ${repository}@0.0.0\ntargets: []\n`);
+  const said = JSON.parse(teloCli(["upgrade", probe, "-o", "json"]));
+  const held = said.heldBack.flatMap((entry) => entry.lines);
+  const chosen = said.upgrades.find((entry) => entry.packagePath === repository);
+  if (!chosen) throw new Error(`no published version of ${repository} is accepted by ${thisTelo()}${held.length ? `:\n  ${held.join("\n  ")}` : said.errorCount ? " (the registry could not be read)" : " (none is published)"}`);
+  console.log(`${repository}: reading ${chosen.to}${held.length ? `; ${held.join(" ")}` : ""}`);
+  const source = parse(readFileSync(probe, "utf8")).imports.Module;
+  const manifest = JSON.parse(teloCli(["module", "manifest", `${repository}@${chosen.to}`, "--json"])).manifest;
+  return { source, manifest: parseAllDocuments(manifest)[0].toJS() };
 }
 
 /** An application of a session: a page at its port, and, `withContainer`, one container through the session's

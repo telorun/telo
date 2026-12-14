@@ -6,7 +6,7 @@
 //! library as the entry's import edges first reach it. The flatten of the instances
 //! (`flattenForAnalyzer`, `selectModuleManifestsForAnalysis`: exported instances, the internal
 //! resources they call, the shapes a contract names, per-import-path copies) is owed to
-//! `3b-7`, and a scope member's `Telo.Import` has no twin, since this loader walks none. What a
+//! 3b-7b Part B, with the `!ref` resolution that reads it, and a scope member's `Telo.Import` has no twin, since this loader walks none. What a
 //! library's `reexport: true` imports bring joins its kind entries and its gate; the resource
 //! entries they bring join nothing here, since no resource-owner table or re-export forwarding is
 //! ported.
@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use serde_json::Value;
 
 use crate::export_entries::{
-    parse_export_entry, resolve_exported_kinds, stamp_exported_kinds, stamp_re_exported_kinds, KindModule,
+    KindModule, ResourceModule, parse_export_entry, resolve_exported_kinds, resolve_exported_resource_owners, stamp_exported_kinds, stamp_re_exported_kinds, stamp_re_exported_resources,
 };
 use crate::import_stamps::ImportStamps;
 use crate::inline_imports::IMPORT;
@@ -85,6 +85,7 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
     let mut owner_source_of: HashMap<&str, &str> = HashMap::new();
     let mut kind_modules: Vec<KindModule> = Vec::new();
     let mut declared_kinds: HashMap<String, Vec<String>> = HashMap::new();
+    let mut resource_modules: Vec<(&str, &Value, Vec<String>)> = Vec::new();
     let reexports = graph_reexports(graph);
     for (source, module) in &graph.modules {
         if *source == graph.root_source {
@@ -105,6 +106,8 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
                 entries.iter().copied().chain(computed.iter().map(String::as_str)).map(|entry| parse_export_entry(entry).name.to_string()).collect(),
             );
         }
+        let computed_resources = reexports.get(source).map(|computed| reexport_entry_texts(computed, "resources")).unwrap_or_default();
+        resource_modules.push((name, library, computed_resources));
         kind_modules.push(KindModule { module: name, exports_kinds: entries, reexported_kinds: computed });
     }
     let alias_to_module = |module: &str, alias: &str| {
@@ -112,6 +115,24 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
         graph.import_edges.get(*owner)?.get(alias).map(|edge| edge.target_module_name.clone())
     };
     let exported_kinds = resolve_exported_kinds(&kind_modules, &alias_to_module);
+    let computed_resources: Vec<Vec<Value>> =
+        resource_modules.iter().map(|(_, _, computed)| computed.iter().map(|entry| Value::String(entry.clone())).collect()).collect();
+    let resource_modules: Vec<ResourceModule> = resource_modules
+        .iter()
+        .zip(&computed_resources)
+        .map(|((module, library, _), computed)| ResourceModule {
+            module,
+            exported: library
+                .get("exports")
+                .and_then(|exports| exports.get("resources"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .chain(computed)
+                .collect(),
+        })
+        .collect();
+    let resource_owners = resolve_exported_resource_owners(&resource_modules, &alias_to_module);
 
     let mut imports: Vec<(&mut ImportStamps, &str)> = Vec::new();
     for document in manifests.iter_mut() {
@@ -129,5 +150,6 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
         imports.push((&mut document.import, edge.target_module_name.as_str()));
     }
     stamp_re_exported_kinds(&mut imports, &exported_kinds);
+    stamp_re_exported_resources(&mut imports, &resource_owners);
     stamp_exported_kinds(&mut imports, &declared_kinds);
 }

@@ -89,6 +89,11 @@ pub fn quoted_kind_in(kind: &str, module: Option<&str>) -> String {
     in_module(module, |scope| quote_written_kind(kind, scope))
 }
 
+/// The canonical kind `canonical`, named for a reader of a file of `module`.
+pub fn print_kind_in(canonical: &str, module: Option<&str>) -> String {
+    in_module(module, |scope| print_kind(canonical, scope, None))
+}
+
 /// The canonical kind `canonical`, named for a reader of a file of `module`, quoted.
 pub fn quote_kind_in(canonical: &str, module: Option<&str>) -> String {
     in_module(module, |scope| quote_kind(canonical, scope, None))

@@ -3,7 +3,7 @@ import { isTaggedSentinel } from "@telorun/templating";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { ScopeMemberIndex, WrittenInside } from "./placement.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { scopeAddress, scopeSiteKey, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import {
   declaredScopes,

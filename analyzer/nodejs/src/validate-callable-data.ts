@@ -60,7 +60,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { isModuleKind } from "./module-kinds.js";
 import { injectedNeedOf, needTypeOf, readNeeds } from "./need-type.js";
 import { importAnchoredDiagnostic } from "./reaching-import.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
 import { computedValue } from "./ref-slot-computed.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";

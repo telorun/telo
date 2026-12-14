@@ -1,7 +1,7 @@
 import type { ResourceDefinition } from "@telorun/sdk";
 import { kindIsA } from "./co-referrer-slot.js";
 import { effectiveAuthorSchema, type DefResolver } from "./extends-resolution.js";
-import { declaredReach } from "./reference-reach.js";
+import { declaredReach } from "./declared-reach.js";
 import type { CoReferrerCall } from "./ref-slot.js";
 import { pointerToPath } from "./resource-rule.js";
 

@@ -145,6 +145,10 @@ pub struct DiagnosticData {
     /// declaring module's own check reports it at.
     #[serde(rename = "writtenAt", skip_serializing_if = "Option::is_none")]
     pub written_at: Option<WrittenAt>,
+    /// The family of pass that emitted the finding, stamped only while a test observes families
+    /// (`analysis_families`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family: Option<String>,
 }
 
 /// Where a defect is written, Node's `WrittenAt`.

@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: DanglingRefApp }
+variables:
+  settings:
+    env: SETTINGS
+    type: object
+    properties: { mode: { $ref: "#/$defs/Mode" }, level: { $ref: "#/$defs/Level" } }
+    $defs: { Level: { type: integer } }
+    default: { level: 1 }
+secrets:
+  token: { env: TOKEN, type: string, allOf: [{ $ref: "#/properties/token" }], default: secret }
+imports:
+  Lib:
+    source: ./lib
+    variables:
+      limit: !cel "variables.settings.level"
+    secrets:
+      key: !cel "secrets.token"
+---
+kind: Telo.NeedType
+metadata: { name: Store }
+fields:
+  url: { type: string, allOf: [{ $ref: "#/properties/url" }] }
+  port: { $ref: "#/$defs/Port", $defs: { Port: { type: integer } } }

@@ -6,21 +6,45 @@
 //! plain encoding — an Application binding's default against the residual schema, a
 //! Library's against the rest of its entry — with a host path standing as the anchor it is
 //! resolved against. Entry-module-scoped: a dependency's inputs are its author's to fix.
+//!
+//! A named shape an entry references is read by its canonical id, the entry made canonical in
+//! the declaring module first, through `shape_of` — the plain shape reader's class of it
+//! (`document_findings::input_shape_lookup`). A shape it does not answer, absent or not read,
+//! leaves the default unjudged.
 
 use std::collections::HashSet;
 
+use indexmap::IndexMap;
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
 
+use crate::alias_resolver::AliasResolver;
 use crate::host_path_slot::host_anchor_for;
+use crate::manifest_navigation::resolve_schema_pointer;
+use crate::module_alias_scope::declaring_module_scope;
 use crate::plain_literal_decoding::walk_text_leaves;
 use crate::residual_schema::residual_entry_schema;
+use crate::resolve_schema_type_refs::{canonical_shape_schema, with_canonical_ref_sentinels};
 use crate::schema_error_report::value_type_refusal_code;
-use crate::schema_validation::{schema_nesting_exceeded_message, validate_against_schema, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
+use crate::schema_validation::{schema_nesting_exceeded_message, validate_against_schema_with_shapes, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::types::{AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
-use crate::value_type_defaults::decode_plain_literal;
+use crate::value_type_defaults::decode_plain_literal_with;
 use crate::kind_spelling::printed_kind_in;
+
+/// The alias scopes a module document's entries are read in.
+pub struct InputDefaultsScope<'a> {
+    pub aliases: &'a AliasResolver,
+    pub aliases_by_module: &'a IndexMap<String, AliasResolver>,
+    pub root_modules: &'a HashSet<String>,
+}
+
+/// `canonicalInModule`: `schema` with every named-shape reference made canonical in `module`.
+pub fn canonical_in_module(schema: &Value, module: &str, scope: &InputDefaultsScope) -> Value {
+    let table = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
+    let declaring = |alias: &str, name: &str| table.declaring_module(alias, name).map(str::to_string);
+    canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(module), &declaring), module, &declaring)
+}
 
 const APPLICATION: &str = "Telo.Application";
 const LIBRARY: &str = "Telo.Library";
@@ -40,7 +64,7 @@ fn holds_tag(value: &Value) -> bool {
 }
 
 /// `fallback` with every text at a host-path slot replaced by the anchor.
-fn anchored(fallback: &Value, schema: &Value) -> Value {
+fn anchored<'s>(fallback: &Value, schema: &'s Value, external: &crate::schema_compat::ExternalSchemaResolver<'s>) -> Value {
     let mut pointers = Vec::new();
     walk_text_leaves::<()>(
         fallback,
@@ -51,7 +75,7 @@ fn anchored(fallback: &Value, schema: &Value) -> Value {
             }
             Ok(())
         },
-        None,
+        Some(external),
     )
     .expect("the walk raises nothing");
     let mut out = fallback.clone();
@@ -63,7 +87,56 @@ fn anchored(fallback: &Value, schema: &Value) -> Value {
     out
 }
 
-pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &HashSet<String>) -> Vec<AnalysisDiagnostic> {
+/// Each shape a schema reaches by canonical id, read once through `shape_of`, for the decoding's
+/// references: the node a reference names, in its shape.
+struct ReachedShapes {
+    shapes: IndexMap<String, Option<Value>>,
+}
+
+impl ReachedShapes {
+    fn of(schema: &Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Self {
+        fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, shapes: &mut IndexMap<String, Option<Value>>) {
+            match node {
+                Value::Array(items) => items.iter().for_each(|item| visit(item, shape_of, shapes)),
+                Value::Object(map) => {
+                    for (key, value) in map {
+                        if key != "$ref" {
+                            if !key.starts_with("x-telo-") {
+                                visit(value, shape_of, shapes);
+                            }
+                            continue;
+                        }
+                        let Some(id) = value.as_str().and_then(|reference| reference.split('#').next()) else { continue };
+                        if telorun_sdk_core::parse_canonical_type_schema_id(id).is_none() || shapes.contains_key(id) {
+                            continue;
+                        }
+                        let shape = shape_of(id);
+                        shapes.insert(id.to_string(), shape.clone());
+                        if let Some(shape) = shape {
+                            visit(&shape, shape_of, shapes);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut shapes = IndexMap::new();
+        visit(schema, shape_of, &mut shapes);
+        ReachedShapes { shapes }
+    }
+
+    fn resolve(&self, reference: &str) -> Option<&Value> {
+        let (id, pointer) = reference.split_once('#').map(|(id, pointer)| (id, format!("#{pointer}"))).unwrap_or((reference, "#".to_string()));
+        resolve_schema_pointer(self.shapes.get(id)?.as_ref()?, &pointer)
+    }
+}
+
+pub fn validate_input_defaults(
+    documents: &[SourcedDocument],
+    root_modules: &HashSet<String>,
+    scope: &InputDefaultsScope,
+    shape_of: &dyn Fn(&str) -> Option<Value>,
+) -> Vec<AnalysisDiagnostic> {
     let mut out = Vec::new();
     for document in documents {
         let manifest = document.manifest;
@@ -86,16 +159,19 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
                 // `default: null` declares that the input may be absent, whatever its type;
                 // a default holding a tag is never read as a value.
                 let Some(fallback) = entry.get("default").filter(|d| !d.is_null() && !holds_tag(d)) else { continue };
-                let schema = if entry.contains_key("env") || entry.contains_key("arg") {
+                let written = if entry.contains_key("env") || entry.contains_key("arg") {
                     residual_entry_schema(raw)
                 } else {
                     let mut rest = entry.clone();
                     rest.remove("default");
                     Value::Object(rest)
                 };
-                let value = decode_plain_literal(&anchored(fallback, &schema), &schema);
+                let schema = canonical_in_module(&written, name, scope);
+                let reached = ReachedShapes::of(&schema, shape_of);
+                let external = |reference: &str| reached.resolve(reference);
+                let value = decode_plain_literal_with(&anchored(fallback, &schema, &external), &schema, &external);
                 // A validation that could not finish is the schema's own finding.
-                let issues = match validate_against_schema(&value, &schema) {
+                let issues = match validate_against_schema_with_shapes(&value, &schema, &|id| reached.shapes.get(id).cloned().flatten()) {
                     Ok(issues) => issues,
                     Err(error) => {
                         out.push(AnalysisDiagnostic::error(

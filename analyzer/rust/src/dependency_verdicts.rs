@@ -670,6 +670,7 @@ mod tests {
             runtime_code: _,
             migration: _,
             written_at: _,
+            family: _,
         } = DiagnosticData::default();
     }
 

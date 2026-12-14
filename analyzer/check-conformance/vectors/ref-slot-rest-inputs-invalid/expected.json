@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_REST_INPUTS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.call",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.call' declares 'restInputs: \"all\"', which names no source of the target's remaining inputs. Known: data — the inputs the holder does not pass and the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required one would be refused as unsatisfiable.",
+      "range": {
+        "end": {
+          "character": 78,
+          "line": 9
+        },
+        "start": {
+          "character": 10,
+          "line": 9
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_REST_INPUTS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.either.anyOf[1]",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "x-telo-ref at 'schema.properties.either.anyOf[1]' declares 'restInputs: 3', which names no source of the target's remaining inputs. Known: data — the inputs the holder does not pass and the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required one would be refused as unsatisfiable.",
+      "range": {
+        "end": {
+          "character": 76,
+          "line": 13
+        },
+        "start": {
+          "character": 10,
+          "line": 13
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_REST_INPUTS] x-telo-ref at 'schema.properties.call' declares 'restInputs: \"all\"', which names no source of the target's remaining inputs. Known: data — the inputs the holder does not pass and the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required one would be refused as unsatisfiable.\n  [X_TELO_REF_INVALID_REST_INPUTS] x-telo-ref at 'schema.properties.either.anyOf[1]' declares 'restInputs: 3', which names no source of the target's remaining inputs. Known: data — the inputs the holder does not pass and the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required one would be refused as unsatisfiable."
+}

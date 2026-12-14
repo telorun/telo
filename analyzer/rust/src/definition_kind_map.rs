@@ -1,12 +1,14 @@
 //! Registered definitions: registration, the canonical kind lookup and module identities.
 //! A PARTIAL twin of `../../nodejs/src/definition-kind-map.ts`, which the registry facade
-//! delegates to: the schema ids kinds claim are recorded as claims alone — no schema is
-//! materialized under one — and evaluation environments and the canonical-kinds copies of a
-//! registered document are not ported; no pass here reads them.
+//! delegates to: evaluation environments are not ported, and a registered document's
+//! canonical-kinds copy and registered copy are looked up by its kind's key alone. The schema
+//! ids kinds claim are recorded here; the schema store registers each on its first lookup.
 
 use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
+
+use telorun_sdk_core::canonical_type_schema_id;
 
 use crate::alias_resolver::AliasResolver;
 use crate::kind_declaration::{Definition, ABSTRACT_KIND};
@@ -22,32 +24,17 @@ pub struct DefinitionKindMap<'d> {
     /// The `telo:<module>/<Name>` ids kinds claim, which a named type of the same id collides
     /// with.
     definition_schema_ids: HashSet<String>,
+    /// Per kind key, the registered document with its annotation kinds canonical, where any
+    /// changed.
+    canonical_kinds_by_key: HashMap<String, serde_json::Value>,
+    /// Per kind key, the registered copy — its annotation kinds and named-shape references
+    /// canonical — where it differs from the document.
+    registered_by_key: HashMap<String, serde_json::Value>,
+    /// Each kind's claimed `telo:<module>/<Kind>` id, by kind key.
+    kind_id_by_key: HashMap<String, String>,
+    /// Each claimed kind id, with the kind it addresses.
+    kind_ids: HashMap<String, String>,
     registrations: usize,
-}
-
-/// The canonical id of a module's named type — the twin of the SDK's `canonicalTypeSchemaId`,
-/// which kinds share.
-pub fn canonical_type_schema_id(module: &str, type_name: &str) -> String {
-    format!("telo:{module}/{type_name}")
-}
-
-/// The module and type a canonical `telo:<module>/<type>` id names; `None` for any other
-/// text — the twin of the SDK's `parseCanonicalTypeSchemaId`.
-pub fn parse_canonical_type_schema_id(reference: &str) -> Option<(&str, &str)> {
-    let (module, type_name) = reference.strip_prefix("telo:")?.split_once('/')?;
-    let module_ok = !module.is_empty() && !module.contains(['#', ':']);
-    let type_ok = !type_name.is_empty() && !type_name.contains(['#', '/']);
-    (module_ok && type_ok).then_some((module, type_name))
-}
-
-/// The authority and type an authored `telo://<authority>/<type>` reference names; `None` for
-/// any other text, a fragment-bearing built-in included — the twin of the SDK's
-/// `parseTeloTypeRef`.
-pub fn parse_telo_type_ref(reference: &str) -> Option<(&str, &str)> {
-    let (authority, type_name) = reference.strip_prefix("telo://")?.split_once('/')?;
-    let authority_ok = !authority.is_empty() && !authority.contains('#');
-    let type_ok = !type_name.is_empty() && !type_name.contains(['#', '/']);
-    (authority_ok && type_ok).then_some((authority, type_name))
 }
 
 impl<'d> DefinitionKindMap<'d> {
@@ -58,6 +45,44 @@ impl<'d> DefinitionKindMap<'d> {
         self.defs.insert(key.clone(), definition);
         self.registrations += 1;
         key
+    }
+
+    /// Records `kinds`, the document registered for `key` with its annotation kinds canonical.
+    pub fn record_canonical_kinds(&mut self, key: &str, kinds: serde_json::Value) {
+        self.canonical_kinds_by_key.insert(key.to_string(), kinds);
+    }
+
+    /// The document registered for `key` with its annotation kinds canonical, where any changed.
+    pub fn canonical_kinds_of(&self, key: &str) -> Option<&serde_json::Value> {
+        self.canonical_kinds_by_key.get(key)
+    }
+
+    /// Records `registered`, the registered copy of the document of `key`, or that it is the
+    /// document itself.
+    pub fn record_registered(&mut self, key: &str, registered: Option<serde_json::Value>) {
+        match registered {
+            Some(registered) => self.registered_by_key.insert(key.to_string(), registered),
+            None => self.registered_by_key.remove(key),
+        };
+    }
+
+    /// A definition's document as the registry holds it: the registered copy, else the one with
+    /// its annotation kinds canonical, else the document as written.
+    pub fn registered_document<'s>(&'s self, definition: &Definition<'d>) -> &'s serde_json::Value
+    where
+        'd: 's,
+    {
+        let key = definition.key();
+        self.registered_by_key.get(&key).or_else(|| self.canonical_kinds_by_key.get(&key)).unwrap_or(definition.document())
+    }
+
+    /// A definition's own schema as the registry holds it — its annotation kinds and named-shape
+    /// references canonical; none for a synthesized kind, whose schema is not derived here.
+    pub fn registered_schema_of(&self, definition: &Definition<'d>) -> Option<serde_json::Value> {
+        if definition.synthesized().is_some() {
+            return None;
+        }
+        self.registered_document(definition).get("schema").cloned()
     }
 
     /// The legacy `telo` identity, registered with the first built-in abstract.
@@ -76,9 +101,27 @@ impl<'d> DefinitionKindMap<'d> {
     }
 
     /// Claims a kind's id in the module-scoped id space a named type uses: a kind and a named
-    /// type of one module may not share a name.
-    pub fn claim_kind_schema_id(&mut self, module: &str, type_name: &str) {
-        self.definition_schema_ids.insert(canonical_type_schema_id(module, type_name));
+    /// type of one module may not share a name. The id addresses the kind's effective schema,
+    /// which its parent decides, so the schema store registers it on its first lookup.
+    pub fn claim_kind_schema_id(&mut self, module: &str, type_name: &str, key: &str) {
+        let id = canonical_type_schema_id(module, type_name);
+        self.definition_schema_ids.insert(id.clone());
+        if let Some(previous) = self.kind_id_by_key.insert(key.to_string(), id.clone()) {
+            if previous != id {
+                self.kind_ids.remove(&previous);
+            }
+        }
+        self.kind_ids.insert(id, key.to_string());
+    }
+
+    /// The kind a claimed id addresses.
+    pub fn kind_of_id(&self, id: &str) -> Option<&str> {
+        self.kind_ids.get(id).map(String::as_str)
+    }
+
+    /// The id the kind of `key` claims.
+    pub fn kind_id_of(&self, key: &str) -> Option<&str> {
+        self.kind_id_by_key.get(key).map(String::as_str)
     }
 
     /// Whether a kind claims `id`, so a named type of that id is a collision.

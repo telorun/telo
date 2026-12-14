@@ -15,10 +15,9 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use crate::holder_members::{contract_declares_member, read_input_contract};
-use crate::named_shape_reading::NamedShapes;
 use crate::ref_slot::is_json_pointer;
 use crate::schema_error_report::json_stringify;
-use crate::validate_resource_rules::{referenced_place, rule_pointer_reaches, KindSchemas, Place, Reach};
+use crate::validate_resource_rules::{referenced_place, rule_pointer_reaches, KindSchemas, Place, Reach, RuleShapeLookup};
 
 pub const PASSES_CODE: &str = "X_TELO_REF_INVALID_PASSES";
 
@@ -75,7 +74,7 @@ pub struct PassesProblem {
 pub struct PassesReading<'a, 's> {
     /// The module the kind's schema is written in.
     pub module: Option<&'s str>,
-    pub shapes: &'a NamedShapes<'s>,
+    pub shapes: &'a dyn RuleShapeLookup<'s>,
     /// The schemas a reference slot's kind may hold; a relative location crossing a slot whose
     /// kinds are not read here is not judged past it.
     pub kind_schemas: &'a KindSchemas<'a, 's>,

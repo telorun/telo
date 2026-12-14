@@ -1,7 +1,7 @@
 import { isCompiledValue } from "@telorun/sdk";
 import { CEL_ENGINE, defaultRegistry, isTaggedSentinel } from "@telorun/templating";
 import { celEvalModeAt, type CelEvalSites } from "./eval-paths.js";
-import type { ReachPosition } from "./reference-reach.js";
+import type { ReachPosition } from "./reach-sites.js";
 import { isSelfForward } from "./template-self-forward.js";
 
 /**

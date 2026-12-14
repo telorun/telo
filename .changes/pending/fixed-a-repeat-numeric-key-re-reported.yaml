@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: A REPEAT_NUMERIC_KEY re-reported at an import no longer names a written place
+  inside the importing module's own file.

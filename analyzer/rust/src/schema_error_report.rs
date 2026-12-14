@@ -311,6 +311,33 @@ fn rendered_errors(findings: &[SchemaError], data: Option<&CelValue>) -> Vec<Ren
         .collect()
 }
 
+/// `withEnumValues(explainFormatErrors(findings, data), data)`, each finding as
+/// `formatSingleError` words it — every finding, unfiltered and in order.
+pub fn explained_format_messages(findings: &[SchemaError], data: &CelValue) -> Vec<String> {
+    findings
+        .iter()
+        .enumerate()
+        .map(|(at, error)| {
+            let mut error = error.clone();
+            if is_regex_format(&error) {
+                explain_pattern(&mut error, Some(data), &findings[at + 1..]);
+            } else {
+                explain_format(&mut error, data);
+            }
+            let refused = match &error.data {
+                Some(JsValue::String(text)) => Some(text.to_string()),
+                Some(_) => None,
+                None if error.keyword == "enum" => match value_at(data, &error.instance_path) {
+                    Some(CelValue::String(text)) => Some(text.to_string()),
+                    _ => None,
+                },
+                None => None,
+            };
+            single(&Rendered { error, refused })
+        })
+        .collect()
+}
+
 fn is_regex_format(error: &SchemaError) -> bool {
     error.keyword == "format" && param(error, "format").and_then(Value::as_str) == Some("regex")
 }
