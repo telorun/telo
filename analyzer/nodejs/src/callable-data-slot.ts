@@ -28,7 +28,7 @@ import type { ResourceDefinition } from "@telorun/sdk";
 import { callableBodyField, isCallableKind } from "./callable-signature.js";
 import { resolveSlotUseAt } from "./call-graph.js";
 import type { DefResolver } from "./extends-resolution.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import { possibleUses, type RefSlot, type RefUse } from "./ref-slot.js";
 
 const DATA_USE: RefUse = "dependency";

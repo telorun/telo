@@ -1,0 +1,101 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_CALLS_CO_REFERRERS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.cannotHold.x-telo-ref.callsCoReferrers",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Server"
+        }
+      },
+      "message": "Telo.Definition 'Server': x-telo-ref at 'schema.properties.cannotHold' declares 'callsCoReferrers', but the slot of 'CoReferrers.Route' at '/handler' takes Telo.Invocable, which cannot hold this slot's target (Telo.Runnable). It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.",
+      "range": {
+        "end": {
+          "character": 118,
+          "line": 22
+        },
+        "start": {
+          "character": 82,
+          "line": 22
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_CALLS_CO_REFERRERS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.noSlot.x-telo-ref.callsCoReferrers",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Server"
+        }
+      },
+      "message": "Telo.Definition 'Server': x-telo-ref at 'schema.properties.noSlot' declares 'callsCoReferrers', and 'CoReferrers.Route' declares no reference slot at '/label'. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.",
+      "range": {
+        "end": {
+          "character": 113,
+          "line": 21
+        },
+        "start": {
+          "character": 79,
+          "line": 21
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_CALLS_CO_REFERRERS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.notAnObject.x-telo-ref.callsCoReferrers",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Server"
+        }
+      },
+      "message": "Telo.Definition 'Server': x-telo-ref at 'schema.properties.notAnObject' declares 'callsCoReferrers', whose value \"Self.Route\" is not an object with a kind and a slot pointer. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.",
+      "range": {
+        "end": {
+          "character": 94,
+          "line": 19
+        },
+        "start": {
+          "character": 84,
+          "line": 19
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_CALLS_CO_REFERRERS",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unresolved.x-telo-ref.callsCoReferrers",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Server"
+        }
+      },
+      "message": "Telo.Definition 'Server': x-telo-ref at 'schema.properties.unresolved' declares 'callsCoReferrers', and its kind 'CoReferrers.Rout' does not resolve. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.",
+      "range": {
+        "end": {
+          "character": 118,
+          "line": 20
+        },
+        "start": {
+          "character": 83,
+          "line": 20
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_CALLS_CO_REFERRERS] Telo.Definition 'Server': x-telo-ref at 'schema.properties.notAnObject' declares 'callsCoReferrers', whose value \"Self.Route\" is not an object with a kind and a slot pointer. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.\n  [X_TELO_REF_INVALID_CALLS_CO_REFERRERS] Telo.Definition 'Server': x-telo-ref at 'schema.properties.unresolved' declares 'callsCoReferrers', and its kind 'CoReferrers.Rout' does not resolve. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.\n  [X_TELO_REF_INVALID_CALLS_CO_REFERRERS] Telo.Definition 'Server': x-telo-ref at 'schema.properties.noSlot' declares 'callsCoReferrers', and 'CoReferrers.Route' declares no reference slot at '/label'. It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target.\n  [X_TELO_REF_INVALID_CALLS_CO_REFERRERS] Telo.Definition 'Server': x-telo-ref at 'schema.properties.cannotHold' declares 'callsCoReferrers', but the slot of 'CoReferrers.Route' at '/handler' takes Telo.Invocable, which cannot hold this slot's target (Telo.Runnable). It is '{ kind: <Alias>.<Kind>, slot: /<pointer> }': the kind whose declarations this dispatch calls, and the reference slot of that kind naming this slot's target."
+}

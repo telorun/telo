@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: CoReferrers }
+---
+kind: Telo.Definition
+metadata: { name: Route }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    label: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Server }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    fine: { x-telo-ref: { kind: Telo.Invocable, use: call, callsCoReferrers: { kind: Self.Route, slot: /handler } } }
+    notAnObject: { x-telo-ref: { kind: Telo.Invocable, use: call, callsCoReferrers: Self.Route } }
+    unresolved: { x-telo-ref: { kind: Telo.Invocable, use: call, callsCoReferrers: { kind: Self.Rout, slot: /handler } } }
+    noSlot: { x-telo-ref: { kind: Telo.Invocable, use: call, callsCoReferrers: { kind: Self.Route, slot: /label } } }
+    cannotHold: { x-telo-ref: { kind: Telo.Runnable, use: call, callsCoReferrers: { kind: Self.Route, slot: /handler } } }

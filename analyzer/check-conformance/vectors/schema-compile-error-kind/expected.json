@@ -1,0 +1,272 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/LibInvalid: definition schema failed to compile: schema is invalid: data/required must be array",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "LibInvalid"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 2
+        },
+        "end": {
+          "line": 17,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Dangling: definition schema failed to compile: can't resolve reference #/$defs/missing from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Dangling"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 2
+        },
+        "end": {
+          "line": 19,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Invalid: definition schema failed to compile: schema is invalid: data/properties/count/type must be equal to one of the allowed values, data/properties/count/type must be array, data/properties/count/type must match a schema in anyOf",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 2
+        },
+        "end": {
+          "line": 11,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference #/$defs/next from id telo:CompileErrorApp/Broken",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Shaped"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 2
+        },
+        "end": {
+          "line": 38,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference telo:CompileErrorApp/Row#/properties/absent from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Shaped"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 2
+        },
+        "end": {
+          "line": 38,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference telo:CompileErrorLib/Shared#/properties/none from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Shaped"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 2
+        },
+        "end": {
+          "line": 38,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Tagged: definition schema failed to compile: schema is invalid: data/properties/row must be object,boolean",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Tagged"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 2
+        },
+        "end": {
+          "line": 27,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/LibInvalid: /schema/required must be array",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "LibInvalid"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "schema.required",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/LibInvalid: ",
+            "after": " must be array",
+            "place": "schema.required",
+            "from": 0,
+            "path": "schema.required"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 12
+        },
+        "end": {
+          "line": 16,
+          "character": 14
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Patterned: /schema/properties/code/pattern invalid RE2 pattern \"(?<=a)b\": invalid named capture",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Patterned"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.code.pattern",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Patterned: ",
+            "after": " invalid RE2 pattern \"(?<=a)b\": invalid named capture",
+            "place": "schema.properties.code.pattern",
+            "from": 0,
+            "path": "schema.properties.code.pattern"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 45,
+          "character": 35
+        },
+        "end": {
+          "line": 45,
+          "character": 44
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Invalid: /schema/properties/count/type matches no alternative — expected a string, or a array",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.count.type",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Invalid: ",
+            "after": " matches no alternative — expected a string, or a array",
+            "place": "schema.properties.count.type",
+            "from": 0,
+            "path": "schema.properties.count.type"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 10,
+          "character": 19
+        },
+        "end": {
+          "line": 10,
+          "character": 20
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Invalid: definition schema failed to compile: schema is invalid: data/properties/count/type must be equal to one of the allowed values, data/properties/count/type must be array, data/properties/count/type must match a schema in anyOf\n  [SCHEMA_VIOLATION] Telo.Definition/Invalid: /schema/properties/count/type matches no alternative — expected a string, or a array\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Dangling: definition schema failed to compile: can't resolve reference #/$defs/missing from id #\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Tagged: definition schema failed to compile: schema is invalid: data/properties/row must be object,boolean\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference #/$defs/next from id telo:CompileErrorApp/Broken\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference telo:CompileErrorApp/Row#/properties/absent from id #\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Shaped: definition schema failed to compile: can't resolve reference telo:CompileErrorLib/Shared#/properties/none from id #\n  [SCHEMA_VIOLATION] Telo.Definition/Patterned: /schema/properties/code/pattern invalid RE2 pattern \"(?<=a)b\": invalid named capture\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/LibInvalid: definition schema failed to compile: schema is invalid: data/required must be array\n  [SCHEMA_VIOLATION] Telo.Definition/LibInvalid: /schema/required must be array"
+}

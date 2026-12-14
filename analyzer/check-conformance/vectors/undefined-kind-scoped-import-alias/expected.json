@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "Kind 'Inner.Thing': 'Inner' is a Telo.Import declared in the `with:` scope of 'main', which gives that scope its exported instances (`!ref Inner.<name>`, `resources.Inner.<name>`) and no kinds or functions. To use its kinds or functions, import that module under 'imports:'.",
+      "data": {
+        "resource": {
+          "kind": "Inner.Thing",
+          "name": "thing"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 6
+        },
+        "end": {
+          "line": 4,
+          "character": 17
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "Kind 'Inner.Member': 'Inner' is a Telo.Import declared in the `with:` scope of 'main', which gives that scope its exported instances (`!ref Inner.<name>`, `resources.Inner.<name>`) and no kinds or functions. To use its kinds or functions, import that module under 'imports:'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[1].kind"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 10
+        },
+        "end": {
+          "line": 13,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNDEFINED_KIND] Kind 'Inner.Thing': 'Inner' is a Telo.Import declared in the `with:` scope of 'main', which gives that scope its exported instances (`!ref Inner.<name>`, `resources.Inner.<name>`) and no kinds or functions. To use its kinds or functions, import that module under 'imports:'.\n  [UNDEFINED_KIND] Kind 'Inner.Member': 'Inner' is a Telo.Import declared in the `with:` scope of 'main', which gives that scope its exported instances (`!ref Inner.<name>`, `resources.Inner.<name>`) and no kinds or functions. To use its kinds or functions, import that module under 'imports:'."
+}

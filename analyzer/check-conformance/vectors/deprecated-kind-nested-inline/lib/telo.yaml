@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: LegacyLib }
+---
+kind: Telo.Definition
+metadata:
+  name: Old
+  deprecated: { reason: Superseded by the streaming reader., replacedBy: Self.New }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: New }
+capability: Telo.Invocable
+schema: { type: object }

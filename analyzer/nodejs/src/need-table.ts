@@ -59,7 +59,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { isExpansionSentinel, isModulePathSentinel, isRefSentinel, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { templateBodyEntries } from "./template-body.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import type { NeedConstraint } from "./ref-slot.js";
 import { isUnsatisfiable, parseVersionRange, rangeWithin, type VersionRange } from "./version-range.js";
 import { callbackPathRefusal, DESKTOP_HOST_TYPE, isPortNeedType } from "./desktop-host.js";

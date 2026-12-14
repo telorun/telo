@@ -55,7 +55,7 @@ import { aboutDeclaration } from "./placement.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { importAnchoredDiagnostic } from "./reaching-import.js";
 import type { DataReason } from "./callable-data-walk.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import type { ResolutionOutcome } from "./reference-resolution.js";
 import { isInlineDeclaration } from "./resolved-reference.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";

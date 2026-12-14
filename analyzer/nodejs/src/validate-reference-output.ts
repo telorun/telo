@@ -30,7 +30,7 @@ import {
   resolveContract,
   type ContractScope,
 } from "./invocation-contract.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import type { RefOutputTo, RefSlot } from "./ref-slot.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
 import { callSiteContext, type CallScopes } from "./validate-step-inputs.js";

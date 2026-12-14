@@ -28,6 +28,7 @@
 //! * `meter.rs` — `sdk/nodejs/src/meter.ts` (its recording half)
 //! * `plain_encoding.rs` — `sdk/nodejs/src/plain-encoding.ts`
 //! * `text_record.rs` — `sdk/nodejs/src/text-record.ts`
+//! * `type_schema_ref.rs` — `sdk/nodejs/src/type-schema-ref.ts`
 //! * `typed_frame.rs` (+ `typed_frame/`) — `sdk/nodejs/src/typed-frame.ts`
 //! * `value_type.rs` — `sdk/nodejs/src/value-type.ts`
 //!
@@ -55,6 +56,7 @@ pub mod plain_json;
 pub mod text_record;
 pub mod text_values;
 mod traits;
+pub mod type_schema_ref;
 pub mod typed_frame;
 pub mod value_type;
 
@@ -78,6 +80,9 @@ pub use host_listener::{
 };
 pub use text_record::{MessageSource, TextRecord};
 pub use text_values::text_values_from_sources;
+pub use type_schema_ref::{
+    canonical_type_schema_id, merge_type_schemas, parse_canonical_type_schema_id, parse_telo_type_ref, TELO_TYPE_SCHEME,
+};
 
 pub use error::ControllerError;
 pub use failure_trace::{failure_frame_line, FailureFrame, FailureTrace, FramePosition, FAILURE_FRAME_LIMIT};

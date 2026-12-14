@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata: { name: CompileErrorLib }
+exports: { resources: [Shared] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shared }
+schema:
+  type: object
+  properties:
+    id: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: LibInvalid }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: id

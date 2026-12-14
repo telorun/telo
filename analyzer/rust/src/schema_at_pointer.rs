@@ -10,6 +10,7 @@
 //! the Node analyzer's `slotAtPointer` (`manifest-schemas.ts`), which this crate has no other
 //! reader of, so it is written here.
 
+use crate::manifest_schemas::{is_hoisted_fragment_def_key, NAME_MAP_KEYWORDS};
 use serde_json::{Map, Value};
 
 /// The `$defs` key the document is carried under.
@@ -18,14 +19,6 @@ const DOCUMENT_PLACE: &str = "#/$defs/telo-within-document";
 
 /// Keywords whose value is data, never a schema.
 const DATA_KEYWORDS: [&str; 4] = ["default", "const", "enum", "examples"];
-/// Keywords whose value maps names an author chose to schemas.
-const NAME_MAP_KEYWORDS: [&str; 6] =
-    ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"];
-
-/// A `$defs` key the analyzer reserves for a hoisted copy of a manifest fragment.
-fn is_hoisted_fragment_def_key(key: &str) -> bool {
-    key.starts_with("telo:")
-}
 
 /// `slot` placed at `pointer` of a schema composed over it, each document-local reference it
 /// writes (`#`, `#/$defs/A`) rebased onto `pointer`; a hoisted fragment's pointer is left to

@@ -1,22 +1,31 @@
 //! The kind → definition registry: no controller loading, no lifecycle. A PARTIAL twin of
 //! `../../nodejs/src/definition-registry.ts`, the facade over the registered definitions
-//! (`definition_kind_map`) and their ancestry (`definition_ancestry`), holding the built-in
-//! definitions from its construction. Node's facade also composes the schema stores
-//! (`definition-schema-store.ts`) and the reference reach (`definition-reference-reach.ts`),
-//! and answers the effective kind; none of those is ported, so their methods are absent rather
-//! than answering from a partial registry.
+//! (`definition_kind_map`), their ancestry and effective kinds (`definition_ancestry`) and the
+//! schema store (`definition_schema_store`), holding the built-in definitions from its
+//! construction. The reference reach Node's facade also composes is the analysis's own
+//! (`definition_reference_reach`), built over this registry; the named-shape layer, the withheld
+//! shapes, the union plan and the derived shapes are owed to 3e-19, the evaluation environments
+//! to the slice reading them.
+
+use indexmap::IndexMap;
+use serde_json::Value;
+use telorun_cel_value::CelValue;
 
 use crate::definition_registration::truthy;
 use crate::alias_resolver::AliasResolver;
 use crate::builtins::builtin_definitions;
-use crate::definition_ancestry::DefinitionAncestry;
+use crate::definition_ancestry::{DefinitionAncestry, EffectiveKind};
 use crate::definition_kind_map::DefinitionKindMap;
+use crate::definition_schema_store::{CompileAnswer, DefinitionSchemaStore, StoreValidation};
 use crate::kind_declaration::Definition;
+use crate::schema_error_report::SchemaIssue;
+use crate::stand_in_findings::StandIns;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct DefinitionRegistry<'d> {
     kind_map: DefinitionKindMap<'d>,
     ancestry: DefinitionAncestry,
+    schemas: DefinitionSchemaStore,
 }
 
 impl Default for DefinitionRegistry<'_> {
@@ -28,7 +37,11 @@ impl Default for DefinitionRegistry<'_> {
 impl<'d> DefinitionRegistry<'d> {
     /// A registry holding the built-in definitions, trusted.
     pub fn new() -> Self {
-        let mut registry = DefinitionRegistry { kind_map: DefinitionKindMap::default(), ancestry: DefinitionAncestry::default() };
+        let mut registry = DefinitionRegistry {
+            kind_map: DefinitionKindMap::default(),
+            ancestry: DefinitionAncestry::default(),
+            schemas: DefinitionSchemaStore::default(),
+        };
         for definition in builtin_definitions() {
             registry.add(definition.clone(), true);
         }
@@ -38,6 +51,123 @@ impl<'d> DefinitionRegistry<'d> {
     /// Registers a module's definition, replacing one of the same key.
     pub fn register(&mut self, definition: Definition<'d>) {
         self.add(definition, false);
+    }
+
+    /// Registers a module's definition with `kinds`, its document with every annotation kind
+    /// canonical in its declaring module, where any changed, and `registered`, that copy with
+    /// every named shape it references canonical, where it differs.
+    pub fn register_with_canonical_kinds(&mut self, definition: Definition<'d>, kinds: Option<Value>, registered: Option<Value>) {
+        let key = definition.key();
+        self.add(definition, false);
+        if let Some(kinds) = kinds {
+            self.kind_map.record_canonical_kinds(&key, kinds);
+        }
+        self.kind_map.record_registered(&key, registered);
+    }
+
+    /// `definition`'s document with every annotation kind canonical, as the registry holds it:
+    /// the copy registration recorded, else the document as written.
+    pub fn with_canonical_kinds<'s>(&'s self, definition: &Definition<'d>) -> &'s Value
+    where
+        'd: 's,
+    {
+        self.kind_map.canonical_kinds_of(&definition.key()).unwrap_or(definition.document())
+    }
+
+    /// A registered definition's own schema as the registry holds it: its annotation kinds and
+    /// named-shape references canonical; none for a synthesized kind, whose schema is not derived
+    /// here.
+    pub fn registered_schema_of(&self, definition: &Definition<'d>) -> Option<Value> {
+        self.kind_map.registered_schema_of(definition)
+    }
+
+    /// What the registered kind `kind` means along `extends`.
+    pub fn effective_kind(&self, kind: &str) -> Option<EffectiveKind<'_, 'd>> {
+        self.ancestry.effective_kind(&self.kind_map, kind)
+    }
+
+    /// [`effective_kind`](Self::effective_kind) of a definition, by the kind it is registered
+    /// under.
+    pub fn effective_kind_of(&self, definition: &Definition<'d>) -> Option<EffectiveKind<'_, 'd>> {
+        self.effective_kind(&definition.key())
+    }
+
+    /// The effective author schema of a definition, by the kind it is registered under — none
+    /// when nothing along its author chain declares one or it is not derived here; for one this
+    /// registry does not hold, its own.
+    pub fn effective_schema_of(&self, definition: &Definition<'d>) -> Option<Value> {
+        match self.effective_kind_of(definition) {
+            Some(effective) => effective.schema.declared().cloned(),
+            None => definition.schema().cloned(),
+        }
+    }
+
+    /// The kind a claimed schema id addresses.
+    pub fn kind_of_schema_id(&self, id: &str) -> Option<String> {
+        self.kind_map.kind_of_id(id).map(str::to_string)
+    }
+
+    /// Registers a named type's schema under its canonical id; `false` when a kind claims it.
+    pub fn register_named_type_schema(&self, id: &str, schema: &Value) -> bool {
+        self.schemas.register_named_type_schema(self, id, schema)
+    }
+
+    /// Announces a named shape's schema ahead of its registration.
+    pub fn announce_named_shape(&self, id: &str, schema: &Value) {
+        self.schemas.announce_named_shape(self, id, schema)
+    }
+
+    pub fn named_shape_for(&self, id: &str) -> Option<Value> {
+        self.schemas.named_shape_for(id)
+    }
+
+    pub fn named_shape_at(&self, reference: &str, module: Option<&str>, scope: Option<&AliasResolver>) -> Option<(Value, String)> {
+        self.schemas.named_shape_at(self, reference, module, scope)
+    }
+
+    pub fn is_registered_schema_id(&self, id: &str) -> bool {
+        self.schemas.is_registered_schema_id(id)
+    }
+
+    pub fn shared_named_shape_ids(&self) -> std::collections::HashSet<String> {
+        self.schemas.shared_named_shape_ids(self)
+    }
+
+    pub fn has_schema_id(&self, id: &str) -> Result<bool, String> {
+        self.schemas.has_schema_id(self, id)
+    }
+
+    pub fn schema_for_id(&self, id: &str) -> Option<Value> {
+        self.schemas.schema_for_id(self, id)
+    }
+
+    /// Whether `id` addresses a kind whose schema is not derived here.
+    pub fn is_not_derived_kind_id(&self, id: &str) -> bool {
+        self.schemas.is_not_derived_kind_id(self, id)
+    }
+
+    pub fn validate_with_refs(&self, data: &CelValue, schema: &Value, stand_ins: StandIns) -> StoreValidation<Vec<String>> {
+        self.schemas.validate_with_refs(self, data, schema, stand_ins)
+    }
+
+    pub fn validate_at_pointer(&self, data: &CelValue, document: &Value, keys: &[&str], stand_ins: StandIns) -> StoreValidation<Vec<String>> {
+        self.schemas.validate_at_pointer(self, data, document, keys, stand_ins)
+    }
+
+    pub fn validate_resource_config(&self, data: &CelValue, schema: &Value, stand_ins: StandIns, own_values: &[Vec<String>]) -> StoreValidation<Vec<SchemaIssue>> {
+        self.schemas.validate_resource_config(self, data, schema, stand_ins, own_values)
+    }
+
+    pub fn schema_compile_error(&self, schema: &Value) -> CompileAnswer {
+        self.schemas.schema_compile_error(self, schema)
+    }
+
+    pub fn with_stand_in_compiler<T>(
+        &self,
+        stand_ins: &IndexMap<String, Value>,
+        body: impl FnOnce(&mut dyn FnMut(&Value, Option<&str>) -> CompileAnswer) -> T,
+    ) -> T {
+        self.schemas.with_stand_in_compiler(self, stand_ins, body)
     }
 
     fn add(&mut self, definition: Definition<'d>, trusted: bool) {
@@ -57,7 +187,7 @@ impl<'d> DefinitionRegistry<'d> {
         self.kind_map.store(definition);
         self.kind_map.set_trusted(&key, trusted);
         if let Some((module, name)) = claim {
-            self.kind_map.claim_kind_schema_id(&module, &name);
+            self.kind_map.claim_kind_schema_id(&module, &name, &key);
         }
     }
 

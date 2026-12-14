@@ -15,7 +15,12 @@
 //! read from the built-in vocabulary archive it embeds) with the gate's cover, an import alias
 //! repeated in one module scope, the capability roster, the reference forms, a plain string left
 //! holding `${{`, a kind document's `extends:` and a provider's implementation (`document_findings`,
-//! the kind stages), `x-telo-known-values` — its declaration (`annotation_declarations`) and the
+//! the kind stages), a schema recursing in place — through the named shapes it reaches, read by the
+//! one-configuration twin of the named-shape reader (`named_shape_reader`) — or holding a local
+//! reference that names nothing (`schema_in_place_cycle_findings`), a kind document's schema the
+//! validator cannot compile, its named shapes read as stand-ins (`schema_compile_findings`), a named
+//! shape claiming a kind's schema id as the analyzed set registers it (`assemble_analyzed_set`),
+//! `x-telo-known-values` — its declaration (`annotation_declarations`) and the
 //! literals it refuses (`known_values`, over the value/schema walk, a declaration's calls and the
 //! callee's input contract) — what the built-in schema of a module document, a `Telo.Import` or a kind
 //! document refuses in it, and the module documents' own
@@ -28,12 +33,15 @@
 //! imported library judged by its own entry assembly, reported by its origin, memoized by a
 //! digest of its closure), and the kernel refuses a load by the twin of Node's load refusal rule
 //! (`load_refusal`), group for group, raising each static code under the rule's one mapping
-//! (`load_refusal_code`). A library's `migrations:` block is read and its `match` twinned, but the
+//! (`load_refusal_code`). Each pass is wrapped in its family (`analysis_families`), stamped only
+//! while a test observes families. A library's `migrations:` block is read and its `match` twinned, but the
 //! consumer stage applying it is not: where one may apply, the hosts refuse the import
 //! reaching the library instead (`library_migrations`). The analysis reads one registration of
 //! the graph's declaration plane (`graph_registration`): the kind registry with the built-in
-//! definitions (`definition_registry`), every module scope's alias table (`alias_resolver`,
-//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`), joined by what
+//! definitions, each kind's effective kind and the schema store (`definition_registry`,
+//! `definition_ancestry`, `definition_schema_store`), every module scope's alias table (`alias_resolver`,
+//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`, each re-exported
+//! instance or shape's owner among them), joined by what
 //! each library's `reexport: true` imports bring (`reexport_selection`, which the kernel reads
 //! too). Node's other
 //! passes have no counterpart yet, and this crate is where they belong when they arrive.
@@ -50,6 +58,19 @@ pub mod ajv_runtime;
 pub mod ajv_uri_resolver;
 pub mod alias_resolver;
 pub mod analyzer;
+pub mod assemble_analyzed_set;
+pub mod definition_reference_reach;
+pub mod normalize_inline_resources;
+pub mod own_checks;
+pub mod reach_sites;
+pub mod rewrite_synthetic_origins;
+pub mod schema_compile_findings;
+pub mod schema_projection;
+pub mod scope_declarations;
+pub mod scope_members;
+pub mod scoped_import_identity;
+pub mod scoped_import_index;
+pub mod analysis_families;
 pub mod annotation_declarations;
 pub mod application_arguments;
 pub mod application_contract;
@@ -61,10 +82,14 @@ pub mod builtins;
 pub mod capability_roster;
 pub mod cel_environment_document;
 pub mod choice_expansion;
+pub mod co_referrer_slot;
+pub mod completed_when_slot;
+pub mod configured_named_shapes;
 pub mod cpe_format;
 pub mod contract_shapes;
 pub mod css_selector_format;
 pub mod declared_definition;
+pub mod declared_reach;
 pub mod definition_ancestry;
 pub mod definition_kind_map;
 pub mod definition_registration;
@@ -101,6 +126,7 @@ pub mod keyed_translations;
 pub mod kind_annotation_findings;
 pub mod kind_declaration;
 pub mod kind_document_problem;
+pub mod kind_shape_walk;
 pub mod kind_spelling;
 pub mod kind_suggest;
 pub mod known_values;
@@ -131,10 +157,14 @@ pub mod module_named_files;
 pub mod module_origin;
 pub mod module_relative_path;
 pub mod module_version_order;
+pub mod named_shape_extends;
+pub mod named_shape_reader;
 pub mod native_entries;
 pub mod named_shape_reading;
 pub mod nearest_name;
 pub mod need_type;
+pub mod observing_slot;
+pub mod output_to_slot;
 pub mod package_url_format;
 pub mod own_value_positions;
 pub mod parse_loaded_file;
@@ -160,10 +190,14 @@ pub mod requires_gate;
 pub mod reserved_kind_prefix;
 pub mod residual_schema;
 pub mod resolve_ref_sentinels;
+pub mod resolve_schema_ref_kinds;
+pub mod resolve_schema_type_refs;
 pub mod resolved_reference;
 pub mod resource_input;
 pub mod resource_rule;
 pub mod restrictions;
+pub mod root_context_inheritance;
+pub mod rule_inheritance;
 pub mod runtime_range;
 pub mod schema_at_pointer;
 pub mod schema_compat;
@@ -179,6 +213,7 @@ pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
 pub mod schema_walk;
+pub mod scope_annotation;
 pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;
@@ -186,12 +221,14 @@ pub mod step_slot;
 pub mod system_kinds;
 pub mod telo_format;
 pub mod telo_version;
+pub mod throws_ceiling;
 pub mod time_zone_format;
 pub mod types;
 pub mod undeclared_kind;
 pub mod union_outcome;
 pub mod union_tags;
 pub mod untagged_interpolation;
+pub mod validate_cel_context;
 pub mod validate_extends;
 pub mod validate_identifier_names;
 pub mod validate_include_placement;
@@ -199,10 +236,12 @@ pub mod validate_input_defaults;
 pub mod validate_library_blocks;
 pub mod validate_native_entries;
 pub mod validate_provider_coherence;
+pub mod validate_ref_slots;
 pub mod validate_reference_forms;
 pub mod validate_referrer_rules;
 pub mod validate_requires;
 pub mod validate_resource_rules;
+pub mod validate_scope_slots;
 pub mod validate_source_entries;
 pub mod validated_schemas;
 pub mod value_depth;

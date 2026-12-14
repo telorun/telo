@@ -481,6 +481,21 @@ impl Ajv {
         matches!(&**schema, JsonValue::Object(_) | JsonValue::Array(_)).then(|| schema.clone())
     }
 
+    /// Whether a schema is registered under `key`, by key or by id — `schemas[key] ?? refs[key]`.
+    pub(crate) fn holds_key(&self, key: &str) -> bool {
+        self.schemas.contains_key(key) || self.refs.contains_key(key)
+    }
+
+    /// `removeSchema(key)`: the environment `key` names leaves the cache, and `key` both tables.
+    pub(crate) fn remove_schema(&mut self, key: &str) {
+        if let Some(env) = self.registered_env(key) {
+            let schema = self.envs[env].schema.clone();
+            self.cache.retain(|(held, _)| !Arc::ptr_eq(held, &schema));
+        }
+        self.schemas.remove(key);
+        self.refs.remove(key);
+    }
+
     /// The `baseId` of the environment a key names directly, `None` for an alias or none.
     pub(crate) fn registered_base_id(&self, key: &str) -> Option<String> {
         let env = match self.schemas.get(key) {

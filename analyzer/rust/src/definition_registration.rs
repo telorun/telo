@@ -4,13 +4,17 @@
 //! `../../nodejs/src/definition-registration.ts`, made once per analysed root into a fresh
 //! registry, as every analysis here registers once.
 //!
-//! Each registered definition carries the capability roster's verdict on it. Node's
-//! registration also reads each definition's reference-constraint, reference-slot, zone-slot and
-//! scope-slot problems and its referrer rules, registers every evaluation environment, and
-//! shares every library's own declarations with the registry; none of those readers is ported,
-//! so they are absent here, and the definitions are registered as written with `extends` made
-//! canonical — the copy Node registers also holds every kind its annotations name and every
-//! named shape it references canonical, which no reader here asks for.
+//! Each registered definition carries the capability roster's verdict on it, its reference-slot
+//! problems (`validate_ref_slots`) and its scope-slot problems (`SCOPE_SLOT_MISPLACED`,
+//! `SCOPE_OPENED_BY_INVALID`, the capability read against what is registered so far). Node's
+//! registration also reads each definition's reference-constraint and zone-slot problems, its
+//! serializable and retry-for annotations and its referrer rules, registers every evaluation
+//! environment, and shares every library's own declarations with the registry; none of those
+//! readers is ported, so they are absent here. Each definition is registered with `extends`
+//! canonical, beside it the copy holding every kind its `x-telo-ref` annotations name canonical
+//! (`resolve_schema_ref_kinds`), and the registered copy, which also holds every named shape its
+//! schema fields and signature reference canonical (`resolve_schema_type_refs`); the copy Node
+//! registers also holds its other annotations' kinds canonical, which no reader here asks for.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,10 +23,16 @@ use serde_json::Value;
 
 use crate::alias_resolver::AliasResolver;
 use crate::capability_roster::{capability_problem, CapabilityProblem};
+use crate::extends_resolution::inherited_capability_by;
+use crate::kind_spelling::printed_kind_in;
+use crate::resolve_schema_ref_kinds::with_canonical_annotation_kinds;
+use crate::resolve_schema_type_refs::registered_definition_copy;
+use crate::validate_ref_slots::{validate_ref_slot_declarations, RefSlotIssue};
+use crate::validate_scope_slots::{scope_opened_by_problems, scope_slot_problems};
 use crate::definition_registry::DefinitionRegistry;
 use crate::inline_imports::IMPORT;
 use crate::kind_declaration::{is_kind_document, kind_declaration_of};
-use crate::module_alias_scope::{declaring_module_scope, TELO_BUILTIN_MODULE};
+use crate::module_alias_scope::{declaring_module_scope, module_alias_scope, TELO_BUILTIN_MODULE};
 use crate::module_documents::StampedDocument;
 use crate::system_kinds::is_module_document;
 use crate::types::{AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
@@ -38,6 +48,10 @@ pub struct RegisteredDefinition<'g> {
     /// The file it is written in.
     pub source: &'g str,
     pub capability: Option<CapabilityProblem>,
+    /// The `x-telo-ref` annotations' own refusals.
+    pub ref_slot_issues: Vec<RefSlotIssue>,
+    /// `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
+    pub slot_diagnostics: Vec<AnalysisDiagnostic>,
 }
 
 /// What every analysis of a graph consumes, made once per analysed root.
@@ -159,6 +173,9 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
         for (suffix, canonical) in &document.import.re_exported_kinds {
             table.register_kind_re_export(alias, suffix, canonical);
         }
+        for (name, owner) in &document.import.re_exported_resources {
+            table.register_resource_re_export(alias, name, owner);
+        }
     }
 
     // `Self` for every module contributing kind documents whose module document the plane does
@@ -189,14 +206,47 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
             continue;
         }
         let scope = declaring_module_scope(document.module, &aliases, &aliases_by_module, &root_modules);
+        let m = document.manifest;
+        let kind = m.get("kind").and_then(Value::as_str).unwrap_or_default();
+        let at = |code: &'static str, message: String, path: String| {
+            AnalysisDiagnostic::error(
+                code,
+                message,
+                DiagnosticData {
+                    resource: Some(DiagnosticResource { kind: kind.to_string(), name: document.name().unwrap_or_default().to_string() }),
+                    file_path: Some(document.source.to_string()),
+                    path: Some(path),
+                    ..Default::default()
+                },
+            )
+        };
+        let mut slot_diagnostics = Vec::new();
+        for problem in scope_slot_problems(m) {
+            slot_diagnostics.push(at("SCOPE_SLOT_MISPLACED", format!("{} {}", printed_kind_in(kind, document.module), problem.message), problem.path));
+        }
+        // Read against what is registered so far, so a parent declared later in the plane is not
+        // yet known here.
+        let capability = inherited_capability_by(Some(&declared), &|kind: &str| {
+            registry.resolve(kind).or_else(|| registry.resolve(&scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string())))
+        })
+        .map(|capability| capability.text());
+        for problem in scope_opened_by_problems(m, capability.as_deref()) {
+            slot_diagnostics.push(at("SCOPE_OPENED_BY_INVALID", format!("{} {}", printed_kind_in(kind, document.module), problem.message), problem.path));
+        }
         let canonical_extends = declared.extends().map(|extends| scope.resolve_kind(extends).unwrap_or_else(|| extends.to_string()));
-        registry.register(declared.with_canonical_extends(canonical_extends));
+        let alias_scope = module_alias_scope(document.module, &aliases, &aliases_by_module);
+        let kinds = with_canonical_annotation_kinds(m, alias_scope);
+        let declaring = |alias: &str, name: &str| alias_scope.declaring_module(alias, name).map(str::to_string);
+        let registered = registered_definition_copy(kinds.as_ref().unwrap_or(m), document.module, &declaring);
+        registry.register_with_canonical_kinds(declared.with_canonical_extends(canonical_extends), kinds, registered);
         definitions.push(RegisteredDefinition {
-            manifest: document.manifest,
+            manifest: m,
             module: document.module,
             source: document.source,
             // The closed roster: a `capability:` names a lifecycle role a kernel implements.
-            capability: capability_problem(document.manifest.get("capability"), document.manifest.get("extends").is_some()),
+            capability: capability_problem(m.get("capability"), m.get("extends").is_some()),
+            ref_slot_issues: validate_ref_slot_declarations(m),
+            slot_diagnostics,
         });
     }
 

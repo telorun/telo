@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: OpenedBy }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    with: { type: array, x-telo-scope: { regions: [/steps], openedBy: dispatch }, items: { type: object } }
+    steps: { type: array, items: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: Malformed }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    unknownKey: { type: array, x-telo-scope: { regions: [/steps], mode: dispatch }, items: { type: object } }
+    noRegions: { type: array, x-telo-scope: { regions: [] }, items: { type: object } }
+    badMode: { type: array, x-telo-scope: { regions: [/steps], openedBy: call }, items: { type: object } }
+    steps: { type: array, items: { type: object } }

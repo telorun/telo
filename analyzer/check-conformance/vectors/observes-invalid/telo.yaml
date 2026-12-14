@@ -1,0 +1,45 @@
+kind: Telo.Application
+metadata: { name: Observes }
+---
+kind: Telo.NeedType
+metadata: { name: Access }
+fields: { url: { type: string } }
+---
+kind: Telo.NeedType
+metadata: { name: Versioned }
+version: semver
+fields: { url: { type: string } }
+---
+kind: Telo.Abstract
+metadata: { name: Tokens }
+capability: Telo.Provider
+schema:
+  type: object
+  properties:
+    unknown: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [edition] } }
+    empty: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [] } }
+    notANeed: { x-telo-ref: { kind: Telo.Invocable, use: dependency, observes: [version] } }
+    unversioned: { x-telo-ref: { kind: Self.Access, use: dependency, observes: [version, features] } }
+    fine: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [version] } }
+---
+kind: Telo.Abstract
+metadata: { name: Recorder }
+capability: Telo.Sink
+schema:
+  type: object
+  properties:
+    access: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [version] } }
+---
+kind: Telo.Definition
+metadata: { name: Writer }
+extends: Self.Recorder
+controllers: [pkg:telo/local/js?path=./writer.mjs#Writer]
+---
+kind: Telo.Definition
+metadata: { name: Logger }
+capability: Telo.Sink
+controllers: [pkg:telo/local/js?path=./writer.mjs#Writer]
+schema:
+  type: object
+  properties:
+    access: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [version] } }

@@ -5,7 +5,8 @@ import { buildCallGraph, resourceId } from "../src/call-graph.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import { createResolveCtx, resolveThrowsUnion } from "../src/resolve-throws-union.js";
 import { possibleUses } from "../src/ref-slot.js";
-import { refSlotOfEntry, type DeclaredReference } from "../src/reference-reach.js";
+import { refSlotOfEntry } from "../src/reference-reach.js";
+import { type DeclaredReference } from "../src/declared-reach.js";
 import { manifestFragmentRef, withSchemaFragments } from "../src/manifest-schemas.js";
 import {
   buildModuleGraph,

@@ -1,0 +1,209 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.badFrom.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: {\"slot\":\"/verifier\",\"member\":\"presentation\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.badFrom.x-telo-ref.outputTo",
+            "place": "schema.properties.badFrom"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.badFrom' declares 'outputTo: {\"slot\":\"/verifier\",\"member\":\"presentation\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output.",
+      "range": {
+        "end": {
+          "character": 126,
+          "line": 11
+        },
+        "start": {
+          "character": 72,
+          "line": 11
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.extra.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /verifier, member: presentation }', but it carries 'mode', and takes only 'slot', 'member' and 'from'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.extra.x-telo-ref.outputTo",
+            "place": "schema.properties.extra"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.extra' declares 'outputTo: { slot: /verifier, member: presentation }', but it carries 'mode', and takes only 'slot', 'member' and 'from'.",
+      "range": {
+        "end": {
+          "character": 122,
+          "line": 12
+        },
+        "start": {
+          "character": 70,
+          "line": 12
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.itself.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /itself, member: presentation }', but '/itself' names the slot itself.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.itself.x-telo-ref.outputTo",
+            "place": "schema.properties.itself"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.itself' declares 'outputTo: { slot: /itself, member: presentation }', but '/itself' names the slot itself.",
+      "range": {
+        "end": {
+          "character": 110,
+          "line": 14
+        },
+        "start": {
+          "character": 71,
+          "line": 14
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.malformed.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: \"verifier\"', but it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer into the output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.malformed.x-telo-ref.outputTo",
+            "place": "schema.properties.malformed"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.malformed' declares 'outputTo: \"verifier\"', but it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer into the output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing.",
+      "range": {
+        "end": {
+          "character": 82,
+          "line": 10
+        },
+        "start": {
+          "character": 74,
+          "line": 10
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.missing.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /nothing, member: presentation }', but the object enclosing the slot declares nothing at '/nothing'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.missing.x-telo-ref.outputTo",
+            "place": "schema.properties.missing"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.missing' declares 'outputTo: { slot: /nothing, member: presentation }', but the object enclosing the slot declares nothing at '/nothing'.",
+      "range": {
+        "end": {
+          "character": 112,
+          "line": 13
+        },
+        "start": {
+          "character": 72,
+          "line": 13
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.plain.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputTo: { slot: /label, member: presentation }', but '/label' is not a reference slot, so nothing takes the output.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.plain.x-telo-ref.outputTo",
+            "place": "schema.properties.plain"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.plain' declares 'outputTo: { slot: /label, member: presentation }', but '/label' is not a reference slot, so nothing takes the output.",
+      "range": {
+        "end": {
+          "character": 108,
+          "line": 15
+        },
+        "start": {
+          "character": 70,
+          "line": 15
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.malformed' declares 'outputTo: \"verifier\"', but it must be '{ slot: <JSON Pointer to a sibling reference slot>, member: <input member>, from?: <JSON Pointer into the output> }', as '{ slot: /verifier, member: presentation }'; anything else reads as absent, so the output would feed nothing.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.badFrom' declares 'outputTo: {\"slot\":\"/verifier\",\"member\":\"presentation\",\"from\":\"items\"}', but its 'from' \"items\" is no JSON Pointer into the source's output: write one as '/items', or leave 'from' out to hand over the whole output.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.extra' declares 'outputTo: { slot: /verifier, member: presentation }', but it carries 'mode', and takes only 'slot', 'member' and 'from'.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.missing' declares 'outputTo: { slot: /nothing, member: presentation }', but the object enclosing the slot declares nothing at '/nothing'.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.itself' declares 'outputTo: { slot: /itself, member: presentation }', but '/itself' names the slot itself.\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.plain' declares 'outputTo: { slot: /label, member: presentation }', but '/label' is not a reference slot, so nothing takes the output."
+}

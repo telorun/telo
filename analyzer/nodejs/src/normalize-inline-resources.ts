@@ -27,7 +27,7 @@ import {
   resolvedReference,
 } from "./resolved-reference.js";
 import { isValueAtSlot, type ValueBranchOutcome } from "./reference-field-map.js";
-import { siteRefEntry, type ConditionedReachSite, type ReachSite } from "./reference-reach.js";
+import { siteRefEntry, type ConditionedReachSite, type ReachSite } from "./reach-sites.js";
 import { gatherPropertySchemas } from "./schema-walk.js";
 import {
   declaredScopes,

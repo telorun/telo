@@ -20,7 +20,7 @@ import { definitionInScope, type KindResolver } from "./module-alias-scope.js";
 import { injectedNeedOf, needReadingSchema, needTypeOf } from "./need-type.js";
 import { isOptionalResourceInput } from "./resource-input.js";
 import { scopeAddress, scopeSiteKey, type ScopeSite } from "./scope-address.js";
-import { reachSites } from "./reference-reach.js";
+import { reachSites } from "./reach-sites.js";
 import {
   celScopeAt,
   celScopeHolder,
@@ -29,7 +29,7 @@ import {
   type CelScopeHolder,
 } from "./scope-declarations.js";
 import { addressOf, importPathThrough, ofInstance, ScopedNameResolver } from "./scoped-name-resolver.js";
-import type { ReachSite } from "./reference-reach.js";
+import type { ReachSite } from "./reach-sites.js";
 import type { ScopedResources } from "./kernel-globals.js";
 import { isScopedImport } from "./scoped-import-identity.js";
 import { scopesDeclaredBy } from "./scope-members.js";

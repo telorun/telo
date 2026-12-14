@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Nope.Step'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 20
+        },
+        "end": {
+          "line": 8,
+          "character": 29
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Nope.Deep'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke.steps[0].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 26
+        },
+        "end": {
+          "line": 14,
+          "character": 35
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Nope.Named'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[2].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 12
+        },
+        "end": {
+          "line": 17,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Nope.Step'.\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Nope.Deep'.\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Nope.Named'."
+}

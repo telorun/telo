@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: ShapeCycleLib }
+exports: { resources: [Loop] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Loop }
+schema:
+  oneOf:
+    - !ref Loop
+    - { type: integer }

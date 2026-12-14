@@ -22,6 +22,9 @@ pub struct ImportStamps {
     /// `metadata.reExportedKinds`: each suffix the target re-exports, to the true owner's
     /// canonical kind.
     pub re_exported_kinds: IndexMap<String, String>,
+    /// `metadata.reExportedResources`: each instance or named shape the target re-exports, to
+    /// the module that declares it.
+    pub re_exported_resources: IndexMap<String, String>,
 }
 
 /// The dotted path of every `parameters:` the `metadata.requiredNeeds` stamp on an import

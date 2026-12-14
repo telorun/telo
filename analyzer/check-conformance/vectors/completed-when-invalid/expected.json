@@ -1,0 +1,175 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.each.items.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "after": "' declares 'completedWhen: /prompt', but the slot is no property of an object schema, so it has no sibling to read.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.each.items.x-telo-ref.completedWhen",
+            "place": "schema.properties.each.items"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.each.items' declares 'completedWhen: /prompt', but the slot is no property of an object schema, so it has no sibling to read.",
+      "range": {
+        "end": {
+          "character": 99,
+          "line": 16
+        },
+        "start": {
+          "character": 92,
+          "line": 16
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.nothing.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "after": "' declares 'completedWhen: /absent', but the object enclosing the slot declares nothing at '/absent'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.nothing.x-telo-ref.completedWhen",
+            "place": "schema.properties.nothing"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.nothing' declares 'completedWhen: /absent', but the object enclosing the slot declares nothing at '/absent'.",
+      "range": {
+        "end": {
+          "character": 99,
+          "line": 12
+        },
+        "start": {
+          "character": 92,
+          "line": 12
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.textual.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "after": "' declares 'completedWhen: /label', but '/label' is not declared 'type: boolean'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.textual.x-telo-ref.completedWhen",
+            "place": "schema.properties.textual"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.textual' declares 'completedWhen: /label', but '/label' is not declared 'type: boolean'.",
+      "range": {
+        "end": {
+          "character": 98,
+          "line": 13
+        },
+        "start": {
+          "character": 92,
+          "line": 13
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unpaired.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "after": "' declares 'completedWhen: /prompt', but the slot declares no 'inputs:' argument map for its target to complete.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.unpaired.x-telo-ref.completedWhen",
+            "place": "schema.properties.unpaired"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.unpaired' declares 'completedWhen: /prompt', but the slot declares no 'inputs:' argument map for its target to complete.",
+      "range": {
+        "end": {
+          "character": 85,
+          "line": 11
+        },
+        "start": {
+          "character": 78,
+          "line": 11
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unpointed.x-telo-ref.completedWhen",
+        "quotedPlace": [
+          {
+            "after": "' declares 'completedWhen: prompt', but it must be a JSON Pointer naming a boolean sibling of the slot, as '/prompt'.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.unpointed.x-telo-ref.completedWhen",
+            "place": "schema.properties.unpointed"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.unpointed' declares 'completedWhen: prompt', but it must be a JSON Pointer naming a boolean sibling of the slot, as '/prompt'.",
+      "range": {
+        "end": {
+          "character": 100,
+          "line": 10
+        },
+        "start": {
+          "character": 94,
+          "line": 10
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.unpointed' declares 'completedWhen: prompt', but it must be a JSON Pointer naming a boolean sibling of the slot, as '/prompt'.\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.unpaired' declares 'completedWhen: /prompt', but the slot declares no 'inputs:' argument map for its target to complete.\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.nothing' declares 'completedWhen: /absent', but the object enclosing the slot declares nothing at '/absent'.\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.textual' declares 'completedWhen: /label', but '/label' is not declared 'type: boolean'.\n  [X_TELO_REF_INVALID_COMPLETED_WHEN] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.each.items' declares 'completedWhen: /prompt', but the slot is no property of an object schema, so it has no sibling to read."
+}

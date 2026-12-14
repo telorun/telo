@@ -13,7 +13,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import { misplacedScopeSlots } from "./reference-reach.js";
+import { misplacedScopeSlots } from "./declared-reach.js";
 import { openedByCapabilityProblem, scopeAnnotationProblem } from "./scope-annotation.js";
 
 export interface ScopeSlotProblem {

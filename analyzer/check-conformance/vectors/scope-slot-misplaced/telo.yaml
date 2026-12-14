@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata: { name: Scopes }
+---
+kind: Telo.Definition
+metadata: { name: Nested }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    outer:
+      type: object
+      properties:
+        with: { type: array, x-telo-scope: /outer, items: { type: object } }
+    groups:
+      type: array
+      items: { type: array, x-telo-scope: /groups, items: { type: object } }
+    fine: { $ref: "#/$defs/Members" }
+  $defs:
+    Members: { type: array, x-telo-scope: /steps, items: { type: object } }
+    Unreached: { type: array, x-telo-scope: /steps, items: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: Root }
+capability: Telo.Type
+schema:
+  type: object
+  x-telo-scope: /steps
+  properties:
+    steps: { type: array, items: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: Recursive }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    with: { type: array, x-telo-scope: /steps, items: { type: object } }
+    child: { $ref: "#" }

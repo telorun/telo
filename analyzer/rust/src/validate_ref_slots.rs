@@ -1,0 +1,304 @@
+//! Static validation of the `x-telo-ref` annotation itself — the strict half of the accessor
+//! split: the raw annotation read for what the lenient reader would silently absorb. A PARTIAL
+//! twin of `../../nodejs/src/validate-ref-slots.ts`: every refusal of one annotation
+//! (`X_TELO_REF_MISSING_KIND`, `X_TELO_REF_MISSING_USE`, `X_TELO_REF_INVALID_USE`,
+//! `X_TELO_REF_INVALID_THROWS_THROUGH`, `X_TELO_REF_INVALID_OUTPUT_TYPE`,
+//! `X_TELO_REF_INVALID_INPUT_TYPE`, `X_TELO_REF_UNKNOWN_KEY`), branches disagreeing on their use
+//! (`X_TELO_REF_USE_CONFLICT`) and a `restInputs` naming no source
+//! (`X_TELO_REF_INVALID_REST_INPUTS`), over a definition's schema, and the walk every slot reader
+//! reports along (`forEachRefSlotNode`). Of `validateRefSlotDeclarations` the argument map's
+//! default (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument-map-default.ts`) has no twin here, nor do
+//! `untypedCallableSlotIssues` and the dynamic selector, which read the callable signatures and
+//! the call graph.
+
+use std::collections::HashSet;
+
+use serde_json::Value;
+
+use crate::ref_slot::{is_holder_input_type, is_ref_use, is_rest_inputs, REF_USES, REST_INPUTS};
+use crate::schema_error_report::{js_string, json_stringify};
+
+/// One refusal of an annotation: its code, the schema path of the slot, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefSlotIssue {
+    pub code: &'static str,
+    /// Schema path of the slot.
+    pub path: String,
+    pub message: String,
+}
+
+pub const REST_INPUTS_CODE: &str = "X_TELO_REF_INVALID_REST_INPUTS";
+
+/// Every key the structured `x-telo-ref` form accepts — the write side of `readRefSlot`'s read
+/// side.
+const REF_ANNOTATION_KEYS: [&str; 12] = [
+    "kind",
+    "use",
+    "inputs",
+    "inputType",
+    "restInputs",
+    "completedWhen",
+    "throwsThrough",
+    "outputType",
+    "outputTo",
+    "observes",
+    "callsCoReferrers",
+    "passes",
+];
+
+/// Raw `use` tokens carried by one annotation value: scalar, list, and every case of a case map,
+/// unfiltered so a typo is visible.
+fn raw_use_tokens(use_: Option<&Value>) -> Vec<&Value> {
+    match use_ {
+        None => Vec::new(),
+        Some(Value::Array(items)) => items.iter().collect(),
+        Some(Value::Object(object)) => match object.get("cases") {
+            Some(Value::Object(cases)) => cases
+                .values()
+                .flat_map(|case| match case {
+                    Value::Array(items) => items.iter().collect::<Vec<_>>(),
+                    other => vec![other],
+                })
+                .collect(),
+            Some(Value::Array(cases)) => cases
+                .iter()
+                .flat_map(|case| match case {
+                    Value::Array(items) => items.iter().collect::<Vec<_>>(),
+                    other => vec![other],
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        Some(other) => vec![other],
+    }
+}
+
+/// The declared fixed uses of one annotation (scalar or list form only).
+fn declared_uses(use_: Option<&Value>) -> Vec<String> {
+    match use_ {
+        Some(value) if is_ref_use(value) => vec![value.as_str().unwrap_or_default().to_string()],
+        Some(Value::Array(items)) => items.iter().filter(|item| is_ref_use(item)).filter_map(Value::as_str).map(str::to_string).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a `kind` names something: a non-empty text, or a list holding one.
+fn has_kind(kind: Option<&Value>) -> bool {
+    match kind {
+        Some(Value::String(kind)) => !kind.is_empty(),
+        Some(Value::Array(kinds)) => kinds.iter().any(|kind| kind.as_str().is_some_and(|kind| !kind.is_empty())),
+        _ => false,
+    }
+}
+
+fn check_annotation(annotation: Option<&Value>, path: &str, issues: &mut Vec<RefSlotIssue>) -> Option<Vec<String>> {
+    let obj = annotation?.as_object()?;
+    let mut push = |code: &'static str, message: String| issues.push(RefSlotIssue { code, path: path.to_string(), message });
+    if !has_kind(obj.get("kind")) {
+        push(
+            "X_TELO_REF_MISSING_KIND",
+            format!(
+                "x-telo-ref at '{path}' declares no 'kind'. The structured form is '{{ kind: <Alias>.<Kind> | [<kinds>], use: <use> }}' — without a kind the slot constrains nothing and the editor has nothing to pick against."
+            ),
+        );
+    }
+    let valid_uses = REF_USES.join(", ");
+    let use_ = obj.get("use");
+    match use_ {
+        None => push(
+            "X_TELO_REF_MISSING_USE",
+            format!(
+                "x-telo-ref at '{path}' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: {valid_uses} — or a '{{ by, cases }}' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it."
+            ),
+        ),
+        Some(value) => {
+            for token in raw_use_tokens(Some(value)) {
+                if is_ref_use(token) {
+                    continue;
+                }
+                push(
+                    "X_TELO_REF_INVALID_USE",
+                    format!(
+                        "x-telo-ref at '{path}' declares unrecognized use '{}'. Valid uses: {valid_uses}. An unrecognized token would silently degrade the slot to the legacy no-use reading.",
+                        js_string(token)
+                    ),
+                );
+            }
+            if let Some(case_map) = value.as_object().filter(|map| map.contains_key("by")) {
+                if !case_map.get("by").and_then(Value::as_str).is_some_and(|by| by.starts_with('/')) {
+                    push(
+                        "X_TELO_REF_INVALID_USE",
+                        format!(
+                            "x-telo-ref at '{path}' has a 'use' case map whose 'by' is not a JSON Pointer. 'by' names a sibling field of the object enclosing the slot, e.g. '/detach'."
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    if let Some(value) = obj.get("throwsThrough").filter(|value| !value.is_boolean()) {
+        push(
+            "X_TELO_REF_INVALID_THROWS_THROUGH",
+            format!(
+                "x-telo-ref at '{path}' declares 'throwsThrough: {}', which is not a boolean. Only 'true' declares that throws from this slot's target surface through the declaring resource; anything else reads as absent, which silently stops its catch list from enclosing what it holds.",
+                json_stringify(Some(value))
+            ),
+        );
+    }
+    if let Some(value) = obj.get("outputType").filter(|value| !value.is_object()) {
+        push(
+            "X_TELO_REF_INVALID_OUTPUT_TYPE",
+            format!(
+                "x-telo-ref at '{path}' declares 'outputType: {}', which is not a JSON Schema object. It names the shape the target's output must have (e.g. '{{ type: object, required: [output] }}'); anything else reads as absent, so the slot would accept a target returning anything.",
+                json_stringify(Some(value))
+            ),
+        );
+    }
+    if let Some(value) = obj.get("inputType").filter(|value| !is_holder_input_type(value)) {
+        push(
+            "X_TELO_REF_INVALID_INPUT_TYPE",
+            format!(
+                "x-telo-ref at '{path}' declares 'inputType: {}', which is not a JSON Schema object naming the members the holder passes under 'properties' (e.g. '{{ properties: {{ time: {{ x-telo-type: Telo.Timestamp }} }} }}'); anything else reads as absent, so the target would be judged as if the author's map were the whole call.",
+                json_stringify(Some(value))
+            ),
+        );
+    }
+    let mut known: Vec<&str> = REF_ANNOTATION_KEYS.to_vec();
+    known.sort_unstable();
+    let known = known.join(", ");
+    for key in obj.keys() {
+        if REF_ANNOTATION_KEYS.contains(&key.as_str()) {
+            continue;
+        }
+        push(
+            "X_TELO_REF_UNKNOWN_KEY",
+            format!(
+                "x-telo-ref at '{path}' declares unrecognized key '{key}'. Known keys: {known}. An unrecognized key is read by nothing, so it has exactly the effect of leaving it out."
+            ),
+        );
+    }
+    Some(declared_uses(use_))
+}
+
+/// True when a node is a reference slot: it carries `x-telo-ref` directly or on an `anyOf` /
+/// `oneOf` branch.
+fn carries_ref_annotation(node: &serde_json::Map<String, Value>) -> bool {
+    node.contains_key("x-telo-ref")
+        || ["anyOf", "oneOf"].iter().any(|key| {
+            node.get(*key)
+                .and_then(Value::as_array)
+                .is_some_and(|branches| branches.iter().any(|branch| branch.get("x-telo-ref").is_some()))
+        })
+}
+
+/// Every reference-slot node of a definition schema, with its schema path: a node carrying an
+/// `x-telo-ref` directly or on an `anyOf` / `oneOf` branch (the SLOT is the node holding the
+/// branches, so a branch is never reported twice).
+pub fn for_each_ref_slot_node<'v>(schema: &'v Value, path: &str, on_slot: &mut dyn FnMut(&'v Value, &str)) {
+    fn walk<'v>(node: &'v Value, path: &str, claimed: &mut HashSet<*const Value>, on_slot: &mut dyn FnMut(&'v Value, &str)) {
+        match node {
+            Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    walk(item, &format!("{path}[{i}]"), claimed, on_slot);
+                }
+            }
+            Value::Object(obj) => {
+                if carries_ref_annotation(obj) && !claimed.contains(&(node as *const Value)) {
+                    on_slot(node, path);
+                    for key in ["anyOf", "oneOf"] {
+                        for branch in obj.get(key).and_then(Value::as_array).into_iter().flatten() {
+                            if branch.is_object() || branch.is_array() {
+                                claimed.insert(branch as *const Value);
+                            }
+                        }
+                    }
+                }
+                for (key, value) in obj {
+                    if key == "x-telo-ref" || key == "examples" || key == "default" {
+                        continue;
+                    }
+                    let at = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
+                    walk(value, &at, claimed, on_slot);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(schema, path, &mut HashSet::new(), on_slot);
+}
+
+/// Every `x-telo-ref` of a schema whose `restInputs` is not one of [`REST_INPUTS`]: read as
+/// absent, it would leave a required input the holder does not pass refused as unsatisfiable.
+pub fn rest_inputs_problems(schema: &Value, at: &str) -> Vec<RefSlotIssue> {
+    let mut out = Vec::new();
+    let mut judge = |annotation: Option<&Value>, path: &str| {
+        let Some(value) = annotation.and_then(Value::as_object).and_then(|annotation| annotation.get("restInputs")) else { return };
+        if is_rest_inputs(value) {
+            return;
+        }
+        out.push(RefSlotIssue {
+            code: REST_INPUTS_CODE,
+            path: path.to_string(),
+            message: format!(
+                "x-telo-ref at '{path}' declares 'restInputs: {}', which names no source of the target's remaining inputs. Known: {} — the inputs the holder does not pass and the 'inputs:' map does not fill arrive per call as data. Anything else reads as absent, so a required one would be refused as unsatisfiable.",
+                json_stringify(Some(value)),
+                REST_INPUTS.join(", ")
+            ),
+        });
+    };
+    for_each_ref_slot_node(schema, at, &mut |node, path| {
+        judge(node.get("x-telo-ref"), path);
+        for key in ["anyOf", "oneOf"] {
+            for (i, branch) in node.get(key).and_then(Value::as_array).into_iter().flatten().enumerate() {
+                if branch.is_object() || branch.is_array() {
+                    judge(branch.get("x-telo-ref"), &format!("{path}.{key}[{i}]"));
+                }
+            }
+        }
+    });
+    out
+}
+
+/// Schema-level checks over one definition or abstract document.
+pub fn validate_ref_slot_declarations(definition: &Value) -> Vec<RefSlotIssue> {
+    let mut issues = Vec::new();
+    let Some(schema) = definition.get("schema").filter(|schema| schema.is_object() || schema.is_array()) else { return issues };
+    for_each_ref_slot_node(schema, "schema", &mut |node, path| {
+        let mut branch_uses: Vec<Vec<String>> = Vec::new();
+        if let Some(own) = check_annotation(node.get("x-telo-ref"), path, &mut issues) {
+            branch_uses.push(own);
+        }
+        for key in ["anyOf", "oneOf"] {
+            for (i, branch) in node.get(key).and_then(Value::as_array).into_iter().flatten().enumerate() {
+                if !(branch.is_object() || branch.is_array()) {
+                    continue;
+                }
+                if let Some(declared) = check_annotation(branch.get("x-telo-ref"), &format!("{path}.{key}[{i}]"), &mut issues) {
+                    branch_uses.push(declared);
+                }
+            }
+        }
+        let non_empty: Vec<&Vec<String>> = branch_uses.iter().filter(|uses| !uses.is_empty()).collect();
+        if non_empty.len() > 1 {
+            let sorted = |uses: &Vec<String>| {
+                let mut uses = uses.clone();
+                uses.sort();
+                uses.join(",")
+            };
+            let first = sorted(non_empty[0]);
+            if non_empty.iter().any(|uses| sorted(uses) != first) {
+                let shown: Vec<String> = non_empty.iter().map(|uses| uses.join("|")).collect();
+                issues.push(RefSlotIssue {
+                    code: "X_TELO_REF_USE_CONFLICT",
+                    path: path.to_string(),
+                    message: format!(
+                        "x-telo-ref branches at '{path}' declare disagreeing uses ({}). 'use' is a property of the slot, never of a branch — declare several acceptable kinds as one 'kind: [<kinds>]' list with one 'use'.",
+                        shown.join(" vs ")
+                    ),
+                });
+            }
+        }
+    });
+    issues.extend(rest_inputs_problems(schema, "schema"));
+    issues
+}

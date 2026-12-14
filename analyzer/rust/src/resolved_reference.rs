@@ -5,8 +5,8 @@
 //! resolution and by reading a dependency's legacy `{ kind, name }`. Every
 //! other object with a string `kind` is an inline declaration, whatever else it
 //! holds: a `name` decides nothing, so a kind may declare a configuration field
-//! called `name`. This kernel extracts no inline declaration, so the reader is
-//! the marker's half alone.
+//! called `name`. The marker is read and written as Node's is; the legacy
+//! `{ kind, name }` form is told from an inline declaration by its kind's schema.
 //!
 //! `declares_name_field` takes the kind's author schema rather than a
 //! definition and a resolver: this kernel refuses `extends`, so a kind's own
@@ -72,6 +72,44 @@ pub fn reference_binding_of(value: &Value) -> Option<ReferenceBinding> {
         return None;
     }
     serde_json::from_value(value.get(REFERENCE_BINDING_MEMBER)?.clone()).ok()
+}
+
+/// True when `value` is an inline declaration: an object with a string `kind` that is not a
+/// resolved reference.
+pub fn is_inline_declaration(value: &Value) -> bool {
+    value.as_object().is_some_and(|object| {
+        object.get("kind").is_some_and(Value::is_string) && object.get(RESOLVED_REFERENCE_MARKER) != Some(&Value::Bool(true))
+    })
+}
+
+/// True when `value` is the legacy `{ kind, name }` reference form: an object holding a string
+/// `kind` and a string `name` and no marker key, whose kind declares no top-level `name` field
+/// (`kind_declares_name` answers `Some(false)`; a kind that does not resolve answers `None`).
+pub fn is_legacy_reference_form(value: &Value, kind_declares_name: &dyn Fn(&str) -> Option<bool>) -> bool {
+    let Some(object) = value.as_object() else { return false };
+    if object.contains_key(RESOLVED_REFERENCE_MARKER) || !object.get("name").is_some_and(Value::is_string) {
+        return false;
+    }
+    object.get("kind").and_then(Value::as_str).is_some_and(|kind| kind_declares_name(kind) == Some(false))
+}
+
+/// A legacy `{ kind, name }` object marked as the resolved reference it means: every key it holds
+/// kept but a binding, which only resolution writes.
+pub fn as_resolved_reference(value: &Value) -> Value {
+    let mut marked = serde_json::Map::new();
+    marked.insert(RESOLVED_REFERENCE_MARKER.to_string(), Value::Bool(true));
+    for (key, item) in value.as_object().into_iter().flatten() {
+        if key != REFERENCE_BINDING_MEMBER {
+            marked.insert(key.clone(), item.clone());
+        }
+    }
+    marked.insert("indexes".to_string(), Value::Array(Vec::new()));
+    Value::Object(marked)
+}
+
+/// The resolved reference to `name`, of `kind`.
+pub fn resolved_reference(kind: &str, name: &str) -> Value {
+    serde_json::json!({ RESOLVED_REFERENCE_MARKER: true, "kind": kind, "name": name, "indexes": [] })
 }
 
 /// True when an author wrote the marker key themselves.

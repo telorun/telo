@@ -24,7 +24,7 @@ use crate::ref_slot::ref_slot_kinds;
 use crate::schema_pattern::schema_pattern;
 
 /// One segment of a path into a value: a property name or a list index.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PathSegment {
     Key(String),
     Index(usize),

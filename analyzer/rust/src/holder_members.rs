@@ -7,9 +7,8 @@ use std::collections::HashSet;
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
 
-use crate::named_shape_reading::NamedShapes;
 use crate::schema_pattern::schema_pattern;
-use crate::validate_resource_rules::{referenced_place, Place};
+use crate::validate_resource_rules::{referenced_place, Place, RuleShapeLookup};
 
 /// A kind's input contract with its `{ kind, schema }` wrapper removed; `None` for a wrapper
 /// extending another shape, whose members are not all written here. Twin of
@@ -34,11 +33,11 @@ pub fn unwrap_input_contract(value: &Value) -> Option<&Value> {
 /// followed. `None`
 /// where it is no schema read here, so nothing is decided from it. The one reader of a
 /// contract's shape for `passes` and `resolveInputs` (twin of `readInputContract`).
-pub fn read_input_contract<'s>(value: &'s Value, module: Option<&'s str>, shapes: &NamedShapes<'s>) -> Option<Place<'s>> {
+pub fn read_input_contract<'s>(value: &'s Value, module: Option<&'s str>, shapes: &dyn RuleShapeLookup<'s>) -> Option<Place<'s>> {
     let written = unwrap_input_contract(value)?;
     if is_tagged_sentinel(written) {
         // A `!ref` to a named shape stands for the shape's schema.
-        return shapes.named(written, module).map(|schema| Place::root_of(schema, module));
+        return shapes.named_place(written, module);
     }
     if !written.is_object() {
         return None;
@@ -52,7 +51,7 @@ pub fn read_input_contract<'s>(value: &'s Value, module: Option<&'s str>, shapes
 
 /// `place` with every `$ref` it is followed; a cycle, or a reference this analysis does not
 /// read, stops where it is met.
-fn followed<'s>(place: Place<'s>, shapes: &NamedShapes<'s>) -> Place<'s> {
+fn followed<'s>(place: Place<'s>, shapes: &dyn RuleShapeLookup<'s>) -> Place<'s> {
     let mut seen = HashSet::new();
     let mut at = place;
     while let Some(reference) = at.node.get("$ref").and_then(Value::as_str) {
@@ -70,11 +69,11 @@ fn followed<'s>(place: Place<'s>, shapes: &NamedShapes<'s>) -> Place<'s> {
 /// Whether the contract at `place` declares the member `name`: under `properties`, by a
 /// `patternProperties` pattern, or in any `allOf` / `anyOf` / `oneOf` part, references followed.
 /// `None` where a reference on the way cannot be followed, so nothing is decided.
-pub fn contract_declares_member<'s>(place: Place<'s>, name: &str, shapes: &NamedShapes<'s>) -> Option<bool> {
+pub fn contract_declares_member<'s>(place: Place<'s>, name: &str, shapes: &dyn RuleShapeLookup<'s>) -> Option<bool> {
     declares(place, name, shapes, &mut HashSet::new())
 }
 
-fn declares<'s>(place: Place<'s>, name: &str, shapes: &NamedShapes<'s>, seen: &mut HashSet<*const Value>) -> Option<bool> {
+fn declares<'s>(place: Place<'s>, name: &str, shapes: &dyn RuleShapeLookup<'s>, seen: &mut HashSet<*const Value>) -> Option<bool> {
     let at = followed(place, shapes);
     let node = at.node;
     if node.get("$ref").and_then(Value::as_str).is_some() {

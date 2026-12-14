@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn drops_every_other_finding_in_an_unreadable_file_and_nothing_elsewhere() {
         let refusals = unreadable_module_refusals(HashSet::from(["/lib/telo.yaml".to_string()]));
-        let world = PlacementWorld { refusals: Some(&refusals) };
+        let world = PlacementWorld { refusals: Some(&refusals), ..Default::default() };
         let placed = Placement::new(world).place(vec![
             gate("Lib", "/lib/telo.yaml"),
             at("CAPABILITY_UNKNOWN", "/lib/telo.yaml"),

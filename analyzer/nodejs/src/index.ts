@@ -830,7 +830,7 @@ export {
 } from "./ref-sentinel-target.js";
 export type { RefFieldEntry, ValueBranchValidator } from "./reference-field-map.js";
 export { namedShapeReading } from "./named-shape-reading.js";
-export { isDeclarationReadSite, reachPositions, reachSites, type ReachPosition } from "./reference-reach.js";
+export { isDeclarationReadSite, reachPositions, reachSites, type ReachPosition } from "./reach-sites.js";
 export {
   computedRefSlots,
   evaluatedCelSource,
@@ -838,13 +838,9 @@ export {
   refSlotComputedReason,
   type ComputedRefSlot,
 } from "./ref-slot-computed.js";
-export type {
-  DeclaredReach,
-  DeclaredReference,
-  ReachRef,
-  ReachSite,
-  SchemaFromResolver,
-} from "./reference-reach.js";
+export type { SchemaFromResolver } from "./reference-reach.js";
+export type { DeclaredReach, DeclaredReference } from "./declared-reach.js";
+export type { ReachRef, ReachSite } from "./reach-sites.js";
 export { scopeOpenedByProblems, scopeSlotProblems } from "./validate-scope-slots.js";
 export { readScopeAnnotation, type ScopeAnnotation } from "./scope-annotation.js";
 export type { ScopeSlotProblem } from "./validate-scope-slots.js";

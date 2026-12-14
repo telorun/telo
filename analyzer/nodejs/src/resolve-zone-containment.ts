@@ -40,13 +40,7 @@ import type { CallGraph, CallGraphEdge, CallGraphNode, ResourceGraphNode } from 
 import { propertySchemas, resolveLocalRef } from "./manifest-navigation.js";
 import { isStepSlot } from "./step-slot.js";
 import { readProvidesZone } from "./zone-slot.js";
-import {
-  ITEMS,
-  MAP_VALUES,
-  patternText,
-  samePattern,
-  type Pattern,
-} from "./reference-reach.js";
+import { ITEMS, MAP_VALUES, patternText, samePattern, type Pattern } from "./reference-reach.js";
 
 /** One node the region reaches, with the route taken to it. */
 export interface ContainedNode {

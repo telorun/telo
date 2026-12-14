@@ -2,17 +2,12 @@
  * The entries a schema's reach records at a slot — a reference, an execution
  * scope, an `x-telo-schema-from` shape — and the predicates that read a value
  * at one (inline declaration or named reference, value branch or reference).
- * WHERE the slots are, and which concrete sites of a resource they reach, is
- * `reference-reach.ts`: the one enumeration every consumer reads.
+ * WHERE the slots are is `reference-reach.ts`; which concrete sites of a resource
+ * they reach is `reach-sites.ts`: the one enumeration every consumer reads.
  */
 import { type CoReferrerCall, type NeedConstraint, type RefOutputTo, type RefUse, type RefUseCases, type RestInputs, readRefSlot } from "./ref-slot.js";
-import {
-  reachOfSchema,
-  valueBranchSchema,
-  type ReachPath,
-  type ReachRef,
-  type SchemaReach,
-} from "./reference-reach.js";
+import { reachOfSchema, valueBranchSchema, type ReachPath, type SchemaReach } from "./reference-reach.js";
+import { type ReachRef } from "./reach-sites.js";
 import type { ComparisonPlan, ComparisonVerdict, ValueComparison } from "./schema-comparison.js";
 import { judgePlan, type SchemaJudgeRegistry } from "./schema-judge.js";
 import type { SchemaValidationOutcome, ValidationUnfinished } from "./schema-validation.js";

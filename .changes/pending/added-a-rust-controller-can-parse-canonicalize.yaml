@@ -1,0 +1,4 @@
+units:
+  sdk: Added
+body: A Rust controller can parse, canonicalize and merge named type schema references
+  (`telo://<module>/<type>`) through `telorun-sdk-core`, as the Node SDK does.

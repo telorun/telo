@@ -1,0 +1,60 @@
+kind: Telo.Application
+metadata: { name: CompileErrorApp }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Invalid }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    count: { type: 5 }
+---
+kind: Telo.Definition
+metadata: { name: Dangling }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    item: { $ref: "#/$defs/missing" }
+---
+kind: Telo.Definition
+metadata: { name: Tagged }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    row: !ref Row
+---
+kind: Telo.Definition
+metadata: { name: Shaped }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    row: { $ref: "telo://Self/Row" }
+    missing: { $ref: "telo://Self/Row#/properties/absent" }
+    broken: { $ref: "telo://Self/Broken" }
+    shared: { $ref: "telo://Lib/Shared#/properties/none" }
+---
+kind: Telo.Definition
+metadata: { name: Patterned }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    code: { type: string, pattern: "(?<=a)b" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Row }
+schema:
+  type: object
+  properties:
+    id: { type: string }
+---
+kind: Telo.JsonSchema
+metadata: { name: Broken }
+schema:
+  type: object
+  properties:
+    next: { $ref: "#/$defs/next" }

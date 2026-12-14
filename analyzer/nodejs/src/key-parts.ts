@@ -62,7 +62,7 @@ import {
   valueAtKeys,
 } from "./region-part.js";
 import { isAtOrAbove } from "./relation-sites.js";
-import type { ConditionedReachSite, ReachSite } from "./reference-reach.js";
+import type { ConditionedReachSite, ReachSite } from "./reach-sites.js";
 
 /** A template definition as one way of deciding it expands its body, and as
  *  written. */

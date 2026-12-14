@@ -4,16 +4,16 @@
 //! `in:` pointer names (`ruleCollectionSchemas`, `ruleCollectionProblem`). Resource rules
 //! themselves have no reader here.
 //!
-//! A reference this analysis cannot read — a named shape another module declares, a local
-//! pointer through a list — decides nothing, so a walk across one is `unknown` and a collection
-//! behind one is not judged: what Node would report there is left to Node.
+//! A named shape is read through the caller's `RuleShapeLookup` (Node's `RuleShapeLookup`). A
+//! reference that lookup does not read, or a local pointer through a list, decides nothing, so a
+//! walk across one is `unknown` and a collection behind one is not judged: what Node would report
+//! there is left to Node.
 
 use std::collections::HashSet;
 
 use serde_json::Value;
 
 use crate::manifest_navigation::resolve_schema_pointer;
-use crate::named_shape_reading::NamedShapes;
 use crate::ref_slot::ref_slot_kinds;
 use crate::resource_rule::{parse_rule_pointer, pointer_segments, RulePointerStep};
 
@@ -49,15 +49,26 @@ pub enum Reach {
 /// for a slot written in `module`; `None` where one of them is not read here.
 pub type KindSchemas<'a, 's> = dyn Fn(&str, Option<&str>) -> Option<Vec<Place<'s>>> + 'a;
 
+/// `RuleShapeLookup`: the named shapes a walk reads on its way.
+pub trait RuleShapeLookup<'s> {
+    /// What a non-local `reference`, written at `at`, names — a named shape, a pointer into one, a
+    /// shared fragment — as the place it is read at: the node, the document its own `#…`
+    /// references resolve in, and the module declaring it; `None` where nothing is read.
+    fn referenced(&self, reference: &str, at: &Place<'s>) -> Option<Place<'s>>;
+
+    /// The shape a contract written in `module` names by name (a bare name or a `!ref`), as the
+    /// root of its document; `None` where nothing is read.
+    fn named_place(&self, value: &Value, module: Option<&'s str>) -> Option<Place<'s>>;
+}
+
 /// The place `reference`, written at `at`, names: a local pointer in `at`'s document, or a named
-/// shape (or a pointer into one) this analysis reads; `None` where it reads nothing.
-pub fn referenced_place<'s>(reference: &str, at: &Place<'s>, shapes: &NamedShapes<'s>) -> Option<Place<'s>> {
+/// shape (or a pointer into one) `shapes` reads; `None` where it reads nothing.
+pub fn referenced_place<'s>(reference: &str, at: &Place<'s>, shapes: &dyn RuleShapeLookup<'s>) -> Option<Place<'s>> {
     if reference.starts_with('#') {
         let node = resolve_schema_pointer(at.root, reference).filter(|node| node.is_object())?;
         return Some(Place { node, root: at.root, module: at.module });
     }
-    let (node, root) = shapes.reference(reference, at.module)?;
-    Some(Place { node, root, module: at.module })
+    shapes.referenced(reference, at)
 }
 
 fn verdict(verdicts: &[Reach]) -> Reach {
@@ -78,7 +89,7 @@ pub fn rule_pointer_reaches<'s>(
     place: Place<'s>,
     pointer: &str,
     kind_schemas: Option<&KindSchemas<'_, 's>>,
-    shapes: &NamedShapes<'s>,
+    shapes: &dyn RuleShapeLookup<'s>,
 ) -> Reach {
     let Some(segments) = pointer_segments(pointer) else { return Reach::Absent };
     let mut walk = PointerWalk { kind_schemas, shapes, seen: HashSet::new(), following: HashSet::new() };
@@ -87,7 +98,7 @@ pub fn rule_pointer_reaches<'s>(
 
 struct PointerWalk<'a, 'k, 's> {
     kind_schemas: Option<&'a KindSchemas<'k, 's>>,
-    shapes: &'a NamedShapes<'s>,
+    shapes: &'a dyn RuleShapeLookup<'s>,
     seen: HashSet<*const Value>,
     following: HashSet<*const Value>,
 }
@@ -167,7 +178,7 @@ const MAX_SCHEMA_REPEAT: usize = 16;
 fn rule_collection_schemas<'s>(
     schema: Place<'s>,
     pointer: &str,
-    shapes: &NamedShapes<'s>,
+    shapes: &dyn RuleShapeLookup<'s>,
 ) -> Result<Option<Vec<&'s Value>>, String> {
     let Some(steps) = parse_rule_pointer(pointer) else {
         return Err(format!(
@@ -189,7 +200,7 @@ fn rule_collection_schemas<'s>(
 
 struct CollectionWalk<'a, 's> {
     pointer: &'a str,
-    shapes: &'a NamedShapes<'s>,
+    shapes: &'a dyn RuleShapeLookup<'s>,
 }
 
 impl<'s> CollectionWalk<'_, 's> {
@@ -291,7 +302,7 @@ pub fn is_iterable_schema(node: &Value) -> bool {
 /// Why an `in:` pointer names no collection of a kind's schema — malformed, naming nothing, or
 /// naming no array or map — or `None` when it names one or a reference on the way is not read
 /// here. The one wording both rule families refuse an `in:` with.
-pub fn rule_collection_problem<'s>(schema: Place<'s>, pointer: &str, shapes: &NamedShapes<'s>) -> Option<String> {
+pub fn rule_collection_problem<'s>(schema: Place<'s>, pointer: &str, shapes: &dyn RuleShapeLookup<'s>) -> Option<String> {
     let nodes = match rule_collection_schemas(schema, pointer, shapes) {
         Err(problem) => return Some(problem),
         Ok(None) => return None,

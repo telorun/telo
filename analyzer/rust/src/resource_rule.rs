@@ -1,6 +1,6 @@
 //! A rule's pointers. A PARTIAL twin of `../../nodejs/src/resource-rule.ts`: the JSON Pointer
-//! segments a `resolve:` / `resolveInputs:` pointer names (`pointerSegments`) and the steps of
-//! an `in:` pointer with its `*` and repeated groups (`parseRulePointer`). The rules themselves,
+//! segments a `resolve:` / `resolveInputs:` pointer names (`pointerSegments`) and their dotted
+//! spelling (`pointerToPath`), and the steps of an `in:` pointer with its `*` and repeated groups (`parseRulePointer`). The rules themselves,
 //! their reading and their evaluation have no twin here.
 
 /// The deepest a group nests in an `in:` pointer this reader follows; a deeper one is read as no
@@ -15,6 +15,21 @@ pub fn pointer_segments(pointer: &str) -> Option<Vec<String>> {
     }
     let rest = pointer.strip_prefix('/')?;
     Some(rest.split('/').map(|segment| segment.replace("~1", "/").replace("~0", "~")).collect())
+}
+
+/// A JSON Pointer as the dotted path diagnostics use: a numeric segment an index (`a[0]`).
+pub fn pointer_to_path(pointer: &str) -> String {
+    let mut out = String::new();
+    for segment in pointer_segments(pointer).unwrap_or_default() {
+        if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {
+            out = format!("{out}[{segment}]");
+        } else if out.is_empty() {
+            out = segment;
+        } else {
+            out = format!("{out}.{segment}");
+        }
+    }
+    out
 }
 
 /// One step of a rule's `in:` pointer: a key, `*` (every item of a list or value of a map), or a

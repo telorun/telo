@@ -19,7 +19,8 @@
  * Browser-safe: no Node built-ins.
  */
 import { isTriggerUse, possibleUses, topFieldOf } from "./ref-slot.js";
-import { declaredReach, refSlotOfEntry } from "./reference-reach.js";
+import { refSlotOfEntry } from "./reference-reach.js";
+import { declaredReach } from "./declared-reach.js";
 import { nearestName } from "./nearest-name.js";
 import {
   entryListsOf,
