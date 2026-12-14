@@ -274,7 +274,7 @@ export function firstLoops<T>(logic: LoopLogic<T>, graph: HeldDependencies<T>): 
 
 /** The boot order's nodes, in order, and what each depends on, in the order
  *  each dependency was found: the graph {@link buildDependencyGraph} sorts. */
-export function dependencyStructure(
+function dependencyStructure(
   resources: ResourceManifest[],
   registry: DefinitionRegistry,
   aliases: AliasResolver | undefined,
@@ -331,7 +331,7 @@ export function scopedCycles(graph: CallGraph): ReadonlyArray<ReadonlyArray<Reso
 
 /** Each scope's members, by scope, and what each holds of its siblings: the
  *  graphs {@link scopedCycles} searches. */
-export function scopedStructure(graph: CallGraph): {
+function scopedStructure(graph: CallGraph): {
   groups: Map<string, Map<string, ResourceNode>>;
   deps: Map<string, Set<string>>;
 } {
@@ -356,21 +356,6 @@ export function scopedStructure(graph: CallGraph): {
     set.add(edge.to);
   }
   return { groups, deps };
-}
-
-/** A boot order's structure as lines a parity check compares: each node in
- *  order with what it depends on in order, then each scope's members. */
-export function dependencyParityLines(
-  boot: { readonly nodes: readonly string[]; targets(id: string): readonly string[] },
-  scopes: readonly { readonly nodes: readonly string[]; targets(id: string): readonly string[] }[],
-  identity: (id: string) => string,
-): string[] {
-  const line = (graph: typeof boot, id: string) => `${identity(id)} -> ${graph.targets(id).map(identity).join(", ")}`;
-  const scoped = scopes
-    .filter((scope) => scope.nodes.length > 0)
-    .map((scope) => `scope: ${scope.nodes.map((id) => line(scope, id)).join(" | ")}`)
-    .sort();
-  return [...boot.nodes.map((id) => line(boot, id)), ...scoped];
 }
 
 /**

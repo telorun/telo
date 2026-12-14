@@ -45,8 +45,7 @@ import { liftedReaderExtent, withinReaderExtent } from "./reader-extent.js";
 
 type Keys = readonly (string | number)[];
 
-/** The groups of a declaration's own checks, each judged outside a
- *  configuration run and placed where its pass stands in one. */
+/** The groups of a declaration's own checks, each judged per site and key and placed where its pass stands in the plain driver. */
 export type OwnGroup =
   | SchemaGroup
   | "nested"
@@ -201,6 +200,9 @@ export interface RelationReads {
   /** Whether it reads what each object on the way to its anchor holds beside
    *  it, shallow: what a union branch on the way is selected by. */
   readonly enclosing?: boolean;
+  /** Whether it holds a whole-value chain to a module input the configuration
+   *  decides to its slot as that value — reading the input's decided value. */
+  readonly narrowed?: boolean;
   /** The references it follows, and what it reads in what they reach. */
   readonly targets?: readonly RelationTarget[];
   /** The module functions its expressions call, as written (`Self.fits`):
@@ -397,10 +399,15 @@ void holdsNoValidation;
  *  comparisons and reads. */
 export const UNGUARDED_READER_GROUPS: ReadonlySet<RelationalGroup> = new Set<RelationalGroup>([]);
 
+const liftedBodies = new WeakMap<object, object>();
+
 /** `body`'s function members, each answering outside the reader's extent: a
- *  door's or a scope's answer is the driver's work. */
+ *  door's or a scope's answer is the driver's work. Built once per body. */
 function lifted<T extends object>(body: T): T {
+  const known = liftedBodies.get(body);
+  if (known) return known as T;
   const out = {} as T;
+  liftedBodies.set(body, out);
   for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(body))) {
     if (descriptor.get) {
       const get = descriptor.get;

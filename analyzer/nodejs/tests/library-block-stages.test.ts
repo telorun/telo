@@ -23,14 +23,12 @@ value: !if
 `;
 
 describe("a library's own blocks", () => {
-  it("refuse a host key and a non-string export once, in no configuration run", async () => {
+  it("refuse a host key and a non-string export once", async () => {
     const loaded = await loadGenerated("library-block-stages.yaml", LIBRARY);
     const stages: string[] = [];
-    const inRuns: string[] = [];
-    const stop = observeDocumentStages((stage, configurationRun) => {
+    const stop = observeDocumentStages((stage) => {
       if (stage !== "libraryBlocks") return;
       stages.push(stage);
-      if (configurationRun) inRuns.push(stage);
     });
     let found;
     try {
@@ -39,7 +37,6 @@ describe("a library's own blocks", () => {
       stop();
     }
     expect(stages).toHaveLength(1);
-    expect(inRuns).toEqual([]);
     expect(found.filter((d) => ["LIBRARY_ENV_KEY_REJECTED", "LIBRARY_ARG_KEY_REJECTED", "INVALID_EXPORT"].includes(String(d.code))).map((d) => [d.code, (d.data as { path?: string }).path])).toEqual([
       ["LIBRARY_ENV_KEY_REJECTED", "variables.flag.env"],
       ["LIBRARY_ARG_KEY_REJECTED", "variables.other.arg"],

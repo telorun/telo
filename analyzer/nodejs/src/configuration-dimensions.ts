@@ -258,7 +258,7 @@ export function projectionName(read: InputRead): string {
 
 /** The configurations of `dimensions` as a condition over `space` (whose
  *  dimensions they are): every assignment whose member dimensions of one input
- *  agree on its absence — the set {@link enumerateConfigurations} lists. */
+ *  agree on its absence. */
 export function configurationUniverse(space: ConditionSpace, dimensions: readonly Dimension[]): Condition {
   let out = TRUE;
   for (const group of memberGroups(dimensions)) {
@@ -271,13 +271,6 @@ export function configurationUniverse(space: ConditionSpace, dimensions: readonl
   return out;
 }
 
-/** The configurations `configurations` lists, as a condition over `space`:
- *  each names the configuration dimensions alone, so every definition
- *  dimension of the space is free in it. */
-export function configurationsCondition(space: ConditionSpace, configurations: readonly Assignment[]): Condition {
-  return space.some(configurations.map((a) => space.assignment(a)));
-}
-
 /** The member dimensions of each input read through several members. */
 function memberGroups(dimensions: readonly Dimension[]): Dimension[][] {
   const byInput = new Map<string, Dimension[]>();
@@ -287,27 +280,6 @@ function memberGroups(dimensions: readonly Dimension[]): Dimension[][] {
     byInput.set(key, [...(byInput.get(key) ?? []), dimension]);
   }
   return [...byInput.values()].filter((group) => group.length > 1);
-}
-
-/** Every configuration of `dimensions`: their product, with the member
- *  dimensions of one input agreeing on its absence. */
-export function enumerateConfigurations(dimensions: readonly Dimension[]): Assignment[] {
-  let out: Record<string, unknown>[] = [{}];
-  for (const dimension of dimensions) {
-    const next: Record<string, unknown>[] = [];
-    for (const partial of out) {
-      for (const value of dimension.values) next.push({ ...partial, [dimension.key]: value });
-    }
-    out = next;
-  }
-  const groups = memberGroups(dimensions);
-  if (groups.length === 0) return out;
-  return out.filter((assignment) =>
-    groups.every((group) => {
-      const nulls = group.filter((d) => assignment[d.key] === null).length;
-      return nulls === 0 || nulls === group.length;
-    }),
-  );
 }
 
 /** A stable identity for an assignment. */
@@ -329,22 +301,6 @@ export function describeDimensionValues(dimension: Dimension, values: readonly u
   return `${dimension.key} is ${named.join(" or ")}${absent ? ` (or ${dimension.input}.${dimension.name} is absent)` : ""}`;
 }
 
-/**
- * The smallest description of `subset` among `all` (both lists of
- * assignments over `dimensions`): `(when variables.dialect is postgres)`. A
- * dimension every one of whose values the subset holds is omitted. Several
- * conjunctions are joined with `; or when`. The empty set is a finding inside
- * a branch no configuration takes, and says so.
- */
-export function describeConfigurations(
-  subset: readonly Assignment[],
-  all: readonly Assignment[],
-  dimensions: readonly Dimension[],
-): string {
-  if (subset.length === 0) return "(in a branch no configuration takes)";
-  return describeBlocks(smallestBlocks(subset, all, dimensions), dimensions);
-}
-
 /** The label of a cover ({@link ConditionSpace.cover}) over `dimensions`. */
 export function describeBlocks(blocks: readonly ConditionBlock[], dimensions: readonly Dimension[]): string {
   const clauses: string[] = [];
@@ -357,39 +313,6 @@ export function describeBlocks(blocks: readonly ConditionBlock[], dimensions: re
     if (parts.length > 0) clauses.push(parts.join(" and "));
   }
   return clauses.length === 0 ? "" : `(when ${clauses.join("; or when ")})`;
-}
-
-/**
- * `subset` as the cover of its condition among `all` — the configurations
- * outside `all` free — each block the values it holds per dimension, a
- * dimension every one of whose values it holds left out. Empty when `subset`
- * is.
- */
-export function smallestBlocks(
-  subset: readonly Assignment[],
-  all: readonly Assignment[],
-  dimensions: readonly Dimension[],
-): ConditionBlock[] {
-  const space = new ConditionSpace(dimensions);
-  return space.cover(
-    space.some(subset.map((a) => space.assignment(a))),
-    space.some(all.map((a) => space.assignment(a))),
-  );
-}
-
-/**
- * `subset` as the assignments it is required in, the way `requiredWhen`
- * reports it: a list of partial assignments, each naming only the dimensions
- * that narrow it — undefined when `subset` is every configuration, empty when
- * it is none.
- */
-export function requiredWhenOf(
-  subset: readonly Assignment[],
-  all: readonly Assignment[],
-  dimensions: readonly Dimension[],
-): Assignment[] | undefined {
-  if (subset.length === all.length) return undefined;
-  return entriesOfBlocks(smallestBlocks(subset, all, dimensions));
 }
 
 /**
@@ -513,21 +436,21 @@ export function asDeclared(value: unknown, declaration: Record<string, unknown>)
 }
 
 /**
- * The dimensions and configurations a partial assignment (`AnalysisOptions.within`,
- * in the `data.configurations` entry encoding) keeps: each dimension it names
- * narrowed to that one value, and every configuration agreeing with it. A key
- * naming a definition dimension of `space`, a key naming no dimension, or a
- * value outside its dimension's domain, throws.
+ * What a partial assignment (`AnalysisOptions.within`, in the `data.configurations`
+ * entry encoding) keeps: the dimensions, each it names narrowed to that one
+ * value, and the configurations of `dimensions` agreeing with it, as a
+ * condition over `space` (whose dimensions they are). A key naming a definition
+ * dimension of `space`, a key naming no dimension, or a value outside its
+ * dimension's domain, throws.
  */
 export function restrictConfigurations(
   dimensions: readonly Dimension[],
-  configurations: readonly Assignment[],
   within: Assignment,
-  space?: ConditionSpace,
-): { dimensions: Dimension[]; configurations: Assignment[]; keys: Set<string> } {
+  space: ConditionSpace,
+): { dimensions: Dimension[]; condition: Condition } {
   const chosen = new Map<string, unknown>();
   for (const [key, value] of Object.entries(within)) {
-    const definition = space?.definitionOf(key);
+    const definition = space.definitionOf(key);
     if (definition) {
       throw new Error(
         `'within' names '${key}', the ${definition.role} dimension '${definition.key}' of the template definition ` +
@@ -552,6 +475,5 @@ export function restrictConfigurations(
     chosen.set(key, domainValue);
   }
   const narrowed = dimensions.map((d) => (chosen.has(d.key) ? { ...d, values: [chosen.get(d.key)] } : d));
-  const kept = configurations.filter((a) => [...chosen].every(([key, value]) => a[key] === value));
-  return { dimensions: narrowed, configurations: kept, keys: new Set(kept.map(assignmentKey)) };
+  return { dimensions: narrowed, condition: space.and(configurationUniverse(space, dimensions), space.assignment(Object.fromEntries(chosen))) };
 }

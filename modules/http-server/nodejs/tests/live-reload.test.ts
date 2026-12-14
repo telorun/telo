@@ -1,8 +1,16 @@
 import { singleLanguageTranslations } from "./single-language-translations.js";
-import { NOOP_LOGGER, createCancellationSource, ManualClock, type CancellationSource, type InvokeContext } from "@telorun/sdk";
+import {
+  NOOP_LOGGER,
+  createCancellationSource,
+  ManualClock,
+  type CancellationSource,
+  type ClaimedListener,
+  type HandedConnection,
+  type InvokeContext,
+} from "@telorun/sdk";
 import type { FastifyInstance } from "fastify";
 import { Readable } from "node:stream";
-import net, { type AddressInfo } from "node:net";
+import net, { type AddressInfo, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { fastifyReplySink } from "../src/fastify-reply-sink.js";
@@ -42,6 +50,36 @@ const application = {
   },
 };
 
+function handed(socket: Socket): HandedConnection {
+  return {
+    peer: `${socket.remoteAddress}:${socket.remotePort}`,
+    inbound: socket,
+    write: (chunk) => new Promise<void>((resolve, reject) => socket.write(chunk, (error) => (error ? reject(error) : resolve()))),
+    close: async (error) => {
+      if (error) socket.destroy();
+      else await new Promise<void>((resolve) => socket.end(resolve));
+    },
+  };
+}
+
+/** A loopback socket the test keeps bound and supplies through `claimListener`,
+ *  so no other process can take its port between choosing and serving it. */
+async function heldSocket() {
+  let accept: ((connection: HandedConnection) => void) | undefined;
+  const waiting: Socket[] = [];
+  const held = net.createServer((socket) => (accept ? accept(handed(socket)) : waiting.push(socket)));
+  await new Promise<void>((resolve) => held.listen(0, "127.0.0.1", resolve));
+  inverses.push(() => new Promise<void>((resolve) => held.close(() => resolve())));
+  const { port } = held.address() as AddressInfo;
+  const claimListener = async (claimed: number, accepting: (connection: HandedConnection) => void): Promise<ClaimedListener | null> => {
+    if (claimed !== port) return null;
+    accept = accepting;
+    for (const socket of waiting.splice(0)) accepting(handed(socket));
+    return { address: "127.0.0.1", suppliedBy: "host", release: async () => void (accept = undefined) };
+  };
+  return { port, claimListener };
+}
+
 async function start(watchGeneration: string | undefined): Promise<string> {
   const chain = (steps: Array<() => Promise<any>>): any => ({
     effect: (_reason: string, body: () => Promise<any>) => chain([...steps, body]),
@@ -52,6 +90,8 @@ async function start(watchGeneration: string | undefined): Promise<string> {
       }
     },
   });
+  const held = await heldSocket();
+  const port = held.port;
   const ctx = {
     watchGeneration,
     translations: singleLanguageTranslations,
@@ -59,7 +99,7 @@ async function start(watchGeneration: string | undefined): Promise<string> {
     log: NOOP_LOGGER,
     effect: (_reason: string, body: () => Promise<any>) => chain([body]),
     acquireHold: () => () => {},
-    claimListener: async () => null,
+    claimListener: held.claimListener,
     emitEvent: async () => {},
     setStatus: async () => {},
     readPlainEncoded: (value: unknown) => value,
@@ -67,10 +107,6 @@ async function start(watchGeneration: string | undefined): Promise<string> {
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
   } as never;
-  const probe = net.createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as AddressInfo;
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
   const site = await createStatic({ kind: "Http.Static", metadata: { name: "site" }, root: STATIC_ROOT } as never, ctx);
   const server = await createServer(
     {

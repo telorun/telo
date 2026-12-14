@@ -16,8 +16,7 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 function passReads(analyze: () => void): { union: Map<ConditionedPass, number>; branches: Map<ConditionedPass, object[]> } {
   const union = new Map<ConditionedPass, number>();
   const branches = new Map<ConditionedPass, object[]>();
-  const stopPasses = observeConditionedPasses((pass, configurationRun) => {
-    if (configurationRun) throw new Error(`the pass '${pass}' ran inside a configuration run`);
+  const stopPasses = observeConditionedPasses((pass) => {
     union.set(pass, (union.get(pass) ?? 0) + 1);
   });
   const stopBranches = observePassBranches((pass, branch) => branches.set(pass, [...(branches.get(pass) ?? []), branch]));
@@ -31,10 +30,10 @@ function passReads(analyze: () => void): { union: Map<ConditionedPass, number>; 
 }
 
 describe("the passes that carry presence conditions", () => {
-  it("run once over the union and never inside a configuration run: fixture S at N=4", async () => {
+  it("run once over the union: fixture S at N=4", async () => {
     const loaded = await loadGenerated("conditioned-pass-S-4.yaml", flagTargets(4));
-    const runs: Array<[ConditionedPass, boolean]> = [];
-    const stop = observeConditionedPasses((pass, configurationRun) => runs.push([pass, configurationRun]));
+    const runs: ConditionedPass[] = [];
+    const stop = observeConditionedPasses((pass) => runs.push(pass));
     let found: ReturnType<StaticAnalyzer["analyze"]>;
     try {
       found = new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
@@ -48,12 +47,11 @@ describe("the passes that carry presence conditions", () => {
         .map((d) => (d.data as { configurations?: unknown }).configurations),
     ).toEqual([[{ "variables.flag1": true, "variables.flag2": true }]]);
     for (const pass of PASSES) {
-      expect(runs.filter(([name]) => name === pass)).toEqual([[pass, false]]);
+      expect(runs.filter((name) => name === pass)).toEqual([pass]);
     }
-    // The reference checks are judged per site and key, outside every run.
-    const references = runs.filter(([name]) => name === "references");
+    // The reference checks are judged per site and key.
+    const references = runs.filter((name) => name === "references");
     expect(references.length).toBeGreaterThan(0);
-    expect(references.filter(([, configurationRun]) => configurationRun)).toEqual([]);
   }, 120_000);
 
   it("are read once, plus once in each branch no configuration takes, however many configurations: fixture S at N=1, 4 and 8", async () => {
@@ -157,7 +155,7 @@ describe("the passes that carry presence conditions", () => {
   it("define each pass family once", () => {
     const definers = readdirSync(SRC)
       .filter((name) => name.endsWith(".ts"))
-      .filter((name) => /"duplicateNames"[\s\S]{0,40}"unusedDeclarations"/.test(readFileSync(join(SRC, name), "utf8")));
+      .filter((name) => /"duplicateNames",\s*"unusedDeclarations"/.test(readFileSync(join(SRC, name), "utf8")));
     expect(definers).toEqual(["analysis-families.ts"]);
   });
 });

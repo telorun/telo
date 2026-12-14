@@ -45,6 +45,7 @@ import { importPathThrough } from "./scoped-name-resolver.js";
 import { isScopedImport, scopedImportReach } from "./scoped-import-identity.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
 import { TypedEnvironments } from "./typed-environments.js";
+import { SiteContexts } from "./site-contexts.js";
 import { DefinitionRegistry } from "./definition-registry.js";
 import { registerSatisfies } from "./rule-condition.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -723,6 +724,9 @@ export interface CelScopeInputs {
   /** The typed environments built so far, shared by every resolver of one
    *  analysis; absent, the resolver keeps its own. */
   typedEnvironments?: TypedEnvironments;
+  /** The sites' contexts derived so far, shared by every resolver of one
+   *  analysis; absent, the resolver keeps its own. */
+  siteContexts?: SiteContexts;
   /** A named shape some configuration varies, as this resolver's key answers
    *  it — undefined for one no configuration varies. Absent, every shape is
    *  the same wherever the resolver reads it. */
@@ -892,6 +896,7 @@ export class CelScopeResolver {
   /** Each fallback context with the clock beside its globals, for a per-call site. */
   private readonly clockedFallbacks = new WeakMap<Record<string, any>, Record<string, any>>();
   private readonly typedEnvironments: TypedEnvironments;
+  private readonly siteContexts: SiteContexts;
   /** How a context annotation's subpath crosses reference slots, built on first use. */
   private crossingHost: ValueSchemaHost | undefined;
 
@@ -957,6 +962,7 @@ export class CelScopeResolver {
       next: 0,
     };
     this.typedEnvironments = inputs.typedEnvironments ?? new TypedEnvironments();
+    this.siteContexts = inputs.siteContexts ?? new SiteContexts();
   }
 
   /** How a context annotation's path crosses the reference sites of the
@@ -1480,14 +1486,10 @@ export class CelScopeResolver {
     if (!answer) return undefined;
     const ids = new Set<string>();
     const visit = (value: unknown): void => {
-      if (value === null || typeof value !== "object") return;
-      for (const [key, field] of Object.entries(value)) {
-        if (key === "$ref" && typeof field === "string") {
-          const { shape } = schemaReferenceParts(field);
-          if (shape === undefined || ids.has(shape) || !parseCanonicalTypeSchemaId(shape)) continue;
-          ids.add(shape);
-          visit(answer(shape) ?? this.inputs.shapes(shape));
-        } else visit(field);
+      for (const shape of shapesReferencedBeneath(value)) {
+        if (ids.has(shape)) continue;
+        ids.add(shape);
+        visit(answer(shape) ?? this.inputs.shapes(shape));
       }
     };
     for (const block of blocks) visit(block);
@@ -1816,46 +1818,53 @@ export class CelScopeResolver {
     // A named shape nested anywhere in the context — a contract's
     // `outputType: { properties: { x: !ref Money } }`, an input declared as
     // `!ref Shape` — is a `$ref` the member walk cannot see through, so it is
-    // expanded here, once, for every binding the site reads. Contract
-    // resolution keeps the reference: the kernel shares it and keys its
-    // validators on the schema's identity.
-    const expand = (schema: Record<string, any>) =>
-      inlineNamedShapes(schema, this.inputs.shapes);
+    // expanded here for every binding the site reads. Contract resolution keeps
+    // the reference: the kernel shares it and keys its validators on the
+    // schema's identity.
+    const shapes = this.inputs.shapes;
+    const expand = (schema: Record<string, any>) => inlineNamedShapes(schema, shapes);
     const regions = [...outer, { scope: site.matchedScope, schema: declaredInnermost }];
     // A node marked `x-telo-context-partial` is some members of the object type
     // that typed it, read once its named shapes are expanded.
-    const partial = (schema: Record<string, any>) => {
-      let out = schema;
-      for (const location of partialLocations(regions)) out = replacedAt(out, location, (node) => partialObject(node, withNull));
-      return out;
-    };
+    const partials = partialLocations(regions);
     // A node marked `x-telo-context-nullable-when` admits null wherever its
     // rule holds, on top of whatever typed it.
-    const nullable = (schema: Record<string, any>) => {
+    const nullables = this.nullableLocations(regions, localPath, rootManifest, body?.schema ?? this.authorSchema, localScopeOf);
+    const marked = (schema: Record<string, any>) => {
       let out = schema;
-      for (const location of this.nullableLocations(regions, localPath, rootManifest, body?.schema ?? this.authorSchema, localScopeOf)) {
-        out = replacedAt(out, location, withNull);
-      }
+      for (const location of partials) out = replacedAt(out, location, (node) => partialObject(node, withNull));
+      for (const location of nullables) out = replacedAt(out, location, withNull);
       return out;
     };
+    // Each form is derived once per distinct context, never per site: the
+    // kernel globals it holds list every resource of the set. A named shape
+    // reads alike in every key but one some configuration varies, which the
+    // key names as this key answers it.
     // Typed in the module that DECLARED this resource — for a manifest
     // forwarded from an imported library, that is its `moduleGlobals` stamp,
     // not the consuming application's block.
     if (delegated) {
       const variables = kernelGlobals.forResource(m, path).properties?.variables as Record<string, any> | undefined;
-      const read = (schema: Record<string, any>) =>
-        delegatedContext(nullable(partial(schema)), this.delegationAt(path), variables, this.inputs.shapes, loops);
-      const placed = read(expand(resolved));
-      engineContexts.set(placed, read(resolved));
-      return placed;
+      const delegation = this.delegationAt(path);
+      return this.siteContexts.derive(
+        ["delegated", resolved, partials, nullables, delegation.name, delegation.shape, variables, loops, this.varyingShapeAnswers(resolved, delegation.shape, variables, loops)],
+        () => {
+          const read = (schema: Record<string, any>) => delegatedContext(marked(schema), delegation, variables, shapes, loops);
+          const placed = read(expand(resolved));
+          engineContexts.set(placed, read(resolved));
+          return placed;
+        },
+      );
     }
     const globalsMerged = parameterScope ? resolved : mergeKernelGlobalsIntoContext(resolved, kernelGlobals.forResource(m, path));
     const merged = perCall ? withClock(globalsMerged) : globalsMerged;
-    const placed = nullable(partial(expand(merged)));
-    // The engine reads the context with its references intact, through the
-    // environment's resolver.
-    engineContexts.set(placed, nullable(partial(merged)));
-    return placed;
+    return this.siteContexts.derive([merged, partials, nullables, this.varyingShapeAnswers(merged)], () => {
+      const placed = marked(expand(merged));
+      // The engine reads the context with its references intact, through the
+      // environment's resolver.
+      engineContexts.set(placed, marked(merged));
+      return placed;
+    });
   }
 
   /**
@@ -2224,6 +2233,30 @@ export function stepNamesReadBy(value: unknown): Array<string | undefined> {
   };
   visit(value);
   return out;
+}
+
+const NO_SHAPES: ReadonlySet<string> = new Set();
+const shapesBeneath = new WeakMap<object, ReadonlySet<string>>();
+
+/** Every named shape `value` references at any depth, without following one:
+ *  read once per node, so a node many contexts share is read once. */
+function shapesReferencedBeneath(value: unknown): ReadonlySet<string> {
+  if (value === null || typeof value !== "object") return NO_SHAPES;
+  const known = shapesBeneath.get(value);
+  if (known) return known;
+  let out: Set<string> | undefined;
+  for (const [key, field] of Object.entries(value)) {
+    if (key === "$ref" && typeof field === "string") {
+      const { shape } = schemaReferenceParts(field);
+      if (shape !== undefined && parseCanonicalTypeSchemaId(shape)) (out ??= new Set()).add(shape);
+    } else {
+      const beneath = shapesReferencedBeneath(field);
+      if (beneath.size > 0) for (const shape of beneath) (out ??= new Set()).add(shape);
+    }
+  }
+  const found = out ?? NO_SHAPES;
+  shapesBeneath.set(value, found);
+  return found;
 }
 
 /** `context` with the clock root beside its bindings, unless a region already binds the name. */

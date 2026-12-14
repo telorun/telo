@@ -4,7 +4,7 @@ import { isKindDocument } from "./kind-declaration.js";
 import { OBSERVED_STATE_KEY } from "@telorun/sdk";
 import { celExpressionsOf, INDEX_SEGMENT } from "@telorun/templating";
 import { accessChains } from "./cel-access-chains.js";
-import { celEvalModeAt, governedCelEvalSites, type CelEvalSites } from "./eval-paths.js";
+import { celEvalModeAt, governedCelEvalSites, type CelEvalSites, type NamedShapeLookup } from "./eval-paths.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { parseExportEntry } from "./flatten-for-analyzer.js";
 import {
@@ -274,6 +274,9 @@ export function celScopeHolderOf(
   defs: DefinitionRegistry,
   aliases: KindResolver | undefined,
   aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+  /** The lookup a named shape is read through — a running configuration's
+   *  view; the registry's when omitted. */
+  shapes?: NamedShapeLookup,
 ): { sites: ReachSite[]; holder: CelScopeHolder } {
   const definition = definitionInScope<ResourceDefinition>(
     defs,
@@ -282,14 +285,14 @@ export function celScopeHolderOf(
     aliases,
     aliasesByModule,
   );
-  const sites = defs.referenceSites(m, aliases, aliasesByModule);
+  const sites = defs.referenceSites(m, aliases, aliasesByModule, m, shapes);
   return {
     sites,
     holder: celScopeHolder(
       m,
       sites,
       defs.effectiveSchemaOf(definition) as Record<string, any> | undefined,
-      governedCelEvalSites(definition, defs, defs.shapeLookup),
+      governedCelEvalSites(definition, defs, shapes ?? defs.shapeLookup),
     ),
   };
 }

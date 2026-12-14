@@ -5,6 +5,10 @@ import { StaticAnalyzer } from "../src/analyzer.js";
 import { flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
 import { templateModule } from "../src/module-graph.js";
+import { join } from "node:path";
+import { loadFile, ROOT } from "./configuration-corpus.js";
+import { drawingsOf, drawn } from "./module-graph-oracle.js";
+import { observeAnalysisStages } from "../src/cel-site-judgements.js";
 import type { ManifestSource } from "../src/types.js";
 
 function inMemorySource(files: Record<string, string>): ManifestSource {
@@ -152,5 +156,85 @@ targets:
     expect(nodes[1]!.choice).toMatchObject({ tag: "if", selected: "then", alternatives: [{ key: "then" }, { key: "absent" }] });
     expect(built.edges.find((e) => e.path === "job")!.to).toBe(nodes[0]!.id);
     expect(built.root!.rows).toMatchObject([{ kind: "repeat", repeat: { source: "self.names", as: "n" } }]);
+  });
+});
+
+describe("the module graph in a configuration, read through that configuration's named shapes", () => {
+  const VARYING = `kind: Telo.Application
+metadata: { name: VaryingSlot }
+variables: { flag: { env: FLAG, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Slots }
+schema:
+  type: object
+  properties: !if
+    if: !cel "variables.flag"
+    then: { job: { x-telo-ref: { kind: Telo.Executable, use: call } } }
+    else: { job: { type: object } }
+---
+${KINDS}---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+controllers: [pkg:npm/@telorun/fixture@0.1.0#Holder]
+schema: { $ref: "telo://Self/Slots" }
+---
+kind: Self.Job
+metadata: { name: work }
+---
+kind: Self.Holder
+metadata: { name: holder }
+job: !ref work
+`;
+
+  it("draws a slot a varying shape declares, and its edge, only where the configuration declares it", async () => {
+    const url = "/app/telo.yaml";
+    const graph = await new Loader([inMemorySource({ [url]: VARYING })]).loadGraph(url, { desugarImports: true });
+    const drawings = drawingsOf({ manifests: flattenForAnalyzer(graph), moduleDocuments: [] });
+    for (const flag of [true, false]) {
+      const { configured, oracle } = drawings.at({ "variables.flag": flag });
+      const holder = configured.nodes.find((n) => n.name === "holder")!;
+      const edge = configured.edges.find((e) => e.from === holder.id && e.path === "job");
+      if (flag) {
+        expect(edge?.use).toEqual(["call"]);
+        expect(edge?.class).toBe("flow");
+        expect(holder.ports.map((p) => p.slot)).toContain("job");
+      } else {
+        // No slot is declared there: the reference is one the value-tree scan
+        // finds, with no declared use, which the graph reads as a control transfer.
+        expect(edge?.use).toEqual([]);
+        expect(holder.ports.map((p) => p.slot)).not.toContain("job");
+      }
+      expect(drawn(configured)).toEqual(drawn(oracle));
+    }
+  });
+
+  it("builds no union and no conditioned call graph to draw a configuration", async () => {
+    const url = "/app/telo.yaml";
+    const graph = await new Loader([inMemorySource({ [url]: VARYING })]).loadGraph(url, { desugarImports: true });
+    const manifests = flattenForAnalyzer(graph);
+    const registry = new AnalysisRegistry();
+    new StaticAnalyzer().analyze(manifests, {}, registry);
+    const stages: string[] = [];
+    const stop = observeAnalysisStages((stage, phase) => {
+      if (phase === "start") stages.push(stage);
+    });
+    try {
+      const options = { configuration: { "variables.flag": true } };
+      registry.analysisOf(manifests).moduleGraph(registry.moduleGraphDeps(manifests, options), options);
+    } finally {
+      stop();
+    }
+    expect(stages.filter((stage) => stage === "union" || stage === "callGraph")).toEqual([]);
+  });
+
+  it("draws the fan-out of a slot calling its target's co-referrers in every configuration", async () => {
+    const drawings = drawingsOf(await loadFile(join(ROOT, "tests/__fixtures__/configurations/co-referrer-unreached-choice.yaml")));
+    for (const flag of [true, false]) {
+      const { configured, oracle } = drawings.at({ "variables.flag1": flag });
+      expect(configured.edges.some((e) => e.coReferrer)).toBe(flag);
+      expect(drawn(configured)).toEqual(drawn(oracle));
+    }
   });
 });

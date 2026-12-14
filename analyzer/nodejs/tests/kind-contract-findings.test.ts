@@ -61,13 +61,13 @@ function contractChain(k: number, kinds: number): string {
 }
 
 describe("a kind's contract compared through named shapes", () => {
-  it("judges each pair of a chain of k shapes reached as alternatives once, in a count linear in k, however many unions and kinds reach it, in no run: k=1, 4 and 8", async () => {
+  it("judges each pair of a chain of k shapes reached as alternatives once, in a count linear in k, however many unions and kinds reach it: k=1, 4 and 8", async () => {
     const counts: number[] = [];
     for (const k of [1, 4, 8]) {
       const loaded = await loadGenerated(`contract-chain-${k}.yaml`, contractChain(k, 2));
-      const evaluated: boolean[] = [];
-      const stopStages = observeDocumentStages((stage, configurationRun) => {
-        if (stage === "kindContracts") evaluated.push(configurationRun);
+      const evaluated: string[] = [];
+      const stopStages = observeDocumentStages((stage) => {
+        if (stage === "kindContracts") evaluated.push(stage);
       });
       const judged: string[] = [];
       const stopVerdicts = observeShapeVerdicts((kind, key) => {
@@ -80,7 +80,7 @@ describe("a kind's contract compared through named shapes", () => {
         stopVerdicts();
         stopStages();
       }
-      expect(evaluated).toEqual([false]);
+      expect(evaluated).toEqual(["kindContracts"]);
       // Every content read is a judgement, and none is read twice: the
       // fixpoints combine what the judgements hold.
       expect(new Set(judged).size).toBe(judged.length);

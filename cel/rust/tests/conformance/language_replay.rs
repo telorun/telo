@@ -23,7 +23,7 @@ use telorun_cel::{
     has_unparsed, read_json_text, serialize_tree, trees_equal, AssumedCondition, CelEnvironment, CelEnvironmentOptions,
     CelEvaluateError, CelValue, CheckAssumption, CheckOptions, EvaluateOptions, FieldDeclaration, FunctionMetadata, JsonSchemaDocument, JsonValue,
     NamespaceFunctionDeclaration, NamespaceOptions, NominalOperatorDeclaration, NominalTypeDefinition, PropertyMap,
-    ResolvedCall, SchemaDependency, SchemaOwnTypeAgreement, SchemaRegistrationReport, SchemaTypeAnswer,
+    ResolvedCall, SchemaDependency, SchemaOwnTypeAgreement, SchemaOwnTypeAt, SchemaRegistrationReport, SchemaTypeAnswer,
     SchemaTypeResolver, TypeDeclaration,
     WithheldReturns, schema_own_types_agree, types_equal,
 };
@@ -35,7 +35,7 @@ use super::conformance_value::{encode_conformance_value, json_deep_equal, json_t
 pub const DRIVEN_FILE: &str = "language.json";
 
 /// How many rows the file holds. A row deleted leaves every other count true, so it is pinned.
-pub const LANGUAGE_ROWS: usize = 2199;
+pub const LANGUAGE_ROWS: usize = 2205;
 
 /// The prefix of an authored row's id: a row cel-spec's import did not produce.
 pub const AUTHORED_ROW_PREFIX: &str = "telo/";
@@ -367,12 +367,13 @@ fn variant_agreement(row: &Value, named: &RowDocuments, dependencies: &Value) ->
     for dependency in dependencies.as_array().into_iter().flatten() {
         let document = text_of(dependency, "document").ok_or("a dependency names no document")?;
         let pointer = text_of(dependency, "pointer").ok_or("a dependency has no pointer")?;
+        let literal = dependency.get("literal").and_then(Value::as_bool).unwrap_or(false);
         let Some(variant) = variants.get(document) else { continue };
         let (original, _) = named.iter().find(|(_, name)| name == document).ok_or("a dependency names no document handed over")?;
         let agrees = schema_own_types_agree(
             &JsonSchemaDocument { node: Arc::clone(original), root: None },
             &JsonSchemaDocument { node: schema_node(variant)?, root: None },
-            pointer,
+            SchemaOwnTypeAt::Entry { pointer, literal },
             &agreement,
         );
         let mut entry = Map::new();
@@ -429,7 +430,11 @@ fn recorded_report(report: &SchemaRegistrationReport) -> Value {
 fn recorded_dependencies(named: &RowDocuments, dependencies: &[SchemaDependency]) -> Result<Value, String> {
     let mut out = Vec::with_capacity(dependencies.len());
     for dependency in dependencies {
-        out.push(recorded_node(named, dependency)?);
+        let mut entry = recorded_node(named, dependency)?;
+        if dependency.literal {
+            entry.as_object_mut().expect("a recorded node is an object").insert("literal".into(), Value::Bool(true));
+        }
+        out.push(entry);
     }
     Ok(Value::Array(out))
 }

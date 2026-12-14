@@ -264,7 +264,7 @@ pub use resolved_call::ResolvedCall;
 pub use root_references::root_references;
 pub use schema_dependencies::SchemaDependency;
 pub use schema_nodes::ResultOrigin;
-pub use schema_own_type::{schema_own_types_agree, SchemaAnswersAgree, SchemaOwnTypeAgreement};
+pub use schema_own_type::{schema_own_types_agree, SchemaAnswersAgree, SchemaOwnTypeAgreement, SchemaOwnTypeAt};
 pub use runtime_library::{
     base64_text, cel_type_value_of, implementation_of, implemented_keys, json_as_cel_value, optional_of_non_zero,
     standard_constant_values, type_value_name, CelCallContext, CelImplementation, CALL_SITE_DIRECT_ARITY,

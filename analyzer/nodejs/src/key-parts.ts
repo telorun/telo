@@ -20,6 +20,7 @@
  *
  * Browser-safe.
  */
+import { isShallowMember, shallowMember } from "./shallow-member.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
@@ -328,12 +329,22 @@ export class KeyParts {
   private readonly shared = new Map<DoorCare, SharedLayer>();
   private readonly regions = new Map<ConditionedDeclaration, Map<string, RegionPart[]>>();
   private readonly roots = new Map<ConditionedDeclaration, PlaceMap>();
+  /** The regions of a declaration holding no choice, by their roots, carves
+   *  and stand-ins: what they hold is the same at every witness. */
+  private readonly fixedRegions = new Map<ConditionedDeclaration, Map<string, RegionPart[]>>();
+  /** Whether a declaration holds no choice but one taking its one option everywhere. */
+  private readonly choiceFree = new Map<ConditionedDeclaration, boolean>();
   private definitionsByIdentity: Map<string, ConditionedDeclaration> | undefined;
   private definitionsBySentinel: Map<object, ConditionedDeclaration> | undefined;
   private readonly touched = new WeakMap<World, ReadonlySet<ConditionedDeclaration>>();
   /** The parts holding a cut point, with what projecting one needs. */
   private readonly classCuts = new WeakMap<object, HeldCuts>();
   private readonly cutHolders = new Map<ConditionedDeclaration, boolean>();
+  /** The part each manifest a normalization made belongs to. */
+  private readonly partOfManifest = new WeakMap<object, DeclarationPart>();
+  /** Of a part of a declaration holding no choice and no cut point, where
+   *  each of its manifests stands in the declaration; null for any other. */
+  private readonly writtenPlaces = new WeakMap<DeclarationPart, ReadonlyMap<ResourceManifest, readonly (string | number)[]> | null>();
 
   constructor(private readonly input: KeyPartsInputs) {
     // A union position for every declaration, and for every forward view after
@@ -362,6 +373,31 @@ export class KeyParts {
     }
     this.cutHolders.set(declaration, known);
     return known;
+  }
+
+  /**
+   * The declaration as written that `m`, a manifest a part holds, was made of
+   * — the declaration itself, or the place inside it an inline declaration or
+   * a scope member is written at — when the declaration holds no choice and
+   * no cut point, so every normalization of it is a copy of what is written.
+   * Undefined for anything else.
+   */
+  writtenOf(m: object): object | undefined {
+    const part = this.partOfManifest.get(m);
+    if (!part) return undefined;
+    let places = this.writtenPlaces.get(part);
+    if (places === undefined) {
+      const { declaration } = part;
+      // A projection hands a container back as it is only where the union
+      // built nothing in it, which it does wherever a choice is written.
+      const free = !part.template && part.projection.value === declaration.manifest && !this.holdsCutPoint(declaration);
+      places = free ? positionsOf(part.manifests) : null;
+      this.writtenPlaces.set(part, places);
+    }
+    const keys = places?.get(m as ResourceManifest);
+    if (!keys) return undefined;
+    const written = valueAtKeys(part.declaration.manifest, keys);
+    return written !== null && typeof written === "object" ? written : undefined;
   }
 
   /** Whether `declaration` is present at `witness`. */
@@ -472,6 +508,17 @@ export class KeyParts {
    *  built for an equal projection whose references resolve as they do here,
    *  or a new one. */
   partAt(declaration: ConditionedDeclaration, witness: World): DeclarationPart {
+    // What a witness holds of a declaration is the same at every read of it.
+    let byDeclaration = this.partsAt.get(witness);
+    if (!byDeclaration) this.partsAt.set(witness, (byDeclaration = new Map()));
+    let part = byDeclaration.get(declaration);
+    if (!part) byDeclaration.set(declaration, (part = this.partAtIn(declaration, witness)));
+    return part;
+  }
+
+  private readonly partsAt = new WeakMap<World, Map<ConditionedDeclaration, DeclarationPart>>();
+
+  private partAtIn(declaration: ConditionedDeclaration, witness: World): DeclarationPart {
     const { union } = this.input;
     const projection = union.project(declaration.manifest, witness.assignment, witness.forcing);
     const value = projection.value as ResourceManifest;
@@ -501,6 +548,35 @@ export class KeyParts {
     });
     return this.projectedAt(part, witness);
   }
+
+  /** `declaration`'s part read as the one region at its root: where nothing
+   *  varies, a pass reading a declaration's regions reads the part every key
+   *  holds, never a normalization of its own. */
+  partAsRegion(declaration: ConditionedDeclaration, witness: World): RegionPart {
+    const part = this.partAt(declaration, witness);
+    let region = this.partRegions.get(part);
+    if (!region) {
+      region = {
+        declaration,
+        at: [],
+        written: declaration.at,
+        roots: [{ at: [], written: declaration.at }],
+        manifests: part.manifests,
+        raw: part.raw,
+        projection: part.projection,
+        get nodes() {
+          return countNodes(part.projection.value);
+        },
+        members: part.members,
+        kindMembers: part.kindMembers,
+        lookups: part.lookups,
+      };
+      this.partRegions.set(part, region);
+    }
+    return region;
+  }
+
+  private readonly partRegions = new WeakMap<DeclarationPart, RegionPart>();
 
   /**
    * The region of `declaration` rooted at `unionKeys`, normalized at `witness`
@@ -538,6 +614,21 @@ export class KeyParts {
   ): RegionPart {
     const { union, defs, aliases, aliasesByModule } = this.input;
     const definition = this.definitions.has(declaration.manifest) ? declaration.manifest : undefined;
+    // A declaration holding no choice holds the same regions at every witness.
+    const fixedKey =
+      !definition && this.holdsNoChoice(declaration)
+        ? `${address ? "address" : ""}\0${JSON.stringify([roots, carved, carved.map(standIn)])}`
+        : undefined;
+    let fixed: RegionPart[] | undefined;
+    if (fixedKey !== undefined) {
+      let byRoots = this.fixedRegions.get(declaration);
+      if (!byRoots) this.fixedRegions.set(declaration, (byRoots = new Map()));
+      fixed = byRoots.get(fixedKey);
+      if (!fixed) byRoots.set(fixedKey, (fixed = []));
+      for (const part of fixed) {
+        if (part.lookups.every((lookup) => sameOutcome(lookup.outcome, this.outcomeAt(lookup, witness)))) return this.projectedAt(part, witness);
+      }
+    }
     const template = definition ? this.bodyOf(definition, witness) : undefined;
     // Each root, and the scopes declared on the way to it.
     const places = roots.map((unionKeys) => {
@@ -586,7 +677,10 @@ export class KeyParts {
     if (!byContent) this.regions.set(declaration, (byContent = new Map()));
     const built = byContent.get(key) ?? [];
     for (const part of built) {
-      if (part.lookups.every((lookup) => sameOutcome(lookup.outcome, this.outcomeAt(lookup, witness)))) return this.projectedAt(part, witness);
+      if (part.lookups.every((lookup) => sameOutcome(lookup.outcome, this.outcomeAt(lookup, witness)))) {
+        fixed?.push(part);
+        return this.projectedAt(part, witness);
+      }
     }
     const root = this.position.get(declaration)!;
     const nodes = address ? regions.reduce((n, r) => n + countNodes(r.content), countNodes(identity)) : countNodes(skeleton);
@@ -625,8 +719,27 @@ export class KeyParts {
     this.holdCuts(part, normalized, root, true);
     built.push(part);
     byContent.set(key, built);
+    fixed?.push(part);
     reportKeyCost({ kind: "region", declaration, nodes: regions.reduce((n, r) => n + countNodes(r.content), 0) });
     return this.projectedAt(part, witness);
+  }
+
+  /** Whether every choice `declaration` holds takes its one option at every
+   *  witness. */
+  private holdsNoChoice(declaration: ConditionedDeclaration): boolean {
+    let known = this.choiceFree.get(declaration);
+    if (known === undefined) {
+      const free = (value: unknown): boolean => {
+        if (isAlternatives(value)) {
+          const [only, ...rest] = value.options;
+          return rest.length === 0 && !!only && only.present && only.condition === TRUE && free(only.value);
+        }
+        if (value === null || typeof value !== "object" || isTaggedSentinel(value)) return true;
+        return (Array.isArray(value) ? value : Object.values(value)).every(free);
+      };
+      this.choiceFree.set(declaration, (known = free(declaration.manifest)));
+    }
+    return known;
   }
 
   /** Whether `definition` is a template definition whose body is lifted. */
@@ -772,6 +885,7 @@ export class KeyParts {
       lookups,
     };
     this.holdCuts(part, normalized, root, false);
+    for (const m of manifests) this.partOfManifest.set(m, part);
     return part;
   }
 
@@ -848,6 +962,7 @@ export class KeyParts {
     const copy = (value: unknown): unknown => {
       if (value === null || typeof value !== "object") return value;
       if ((value as { __compiled?: unknown }).__compiled) return value;
+      if (isShallowMember(value)) return shallowMember(value);
       const byKey = held.byHolder.get(value);
       const at = (key: string | number, inner: unknown) => {
         const taken = byKey?.get(String(key))?.find((cut) => holds(cut.condition));
@@ -991,3 +1106,4 @@ function classCutsOf(space: ConditionSpace): ClassCuts<Condition> {
     },
   };
 }
+

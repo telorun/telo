@@ -641,6 +641,7 @@ export class AnalysisRegistry {
       },
       this.libraries.documents ?? [],
       (set, needTable) => choiceScopeOf(set, this, undefined, needTable),
+      (expanded) => this.forConfiguration(expanded),
     );
   }
 
@@ -652,7 +653,8 @@ export class AnalysisRegistry {
    * The GRAPH itself is built by `ManifestAnalysis.moduleGraph`, which is the
    * pairing of a registry with a manifest set — a fifth
    * `registry.x(manifests, …)` factory is the accretion naming that class
-   * stopped. This is the half the registry owns.
+   * stopped. This is the half the registry owns. On a configuration view
+   * ({@link forConfiguration}) every reach read takes the view's named shapes.
    */
   moduleGraphDeps(
     manifests: ResourceManifest[],
@@ -670,7 +672,7 @@ export class AnalysisRegistry {
     );
     return {
       refFields: (resource) => {
-        const declared = this.defs.declaredReachOf(resource, this.aliases, this.aliasesByModule);
+        const declared = this.defs.declaredReachOf(resource, this.aliases, this.aliasesByModule, this.configuredShapes);
         return (declared?.references ?? []).map(({ path, isArray, kinds, entries }) => {
           const callsCoReferrers = entries.find((entry) => entry.callsCoReferrers)?.callsCoReferrers;
           return {
@@ -683,8 +685,7 @@ export class AnalysisRegistry {
           };
         });
       },
-      refPositions: (resource) =>
-        this.defs.referencePositions(resource, this.aliases, this.aliasesByModule),
+      refPositions: (resource) => this.referencePositionsOf(resource),
       refSites: (resource) =>
         this.referenceSitesOf(resource).flatMap((site) =>
           site.refs.length > 0
@@ -694,7 +695,7 @@ export class AnalysisRegistry {
       definition: (kind, module) => this.resolveDefinitionIn(kind, module),
       effectiveKind: (definition) => this.defs.effectiveKindOf(definition),
       celScopeHolder: (resource) =>
-        celScopeHolderOf(resource, this.defs, this.aliases, this.aliasesByModule).holder,
+        celScopeHolderOf(resource, this.defs, this.aliases, this.aliasesByModule, this.configuredShapes).holder,
       aliasesForModule: (module) => this.aliases.aliasesFor(module),
       throwsOf: (resource) => {
         const union = resolveThrowsUnion(resource, throwsCtx);

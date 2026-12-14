@@ -143,39 +143,27 @@ describe("the named-shape reader", () => {
     expect(verdicts.filter(([kind]) => kind === "compile").map(([, , index]) => index)).toEqual([0, 1]);
   }, 120_000);
 
-  it("compiles a chain of k varying shapes in a count linear in k, once per class however many kinds reach it, in no run: k=1, 4 and 8", async () => {
+  it("compiles a chain of k varying shapes in a count linear in k, once per class however many kinds reach it: k=1, 4 and 8", async () => {
     const counts: number[] = [];
     for (const k of [1, 4, 8]) {
       const loaded = await loadGenerated(`shape-chain-${k}.yaml`, shapeChain(k, 2));
-      const inRuns: string[] = [];
-      const stop = observeDocumentStages((stage, configurationRun) => {
-        if (stage === "schemaCompile" && configurationRun) inRuns.push(stage);
-      });
-      let compiled: string[] = [];
-      try {
-        compiled = shapeVerdicts(() =>
-          new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }),
-        ).filter((v) => JSON.parse(v)[0] === "compile");
-      } finally {
-        stop();
-      }
-      expect(inRuns).toEqual([]);
+      const compiled = shapeVerdicts(() =>
+        new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }),
+      ).filter((v) => JSON.parse(v)[0] === "compile");
       expect(new Set(compiled).size).toBe(compiled.length);
       counts.push(compiled.length);
     }
     expect(counts).toEqual([2, 8, 16]);
   }, 240_000);
 
-  it("walks a chain of k varying shapes an annotation reaches in a count linear in k, once per class however many kinds reach it, in no run: k=1, 4 and 8", async () => {
+  it("walks a chain of k varying shapes an annotation reaches in a count linear in k, once per class however many kinds reach it: k=1, 4 and 8", async () => {
     const counts: number[] = [];
     for (const k of [1, 4, 8]) {
       const loaded = await loadGenerated(`annotation-chain-${k}.yaml`, annotationChain(k, 2));
-      const inRuns: string[] = [];
       const evaluated: string[] = [];
-      const stop = observeDocumentStages((stage, configurationRun) => {
+      const stop = observeDocumentStages((stage) => {
         if (stage !== "kindAnnotations") return;
         evaluated.push(stage);
-        if (configurationRun) inRuns.push(stage);
       });
       let walked: string[] = [];
       let found: ReturnType<StaticAnalyzer["analyze"]> = [];
@@ -186,7 +174,6 @@ describe("the named-shape reader", () => {
       } finally {
         stop();
       }
-      expect(inRuns).toEqual([]);
       expect(evaluated).toHaveLength(1);
       expect(new Set(walked).size).toBe(walked.length);
       counts.push(walked.length);
@@ -202,16 +189,14 @@ describe("the named-shape reader", () => {
     expect(counts).toEqual([6, 24, 48]);
   }, 240_000);
 
-  it("judges each named-shape reference once per relation key, in no run: N=1, 4 and 8 — linear in the choices", async () => {
+  it("judges each named-shape reference once per relation key: N=1, 4 and 8 — linear in the choices", async () => {
     const totals: number[] = [];
     for (const n of [1, 4, 8]) {
       const loaded = await loadGenerated(`shape-references-${n}.yaml`, shapeReferences(n));
       let count = 0;
-      const inRuns: string[] = [];
-      const stop = observeRelationStages((stage, configurationRun) => {
+      const stop = observeRelationStages((stage) => {
         if (stage !== "namedShapeReferences") return;
         count++;
-        if (configurationRun) inRuns.push(stage);
       });
       let found: ReturnType<StaticAnalyzer["analyze"]> = [];
       try {
@@ -219,7 +204,6 @@ describe("the named-shape reader", () => {
       } finally {
         stop();
       }
-      expect(inRuns).toEqual([]);
       expect(found.filter((d) => d.code === "CONTRACT_TYPE_NOT_FOUND")).toHaveLength(n);
       expect(found.filter((d) => d.code === "SCHEMA_TYPE_REF_UNRESOLVED")).toHaveLength(n);
       totals.push(count);

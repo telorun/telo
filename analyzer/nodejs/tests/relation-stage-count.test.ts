@@ -5,29 +5,26 @@ import { observeRelationStages } from "../src/cel-site-judgements.js";
 import { flagTargets, loadGenerated } from "./configuration-cost-fixtures.js";
 
 /** How often each per-declaration relational stage is evaluated while
- *  `analyze` runs, and whether any evaluation ran inside a configuration run. */
-function stageEvaluations(analyze: () => void): { counts: Map<RelationStage, number>; inRuns: RelationStage[] } {
+ *  `analyze` runs. */
+function stageEvaluations(analyze: () => void): { counts: Map<RelationStage, number> } {
   const counts = new Map<RelationStage, number>();
-  const inRuns: RelationStage[] = [];
-  const stop = observeRelationStages((stage, configurationRun) => {
+  const stop = observeRelationStages((stage) => {
     counts.set(stage, (counts.get(stage) ?? 0) + 1);
-    if (configurationRun) inRuns.push(stage);
   });
   try {
     analyze();
   } finally {
     stop();
   }
-  return { counts, inRuns };
+  return { counts };
 }
 
 describe("the per-declaration relational stages", () => {
-  it("are evaluated once per relation key and in no run: fixture S at N=1, 4 and 8 — linear in its choices, not in its configurations", async () => {
+  it("are evaluated once per relation key: fixture S at N=1, 4 and 8 — linear in its choices, not in its configurations", async () => {
     const totals: number[] = [];
     for (const n of [1, 4, 8]) {
       const loaded = await loadGenerated(`relation-stage-count-S-${n}.yaml`, flagTargets(n));
-      const { counts, inRuns } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
-      expect(inRuns).toEqual([]);
+      const { counts } = stageEvaluations(() => new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments }));
       expect(counts.get("stepInvokes"), `stepInvokes at N=${n}`).toBeGreaterThan(0);
       for (const stage of counts.keys()) expect(RELATION_STAGES).toContain(stage);
       totals.push(counts.get("stepInvokes")!);

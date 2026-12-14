@@ -85,14 +85,15 @@ function unionReading(space: ConditionSpace): ValueReading<HeldAt> {
 }
 
 /** The value at `node`'s keys in its declaration, each choice on the way decided as the node's view takes it. */
-function valueAtNode(node: HeldGraphNode): unknown {
+function valueAtNode(graph: ConditionedCallGraph, node: HeldGraphNode): unknown {
+  const taken = graph.takenOf(node);
   let value: unknown = node.declaration.manifest;
   for (const key of node.keys) {
-    while (isAlternatives(value)) value = value.options[node.taken.get(value) ?? 0]?.value;
+    while (isAlternatives(value)) value = value.options[taken.get(value) ?? 0]?.value;
     if (value === null || typeof value !== "object") return undefined;
     value = (value as Record<string | number, unknown>)[key];
   }
-  while (isAlternatives(value)) value = value.options[node.taken.get(value) ?? 0]?.value;
+  while (isAlternatives(value)) value = value.options[taken.get(value) ?? 0]?.value;
   return value;
 }
 
@@ -116,7 +117,7 @@ function sourcesOf(inputs: PortPassInputs): BindSource<HeldAt, PortSource>[] {
     if (typeof manifest.kind !== "string" || isModuleKind(manifest.kind) || isKindDocumentOrImport(manifest)) continue;
     const module = moduleOf(manifest.metadata) ?? moduleOf(node.declaration.manifest.metadata);
     if (module === undefined || !rootModules.has(module)) continue;
-    const value = valueAtNode(node);
+    const value = valueAtNode(graph, node);
     if (value === undefined || seen.has(value)) continue;
     seen.add(value);
     out.push({
@@ -124,7 +125,7 @@ function sourcesOf(inputs: PortPassInputs): BindSource<HeldAt, PortSource>[] {
       value,
       kind: manifest.kind,
       writtenIn: { ...(manifest.metadata as object), module },
-      holding: { condition: node.condition, holdings: node.holdings },
+      holding: { condition: graph.conditionOf(node), holdings: graph.holdingsOf(node) },
     });
   }
   for (const declaration of union.declarations) {

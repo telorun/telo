@@ -225,6 +225,7 @@ export class ModuleFunctionIndex {
   private readonly exported = new Map<string, Map<string, NamedShapeDeclarationAt[]>>();
   private readonly imports = new Map<string, Map<string, ResourceManifest>>();
   private readonly memo = new Map<string, readonly ConditionedResolution[]>();
+  private readonly callableNames = new Map<string, readonly string[]>();
   private readonly classMemo = new Map<NamedShapeDeclarationAt, readonly CallableClass[]>();
   private readonly classByManifest = new WeakMap<ResourceManifest, CallableClass>();
   private readonly shared = new WeakMap<CallableClass, SharedResolution>();
@@ -402,6 +403,35 @@ export class ModuleFunctionIndex {
   /** The names `<receiver>.` may name from `caller`'s module, in declaration
    *  order: the module's own through `Self` or its own name, an import's
    *  exports through its alias. */
+  /** The names of {@link namesThrough} some declaration of which may be a
+   *  function — its kind callable, or chosen — in the same order: the only
+   *  names a namespace can offer, read off kinds alone. */
+  callableNamesThrough(caller: ResourceManifest, receiver: string): readonly string[] {
+    const module = this.moduleKeyOf(caller);
+    const key = `${module}\0${(importPathOf(caller) ?? []).join("/")}\0${receiver}`;
+    let known = this.callableNames.get(key);
+    if (!known) {
+      const ownNames = module === ROOT_MODULE_KEY ? this.scope.rootModules : new Set<string>([module]);
+      const own = receiver === SELF_ALIAS || ownNames.has(receiver);
+      const source = own ? module : moduleAliasScope(caller.metadata, this.scope.aliases, this.scope.aliasesByModule as Map<string, AliasResolver>).moduleForAlias(receiver);
+      const byName = source === undefined ? undefined : (own ? this.declared : this.exported).get(source);
+      const names: string[] = [];
+      for (const name of this.namesThrough(caller, receiver)) {
+        if ((byName?.get(name) ?? []).some((each) => this.mayBeFunction(each.manifest))) names.push(name);
+      }
+      this.callableNames.set(key, (known = names));
+    }
+    return known;
+  }
+
+  /** Whether a class of `manifest` may resolve to a function: its kind is
+   *  callable, or a choice decides it. */
+  private mayBeFunction(manifest: ResourceManifest): boolean {
+    if (typeof manifest.kind !== "string") return true;
+    const definition = this.resolveDef(manifest.kind, manifest as unknown as ResourceDefinition);
+    return !!definition && isCallableKind(definition, this.resolveDef);
+  }
+
   namesThrough(caller: ResourceManifest, receiver: string): Iterable<string> {
     const module = this.moduleKeyOf(caller);
     const ownNames = module === ROOT_MODULE_KEY ? this.scope.rootModules : new Set<string>([module]);
@@ -730,7 +760,7 @@ export class FunctionReader {
    */
   callablesThrough(caller: ResourceManifest, receiver: string): Array<{ name: string; function: ResolvedFunction }> {
     const out: Array<{ name: string; function: ResolvedFunction }> = [];
-    for (const name of this.index.namesThrough(caller, receiver)) {
+    for (const name of this.index.callableNamesThrough(caller, receiver)) {
       if (this.offers && !this.offers(name)) continue;
       const resolution = this.resolve(caller, `${receiver}.${name}`);
       if (resolution.status === "resolved") out.push({ name, function: resolution });

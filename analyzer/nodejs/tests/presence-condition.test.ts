@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configurationsCondition } from "../src/configuration-dimensions.js";
+import { configurationsCondition } from "./configuration-enumeration.js";
 import { ConditionSpace, definitionDimensionKey, FALSE, TRUE, type Condition, type ConditionDimension } from "../src/presence-condition.js";
 
 type Assignment = Record<string, unknown>;

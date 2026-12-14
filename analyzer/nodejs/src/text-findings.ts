@@ -303,11 +303,22 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
   const liftedUnits = (declaration: ConditionedDeclaration): readonly TemplateBodyUnit[] | undefined =>
     views.has(declaration) || !parts.lifted(declaration.manifest) ? undefined : inputs.bodyUnits.get(declaration.manifest);
 
+  /** Whether `declaration` is read whole, as its part: where nothing varies,
+   *  outside a forward view and a lifted body. */
+  const readWhole = (declaration: ConditionedDeclaration): boolean =>
+    !space.varies && !views.has(declaration) && !parts.lifted(declaration.manifest);
+
   /** The region of `declaration` at `roots` read at `witness`. */
   const readAt = (declaration: ConditionedDeclaration, roots: readonly Keys[], witness: World): Reading => {
     let held = declaration.condition;
+    // The earlier list items deciding where each root is projected: only what
+    // reports a place depends on them.
+    let positioned = TRUE;
     const kept: Keys[] = [];
-    for (const root of roots) {
+    // Read whole where nothing varies: the root is present and every option
+    // the witness takes holds.
+    const whole = readWhole(declaration) && roots.length === 1 && roots[0]!.length === 0;
+    for (const root of whole ? [] : roots) {
       const place = placeByUnionKeys(union, declaration, root, witness);
       if (!place.present) {
         held = space.and(held, place.path);
@@ -315,10 +326,12 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
       }
       kept.push(root);
       const taken = union.project(place.node, witness.assignment, witness.forcing).taken;
-      held = space.and(held, space.and(place.path, space.and(place.position, taken)));
+      held = space.and(held, space.and(place.path, taken));
+      positioned = space.and(positioned, place.position);
     }
+    if (whole) kept.push([]);
     if (kept.length === 0) return { held, witness, read: [] };
-    const part = parts.regionsAt(declaration, kept, witness);
+    const part = readWhole(declaration) ? parts.partAsRegion(declaration, witness) : parts.regionsAt(declaration, kept, witness);
     reportKeyCost({ kind: "pass-reading", pass: "texts", declaration });
     const units = liftedUnits(declaration);
     const template = parts.lifted(declaration.manifest) && !views.has(declaration)
@@ -351,8 +364,9 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
     });
     const own = read.find((entry) => entry.index === 0)?.texts;
     const crossing = own?.extents.find((extent) => !part.roots.some((root) => isAtOrAbove(root.at, extent)));
+    const placed = crossing !== undefined || read.some((entry) => (entry.texts?.findings.length ?? 0) > 0 || (entry.texts?.catalogs.length ?? 0) > 0);
     const reading: Reading = {
-      held: current.held,
+      held: placed ? space.and(current.held, positioned) : current.held,
       witness,
       part,
       read,
@@ -368,7 +382,8 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
     const out: Reading[] = [];
     let remaining = space.and(declaration.condition, universe);
     while (remaining !== FALSE) {
-      const witness: World = World.key(space.firstAssignment(remaining)!);
+      // Where nothing varies, the one configuration is the base's.
+      const witness: World = space.varies ? World.key(space.firstAssignment(remaining)!) : base;
       const reading = readAt(declaration, roots, witness);
       if (!space.holds(reading.held, witness.assignment)) {
         throw new Error(`internal: a text reading of ${declaration.manifest.kind}/${declaration.manifest.metadata?.name} does not hold where it was read.`);
@@ -442,9 +457,11 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
   const regionReadings = (declaration: ConditionedDeclaration): { order: number; readings: Reading[] }[] => {
     const lifted = liftedUnits(declaration);
     if (lifted) return [{ order: -1, readings: liftedReadings(declaration, lifted) }];
-    const units = unitsOf(declaration);
-    // A kind document varies only with its template body: read whole.
-    let groups: number[][] = isKindDocument(declaration.manifest) ? [[-1]] : units.map((_, i) => [i]);
+    // A kind document varies only with its template body: read whole; so is a
+    // declaration where nothing varies, as its part.
+    const whole = isKindDocument(declaration.manifest) || readWhole(declaration);
+    const units = whole ? [] : unitsOf(declaration);
+    let groups: number[][] = whole ? [[-1]] : units.map((_, i) => [i]);
     for (;;) {
       const out: { order: number; readings: Reading[] }[] = [];
       let crossed: { group: number[]; reading: Reading } | undefined;

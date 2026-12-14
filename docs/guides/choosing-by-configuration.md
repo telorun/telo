@@ -176,15 +176,23 @@ is held to the slot as that configuration's literal. A slot accepting
 
 The set of configurations is the product of the dimensions' domains: a
 `dialect` of `[sqlite, postgres]` and an `openaiApiKey` present or absent are
-four. `telo check` expands the application once per configuration and runs the
-checks over the whole of it — init order, the call graph, zones, throws
-coverage, exports — and there is no cap, because a cap would leave a path
-unchecked. A declaration's own checks, its references and the rules judging it
-run once per distinct combination of what each part of it reads — a reference
-once per what it resolves to, a value with alternatives (a step, which may be an
+four. `telo check` judges every one of them — init order, the call graph, zones,
+throws coverage, exports — and there is no cap, because a cap would leave a path
+unchecked. It never analyses the application once per configuration: each check
+runs once over all of them and says in which configurations each finding holds.
+An expression reading an input a choice decides is typed once per value of it
+only where it uses that value — comparing it (`variables.dialect == 'sqlite'`) or
+handing it on as its result — and once otherwise; a declaration's own checks, its references and the rules judging it run
+once per distinct combination of what each part of it reads — a reference once
+per what it resolves to, a value with alternatives (a step, which may be an
 `invoke:`, a `try:`, an `if:` …) once per verdict of the choices beneath it, not
-per combination of them — so one no choice reaches is checked once however many
-configurations exist.
+per combination of them — and a template definition's body once per way of
+deciding the choices a part of it reads. So a declaration no choice reaches is
+checked once however many configurations exist, and a manifest with many
+independent choices costs about what one with a few does: the cost grows with
+what each check reads, never with the number of configurations. An input whose
+type admits one value decides nothing, so a manifest whose choices all read such
+inputs costs about what the same manifest with no choices does.
 
 A finding that holds in every configuration prints as is. One that holds in only
 some ends with the smallest description of them:

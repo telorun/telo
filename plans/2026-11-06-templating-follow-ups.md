@@ -1,10 +1,9 @@
 ---
-status: in-progress
+status: done
 priority: high
 depends-on: []
 packages: [analyzer/nodejs, analyzer/rust, analyzer/check-conformance, kernel/nodejs, kernel/rust, templating/nodejs, templating/rust, templating/cel-conformance, templating/tag-conformance, cel/nodejs, cel/rust, sdk, cli/nodejs, modules, apps/authoring-agent, apps/hub, examples, starters, tests, docs]
 refinement: ready
-tracking: feat/templating-follow-ups-5
 ---
 
 # Templating follow-ups: finish the analysis over configurations, close the template-body gaps
@@ -49,9 +48,10 @@ None.
 
 - `schemaDependencies` — on a check result of `@telorun/cel` (and in the CEL conformance
   rows): the schema nodes the check's verdicts and result type read, each the document the
-  host handed over plus a JSON Pointer; a namespace function's result may be declared as a
-  JSON Schema document, read through the environment's resolver with its reads listed; and
-  the engine answers whether two documents agree on a listed node's own type.
+  host handed over plus a JSON Pointer; an entry may carry `literal`: the check read that
+  node's value set; a namespace function's result may be declared as a JSON Schema document,
+  read through the environment's resolver with its reads listed; and the engine answers
+  whether two documents agree on a listed node's own type.
 - `SCHEMA_IN_PLACE_CYCLE` — a schema whose references come back to the node they left at
   the same data position through in-place keywords alone; refused where it is declared,
   before any value is validated against it.
@@ -242,11 +242,16 @@ None.
   holds a choice or a repeat, labelled by the choice over the template's own fields that takes it.
 - `CO_REFERRER_SCOPED` — for a co-referrer of a library a scoped `Telo.Import` written under a
   choice reaches, reported at that import wherever it is present, at the import's own place.
+- `restrictConfigurations` — `@telorun/analyzer` export: takes `(dimensions, within, space)` and
+  answers the kept configurations as a `condition` over the space, not a list.
+- `BRANCH_UNDECIDABLE` — no longer reported for a template body's choice decided by a consumer
+  only some configurations declare; each value the consumer's input takes is judged.
 
 **Removed**
 
 - `open` — on `@telorun/cel`'s record type, replaced by `additionalFields`.
 - `collectRunReachableNames` — `@telorun/analyzer` export.
+- `describeConfigurations` / `requiredWhenOf` — `@telorun/analyzer` exports.
 
 ## The oracle and the measurements
 
@@ -1383,8 +1388,9 @@ turns the differential red.
   eval sites in forward-view building and the structural keys regions and key parts intern
   included. The overhead is removed in the stages the profile names: own-key judging (union
   plan, schema-findings judge), relation anchors (census shapes), regions, own-site solve,
-  placement, text findings and the conditioned call graph. The per-resource eval-path and
-  context walks, unchanged since the baseline, are not changed by this plan.
+  placement, text findings and the conditioned call graph. The per-site context walk is made
+  linear in this part: a context's derived forms are computed once per distinct context, never
+  per site.
 - **Verify:**
   - The run counter reports 0 configuration runs and 0 dead-branch runs; no production module
     refers to the enumeration (an import-boundary test).
@@ -1400,11 +1406,14 @@ turns the differential red.
     in this part.
   - `telo check` at N = 16 ≤ 2 × N = 1; a cold `telo run` at N = 8 ≤ 2 × N = 1.
   - The signature bench (`reached` and `isolated`, median of 10): no choice ≤ 1.05 × the tree
-    before this part; one configuration ≤ 1.5 × no choice at 300 and at 3,000 resources, the
-    two ratios within 10% of each other; at 1/2/4/8/16 configurations each doubling's
-    increment ≤ 1.25 × the first doubling's, or ≤ 2% of the one-configuration time,
-    whichever is larger. A seeded per-configuration cost (one plain pass per configuration
-    put back) fails the slope row.
+    before this part; one configuration ≤ 1.5 × no choice at 300 and at 3,000 resources, and
+    its per-resource time (t(3,000) − t(300)) / 2,700 ≤ 1.5 × no choice's; at 1/2/4/8/16
+    configurations each doubling's increment ≤ 1.25 × the first doubling's, or ≤ 2% of the
+    one-configuration time, whichever is larger. A seeded per-configuration cost (one plain
+    pass per configuration put back) fails the slope row.
+  - No choice is linear in the resources: t(3,000) ≤ 12.5 × t(300), `reached` and `isolated`.
+    A counter: the context derivations of an analysis are one per distinct context, the same
+    number however many sites read them; deriving per site again turns it red.
   - N definitions each holding `!if variables.flagK` in their body: t(16)/t(8) ≤ 2.5.
   - Part 0's sweep rows still hold.
   - `forEachIterations` `telo check`, against the baseline on the same host: per-item time

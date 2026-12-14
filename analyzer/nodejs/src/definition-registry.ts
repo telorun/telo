@@ -39,7 +39,7 @@ export type DefinitionLookup = Omit<
 export class DefinitionRegistry {
   private readonly kindMap = new DefinitionKindMap();
   private readonly ancestry = new DefinitionAncestry(this.kindMap);
-  private readonly schemas = new DefinitionSchemaStore(this.kindMap, this.ancestry, () => this.reach.clearReaches());
+  private readonly schemas = new DefinitionSchemaStore(this.kindMap, this.ancestry, (change) => this.reach.shapesChanged(change));
   private readonly reach = new DefinitionReferenceReach(this.kindMap, this.ancestry, this.schemas);
 
   constructor() {
@@ -134,8 +134,12 @@ export class DefinitionRegistry {
     this.schemas.openShapeLayer(shared);
   }
 
-  closeShapeLayer(): ReadonlyMap<string, Record<string, any>> {
-    return this.schemas.closeShapeLayer();
+  closeShapeLayer(): void {
+    this.schemas.closeShapeLayer();
+  }
+
+  withKeptShapeLayer<T>(token: object, shared: (id: string) => boolean, prepare: () => void, body: () => T): T {
+    return this.schemas.withKeptShapeLayer(token, shared, prepare, body);
   }
 
   withholdShapes(ids: Iterable<string>): void {
@@ -295,6 +299,17 @@ export class DefinitionRegistry {
     configured?: NamedShapeLookup,
   ): ReachPosition[] {
     return this.reach.referencePositions(resource, aliases, aliasesByModule, data, configured);
+  }
+
+  /** Whether `resource`'s kind reaches a named shape `configured` answers
+   *  apart from this registry. */
+  kindReadsConfiguredShape(
+    resource: { kind: string; metadata?: { module?: unknown } },
+    aliases: KindResolver | undefined,
+    aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+    configured: NamedShapeLookup,
+  ): boolean {
+    return this.reach.kindReadsConfiguredShape(resource, aliases, aliasesByModule, configured);
   }
 
   declaredReachOf(

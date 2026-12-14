@@ -47,7 +47,6 @@ export function needTableDiagnostics(
   libraries: readonly ModuleDocuments[] = [],
   referenceSites?: (manifest: ResourceManifest) => readonly ReachSite[],
   applicationNeedsFeed?: (kind: string) => readonly string[] | undefined,
-  presentNeeds?: (module: string) => ReadonlySet<string> | undefined,
 ): AnalysisDiagnostic[] {
   const built = needGraphFromManifests(
     manifests,
@@ -62,8 +61,7 @@ export function needTableDiagnostics(
     libraries,
   );
   if (!built) return [];
-  const graph: NeedGraph = presentNeeds ? { ...built, presentNeeds } : built;
-  return needProblemDiagnostics(graph, resolveNeedTable(graph).problems, rootModules).map((d) => d.diagnostic);
+  return needProblemDiagnostics(built, resolveNeedTable(built).problems, rootModules).map((d) => d.diagnostic);
 }
 
 /** Each of a need table's `problems` as `telo check` reports it, with the

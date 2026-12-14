@@ -267,7 +267,7 @@ class CoReferrers<T> {
   /** The reference `edge` holds as written (`Lib.Joined`). */
   private shown(edge: HeldGraphEdge): string {
     for (const view of this.pass.graph.views) {
-      if (view.declaration !== edge.declaration || !view.home(edge.keys)) continue;
+      if (view.declaration !== edge.declaration || !this.pass.graph.homeOf(view, edge.keys)) continue;
       const shown = shownReferenceValue(valueAt(view.manifests[0]!.manifest, edge.keys));
       if (shown !== undefined) return shown;
     }

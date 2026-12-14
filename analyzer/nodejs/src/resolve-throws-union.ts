@@ -18,8 +18,8 @@ import {
   type RefUse,
 } from "./ref-slot.js";
 import { retryForSites, retryForTargetField } from "./retry-for-slot.js";
-import { forEachDrivenSlot } from "./schema-walk.js";
 import type { StepSlot } from "./step-slot.js";
+import { ThrowsSites } from "./throws-sites.js";
 
 export interface ThrowsCodeMeta {
   data?: Record<string, any>;
@@ -76,6 +76,8 @@ export interface ResolveCtx {
    *  libraries each declaring a `query` are two different unions. */
   memo: Map<string, ThrowsUnion>;
   inProgress: Set<string>;
+  /** The one reading of every declaration's throws sites. */
+  sites: ThrowsSites;
 }
 
 export function createResolveCtx(
@@ -85,6 +87,8 @@ export function createResolveCtx(
   aliasesByModule: Map<string, AliasResolver> = new Map(),
   rootModules: Set<string> = new Set(),
   moduleManifests: Map<string, ResourceManifest[]> = new Map(),
+  /** The analysis's reading of throws sites; one of its own by default. */
+  sites: ThrowsSites = createThrowsSites(defs, aliases, aliasesByModule, rootModules),
 ): ResolveCtx {
   return {
     allManifests,
@@ -95,7 +99,26 @@ export function createResolveCtx(
     moduleManifests,
     memo: new Map(),
     inProgress: new Set(),
+    sites,
   };
+}
+
+/** A reading of throws sites resolving kinds as a resolve context over the
+ *  same scopes does; `writtenOf` names the declaration as written a copy was
+ *  made of. */
+export function createThrowsSites(
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver> = new Map(),
+  rootModules: Set<string> = new Set(),
+  writtenOf?: (value: object) => object | undefined,
+): ThrowsSites {
+  const resolveDef: DefResolver = (kind, from) =>
+    definitionFor(kind, defs, aliases, scopeResolverForModule((from?.metadata as { module?: string } | undefined)?.module, rootModules, aliasesByModule));
+  // A slot no use of which transfers control, and through which no throws
+  // surface, is read by no throws question.
+  const readsSlot = (slot: RefSlot) => slot.throwsThrough === true || throwsUses(slot).some(transfersControl);
+  return new ThrowsSites(defs, resolveDef, readsSlot, writtenOf);
 }
 
 /**
@@ -384,15 +407,15 @@ function resolveInherited(
   ctx: ResolveCtx,
 ): ThrowsUnion {
   const result: ThrowsUnion = { codes: new Map(), unbounded: false };
-  const configured = receivedConfiguration(manifest, definition, ctx);
-  if (configured.computedAboveSlot) result.unbounded = true;
-  const received = configured.data as ResourceManifest;
+  const sites = ctx.sites.of(manifest, definition);
+  if (sites.computedAboveSlot) result.unbounded = true;
+  const received = sites.data as ResourceManifest;
 
-  forEachDrivenSlot(configured.schema, received, (driven) => {
-    const origin = drivenOrigin(manifest, configured, driven.data, driven.path);
+  for (const driven of sites.driven) {
+    const origin = drivenOrigin(manifest, sites, driven.data, driven.path);
     if (driven.kind === "step") {
       unionInto(result, stepSiteThrows(driven.data, driven.slots, ctx, origin));
-      return;
+      continue;
     }
     // Several slots at one site are the branches declaring it; any one that
     // hands a failure back counts, since a branch not applying can only add codes.
@@ -402,7 +425,7 @@ function resolveInherited(
       ),
     );
     if (handsBack) unionInto(result, resolveRefTargetThrows(driven.data, ctx, origin));
-  });
+  }
 
   return result;
 }
@@ -434,14 +457,14 @@ export function resolveScopeUnion(
   const result: ThrowsUnion = { codes: new Map(), unbounded: false };
   if (seen.has(manifest)) return result;
   seen.add(manifest);
-  const configured = receivedConfiguration(manifest, definition, ctx);
-  if (configured.computedAboveSlot) result.unbounded = true;
+  const sites = ctx.sites.of(manifest, definition);
+  if (sites.computedAboveSlot) result.unbounded = true;
 
-  forEachDrivenSlot(configured.schema, configured.data, (driven) => {
-    const origin = drivenOrigin(manifest, configured, driven.data, driven.path);
+  for (const driven of sites.driven) {
+    const origin = drivenOrigin(manifest, sites, driven.data, driven.path);
     if (driven.kind === "step") {
       unionInto(result, stepSiteThrows(driven.data, driven.slots, ctx, origin));
-      return;
+      continue;
     }
     if (
       driven.slots.some(({ slot }) => !slot.throwsThrough && throwsUses(slot).some(transfersControl))
@@ -463,7 +486,7 @@ export function resolveScopeUnion(
       // the scope's union is no longer enumerable.
       else result.unbounded = true;
     }
-  });
+  }
 
   return result;
 }
@@ -494,11 +517,11 @@ export function receivedConfiguration(
  *  it, else the declaration's own place. */
 function drivenOrigin(
   manifest: ResourceManifest,
-  configured: ControllerConfiguration,
+  sites: Pick<ControllerConfiguration, "writerOf">,
   data: unknown,
   path: string,
 ): RefOrigin {
-  const writer = configured.writerOf(data);
+  const writer = sites.writerOf(data);
   return writer !== undefined ? { module: writer } : refOrigin(manifest, path);
 }
 
@@ -533,7 +556,7 @@ export function forEachRetriedDispatch(
   ctx: ResolveCtx,
   visit: (site: RetriedDispatch) => void,
 ): void {
-  const configured = receivedConfiguration(manifest, definition, ctx);
+  const sites = ctx.sites.of(manifest, definition);
   const walk = (steps: unknown[], invokeField: string, path: string, origin: RefOrigin): void => {
     steps.forEach((raw, i) => {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
@@ -564,13 +587,13 @@ export function forEachRetriedDispatch(
       }
     });
   };
-  forEachDrivenSlot(configured.schema, configured.data, (driven) => {
-    if (driven.kind !== "step") return;
-    const origin = drivenOrigin(manifest, configured, driven.data, driven.path);
+  for (const driven of sites.driven) {
+    if (driven.kind !== "step") continue;
+    const origin = drivenOrigin(manifest, sites, driven.data, driven.path);
     for (const invoke of new Set(driven.slots.map((slot) => slot.invoke))) {
       walk(driven.data, invoke, driven.path, origin);
     }
-  });
+  }
   const fields = manifest as unknown as Record<string, unknown>;
   for (const { field, retryFor } of retryForSites(ctx.defs.effectiveSchemaOf(definition))) {
     const policy = fields[field];

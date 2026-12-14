@@ -16,7 +16,9 @@
  *
  * Each finding is rendered in the raw form a run's own finding takes, read
  * where it holds; a branch no configuration takes is projected once, at its
- * baseline with its forcing.
+ * baseline with its forcing. Where nothing varies, a catch list of a
+ * declaration holding no choice is judged off the one configuration's catch
+ * ladder, as the plain driver judges it.
  *
  * Browser-safe.
  */
@@ -25,10 +27,10 @@ import { isAmbientContractErrorCode, type ResourceDefinition, type ResourceManif
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { scopeResolverForModule, type AliasResolver } from "./alias-resolver.js";
 import type { ResourceGraphNode } from "./call-graph.js";
-import { answerFor, collectOutcomeLists, extractCoveredCodes, type CatchEntryReading } from "./catch-scope.js";
+import { extractCoveredCodes, type CatchEntryReading, type CatchLadder, type CatchList } from "./catch-scope.js";
 import { readCatchesFor } from "./catches-for-slot.js";
-import { caughtCodeChains, catchListContext, intersectDataSchemas } from "./caught-member.js";
-import { reportKeyCost } from "./cel-site-judgements.js";
+import { intersectDataSchemas } from "./caught-member.js";
+import { observingKeyCosts, reportKeyCost } from "./cel-site-judgements.js";
 import {
   choicesOnTheWay,
   compareRanks,
@@ -56,7 +58,6 @@ import {
   handsFailureBack,
   PLAIN_ERROR_CODE,
   readCodeExpression,
-  receivedConfiguration,
   resolveThrowsUnion,
   throwsBlockOf,
   throwsUses,
@@ -67,10 +68,10 @@ import {
 import { resolveSlotUseAt } from "./call-graph.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { retryForSites, retryForTargetField } from "./retry-for-slot.js";
-import { forEachDrivenSlot } from "./schema-walk.js";
 import { manifestNames } from "./scoped-name-resolver.js";
 import type { StepSlot } from "./step-slot.js";
-import { parseKeys, pathText } from "./template-expansion.js";
+import { parseKeys } from "./template-expansion.js";
+import type { ThrowsSites } from "./throws-sites.js";
 import { aboutDeclaration } from "./placement.js";
 import { kindThrowsDeclarer } from "./throws-ceiling.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -106,6 +107,13 @@ export interface ThrowsInputs {
   readonly libraries: Map<string, ResourceManifest[]>;
   /** The branches no configuration takes, each projected once. */
   readonly deadBranches: readonly DeadBranchRun[];
+  /** The analysis's one reading of throws sites, which its catch ladders read
+   *  too: a declaration holding no choice takes its sites from it. */
+  readonly sites: ThrowsSites;
+  /** Where nothing varies, the catch ladder over the one configuration: a
+   *  catch list of a declaration holding no choice is judged off its unions,
+   *  rungs and entry readings, the work the plain driver judges it by. */
+  readonly ladder?: () => CatchLadder;
 }
 
 /** The graph and the options of the union, in the connectives `T` computes in. */
@@ -146,8 +154,9 @@ interface DrivenSite<T> {
   readonly held: T;
   readonly stepSlots: readonly StepSlot[];
   readonly refSlots: readonly RefSlot[];
-  /** Whether, read at this site, a slot hands a failure back. */
-  readonly handsBack: boolean;
+  /** Whether, read at this site, a slot hands a failure back — read only
+   *  where a union inherits through it. */
+  handsBack(): boolean;
   /** For a mapping-built step list: the list as the mapping builds it. */
   readonly built?: unknown[];
 }
@@ -165,15 +174,47 @@ interface ListPart<T> {
   readonly entries: { readonly index: number; readonly readings: Held<T, EntryReading>[] }[];
 }
 
-interface CatchListSite<T> {
-  readonly node: string;
-  readonly keys: Keys;
-  readonly handlerKeys?: Keys;
-  readonly isScope: boolean;
-  readonly codeChains: string[][];
-  readonly raises: ReadonlyMap<string, ThrowsCodeMeta>;
-  readonly parts: ListPart<T>[];
-  readonly rank: number[];
+/** One catch list of a reading, what only a judgement of it or of another
+ *  list reads computed at first use. */
+class ListSite<T> {
+  private read?: ListPart<T>[];
+  private absolute?: Keys;
+  private handler?: Keys;
+  private raised?: ReadonlyMap<string, ThrowsCodeMeta>;
+  constructor(
+    readonly node: string,
+    /** The same list on the catch ladder of the one configuration, which
+     *  judges it, and where the list is. */
+    readonly ladder: { readonly list: CatchList; readonly held: T } | undefined,
+    readonly isScope: boolean,
+    readonly codeChains: string[][],
+    readonly rank: number[],
+    private readonly at: { readonly reading: Keys; readonly keys: Keys; readonly parent: Keys; readonly handler: Keys },
+    private readonly readRaises: () => ReadonlyMap<string, ThrowsCodeMeta>,
+    private readonly readParts: () => ListPart<T>[],
+  ) {}
+
+  /** From the declaration's root. */
+  get keys(): Keys {
+    return (this.absolute ??= [...this.at.reading, ...this.at.keys]);
+  }
+
+  /** Where the handler it renders is, from the declaration's root; none for a
+   *  scope list. */
+  get handlerKeys(): Keys | undefined {
+    if (this.isScope) return undefined;
+    return (this.handler ??= [...this.at.reading, ...this.at.parent, ...this.at.handler]);
+  }
+
+  /** The codes the kind raises into it, with the data each declares. */
+  get raises(): ReadonlyMap<string, ThrowsCodeMeta> {
+    return (this.raised ??= this.readRaises());
+  }
+
+  /** Each way the list is written. */
+  get parts(): ListPart<T>[] {
+    return (this.read ??= this.readParts());
+  }
 }
 
 interface ReturnsSite<T> {
@@ -188,12 +229,17 @@ const moduleOf = (manifest: ResourceManifest | undefined): string | undefined =>
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
+const NEVER = (): boolean => false;
+const ANYWHERE = (): boolean => true;
+const NOTHING_TAKEN: ReadonlyMap<Alternatives, number> = new Map();
+const NO_CHOICES: readonly Alternatives[] = [];
+
 const STEP_BRANCHES = ["try", "catch", "finally", "then", "else", "do", "default"] as const;
 
 export function throwsFindings(inputs: ThrowsInputs): PassTable {
-  const { graph, union, defs, aliases, aliasesByModule, rootModules, env, libraries } = inputs;
+  const { graph, union, defs, aliases, aliasesByModule, rootModules, env, libraries, sites: throwsSites } = inputs;
   const { space } = union;
-  const ctx: ResolveCtx = createResolveCtx([], defs, aliases, aliasesByModule, new Set(rootModules), libraries);
+  const ctx: ResolveCtx = createResolveCtx([], defs, aliases, aliasesByModule, new Set(rootModules), libraries, throwsSites);
   const plainUnions = new Map<ResourceManifest, ThrowsUnion>();
 
   // What every run reports first: the declarations of the kinds, which never vary.
@@ -248,7 +294,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         depth++;
       }
       const at = top ? graph.resourceNodes().findIndex((r) => r.id === top!.id) : -1;
-      return { node: n, order: [at, depth, ...n.place] };
+      return { node: n, order: [at, depth, ...graph.placeOf(n)] };
     })
     .sort((a, b) => compareRanks(a.order, b.order))
     .map((entry) => entry.node);
@@ -256,32 +302,65 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
   const order = new Map<string, number>();
   for (const r of readings) if (!order.has(r.id)) order.set(r.id, order.size);
 
-  const edgesAt = new Map<string, HeldGraphEdge[]>();
+  /** The edges of each node, and — at the first read of a node's — by the
+   *  place they are written at. */
+  const edgesOf = new Map<string, HeldGraphEdge[]>();
   for (const edge of graph.edges) {
-    const key = `${edge.owner}\0${JSON.stringify(edge.keys)}`;
-    const list = edgesAt.get(key) ?? [];
-    list.push(edge);
-    edgesAt.set(key, list);
+    const list = edgesOf.get(edge.owner);
+    if (list) list.push(edge);
+    else edgesOf.set(edge.owner, [edge]);
   }
+  const edgesAt = new Map<string, Map<string, HeldGraphEdge[]>>();
+  const placeKey = (keys: Keys): string => keys.map((key) => (typeof key === "number" ? `\u0001${key}` : `\u0000${key}`)).join("");
+  const edgesByPlace = (owner: string): Map<string, HeldGraphEdge[]> => {
+    let byPlace = edgesAt.get(owner);
+    if (!byPlace) {
+      edgesAt.set(owner, (byPlace = new Map()));
+      for (const edge of edgesOf.get(owner) ?? []) {
+        const key = placeKey(edge.keys);
+        const list = byPlace.get(key);
+        if (list) list.push(edge);
+        else byPlace.set(key, [edge]);
+      }
+    }
+    return byPlace;
+  };
+  /** Each definition's effective schema. */
+  const schemas = new Map<ResourceDefinition, Record<string, any> | undefined>();
+  const schemaOf = (definition: ResourceDefinition): Record<string, any> | undefined => {
+    if (!schemas.has(definition)) schemas.set(definition, defs.effectiveSchemaOf(definition));
+    return schemas.get(definition);
+  };
+  /** The `throws:` block governing each definition. */
+  const blocks = new Map<ResourceDefinition, ReturnType<typeof throwsBlockOf>>();
+  const blockOf = (definition: ResourceDefinition): ReturnType<typeof throwsBlockOf> => {
+    if (!blocks.has(definition)) blocks.set(definition, throwsBlockOf(definition, ctx));
+    return blocks.get(definition);
+  };
 
   const resourceOf = (id: string): ResourceGraphNode => graph.node(id)!.node as ResourceGraphNode;
-  const definitionCache = new Map<string, ResourceDefinition | undefined>();
+  const definitionCache = new Map<string | undefined, Map<string, ResourceDefinition | undefined>>();
   const definitionFor = (kind: string, module: string | undefined): ResourceDefinition | undefined => {
-    const key = `${kind}\0${module ?? ""}`;
-    if (!definitionCache.has(key)) {
+    let byKind = definitionCache.get(module);
+    if (!byKind) definitionCache.set(module, (byKind = new Map()));
+    if (!byKind.has(kind)) {
       const resolved = scopeResolverForModule(module, new Set(rootModules), aliasesByModule)?.resolveKind(kind) ?? aliases.resolveKind(kind);
-      definitionCache.set(key, defs.resolve(kind) ?? (resolved ? defs.resolve(resolved) : undefined));
+      byKind.set(kind, defs.resolve(kind) ?? (resolved ? defs.resolve(resolved) : undefined));
     }
-    return definitionCache.get(key);
+    return byKind.get(kind);
   };
   /** The module a node's names are read in: a scope member's holder's. */
   const nodeModule = (id: string): string | undefined => {
     const held = graph.node(id)!;
     return moduleOf(resourceOf(id).manifest) ?? moduleOf(held.declaration.manifest);
   };
+  const definitionsById = new Map<string, ResourceDefinition | undefined>();
   const definitionOf = (id: string): ResourceDefinition | undefined => {
+    if (definitionsById.has(id)) return definitionsById.get(id);
     const node = resourceOf(id);
-    return typeof node.kind === "string" ? definitionFor(node.kind, nodeModule(id)) : undefined;
+    const definition = typeof node.kind === "string" ? (defs.resolve(node.kind) ?? definitionFor(node.kind, nodeModule(id))) : undefined;
+    definitionsById.set(id, definition);
+    return definition;
   };
 
   /** The value at `keys` of a reading's declaration, its own options taken. */
@@ -289,7 +368,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     let value: unknown = reading.declaration.manifest;
     const settle = (): boolean => {
       while (isAlternatives(value)) {
-        const option = value.options[reading.taken.get(value) ?? -1];
+        const option = value.options[graph.takenOf(reading).get(value) ?? -1];
         if (!option?.present) return false;
         value = option.value;
       }
@@ -319,9 +398,81 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     return out;
   };
 
-  function project<T>(world: ThrowsWorld<T>): { found: Found<T>[] } {
+  /** {@link schemaRank} of the place at `path`, read once per schema. */
+  const ranks = new Map<object | undefined, Map<string, number[]>>();
+  const rankOf = (schema: Record<string, any> | undefined, keys: Keys, path: string): number[] => {
+    let byPath = ranks.get(schema);
+    if (!byPath) ranks.set(schema, (byPath = new Map()));
+    let known = byPath.get(path);
+    if (!known) byPath.set(path, (known = schemaRank(schema, keys)));
+    return known;
+  };
+
+  /** Where each object of `view` stands, indexed at the first ask. */
+  const keysIn = (view: object): ((value: object) => Keys | undefined) => {
+    let objectKeys: Map<object, Keys> | undefined;
+    const index = (value: unknown, keys: Keys): void => {
+      if (value === null || typeof value !== "object" || objectKeys!.has(value)) return;
+      objectKeys!.set(value, keys);
+      if (Array.isArray(value)) value.forEach((item, i) => index(item, [...keys, i]));
+      else for (const [key, member] of Object.entries(value)) index(member, [...keys, key]);
+    };
+    return (value) => {
+      if (!objectKeys) {
+        objectKeys = new Map();
+        index(view, []);
+      }
+      return objectKeys.get(value);
+    };
+  };
+
+  /** What a list's `x-telo-catches-for` names, as keys — read once per text. */
+  const slotKeyTexts = new Map<string, Keys>();
+  const slotKeys = (slot: string): Keys => {
+    let known = slotKeyTexts.get(slot);
+    if (!known) slotKeyTexts.set(slot, (known = parseKeys(slot)));
+    return known;
+  };
+
+  /** A kind's `x-telo-retry-for` fields, read once per schema. */
+  const retrySitesBySchema = new Map<unknown, ReturnType<typeof retryForSites>>();
+  const retrySitesOf = (schema: unknown): ReturnType<typeof retryForSites> => {
+    let known = retrySitesBySchema.get(schema);
+    if (!known) retrySitesBySchema.set(schema, (known = retryForSites(schema)));
+    return known;
+  };
+
+  function project<T>(world: ThrowsWorld<T>, ladder?: () => CatchLadder): { found: Found<T>[] } {
     const L = world.logic;
     const orOf = (items: readonly { held: T }[]): T => items.reduce((all, i) => L.or(all, i.held), L.FALSE);
+
+    /** The ladder's lists by the declaration as written each is a list of —
+     *  `null` for a declaration two of its manifests were made of. */
+    let onLadderLists: Map<object, { readonly manifest: object; readonly lists: CatchList[] } | null> | undefined;
+    /** The ladder's lists of `content`, a declaration holding no choice, in
+     *  the order of `sites` — none unless the ladder holds exactly those. */
+    const ladderListsOf = (content: object, sites: readonly { readonly path: string }[]): CatchList[] | undefined => {
+      if (!ladder) return undefined;
+      if (!onLadderLists) {
+        onLadderLists = new Map();
+        for (const list of ladder().lists) {
+          const written = throwsSites.writtenRead(list.manifest) ?? list.manifest;
+          const known = onLadderLists.get(written);
+          if (known === undefined) onLadderLists.set(written, { manifest: list.manifest, lists: [list] });
+          else if (known !== null && known.manifest === list.manifest) known.lists.push(list);
+          else onLadderLists.set(written, null);
+        }
+      }
+      const known = onLadderLists.get(content);
+      if (!known || known.lists.length !== sites.length) return undefined;
+      const lists: CatchList[] = [];
+      for (const { path } of sites) {
+        const list = known.lists.find((each) => each.ownPath === path);
+        if (!list) return undefined;
+        lists.push(list);
+      }
+      return lists;
+    };
 
     /** Each way `value` reads where `held` holds, its choices' options taken. */
     const flat = (value: unknown, held: T): Held<T>[] => {
@@ -364,11 +515,15 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       target.unbounded = L.or(target.unbounded, src.unbounded);
       target.plain = L.or(target.plain, src.plain);
     };
+    /** `src` where `held` holds, added to `target`. */
+    const restrictInto = (target: Union<T>, src: Union<T>, held: T): void => {
+      for (const [code, entry] of src.codes) for (const m of entry.metas) addCode(target, code, m.meta, L.and(m.held, held));
+      target.unbounded = L.or(target.unbounded, L.and(src.unbounded, held));
+      target.plain = L.or(target.plain, L.and(src.plain, held));
+    };
     const restrict = (u: Union<T>, held: T): Union<T> => {
       const out = empty();
-      for (const [code, entry] of u.codes) for (const m of entry.metas) addCode(out, code, m.meta, L.and(m.held, held));
-      out.unbounded = L.and(u.unbounded, held);
-      out.plain = L.and(u.plain, held);
+      restrictInto(out, u, held);
       return out;
     };
     const fromPlain = (plain: ThrowsUnion, held: T): Union<T> => {
@@ -381,147 +536,162 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const has = (u: Union<T>, code: string): T => u.codes.get(code)?.held ?? L.FALSE;
 
     const report = (id: string): void => {
-      reportKeyCost({ kind: "pass-reading", pass: "throwsCoverage", declaration: graph.node(id)!.declaration });
+      if (observingKeyCosts()) reportKeyCost({ kind: "pass-reading", pass: "throwsCoverage", declaration: graph.node(id)!.declaration });
     };
 
     // --- What each declaration holds, read once per chain of its options -------
     const drivenOf = new Map<string, DrivenSite<T>[]>();
-    const listsOf = new Map<string, CatchListSite<T>[]>();
+    const listsOf = new Map<string, ListSite<T>[]>();
     const returnsOf = new Map<string, ReturnsSite<T>[]>();
-    /** Each node's contents and where each holds, per reading. */
+    /** The contents of each node of a kind holding a retry policy beside a
+     *  slot, and where each holds, per reading. */
     const contents = new Map<string, Held<T>[]>();
 
     for (const reading of readings) {
       const id = reading.id;
       const node = reading.node as ResourceGraphNode;
-      const content = contentOf(reading);
-      if (!isObject(content) || typeof node.kind !== "string") continue;
-      const base = world.at(reading);
-      if (L.isFalse(base)) continue;
-      (contents.get(id) ?? contents.set(id, []).get(id)!).push({ value: content, held: base });
+      if (typeof node.kind !== "string") continue;
       const definition = definitionOf(id);
       if (!definition) continue;
-      const schema = defs.effectiveSchemaOf(definition);
+      // A kind holding no throws site is never walked, and one holding no
+      // retry policy beside a slot either is not read at all.
+      const walked = !throwsSites.holdsNone(definition);
+      const retries = !!definition.schema && retrySitesOf(definition.schema).length > 0;
+      if (!walked && !retries) continue;
+      const content = contentOf(reading);
+      if (!isObject(content)) continue;
+      const base = world.at(reading);
+      if (L.isFalse(base)) continue;
+      if (retries) (contents.get(id) ?? contents.set(id, []).get(id)!).push({ value: content, held: base });
+      if (!walked) continue;
+      const schema = schemaOf(definition);
       // Every chain of options inside the content, the empty one first.
-      const chains: { taken: Map<Alternatives, number>; held: T; choices: Alternatives[] }[] = [
-        { taken: new Map(), held: base, choices: [] },
+      const chains: { taken: ReadonlyMap<Alternatives, number>; held: T; choices: readonly Alternatives[] }[] = [
+        { taken: NOTHING_TAKEN, held: base, choices: NO_CHOICES },
       ];
-      const visit = (value: unknown, chain: (typeof chains)[number], seen: Set<object>): void => {
-        if (isAlternatives(value)) {
-          value.options.forEach((option, index) => {
-            if (!option.present) return;
-            const held = L.and(chain.held, world.option(option));
-            const next = { taken: new Map([...chain.taken, [value, index]]), held, choices: [...chain.choices, value] };
-            chains.push(next);
-            visit(option.value, next, seen);
-          });
-          return;
-        }
-        if (value === null || typeof value !== "object" || isRefSentinel(value) || isTaggedSentinel(value) || seen.has(value)) return;
-        seen.add(value);
-        for (const member of Array.isArray(value) ? value : Object.values(value)) visit(member, chain, seen);
-        seen.delete(value);
-      };
-      visit(content, chains[0]!, new Set());
+      let choiceFree = true;
+      // A document the union kept as written holds no choice: it is its only
+      // chain, read as written.
+      const written = reading.declaration.manifest === reading.declaration.holder && !views.has(reading.declaration);
+      if (!written) {
+        const visit = (value: unknown, chain: (typeof chains)[number], seen: Set<object>): void => {
+          if (isAlternatives(value)) {
+            choiceFree = false;
+            value.options.forEach((option, index) => {
+              if (!option.present) return;
+              const held = L.and(chain.held, world.option(option));
+              const next = { taken: new Map([...chain.taken, [value, index]]), held, choices: [...chain.choices, value] };
+              chains.push(next);
+              visit(option.value, next, seen);
+            });
+            return;
+          }
+          if (value === null || typeof value !== "object" || isRefSentinel(value) || isTaggedSentinel(value) || seen.has(value)) return;
+          seen.add(value);
+          for (const member of Array.isArray(value) ? value : Object.values(value)) visit(member, chain, seen);
+          seen.delete(value);
+        };
+        visit(content, chains[0]!, new Set());
+      }
       const absolute = (keys: Keys): Keys => [...reading.keys, ...keys];
       for (const chain of chains) {
         if (L.isFalse(chain.held)) continue;
         report(id);
-        const home = (keys: Keys): boolean => {
-          const on = choicesOnTheWay(content, keys, chain.taken);
-          return !!on && on.length === chain.choices.length && on.every((c, i) => c === chain.choices[i]);
-        };
-        const view = viewOf(content, chain.taken) as ResourceManifest;
-        const objectKeys = new Map<object, Keys>();
-        const index = (value: unknown, keys: Keys): void => {
-          if (value === null || typeof value !== "object" || objectKeys.has(value)) return;
-          objectKeys.set(value, keys);
-          if (Array.isArray(value)) value.forEach((item, i) => index(item, [...keys, i]));
-          else for (const [key, member] of Object.entries(value)) index(member, [...keys, key]);
-        };
-        index(view, []);
-        const configured = receivedConfiguration(view, definition, ctx);
-        const mapped = configured.data !== view;
+        // A place a site of content holding no choice is found at is its own.
+        const home = choiceFree
+          ? ANYWHERE
+          : (keys: Keys): boolean => {
+              const on = choicesOnTheWay(content, keys, chain.taken);
+              return !!on && on.length === chain.choices.length && on.every((c, i) => c === chain.choices[i]);
+            };
+        // Content holding no choice is its own view, and its sites are the
+        // analysis's reading of it, held where the declaration is.
+        const view = (choiceFree ? content : viewOf(content, chain.taken)) as ResourceManifest;
+        const found = throwsSites.of(view, definition);
+        // Where each object of the view stands: read only through a mapping.
+        const keysOf = found.data !== view ? keysIn(view) : undefined;
         const sites = drivenOf.get(id) ?? drivenOf.set(id, []).get(id)!;
-        if (configured.computedAboveSlot && chain.choices.length === 0) {
-          sites.push({ kind: "ref", keys: [], held: chain.held, stepSlots: [], refSlots: [], handsBack: false, built: [] });
+        if (found.computedAboveSlot && chain.choices.length === 0) {
+          sites.push({ kind: "ref", keys: [], held: chain.held, stepSlots: [], refSlots: [], handsBack: NEVER, built: [] });
         }
-        forEachDrivenSlot(configured.schema, configured.data, (driven) => {
-          const own = mapped
-            ? driven.data && typeof driven.data === "object"
-              ? objectKeys.get(driven.data as object)
-              : undefined
-            : parseKeys(driven.path);
+        for (const driven of found.driven) {
+          const own = keysOf ? (driven.data && typeof driven.data === "object" ? keysOf(driven.data as object) : undefined) : driven.keys;
           if (own === undefined) {
-            if (chain.choices.length > 0 || driven.kind !== "step") return;
-            sites.push({ kind: "step", keys: [], held: chain.held, stepSlots: driven.slots, refSlots: [], handsBack: false, built: driven.data });
-            return;
+            if (chain.choices.length > 0 || driven.kind !== "step") continue;
+            sites.push({ kind: "step", keys: [], held: chain.held, stepSlots: driven.slots, refSlots: [], handsBack: NEVER, built: driven.data });
+            continue;
           }
-          if (!home(own)) return;
+          if (!home(own)) continue;
           if (driven.kind === "step") {
-            sites.push({ kind: "step", keys: absolute(own), held: chain.held, stepSlots: driven.slots, refSlots: [], handsBack: false });
-            return;
+            sites.push({ kind: "step", keys: absolute(own), held: chain.held, stepSlots: driven.slots, refSlots: [], handsBack: NEVER });
+            continue;
           }
-          const handsBack = driven.slots.some(({ slot, ref }) =>
-            throwsUses(slot, resolveSlotUseAt(slot, configured.data as ResourceManifest, ref, driven.path).use).some(handsFailureBack),
-          );
+          let handsFailure: boolean | undefined;
+          const data = found.data as ResourceManifest;
+          const handsBack = (): boolean =>
+            (handsFailure ??= driven.slots.some(({ slot, ref }) => throwsUses(slot, resolveSlotUseAt(slot, data, ref, driven.path).use).some(handsFailureBack)));
           sites.push({ kind: "ref", keys: absolute(own), held: chain.held, stepSlots: [], refSlots: driven.slots.map((s) => s.slot), handsBack });
-        });
-        const declared = throwsBlockOf(definition, ctx)?.codes as Record<string, { data?: Record<string, any> } | undefined> | undefined;
-        collectOutcomeLists(
-          view,
-          schema,
-          (_entries, arrayPath) => {
-            const keys = parseKeys(arrayPath);
-            if (!home(keys.slice(0, -1))) return;
-            for (const option of readAt(content, keys, chain.held)) {
-              if (!Array.isArray(option.value)) continue;
-              (returnsOf.get(id) ?? returnsOf.set(id, []).get(id)!).push({
-                node: id,
-                keys: absolute(keys),
-                held: option.held,
-                rank: schemaRank(schema, keys),
-              });
-            }
-          },
-          (_entries, arrayPath, _sibling, parentPath, catchesFor, listSchema) => {
-            const keys = parseKeys(arrayPath);
-            if (!home(keys.slice(0, -1))) return;
-            const isScope = catchesFor === "";
-            const codeChains = caughtCodeChains(catchListContext(listSchema));
-            const raises = new Map<string, ThrowsCodeMeta>();
-            for (const code of readCatchesFor(listSchema)?.raises ?? []) {
-              const meta = (declared ?? {})[code];
-              if (meta) raises.set(code, meta.data ? { data: meta.data } : {});
-            }
-            const parts: ListPart<T>[] = readAt(content, keys, chain.held).map((option) => ({
-              held: option.held,
-              entries: (Array.isArray(option.value) ? option.value : []).map((item, i) => ({
-                index: i,
-                readings: flat(item, option.held).flatMap((entry): Held<T, EntryReading>[] => {
-                  if (entry.value === undefined) return [];
-                  if (!entry.value) return [{ held: entry.held, value: { catchAll: false, proven: true, codes: new Set(), unguarded: true } }];
-                  return flat((entry.value as { when?: unknown }).when, entry.held).map((when) => {
-                    if (!when.value) return { held: when.held, value: { catchAll: true, proven: true, codes: new Set<string>(), unguarded: true } };
-                    const { proven, codes } = extractCoveredCodes(when.value, env, codeChains);
-                    return { held: when.held, value: { catchAll: false, proven, codes, unguarded: false } };
-                  });
-                }),
-              })),
-            }));
-            const handlerPath = isScope ? undefined : parentPath ? `${parentPath}.${catchesFor}` : catchesFor;
-            (listsOf.get(id) ?? listsOf.set(id, []).get(id)!).push({
+        }
+        if (found.returns.length === 0 && found.catches.length === 0) continue;
+        const declared = blockOf(definition)?.codes as Record<string, { data?: Record<string, any> } | undefined> | undefined;
+        // A declaration kept as written where nothing varies is the one
+        // configuration's: its lists are judged off that configuration's ladder.
+        const judgedOnLadder = written && found.catches.length > 0 ? ladderListsOf(content, found.catches) : undefined;
+        for (const list of found.returns) {
+          const keys = list.keys;
+          if (!home(keys.slice(0, -1))) continue;
+          for (const option of readAt(content, keys, chain.held)) {
+            if (!Array.isArray(option.value)) continue;
+            (returnsOf.get(id) ?? returnsOf.set(id, []).get(id)!).push({
               node: id,
               keys: absolute(keys),
-              ...(handlerPath !== undefined ? { handlerKeys: absolute(parseKeys(handlerPath)) } : {}),
+              held: option.held,
+              rank: rankOf(schema, keys, list.path),
+            });
+          }
+        }
+        found.catches.forEach(({ keys, path, parentKeys, catchesFor, listSchema, codeChains }, at) => {
+          if (!home(keys.slice(0, -1))) return;
+          const isScope = catchesFor === "";
+          const held = chain.held;
+          const ladderList = judgedOnLadder?.[at];
+          (listsOf.get(id) ?? listsOf.set(id, []).get(id)!).push(
+            new ListSite<T>(
+              id,
+              ladderList ? { list: ladderList, held } : undefined,
               isScope,
               codeChains,
-              raises,
-              parts,
-              rank: schemaRank(schema, keys),
-            });
-          },
-        );
+              rankOf(schema, keys, path),
+              { reading: reading.keys, keys, parent: parentKeys, handler: isScope ? [] : slotKeys(catchesFor) },
+              () => {
+                const raises = new Map<string, ThrowsCodeMeta>();
+                for (const code of readCatchesFor(listSchema)?.raises ?? []) {
+                  const meta = (declared ?? {})[code];
+                  if (meta) raises.set(code, meta.data ? { data: meta.data } : {});
+                }
+                return raises;
+              },
+              // Read only where the stage judges the list, or another's rung
+              // or denominator reads it.
+              () =>
+                readAt(content, keys, held).map((option) => ({
+                  held: option.held,
+                  entries: (Array.isArray(option.value) ? option.value : []).map((item, i) => ({
+                    index: i,
+                    readings: flat(item, option.held).flatMap((entry): Held<T, EntryReading>[] => {
+                      if (entry.value === undefined) return [];
+                      if (!entry.value) return [{ held: entry.held, value: { catchAll: false, proven: true, codes: new Set(), unguarded: true } }];
+                      return flat((entry.value as { when?: unknown }).when, entry.held).map((when) => {
+                        if (!when.value) return { held: when.held, value: { catchAll: true, proven: true, codes: new Set<string>(), unguarded: true } };
+                        const { proven, codes } = extractCoveredCodes(when.value, env, codeChains);
+                        return { held: when.held, value: { catchAll: false, proven, codes, unguarded: false } };
+                      });
+                    }),
+                  })),
+                })),
+            ),
+          );
+        });
       }
     }
 
@@ -530,11 +700,18 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
 
     // --- References -------------------------------------------------------------
     /** What a reference at `keys` of node `owner` reaches, each with where. */
+    /** What each edge reaches, read once. */
+    const reached = new Map<HeldGraphEdge, ReturnType<typeof world.targets>>();
+    const targetsOf = (edge: HeldGraphEdge): ReturnType<typeof world.targets> => {
+      let known = reached.get(edge);
+      if (!known) reached.set(edge, (known = world.targets(edge)));
+      return known;
+    };
     const targetsAt = (owner: string, keys: Keys, held: T): { edge: HeldGraphEdge; to: string | undefined; held: T }[] => {
       const out: { edge: HeldGraphEdge; to: string | undefined; held: T }[] = [];
-      for (const edge of edgesAt.get(`${owner}\0${JSON.stringify(keys)}`) ?? []) {
+      for (const edge of edgesByPlace(owner).get(placeKey(keys)) ?? []) {
         if (edge.edge.coReferrer) continue;
-        for (const target of world.targets(edge)) {
+        for (const target of targetsOf(edge)) {
           const at = L.and(held, target.held);
           if (!L.isFalse(at)) out.push({ edge, to: target.to, held: at });
         }
@@ -573,11 +750,11 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           into(out, unbounded(at0));
           continue;
         }
-        if (throwsBlockOf(definition, ctx)?.passthrough) {
+        if (blockOf(definition)?.passthrough) {
           into(out, onPassthrough ? onPassthrough(at0) : unbounded(at0));
           continue;
         }
-        into(out, unionOf(to, at0));
+        unionOf(to, at0, out);
       }
       return out;
     };
@@ -587,9 +764,9 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const computed = new Map<string, T>();
     const inProgress = new Set<string>();
 
-    function unionOf(id: string, held: T): Union<T> {
-      const out = empty();
-      for (const entry of memo.get(id) ?? []) into(out, restrict(entry.u, held));
+    /** `id`'s union where `held` holds, added to `out`. */
+    function unionOf(id: string, held: T, out: Union<T> = empty()): Union<T> {
+      for (const entry of memo.get(id) ?? []) restrictInto(out, entry.u, held);
       const fresh = L.and(held, L.not(computed.get(id) ?? L.FALSE));
       if (L.isFalse(fresh) || inProgress.has(id)) return out;
       inProgress.add(id);
@@ -614,7 +791,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         const declarer = kindThrowsDeclarer(definition, (kind, from) => definitionFor(kind, moduleOf(from as ResourceManifest | undefined)));
         return declarer ? fromPlain({ codes: codesFromDefinition(declarer, ctx), unbounded: false }, held) : unbounded(held);
       }
-      const throws = throwsBlockOf(definition, ctx);
+      const throws = blockOf(definition);
       if (!throws) return empty();
       const out = fromPlain({ codes: codesFromDefinition(definition, ctx), unbounded: false }, held);
       if (throws.passthrough) out.unbounded = held;
@@ -624,7 +801,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
           if (L.isFalse(at)) continue;
           if (site.kind === "step") into(out, stepSiteThrows(id, site, at));
           else if (site.built) out.unbounded = L.or(out.unbounded, at);
-          else if (site.handsBack) into(out, refTargetThrows(id, site.keys, at));
+          else if (site.handsBack()) into(out, refTargetThrows(id, site.keys, at));
         }
       }
       return out;
@@ -796,9 +973,13 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     }
 
     // --- The catch ladder -------------------------------------------------------
-    const scopeListOf = (id: string): CatchListSite<T> | undefined => {
-      const lists = (listsOf.get(id) ?? []).filter((l) => l.isScope);
-      return lists[lists.length - 1];
+    const scopeLists = new Map<string, ListSite<T> | undefined>();
+    const scopeListOf = (id: string): ListSite<T> | undefined => {
+      if (!scopeLists.has(id)) {
+        const lists = (listsOf.get(id) ?? []).filter((l) => l.isScope);
+        scopeLists.set(id, lists[lists.length - 1]);
+      }
+      return scopeLists.get(id);
     };
     /** Who encloses each resource through a `throwsThrough` slot, and where. */
     const enclosers = new Map<string, { by: string; held: T }[]>();
@@ -830,6 +1011,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const rungDone = new Map<string, T>();
     /** Where, within `held`, every scope enclosing `id` covers `code`. */
     function rungCovers(id: string, code: string | null, held: T, walking: Set<string>): T {
+      // A resource with no scope list and nothing enclosing it has no rung.
+      if (!scopeListOf(id) && !enclosers.has(id)) return L.FALSE;
       const key = `${code ?? "\0"}\0${id}`;
       let covered = L.FALSE;
       for (const entry of rungMemo.get(key) ?? []) covered = L.or(covered, L.and(entry.covered, held));
@@ -856,8 +1039,8 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     }
 
     /** The scope lists on a resource's ladder, each with where it is on it. */
-    const ladderLists = (id: string, held: T): { list: CatchListSite<T>; held: T }[] => {
-      const out: { list: CatchListSite<T>; held: T }[] = [];
+    const ladderLists = (id: string, held: T): { list: ListSite<T>; held: T }[] => {
+      const out: { list: ListSite<T>; held: T }[] = [];
       const seen = new Map<string, T>();
       const walk = (at: string, h: T): void => {
         const fresh = L.and(h, L.not(seen.get(at) ?? L.FALSE));
@@ -871,20 +1054,28 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       return out;
     };
 
-    const scopeUnions = new Map<CatchListSite<T>, Union<T>>();
-    /** What a list is checked against. */
-    const checkedAgainst = (list: CatchListSite<T>, held: T): Union<T> => {
+    const scopeUnions = new Map<ListSite<T>, Union<T>>();
+    const handlerUnions = new Map<ListSite<T>, Map<T, Union<T>>>();
+    /** What a list is checked against — never to be written to. */
+    const checkedAgainst = (list: ListSite<T>, held: T): Union<T> => {
       if (list.isScope) {
         let u = scopeUnions.get(list);
         if (!u) scopeUnions.set(list, (u = scopeUnionOf(list.node, orOf(list.parts), new Map())));
         return restrict(u, held);
       }
-      return handlerUnion(list, held);
+      let byHeld = handlerUnions.get(list);
+      if (!byHeld) handlerUnions.set(list, (byHeld = new Map()));
+      let u = byHeld.get(held);
+      if (!u) byHeld.set(held, (u = handlerUnion(list, held)));
+      return u;
     };
     /** What a list's entries may name: its union, and the codes raised into it. */
-    const denominatorOf = (list: CatchListSite<T>, held: T): Union<T> => {
-      const out = checkedAgainst(list, held);
-      const raise = (from: CatchListSite<T>, at: T): void => {
+    const denominatorOf = (list: ListSite<T>, held: T): Union<T> => {
+      // A site list nothing is raised into names its handler's union alone.
+      if (!list.isScope && list.raises.size === 0) return checkedAgainst(list, held);
+      const out = empty();
+      into(out, checkedAgainst(list, held));
+      const raise = (from: ListSite<T>, at: T): void => {
         const present = L.and(at, orOf(from.parts));
         for (const [code, meta] of from.raises) addCode(out, code, meta, present);
       };
@@ -904,14 +1095,14 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     };
 
     /** A handler's union, as a list renders it. */
-    function handlerUnion(list: CatchListSite<T>, held: T): Union<T> {
+    function handlerUnion(list: ListSite<T>, held: T): Union<T> {
       const out = empty();
       if (!list.handlerKeys) return out;
       const owner = list.node;
       for (const value of readAt(rootOf(owner), list.handlerKeys, held)) {
         if (typeof value.value === "string") {
           const definition = definitionFor(value.value, nodeModule(owner));
-          const block = definition ? throwsBlockOf(definition, ctx) : undefined;
+          const block = definition ? blockOf(definition) : undefined;
           if (!block) continue;
           const codes = new Map<string, ThrowsCodeMeta>();
           for (const [code, meta] of Object.entries(block.codes ?? {})) codes.set(code, { data: (meta as { data?: Record<string, any> }).data });
@@ -920,7 +1111,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         }
         if (value.value === null || typeof value.value !== "object") continue;
         for (const { edge, to, held: at } of targetsAt(owner, list.handlerKeys, value.held)) {
-          if (to !== undefined) into(out, unionOf(to, at));
+          if (to !== undefined) unionOf(to, at, out);
           else {
             const internal = libraryTarget(edge);
             if (internal) into(out, plainUnion(internal, at));
@@ -958,6 +1149,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     const sortedIds = [...order.keys()];
     // Returns lists: rule 7.
     for (const id of sortedIds) {
+      if (!returnsOf.has(id)) continue;
       const node = graph.node(id)!;
       for (const site of (returnsOf.get(id) ?? []).sort((a, b) => compareRanks(a.rank, b.rank))) {
         if (bodyWroteWhole(node, site.keys.slice(node.keys.length))) continue;
@@ -984,13 +1176,19 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
 
     // Catch lists: rules 7, 4, 1 and the unbounded union.
     for (const id of sortedIds) {
+      if (!listsOf.has(id)) continue;
       const node = graph.node(id)!;
-      const lists = [...(listsOf.get(id) ?? [])].sort((a, b) => compareRanks(a.rank, b.rank));
+      const written = listsOf.get(id)!;
+      const lists = written.length === 1 ? written : [...written].sort((a, b) => compareRanks(a.rank, b.rank));
       lists.forEach((list, listIndex) => {
-        const own = list.keys.slice(node.keys.length);
-        const present = orOf(list.parts);
-        const bodyList = (l: CatchListSite<T>): boolean => bodyWroteWhole(graph.node(l.node)!, l.keys.slice(graph.node(l.node)!.keys.length));
         const rank = (n: number) => [1, order.get(id)!, ...list.rank, listIndex, n];
+        if (list.ladder) {
+          ladderFindings(id, list, list.ladder.list, list.ladder.held, rank);
+          return;
+        }
+        if (observingKeyCosts()) reportKeyCost({ kind: "conditioned-catch-list", declaration: node.declaration.manifest });
+        const present = orOf(list.parts);
+        const bodyList = (l: ListSite<T>): boolean => bodyWroteWhole(graph.node(l.node)!, l.keys.slice(graph.node(l.node)!.keys.length));
         let judged = present;
         if (bodyList(list)) {
           if (list.isScope) return;
@@ -1041,10 +1239,12 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         }
         if (L.isFalse(judged)) return;
         const u = checkedAgainst(list, judged);
+        // A resource with no scope list and nothing enclosing it has no rung.
+        const onLadder = !!scopeListOf(id) || enclosers.has(id);
         for (const part of list.parts) {
           const at = L.and(part.held, judged);
           if (L.isFalse(at)) continue;
-          const covered = (code: string | null): T => L.or(answers(part, code), rungCovers(id, code, at, new Set()));
+          const covered = (code: string | null): T => (onLadder ? L.or(answers(part, code), rungCovers(id, code, at, new Set())) : answers(part, code));
           const open = L.and(at, L.and(u.unbounded, L.not(covered(null))));
           if (!L.isFalse(open)) {
             found.push({ held: open, rank: rank(2), render: (read) => about(id, [unboundedUnionDiagnostic(placed(id, list.keys, read))]) });
@@ -1069,8 +1269,65 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
       });
     }
 
+    /**
+     * A list the one configuration's ladder judges: rules 7, 4, 1 and the
+     * unbounded union as the plain driver reads them, each finding held where
+     * the list is. Such a list is written whole by no template body: only a
+     * view's is.
+     */
+    function ladderFindings(id: string, list: ListSite<T>, site: CatchList, held: T, rank: (n: number) => number[]): void {
+      const entries = site.entries;
+      // Where an entry stands among those written: a hole is none.
+      const indexAt = (i: number): number => entries.slice(0, i).filter((entry) => entry !== undefined).length;
+      let last = entries.length - 1;
+      while (last >= 0 && entries[last] === undefined) last--;
+      entries.forEach((entry, i) => {
+        if (i >= last || entry === undefined || (entry && entry.when)) return;
+        found.push({
+          held,
+          rank: rank(0),
+          render: (read) => about(id, [catchAllNotLastDiagnostic("catches", indexAt(i), placed(id, [...list.keys, i], read))]),
+        });
+      });
+      const reader = ladder!();
+      const denominator = reader.denominatorOf(site);
+      site.readings.forEach((reading, i) => {
+        if (reading.catchAll || !reading.proven) return;
+        for (const code of reading.codes) {
+          if (isAmbientContractErrorCode(code) || denominator.codes.has(code)) continue;
+          found.push({
+            held,
+            rank: rank(1),
+            render: (read) =>
+              about(id, [
+                undeclaredCodeDiagnostic(
+                  indexAt(i),
+                  code,
+                  [...denominator.codes.keys()],
+                  denominator.unbounded,
+                  denominatorText(list.isScope),
+                  placed(id, [...list.keys, i], read, ".when"),
+                ),
+              ]),
+          });
+        }
+      });
+      if (list.isScope) return;
+      const u = reader.unionOf(site);
+      if (u.unbounded && !reader.ladderFor(site.manifest, site, null).covered) {
+        found.push({ held, rank: rank(2), render: (read) => about(id, [unboundedUnionDiagnostic(placed(id, list.keys, read))]) });
+      }
+      const uncovered = [...u.codes.keys()].filter((code) => !reader.ladderFor(site.manifest, site, code).covered).sort();
+      if (uncovered.length === 0) return;
+      found.push({
+        held,
+        rank: rank(3),
+        render: (read) => about(id, [uncoveredCodesDiagnostic(handlerAt(list, read), uncovered, list.codeChains[0], placed(id, list.keys, read))]),
+      });
+    }
+
     /** The handler of a list as a run's message names it where `read` reads. */
-    function handlerAt(list: CatchListSite<T>, read: WorldReader<T>): string {
+    function handlerAt(list: ListSite<T>, read: WorldReader<T>): string {
       const value = readAt(rootOf(list.node), list.handlerKeys!, L.TRUE).find((v) => read.holds(v.held))?.value;
       if (typeof value === "string") return handlerText({ kind: value });
       if (isObject(value) && !isRefSentinel(value) && typeof value.kind === "string") {
@@ -1150,13 +1407,16 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     };
 
     for (const id of sortedIds) {
-      const module = nodeModule(id);
-      if (module && rootModules.size > 0 && !rootModules.has(module)) continue;
+      if (!drivenOf.has(id) && !contents.has(id)) continue;
       const definition = definitionOf(id);
       if (!definition?.schema) continue;
-      const node = graph.node(id)!;
       const steps = (drivenOf.get(id) ?? []).filter((s) => s.kind === "step" && !s.built);
-      const schema = defs.effectiveSchemaOf(definition);
+      const retrySites = retrySitesOf(definition.schema);
+      if (steps.length === 0 && retrySites.length === 0) continue;
+      const module = nodeModule(id);
+      if (module && rootModules.size > 0 && !rootModules.has(module)) continue;
+      const node = graph.node(id)!;
+      const schema = schemaOf(definition);
       steps.sort((a, b) => compareRanks(schemaRank(schema, a.keys.slice(node.keys.length)), schemaRank(schema, b.keys.slice(node.keys.length))));
       let counter = 0;
       const walk = (list: unknown[], keys: Keys, invoke: string, held: T): void => {
@@ -1208,7 +1468,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
         }
       }
       for (const { held: present, value: content } of contents.get(id) ?? []) {
-        for (const { field, retryFor } of retryForSites(definition.schema)) {
+        for (const { field, retryFor } of retrySites) {
           for (const policy of flat((content as Record<string, unknown>)[field], present)) {
             if (!isObject(policy.value)) continue;
             const u = refTargetThrows(id, [...node.keys, retryForTargetField(retryFor)], policy.held);
@@ -1223,7 +1483,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     return { found };
   }
 
-  const conditions = project<Condition>({ ...graph.conditionWorld(), option: (option) => option.condition });
+  const conditions = project<Condition>({ ...graph.conditionWorld(), option: (option) => option.condition }, inputs.ladder);
   const fixed = (diagnostic: AnalysisDiagnostic) => () => [diagnostic];
   const found: ReadFinding[] = [
     ...declarations.map((diagnostic) => ({ held: TRUE, render: fixed(diagnostic) })),

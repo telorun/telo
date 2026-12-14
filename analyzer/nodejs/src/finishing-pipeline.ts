@@ -15,7 +15,7 @@
  *
  * Browser-safe.
  */
-import type { Assignment, Dimension } from "./configuration-dimensions.js";
+import type { Dimension } from "./configuration-dimensions.js";
 import { mergeConditionedDiagnostics, type ConditionedFinding } from "./configuration-merge.js";
 import type { FindingOrder } from "./finding-order.js";
 import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
@@ -122,8 +122,9 @@ export interface FinishingOptions {
    *  run reads them, then the rules none of its instances exercised. */
   readonly runSettling?: RuleReports;
   readonly covers?: readonly RefusalCover[];
-  /** Read the findings of one configuration, unlabelled, instead of merging. */
-  readonly at?: Assignment;
+  /** One run's findings over a set no choice varies: each kept as the run
+   *  reports it, two with one identity never merged. */
+  readonly unmerged?: boolean;
 }
 
 /** How many times each step ran, by step: once per finding reaching it. */
@@ -216,10 +217,7 @@ export function finishFindings(findings: readonly PlacedFinding[], options: Fini
     }
   }
   if (counts) counts.merge += merged.length;
-  if (options.at) {
-    const at = options.at;
-    return merged.filter((each) => space.holds(each.condition, at)).map((each) => each.diagnostic);
-  }
+  if (options.unmerged) return merged.filter((each) => each.condition !== FALSE).map((each) => each.diagnostic);
   return mergeConditionedDiagnostics(merged, space, options.universe, options.dimensions);
 }
 

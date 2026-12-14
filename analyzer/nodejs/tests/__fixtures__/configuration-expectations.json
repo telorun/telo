@@ -1579,6 +1579,46 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/consumer-under-choice-reads.yaml": [
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-under-choice-reads.yaml",
+      "path": "then",
+      "message": "!if/moded: `Lib.Moded (ConsumerExpansionLib.Moded)` body entry `labelled`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead. (when variables.present is true)",
+      "configurations": [
+        {
+          "variables.present": true
+        }
+      ]
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-under-choice-reads.yaml",
+      "path": "then",
+      "message": "!if/moded: `Lib.Moded (ConsumerExpansionLib.Moded)` body entry `other`, field `kind`: Kind 'Run.Sequence' is deprecated: Identical to the kernel built-in Telo.Sequence, which needs no import. Use 'Telo.Sequence' instead. (when variables.present is true and variables.mode is a)",
+      "configurations": [
+        {
+          "variables.present": true,
+          "variables.mode": "a"
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-under-choice-reads.yaml",
+      "path": "then",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: labelled. (when variables.present is true and variables.mode is b)",
+      "configurations": [
+        {
+          "variables.present": true,
+          "variables.mode": "b"
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/contract-inputs-form-choice.yaml": [
     {
       "code": "CONTRACT_INPUTS_SCHEMA_FORM",
@@ -6773,6 +6813,108 @@
           "variables.flag1": false
         }
       ]
+    }
+  ],
+  "tests/__fixtures__/configurations/throws-one-configuration-unread.yaml": [
+    {
+      "code": "CATCHALL_NOT_LAST",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration-unread.yaml",
+      "path": "routes[0].catches[0]",
+      "message": "catches: catch-all entry (no `when:`) at index 0 must be last — entries after it are unreachable."
+    },
+    {
+      "code": "UNCOVERED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration-unread.yaml",
+      "path": "routes[1].catches",
+      "message": "handler `!ref failA` can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_A'. Give each a matching `when:` (e.g. `when: !cel \"error.code == 'ERR_A'\"`), or add a catch-all entry — one with no `when:`, placed last."
+    },
+    {
+      "code": "UNBOUNDED_UNION_NEEDS_CATCHALL",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration-unread.yaml",
+      "path": "routes[2].catches",
+      "message": "The handler's throw union is unbounded (inherit/passthrough resolution couldn't enumerate all codes). A catch-all entry (no `when:`) is required — on this catches: list or on an enclosing one."
+    },
+    {
+      "code": "UNCOVERED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration-unread.yaml",
+      "path": "routes[0].catches",
+      "message": "handler `!ref failA` can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_A'. Give each a matching `when:` (e.g. `when: !cel \"error.code == 'ERR_A'\"`), or add a catch-all entry — one with no `when:`, placed last."
+    }
+  ],
+  "tests/__fixtures__/configurations/throws-one-configuration.yaml": [
+    {
+      "code": "CATCHALL_NOT_LAST",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[0].catches[0]",
+      "message": "catches: catch-all entry (no `when:`) at index 0 must be last — entries after it are unreachable."
+    },
+    {
+      "code": "UNCOVERED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[1].catches",
+      "message": "handler `!ref failB` can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_B'. Give each a matching `when:` (e.g. `when: !cel \"error.code == 'ERR_B'\"`), or add a catch-all entry — one with no `when:`, placed last."
+    },
+    {
+      "code": "UNDECLARED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[1].catches[0].when",
+      "message": "catches[0] references code 'ERR_A' which is not in the handler's declared throw union {ERR_B} (ambient kernel codes ERR_INPUT_INVALID, ERR_OUTPUT_INVALID, ERR_CONTRACT_UNRESOLVABLE, ERR_SCHEMA_PROJECTION_UNRESOLVED, ERR_FUNCTION_FAILED, ERR_PREDICATE_NOT_BOOLEAN may also be named)."
+    },
+    {
+      "code": "UNBOUNDED_UNION_NEEDS_CATCHALL",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[2].catches",
+      "message": "The handler's throw union is unbounded (inherit/passthrough resolution couldn't enumerate all codes). A catch-all entry (no `when:`) is required — on this catches: list or on an enclosing one."
+    },
+    {
+      "code": "UNDECLARED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[2].catches[0].when",
+      "message": "catches[0] references code 'ERR_OPEN' which is not in the handler's declared throw union {∅} (ambient kernel codes ERR_INPUT_INVALID, ERR_OUTPUT_INVALID, ERR_CONTRACT_UNRESOLVABLE, ERR_SCHEMA_PROJECTION_UNRESOLVED, ERR_FUNCTION_FAILED, ERR_PREDICATE_NOT_BOOLEAN may also be named); the union is unbounded, so a catch-all is required."
+    },
+    {
+      "code": "UNDECLARED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "catches[0].when",
+      "message": "catches[0] references code 'ERR_C' which is not in the throw union of everything this resource drives {ERR_A, ERR_B} (ambient kernel codes ERR_INPUT_INVALID, ERR_OUTPUT_INVALID, ERR_CONTRACT_UNRESOLVABLE, ERR_SCHEMA_PROJECTION_UNRESOLVED, ERR_FUNCTION_FAILED, ERR_PREDICATE_NOT_BOOLEAN may also be named); the union is unbounded, so a catch-all is required."
+    },
+    {
+      "code": "UNCOVERED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[0].catches",
+      "message": "handler `!ref failB` can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_B'. Give each a matching `when:` (e.g. `when: !cel \"error.code == 'ERR_B'\"`), or add a catch-all entry — one with no `when:`, placed last."
+    },
+    {
+      "code": "UNDECLARED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[0].catches[0].when",
+      "message": "catches[0] references code 'ERR_A' which is not in the handler's declared throw union {ERR_B} (ambient kernel codes ERR_INPUT_INVALID, ERR_OUTPUT_INVALID, ERR_CONTRACT_UNRESOLVABLE, ERR_SCHEMA_PROJECTION_UNRESOLVED, ERR_FUNCTION_FAILED, ERR_PREDICATE_NOT_BOOLEAN may also be named)."
+    },
+    {
+      "code": "UNCOVERED_THROW_CODE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "routes[1].catches",
+      "message": "handler `!ref failB` can throw 1 code that no catches: entry handles — at this list or any enclosing scope: 'ERR_B'. Give each a matching `when:` (e.g. `when: !cel \"error.code == 'ERR_B'\"`), or add a catch-all entry — one with no `when:`, placed last."
+    },
+    {
+      "code": "CATCHALL_NOT_LAST",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/throws-one-configuration.yaml",
+      "path": "with[0].routes[0].catches[0]",
+      "message": "catches: catch-all entry (no `when:`) at index 0 must be last — entries after it are unreachable."
     }
   ],
   "tests/__fixtures__/configurations/throws-retry-choice.yaml": [

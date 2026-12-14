@@ -61,6 +61,22 @@ interface SchemaStore {
  * the shared registry may not hold, which is one some configuration varies.
  * Dropped when the run ends, with everything compiled while it was open.
  */
+/** What changed what a reference reach is built from. */
+export type ShapeChange =
+  | { readonly kind: "shared" }
+  | { readonly kind: "layer" }
+  | { readonly kind: "switched"; readonly from: object; readonly to: object };
+
+/** A layer kept closed for its next opening: what it held once prepared, and
+ *  how many shared registrations its store holds. */
+interface KeptLayer {
+  readonly layer: ShapeLayer;
+  readonly registered: number;
+  readonly shapes: number;
+  readonly sharedRegistrations: number;
+  readonly generation: number;
+}
+
 interface ShapeLayer {
   /** Whether a shape belongs to the shared registry. */
   readonly shared: (id: string) => boolean;
@@ -68,6 +84,10 @@ interface ShapeLayer {
   readonly shapes: Map<string, Record<string, any>>;
   /** Every shape the run registered, by id. */
   readonly registered: Map<string, Record<string, any>>;
+  /** The registered shapes its instance takes only once a compile or a read
+   *  reaches them, each by its prepared document: a key registers every shape
+   *  some configuration varies and reaches a few. */
+  readonly pending: Map<string, object>;
   /** Its own instance, the shared registrations and its own — made with the
    *  first shape it registers, or when it opens for an analysis that withholds
    *  shapes. */
@@ -84,6 +104,12 @@ export class DefinitionSchemaStore {
   private keptValidators = 0;
   /** The run's named-shape layer, while one is open. */
   private layer: ShapeLayer | undefined;
+  /** Layers kept between openings, by the token they were opened with: each
+   *  holding the same registrations at every opening. */
+  private readonly keptLayers = new WeakMap<object, KeptLayer>();
+  /** Bumped whenever the stores are rebuilt: a kept layer's store from before
+   *  is stale. */
+  private storeGeneration = 0;
   /** How the unions of a value judged in parts are decided, while a judgement
    *  of one is open. */
   private unionPlan: UnionPlan | undefined;
@@ -109,12 +135,14 @@ export class DefinitionSchemaStore {
    *  the document the reference reach walks where a kind's schema `$ref`s it. */
   private readonly namedShapes = new Map<string, Record<string, any>>();
 
-  /** `onShapesChanged` runs when a registration or announcement changes what a
-   *  reference reach is built from. */
+  /** `onShapesChanged` runs when what a reference reach is built from changes:
+   *  `shared` for the shared registry, `layer` for the open layer alone, and
+   *  `switched` for a layer opened or closed — `from` and `to` the layers, or
+   *  the store itself outside every layer. */
   constructor(
     private readonly kinds: DefinitionKindMap,
     private readonly ancestry: DefinitionAncestry,
-    private readonly onShapesChanged: () => void,
+    private readonly onShapesChanged: (change: ShapeChange) => void,
   ) {}
 
   /** Whether a named type or a kind schema is registered under `id`. */
@@ -156,25 +184,32 @@ export class DefinitionSchemaStore {
       if (layer.registered.has(id)) return true;
       const store = this.layerStore(layer);
       // A shape's document is prepared and meta-validated once: the layers a
-      // run opens register the same documents again. One reaching fragments
-      // is prepared each time, since what they hold can differ.
+      // run opens register the same documents again, and its instance takes
+      // one only once it is reached. One reaching fragments is prepared each
+      // time, since what they hold can differ.
+      if (store.ajv.schemas[id] !== undefined || store.ajv.refs[id] !== undefined) return true;
       let authored = this.preparedShapes.get(schema);
-      const prepared = authored !== undefined;
-      if (!authored) {
-        shapePreparationObserver?.();
-        const withFragments = this.withFragments(schema);
-        authored = schemaWithTagsAsText(withFragments) as object;
-        if (withFragments === schema) this.preparedShapes.set(schema, authored);
+      if (authored) {
+        layer.registered.set(id, schema);
+        layer.shapes.set(id, schema);
+        layer.pending.set(id, authored);
+        this.onShapesChanged({ kind: "layer" });
+        return true;
       }
+      shapePreparationObserver?.();
+      const withFragments = this.withFragments(schema);
+      authored = schemaWithTagsAsText(withFragments) as object;
+      if (withFragments === schema) this.preparedShapes.set(schema, authored);
       // A refused schema stands as the placeholder, as `tryAddSchema` registers it.
-      const registered = addSchemaOrPlaceholder(store.ajv, authored, id, !prepared);
+      layerRegistrationObserver?.(1);
+      const registered = addSchemaOrPlaceholder(store.ajv, authored, id, true);
       if (!registered) return true;
       if (registered !== authored) this.preparedShapes.delete(schema);
       const held = registered === authored ? schema : registered;
       store.nodes?.ajv.addSchema(registered, id, undefined, false);
       layer.registered.set(id, held);
       layer.shapes.set(id, held);
-      this.onShapesChanged();
+      this.onShapesChanged({ kind: "layer" });
       return true;
     }
     if (this.registeredSchemaIds.has(id) || this.sharedStore.ajv.getSchema(id)) return true;
@@ -184,7 +219,7 @@ export class DefinitionSchemaStore {
     // The registered document supersedes the one announced before the passes
     // that resolve what it holds.
     this.namedShapes.set(id, held);
-    this.onShapesChanged();
+    this.onShapesChanged({ kind: "shared" });
     return true;
   }
 
@@ -198,6 +233,7 @@ export class DefinitionSchemaStore {
   ): { schema: Record<string, any>; module: string } | undefined {
     const id = shapeId(ref, module, scope);
     if (id === undefined) return undefined;
+    this.refuseWithheld(id);
     const schema = this.namedShapeFor(id) ?? this.schemaForId(id);
     return schema ? { schema, module: parseCanonicalTypeSchemaId(id)!.moduleName } : undefined;
   }
@@ -221,10 +257,11 @@ export class DefinitionSchemaStore {
     if (layer && !layer.shared(id)) {
       if (layer.registered.has(id)) return;
       layer.shapes.set(id, schema);
+      this.onShapesChanged({ kind: "layer" });
     } else {
       this.namedShapes.set(id, schema);
+      this.onShapesChanged({ kind: "shared" });
     }
-    this.onShapesChanged();
   }
 
   /** `schema` carrying the hoisted fragments of every named shape it reaches,
@@ -247,21 +284,74 @@ export class DefinitionSchemaStore {
    */
   openShapeLayer(shared: (id: string) => boolean): void {
     if (this.layer) throw new Error("internal: a named-shape layer is already open.");
-    this.layer = { shared, shapes: new Map(), registered: new Map() };
+    this.layer = { shared, shapes: new Map(), registered: new Map(), pending: new Map() };
     // Compiled only on the layer's own instance from the start, so nothing the
     // run compiles stays in the shared one.
     if (this.withheld.size > 0) this.layerStore(this.layer);
-    this.onShapesChanged();
+    this.onShapesChanged({ kind: "switched", from: this, to: this.layer });
   }
 
-  /** Closes the open layer, dropping it, and returns what it registered. */
-  closeShapeLayer(): ReadonlyMap<string, Record<string, any>> {
+  /**
+   * `body` with the layer `token` names open: on its first opening a new layer
+   * `prepare` registers into; on every later one the same layer, as `prepare`
+   * left it, with what the shared registry took since. A layer the body adds
+   * to, or one opened across a rebuild of the stores, is dropped on closing
+   * like any other; the rest is kept, with what it compiled, for the next.
+   * For a layer whose registrations are the same at every opening.
+   */
+  withKeptShapeLayer<T>(token: object, shared: (id: string) => boolean, prepare: () => void, body: () => T): T {
+    if (this.layer) throw new Error("internal: a named-shape layer is already open.");
+    const kept = this.keptLayers.get(token);
+    this.keptLayers.delete(token);
+    let layer: ShapeLayer;
+    let sizes: { registered: number; shapes: number };
+    if (kept && kept.generation === this.storeGeneration) {
+      layer = kept.layer;
+      this.layer = layer;
+      const store = layer.store;
+      for (const { schema, id } of store ? this.registeredSchemas.slice(kept.sharedRegistrations) : []) {
+        store!.ajv.addSchema(schema, id, undefined, false);
+        store!.nodes?.ajv.addSchema(schema, id, undefined, false);
+      }
+      sizes = { registered: kept.registered, shapes: kept.shapes };
+      this.onShapesChanged({ kind: "switched", from: this, to: layer });
+    } else {
+      if (kept) this.releaseLayerStore(kept.layer);
+      this.openShapeLayer(shared);
+      layer = this.layer!;
+      keptLayerPreparationObserver?.();
+      try {
+        prepare();
+      } catch (err) {
+        this.closeShapeLayer();
+        throw err;
+      }
+      sizes = { registered: layer.registered.size, shapes: layer.shapes.size };
+    }
+    const generation = this.storeGeneration;
+    try {
+      return body();
+    } finally {
+      this.layer = undefined;
+      if (generation === this.storeGeneration && layer.registered.size === sizes.registered && layer.shapes.size === sizes.shapes) {
+        this.keptLayers.set(token, {
+          layer,
+          ...sizes,
+          sharedRegistrations: this.registeredSchemas.length,
+          generation,
+        });
+      } else this.releaseLayerStore(layer);
+      this.onShapesChanged({ kind: "switched", from: layer, to: this });
+    }
+  }
+
+  /** Closes the open layer, dropping it and everything it holds. */
+  closeShapeLayer(): void {
     const layer = this.layer;
     if (!layer) throw new Error("internal: no named-shape layer is open.");
     this.layer = undefined;
     this.releaseLayerStore(layer);
-    this.onShapesChanged();
-    return layer.registered;
+    this.onShapesChanged({ kind: "switched", from: layer, to: this });
   }
 
   /** Hands a layer's instances back blank: nothing compiled for one run
@@ -278,10 +368,12 @@ export class DefinitionSchemaStore {
    *  error rather than an answer. */
   withholdShapes(ids: Iterable<string>): void {
     for (const id of ids) this.withheld.add(id);
+    this.onShapesChanged({ kind: "shared" });
   }
 
   releaseWithheldShapes(): void {
     this.withheld.clear();
+    this.onShapesChanged({ kind: "shared" });
   }
 
   /** The ids of the named shapes the shared registry holds. */
@@ -294,6 +386,7 @@ export class DefinitionSchemaStore {
     if (!layer.store) {
       // A key's door judges on the layer, so the carves it issues answer there.
       const ajv = takeBlankAjv("layer", carvingAjv);
+      layerRegistrationObserver?.(this.registeredSchemas.length);
       for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
       layer.store = { ajv, compiled: new WeakMap() };
     }
@@ -311,21 +404,22 @@ export class DefinitionSchemaStore {
     return this.layer;
   }
 
-  /** `found`, the content a read of `id` gave: inside a run whose layer
-   *  holds no answer for a shape some configuration varies, a read the
+  /** `found`, the content a read of `id` gave: for a shape some
+   *  configuration varies, a copy no key's layer answers with — read inside a
+   *  layer holding none of its own, or outside every layer — a read the
    *  counter names. */
   private answered<T>(id: string, found: T): T {
-    if (found !== undefined && this.layer && this.withheld.has(id) && !this.layer.registered.has(id) && !this.layer.shapes.has(id)) {
+    if (found !== undefined && this.withheld.has(id) && !this.layer?.registered.has(id) && !this.layer?.shapes.has(id)) {
       reportVaryingShapeCopyRead(id);
     }
     return found;
   }
 
-  /** A read outside every run of a shape some configuration varies. */
+  /** A read outside every shape layer of a shape some configuration varies. */
   private refuseWithheld(id: string | undefined): void {
     if (id === undefined || this.layer || !this.withheld.has(id)) return;
     throw new Error(
-      `internal: the named shape '${id}' varies between configurations and was read outside every configuration's run — only a key's environment answers it.`,
+      `internal: the named shape '${id}' varies between configurations and was read outside every shape layer — only a key's environment answers it.`,
     );
   }
 
@@ -378,6 +472,8 @@ export class DefinitionSchemaStore {
       for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
       if (store !== this.sharedStore) {
         for (const [id, schema] of this.layer!.registered) {
+          // A shape not yet reached is adopted through `resolveReference`.
+          if (this.layer!.pending.has(id)) continue;
           ajv.addSchema(schemaWithTagsAsText(this.withFragments(schema)) as object, id, undefined, false);
         }
       }
@@ -474,6 +570,10 @@ export class DefinitionSchemaStore {
   schemaForId(id: string): Record<string, any> | undefined {
     this.refuseWithheld(id);
     this.materializeKindSchema(id);
+    // A registered shape the layer's instance has not taken yet is read as the
+    // document it will take.
+    const pending = this.layer?.pending.get(id);
+    if (pending) return this.answered(id, pending as Record<string, any>);
     let entry = this.ajv.schemas[id] ?? this.ajv.refs[id];
     while (typeof entry === "string") entry = this.ajv.schemas[entry] ?? this.ajv.refs[entry];
     const schema = entry ? entry.schema : this.ajv.getSchema(id)?.schema;
@@ -697,6 +797,24 @@ export class DefinitionSchemaStore {
     return true;
   }
 
+  /** Has the open layer's instance take a registered shape it has not taken
+   *  yet, once a compile or a read reaches it. */
+  private materializeLayerShape(id: string): boolean {
+    const layer = this.layer;
+    const authored = layer?.pending.get(id);
+    if (!layer || !authored) return false;
+    layer.pending.delete(id);
+    layerRegistrationObserver?.(1);
+    const registered = addSchemaOrPlaceholder(this.layerStore(layer).ajv, authored, id, false);
+    if (registered && registered !== authored) {
+      this.preparedShapes.delete(layer.registered.get(id)!);
+      layer.registered.set(id, registered);
+      layer.shapes.set(id, registered);
+      this.onShapesChanged({ kind: "layer" });
+    }
+    return true;
+  }
+
   /** Returns a registered kind id to its claim, with whether AJV held it. */
   private dematerializeKindSchema(id: string, key: string): boolean {
     const added = this.kinds.materializedKindIds.get(id);
@@ -713,6 +831,7 @@ export class DefinitionSchemaStore {
   /** Fresh AJV instances holding every registration but no compiled validator:
    *  a compiled one embeds the schemas it referenced when it was compiled. */
   private rebuildStores(): void {
+    this.storeGeneration++;
     const ajv = createAjv();
     for (const { schema, id } of this.registeredSchemas) ajv.addSchema(schema, id, undefined, false);
     this.sharedStore = { ajv, compiled: new WeakMap() };
@@ -722,6 +841,7 @@ export class DefinitionSchemaStore {
       this.releaseLayerStore(layer);
       const store = this.layerStore(layer);
       for (const [id, schema] of layer.registered) {
+        if (layer.pending.has(id)) continue;
         store.ajv.addSchema(schemaWithTagsAsText(this.withFragments(schema)) as object, id, undefined, false);
       }
     }
@@ -734,7 +854,8 @@ export class DefinitionSchemaStore {
       try {
         return compile();
       } catch (err) {
-        if (!this.materializeKindSchema(missingSchemaOf(err) ?? "")) throw err;
+        const missing = missingSchemaOf(err) ?? "";
+        if (!this.materializeKindSchema(missing) && !this.materializeLayerShape(missing)) throw err;
       }
     }
   }
@@ -751,6 +872,29 @@ function verboseCarvingAjv(): ReturnType<typeof createAjv> {
   const ajv = createAjv("analysis-verbose");
   registerSchemaCarveKeyword(ajv);
   return ajv;
+}
+
+let layerRegistrationObserver: ((schemas: number) => void) | undefined;
+
+/** Observe, until the returned function is called, every schema a named-shape
+ *  layer's instance takes: each shape registered into it, and the shared
+ *  registrations copied into it when it is made. */
+export function observeLayerRegistrations(listener: (schemas: number) => void): () => void {
+  layerRegistrationObserver = listener;
+  return () => {
+    if (layerRegistrationObserver === listener) layerRegistrationObserver = undefined;
+  };
+}
+
+let keptLayerPreparationObserver: (() => void) | undefined;
+
+/** Observe every preparation of a layer kept between its openings — each
+ *  opening it is not kept for — until the returned function is called. */
+export function observeKeptLayerPreparations(listener: () => void): () => void {
+  keptLayerPreparationObserver = listener;
+  return () => {
+    if (keptLayerPreparationObserver === listener) keptLayerPreparationObserver = undefined;
+  };
 }
 
 let shapePreparationObserver: (() => void) | undefined;

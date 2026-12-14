@@ -25,7 +25,7 @@
 import { aboutDeclaration } from "./placement.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { reportKeyCost } from "./cel-site-judgements.js";
-import type { ConditionedCallGraph, HeldAt, HeldGraphNode, HeldView } from "./conditioned-call-graph.js";
+import type { ConditionedCallGraph, Held, HeldGraphNode, HeldView } from "./conditioned-call-graph.js";
 import { World, type ChoiceDecider, type ConditionedDeclaration, type ConditionedExpansion } from "./conditioned-expansion.js";
 import { placeByUnionKeys } from "./region-part.js";
 import { isExpansionSentinel, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -311,7 +311,7 @@ export function needTableFindings(inputs: NeedTableFindingsInputs): PassTable {
    *  held as `heldOf` says. */
   const graphIn = <T>(
     logic: NeedLogic<T>,
-    heldOf: (element: HeldAt) => T,
+    heldOf: (element: Held) => T,
     presentNeed: (need: string) => T,
     sites: Map<object, Site>,
     bodyHeld: BodyHeld<T>,
@@ -425,13 +425,13 @@ export function needTableFindings(inputs: NeedTableFindingsInputs): PassTable {
             const fields = (written as Record<string, unknown>).fields;
             if (fields && typeof fields === "object" && !Array.isArray(fields)) {
               for (const key of Object.keys(fields)) {
-                if (view.home([...at0, "fields", key])) fieldKeys.set(key, logic.or(fieldKeys.get(key) ?? logic.FALSE, at));
+                if (graph.homeOf(view, [...at0, "fields", key])) fieldKeys.set(key, logic.or(fieldKeys.get(key) ?? logic.FALSE, at));
               }
             }
             const reading = { ...declaration, manifest: written as ResourceManifest };
             for (const reference of declarationReferences(unit.name, reading, inputs.scope)) {
               const keys = [...at0, ...parseKeys(reference.path)];
-              if (!view.home(keys)) continue;
+              if (!graph.homeOf(view, keys)) continue;
               const kept = { ...reference, declaration, held: at };
               sites.set(kept, { id, keys });
               references.push(kept);
@@ -512,7 +512,7 @@ export function needTableFindings(inputs: NeedTableFindingsInputs): PassTable {
   const may = findingsOf(
     graphIn(
       conditions,
-      (r) => r.condition,
+      (r) => graph.conditionOf(r),
       inputs.presentNeed,
       sitesMay,
       (body) => body.live.map(({ reference, held }) => ({ reference, held: space.existsDefinitions(held) })),
@@ -521,12 +521,16 @@ export function needTableFindings(inputs: NeedTableFindingsInputs): PassTable {
     sitesMay,
     conditions,
   );
+  // With no lifted body the two readings are one, and this one keeps nothing.
   const sitesOwn = new Map<object, Site>();
-  const own = findingsOf(
-    graphIn(conditions, (r) => r.condition, inputs.presentNeed, sitesOwn, (body) => body.live, (condition) => condition),
-    sitesOwn,
-    conditions,
-  );
+  const own =
+    lifted.length === 0
+      ? []
+      : findingsOf(
+          graphIn(conditions, (r) => graph.conditionOf(r), inputs.presentNeed, sitesOwn, (body) => body.live, (condition) => condition),
+          sitesOwn,
+          conditions,
+        );
   const bodyFindings: PassBodyFinding[] = [];
   const bodyIndex = new Map<string, number>();
   const addBody = (diagnostic: AnalysisDiagnostic, body: BodySites, held: Condition, dead?: TemplateBodyUnit["dead"][number]) => {
@@ -564,7 +568,7 @@ export function needTableFindings(inputs: NeedTableFindingsInputs): PassTable {
       const forced = findingsOf(
         graphIn(
           conditions,
-          (r) => r.condition,
+          (r) => graph.conditionOf(r),
           inputs.presentNeed,
           sites,
           (each) =>

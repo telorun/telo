@@ -12,7 +12,7 @@
  * declared with no kind ({@link isStandInDeclaration}). Kind documents,
  * imports and every module-doc field but `targets:` are left as written.
  *
- * Shared by the analysis (one expansion per configuration) and the kernel
+ * Shared by the analysis (the module graph drawn in one configuration) and the kernel
  * (the configuration the process started with), so the two cannot disagree
  * about what a manifest expands to. The returned relocation moves a
  * diagnostic about an expanded document back to the place its author wrote

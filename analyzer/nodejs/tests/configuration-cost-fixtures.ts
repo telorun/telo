@@ -20,6 +20,69 @@ export const GENERATED = join(HERE, "__generated__");
 
 export type CostShape = "isolated" | "reached";
 
+/** What each resource of a cost application is: a value (`Telo.Value`); a
+ *  resource holding a reference slot that calls another; or a resource
+ *  holding a handler it calls and the catch list rendering its failures. */
+export type CostHolding = "value" | "reference" | "catching";
+
+/** The kinds a `reference` or `catching` cost application declares: what its
+ *  resources hold, and the target every one of them calls, which may fail with
+ *  one declared code. */
+const COST_HOLDER_KINDS = [
+  "---",
+  "kind: Telo.Definition",
+  "metadata: { name: Target }",
+  "capability: Telo.Invocable",
+  "controllers: [pkg:telo/local/js?path=./x.mjs#Target]",
+  "throws:",
+  "  codes:",
+  "    ERR_REFUSED:",
+  "      description: The target refused the call.",
+  "      data: { type: object, required: [reason], properties: { reason: { type: string } } }",
+  "schema: { type: object, properties: {} }",
+  "---",
+  "kind: Telo.Definition",
+  "metadata: { name: Reference }",
+  "capability: Telo.Invocable",
+  "controllers: [pkg:telo/local/js?path=./x.mjs#Reference]",
+  "schema:",
+  "  type: object",
+  "  properties:",
+  "    target: { x-telo-ref: { kind: Telo.Invocable, use: call } }",
+  "    value: { x-telo-eval: compile }",
+  "---",
+  "kind: Telo.Definition",
+  "metadata: { name: Catching }",
+  "capability: Telo.Invocable",
+  "controllers: [pkg:telo/local/js?path=./x.mjs#Catching]",
+  "schema:",
+  "  type: object",
+  "  properties:",
+  "    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }",
+  "    value: { x-telo-eval: compile }",
+  "    catches:",
+  "      type: array",
+  "      x-telo-outcome-list: catches",
+  "      x-telo-catches-for: handler",
+  "      x-telo-context:",
+  "        type: object",
+  "        additionalProperties: false",
+  "        properties:",
+  "          error:",
+  "            type: object",
+  "            additionalProperties: false",
+  "            properties:",
+  "              code: { type: string, x-telo-caught-member: code }",
+  "              data: { type: object, additionalProperties: true, x-telo-caught-member: data }",
+  "      items:",
+  "        type: object",
+  "        additionalProperties: false",
+  "        properties: { when: { type: boolean }, status: { type: integer } }",
+  "---",
+  "kind: ConfigurationCost.Target",
+  "metadata: { name: target }",
+];
+
 const APP = resolve(HERE, "../../../modules/app");
 const NEED_CHILD = resolve(HERE, "../../../tests/__fixtures__/configurations/application-need-child/telo.yaml");
 
@@ -126,12 +189,26 @@ export function relationReaderPadding(n: number): string {
   return `${head}\n${tail.join("\n")}\n`;
 }
 
-/** Three hundred values, with `configurations` configurations (0: no choice)
- *  read off two enum variables. In `isolated` every tenth value holds a choice
- *  and the rest reach nothing that varies; in `reached` every value reads a
- *  dimension. */
-export function costApplication(shape: CostShape, configurations: 0 | 1 | 2 | 4): string {
+/** `resources` values (three hundred unless given), with `configurations`
+ *  configurations (0: no choice) read off enum variables: one of a single
+ *  value, then one of two values per doubling past it. In `isolated` every
+ *  tenth value holds a choice on each variable and the rest reach nothing that
+ *  varies; in `reached` every value reads every dimension. `holding` says what
+ *  holds each value: a `Telo.Value`, or a resource calling one target through
+ *  a reference slot, or one also rendering its failures in a catch list. */
+export function costApplication(
+  shape: CostShape,
+  configurations: 0 | 1 | 2 | 4 | 8 | 16,
+  resources = 300,
+  holding: CostHolding = "value",
+): string {
   const a = configurations === 1 ? ["x"] : ["x", "y"];
+  // The variables past `a`, and the item of each ten choosing on each.
+  const more = [
+    ["b", 5],
+    ["c", 3],
+    ["d", 7],
+  ].slice(0, Math.max(0, Math.log2(Math.max(configurations, 1)) - 1)) as [string, number][];
   const cases = (values: readonly string[]) => values.map((v, i) => `${v}: ${i + 1}`).join(", ");
   const choice = (variable: string, values: readonly string[]) =>
     `!switch { switch: !cel "variables.${variable}", cases: { ${cases(values)} } }`;
@@ -143,16 +220,30 @@ export function costApplication(shape: CostShape, configurations: 0 | 1 | 2 | 4)
     `  Run: ${RUN}`,
     "variables:",
     `  a: { env: A, type: string, enum: [${a.join(", ")}], default: x }`,
-    ...(configurations === 4 ? ["  b: { env: B, type: string, enum: [x, y], default: x }"] : []),
+    ...more.map(([name]) => `  ${name}: { env: ${name.toUpperCase()}, type: string, enum: [x, y], default: x }`),
   ];
-  const reads = configurations === 4 ? `variables.a + variables.b` : `variables.a`;
-  for (let i = 0; i < 300; i++) {
+  const reads = ["a", ...more.map(([name]) => name)].map((name) => `variables.${name}`).join(" + ");
+  for (let i = 0; i < resources; i++) {
     let value = `!cel "'r${i}'"`;
     if (shape === "reached") value = `!cel "${reads}"`;
     if (configurations > 0 && i % 10 === 0) value = choice("a", a);
-    if (configurations === 4 && i % 10 === 5) value = choice("b", ["x", "y"]);
-    lines.push("---", "kind: Telo.Value", "metadata:", `  name: r${i}`, `value: ${value}`);
+    for (const [name, at] of more) if (i % 10 === at) value = choice(name, ["x", "y"]);
+    if (holding === "value") lines.push("---", "kind: Telo.Value", "metadata:", `  name: r${i}`, `value: ${value}`);
+    else if (holding === "reference") lines.push("---", "kind: ConfigurationCost.Reference", `metadata: { name: r${i} }`, "target: !ref target", `value: ${value}`);
+    else {
+      lines.push(
+        "---",
+        "kind: ConfigurationCost.Catching",
+        `metadata: { name: r${i} }`,
+        "handler: !ref target",
+        `value: ${value}`,
+        "catches:",
+        `  - { when: !cel "error.code == 'ERR_REFUSED' && error.data.reason == 'r${i}'", status: 409 }`,
+        "  - { status: 500 }",
+      );
+    }
   }
+  if (holding !== "value") lines.push(...COST_HOLDER_KINDS);
   return `${lines.join("\n")}\n`;
 }
 

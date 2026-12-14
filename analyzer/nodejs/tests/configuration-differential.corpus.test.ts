@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CHOICE_FAMILIES, familyOf, observeFamilies, PRESENCE_READ_FAMILIES, type AnalysisFamily } from "../src/analysis-families.js";
 import { observeAnalysisReadings, StaticAnalyzer } from "../src/analyzer.js";
 import { observeKeyCosts } from "../src/cel-site-judgements.js";
-import { agreesWith, assignmentKey, describeConfigurations, type Assignment, type Dimension } from "../src/configuration-dimensions.js";
+import { agreesWith, assignmentKey, type Assignment, type Dimension } from "../src/configuration-dimensions.js";
 import { pathOf } from "../src/choice-reading.js";
 import { relocatePath, type ChoiceExpansion } from "../src/choice-expansion.js";
 import {
@@ -68,6 +68,7 @@ import {
   SWEPT_CHOICES,
 } from "./configuration-cost-fixtures.js";
 import { fileCorpus, loadFile, ROOT } from "./configuration-corpus.js";
+import { configurationsWithin, describeConfigurations } from "./configuration-enumeration.js";
 
 /**
  * The oracle every step of the move to one analysis over every configuration
@@ -245,9 +246,9 @@ function runConsumer(expansion: ChoiceExpansion, view: ConditionedView) {
 
 async function projects(loaded: Loaded): Promise<void> {
   const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
-  const { configurations, union, unreachable, expansionAt, expansionOf, viewsAt } =
+  const { dimensions, union, unreachable, expansionAt, expansionOf, viewsAt } =
     new StaticAnalyzer().configurationsOf(loaded.manifests, options);
-  for (const c of configurations) {
+  for (const c of configurationsWithin(dimensions)) {
     expect(union.at(c), assignmentKey(c)).toEqual(expansionAt(c));
     // Every projected declaration's place map is the expansion's relocation.
     const expansion = expansionOf(c);
@@ -403,10 +404,8 @@ const wholeFamilies = new Set<AnalysisFamily>();
 
 async function judge(loaded: Loaded): Promise<void> {
   const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources, positions: loaded.positions };
-  const { dimensions, configurations, unreachable, expansionOf } = new StaticAnalyzer().configurationsOf(
-    loaded.manifests,
-    options,
-  );
+  const { dimensions, unreachable, expansionOf } = new StaticAnalyzer().configurationsOf(loaded.manifests, options);
+  const configurations = configurationsWithin(dimensions);
   const analysed = keysJudged(() => new StaticAnalyzer().analyze(loaded.manifests, options));
   const whole = analysed.result;
   expectForcedReads(analysed.keys, "whole");
@@ -869,11 +868,10 @@ describe("the union an analysis narrowed by 'within' reads", () => {
       const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
       const all = new StaticAnalyzer().configurationsOf(loaded.manifests, options);
       const first = all.dimensions[0]!;
-      const withins: Assignment[] = [...all.configurations, { [first.key]: first.values[0] }];
+      const withins: Assignment[] = [...configurationsWithin(all.dimensions), { [first.key]: first.values[0] }];
       for (const within of withins) {
         const kept = new StaticAnalyzer().configurationsOf(loaded.manifests, { ...options, within });
         expect(kept.dimensions, assignmentKey(within)).toEqual(all.dimensions);
-        expect(kept.configurations, assignmentKey(within)).toEqual(all.configurations.filter((c) => agreesWith(within, c)));
         let read: ConditionedExpansion | undefined;
         const stop = observeAnalysisReadings((reading) => (read = reading.union));
         try {

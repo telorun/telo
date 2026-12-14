@@ -5,11 +5,10 @@ import { observeRuleEvaluations, type RuleFamily } from "../src/cel-site-judgeme
 import { loadFile, ROOT } from "./configuration-corpus.js";
 import { flagTargets, loadGenerated } from "./configuration-cost-fixtures.js";
 
-/** Every rule evaluation the analysis of `loaded` makes, by family and by
- *  whether a configuration run made it. */
-function evaluationsOf(loaded: Awaited<ReturnType<typeof loadFile>>): Array<[RuleFamily, boolean]> {
-  const evaluations: Array<[RuleFamily, boolean]> = [];
-  const stop = observeRuleEvaluations((family, configurationRun) => evaluations.push([family, configurationRun]));
+/** Every rule family the analysis of `loaded` evaluates, in order. */
+function evaluationsOf(loaded: Awaited<ReturnType<typeof loadFile>>): RuleFamily[] {
+  const evaluations: RuleFamily[] = [];
+  const stop = observeRuleEvaluations((family) => evaluations.push(family));
   try {
     new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
   } finally {
@@ -29,16 +28,10 @@ describe("rules over configurations", () => {
     ["referrerRules", "referrer-rule-co-referrers-choice.yaml"],
   ];
   for (const [family, fixture] of fixtures) {
-    it(`are evaluated at their relation sites and never inside a configuration run: ${family}, ${fixture}`, async () => {
+    it(`are evaluated at their relation sites: ${family}, ${fixture}`, async () => {
       const evaluations = evaluationsOf(await loadFile(join(ROOT, "tests/__fixtures__/configurations", fixture)));
-      const judged = evaluations.filter(([each]) => each === family);
+      const judged = evaluations.filter((each) => each === family);
       expect(judged.length).toBeGreaterThan(0);
-      expect(evaluations.filter(([, inRun]) => inRun)).toEqual([]);
     }, 120_000);
   }
-
-  it("are never evaluated inside a configuration run: fixture S at N=4", async () => {
-    const evaluations = evaluationsOf(await loadGenerated("rule-evaluation-S-4.yaml", flagTargets(4)));
-    expect(evaluations.filter(([, inRun]) => inRun)).toEqual([]);
-  }, 120_000);
 });

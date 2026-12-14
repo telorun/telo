@@ -1,0 +1,5 @@
+units:
+  cel: Added
+body: "A `schemaDependencies` entry now carries `literal: true` where the check read the
+  node's value set, and `schemaOwnTypesAgree` asked at an entry without it compares
+  `const` and `enum` by kind."

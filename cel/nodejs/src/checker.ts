@@ -59,6 +59,8 @@ import { macroShapeFindings } from "./macro-shape.js";
 import {
   chainText,
   chainTextRoot,
+  comparesValues,
+  discriminantRead,
   isTypeCall,
   provenWhereFalse,
   provenWhereTrue,
@@ -218,6 +220,8 @@ class Checker implements MacroHost {
   private readonly typeTestKeys = new Map<CelNode, ReadonlyMap<string, string>>();
   private reads: SchemaDependencyRecorder | undefined;
   private nodes: SchemaNodeLocator | undefined;
+  /** The member read the comparison being typed tests against literals, whose node is read for its values. */
+  private discriminant: CelNode | undefined;
 
   constructor(
     private readonly expression: CelExpression,
@@ -241,6 +245,9 @@ class Checker implements MacroHost {
     // declaration — a signature, a nominal type's parameter list — and nowhere else.
     const checked = this.typeOf(this.expression.root);
     const type = withoutParameters(checked);
+    const origins = this.nodes?.origins(this.expression.root, checked);
+    // A host holds an origin's node to a slot schema, values and all.
+    for (const origin of origins ?? []) if (origin.schemaNode) this.reads?.markLiteral(origin.schemaNode);
     return {
       valid: this.diagnostics.list().every((diagnostic) => diagnostic.severity === "warning"),
       type,
@@ -248,7 +255,7 @@ class Checker implements MacroHost {
       diagnostics: this.diagnostics.list(),
       calls: this.calls,
       ...(this.reads ? { schemaDependencies: this.reads.dependencies() } : {}),
-      ...(this.nodes ? { resultOrigins: this.nodes.origins(this.expression.root, checked) } : {}),
+      ...(origins ? { resultOrigins: origins } : {}),
     };
   }
 
@@ -385,6 +392,11 @@ class Checker implements MacroHost {
 
   readMember(container: CelType, key: string): void {
     this.reads?.readMember(container, key);
+  }
+
+  /** `body`, with every schema read it begins read for its values where `literal`. */
+  private literally<T>(literal: boolean, body: () => T): T {
+    return literal && this.reads ? this.reads.literally(body) : body();
   }
 
   // --- the walk -----------------------------------------------------------
@@ -625,7 +637,9 @@ class Checker implements MacroHost {
     const guarded = this.checkNullable(node, operand, presence);
     const subject = this.narrowedNode(operand, guarded, this.nodeAt(node.operand));
     const branches: BranchRead[] | undefined = this.nodes ? [] : undefined;
-    const held = this.memberType(guarded, node.field, node.fieldRange, presence, false, guarded, subject, subject, branches, node.operand);
+    const held = this.literally(node === this.discriminant, () =>
+      this.memberType(guarded, node.field, node.fieldRange, presence, false, guarded, subject, subject, branches, node.operand),
+    );
     this.nodes?.locate(node, this.readNode(guarded, node.field));
     // Reading through an optional answers an optional, whichever form the read is
     // written in: that is what makes a chain of reads over a value that may be absent
@@ -662,10 +676,12 @@ class Checker implements MacroHost {
     if (split.rest.length === segments.length - 1) return undefined;
     let held = this.context.variable(split.name)!;
     const provenance = this.context.variableProvenance?.(split.name);
-    this.reads?.readRegistration(provenance);
+    const tested = node === this.discriminant;
+    this.literally(tested && split.rest.length === 0, () => this.reads?.readRegistration(provenance));
     let at = this.nodes?.registration(provenance);
-    for (const segment of chain.segments.slice(chain.segments.length - split.rest.length)) {
-      const read = this.memberType(held, segment.name, segment.range, false, false, held, at);
+    const rest = chain.segments.slice(chain.segments.length - split.rest.length);
+    for (const [index, segment] of rest.entries()) {
+      const read = this.literally(tested && index === rest.length - 1, () => this.memberType(held, segment.name, segment.range, false, false, held, at));
       at = this.readNode(held, segment.name);
       // Reading through an optional answers an optional, as a select does.
       held = held.kind === "optional" ? optionalOf(read) : read;
@@ -744,6 +760,15 @@ class Checker implements MacroHost {
     return DYN;
   }
 
+  /** The value set each record declares `field` with, read for its values: it tells the shapes apart. */
+  private readSets(shapes: readonly CelType[], field: string): void {
+    const reads = this.reads;
+    if (!reads) return;
+    reads.literally(() => {
+      for (const shape of shapes) if (shape.kind === "record" && shape.fieldEnums?.has(field)) reads.readMember(shape, field);
+    });
+  }
+
   /**
    * The branches of a union a read of a named member is judged against. A member only some
    * shapes declare is absent from the closed shapes lacking it: a presence read asks that,
@@ -764,7 +789,8 @@ class Checker implements MacroHost {
     const lacking = union.members.filter((branch) => lacksMember(branch, member, layered));
     if (lacking.length === 0) return judged;
     if (!presence) {
-      this.report("CEL_UNKNOWN_FIELD", partlyDeclaredMessage(member) + discriminantHint(union, member, operandNode), range, {
+      const hint = discriminantHint(union, member, operandNode, (shapes, field) => this.readSets(shapes, field));
+      this.report("CEL_UNKNOWN_FIELD", partlyDeclaredMessage(member) + hint, range, {
         schemaNode: subject,
       });
     }
@@ -864,7 +890,9 @@ class Checker implements MacroHost {
     const guarded = this.checkNullable(node, operand, node.optional);
     const subject = this.narrowedNode(operand, guarded, this.nodeAt(node.operand));
     const branches: BranchRead[] | undefined = this.nodes ? [] : undefined;
-    const held = this.elementType(guarded, index, node, node.optional, false, guarded, subject, subject, branches);
+    const held = this.literally(node === this.discriminant, () =>
+      this.elementType(guarded, index, node, node.optional, false, guarded, subject, subject, branches),
+    );
     this.nodes?.locate(node, this.readNode(guarded, literalKey(node), literalPosition(node)));
     const wrapped = node.optional || guarded.kind === "optional";
     if (branches && !wrapped) this.nodes!.unionRead(node, branches);
@@ -1011,7 +1039,13 @@ class Checker implements MacroHost {
       }
       return BOOL;
     }
-    return this.operatorType(node.operator, [node.left, node.right], node.range, node);
+    const outer = this.discriminant;
+    this.discriminant = discriminantRead(node);
+    try {
+      return this.operatorType(node.operator, [node.left, node.right], node.range, node);
+    } finally {
+      this.discriminant = outer;
+    }
   }
 
   private conditionalType(node: Extract<CelNode, { kind: "conditional" }>): CelType {
@@ -1143,6 +1177,7 @@ class Checker implements MacroHost {
       } else if (proof.equals !== undefined) {
         if (narrowed.kind !== "union") continue;
         const equals = proof.equals;
+        if (equals.member !== undefined && comparesValues(equals.values)) this.readSets(narrowed.members, equals.member);
         const kept = narrowed.members.filter((member) =>
           equals.member === undefined ? mayEqualAny(member, equals.values) : discriminantKeeps(member, equals.member, equals),
         );
@@ -1856,9 +1891,15 @@ function discriminantKeeps(type: CelType, member: string, equals: EqualityProof)
 /**
  * The test telling the shapes of a union holding a member from the others, where a field
  * every shape declares with a finite set does — the first such in the first shape's written
- * order — as the tail of the refusal naming `.?<member>`.
+ * order — as the tail of the refusal naming `.?<member>`. `readSets` is told each field whose
+ * sets it compares.
  */
-function discriminantHint(union: UnionType, member: string, operand: CelNode | undefined): string {
+function discriminantHint(
+  union: UnionType,
+  member: string,
+  operand: CelNode | undefined,
+  readSets: (shapes: readonly RecordType[], field: string) => void,
+): string {
   const read = memberNameSource(member);
   if (operand === undefined || chainText(operand) === undefined || read === undefined) return "";
   if (!union.members.every((shape) => shape.kind === "record")) return "";
@@ -1869,6 +1910,7 @@ function discriminantHint(union: UnionType, member: string, operand: CelNode | u
   for (const field of shapes[0]!.fields.keys()) {
     const tested = memberNameSource(field);
     if (field === member || tested === undefined || !shapes.every((shape) => shape.fieldEnums?.has(field))) continue;
+    readSets(shapes, field);
     const held = unitedSets(holding, field);
     const rest = unitedSets(others, field);
     if (held.some((value) => rest.some((other) => celEqual(value, other)))) continue;

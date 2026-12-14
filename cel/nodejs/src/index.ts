@@ -147,7 +147,7 @@ export type { CheckResult, NamespaceFunction } from "./checker.js";
 export type { SchemaDependency } from "./schema-dependencies.js";
 export type { ResultOrigin } from "./schema-nodes.js";
 export { schemaOwnTypesAgree } from "./schema-own-type.js";
-export type { SchemaOwnTypeAgreement } from "./schema-own-type.js";
+export type { SchemaOwnTypeAgreement, SchemaOwnTypeEntry } from "./schema-own-type.js";
 
 export { CelEnvironment, DEFAULT_COMPILED_CACHE_CAPACITY } from "./environment.js";
 export type {

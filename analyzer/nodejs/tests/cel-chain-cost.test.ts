@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeAnalysisRuns, observeKeyCosts } from "../src/cel-site-judgements.js";
+import { observeKeyCosts } from "../src/cel-site-judgements.js";
 import { celChain, loadGenerated, signatureChain } from "./configuration-cost-fixtures.js";
 
 /**
@@ -15,8 +15,8 @@ import { celChain, loadGenerated, signatureChain } from "./configuration-cost-fi
  * - analysed whole, the chain is one `CEL_TYPE_ERROR`, under `Sk`'s string
  *   class, and the read beside it one under `S1`'s.
  *
- * Each case ends when the analysis's first configuration or dead-branch run
- * starts, or when a site is judged more often than its bound.
+ * Each case is the whole analysis, or ends when a site is judged more often
+ * than its bound.
  */
 
 const KS = [1, 4, 8, 16] as const;
@@ -39,18 +39,12 @@ async function measure(k: number): Promise<ReadonlyMap<string, number>> {
       throw new Ended(`E(${k}) judged ${field} more than ${DOORS} times`);
     }
   });
-  const stopRuns = observeAnalysisRuns((purpose) => {
-    if (ended || (purpose !== "configuration" && purpose !== "unreachable")) return;
-    ended = true;
-    throw new Ended(`E(${k}) reached its first ${purpose} run`);
-  });
   try {
     new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
   } catch (error) {
     if (!(error instanceof Ended)) throw error;
   } finally {
     stop();
-    stopRuns();
   }
   return doors;
 }

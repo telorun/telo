@@ -54,7 +54,7 @@ pub(crate) struct SchemaNodeAt {
 
 impl SchemaNodeAt {
     pub(crate) fn dependency(&self) -> SchemaDependency {
-        SchemaDependency { document: Arc::clone(&self.document), pointer: self.pointer.text() }
+        SchemaDependency { document: Arc::clone(&self.document), pointer: self.pointer.text(), literal: false }
     }
 }
 

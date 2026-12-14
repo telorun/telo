@@ -122,12 +122,12 @@ export const KIND_STAGES: readonly KindStage[] = [
 export function kindDocumentFindings(
   kinds: readonly ResourceManifest[],
   scope: KindDocumentScope,
-  /** What the registration loop found in them, judged once by the registration run. */
+  /** What registering them found in them, judged once over them as written. */
   registered: readonly AnalysisDiagnostic[] = [],
 ): PassTable {
   const found: ReadFinding[] = [];
   for (const stage of KIND_STAGES) {
-    reportDocumentStage(stage.name, false);
+    reportDocumentStage(stage.name);
     if ("read" in stage) found.push(...stage.read(kinds, scope));
     else for (const diagnostic of stage.run(kinds, scope)) found.push({ held: TRUE, render: () => [diagnostic] });
   }
@@ -135,7 +135,7 @@ export function kindDocumentFindings(
   return { found, dead: [] };
 }
 
-/** The union's kind-declaring documents as every configuration's run holds them. */
+/** The union's kind-declaring documents as the passes read them. */
 export function kindDocumentsOf(union: ConditionedExpansion, asRunHolds: (declaration: ConditionedDeclaration) => ResourceManifest): ResourceManifest[] {
   return union.declarations
     .filter((d) => d.condition !== FALSE && !d.unreachable && isKindDocument(d.manifest))
@@ -234,7 +234,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
   const found: ReadFinding[] = [];
   // An alias repeated in one module scope is judged where the registration
   // registers aliases, once; imports never vary.
-  reportDocumentStage("importAliases", false);
+  reportDocumentStage("importAliases");
   for (const diagnostic of inputs.duplicateAliases) found.push({ held: TRUE, render: () => [diagnostic] });
   const deadReads = new Map<DeadBranchRun, DeadFinding[]>();
   for (const declaration of documents) {
@@ -242,7 +242,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
       found.push({
         held: declaration.condition,
         render: (read: WorldReader<unknown>) => {
-          reportDocumentStage(stage.name, false);
+          reportDocumentStage(stage.name);
           return stage.run([viewOf(declaration, stage, read)], read);
         },
       });
@@ -255,7 +255,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
           branch,
           render: (read) => {
             if (!read.taken(declaration)) return [];
-            reportDocumentStage(stage.name, false);
+            reportDocumentStage(stage.name);
             // What lies outside the branch reads as the configuration reaching it.
             const atBaseline: WorldReader<Condition> = {
               holds: (condition) => union.space.holds(condition, branch.baseline),
@@ -270,7 +270,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
   // A library's migrations, judged over its document as written: a `migrations:`
   // block holds no choice, and a kind never varies, so a rule is judged once per
   // class of the named shapes it reads, each read through the named-shape reader.
-  reportDocumentStage("libraryMigrations", false);
+  reportDocumentStage("libraryMigrations");
   for (const declaration of documents) {
     if (declaration.manifest.kind !== "Telo.Library") continue;
     found.push({
@@ -288,9 +288,9 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
     inputs.moduleDocuments,
   );
   if (libraries.length > 0) {
-    reportDocumentStage("libraryRequires", false);
+    reportDocumentStage("libraryRequires");
     for (const diagnostic of validateRequires(libraries, requires)) found.push({ held: TRUE, render: () => [diagnostic] });
-    reportDocumentStage("libraryInputCycles", false);
+    reportDocumentStage("libraryInputCycles");
     for (const diagnostic of moduleInputCycleDiagnostics(libraries, rootModules, inputs.reach, true)) {
       found.push({ held: TRUE, render: () => [diagnostic] });
     }
@@ -298,7 +298,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
   // What an imported library holds is read outside every configuration, at
   // the imports that reach it.
   if (inputs.moduleDocuments.length > 0) {
-    reportDocumentStage("libraryUntagged", false);
+    reportDocumentStage("libraryUntagged");
     const imports = union.declarations.filter((d) => d.condition !== FALSE && !d.unreachable).map((d) => d.manifest);
     for (const diagnostic of untaggedInterpolationInLibraries(imports, rootModules, inputs.moduleDocuments)) {
       found.push({ held: TRUE, render: () => [diagnostic] });
@@ -308,16 +308,16 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
     const place = (diagnostics: readonly AnalysisDiagnostic[]) => {
       for (const diagnostic of diagnostics) found.push({ held: TRUE, render: () => [diagnostic] });
     };
-    reportDocumentStage("libraryScopedKindDocuments", false);
+    reportDocumentStage("libraryScopedKindDocuments");
     place(
       validateLibraryScopedKindDocuments(inputs.moduleDocuments, defs, aliases, inputs.aliasesByModule, rootModules, inputs.reach, inputs.validateScopedKind),
     );
     const libraryScope = { libraries: inputs.moduleDocuments, defs, aliases, aliasesByModule: inputs.aliasesByModule, rootModules, reach: inputs.reach };
-    reportDocumentStage("libraryBrowserExports", false);
+    reportDocumentStage("libraryBrowserExports");
     place(libraryBrowserExportFindings(libraryScope, inputs.kindDocuments));
     // A text-keys annotation outside a kind's `schema:`, on a document the
     // kernel creates: every document of a library.
-    reportDocumentStage("libraryTextKeys", false);
+    reportDocumentStage("libraryTextKeys");
     place(libraryTextKeyPlacementFindings(inputs.moduleDocuments, inputs.reach));
   }
   return {

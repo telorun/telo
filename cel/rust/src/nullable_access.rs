@@ -129,13 +129,13 @@ fn proven(condition: &CelNode, holds: bool) -> Vec<Proof> {
                 (CelBinaryOperator::NotEqual, true) | (CelBinaryOperator::Equal, false) => {
                     proofs.extend(null_test(&binary.left, &binary.right));
                     proofs.extend(type_test(node, &binary.left, &binary.right, false));
-                    proofs.extend(equality_test(&binary.left, &binary.right, false));
+                    proofs.extend(comparison_test(node, false));
                 }
                 (CelBinaryOperator::Equal, true) | (CelBinaryOperator::NotEqual, false) => {
                     proofs.extend(type_test(node, &binary.left, &binary.right, true));
-                    proofs.extend(equality_test(&binary.left, &binary.right, true));
+                    proofs.extend(comparison_test(node, true));
                 }
-                (CelBinaryOperator::In, holds) => proofs.extend(membership_test(&binary.left, &binary.right, holds)),
+                (CelBinaryOperator::In, holds) => proofs.extend(comparison_test(node, holds)),
                 (CelBinaryOperator::And, true) | (CelBinaryOperator::Or, false) => {
                     pending.push((&binary.right, holds));
                     pending.push((&binary.left, holds));
@@ -194,28 +194,56 @@ pub(crate) fn is_type_call(node: &CelNode) -> bool {
     matches!(node, CelNode::Call(call) if call.name == "type" && call.args.len() == 1)
 }
 
-/// What `x == lit` (either order) proves where it holds (`holds`) or fails.
-fn equality_test(left: &CelNode, right: &CelNode, holds: bool) -> Vec<Proof> {
-    if let Some(value) = literal_of(right) {
-        return compared_proofs(left, vec![value], holds);
-    }
-    match literal_of(left) {
-        Some(value) => compared_proofs(right, vec![value], holds),
+/// What `x == lit` (either order) or `x in [lit, …]` proves where it holds (`holds`) or fails.
+fn comparison_test(comparison: &CelNode, holds: bool) -> Vec<Proof> {
+    match compared_with_literals(comparison) {
+        Some((compared, values)) => compared_proofs(compared, values, holds),
         None => Vec::new(),
     }
 }
 
-/// What `x in [lit, …]` proves, every element a literal written plainly.
-fn membership_test(element: &CelNode, list: &CelNode, holds: bool) -> Vec<Proof> {
-    let CelNode::List(list) = list else { return Vec::new() };
-    let mut values = Vec::with_capacity(list.elements.len());
-    for held in &list.elements {
-        match (held.optional, literal_of(&held.value)) {
-            (false, Some(value)) => values.push(value),
-            _ => return Vec::new(),
+/// The side an equality (`x == lit`, either order, or `!=`) or a membership (`x in [lit, …]`,
+/// every element a literal written plainly) compares with literals, and the literals.
+fn compared_with_literals(comparison: &CelNode) -> Option<(&CelNode, Vec<CelValue>)> {
+    let CelNode::Binary(binary) = comparison else { return None };
+    match binary.operator {
+        CelBinaryOperator::Equal | CelBinaryOperator::NotEqual => {
+            if let Some(value) = literal_of(&binary.right) {
+                return Some((&binary.left, vec![value]));
+            }
+            literal_of(&binary.left).map(|value| (&*binary.right, vec![value]))
         }
+        CelBinaryOperator::In => {
+            let CelNode::List(list) = &*binary.right else { return None };
+            let mut values = Vec::with_capacity(list.elements.len());
+            for held in &list.elements {
+                match (held.optional, literal_of(&held.value)) {
+                    (false, Some(value)) => values.push(value),
+                    _ => return None,
+                }
+            }
+            Some((&binary.left, values))
+        }
+        _ => None,
     }
-    compared_proofs(element, values, holds)
+}
+
+/// The member read a comparison with literals tests — `<chain>.m` or `<chain>['m']` — whose
+/// proof tells the shapes of its chain apart by the member's values: a discriminant test. A
+/// test against `null` alone is none, since whether a set holds null is its kinds' to say.
+pub(crate) fn discriminant_read(comparison: &CelNode) -> Option<&CelNode> {
+    let (compared, values) = compared_with_literals(comparison)?;
+    if !compares_values(&values) {
+        return None;
+    }
+    let (operand, _) = member_by_name(compared)?;
+    chain_text(operand).map(|_| compared)
+}
+
+/// Whether a test against these literals reads a value set's values rather than its kinds:
+/// some literal is not `null`.
+pub(crate) fn compares_values(values: &[CelValue]) -> bool {
+    values.iter().any(|value| !matches!(value, CelValue::Null))
 }
 
 /// The proofs about a compared node: its operand's member, and where the test holds, the node

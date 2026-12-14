@@ -3,7 +3,7 @@
  * rule is unexercised where an instance of its kind holds and none exercised
  * it, a referrer rule where a resource of its kind holds and no referrer met
  * it — each a presence condition built once from the keys every rule site was
- * judged under, never decided inside a configuration run.
+ * judged under, never decided per configuration.
  *
  * A referrer rule's verdicts on one resource are settled in the order they are
  * written only where that order can matter: a verdict that failed stops

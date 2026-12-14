@@ -62,6 +62,7 @@ const BROKEN_ON_PURPOSE = new Set(
     "tests/__fixtures__/configurations/scope-member-own-kind.yaml",
     "tests/__fixtures__/configurations/scoped-import-need-choice.yaml",
     "tests/__fixtures__/configurations/throws-coverage-choice.yaml",
+    "tests/__fixtures__/configurations/throws-one-configuration.yaml",
     "tests/__fixtures__/check-run-agreement/scope-members/cel-lib/telo.yaml",
     "tests/__fixtures__/check-run-agreement/scope-members/cel-nested.yaml",
     "tests/__fixtures__/check-run-agreement/scope-members/cel-sibling.yaml",

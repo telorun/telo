@@ -1,0 +1,35 @@
+# One configuration, and no expression reads a caught error: the throws pass
+# builds the one configuration's catch ladder itself. Catch lists written with
+# no choice each break a throws rule, beside a router holding the choice.
+kind: Telo.Application
+metadata: { name: ThrowsOneConfigurationUnread }
+imports: { T: ./throws/kinds }
+variables:
+  mode: { env: MODE, type: string, enum: [only], default: only }
+---
+kind: T.FailA
+metadata: { name: failA }
+---
+kind: Telo.Sequence
+metadata: { name: open }
+steps:
+  - name: fail
+    throw: { code: !cel "'ERR_' + 'OPEN'" }
+---
+kind: T.Router
+metadata: { name: router }
+routes:
+  - handler: !ref failA
+    catches:
+      - { status: 500 }
+      - { status: 503 }
+  - handler: !ref failA
+    catches: []
+  - handler: !ref open
+---
+kind: T.Router
+metadata: { name: chosen }
+routes:
+  - handler: !switch
+      switch: !cel "variables.mode"
+      cases: { only: !ref failA }

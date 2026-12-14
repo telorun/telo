@@ -23,7 +23,7 @@ export function withNarrowedLiterals(
   const walk = (node: unknown, path: string, root: boolean): unknown => {
     const source = celSource(node);
     if (source !== undefined) {
-      const chain = source.trim();
+      const chain = narrowedChainOf(undefined, source)!;
       if (!chains.has(chain)) return node;
       paths.add(path);
       return chains.get(chain);
@@ -55,6 +55,12 @@ export function withNarrowedLiterals(
     return changed ? out : node;
   };
   return { value: walk(value, "", true) as Record<string, unknown>, paths };
+}
+
+/** The chain {@link withNarrowedLiterals} would match the expression
+ *  `source` of `engine` against, or undefined where it matches none. */
+export function narrowedChainOf(engine: string | undefined, source: string): string | undefined {
+  return engine === undefined || engine === CEL_ENGINE ? source.trim() : undefined;
 }
 
 function celSource(node: unknown): string | undefined {

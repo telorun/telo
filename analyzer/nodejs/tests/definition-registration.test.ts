@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeAnalysisRuns, type AnalysisRunPurpose } from "../src/cel-site-judgements.js";
 import { observeDefinitionRegistrations } from "../src/definition-registration.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { Loader } from "../src/manifest-loader.js";
 import type { ManifestSource } from "../src/types.js";
+import { configurationsWithin } from "./configuration-enumeration.js";
 
 function inMemorySource(files: Record<string, string>): ManifestSource {
   return {
@@ -64,31 +64,29 @@ async function loadApp() {
   });
 }
 
-/** Registrations and configuration runs made while `body` runs. */
-async function counted(body: () => unknown): Promise<{ registrations: number; configurations: number }> {
+/** Registrations made while `body` runs. */
+async function counted(body: () => unknown): Promise<{ registrations: number }> {
   let registrations = 0;
-  const runs: AnalysisRunPurpose[] = [];
   const stopRegistrations = observeDefinitionRegistrations(() => registrations++);
-  const stopRuns = observeAnalysisRuns((purpose) => runs.push(purpose));
   try {
     await body();
   } finally {
     stopRegistrations();
-    stopRuns();
   }
-  return { registrations, configurations: runs.filter((run) => run === "configuration").length };
+  return { registrations };
 }
 
 describe("definition registration", () => {
   it("runs once per analysed root, whatever the number of configurations", async () => {
     const graph = await loadApp();
-    // `telo check`: the entry and the library's own verdict, one root each.
-    const check = await counted(() => analyzeLoadedGraph(graph));
-    expect(check.configurations).toBeGreaterThanOrEqual(3);
-    expect(check.registrations).toBe(2);
-    // A flattened set alone, validated and on a warm load.
     const manifests = flattenForAnalyzer(graph);
     const moduleDocuments = collectModuleDocuments(graph);
+    const { dimensions } = new StaticAnalyzer().configurationsOf(manifests, { moduleDocuments });
+    expect(configurationsWithin(dimensions).length).toBeGreaterThanOrEqual(3);
+    // `telo check`: the entry and the library's own verdict, one root each.
+    const check = await counted(() => analyzeLoadedGraph(graph));
+    expect(check.registrations).toBe(2);
+    // A flattened set alone, validated and on a warm load.
     for (const skipValidation of [false, true]) {
       const flat = await counted(() =>
         new StaticAnalyzer().analyze(manifests, { moduleDocuments, skipValidation }, new AnalysisRegistry()),

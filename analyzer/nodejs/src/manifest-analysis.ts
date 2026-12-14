@@ -36,6 +36,7 @@ import { knownValuesAt, knownValuesHost, type KnownValue } from "./known-values.
 import { slotCallSites, stepCallSites } from "./derived-slots.js";
 import { callSiteContext } from "./validate-step-inputs.js";
 import { buildCallGraph, referrerSlotsOf, type CallGraph } from "./call-graph.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { listResolution } from "./reference-resolution.js";
@@ -75,6 +76,16 @@ import { inputRequirements, requirementDimensions } from "./input-requirements.j
 import { answerLookup, importPathThrough, manifestNames, referenceLookup } from "./scoped-name-resolver.js";
 import type { ReferenceBinding } from "./resolved-reference.js";
 
+/** What the registry answers for one configuration of a manifest set: the
+ *  view a running configuration's context holds (`forConfiguration`). */
+export interface ConfigurationView {
+  /** The lookup every read of a named shape goes through. */
+  readonly shapeLookup: NamedShapeLookup;
+  /** What the module graph needs that only the registry knows, read through
+   *  the view's named shapes. */
+  moduleGraphDeps(manifests: ResourceManifest[], options?: BuildModuleGraphOptions): ModuleGraphDeps;
+}
+
 /** An answer kept for the exact `(deps, options)` objects it was built from. */
 interface Memo<T> {
   deps: ModuleGraphDeps;
@@ -103,6 +114,14 @@ export interface ManifestRef {
   bound?: ReferenceBinding;
 }
 
+/** Whether `a` and `b` are one declaration: its kind, name and module. */
+function sameDeclaration(a: ResourceManifest, b: ResourceManifest): boolean {
+  return (
+    declarationIdentityKey(a.kind, a.metadata?.name, (a.metadata as { module?: string } | undefined)?.module) ===
+    declarationIdentityKey(b.kind, b.metadata?.name, (b.metadata as { module?: string } | undefined)?.module)
+  );
+}
+
 function declarationIdentityKey(kind: unknown, name: unknown, module: unknown): string {
   return JSON.stringify([kind ?? null, name ?? null, module ?? null]);
 }
@@ -111,6 +130,10 @@ export class ManifestAnalysis {
   private readonly scopes: ModuleScopes & { rootModules: Set<string> };
   private celScopeQuery: CelScopeQuery | undefined;
   private callGraphMemo: CallGraph | undefined;
+  /** The registry's view of this set as written, and its call graph through
+   *  it: what a module writing no choice is drawn in every configuration. */
+  private writtenViewMemo: ConfigurationView | undefined;
+  private writtenConfiguredGraphMemo: CallGraph | undefined;
   private startedMemo: StartedDeclarations | undefined;
   private moduleGraphMemo: Memo<ModuleGraph> | undefined;
   private outlineMemo: Memo<OutlineDocument> | undefined;
@@ -131,6 +154,9 @@ export class ManifestAnalysis {
     private readonly moduleDocuments: readonly ModuleDocuments[],
     /** The scope this set's choices are read in — the registry's. */
     private readonly choiceScope: (set: readonly ResourceManifest[], needTable: NeedTable | undefined) => ChoiceScope,
+    /** The registry's view of one configuration, `expanded` its declarations
+     *  as that configuration holds them. */
+    private readonly configurationView: (expanded: readonly ResourceManifest[]) => ConfigurationView,
   ) {
     const rootModules = new Set<string>();
     for (const m of manifests) {
@@ -188,11 +214,19 @@ export class ManifestAnalysis {
   /** What calls what. Built on first use and kept, so the projection and any
    *  other consumer over this set share one. */
   private get callGraph(): CallGraph {
-    return (this.callGraphMemo ??= buildCallGraph(
-      [...this.manifests, ...this.coReferrerStandIns()],
-      this.ctx.defs,
-      { aliases: this.ctx.aliases, aliasesByModule: this.ctx.aliasesByModule, libraries: this.moduleDocuments },
-    ));
+    return (this.callGraphMemo ??= this.callGraphOf(this.manifests));
+  }
+
+  /** What calls what in `manifests` — beside them the co-referrer stand-ins,
+   *  read with every imported library's documents — each named shape read
+   *  through `shapes`, the registry's when omitted. */
+  private callGraphOf(manifests: ResourceManifest[], shapes?: NamedShapeLookup): CallGraph {
+    return buildCallGraph([...manifests, ...this.coReferrerStandIns(manifests)], this.ctx.defs, {
+      aliases: this.ctx.aliases,
+      aliasesByModule: this.ctx.aliasesByModule,
+      libraries: this.moduleDocuments,
+      ...(shapes ? { shapes } : {}),
+    });
   }
 
   /** What a run of this set starts, by declaration — the never-run cover's
@@ -213,13 +247,14 @@ export class ManifestAnalysis {
   }
 
   /** The imported libraries' declarations the `callsCoReferrers` fan-out needs
-   *  in view, read as the analysis reads them (`co-referrer-stand-ins.ts`). */
-  private coReferrerStandIns(): ResourceManifest[] {
+   *  in view of `manifests`, read as the analysis reads them
+   *  (`co-referrer-stand-ins.ts`). */
+  private coReferrerStandIns(manifests: ResourceManifest[]): ResourceManifest[] {
     const { defs, aliases, aliasesByModule } = this.ctx;
-    const standIns = coReferrerStandIns(this.manifests, this.moduleDocuments, { defs, aliases, aliasesByModule });
+    const standIns = coReferrerStandIns(manifests, this.moduleDocuments, { defs, aliases, aliasesByModule });
     if (standIns.length === 0) return [];
     const normalized = normalizeInlineResources(standIns, defs, aliases, aliasesByModule);
-    resolveRefSentinels(normalized, aliases, aliasesByModule, listResolution([...this.manifests, ...normalized]), defs);
+    resolveRefSentinels(normalized, aliases, aliasesByModule, listResolution([...manifests, ...normalized]), defs);
     return normalized;
   }
 
@@ -238,7 +273,7 @@ export class ManifestAnalysis {
   moduleGraph(deps: ModuleGraphDeps, options: BuildModuleGraphOptions = {}): ModuleGraph {
     const memo = this.moduleGraphMemo;
     if (memo && memo.deps === deps && memo.options === options) return memo.value;
-    const value = this.configurationGraph(deps, options) ?? buildModuleGraph(this.manifests, this.callGraph, deps, options);
+    const value = this.configurationGraph(options) ?? buildModuleGraph(this.manifests, this.callGraph, deps, options);
     this.moduleGraphMemo = { deps, options, value };
     return value;
   }
@@ -265,19 +300,27 @@ export class ManifestAnalysis {
   }
 
   /** The module graph drawn in `options.configuration`, completed with each
-   *  dimension's default; undefined when no configuration is asked for or the
-   *  module writes no choice. */
-  private configurationGraph(deps: ModuleGraphDeps, options: BuildModuleGraphOptions): ModuleGraph | undefined {
+   *  dimension's default: the set expanded there, drawn through the registry's
+   *  view of that configuration — every named shape as the configuration holds
+   *  it, as a running kernel reads it — the caller's `deps` read for nothing but
+   *  the memo. A module writing no choice is drawn through the view of its own
+   *  set. Undefined when no configuration is asked for. */
+  private configurationGraph(options: BuildModuleGraphOptions): ModuleGraph | undefined {
     if (options.configuration === undefined) return undefined;
     const reading = this.choiceReading;
-    if (reading.sites.length === 0) return undefined;
+    if (reading.sites.length === 0) {
+      const view = (this.writtenViewMemo ??= this.configurationView(this.manifests));
+      this.writtenConfiguredGraphMemo ??= this.callGraphOf(this.manifests, view.shapeLookup);
+      return buildModuleGraph(this.manifests, this.writtenConfiguredGraphMemo, view.moduleGraphDeps(this.manifests, options), options);
+    }
     const assignment = completeAssignment(this.graphConfigurations, options.configuration);
-    const expansion = expandChoices(this.manifests, reading.decide(assignment), undefined, true);
-    const callGraph = buildCallGraph(expansion.manifests, this.ctx.defs, {
-      aliases: this.ctx.aliases,
-      aliasesByModule: this.ctx.aliasesByModule,
-    });
-    const graph = buildModuleGraph(expansion.manifests, callGraph, deps, options);
+    const expanded = expandChoices(this.manifests, reading.decide(assignment), undefined, true).manifests;
+    const view = this.configurationView(expanded);
+    // The root drawn is the module document as this configuration holds it:
+    // its `targets:` may write a choice.
+    const root = options.root && expanded.find((m) => sameDeclaration(m, options.root!));
+    const drawn = root ? { ...options, root } : options;
+    const graph = buildModuleGraph(expanded, this.callGraphOf(expanded, view.shapeLookup), view.moduleGraphDeps(expanded, drawn), drawn);
     annotateChoices(graph, reading, assignment);
     return graph;
   }

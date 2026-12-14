@@ -11,7 +11,6 @@
  * Browser-safe.
  */
 import type { ResourceManifest } from "@telorun/sdk";
-import { relocatePath } from "./choice-expansion.js";
 import {
   isAlternatives,
   witnessDecider,
@@ -25,7 +24,8 @@ import {
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { isAtOrAbove } from "./relation-sites.js";
 import { scopeMemberOf } from "./scope-members.js";
-import { parseKeys, pathText } from "./template-expansion.js";
+import { shallowMember } from "./shallow-member.js";
+import { parseKeys } from "./template-expansion.js";
 
 type Keys = readonly (string | number)[];
 
@@ -46,6 +46,10 @@ export interface UnionPlace {
   readonly path: Condition;
   /** The conditions of the earlier list items deciding its projected index. */
   readonly position: Condition;
+  /** {@link position} by the list step it decides: at each depth of
+   *  {@link unionKeys} holding a list index — and, where the walk found no item
+   *  at a projected index, at the depth it stopped — the earlier items' part. */
+  readonly positions: ReadonlyMap<number, Condition>;
   /** The identity of every declaration on the way — the declaration itself at
    *  depth 0, an inline one or a scope member beneath — the root's own
    *  included, by depth: what it is normalized and judged as. */
@@ -77,14 +81,7 @@ export function carveOfStandIn(value: unknown): string | undefined {
   return typeof value === "string" && value.startsWith(CARVE_STAND_IN) ? value.slice(CARVE_STAND_IN.length) : undefined;
 }
 
-/** A member as an enclosing object shows it: a scalar itself, an object or an
- *  expression an empty object, a list an empty list — its kind and, for a
- *  scalar, its value, which is all a union branch is selected by. */
-export function shallowMember(value: unknown): unknown {
-  if (Array.isArray(value)) return [];
-  if (value !== null && typeof value === "object") return {};
-  return value;
-}
+export { shallowMember } from "./shallow-member.js";
 
 /** The option of a choice the witness takes there. */
 export function optionAt(union: ConditionedExpansion, value: unknown, witness: World): AlternativeOption | undefined {
@@ -133,6 +130,7 @@ function walkTo(
   let exact = false;
   let path = declaration.condition;
   let position = TRUE;
+  const positions = new Map<number, Condition>();
   const options: AlternativeOption[] = [];
   const unionKeys: (string | number)[] = [];
   const at: (string | number)[] = [];
@@ -147,6 +145,7 @@ function walkTo(
     options,
     path,
     position,
+    positions,
     identities,
     enclosing,
   });
@@ -194,6 +193,7 @@ function walkTo(
     if (Array.isArray(node) && typeof key === "number") {
       let index: number | undefined;
       let projected = 0;
+      let step = TRUE;
       if (byUnion) {
         index = key;
         for (let i = 0; i < key; i++) {
@@ -201,7 +201,7 @@ function walkTo(
           let present = true;
           while (isAlternatives(item)) {
             const option = optionBy(item, decide);
-            position = space.and(position, option?.condition ?? FALSE);
+            step = space.and(step, option?.condition ?? FALSE);
             present = !!option?.present;
             if (!present) break;
             item = option!.value;
@@ -224,11 +224,13 @@ function walkTo(
             index = i;
             break;
           }
-          position = space.and(position, held);
+          step = space.and(step, held);
           if (present) projected++;
         }
-        if (index === undefined) return absent();
       }
+      position = space.and(position, step);
+      positions.set(unionKeys.length, step);
+      if (index === undefined) return absent();
       if (index >= node.length) return absent();
       unionKeys.push(index);
       at.push(byUnion ? projected : key);
@@ -249,7 +251,7 @@ function walkTo(
     const identity = identityOf(union, node, decide);
     if (identity) identities.set(at.length, identity);
   }
-  return { present: true, node, unionKeys, at, written, options, path, position, identities, enclosing };
+  return { present: true, node, unionKeys, at, written, options, path, position, positions, identities, enclosing };
 }
 
 /**
@@ -454,7 +456,7 @@ export function regionMappings(
  *  value itself, whatever it holds. The one rule a region's root and a body
  *  view's place share, since a view's options stand where the lifted body
  *  wrote them (entry and branch keys included) and the projection moves none. */
-export function regionRootMapping(place: Pick<UnionPlace, "at" | "written"> & { readonly options?: readonly AlternativeOption[] }): PlaceMapping {
+function regionRootMapping(place: Pick<UnionPlace, "at" | "written"> & { readonly options?: readonly AlternativeOption[] }): PlaceMapping {
   return place.options?.some((option) => option.exact)
     ? { from: place.at, to: place.written, exact: true }
     : { from: place.at, to: place.written };
@@ -468,118 +470,6 @@ export function valueAtKeys(root: unknown, keys: Keys): unknown {
     node = (node as Record<string | number, unknown>)[key as string];
   }
   return node;
-}
-
-/** Every concrete place at or beneath `keys` of `value`. */
-function placesBeneath(value: unknown, keys: Keys, into: Keys[]): void {
-  into.push(keys);
-  if (value === null || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    value.forEach((item, i) => placesBeneath(item, [...keys, i], into));
-    return;
-  }
-  for (const [key, field] of Object.entries(value)) placesBeneath(field, [...keys, key], into);
-}
-
-const stableJson = (value: unknown): string =>
-  JSON.stringify(value, (_key, v) =>
-    typeof v === "bigint"
-      ? { $bigint: v.toString() }
-      : v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array)
-        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]]))
-        : v,
-  );
-
-/** The names of the declarations extraction drew out of the region at `at`:
- *  those written beneath it, and what extraction drew out of those. */
-function extractedWithin(manifests: readonly ResourceManifest[], at: Keys): Map<string, string> {
-  const out = new Map<string, string>();
-  const parents = new Set<string>();
-  let grown = true;
-  const origins = manifests.slice(1).map((m) => ({
-    m,
-    origin: (m.metadata as { xTeloOrigin?: { parentName?: string; pathFromParent?: string; keysFromParent?: Keys } })
-      ?.xTeloOrigin,
-  }));
-  const rootName = manifests[0]?.metadata?.name;
-  while (grown) {
-    grown = false;
-    for (const { m, origin } of origins) {
-      const name = m.metadata?.name as string;
-      if (!origin || out.has(name)) continue;
-      const keys = origin.keysFromParent ?? parseKeys(origin.pathFromParent ?? "");
-      const under = origin.parentName === rootName ? isAtOrAbove(at, keys) : parents.has(origin.parentName ?? "");
-      if (!under) continue;
-      out.set(name, stableJson(m));
-      parents.add(name);
-      grown = true;
-    }
-  }
-  return out;
-}
-
-/**
- * Where a region normalized on its own differs from its declaration
- * normalized whole, restricted to the region: the content at its root (stamps
- * included), the declarations extraction drew out of it, where each of its
- * positions is written, and the members of the scopes declared on the way
- * beside it, by identity. Empty when they agree.
- */
-export function regionParity(
-  whole: { readonly manifests: readonly ResourceManifest[]; readonly mappings: readonly PlaceMapping[] },
-  region: { readonly manifests: readonly ResourceManifest[]; readonly mappings: readonly PlaceMapping[] },
-  at: Keys,
-): string[] {
-  const out: string[] = [];
-  const at0 = pathText(at);
-  const wholeValue = valueAtKeys(whole.manifests[0], at);
-  const regionValue = valueAtKeys(region.manifests[0], at);
-  if (stableJson(wholeValue) !== stableJson(regionValue)) out.push(`content at '${at0}'`);
-  const wholeExtracted = extractedWithin(whole.manifests, at);
-  const regionExtracted = extractedWithin(region.manifests, at);
-  for (const [name, content] of wholeExtracted) {
-    if (regionExtracted.get(name) !== content) out.push(`extracted '${name}' under '${at0}'`);
-  }
-  for (const name of regionExtracted.keys()) {
-    if (!wholeExtracted.has(name)) out.push(`extracted '${name}' under '${at0}' only in the region`);
-  }
-  const places: Keys[] = [];
-  placesBeneath(wholeValue, at, places);
-  for (const keys of places) {
-    const path = pathText(keys);
-    const a = relocatePath(path, whole.mappings);
-    const b = relocatePath(path, region.mappings);
-    if (a !== b) out.push(`place '${path}' written at '${a}', the region says '${b}'`);
-  }
-  // The members of the scopes declared on the way, beside it: by identity.
-  const wholeMembers = membersBeside(whole.manifests, at);
-  const regionMembers = membersBeside(region.manifests, at);
-  for (const [place, identity] of wholeMembers) {
-    const held = regionMembers.get(place);
-    if (held === undefined) out.push(`scope member at '${place}' beside '${at0}' only in the whole`);
-    else if (held !== identity) out.push(`scope member at '${place}' beside '${at0}' differs in identity`);
-  }
-  for (const place of regionMembers.keys()) {
-    if (!wholeMembers.has(place)) out.push(`scope member at '${place}' beside '${at0}' only in the region`);
-  }
-  return out;
-}
-
-/** The members of the scopes declared on the way to `at` that are neither on
- *  the way nor beneath it, each by its place: its `kind` and `metadata`, the
- *  analysis's token for it aside. */
-function membersBeside(manifests: readonly ResourceManifest[], at: Keys): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const [manifest, position] of positionsOf(manifests)) {
-    const member = scopeMemberOf(manifest);
-    if (!member) continue;
-    const holder = position.slice(0, position.length - member.scope.keys.length - 1);
-    if (!isAtOrAbove(holder, at) || isAtOrAbove(position, at) || isAtOrAbove(at, position)) continue;
-    const metadata: Record<string, unknown> = { ...(manifest.metadata ?? {}) };
-    delete metadata.source;
-    out.set(pathText(position), stableJson({ kind: manifest.kind, metadata }));
-  }
-  return out;
 }
 
 /**

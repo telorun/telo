@@ -13,7 +13,7 @@ import { navigateJsonPointer } from "./schema-compat.js";
 import { readSchemaFrom } from "./schema-from-sites.js";
 import type { DefinitionAncestry } from "./definition-ancestry.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
-import type { DefinitionSchemaStore } from "./definition-schema-store.js";
+import type { DefinitionSchemaStore, ShapeChange } from "./definition-schema-store.js";
 import { shapeId } from "./definition-schema-store.js";
 /** A kind's reach as one owner scope reads it: the inheritance-resolved schema,
  *  the resolver expanding its static `x-telo-schema-from` slots, and the
@@ -64,8 +64,9 @@ let varyingCopyRead: ((id: string) => void) | undefined;
 
 /** Observe, until the returned function is called, every read of a named
  *  shape some configuration varies that the named-shape reader did not answer:
- *  one read by id in a run whose layer holds no answer for it, and a reading
- *  cached in one layer served in another ({@link reportVaryingShapeCopyRead}).
+ *  a copy read by id where no key's layer answers it — inside a layer holding
+ *  none of its own, or outside every layer — and a reading cached in one layer
+ *  served in another ({@link reportVaryingShapeCopyRead}).
  *  A reach decided over the varying shapes' classes (`withDecidedReach`) reads
  *  none: it answers each through its classes. */
 export function observeVaryingShapeCopyReads(listener: (id: string) => void): () => void {
@@ -75,9 +76,27 @@ export function observeVaryingShapeCopyReads(listener: (id: string) => void): ()
   };
 }
 
+let siteEnumerationObserver: ((sites: number) => void) | undefined;
+
+/** Observe, until the returned function is called, every enumeration of a
+ *  resource's reference reach a cache does not answer, by the sites it finds. */
+export function observeReachSiteEnumerations(listener: (sites: number) => void): () => void {
+  siteEnumerationObserver = listener;
+  return () => {
+    if (siteEnumerationObserver === listener) siteEnumerationObserver = undefined;
+  };
+}
+
 /** Report a read of the varying named shape `id` the reader did not answer. */
 export function reportVaryingShapeCopyRead(id: string): void {
   varyingCopyRead?.(id);
+}
+
+/** The reaches read in one shape state. */
+interface SavedReaches {
+  readonly kindReaches: Map<string, WeakMap<object, KindReach>>;
+  readonly configuredReaches: WeakMap<NamedShapeLookup, Map<string, WeakMap<object, KindReach>>>;
+  readonly configuredReads: WeakMap<NamedShapeLookup, Map<string, WeakMap<object, boolean>>>;
 }
 
 /** A resource's concrete sites as last enumerated, with what they were read over. */
@@ -95,9 +114,15 @@ const CANONICAL_SCOPE = {};
 
 export class DefinitionReferenceReach {
   /** Per kind key, per owner alias scope — cleared with `effectiveKinds`. */
-  private readonly kindReaches = new Map<string, WeakMap<object, KindReach>>();
+  private kindReaches = new Map<string, WeakMap<object, KindReach>>();
+  /** The reaches read in each shape state left — outside every layer, or in
+   *  a layer — by that state, for its next opening while it is unchanged. */
+  private savedReaches = new WeakMap<object, SavedReaches>();
   /** The reaches read through a configuration's own named shapes, by lookup. */
   private configuredReaches = new WeakMap<NamedShapeLookup, Map<string, WeakMap<object, KindReach>>>();
+  /** Whether a kind reads a shape a configuration's lookup answers apart from
+   *  the registry, by lookup. */
+  private configuredReads = new WeakMap<NamedShapeLookup, Map<string, WeakMap<object, boolean>>>();
   /** Per resource, per reach: a configuration view and the registry read one
    *  resource through different reaches, and neither evicts the other's. */
   private readonly resourceSites = new WeakMap<object, Map<KindReach, CachedSites>>();
@@ -116,8 +141,33 @@ export class DefinitionReferenceReach {
   /** Drops every cached reach, a configuration view's included: what a reach
    *  is built from has changed. */
   clearReaches(): void {
-    this.kindReaches.clear();
+    this.freshReaches();
+    this.savedReaches = new WeakMap();
+  }
+
+  /** Follows a change of what a reach is built from: a shared one drops every
+   *  reach, a layer's own those read in it, and a layer opened or closed
+   *  saves the reaches of the state left and restores those of the state
+   *  entered. */
+  shapesChanged(change: ShapeChange): void {
+    if (change.kind === "shared") return this.clearReaches();
+    if (change.kind === "layer") return this.freshReaches();
+    this.savedReaches.set(change.from, {
+      kindReaches: this.kindReaches,
+      configuredReaches: this.configuredReaches,
+      configuredReads: this.configuredReads,
+    });
+    const saved = this.savedReaches.get(change.to);
+    if (!saved) return this.freshReaches();
+    this.kindReaches = saved.kindReaches;
+    this.configuredReaches = saved.configuredReaches;
+    this.configuredReads = saved.configuredReads;
+  }
+
+  private freshReaches(): void {
+    this.kindReaches = new Map();
     this.configuredReaches = new WeakMap();
+    this.configuredReads = new WeakMap();
   }
 
   /**
@@ -143,6 +193,11 @@ export class DefinitionReferenceReach {
     if (!key) return undefined;
     const def = this.kinds.defs.get(key)!;
     const ownerScope = aliases ? moduleAliasScope(def.metadata, aliases, aliasesByModule) : undefined;
+    // A kind reading no named shape `configured` answers apart from the
+    // registry reaches as the registry's reach does, and is that reach.
+    if (configured && !this.readsConfiguredShape(key, def, ownerScope, configured, aliases, aliasesByModule)) {
+      configured = undefined;
+    }
     let reaches = this.kindReaches;
     if (configured) {
       reaches = this.configuredReaches.get(configured) ?? new Map();
@@ -211,6 +266,88 @@ export class DefinitionReferenceReach {
     return reach;
   }
 
+  /** Whether `resource`'s kind reaches a named shape `configured` answers
+   *  apart from the registry: where it does not, a read through `configured`
+   *  is the registry's own. */
+  kindReadsConfiguredShape(
+    resource: { kind: string; metadata?: { module?: unknown } },
+    aliases: KindResolver | undefined,
+    aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+    configured: NamedShapeLookup,
+  ): boolean {
+    const moduleScope = aliases ? moduleAliasScope(resource.metadata, aliases, aliasesByModule) : undefined;
+    const key = this.kinds.kindKeyOf(String(resource.kind), moduleScope);
+    if (!key) return false;
+    const def = this.kinds.defs.get(key)!;
+    const ownerScope = aliases ? moduleAliasScope(def.metadata, aliases, aliasesByModule) : undefined;
+    return this.readsConfiguredShape(key, def, ownerScope, configured, aliases, aliasesByModule);
+  }
+
+  /** Whether kind `key`, read in `ownerScope`, reaches a named shape — through
+   *  its schema and every shape that names in turn — that `configured`
+   *  answers with other content than the registry holds; a kind reading an
+   *  `x-telo-schema-from` anchor is taken to. Memoized per lookup, kind and
+   *  scope. */
+  private readsConfiguredShape(
+    key: string,
+    def: { metadata?: unknown },
+    ownerScope: KindResolver | undefined,
+    configured: NamedShapeLookup,
+    aliases: KindResolver | undefined,
+    aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+  ): boolean {
+    let byKind = this.configuredReads.get(configured);
+    if (!byKind) this.configuredReads.set(configured, (byKind = new Map()));
+    let byScope = byKind.get(key);
+    if (!byScope) byKind.set(key, (byScope = new WeakMap()));
+    const known = byScope.get(ownerScope ?? CANONICAL_SCOPE);
+    if (known !== undefined) return known;
+    const schema = (this.ancestry.effectiveSchema(key) ?? {}) as Record<string, any>;
+    const pending: { node: unknown; module: string | undefined; scope: KindResolver | undefined }[] = [
+      { node: schema, module: (def.metadata as { module?: string } | undefined)?.module, scope: ownerScope },
+    ];
+    const seen = new Set<string>();
+    let reads = false;
+    while (pending.length > 0 && !reads) {
+      const { node, module, scope } = pending.pop()!;
+      const visit = (value: unknown): void => {
+        if (reads || value === null || typeof value !== "object") return;
+        if (Array.isArray(value)) {
+          for (const item of value) visit(item);
+          return;
+        }
+        const record = value as Record<string, unknown>;
+        if (Object.hasOwn(record, "x-telo-schema-from")) {
+          reads = true;
+          return;
+        }
+        if (typeof record.$ref === "string") {
+          const id = shapeId(record.$ref, module, scope);
+          if (id !== undefined && !seen.has(id)) {
+            seen.add(id);
+            const answered = configured(id);
+            if (answered !== this.schemas.namedShapeFor(id)) {
+              reads = true;
+              return;
+            }
+            if (answered) {
+              const owner = parseCanonicalTypeSchemaId(id)!.moduleName;
+              pending.push({
+                node: answered,
+                module: owner,
+                scope: aliases ? moduleAliasScope({ module: owner }, aliases, aliasesByModule) : undefined,
+              });
+            }
+          }
+        }
+        for (const field of Object.values(record)) visit(field);
+      };
+      visit(node);
+    }
+    byScope.set(ownerScope ?? CANONICAL_SCOPE, reads);
+    return reads;
+  }
+
   /**
    * Every concrete reference, step, scope and schema-from site of `data` (the
    * resource itself by default), schema-from slots expanded — the one
@@ -252,6 +389,7 @@ export class DefinitionReferenceReach {
       return cached.sites;
     }
     const sites = reachSites(reach.schema, data, reach.schemaFrom, true, reach.shapes);
+    siteEnumerationObserver?.(sites.length);
     if (!byReach) this.resourceSites.set(resource, (byReach = new Map()));
     byReach.set(reach, { reach, data, sites });
     return sites;
@@ -301,6 +439,7 @@ export class DefinitionReferenceReach {
       isNever: varying.isNever,
     };
     const sites = conditionedReachSites(reach.schema, data, classed, reach.schemaFrom, true, reach.shapes);
+    siteEnumerationObserver?.(sites.length);
     byVarying.set(varying, { reach, data, sites });
     return sites;
   }

@@ -19,7 +19,7 @@ import { schemaReferenceParts } from "./schema-reference.js";
 type Schema = Record<string, any>;
 
 /** A value type is its CEL type by name; a reference is compared by its text. */
-const OWN_TYPE_RESOLVER: SchemaTypeResolver = ({ node }) => {
+export const OWN_TYPE_RESOLVER: SchemaTypeResolver = ({ node }) => {
   const entry = valueTypeOf(node as Schema);
   return entry ? { name: celTypeOfValueType(entry) } : undefined;
 };
@@ -43,7 +43,7 @@ export class BoundarySplit {
 
   /** A check read these nodes. */
   read(dependencies: readonly SchemaDependency[]): void {
-    for (const { document, pointer } of dependencies) {
+    for (const { document, pointer, literal } of dependencies) {
       const node = nodeAtPointer(document, pointer);
       const ref = node && typeof node === "object" ? (node as Schema).$ref : undefined;
       if (typeof ref === "string") {
@@ -55,7 +55,7 @@ export class BoundarySplit {
       const handed = handedShapeNodeOf(document as object);
       if (!handed || !this.isBoundary(handed.id) || this.marked.has(handed.id)) continue;
       const at = this.pointerIn(handed, pointer);
-      if (at !== undefined && this.differsAt(handed, at)) this.mark(handed.id);
+      if (at !== undefined && this.differsAt(handed, at, literal === true)) this.mark(handed.id);
     }
   }
 
@@ -86,9 +86,9 @@ export class BoundarySplit {
   }
 
   /** Whether the classes of the shape — its absence included — differ in the
-   *  own type of the node at `pointer`. */
-  private differsAt(handed: HandedShapeNode, pointer: string): boolean {
-    const key = JSON.stringify([handed.id, pointer]);
+   *  own type of the node at `pointer`, read for its values where `literal`. */
+  private differsAt(handed: HandedShapeNode, pointer: string, literal: boolean): boolean {
+    const key = JSON.stringify([handed.id, pointer, literal]);
     const known = this.judged.get(key);
     if (known !== undefined) return known;
     const classes = this.reader.classesIn(this.instanceOf(handed.id), handed.id);
@@ -100,7 +100,7 @@ export class BoundarySplit {
     let differs = false;
     if (documents.length > 0 && this.mayBeAbsent(handed.id)) differs = nodeAtPointer(documents[0], pointer) !== undefined;
     for (let index = 1; !differs && index < documents.length; index++) {
-      differs = !schemaOwnTypesAgree({ node: documents[0]! }, { node: documents[index]! }, pointer, {
+      differs = !schemaOwnTypesAgree({ node: documents[0]! }, { node: documents[index]! }, { pointer, ...(literal ? { literal } : {}) }, {
         resolveSchemaType: OWN_TYPE_RESOLVER,
       });
     }

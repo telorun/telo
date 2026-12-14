@@ -1,50 +1,46 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeRunFindings } from "../src/cel-site-judgements.js";
+import { observeAnalysisReadings, StaticAnalyzer } from "../src/analyzer.js";
+import { observeAnalysisRuns, type AnalysisRunPurpose } from "../src/cel-site-judgements.js";
 import { generatedCorpus, loadGenerated } from "./configuration-cost-fixtures.js";
 import { fileCorpus, loadFile, ROOT } from "./configuration-corpus.js";
 
-/** What every configuration run and every run of a branch no configuration
- *  takes contributes toward the output, across the corpus and the generated
- *  corpus: each as `<file> <purpose> <what>`. */
-async function runContributions(): Promise<string[]> {
+/** Every analysis of a whole manifest set each analysis of the corpus and the
+ *  generated corpus makes — every pass but a key's environment — as
+ *  `<file> <purposes>` where it is not what its driver makes: none for an
+ *  analysis over every configuration, one plain run for a set no choice or
+ *  template construct varies. */
+async function wholeSetRuns(): Promise<string[]> {
   const found: string[] = [];
-  let reading = "";
-  const stop = observeRunFindings((purpose, contribution) => {
-    if (purpose !== "configuration" && purpose !== "unreachable") return;
-    const at = `${reading} ${purpose}`;
-    for (const d of contribution.diagnostics) found.push(`${at} diagnostic ${String(d.code)}`);
-    if (contribution.ruleVerdicts) found.push(`${at} rule verdicts`);
-    for (const d of contribution.dependencyDefinitionFindings) found.push(`${at} dependency definition ${String(d.code)}`);
-  });
-  try {
-    for (const file of fileCorpus()) {
-      reading = file;
-      const loaded = await loadFile(join(ROOT, file));
+  const check = async (reading: string, loaded: Awaited<ReturnType<typeof loadFile>>) => {
+    const runs: AnalysisRunPurpose[] = [];
+    let overEveryConfiguration = false;
+    const stop = observeAnalysisRuns((purpose) => {
+      if (purpose !== "door" && purpose !== "own") runs.push(purpose);
+    });
+    const stopReadings = observeAnalysisReadings(() => {
+      overEveryConfiguration = true;
+    });
+    try {
       new StaticAnalyzer().analyze(loaded.manifests, {
         moduleDocuments: loaded.moduleDocuments,
         positions: loaded.positions,
         applicationSources: loaded.applicationSources,
       });
+    } finally {
+      stop();
+      stopReadings();
     }
-    for (const [name, text] of generatedCorpus()) {
-      reading = `generated ${name}`;
-      const loaded = await loadGenerated(name, text);
-      new StaticAnalyzer().analyze(loaded.manifests, {
-        moduleDocuments: loaded.moduleDocuments,
-        positions: loaded.positions,
-        applicationSources: loaded.applicationSources,
-      });
-    }
-  } finally {
-    stop();
-  }
-  return [...new Set(found)].sort();
+    const expected = overEveryConfiguration ? [] : ["whole"];
+    if (runs.join(",") !== expected.join(",")) found.push(`${reading} ${overEveryConfiguration ? "union" : "plain"}: ${runs.join(",")}`);
+  };
+  for (const file of fileCorpus()) await check(file, await loadFile(join(ROOT, file)));
+  for (const [name, text] of generatedCorpus()) await check(`generated ${name}`, await loadGenerated(name, text));
+  return found;
 }
 
-describe("the runs over configurations", () => {
-  it("contribute no finding, rule verdict or dependency-definition finding in any configuration run or run of a branch no configuration takes", async () => {
-    expect(await runContributions()).toEqual([]);
+describe("an analysis over every configuration", () => {
+  it("analyses no configuration, no branch no configuration takes and no setup on its own: a plain run only for a set no choice varies", async () => {
+    expect(await wholeSetRuns()).toEqual([]);
   }, 600_000);
 });

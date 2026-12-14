@@ -6,7 +6,9 @@
 //! `$ref`'s text and what the host's resolver answers for it, every subschema position masked
 //! to its presence and form (absent, `true`, `false` or a schema), a `not` schema's to
 //! whether it holds anything beyond annotations and whether it holds a value keyword. A pointer naming no
-//! node in either document agrees; naming one in only one of them does not.
+//! node in either document agrees; naming one in only one of them does not. Asked at a check's
+//! entry without `literal`, a `const` / `enum` is compared by the JSON kinds its values read as;
+//! at a `literal` entry, or at a bare pointer, by its values.
 
 use std::sync::Arc;
 
@@ -16,6 +18,7 @@ use crate::json_schema_type::{
 use telorun_cel_value::PropertyMap;
 
 use crate::json_value::JsonValue;
+use crate::schema_dependencies::SchemaDependency;
 
 /// How two answers of the host's resolver are compared.
 pub type SchemaAnswersAgree<'a> = dyn Fn(&SchemaTypeAnswer, &SchemaTypeAnswer) -> bool + 'a;
@@ -31,21 +34,45 @@ pub struct SchemaOwnTypeAgreement<'a> {
     pub answers_agree: Option<&'a SchemaAnswersAgree<'a>>,
 }
 
-/// Whether `pointer` names a node of the same own type in both documents, each pointer
-/// relative to its document's `node` and each `#…` reference within it read against its
-/// `root` (the node itself where absent).
-pub fn schema_own_types_agree(
+/// Where an agreement is asked: a bare pointer, or a check's entry, `literal` where the check
+/// read the node's values.
+#[derive(Clone, Copy)]
+pub enum SchemaOwnTypeAt<'a> {
+    Pointer(&'a str),
+    Entry { pointer: &'a str, literal: bool },
+}
+
+impl<'a> From<&'a str> for SchemaOwnTypeAt<'a> {
+    fn from(pointer: &'a str) -> Self {
+        SchemaOwnTypeAt::Pointer(pointer)
+    }
+}
+
+impl<'a> From<&'a SchemaDependency> for SchemaOwnTypeAt<'a> {
+    fn from(entry: &'a SchemaDependency) -> Self {
+        SchemaOwnTypeAt::Entry { pointer: &entry.pointer, literal: entry.literal }
+    }
+}
+
+/// Whether `at` names a node of the same own type in both documents, each pointer relative to
+/// its document's `node` and each `#…` reference within it read against its `root` (the node
+/// itself where absent). `at` is a pointer, or a check's entry read as the check read it.
+pub fn schema_own_types_agree<'a>(
     left: &JsonSchemaDocument,
     right: &JsonSchemaDocument,
-    pointer: &str,
+    at: impl Into<SchemaOwnTypeAt<'a>>,
     agreement: &SchemaOwnTypeAgreement<'_>,
 ) -> bool {
+    let (pointer, by_value) = match at.into() {
+        SchemaOwnTypeAt::Pointer(pointer) => (pointer, true),
+        SchemaOwnTypeAt::Entry { pointer, literal } => (pointer, literal),
+    };
     let (left_node, right_node) = match (node_at_pointer(&left.node, pointer), node_at_pointer(&right.node, pointer)) {
         (None, None) => return true,
         (Some(left_node), Some(right_node)) => (left_node, right_node),
         _ => return false,
     };
-    if !own_types_equal(&left_node, &right_node) {
+    if !own_types_equal(&left_node, &right_node, by_value) {
         return false;
     }
     let Some(resolve) = &agreement.resolve_schema_type else { return true };
@@ -86,14 +113,19 @@ fn form(value: &JsonValue) -> Form {
 
 /// Whether two nodes say the same about their own type, each subschema position masked to
 /// its presence and form; a `not` schema's to whether it holds anything beyond annotations
-/// and whether it holds a value keyword, since that is what its reading turns on.
-fn own_types_equal(left: &JsonValue, right: &JsonValue) -> bool {
+/// and whether it holds a value keyword, since that is what its reading turns on; a `const` /
+/// `enum` by value, or by the kinds its values read as.
+fn own_types_equal(left: &JsonValue, right: &JsonValue, by_value: bool) -> bool {
     let at = |name: &str| (keyword(left, name).map(|value| &**value), keyword(right, name).map(|value| &**value));
-    let values = ["type", "const", "$ref"].into_iter().all(|name| {
+    let values = ["type", "$ref"].into_iter().all(|name| {
         let (left, right) = at(name);
         left == right
-    }) && match at("enum") {
-        (Some(JsonValue::Array(left)), Some(JsonValue::Array(right))) => same_enum_sets(left, right),
+    }) && match at("const") {
+        (Some(left), Some(right)) if !by_value => json_kind(left) == json_kind(right),
+        (left, right) => left == right,
+    } && match at("enum") {
+        (Some(JsonValue::Array(left)), Some(JsonValue::Array(right))) if by_value => same_enum_sets(left, right),
+        (Some(JsonValue::Array(left)), Some(JsonValue::Array(right))) => json_kinds(left) == json_kinds(right),
         (left, right) => left == right,
     };
     let properties = ["properties", "patternProperties"].into_iter().all(|name| match at(name) {
@@ -146,23 +178,28 @@ fn same_enum_sets(left: &[Arc<JsonValue>], right: &[Arc<JsonValue>]) -> bool {
     within(left, right) && within(right, left) && json_kinds(left) == json_kinds(right)
 }
 
+/// The JSON types an `enum`'s values hold, in the order each first appears: the union it reads as.
 fn json_kinds(values: &[Arc<JsonValue>]) -> Vec<&'static str> {
     let mut kinds = Vec::new();
     for value in values {
-        let kind = match &**value {
-            JsonValue::Null => "null",
-            JsonValue::Bool(_) => "boolean",
-            JsonValue::Number(number) if number.trunc() == *number => "integer",
-            JsonValue::Number(_) => "number",
-            JsonValue::String(_) => "string",
-            JsonValue::Array(_) => "array",
-            JsonValue::Object(_) => "object",
-        };
+        let kind = json_kind(value);
         if !kinds.contains(&kind) {
             kinds.push(kind);
         }
     }
     kinds
+}
+
+fn json_kind(value: &JsonValue) -> &'static str {
+    match value {
+        JsonValue::Null => "null",
+        JsonValue::Bool(_) => "boolean",
+        JsonValue::Number(number) if number.trunc() == *number => "integer",
+        JsonValue::Number(_) => "number",
+        JsonValue::String(_) => "string",
+        JsonValue::Array(_) => "array",
+        JsonValue::Object(_) => "object",
+    }
 }
 
 /// Whether a `not` schema holds anything beyond annotations, and whether it holds a value keyword.

@@ -7,8 +7,7 @@
  * name the same ones. Where a placement moves a
  * finding from where a configuration or a template variant projected it to where
  * it was written, {@link relocatedRendering} renders the message again from the
- * moved places, and nothing else touches the text; the keyed judgement and the
- * configuration runs both place through it, so a position a configuration
+ * moved places, and nothing else touches the text; the keyed judgement and the plain driver both place through it, so a position a configuration
  * projects (an item after an `!if` item) never reaches the text. A move that
  * re-roots a declaration (an extracted inline declaration, a scope member)
  * keeps the text, which is relative to that declaration ({@link rerootedQuotes}).

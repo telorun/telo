@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: telo check no longer judges an expression once per value of each input it reads,
+  only per value of an input it compares or hands on as its result or to a slot.
