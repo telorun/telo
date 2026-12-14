@@ -907,14 +907,14 @@ describe("the record of a release on main", () => {
 
     git(root, "switch", "-q", "-c", "release/0.85");
     put(root, "apps/agent/chart/Chart.yaml", chart("agent", "0.4.0"));
-    put(root, "apps/plane/chart/Chart.yaml", chart("plane", "0.4.0", "0.4.0"));
+    put(root, "apps/plane/chart/Chart.yaml", chart("plane", "0.5.0", "0.4.0"));
     commit(root, "chore(release): version");
     git(root, "tag", "modules-0.85-1");
     git(root, "switch", "-q", "main");
 
     const plan = recordPlanOf(root, "modules-0.85-1");
     assert.equal(plan.writes["apps/agent/chart/Chart.yaml"], chart("agent", "0.4.0"));
-    assert.equal(plan.writes["apps/plane/chart/Chart.yaml"], chart("plane", "0.4.0", "0.4.0"));
+    assert.equal(plan.writes["apps/plane/chart/Chart.yaml"], chart("plane", "0.5.0", "0.4.0"));
   });
 
   describe("a record's `>=unreleased` floors", () => {
