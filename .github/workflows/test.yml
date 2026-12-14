@@ -1625,12 +1625,18 @@ jobs:
           paths: ${{ steps.staged.outputs.paths }}
 
   macos-manifest:
-    name: "macOS: manifest tests (Node)"
+    name: "macOS: manifest tests (Node, shard ${{ matrix.shard }})"
     runs-on: macos-latest
-    # Setup takes ten of these minutes, and the suite alone came within one of 60.
     timeout-minutes: 90
     needs: select
     if: needs.select.outputs.platform_mode != 'none' || needs.select.outputs.platform_suites == 'true'
+
+    # The Linux job's shards: one macOS runner did not finish the whole suite within 90 minutes.
+    # The checks and the example, starter and blueprint suites run on the first shard.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.node_shards != '[]' && needs.select.outputs.node_shards || '["1/1"]') }}
 
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -1686,7 +1692,7 @@ jobs:
         id: staged
         uses: $/.github/actions/restore-staged-files
         with:
-          scope: ${{ github.job }}
+          scope: ${{ github.job }}-${{ strategy.job-index }}
 
       # A manifest test runs the CLI, which is all that reads built output: the
       # kernel builds every module controller from source at load.
@@ -1695,17 +1701,17 @@ jobs:
         run: pnpm --filter "@telorun/cli..." run build
 
       - name: Check module manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: pnpm run check modules/*/telo.yaml
 
       - name: Check example manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
           examples/schema-evolution/v1.yaml
 
       - name: Check starter and blueprint manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: pnpm run check starters/apps/*/telo.yaml starters/libs/*/telo.yaml blueprints/*/telo.yaml
 
       # Each test in a process of its own: in one process every test shares one thread.
@@ -1714,21 +1720,22 @@ jobs:
         shell: bash
         env:
           SUITE_ARGS: ${{ needs.select.outputs.args }}
+          SHARD: ${{ matrix.shard }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS")
-          args+=(--isolation process --concurrency 6)
+          args+=(--isolation process --concurrency 6 --shard "$SHARD")
           pnpm run test:node "${args[@]}"
 
       - name: Run the example test suites (Node)
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: pnpm run telo:node ./examples/test-suite.yaml
 
       - name: Run the starter test suites (Node)
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: pnpm run telo:node ./starters/test-suite.yaml
 
       - name: Run the blueprint test suites (Node)
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         run: pnpm run telo:node ./blueprints/test-suite.yaml
 
       - name: Save staged module files
