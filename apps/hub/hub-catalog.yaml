@@ -1315,8 +1315,7 @@ outputType:
       versionsKnown: { type: integer }
       versionsIngested: { type: integer }
       error: { type: string }
-      nextAttemptAt: { type: string }
-    required: [status, ref, latestVersion, versionsKnown, versionsIngested, error, nextAttemptAt]
+    required: [status, ref, latestVersion, versionsKnown, versionsIngested, error]
 steps:
   - name: rows
     invoke: !ref query
@@ -1332,11 +1331,7 @@ steps:
                   AND vi.completed_at IS NULL) AS "inFlight",
                COALESCE((SELECT vi.last_error FROM version_ingest vi
                          WHERE vi.module_id = m.id AND vi.last_error <> ''
-                         ORDER BY vi.completed_at DESC LIMIT 1), '') AS error,
-               COALESCE((SELECT to_char(vi.next_attempt_at, 'YYYY-MM-DD"T"HH24:MI:SSOF')
-                         FROM version_ingest vi
-                         WHERE vi.module_id = m.id AND vi.next_attempt_at IS NOT NULL
-                         ORDER BY vi.next_attempt_at LIMIT 1), '') AS "nextAttemptAt"
+                         ORDER BY vi.completed_at DESC NULLS FIRST LIMIT 1), '') AS error
         FROM modules m
         WHERE m.ref = $1
       bindings:
@@ -1345,6 +1340,7 @@ outputs:
   ref: !cel "inputs.ref"
   # Order matters: an in-flight claim reads as progress even when an earlier
   # version failed, because the failure may be the one this attempt is fixing.
+  # The claim keeps the last outcome, so `error` is that failure beside it.
   status: !cel >-
     steps.rows.result.rows.size() == 0
       ? 'unknown'
@@ -1357,4 +1353,3 @@ outputs:
   versionsKnown: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].versionsKnown : 0"
   versionsIngested: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].versionsIngested : 0"
   error: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].error : ''"
-  nextAttemptAt: !cel "steps.rows.result.rows.size() > 0 ? steps.rows.result.rows[0].nextAttemptAt : ''"

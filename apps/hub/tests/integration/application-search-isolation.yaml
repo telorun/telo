@@ -230,6 +230,7 @@ steps:
       version: 1.0.0
       digest: sha256-fixture
       rev: 6
+      hubVersion: test
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:

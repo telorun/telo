@@ -627,6 +627,16 @@ covers `cache/layers/`. An implementation:
 - MUST refuse an entry whose path leaves the directory, and apply the
   entry-path and link rules of §5 to the layer as a whole.
 
+The store follows the one rule for a cache root that cannot be written
+(`runtime-seam.md` §9): a read-only root is read and never written, and the
+verified layer is returned from memory without a stored directory; a write that
+fails anyway is the warning `TELO_CACHE_WRITE_FAILED` and the layer is likewise
+returned from memory. The result names the stored directory only when the layer
+is in the store; a caller whose purpose is storing — warming layers for `telo
+install` or `telo package` — reports a layer it could not store as a gap naming
+the cache root and `TELO_CACHE_DIR`, and a reader of the bill of materials, which
+needs only the files, is unaffected.
+
 A **packaged local module's** record — a module no registry holds — lives in the
 same store, in the payload's sealed `cache/`, and the payload index references it
 by the layer entry of `packaged-application.md` §3. Its reader never removes or

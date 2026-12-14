@@ -311,6 +311,7 @@ steps:
       version: !cel "inputs.version"
       digest: !cel "inputs.digest"
       rev: 14
+      hubVersion: test
   - name: ingest
     invoke: !ref Ingest.ingestVersion
     inputs:

@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use serde_json::json;
 use telo_analyzer::{
     analyze_loaded_graph, diagnostic_identity, DependencyAnalysisOptions, DependencyVerdictMemo,
-    DependencyVerdictStore, TELO_RUNNING_SURFACE, UNSUPPORTED_MANIFEST_FEATURE as UNSUPPORTED,
+    DependencyVerdictStore, DiagnosticSeverity, TELO_RUNNING_SURFACE, UNSUPPORTED_MANIFEST_FEATURE as UNSUPPORTED,
 };
 use telo_kernel::manifest_sources::local_manifest_cache_source::write_manifest_cache;
 use telo_kernel::manifest_sources::origin_digests::write_origin_digests;
@@ -23,7 +23,7 @@ use telo_kernel::manifest_sources::origin_digests::write_origin_digests;
 use crate::check_session::{cache_target_for, load_fresh_graph, open_session, CacheTarget, CheckSession, GraphFailure};
 use crate::controller_tool_probe::{command_exists, probe_controller_tools};
 use crate::dependency_verdict_store::verdict_store_for;
-use crate::exit_status::EXIT_FAILED;
+use crate::exit_status::{EXIT_FAILED, EXIT_TEMPORARY};
 use crate::logger::{display_source_path, format_analysis_diagnostics, load_failure, Counts, JsonDiagnostic, Logger};
 use crate::manifest_input::{resolve_manifest_input, InputRefusal, ManifestInput};
 use crate::output::Output;
@@ -36,6 +36,8 @@ pub struct CheckArgs {
 #[derive(Default)]
 struct Outcome {
     error_count: usize,
+    /// How many of `error_count` say only that a remote's host could not be reached.
+    temporary_error_count: usize,
     warn_count: usize,
     diagnostics: Vec<JsonDiagnostic>,
     /// A host refusal was reported for this path.
@@ -46,6 +48,7 @@ impl From<Counts> for Outcome {
     fn from(counts: Counts) -> Self {
         Self {
             error_count: counts.error_count,
+            temporary_error_count: 0,
             warn_count: counts.warn_count,
             diagnostics: counts.diagnostics,
             refused: false,
@@ -126,6 +129,14 @@ fn check_one(
     // at all for a manifest of bundled controllers.
     let env: std::collections::HashMap<String, String> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     diagnostics.extend(probe_controller_tools(&graph, &env, &command_exists));
+    // Only `unreachable`: the load error carries no HTTP status here, so a 429/5xx (`refused`) import exits 1, and a TLS refusal is not told apart (unlike Node).
+    let temporary_error_count = diagnostics
+        .iter()
+        .filter(|d| {
+            d.severity == Some(DiagnosticSeverity::Error)
+                && d.data.as_ref().and_then(|data| data.source_failure.as_deref()) == Some("unreachable")
+        })
+        .count();
     let counts = format_analysis_diagnostics(&diagnostics, &graph, log, entry_path)?;
 
     if cache_write {
@@ -145,6 +156,7 @@ fn check_one(
     }
     let mut outcome: Outcome = counts.into();
     outcome.refused = refused;
+    outcome.temporary_error_count = temporary_error_count;
     Ok(outcome)
 }
 
@@ -180,6 +192,7 @@ fn run_check(args: &CheckArgs, out: &Output) -> std::io::Result<i32> {
     };
 
     let mut total_errors = 0;
+    let mut temporary_errors = 0;
     let mut total_warns = 0;
     let mut refused = false;
     let mut all_diagnostics: Vec<JsonDiagnostic> = Vec::new();
@@ -193,6 +206,7 @@ fn run_check(args: &CheckArgs, out: &Output) -> std::io::Result<i32> {
             }
         };
         total_errors += outcome.error_count;
+        temporary_errors += outcome.temporary_error_count;
         total_warns += outcome.warn_count;
         refused |= outcome.refused;
         all_diagnostics.extend(outcome.diagnostics);
@@ -223,5 +237,11 @@ fn run_check(args: &CheckArgs, out: &Output) -> std::io::Result<i32> {
         "diagnostics": serde_json::to_value(&all_diagnostics).expect("diagnostics serialize"),
     }))?;
 
-    Ok(if total_errors > 0 || refused { EXIT_FAILED } else { 0 })
+    Ok(if refused {
+        EXIT_FAILED
+    } else if total_errors > 0 {
+        if temporary_errors == total_errors { EXIT_TEMPORARY } else { EXIT_FAILED }
+    } else {
+        0
+    })
 }

@@ -144,7 +144,8 @@ steps:
         VALUES (9313, '1.0.0', 'sha256:with-candidate-1.0.0', 6, 1, NOW()),
                (9313, '1.0.0-rc.1', 'sha256:with-candidate-1.0.0-rc.1', 6, 1, NOW())
   - name: reconcile
-    invoke: !ref Ingest.scheduleDueVersions
+    invoke: !ref Ingest.scheduleModule
+    inputs: { moduleId: "9313", ref: "oci://example.test/with-candidate" }
   - name: state
     invoke: !ref query
     inputs:

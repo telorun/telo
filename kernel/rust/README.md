@@ -84,3 +84,5 @@ A failure leaving a dispatch carries frames (`kernel/specs/invocation-contract.m
 - **Debt — pointer and position.** No frame carries a `pointer` or a `position`, and `calledAt` is not read. This kernel writes no log record, so no `stack` text is built here.
 
 Polyglot debt: `watchGeneration` (`kernel/specs/watch-generation.md`) is owed once this kernel hosts `--watch`.
+
+Polyglot debt: the one cache-writability rule (`kernel/specs/runtime-seam.md` §9: an absent root judged by its nearest existing ancestor, `TELO_CACHE_WRITE_FAILED` for a write that fails on a root judged writable) is owed wherever this kernel writes a cache, and with the layer store (`kernel/specs/module-artifact.md` §5.2) it already owes.

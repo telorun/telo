@@ -1,0 +1,175 @@
+kind: Telo.Application
+metadata:
+  name: HubOriginTemporaryVersionsTest
+  version: 1.0.0
+  description: |
+    A reconcile pass reads each module's versions from its origin, and the CLI
+    exits 75 when the origin is only temporarily out of reach:
+
+    - With a document on stdout, the versions it lists are scheduled and the one
+      whose digest could not be read is recorded on the module's `last_error`.
+    - With no document, the module's `last_error` says its versions were
+      unavailable.
+    - Stdout that is not a document, whatever the exit code, is reported with the
+      parse error and never as an absent document.
+
+    The origin reads run `__fixtures__/versions-origin.sh`, which answers those
+    three refs and hands every other read to the recorded origin. The manifest
+    bucket and the embedder are never reached.
+
+    NEEDS A LIVE POSTGRES — a database `pnpm run test:e2e:hub` supplies from its
+    own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME. Run
+    only by the hub's own suite through that command.
+imports:
+  Run: ../../../../modules/run
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../modules/shell
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStoreMemory: ../../../../modules/vector-store-memory
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Ingest:
+    source: ../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables:
+      teloCommand: [sh, versions-origin.sh, bun, ../../../../../cli/nodejs/bin/telo.ts, recorded-origin]
+      ingestRev: 14
+      hubVersion: "1.0.0"
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref temporaryVersions
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+cwd: !module-path __fixtures__
+---
+kind: S3.Bucket
+metadata: { name: standInBucket }
+bucketName: fixture-bucket
+endpoint: http://127.0.0.1:8995
+forcePathStyle: true
+accessKeyId: fixture
+secretAccessKey: fixture
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef: !ref standInBucket
+---
+kind: OpenAI.EmbeddingModel
+metadata: { name: standInEmbedder }
+model: stand-in
+request:
+  kind: HttpClient.Request
+  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8995 }
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model: !ref standInEmbedder
+---
+kind: VectorStoreMemory.Store
+metadata: { name: vectorIndex }
+dimensions: 3
+metric: cosine
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: temporaryVersions }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id BETWEEN 9851 AND 9853 }
+  - name: seedModules
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport)
+        VALUES (9851, 'oci://example.test/partial', 'oci'),
+               (9852, 'oci://example.test/down', 'oci'),
+               (9853, 'oci://example.test/garbled', 'oci')
+  # Only the seeded modules: the shared database holds other tests' due versions.
+  - name: reconcile
+    invoke:
+      kind: Run.Iteration
+      collection:
+        - { id: "9851", ref: "oci://example.test/partial" }
+        - { id: "9852", ref: "oci://example.test/down" }
+        - { id: "9853", ref: "oci://example.test/garbled" }
+      steps:
+        - name: module
+          invoke: !ref Ingest.scheduleModule
+          inputs: { moduleId: !cel "item.id", ref: !cel "item.ref" }
+  - name: state
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT m.id::int AS id, split_part(m.last_error, ' at line', 1) AS "lastError",
+               ARRAY(SELECT version FROM version_ingest WHERE module_id = m.id ORDER BY version) AS claims
+        FROM modules m WHERE m.id BETWEEN 9851 AND 9853 ORDER BY m.id
+  - name: assert
+    inputs:
+      actual: !cel "steps.state.result.rows"
+      expected:
+        - id: 9851
+          lastError: "TRACK_DIGEST_FAILED: no digest for oci://example.test/partial 1.0.0: digest read unavailable"
+          claims: [2.0.0]
+        - id: 9852
+          lastError: "TRACK_VERSIONS_UNAVAILABLE: telo module versions oci://example.test/down unavailable: origin unreachable\n"
+          claims: []
+        - id: 9853
+          lastError: >-
+            TRACK_VERSIONS_FAILED: telo module versions oci://example.test/garbled failed:
+            versions document unreadable: ERR_PARSE_FAILED: Yaml.Parse "parseYaml": Block
+            collections are not allowed within flow collections
+          claims: []
+    invoke: { kind: Assert.Equals }
+  - name: cleanUp
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id BETWEEN 9851 AND 9853 }

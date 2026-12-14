@@ -102,6 +102,21 @@ fn a_refused_manifest_is_a_located_diagnostic_in_both_forms_and_exits_one() {
     assert!(stdout(&json_run).starts_with("{\n"));
 }
 
+/// An import whose host nothing listens on: the one failure is a remote that is unavailable.
+#[test]
+fn an_unreachable_import_alone_exits_seventy_five_and_any_other_error_exits_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let import = "imports:\n  Foo: oci://127.0.0.1:1/foo@1.0.0\n";
+    write(dir.path(), "temporary.yaml", format!("kind: Telo.Application\nmetadata: {{ name: T }}\n{import}").as_bytes());
+    let temporary = telo(dir.path(), &["check", "temporary.yaml"]);
+    assert_eq!(temporary.status.code(), Some(75), "{}", stderr(&temporary));
+    assert!(stdout(&temporary).contains("IMPORT_UNRESOLVED"), "{}", stdout(&temporary));
+
+    write(dir.path(), "terminal.yaml", REFUSED.as_bytes());
+    let mixed = telo(dir.path(), &["check", "terminal.yaml", "temporary.yaml"]);
+    assert_eq!(mixed.status.code(), Some(1), "{}", stderr(&mixed));
+}
+
 #[test]
 fn a_path_that_does_not_exist_is_a_load_failure_diagnostic() {
     let dir = tempfile::tempdir().unwrap();

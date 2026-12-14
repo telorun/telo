@@ -124,7 +124,7 @@ export async function buildAppPayload(options: PackageBuildOptions): Promise<Pac
     await writeManifestCache(graph, entryDir, manifestsDir);
     await writeNestedOriginDigests(graph, manifestsDir);
 
-    const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot);
+    const warmed = await warmModuleLayers(graph, entryDir, manifestsDir, platform, cacheRoot, defaultTransportRegistry());
     if (warmed.gaps.length > 0) throw new Error(describeGaps(warmed.gaps));
     report(`materialized ${warmed.materialized} module layer${warmed.materialized === 1 ? "" : "s"}`);
 

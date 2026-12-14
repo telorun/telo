@@ -38,6 +38,8 @@ import {
 } from "../controller-runtime.js";
 import { loadAnalyzedGraph, loadCheckedGraph, printRefusals } from "../analyzed-graph.js";
 import { createLogger, type Logger } from "../logger.js";
+import { failureStatus, isTemporaryFailure } from "../temporary-failure.js";
+import { EXIT_TEMPORARY } from "../exit-status.js";
 import { outErrLine, outLine, output } from "../output.js";
 import { fetchManifestHash } from "../manifest-hash.js";
 import { findModuleDoc } from "./manifest-imports.js";
@@ -156,6 +158,7 @@ const VERSION_DIGEST_CONCURRENCY = 8;
 export async function readVersionDigests(
   versions: string[],
   digestOf: (version: string) => Promise<string | null>,
+  onFailure?: (error: unknown) => void,
 ): Promise<VersionDigest[]> {
   const entries: VersionDigest[] = new Array(versions.length);
   let next = 0;
@@ -168,6 +171,7 @@ export async function readVersionDigests(
         entries[index] =
           digest === null ? { version, error: "version not found" } : { version, digest };
       } catch (err) {
+        onFailure?.(err);
         entries[index] = { version, error: errMsg(err) };
       }
     }
@@ -184,7 +188,7 @@ async function digestOrExit(registry: TransportRegistry, ref: string, log: Logge
     digest = await registry.digest(ref);
   } catch (err) {
     outErrLine(`${log.err.error("error")}  ${errMsg(err)}`);
-    process.exit(1);
+    process.exit(failureStatus(err));
   }
   if (digest === null) {
     outErrLine(`${log.err.error("error")}  module not found: ${ref}`);
@@ -220,7 +224,7 @@ async function readRemoteManifest(
     return (await transport.source.read(ref)).text;
   } catch (err) {
     outErrLine(`${log.err.error("error")}  ${errMsg(err)}`);
-    process.exit(1);
+    process.exit(failureStatus(err));
   }
 }
 
@@ -271,7 +275,7 @@ async function runVersions(argv: { ref: string; json: boolean; digests: boolean 
     versions = await registry.listVersions(enumRef);
   } catch (err) {
     outErrLine(`${log.err.error("error")}  ${errMsg(err)}`);
-    process.exit(1);
+    process.exit(failureStatus(err));
   }
   if (versions === null) {
     outErrLine(`${log.err.error("error")}  module not found: ${argv.ref}`);
@@ -283,10 +287,18 @@ async function runVersions(argv: { ref: string; json: boolean; digests: boolean 
     return;
   }
   const transport = registry.forRef(enumRef)!;
-  const entries = await readVersionDigests(sorted, (version) =>
-    registry.digest(transport.withVersion(enumRef, version)),
+  let temporary = false;
+  const entries = await readVersionDigests(
+    sorted,
+    (version) => registry.digest(transport.withVersion(enumRef, version)),
+    (err) => {
+      if (isTemporaryFailure(err)) temporary = true;
+    },
   );
   emitVersionDigests(enumRef, entries, argv.json, log);
+  // The digests that could be read are printed; the status tells the caller some
+  // could not, and that asking again may read them.
+  if (temporary) process.exitCode = EXIT_TEMPORARY;
 }
 
 /** Resolve `ref` to a single manifest's text — local file, direct URL, or any
@@ -333,7 +345,7 @@ async function withNewestVersion(
     versions = await registry.listVersions(base);
   } catch (err) {
     outErrLine(`${log.err.error("error")}  ${errMsg(err)}`);
-    process.exit(1);
+    process.exit(failureStatus(err));
   }
   const newest = versions === null ? undefined : newestPublishedVersion(versions);
   if (newest === undefined) {
@@ -392,6 +404,8 @@ async function integrityForRef(ref: string, log: Logger): Promise<string | null>
     return await fetchManifestHash(ref);
   } catch (err) {
     outErrLine(`${log.err.warn("warn")}  no integrity hash for '${ref}': ${errMsg(err)}`);
+    // A null pin is only what a registry that could not be asked leaves behind: say so in the status.
+    if (isTemporaryFailure(err)) process.exitCode = EXIT_TEMPORARY;
     return null;
   }
 }
@@ -753,13 +767,17 @@ async function runSbom(argv: { ref: string; platform?: string; abi?: string }): 
       ? await readArtifactBillOfMaterials({
           pinnedRef: ref,
           layers,
-          cacheRoot: resolveCacheRoot(path.join(process.cwd(), "telo.yaml")) ?? path.join(process.cwd(), ".telo"),
+          // As `telo sbom` roots a remote input: the per-user remote cache, else the working directory's.
+          cacheRoot:
+            resolveCacheRoot(ref) ??
+            resolveCacheRoot(path.join(process.cwd(), "telo.yaml")) ??
+            path.join(process.cwd(), ".telo", "cache"),
           transports: registry,
         })
       : undefined;
   } catch (err) {
     outErrLine(`${log.err.error("error")}  ${errMsg(err)}`);
-    process.exitCode = 1;
+    process.exitCode = failureStatus(err);
     return;
   }
   if (!read) {

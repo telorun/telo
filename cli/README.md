@@ -31,6 +31,7 @@ A monorepo therefore keeps its cache at the workspace root, which matters when y
 - `0` — the command did its work.
 - `1` — the work failed: a manifest that does not load or that `telo check` refuses, an application argument the manifest does not declare, a name `telo builtins` does not know.
 - `2` — the invocation was refused before any work began, with the reason on stderr and nothing on stdout: an unknown flag, a missing argument or subcommand, a value outside an option's choices (`-o yaml`), `TELO_APP_CLI` set to anything but `1` or empty, a packaged application started with `TELO_APP_INFO`.
+- `75` — a temporary failure: the command failed only because a remote it needed could not be reached or answered `429` / `5xx`, so trying again later may work (`telo module manifest|versions|digest|sbom`, and `telo check`, `telo describe`, `telo needs report` and `telo env` when the only failures are remote imports that could not be read for that reason). The reason is still on stderr; the same failure with any other error beside it, or a `404`, a malformed reference or an integrity mismatch, exits `1`. `telo module versions --digests` prints the digests it read and exits `75` when some could not be read for that reason.
 
 `telo run` and a packaged application exit with the application's own status; `2` there still means the CLI refused its own options before the manifest path. A first word that names no command is a manifest path, so `telo frobnicate` is a run of `./frobnicate`, and fails with `1`.
 

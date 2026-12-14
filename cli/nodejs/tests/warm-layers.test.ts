@@ -2,11 +2,16 @@ import type { LoadedGraph } from "@telorun/analyzer";
 import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
+import { startInMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
 import {
+  OciTransport,
   TransportRegistry,
+  defaultTransportRegistry,
   computeFilesIntegrity,
   hostPlatformTarget,
+  injectLayerIndex,
   type PayloadFile,
+  type PayloadLayer,
 } from "@telorun/kernel";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeGaps, parsePlatformTarget, warmModuleLayers } from "../src/bundle/warm-layers.js";
@@ -90,6 +95,7 @@ describe("warmModuleLayers", () => {
       path.join(entryDir, ".telo", "manifests"),
       { os: "linux", arch: "amd64" },
       path.join(entryDir, ".telo"),
+      defaultTransportRegistry(),
     );
 
     // The fetch failed (refused), so nothing materialized and the gap is
@@ -161,6 +167,7 @@ describe("warmModuleLayers", () => {
         path.join(moduleCache, "manifests"),
         target,
         moduleCache,
+        defaultTransportRegistry(),
       );
       return { warmed };
     };
@@ -192,6 +199,43 @@ describe("warmModuleLayers", () => {
       await warm({ os: "linux", arch: "amd64", abi: "telo-3" });
       expect(fetched).toEqual([]);
     });
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("reports an sbom layer a read-only cache cannot store as a gap naming the cache root and TELO_CACHE_DIR", async () => {
+    const registry = await startInMemoryRegistry();
+    const transport = new OciTransport();
+    const sbomLayers: PayloadLayer[] = [
+      { role: "sbom", files: [{ name: "sbom.cdx.json", content: Buffer.from("{}\n") }] },
+    ];
+    const manifest = injectLayerIndex(
+      "kind: Telo.Library\nmetadata:\n  name: recorded\n  version: 1.0.0\n",
+      await transport.layerIndex(sbomLayers),
+    );
+    await transport.publish(`oci://${registry.host}/acme/recorded`, { manifest, layers: sbomLayers });
+    const ref = `oci://${registry.host}/acme/recorded@1.0.0`;
+    const graph = {
+      modules: new Map([[ref, { owner: { source: `${ref}/telo.yaml`, requestedUrl: ref, text: manifest }, partials: [] }]]),
+      importEdges: new Map(),
+    } as unknown as LoadedGraph;
+    const cacheRoot = await fs.mkdtemp(path.join(entryDir, "readonly-"));
+    await fs.chmod(cacheRoot, 0o555);
+    try {
+      const warmed = await warmModuleLayers(
+        graph,
+        entryDir,
+        path.join(entryDir, "manifests"),
+        { os: "linux", arch: "amd64" },
+        cacheRoot,
+        new TransportRegistry([transport]),
+      );
+      expect(warmed.materialized).toBe(0);
+      expect(warmed.gaps.map((gap) => gap.cause)).toEqual(["unstored"]);
+      expect(warmed.gaps[0].detail).toContain(cacheRoot);
+      expect(warmed.gaps[0].detail).toContain("TELO_CACHE_DIR");
+    } finally {
+      await fs.chmod(cacheRoot, 0o755);
+      await registry.close();
+    }
   });
 });
 
