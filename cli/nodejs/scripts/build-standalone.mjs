@@ -392,7 +392,11 @@ async function fetchPackage(name, version, dir) {
   fs.mkdirSync(target, { recursive: true });
   const archive = `${target}.tgz`;
   fs.writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
-  execFileSync("tar", ["xzf", archive, "-C", target, "--strip-components=1"], { stdio: "inherit" });
+  // Relative names from `dir`: GNU tar on a Windows runner reads `C:\…` as a remote host.
+  execFileSync("tar", ["xzf", path.basename(archive), "-C", path.basename(target), "--strip-components=1"], {
+    cwd: dir,
+    stdio: "inherit",
+  });
   return target;
 }
 
