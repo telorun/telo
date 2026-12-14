@@ -1,4 +1,0 @@
-units:
-  cli: Fixed
-body: The standalone telo executables for Windows (amd64 and arm64) are built and
-  published with the release again.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.145.1 - 2026-12-14
+### Fixed
+* The standalone telo executables for Windows (amd64 and arm64) are built and published with the release again.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * An oci:// ref naming a loopback registry (localhost, a name under .localhost, 127.0.0.0/8, [::1]) is read and published over plain HTTP; any other registry is still asked over HTTPS.
