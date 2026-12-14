@@ -9,8 +9,8 @@ metadata:
     scene drawn with Radix's controls, and every vector of those controls met.
 imports:
   Brand: ../brand
-  Conformance: ../../../modules/ui-react-conformance
-  Assert: ../../../modules/assert
+  Conformance: oci://ghcr.io/telorun/ui-react-conformance@0.18.1#sha256-XlqvyhMna6L9tifzpIwp9amixFY86YW1EtMlO5XCOZM
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
 targets:
   - !ref checkBrandTheme
 ---

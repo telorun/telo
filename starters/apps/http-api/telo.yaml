@@ -31,10 +31,10 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Http: ../../../modules/http-server
-  SQLite: ../../../modules/sqlite
-  CacheMemory: ../../../modules/cache-memory
-  RateLimit: ../../../modules/rate-limit
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.0#sha256-071EA-UWuRN0U7NMldDgAdpH700uweSB0w8hr-5Zl0I
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.13.0#sha256-aF0CtvNEcNVeRZsNoRftgaEnrBYzIgcwxrOWDv09GQY
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
 targets:
   - !ref migrate
   - !ref server
