@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.1 - 2026-12-13
+### Fixed
+* The cancellation sources a controller makes for its own work (a run of tool calls or content resolutions, a draft session, a journal reader or sink, the turn runner's shutdown) run on the kernel's clock, `ctx.clock`, the clock `ctx.now()` reads, instead of the host's real time.
+
 ## 0.39.0 - 2026-12-07
 ### Added
 * Added `Ai.StructuredOutput`, which returns a schema-validated, typed object (`object`, `usage`, `finishReason`, `attempts`), asks again with the issues found when an answer is invalid (`repairs`, default 1), and raises `ERR_AI_STRUCTURED_OUTPUT_INVALID` or `ERR_AI_STRUCTURED_OUTPUT_REFUSED`; a schema whose root is not an object is `AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT` in `telo check`. Added the `Ai.ResponseFormat` shape (`name?`, `description?`, `schema`); `responseFormat` on `Ai.Model` and `Ai.ModelStream` now has that shape instead of an open object, so a value written in a provider-specific form such as `{ type: json_schema, json_schema: { … } }` or `{ type: json_object }` must be rewritten to it.

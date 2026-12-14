@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-13
+### Added
+* telo/knownValues request: the values the analyzer lists for a form field
+
 ## 0.5.0 - 2026-12-07
 ### Added
 * The view model gains applicationContract: the owner Application's variables, secrets and ports (each port with its protocol, transport and exposure), null for a Library.

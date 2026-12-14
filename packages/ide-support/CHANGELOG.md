@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.145.0 - 2026-12-13
+### Added
+* Completion and hover inside a kind's `x-telo-ref` mapping and each `x-telo-referrer-rules` entry: every key the analyzer reads (`passes`, `outputTo`, `resolveInputs`, `in`, …) is offered with its description.
+* Completion and hover offer the analyzer's known values at a field, each with its description
+* Go-to-definition and hover follow the kinds and shapes a library re-exports through an import marked `reexport: true`.
+
 ## 0.144.0 - 2026-12-07
 ### Added
 * buildViewModel computes applicationContract from the analysis and requirements the outline uses, null for a Library.

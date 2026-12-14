@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-13
+### Added
+* The credential provider port names what a token is for as `resource` (RFC 8707), the control plane's address, in place of `runnerUrl`: the request's `resource`, a `sign-in-required` answer's `resource` and the `startShareTunnel` option `resource`. Breaking for a provider written against `runnerUrl`.
+* The tunnel protocol `telo-share-2` gains one relay-to-client control message, `nonce`, sent right after the relay's `hello` and whenever its DPoP nonce window turns. The engine keeps the newest nonce from a `401` or a `nonce` message and carries it in every `auth` and every reconnect's upgrade proof, so a share is held across any number of nonce windows. `readRelayControlMessage` reads it; the specification and vectors cover it.
+* Tunnel generation 2, `telo-share-2`, replaces generation 1, which no client or relay speaks any more: each `ports` entry is `{ name, port, hosts }`, `hosts` the secondary hosts `<label>--<port>-<id>.<base domain>` announced for the port (`setPorts` takes them as `hosts`, none when absent), a share holding at most 64 hosts; a relay answers an upgrade whose DPoP proof carries no nonce `401` with `DPoP-Nonce`, and the engine upgrades again once with it, carrying the newest nonce in every later proof; a tunnel whose host names another share than its path closes `4404`. The relay is the control plane's. `assertSharePorts` is replaced by `announcedPorts`, and `SHARE_HOSTS_MAX` is exported.
+
 ## 0.1.1 - 2026-12-05
 ### Fixed
 * The client engine runs under Bun: it loads the npm `ws` package under the alias `ws-npm`, since Bun replaces the specifier `ws` with a builtin that exposes no raw socket, on which every connection crashed.

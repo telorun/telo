@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* `Auth.normalizeIdentifier(text)` and its TypeScript twin `normalizeIdentifier` (the `@telorun/auth` code specifier) give a user identifier one normal form: NFKC, lower-case, NFKC, trim. Identifiers equal under it are one identifier to every `Auth.PasswordVerifier`; the package is renamed `@telorun/auth`.
+* `Auth.Policy`'s input contract requires only `principal` and `action`: an absent `resource` is null and an absent `context` is `{}`, so a transport lets the author write the other inputs.
+
 ## 0.3.0 - 2026-11-24
 ### Added
 * Auth.Presentation gains a fifth variant, Auth.SignaturePresentation (type signature): the exact signed bytes, the signatures presented, and the key id, algorithm, created and expires the request claimed.

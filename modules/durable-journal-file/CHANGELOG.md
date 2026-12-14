@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-13
+### Added
+* The journal re-exports the workflow kinds of `durable-local` and `durable`'s `Sleep`, `Await` and `Value`, so a durable application imports only the journal and writes `Durable.Workflow`, `Durable.Journal` and `Durable.Sleep` under one alias. `Idempotent` is not re-exported.
+
 ## 0.9.6 - 2026-11-29
 ### Fixed
 * Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.

@@ -1,5 +1,0 @@
-units:
-  cli: Added
-body: "Every telo distribution serves isolation: process: telo run restarts its own
-  program for each such child, and every entry started with TELO_CHILD_LINK_ADDRESS
-  serves it before reading argv."

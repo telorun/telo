@@ -1,8 +1,0 @@
-units:
-  packages/oci-client: Added
-body: "A registry on a loopback address (localhost, a name under .localhost,
-  127.0.0.0/8, [::1], with or without a port) is reached over plain HTTP, as the Rust
-  crate already did; every other registry stays HTTPS. The client follows redirects
-  itself and refuses one to plain HTTP off this machine. New subpath export
-  @telorun/oci-client/in-memory-registry: an in-memory OCI registry for tests, with its
-  contract suite."

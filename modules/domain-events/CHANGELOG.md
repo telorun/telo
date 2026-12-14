@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-13
+### Fixed
+* Docs name the transactional enqueue by its new kind, `QueueSql.TransactionalEnqueue`, instead of the removed `QueueSql.Enqueue`.
+
 ## 0.3.0 - 2026-12-07
 ### Added
 * The guide to handling a library's events covers announcing an event another module declares: a contract library declared lifecycle: shared, the announcing kind's template body holding one inline emit per event, and the warning at a handler no emit names.

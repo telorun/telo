@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 - 2026-12-13
+### Added
+* Re-exports the sql operations (Query, Command, Selection, Transaction), so an application imports this module alone and writes them under its alias.
+* The connection's dialect classifies unique-index and primary-key violations (`isUniqueViolation`), so `@telorun/sql`'s `isUniqueViolation(connection, error)` answers for SQLite.
+* The musl better-sqlite3 addons are now built by Telo with the C++ runtime linked in (modules/sqlite/scripts/build-musl-addons.mjs), so a musl Telo that has nothing but musl's libc opens a database; upstream's musl prebuilds named libstdc++.so.6. A native file may need nothing its platform's runtime does not itself need.
+
 ## 0.17.0 - 2026-12-07
 ### Added
 * SQLite.Schema renders `textInList(expression, values)` as `IN (SELECT value FROM json_each(?))` with the list bound as one JSON text, so a list longer than SQLite's bound-parameter limit still runs.

@@ -1,4 +1,0 @@
-units:
-  apps/hub: Added
-body: The build-ui guide covers inline fields and writes ordered by the paths they name,
-  and no longer mentions `concurrency` on `Ui.Mutation`.

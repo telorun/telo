@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* A target states the capability machinePorts: whether a public address with no base domain is given a port of its machine. A machine says available, or unavailable behind the operator's own proxy; a Kubernetes cluster says unavailable, A cluster answers hosts only: give the target a base domain. Where it is unavailable the control plane gives no port of the machine and the address is unaddressed with that message, until the target has a base domain.
+* Diagnostic gains optional file, line and column (all three or none, file relative to the version's tree); a runtime's binary artifacts cover every operating system of the signed release, libc for linux only.
+* Editor sessions: the feature `sessions`; `Discovery.runner`, where a host serves the runner protocol; `Target.sessions` (`{ max, running }`) and `Target.isolated`; `updateTarget`'s `sessions: { max }`; `listTargetSessions` (`GET targets/{target}/sessions`), a target's sessions with each owner; the target capabilities `sessions` and `desktopHost`, and the outcome codes `sessions_unavailable` and `desktop_host_unavailable`.
+* Environment.suspendedReason (requested, restored, finished), a resume row in the deployment table for an environment its target reports finished, and recorded_value_erased among resume's refusals.
+* Target capability shares (whether a target routes the hosts of shared runs to a share relay) and its outcome code shares_unavailable.
+* The vectors and the test host name the agent's Docker script as /agent/docker.sh and the agent's state directory as /var/lib/telo-agent.
+* Token prefixes `tin_` (a set-password invite) and `trt_` (a refresh token), §3.4 for a host that is its own authorization server, and the refusal `origin_not_allowed` (403). An `oidc` trust may name no claim, matching every token of its issuer, and `projects: []`, reaching no project; a request that sent either was refused before.
+* Version type `source` (`{ type: "source", digest }`): a workspace uploaded as a source archive through the archive routes under its own media type, built by the deployment's telo through deploy contract generation 2 and answered with `archive`, the application archive built from it; a promotion deploys that archive. A release without generation 2 is `telo_version_unsupported`, now also an outcome.
+* Where a host's tokens name an authority of its own, `createTarget`, `updateTarget` and `drainTarget` refuse `422 validation_failed` a base domain equal to the host's own name for any target but the one of the machine the host runs on, at `/body/baseDomains/<i>`, `/body/defaultBaseDomain` or `/body/toTargetId`; a refusal vector pins it.
+
 ## 0.3.0 - 2026-12-07
 ### Added
 * `TeloVersion` admits a build's unreleased identity, `X+unreleased`, which a host runs only from an unreleased image of its own and otherwise refuses as `telo_version_unsupported` with `minimum` null.

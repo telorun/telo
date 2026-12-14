@@ -1,4 +1,0 @@
-units:
-  kernel: Fixed
-body: A client that ends its side of a connection to a port the host or the kernel holds
-  now receives the server's answer, rather than a connection closed unanswered.

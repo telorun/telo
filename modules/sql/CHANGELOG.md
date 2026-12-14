@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0 - 2026-12-13
+### Added
+* `SqlConnection.runInNestedTransaction` runs statements in a savepoint of the caller's open transaction (rolled back alone on failure) or in a transaction of its own when none is open, and `isUniqueViolation` reads an engine failure as a unique-index violation; both work on SQLite and PostgreSQL. A block holds the open transaction alone from its savepoint to its release: sibling blocks run one at a time, and any other statement on that transaction runs wholly before or after a block, never inside its savepoint, so a block's rollback never discards a sibling step's write.
+
 ## 0.32.0 - 2026-12-07
 ### Added
 * A statement on a connection inside an `atomic` zone keyed on that connection which the connection never opened a transaction for is refused with `ERR_SQL_ZONE_FOREIGN` rather than run outside the zone; a store binding its transaction to the zone it is handed is unaffected.

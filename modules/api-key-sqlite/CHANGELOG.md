@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-13
+### Added
+* Re-exports the key operations (Issue, List, Revoke, Rotate) and the shapes they read, so an application imports this module alone to write them; the verifier stays api-key's.
+
 ## 0.3.0 - 2026-11-19
 ### Added
 * Requires the telo release that applies library migrations, since the SQL module it imports now declares the `beforeMigrations:` → `prepare:` rename as a migration of its own.

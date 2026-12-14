@@ -1,4 +1,0 @@
-units:
-  modules/prometheus: Added
-body: "The module marks its `metrics` import `reexport: true` in place of hand-written
-  `Metrics.*` export entries; one import now also gives `Write`."

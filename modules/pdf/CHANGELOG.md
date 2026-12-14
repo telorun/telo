@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3 - 2026-12-13
+### Fixed
+* Loading the pdf module under Bun no longer replaces the process-wide navigator, which made os.availableParallelism() return undefined for every other module.
+
 ## 0.12.0 - 2026-11-22
 ### Added
 * Each staged source declares the package its files are a release of (`purl` in `sources:`), the identity a software bill of materials lists.

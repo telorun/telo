@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.50.0 - 2026-12-13
+### Added
+* `Http.Authorization` takes its policy's inputs as an `inputs` map like every other call site: `authorization: { policy, inputs: { action, resource? } }`. The policy slot passes `principal` and `context` itself, so the policy's input contract judges the written inputs at `telo check` (a missing `action` is `CONTRACT_INPUTS_MISMATCH`). The old `authorization: { policy, action, resource? }` spelling is rewritten at load by the library migration `HTTP_AUTHORIZATION_INPUTS_MOVED`, and `telo migrate` writes it back.
+
 ## 0.49.0 - 2026-12-07
 ### Added
 * An Http.Api route's request.schema may reference a named shape ($ref: "telo://<Alias>/<Shape>"), read in the scope of the module that wrote the route, a templated kind's body included: the request is validated and decoded by it (a Telo.Duration arrives as a duration), a refused value is a 400 at its pointer, and the OpenAPI document lists the shape's plain twin as a component.

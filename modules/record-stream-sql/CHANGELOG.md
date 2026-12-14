@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 - 2026-12-13
+### Added
+* Re-exports the journal kinds, so an application imports this module alone and writes them under its alias.
+
 ## 0.11.2 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

@@ -1,8 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`telo check` over a manifest with a choice (`!if` / `!switch`) no longer reads an
-  inline declaration that a templated kind forwards into a body entry with a bare
-  `self.<path>` (from its consumer, or from a resource the consumer references) as a
-  second resource of the entry: the entry calls the one the writing declaration
-  extracts, as at boot, so the boot order and every finding drawn from it match each
-  configuration's own check."

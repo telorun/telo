@@ -1,9 +1,0 @@
-units:
-  cli: Fixed
-body: "`telo check` no longer removes a cached copy when it finds that a tag has moved:
-  it reads the copy under the tag's new digest — from the cache when it holds one, else
-  from the registry — keeps the old copy, and its cache write records the new copy and
-  then repoints the tag's index entry. On a cache it cannot write, it writes nothing and
-  still judges what the tag names now. A stored layer that no longer verifies is
-  reported as a warning on standard error by `telo install`, `telo package` and `telo
-  deploy prepare`."

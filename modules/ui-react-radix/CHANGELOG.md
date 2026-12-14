@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-13
+### Added
+* Its theme styles the inline-field parts `row-field`, `row-fields` and `row-field-trigger` (the button opening an object or key-value field's popover), which `CheckTheme` now requires.
+
 ## 0.17.0 - 2026-12-07
 ### Added
 * The theme styles the file field's parts (a button or a dashed drop target, the chosen files beneath, the drop mark) and the controls entry moves to `ui_react_controls-7`, so it needs a `ui-react` that hosts that generation. The file field itself is drawn by the renderer's built-in.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-13
+### Added
+* A Helm chart's `dependencies[]` entry whose `repository` is `file://<relative dir>` leading to another chart anchor is an import edge, and `apply` (final and candidate) rewrites its plain `version` to that chart's new version, keeping the operator (`=`, `~`, `^`, `>=`); a compound range is left as written, as a cargo path dependency's requirement is. The chart's evidence vendors such dependencies offline into a scratch copy, ignoring the working copy's own `charts/` and `Chart.lock`, so a clean checkout digests the same bytes as a stale one. Helm evidence refuses a scratch directory or a Chart.lock it cannot remove rather than ignoring the failure.
+### Fixed
+* A plan with `continueCandidates` judges a unit whose version is a candidate against its recorded candidate, continuing that unit's own series, so a settled candidate is not planned; and a candidate's number rises when a unit it imports or whose version it holds moves in the same plan, so `apply --candidate` run again plans nothing.
+### Security
+* serde_json is updated to 1.0.157, fixing RUSTSEC-2026-0649 (a RawValue read from a map skipped JSON validation) and RUSTSEC-2026-0650 (a crafted RawValue could bypass the nesting limit and overflow the stack).
+
 ## 0.4.0 - 2026-12-05
 ### Added
 * The marker schema gains a mapping key type, read by the host that declares the block, so a block can hold a map under free keys.

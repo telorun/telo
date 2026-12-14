@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.0 - 2026-12-13
+### Added
+* Re-exports the vector-store operations (Record, Match, Removal), so an application imports this module alone and writes them under its alias.
+
 ## 0.20.5 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

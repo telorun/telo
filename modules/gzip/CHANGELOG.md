@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-13
+### Added
+* The module marks its `codec` import `reexport: true`, so a shape the contract names is re-exported under the module's alias once it declares one.
+
 ## 0.9.1 - 2026-11-01
 ### Fixed
 * Reformatted the manifest to the canonical layout (short lists and maps in flow style); no change in behaviour.

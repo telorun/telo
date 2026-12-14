@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 - 2026-12-13
+### Added
+* The module marks its `codec` import `reexport: true`, so a shape the contract names is re-exported under the module's alias once it declares one.
+
 ## 0.16.0 - 2026-12-07
 ### Added
 * Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.

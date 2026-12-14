@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+### Added
+* A suite takes reporters, called once each when the run ends, also when no tests are found or the run is cancelled, with the run as a Test.SuiteResult: the tests, each failed one with its failure, one-line cause and the last 64 KiB of its output. Test.JUnitReporter writes one JUnit XML file per run (file, a host path or null for none) that GitLab, Jenkins and others show; Test.GitHubActionsReporter annotates failed tests at the failing line, within GitHub's ten annotations per step, and fills the job summary, and writes nothing outside GitHub Actions. A FAIL line carries its cause, a multi-test run repeats every failure under the counts, a failing reporter fails the suite with ERR_TEST_REPORTER_FAILED, and a cancelled suite cancels its running tests and still reports.
+* Test.Suite takes isolation: process to run each test in an OS process of its own; under either isolation concurrency defaults to the available cores minus one, at least 1.
+* Test.Suite takes shard: "<index>/<total>" (1-based, each part at most nine digits), running one slice of the sorted discovered tests so parallel CI jobs split a run; an index above the total is refused by telo check when written literally (rule TEST_SHARD_INDEX_OUT_OF_RANGE) and at run when computed (ERR_TEST_SHARD_INDEX_OUT_OF_RANGE), an empty slice passes, and Test.SuiteResult carries shard { index, total, discovered } when sharded.
+### Fixed
+* A Test.Suite with no concurrency fails when the host reports no core count, instead of running none of its tests and reporting an empty run.
+
 ## 0.14.2 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.
