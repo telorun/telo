@@ -55,6 +55,7 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readZipEntry, zipEntryNames } from "../src/package/zip.ts";
 
 const require = createRequire(import.meta.url);
 const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -331,8 +332,15 @@ async function runtimeBinary(target, stagingDir, nodeVersion, runtime) {
   const extractDir = path.join(downloadDir, target);
   fs.mkdirSync(extractDir, { recursive: true });
   if (isWindows) {
-    execFileSync("unzip", ["-o", "-q", archivePath, "-d", extractDir], { stdio: "inherit" });
-    return path.join(extractDir, `node-v${version}-${spec.nodeFile}`, "node.exe");
+    // Read in-process: a Windows runner carries no `unzip`.
+    const name = `node-v${version}-${spec.nodeFile}/node.exe`;
+    const archiveBytes = fs.readFileSync(archivePath);
+    const entry = readZipEntry(archiveBytes, name);
+    if (!entry) throw new Error(`${archive} holds no ${name}; it holds ${zipEntryNames(archiveBytes).slice(0, 5).join(", ")}…`);
+    const nodeExe = path.join(extractDir, name);
+    fs.mkdirSync(path.dirname(nodeExe), { recursive: true });
+    fs.writeFileSync(nodeExe, entry.contents);
+    return nodeExe;
   }
   execFileSync("tar", ["xzf", archivePath, "-C", extractDir], { stdio: "inherit" });
   return path.join(extractDir, `node-v${version}-${spec.nodeFile}`, "bin", "node");
