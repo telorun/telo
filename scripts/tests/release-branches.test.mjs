@@ -891,6 +891,32 @@ describe("the record of a release on main", () => {
     assert.match(plan.writes[".changes/ledger.yaml"], /modules\/a:\n {4}version: 1\.1\.0/);
   });
 
+  it("moves a chart's file:// dependency pin with the chart it names", () => {
+    const chart = (name, version, dependency) =>
+      `apiVersion: v2\nname: ${name}\nversion: ${version}\nappVersion: "${version}"\n` +
+      (dependency ? `dependencies:\n  - name: agent\n    version: ${dependency}\n    repository: file://../../agent/chart\n` : "");
+    const root = workspace("0.84.2");
+    put(
+      root,
+      "telo-workspace.yaml",
+      "release:\n  units:\n    - { path: apps/*, ecosystem: { helm: chart }, version: chart/Chart.yaml }\n",
+    );
+    put(root, "apps/agent/chart/Chart.yaml", chart("agent", "0.3.0"));
+    put(root, "apps/plane/chart/Chart.yaml", chart("plane", "0.3.0", "0.3.0"));
+    commit(root, "feat");
+
+    git(root, "switch", "-q", "-c", "release/0.85");
+    put(root, "apps/agent/chart/Chart.yaml", chart("agent", "0.4.0"));
+    put(root, "apps/plane/chart/Chart.yaml", chart("plane", "0.4.0", "0.4.0"));
+    commit(root, "chore(release): version");
+    git(root, "tag", "modules-0.85-1");
+    git(root, "switch", "-q", "main");
+
+    const plan = recordPlanOf(root, "modules-0.85-1");
+    assert.equal(plan.writes["apps/agent/chart/Chart.yaml"], chart("agent", "0.4.0"));
+    assert.equal(plan.writes["apps/plane/chart/Chart.yaml"], chart("plane", "0.4.0", "0.4.0"));
+  });
+
   describe("a record's `>=unreleased` floors", () => {
     const manifest = (version, floor, restriction, reason = "needs a feature") =>
       `kind: Telo.Library\nmetadata:\n  name: A\n  version: ${version}\nrequires:\n  telo: "${floor}"\nrestrictions:\n  - requires: { telo: "${restriction}" }\n    reason: ${reason}\n`;
