@@ -95,15 +95,16 @@ jobs:
             echo "$tag exists: a published build is never replaced; use the next revision" >&2
             exit 1
           fi
-          mkdir assets
-          find addons -name '*.tar.gz' -exec cp {} assets/ \;
-          [ "$(ls assets | wc -l)" -eq 6 ] || { echo "expected six addons (two ABIs, three architectures)" >&2; ls assets >&2; exit 1; }
-          (cd assets && sha256sum * > SHA256SUMS)
+          out="$RUNNER_TEMP/assets"
+          mkdir "$out"
+          find addons -name '*.tar.gz' -exec cp {} "$out"/ \;
+          [ "$(ls "$out" | wc -l)" -eq 6 ] || { echo "expected six addons (two ABIs, three architectures)" >&2; ls "$out" >&2; exit 1; }
+          (cd "$out" && sha256sum * > SHA256SUMS)
           # Each member's hash, the value the module's `sources:` entry pins.
-          for archive in assets/*.tar.gz; do
+          for archive in "$out"/*.tar.gz; do
             echo "$(tar xzOf "$archive" build/Release/better_sqlite3.node | sha256sum | cut -d' ' -f1)  $(basename "$archive")"
-          done | tee assets/MEMBER-SHA256
+          done | tee "$out"/MEMBER-SHA256
           gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
             --title "better-sqlite3 $version for musl, build $REVISION" \
             --notes "Telo's build of better-sqlite3 $version's addon for linux musl, the C++ runtime linked in. Built by modules/sqlite/scripts/build-musl-addons.mjs; each archive holds build/Release/better_sqlite3.node, whose sha256 is in MEMBER-SHA256." \
-            assets/*
+            "$out"/*
