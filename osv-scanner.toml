@@ -205,3 +205,8 @@ reason = "No fix exists in the line in use: zvariant_derive is unmaintained and 
 id = "RUSTSEC-2026-0543"
 effectiveUntil = 2027-02-17
 reason = "No fix exists: chrono is unmaintained, with every version affected. It is reached only through serde_with in Studio's Tauri workspace. Ends when the dependents move to jiff or time."
+
+[[IgnoredVulns]]
+id = "GHSA-p4f5-76q4-ffq7"
+effectiveUntil = 2027-02-17
+reason = "Fix only in a major: vite 5.4.21 comes only from the workspace's test runner, vitest 2.x (devDependencies); the fixed lines are vite >=6.4.6 and vitest >=3. The flaw needs a vite dev server exposed to the network, and no vitest run here starts one. Dev-only: nothing shipped depends on it. Ends when the workspace moves to vitest 3 or later."
