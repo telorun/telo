@@ -11,11 +11,11 @@
     },
     {
       "role": "acme-client",
-      "tag": "v5.8.2",
-      "source": "https://github.com/go-acme/lego/releases/download/v5.8.2",
+      "tag": "v5.10.3",
+      "source": "https://github.com/go-acme/lego/releases/download/v5.10.3",
       "files": [
-        { "arch": "amd64", "name": "lego_v5.8.2_linux_amd64.tar.gz", "sha256": "01ed18fc73c85dba576ebeba4d29e685be975dbacb305831dd353c9f8b6f6907" },
-        { "arch": "arm64", "name": "lego_v5.8.2_linux_arm64.tar.gz", "sha256": "02d61ed21d6361353425fec36305c354cd7666c40079a240f54bcf056dd0bb4b" }
+        { "arch": "amd64", "name": "lego_v5.10.3_linux_amd64.tar.gz", "sha256": "7cc659e72831edb002a772269b8c23eddb258f620ab2b3406bda52ea3223aa24" },
+        { "arch": "arm64", "name": "lego_v5.10.3_linux_arm64.tar.gz", "sha256": "0332bfe7917da3799c1d0e0cba9e4720bdcb757cd7bd2d25495580079be42999" }
       ]
     }
   ]
