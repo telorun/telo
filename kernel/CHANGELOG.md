@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.0 - 2026-12-16
+### Fixed
+* A read-only or missing cache root no longer fails telo module sbom or telo sbom: the layer is read from memory, and a failed write is the warning TELO_CACHE_WRITE_FAILED.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * A child application's failure reaches its caller as data: `ctx.runtime.run(...)` answers `failure` beside `exitCode`, settled with it, holding the failure that ended the child (`code`, `message`, `details`, a `location` with the manifest's URL and 1-based `line` and `column`, and nested `diagnostics`), or `undefined` for a clean exit or a bare non-zero exit request. The child's stderr text is rendered from that same failure by the SDK's `formatRuntimeFailure(failure, display)`, its layout unchanged, and `runtimeFailureCause(failure)` gives its one-line cause: `[<code>] <first line>` of the first failure, with `(+N more)` for the rest. The controller protocol's `Runtime.Exited` gains the optional `failure`, within generation `telo-11`.

@@ -1,6 +1,6 @@
 {
   "name": "@telorun/cli",
-  "version": "0.145.1",
+  "version": "0.146.0",
   "description": "Telo CLI - Command-line interface for the Telo runtime.",
   "keywords": [
     "telo",

@@ -1,4 +1,0 @@
-units:
-  modules/sqlite: Fixed
-body: On musl Linux the SQLite connection now opens with only musl's libc installed; a
-  bare Alpine no longer fails with a missing libstdc++.so.6.

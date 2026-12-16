@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.146.0 - 2026-12-16
+### Added
+* @telorun/analyzer drops describeConfigurations and requiredWhenOf; restrictConfigurations now takes (dimensions, within, space) and returns the kept configurations as a condition.
+### Fixed
+* A REPEAT_NUMERIC_KEY re-reported at an import no longer names a written place inside the importing module's own file.
+* telo check no longer judges an expression once per value of each input it reads, only per value of an input it compares or hands on as its result or to a slot.
+* telo check no longer refuses with BRANCH_UNDECIDABLE a template body's choice decided by a resource that only some configurations declare; it judges each value the resource's input takes.
+* telo check no longer repeats its checks per configuration or per way of deciding a template definition's own choices, so a manifest with many independent choices costs about what one with a few does.
+* telo check no longer slows with the square of an application's resource count: its time grows in proportion to the resources it checks.
+* The module graph drawn in a configuration shows the reference slots a named shape declares in some configurations only as that configuration holds them, and draws the callsCoReferrers fan-out there.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * A library's `imports:` entry may be marked `reexport: true`: the library then re-exports the kinds of that contract its own kinds work with — operations taking them, the contract's only variants of an abstract they take, kinds requiring a zone they provide — and the shapes those kinds name, so an application importing the backend alone writes them under its alias. A name two marked imports both bring is `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at the later import, naming both owners, and `reexport` on an Application's import is `SCHEMA_VIOLATION`.

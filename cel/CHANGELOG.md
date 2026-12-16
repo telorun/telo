@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.0 - 2026-12-16
+### Added
+* A `schemaDependencies` entry now carries `literal: true` where the check read the node's value set, and `schemaOwnTypesAgree` asked at an entry without it compares `const` and `enum` by kind.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * Added the core catalog function `normalize(text, form)`: Unicode normalization to `'NFC'`, `'NFD'`, `'NFKC'` or `'NFKD'`, in both the Node and Rust evaluators. A literal form outside the four names is `CEL_INVALID_ARGUMENT` at check; a computed one fails at evaluation.
