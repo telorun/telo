@@ -187,13 +187,13 @@ describe("the release payload", () => {
       ["THIRD_PARTY_NOTICES", "notices"],
     ]);
     // The native agent's programs ride beside them, each with its role and platform.
-    for (const name of ["telo-agent-0.1.0-linux-arm64", "checksums.txt", "caddy_2.11.9_linux_amd64.tar.gz", "lego_v5.8.2_linux_arm64.tar.gz", "other"]) writeFileSync(join(files, name), name);
+    for (const name of ["telo-agent-0.1.0-linux-arm64", "checksums.txt", "caddy_2.11.9_linux_amd64.tar.gz", "lego_v5.10.3_linux_arm64.tar.gz", "other"]) writeFileSync(join(files, name), name);
     const withPrograms = productFiles({ product: "control-plane", version: "0.1.0", directory: files }).slice(6);
     assert.deepEqual(withPrograms.map((file) => [file.name, file.role, file.arch ?? null]), [
       ["telo-agent-0.1.0-linux-arm64", "agent", "arm64"],
       ["checksums.txt", "agent-checksums", null],
       ["caddy_2.11.9_linux_amd64.tar.gz", "deploy-proxy", "amd64"],
-      ["lego_v5.8.2_linux_arm64.tar.gz", "acme-client", "arm64"],
+      ["lego_v5.10.3_linux_arm64.tar.gz", "acme-client", "arm64"],
     ].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
     const upstream = upstreamImages(readFileSync(join(ROOT, "apps", "agent", "upstream-releases.json"), "utf8"));
     assert.deepEqual(upstream.map((image) => image.role), ["deploy-proxy", "acme-client"]);
