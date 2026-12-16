@@ -35,7 +35,7 @@ use tokio::time::timeout;
 use super::{docker, docker_lines, state_dir};
 
 pub const CADDY: &str = "caddy@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b";
-pub const LEGO: &str = "goacme/lego@sha256:35bc1a435059c2404229a97485668e74c1152dd0233fbe896bfc18c3961e6392";
+pub const LEGO: &str = "goacme/lego@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3";
 
 /// Has an image of the engine's, by its digest.
 pub fn pulled(image: &str) -> String {
