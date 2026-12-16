@@ -1,4 +1,0 @@
-units:
-  apps/agent: Security
-body: The agent runs lego 5.10.3, built without CVE-2026-97044, CVE-2026-97047,
-  CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053, which the 5.8.2 it ran carries.

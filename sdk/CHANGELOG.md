@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.146.0 - 2026-12-16
+### Added
+* A Rust controller can parse, canonicalize and merge named type schema references (`telo://<module>/<type>`) through `telorun-sdk-core`, as the Node SDK does.
+### Fixed
+* A durable step retry with jitter or a fractional factor no longer fails to park: the journaled due instant is now a whole number of milliseconds.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * A child application's failure reaches its caller as data: `ctx.runtime.run(...)` answers `failure` beside `exitCode`, settled with it, holding the failure that ended the child (`code`, `message`, `details`, a `location` with the manifest's URL and 1-based `line` and `column`, and nested `diagnostics`), or `undefined` for a clean exit or a bare non-zero exit request. The child's stderr text is rendered from that same failure by the SDK's `formatRuntimeFailure(failure, display)`, its layout unchanged, and `runtimeFailureCause(failure)` gives its one-line cause: `[<code>] <first line>` of the first failure, with `(+N more)` for the rest. The controller protocol's `Runtime.Exited` gains the optional `failure`, within generation `telo-11`.

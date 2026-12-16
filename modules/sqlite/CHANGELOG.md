@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 - 2026-12-16
+### Fixed
+* On musl Linux the SQLite connection now opens with only musl's libc installed; a bare Alpine no longer fails with a missing libstdc++.so.6.
+
 ## 0.18.0 - 2026-12-13
 ### Added
 * Re-exports the sql operations (Query, Command, Selection, Transaction), so an application imports this module alone and writes them under its alias.
