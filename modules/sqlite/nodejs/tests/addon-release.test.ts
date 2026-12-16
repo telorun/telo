@@ -16,5 +16,17 @@ describe("better-sqlite3", () => {
     );
 
     expect(wrapper.version).toBe(moduleDoc.sources["better-sqlite3"].version);
+    expect(wrapper.version).toBe(moduleDoc.sources["better-sqlite3-musl"].version);
+  });
+
+  it("stages every musl addon from Telo's own build, never upstream's", () => {
+    const moduleDoc = parseAllDocuments(readFileSync(join(here, "../../telo.yaml"), "utf8"))[0]!.toJSON();
+    const muslPaths = moduleDoc.native
+      .filter((entry: { libc?: string }) => entry.libc === "musl")
+      .map((entry: { path: string }) => entry.path)
+      .sort();
+
+    expect(muslPaths.length).toBeGreaterThan(0);
+    expect(Object.keys(moduleDoc.sources["better-sqlite3-musl"].entries).sort()).toEqual(muslPaths);
   });
 });

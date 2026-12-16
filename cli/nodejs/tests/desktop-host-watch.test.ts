@@ -150,6 +150,23 @@ describe.skipIf(process.platform === "win32")("telo run --watch as the desktop h
     expect(await run.exited).toBe(0);
   }, 180_000);
 
+  it("keeps the refusal up while a generation re-adopting the kept window has not started", async () => {
+    const session = scratch();
+    const { run, edit } = watched(session, { title: "One" });
+    await opened(session.log, "mainWindow");
+    edit({ title: "One", failing: true });
+    await opened(session.log, "telo.startup");
+    // A second save of the same text starts another generation, which adopts the window and fails again.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    edit({ title: "One", failing: true });
+    await until("the second refusal", () => named(session, "Window.Navigate", "telo.startup").length > 0);
+    await settle();
+    expect(named(session, "Window.Close", "telo.startup")).toEqual([]);
+    expect(named(session, "Window.Close", "mainWindow")).toEqual([]);
+    run.child.kill("SIGTERM");
+    expect(await run.exited).toBe(0);
+  }, 180_000);
+
   it("restarts the host when the need's identifier changes", async () => {
     const session = scratch();
     const { run, edit } = watched(session, { identifier: "run.telo.tests.watched" });

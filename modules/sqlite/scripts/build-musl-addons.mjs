@@ -70,11 +70,21 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+/** A dropped connection or a 5xx is tried again, four attempts in all; the last failure is thrown. */
 async function download(url) {
-  process.stderr.write(`fetching ${url}\n`);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`could not fetch ${url}: HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+  for (let attempt = 1; ; attempt++) {
+    process.stderr.write(`fetching ${url}\n`);
+    try {
+      const response = await fetch(url);
+      if (response.status >= 500) throw new Error(`could not fetch ${url}: HTTP ${response.status}`);
+      if (!response.ok) throw Object.assign(new Error(`could not fetch ${url}: HTTP ${response.status}`), { final: true });
+      return Buffer.from(await response.arrayBuffer());
+    } catch (err) {
+      if (err.final || attempt === 4) throw err;
+      process.stderr.write(`attempt ${attempt} failed (${err.message}); retrying\n`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+    }
+  }
 }
 
 /** The version `nodejs/package.json` pins the bundled wrapper at: the addon is built from the same. */

@@ -162,6 +162,8 @@ export class DesktopHostSession implements ControlHandler {
   private readonly replaced = new WeakSet<ControlConnection>();
   /** The first kernel generation of this session has started: the splash is not shown again. */
   private firstStarted = false;
+  /** Whether the current generation reached `Kernel.Started`; a later one closes `telo.startup` only then (§5.10). */
+  private generationStarted = false;
   private nextOrder = 0;
   private hostWindows = 0;
   /** Some window or tray icon has been open: from then on, none left open is a reason to stop. */
@@ -229,6 +231,7 @@ export class DesktopHostSession implements ControlHandler {
    */
   startupCompleted(): void {
     this.firstStarted = true;
+    this.generationStarted = true;
     this.answersAwaitAcceptance = false;
     this.flow.complete();
     this.splash?.end();
@@ -243,6 +246,7 @@ export class DesktopHostSession implements ControlHandler {
    */
   replaceGeneration(): void {
     this.keepOpen();
+    this.generationStarted = false;
     this.flow.restart();
     this.startupDismissed = false;
   }
@@ -601,9 +605,13 @@ export class DesktopHostSession implements ControlHandler {
     );
   }
 
-  /** Closes both host windows; nothing flickers because the application's own window is shown first. */
+  /**
+   * Closes both host windows; nothing flickers because the application's own window is shown first.
+   * `telo.startup` stays while it shows a refusal, and under `--watch` until the generation has started.
+   */
   private async closeHostWindows(): Promise<void> {
     await this.closeHostWindow(SPLASH_WINDOW);
+    if (this.flow.failed || (this.firstStarted && !this.generationStarted)) return;
     await this.closeHostWindow(STARTUP_WINDOW);
   }
 
