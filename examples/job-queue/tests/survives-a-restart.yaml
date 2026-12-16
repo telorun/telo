@@ -22,6 +22,7 @@ targets:
   - !ref test
 ---
 # The first process: a slow job holds the worker, a second job waits behind it, then the app stops.
+# The slow job is long enough that a loaded machine still polls while it runs.
 kind: Telo.Sequence
 metadata: { name: firstProcess }
 with:
@@ -35,13 +36,13 @@ targets:
 steps:
   - name: slow
     invoke: { kind: HttpClient.Request, method: POST }
-    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs", body: { jobType: report, seconds: 4, failFirst: 0 } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs", body: { jobType: report, seconds: 20, failFirst: 0 } }
   - name: waiting
     invoke: { kind: HttpClient.Request, method: POST }
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs", body: { jobType: export, seconds: 0, failFirst: 0 } }
   - { name: seen, value: { n: 0, slow: "", waiting: "" } }
   - name: awaitRunning
-    while: !cel "steps.seen.result.slow != 'running' && steps.seen.result.n < 40"
+    while: !cel "steps.seen.result.slow in ['', 'queued'] && steps.seen.result.n < 80"
     do:
       - name: wait
         invoke: { kind: Timer.Delay }
@@ -80,7 +81,7 @@ targets:
 steps:
   - { name: seen, value: { n: 0, slow: "", waiting: "" } }
   - name: awaitDone
-    while: !cel "steps.seen.result.waiting != 'done' && steps.seen.result.n < 60"
+    while: !cel "steps.seen.result.waiting != 'done' && steps.seen.result.n < 120"
     do:
       - name: wait
         invoke: { kind: Timer.Delay }

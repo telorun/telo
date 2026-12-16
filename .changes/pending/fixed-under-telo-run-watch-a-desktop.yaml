@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: Under telo run --watch, a desktop app's boot refusal in telo.startup stays up when
+  a second save starts another generation, closing only once one starts.

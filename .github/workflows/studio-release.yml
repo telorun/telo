@@ -173,9 +173,9 @@ jobs:
       # released one, not a build made here: the server's own release (studio-server-release.yml)
       # prepares what it embeds (the signed telo release, Caddy, the session router, Studio's web
       # build) with release root keys, and repeating that preparation here would be a second copy of
-      # it. Its version is the one `apps/studio-server` holds at this tag. Publish starts the two
-      # releases together, so the step waits for the server's release to be published (a draft is
-      # not), then holds the download to the release's `checksums.txt`. A failure fails the release:
+      # it. Its version is the one `apps/studio-server` holds at this tag. Publish starts this build
+      # once the server's job succeeded, so the release must already be published (a draft is not);
+      # the step fails at once otherwise, then holds the download to the release's `checksums.txt`. A failure fails the release:
       # an editor that cannot run anything is the outcome the sidecar exists to prevent.
       - name: Stage the telo-studio-server sidecar
         shell: bash
@@ -195,11 +195,10 @@ jobs:
           libc=""
           [ "$SERVER_OS" = linux ] && libc="-gnu"
           name="telo-studio-server-$version-$SERVER_OS-$SERVER_ARCH$libc$exe"
-          for attempt in $(seq 1 60); do
-            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo true)" = false ]; then break; fi
-            echo "waiting for the release $tag ($attempt/60)"
-            sleep 60
-          done
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo true)" != false ]; then
+            echo "$tag is not published; run studio-server-release.yml for this tag first" >&2
+            exit 1
+          fi
           mkdir -p "$RUNNER_TEMP/server"
           gh release download "$tag" --dir "$RUNNER_TEMP/server" --pattern "$name" --pattern checksums.txt
           sum="sha256sum"

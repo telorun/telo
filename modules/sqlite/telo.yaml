@@ -66,12 +66,6 @@ sources:
         { upstream: node-v137-linux-arm64, member: build/Release/better_sqlite3.node, sha256: 59076f58524ca20436960cbbcc2e6ba76bb574653e21334079ca85e37da6c19d, executable: true }
       ./native/linux-arm-gnu-node-137/better_sqlite3.node:
         { upstream: node-v137-linux-arm, member: build/Release/better_sqlite3.node, sha256: de88a0732430c4a53132196c86fda38488715940b7088403a71b6907671120d5, executable: true }
-      ./native/linux-amd64-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: b86cccee39f20ebf631a11944e3283af569cb348054398d1918d4fccd71b620c, executable: true }
-      ./native/linux-arm64-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 8d371bd46053a46c623f33d029da37d63ebbe51d34dcab1c4b07e16b49b58731, executable: true }
-      ./native/linux-arm-musl-node-137/better_sqlite3.node:
-        { upstream: node-v137-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: d39aa112b943152173e4f4663239213699afc21fa93e3f29bcf67f4c983704ae, executable: true }
       ./native/darwin-amd64-node-137/better_sqlite3.node:
         { upstream: node-v137-darwin-x64, member: build/Release/better_sqlite3.node, sha256: 4f4782e3b6f75fecc796f7a5eca8da73f15e5fc6905c54b553cd53c288f8a86e, executable: true }
       ./native/darwin-arm64-node-137/better_sqlite3.node:
@@ -86,12 +80,6 @@ sources:
         { upstream: node-v141-linux-arm64, member: build/Release/better_sqlite3.node, sha256: eb13c62721b3120e356982a0c222c4b02b7984a8e07cc45dd1296a365b55e35a, executable: true }
       ./native/linux-arm-gnu-node-141/better_sqlite3.node:
         { upstream: node-v141-linux-arm, member: build/Release/better_sqlite3.node, sha256: 32abc73ad8958094c0c878a8ef49cefb8dcbba137ee7375519c620e5fa6eae5b, executable: true }
-      ./native/linux-amd64-musl-node-141/better_sqlite3.node:
-        { upstream: node-v141-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: faf3307db1bae13ecfd50536f15652e42eddcd899da9181045437b0346d9e73e, executable: true }
-      ./native/linux-arm64-musl-node-141/better_sqlite3.node:
-        { upstream: node-v141-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 24276097a84efac24e42b30e2eb78add06312fcc830df51982ba481c36a9826f, executable: true }
-      ./native/linux-arm-musl-node-141/better_sqlite3.node:
-        { upstream: node-v141-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: d0ae1ce7f675c6fc32a3238f60471ef43d63db2a361547a7d2207eee791041f3, executable: true }
       ./native/darwin-amd64-node-141/better_sqlite3.node:
         { upstream: node-v141-darwin-x64, member: build/Release/better_sqlite3.node, sha256: a1fb779f89d6cebd6a6293d14ec741e85d1cb676a9c2c682a96a07b08ceb7676, executable: true }
       ./native/darwin-arm64-node-141/better_sqlite3.node:
@@ -100,6 +88,32 @@ sources:
         { upstream: node-v141-win32-x64, member: build/Release/better_sqlite3.node, sha256: ee775ccb734ad55bfff09d88f7dcfbe2f8b73de23d720a76f2a439f0eb137c87, executable: false }
       ./native/windows-arm64-node-141/better_sqlite3.node:
         { upstream: node-v141-win32-arm64, member: build/Release/better_sqlite3.node, sha256: f91e6dc34ed52f976053bfceb533ff261cf99ab3f38d62de656d4c44d1a784e2, executable: false }
+  # Telo's own musl builds, the C++ runtime linked in; upstream's need libstdc++ (docs/design-notes.md).
+  better-sqlite3-musl:
+    version: 12.8.0
+    purl: pkg:npm/better-sqlite3
+    contains:
+      - purl: pkg:generic/sqlite
+        version: 3.51.3
+        cpe: "cpe:2.3:a:sqlite:sqlite:3.51.3:*:*:*:*:*:*:*"
+        # Tag version-3.51.3.
+        vcs: { url: "git+https://github.com/sqlite/sqlite", revision: a5333afb9ad1aa473f8963b92caeaa955f47dc74 }
+    url: https://github.com/telorun/telo/releases/download/sqlite-musl-addons-v{version}-1/better-sqlite3-v{version}-{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./notices/better-sqlite3.LICENSE]
+    entries:
+      ./native/linux-amd64-musl-node-137/better_sqlite3.node:
+        { upstream: node-v137-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: 5d15d801a723dc55a408568f64e0e09c5004be11044232a558da90dfe0c54be7, executable: true }
+      ./native/linux-arm64-musl-node-137/better_sqlite3.node:
+        { upstream: node-v137-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 2360af357a56b98bda106f57e63d19e23fece814c1556c8871f262153b7e37bc, executable: true }
+      ./native/linux-arm-musl-node-137/better_sqlite3.node:
+        { upstream: node-v137-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: 41a5b1d84ad777930c2e0eef2358bacced8676393f379e65397ee5c1f31497b8, executable: true }
+      ./native/linux-amd64-musl-node-141/better_sqlite3.node:
+        { upstream: node-v141-linuxmusl-x64, member: build/Release/better_sqlite3.node, sha256: 835273f50a9f458c899a1eae0bd06747e23da2baeb71686f5d807c182ee2aab7, executable: true }
+      ./native/linux-arm64-musl-node-141/better_sqlite3.node:
+        { upstream: node-v141-linuxmusl-arm64, member: build/Release/better_sqlite3.node, sha256: 10e5cdc0365f29de23895c42d210cedebedc67d74d4ca42d45345857b79f2a1f, executable: true }
+      ./native/linux-arm-musl-node-141/better_sqlite3.node:
+        { upstream: node-v141-linuxmusl-arm, member: build/Release/better_sqlite3.node, sha256: d9678bb0a0d8dcaf80dbbd2edb3da9455835c61b31edfc25804e3c1a5927a6cf, executable: true }
 ---
 kind: Telo.Definition
 metadata:
