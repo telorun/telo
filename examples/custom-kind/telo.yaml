@@ -12,8 +12,8 @@ metadata:
 requires: { telo: ">=0.128.0" }
 imports:
   Notify: ./notify
-  Http: ../../modules/http-server
-  Console: ../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - !ref demo
 ---

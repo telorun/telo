@@ -55,13 +55,13 @@ metadata:
     discovers offline against the same port.
 imports:
   HubTools: ../hub-tools
-  Http: ../../../../../../modules/http-server
-  PlainText: ../../../../../../modules/plain-text-codec
-  Stream: ../../../../../../modules/stream
-  Sql: ../../../../../../modules/sql
-  SQLite: ../../../../../../modules/sqlite
-  Timer: ../../../../../../modules/timer
-  Run: ../../../../../../modules/run
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  PlainText: oci://ghcr.io/telorun/plain-text-codec@0.13.0#sha256-5SYX6XdyzLJHKlQ_09wjaTYMYuKXdsz9xXV3NUs-f4s
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Sql: oci://ghcr.io/telorun/sql@0.33.0#sha256-6eoSvDcVc-aaIaBnlyyIYaKQK3PlD2tCeWYb2YS1oWc
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.1#sha256-SeYCQbAct09C0JttVFu-fddV3rQsLuMIDMYfQ99z93Q
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
 ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref schema

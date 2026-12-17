@@ -6,7 +6,7 @@ metadata:
     Unit test: invoke the pricing rule directly, with no server and no HTTP.
     The library exports the instance, so the test dispatches the very resource
     the application mounts — not a copy of it.
-imports: { Cart: ../cart, Assert: ../../../modules/assert }
+imports: { Cart: ../cart, Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY }
 targets:
   - !ref test
 ---

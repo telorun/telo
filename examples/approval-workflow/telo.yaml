@@ -11,14 +11,14 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Local: ../../modules/durable-local
-  Journal: ../../modules/durable-journal-file
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  SQLite: ../../modules/sqlite
-  Run: ../../modules/run
-  Timer: ../../modules/timer
+  Local: oci://ghcr.io/telorun/durable-local@0.8.0#sha256-wgBj0un8-v7wccPo4_I2ZH0YEGXiscEVbKBCjSvx020
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.10.0#sha256-C07tFoLNu3LyJsbZieQLH9wLlDd9RF0HnD34_u-EgK4
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Ui: oci://ghcr.io/telorun/ui@0.21.0#sha256-LRrzAcNuS0mzwo4GOtTItMyibo4t5X1ErT1SC01D4ow
+  UiReact: oci://ghcr.io/telorun/ui-react@0.23.0#sha256-K1alUxXblTb1N5YZfqiAvgOGaTUqoTlu11Bo0mPBJTU
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.1#sha256-SeYCQbAct09C0JttVFu-fddV3rQsLuMIDMYfQ99z93Q
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
 targets:
   - !ref migrate
   - !ref server

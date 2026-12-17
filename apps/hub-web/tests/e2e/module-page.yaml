@@ -9,9 +9,9 @@ metadata:
     head and heading; the slashless path redirects to the canonical one keeping
     the query; an unknown ref and an unknown `?version=` are 404s.
 imports:
-  HttpClient: ../../../../modules/http-client
-  Html: ../../../../modules/html
-  Assert: ../../../../modules/assert
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Html: oci://ghcr.io/telorun/html@0.4.1#sha256-mIkBd8Uaf4838k6dva36RpshdRSVlVHl20iy4kWNW4s
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
 targets:
   - !ref modulePage_RendersSeededModule
   - !ref modulePage_SlashlessRedirectsKeepingQuery
