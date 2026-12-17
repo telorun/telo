@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: The standalone telo for musl on arm64 loads native add-ons such as SQLite; they no
+  longer fail with `symbol not found`.
