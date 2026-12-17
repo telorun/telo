@@ -3,21 +3,21 @@
 # `release verify` reconciles it against the registries.
 units:
   analyzer:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256--1fTGBOsnYpVnd_OvRPTDU6b3flIr7-E1UWUoDQTw0U
+        rust: sha256-AlaU5bYbp1s1EUXCVy8hw5HZ8uC0gXp3_MY6gDY9Y7Y
       npm:
-        nodejs: sha256-xnEdwiTUWTL5HqmrXWHBSxCjsGR9pbx8opFD9RNmVaI
+        nodejs: sha256-Wt6j1LihuJHC5T0hKGzUt3bwaVDzqamRGaW4TV2wlTY
   apps/agent:
-    version: 0.5.0
+    version: 0.5.1
     layers:
       cargo:
-        .: sha256-Fn7Mn02jAJs21tfrB0NeexgfKRmcVNoIsrf1Lc88pz0
+        .: sha256-BSpMylOxB07rUK8tTiuxllR1FOwnDGNTcckFRU9wfvk
       docker:
-        .: sha256-_NeWgVmgOEeofJGJ27aCKXyYilPsyxOX1lWRTEyejk8
+        .: sha256-N0nLyeW6XO-CUlVyzTXOsUjj-erHSkcfo15ocUOH6Ro
       helm:
-        chart: sha256-8agg-ZbSVjdVimQjuDJqiW8DC4jLobF69FywdoBGemU
+        chart: sha256-jQOvHWLw5j5-Jqjh3N9DIXlWIGvsamn1BCneCiH55mg
       payload: sha256-wHKIYFKPjWwhLPWYwFDIRQNnwkcpcfWHPRPKU0qOEcM
   apps/authoring-agent:
     version: 0.46.1
@@ -34,15 +34,15 @@ units:
           manifest: sha256-wgpePgSfTsyvdpQXIZW8mv0VBMK8JKMgCUxCq9uUq2g
           sbom: sha256-tdA0MKUX4DACG3o9HFQPPHmkywFdhxbeH7v9053QYg8
   apps/control-plane:
-    version: 0.5.0
+    version: 0.5.1
     layers:
       cargo:
-        .: sha256-vm2m6TqGAD8DwfSq6SiChk7PIvImJ37xtRpkkUWvy1I
+        .: sha256-P9z6RaI1vBbafMqZI0J6e7XukGOzod5BzqGzoeF3yHo
       docker:
-        .: sha256-tB_KjDRoWqy0gBpr6Rc8AXmLtOXiZLOd_5kGbzCwXCo
+        .: sha256-qFOGem2jRz5t511cRK2VcAaICOSAPGnjUy1LJUCOeBY
       helm:
-        chart: sha256-9OgdrSU1G0WejB20_k2GkNRXN4mPyultiDmRhKBPLB0
-      payload: sha256-qk3bd-kx3A254vT0BXE4dRHiE6rziHhnPBn3QPFUVCA
+        chart: sha256-TRI-Ss9AbCE6JqiF7WdcVXWVVbAzRXQ74VvumgKTk7A
+      payload: sha256-NcylHplRWBt0oaA5hXMSvqhlwhyvCVyzVeZlkWgcQeE
   apps/docker-runner:
     version: 0.24.0
     layers:
@@ -96,18 +96,18 @@ units:
       npm:
         .: sha256-MGUXPOI-dW1S6n1HW2rWn_4IAMXxOODkTe35vujJhYo
   apps/studio:
-    version: 0.47.0
+    version: 0.47.1
     layers:
       docker:
-        .: sha256-wtaXh4yYf6B6Ej3Y3h7qmwD0OzbBgPhioDMyJOR82-4
+        .: sha256-iBHMc3VYpK0Em7vuTv8Brt11JZMz8bt7IH6uAKoVi4c
       helm:
-        chart: sha256-Pg3SylBaW1YqAa_X9gFcoNcnj2c68Z1b4XYH6Uvxssc
+        chart: sha256-nKkUgnAcMMKoUCIOUgDmDy3OdCRRLvDYespY21UNfmg
   apps/studio-server:
-    version: 0.3.0
+    version: 0.3.1
     layers:
       cargo:
-        .: sha256-CzEC8SEwX0zZq6dZhrI-Ihs4vyBL5NajVE_BDoquVoc
-      payload: sha256-759Ea9aOifA8q1vMkzgV2O1ro3MtgB9hJmHqt7POpJU
+        .: sha256-JOPtI4W1kjwV9uCYdfhicdN2G2DuK5vh_hoN711aoyM
+      payload: sha256-oy_gdTLmaIiIoK0WG46KTaHfwOiMj0rrhjkg1IVKAOQ
   blueprints/agent-app:
     version: 0.15.1
     registry: oci://ghcr.io/telorun/blueprints
@@ -127,14 +127,14 @@ units:
           manifest: sha256-n85UwMI79tqnj2dqysB2m9knaaW4IFiovdl_HlEvaHQ
           sbom: sha256-YM0-ec0I5tjn-gB_EqwJpIxqvVHffdwFrmWwRw-jA4U
   blueprints/monitoring:
-    version: 0.4.0
+    version: 0.4.1
     registry: oci://ghcr.io/telorun/blueprints
     layers:
       telo:
         .:
           common: sha256-DS7t92xNPM_LO9jbJn7stpWC4cwGrU3GKxcLduvPwgc
-          manifest: sha256-ju-wPZXGRuW-CiMxaNkH3tIaYozNe-rnW0MdInVOmts
-          sbom: sha256-M2MU4QrlGlv4jYaaj3q43Z-FM7epJlem_9TxONXXg3s
+          manifest: sha256-LY301dtuX8YgCYeyZuTVCpnxCbFzDlFBaje-tEOOnnE
+          sbom: sha256-Mb46EeO2nYjPibdK0xKGvuk4mze36FRb5zOt7EDhWQ0
   blueprints/scheduled-jobs-app:
     version: 0.3.2
     registry: oci://ghcr.io/telorun/blueprints
@@ -154,39 +154,39 @@ units:
           manifest: sha256-f9dD9eFGFfZbWorqlbNcItsx7raNMvH_BBnbE5gMuS4
           sbom: sha256-vIga7CMVC-4aQS8-wKmM8QIgn-rImpiIdyAEDeNhOuM
   cel:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-7CNa727pQrQPS7SA0wuQm9rRbAwJuvwi7CUL6BNzcNg
-        rust/value: sha256-ROJeOwqTWYO2w0_9JCtLMU5IHbXhg7LC7T4aV0LjemY
+        rust: sha256-J8Ty6zwIyokAODtGgghi7My53d-bHW97ewZWNxlSxSM
+        rust/value: sha256-wON3v9-qSmRs_yvrbCLhTf192JplpbU8JszpU46d-JU
       npm:
-        nodejs: sha256-GTxKZuTCKKM6YUzrlobqrU0Os_k14sY0wBoTd6UNgVQ
+        nodejs: sha256-SIbfkW_WE93u1RG7EF5NQzNcGlWs4d8aeZkk44kUglY
   cli:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-hdn8LJ-7tlqMjpIVnzwsU2CEsYM42jPkEs8rfiFFzBk
-        rust/desktop-host: sha256-uYAbvVB4ZRiFrVs_tjLyinDcJuven9bWZ04tRa7Rdqg
+        rust: sha256-KLgSZoE7VYmt49FlZrzP1vtoltK9VUXhmT23jsbui3c
+        rust/desktop-host: sha256-cJ-Cea2yQjXsqCuwXGUQCV5TaDOgxolQ24kpumNQd9I
       npm:
-        nodejs: sha256-0wg7uyBNy2ouVjTSVbLOd3EOV_cydPwQmXOefVtbAXw
+        nodejs: sha256-Lh6tcq89YvSwCtISEQYVGEbwAhL_LDgH8RZ32Gfj2vY
   ide/vscode:
-    version: 0.16.0
+    version: 0.16.1
     layers:
-      payload: sha256-qICh_pF9hiUSnaiuk6fl4FZzB6QFBR2SYXj_k618dcw
+      payload: sha256-HXEyfzyB7EY2HXS3GfbUjqzZY6qzKxi0sTdubwgghoA
   kernel:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-gfnefOVbSSqTXyBh3Ql2mvON7Ok2La0Zc1aagcEAH44
+        rust: sha256-91Wx5jqDXZkVTi-39rlUHTbUVKqo8AvPEHmLTbbdFaA
       npm:
-        nodejs: sha256-AwTqV8h8cvFlWe2puYo-CroKqHGJWjormyLelK9pb38
+        nodejs: sha256-5xeWMaH9eYevpMQ8O0jgtKf02uPUg7Wk5DhicBukxsU
   message-format:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-V5lT0xTJQjReIhHF2LMr9YgNH8azN7K71S_cDXXwx1o
+        rust: sha256-kgcZDxCfwosGDVUg9mmYG8e0kq21RzR51FxkQfqEYqE
       npm:
-        nodejs: sha256-y40ntAlIK4et7IzqSul8bdBxi8AJG1w_FQetES0uOl0
+        nodejs: sha256-vao8WaIAgjQ-Wok87yhN7uGSfSjjf2aPtUzLYLVqRs4
   modules/ai:
     version: 0.39.1
     registry: oci://ghcr.io/telorun
@@ -3057,7 +3057,7 @@ units:
           manifest: sha256--1SLoAAT5xf7PzZ36McfCzvTgjmxBOf8WApZCs3tsfM
           sbom: sha256-tpQ-thnT61cDHb5NXQ7Q3XMbrjsLuiV5Z_n9s4V5zJs
   modules/ui-react:
-    version: 0.23.0
+    version: 0.23.1
     registry: oci://ghcr.io/telorun
     layers:
       telo:
@@ -3067,20 +3067,20 @@ units:
           common: sha256-DS7t92xNPM_LO9jbJn7stpWC4cwGrU3GKxcLduvPwgc
           controller/js: sha256-xvLGRTsPvwzmlzQfLrsOi9zaOjhPPwLtb8OBPtokj3Q
           library/js: sha256-KbXXzxpjwKyZCfawyzySMEZljYcaIRwxeH9YJYoHRM0
-          manifest: sha256-92KD6-iCpX_NzVQahNjeQ8F21VZyS7a0waitcGLuDtw
-          sbom: sha256-V7g1PTy09ZQWRhB7em9ViIfhFuK7ncmINnBpia3XHnw
+          manifest: sha256-FTExvmEKg1MjZniA9-lsn-w_FX-sNMIqpfs7rVFABy4
+          sbom: sha256-ZXjQLIEHYYwbbGNGmdhJ3GiHPtdY_BDsCLrQU_OO5h8
   modules/ui-react-conformance:
-    version: 0.19.0
+    version: 0.19.1
     registry: oci://ghcr.io/telorun
     layers:
       telo:
         .:
           common: sha256-DS7t92xNPM_LO9jbJn7stpWC4cwGrU3GKxcLduvPwgc
           controller/js: sha256-qp9V-LWDEVFFw0EkB4bpCwHQFaZZ4aGZgYlrfwQm8Sg
-          manifest: sha256-s8WUzZJQDVyiE-1bYdXze1iJivC93KOUnm0TNEgxHXY
-          sbom: sha256-uI-KbVLd61Cbe8mpDgcLzuNarCRVM5mc1QG5_K3WmJk
+          manifest: sha256-lgyigoQ-_WHmF42uIq2-ruhncVAKofQhdSMIsmPvadE
+          sbom: sha256-PbIzA4kJqI15xZ_NDWyrqtaTvRmUoi9oVcVaDk-aVrs
   modules/ui-react-radix:
-    version: 0.19.0
+    version: 0.19.1
     registry: oci://ghcr.io/telorun
     layers:
       telo:
@@ -3088,8 +3088,8 @@ units:
           assets: sha256-0MvQqa4Eg5qOIcHjKd569kgA2E21Fkrdd31lxzE7PsU
           browser/esm+ui_react_controls-7: sha256-dEkRtd2JsJNDUaysK00-I5MreoI2ooKeWcpGiHAniXk
           common: sha256-DS7t92xNPM_LO9jbJn7stpWC4cwGrU3GKxcLduvPwgc
-          manifest: sha256-7_CY8BR_Jqz863I1K2lq7CTSAp2i9N8zX-Nzd_g4VuM
-          sbom: sha256-7stUjL_mlxhmgDyS1vlhf8m_wnR-EKZouMj3L-IZyF8
+          manifest: sha256-zYhB13NULdZbwZo8Vzb7H59gc-SdCnZktYf-EpgJ1dc
+          sbom: sha256-530rluA3m1O_FJg2xK_ClyiGZcXaXUG2N4CR3IKocFA
   modules/url:
     version: 0.2.0
     registry: oci://ghcr.io/telorun
@@ -3216,20 +3216,20 @@ units:
       cargo:
         .: sha256-XcG-FlMOkfyRZ_6dtLwrEMugi8gfF1ysMajiFw7Sj-Q
   packages/ide-support:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       npm:
-        .: sha256-LSj_qof-Lghu0hvdXz4K66lhASvdW1Y791ARp7hsI5Q
+        .: sha256-rOZhmp-HOCS-4EpGqZCUERrsHKVmLzbqV6CsDKs-H0g
   packages/language-host:
     version: 0.9.0
     layers:
       npm:
         .: sha256-R0d_JFlcm8MXpdFeb4Gw6dCgnUjPFVYP9DIr_w0d3mU
   packages/language-server:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       npm:
-        .: sha256-5A40ZBq4wXwsnzi3yWN7DcC33TZhuyYkQtcqJnzjZ68
+        .: sha256-6pHBmuXSTQv_GEmGSxFvPYVjGq0kKEPJykH0Ny5cqj4
   packages/oci-client:
     version: 0.3.0
     layers:
@@ -3279,19 +3279,19 @@ units:
       npm:
         nodejs: sha256-rKb7JEJGkhaeMx8Ep4X_wbEoFPVJo9QgUPdykqbEcZo
   sdk:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-5FMrn9KShewCknswx_tb2m91JUTKWzh5t0Ycn9nL8nQ
-        rust/core: sha256--V9daTPmItn24i8Lc-v2RnMeFNtRogML5_j3fKjxpEU
-        rust/macros: sha256-vf0U9KiuD1JqGXuOtpPvfDx7GHOIX9ScDJHCnhnZ7-E
+        rust: sha256-sPuX-Q6SDBidm2eBmo8SfmHaU1hUg1c6wPhBvCOWSGA
+        rust/core: sha256-8dheLxEdkiHwAMk5HR_rXtoHxlYl_MfpwaMn1Kig7hk
+        rust/macros: sha256-fJxjbynzA6scq0ls5l7TzNRqWVMra-_vWkCc2C_NHIs
       npm:
-        nodejs: sha256-7I-sYSVZIsWyNfJHPN6WLE0U9wahrfk52Dhrlk3--cM
+        nodejs: sha256-OX7gVQ26cbfg7wqtHiDB5QnUuWqGDNTo62U6sm1lGC8
       payload: sha256--t4KFp1g0aOo7O-ZMmAuWnw9ynGVog0qWBHEzeGv_iQ
   templating:
-    version: 0.146.0
+    version: 0.146.1
     layers:
       cargo:
-        rust: sha256-ip8m6WMI1i1UFk1t1dbK598Gy-TPzY184UDBoDmHHKg
+        rust: sha256-43VLzjAFNme1Fqd6BXJFPFc71K62NU_8EMJ7UmpkEMU
       npm:
-        nodejs: sha256-5AlxThlQ9S2K-oDXg3RlubUNwO_44VaDQZNAXqxq3hY
+        nodejs: sha256-OwNEJSewc8O9AGWC6_0gZZONG6RVFb4vplMVMo96IiI
