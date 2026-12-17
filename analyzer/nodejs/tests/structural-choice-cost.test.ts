@@ -128,13 +128,44 @@ function expectLinear(keys: ReadonlyMap<number, Measured["keys"]>): void {
   }
 }
 
+/** The work one analysis does, counted: keys judged per family and the analyses of the other passes' own runs. */
+async function workDone(name: string, text: string): Promise<Record<string, number>> {
+  const loaded = await loadGenerated(name, text);
+  const work: Record<string, number> = { "cel keys": 0, "schema keys": 0, "relation keys": 0, "own runs": 0 };
+  const stop = observeKeyCosts((cost: KeyCost) => {
+    if (cost.kind === "key-presence") work[`${cost.family} keys`]!++;
+  });
+  const stopRuns = observeAnalysisRuns((purpose) => {
+    if (purpose === "own") work["own runs"]!++;
+  });
+  try {
+    new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
+  } finally {
+    stop();
+    stopRuns();
+  }
+  return work;
+}
+
 describe("definitions beside one another", () => {
-  it("cost the same each, however many there are", async () => {
+  it("cost the same each, however many there are: the work done grows exactly linearly", async () => {
+    // Equal steps of 50 and 100 definitions: a constant cost each makes the second step three times the first.
+    const at = new Map<number, Record<string, number>>();
+    for (const p of [50, 100, 200]) at.set(p, await workDone(`structural-choice-padding-work-${p}.yaml`, paddingRow(p)));
+    for (const counter of Object.keys(at.get(50)!)) {
+      const [a, b, c] = [50, 100, 200].map((p) => at.get(p)![counter]!);
+      expect(c! - a!, `${counter} from 50 to 200 definitions against 50 to 100`).toBe(3 * (b! - a!));
+    }
+  }, 300_000);
+
+  it("take time that grows no faster than linearly, as a coarse guard on what no counter sees", async () => {
     const seconds = new Map<number, number>();
     for (const p of [0, 50, 200]) seconds.set(p, (await measure(`structural-choice-padding-${p}.yaml`, paddingRow(p))).seconds);
     if (record) writeFileSync(`${record}-padding.json`, JSON.stringify(Object.fromEntries(seconds), null, 2));
     const each = (p: number) => (seconds.get(p)! - seconds.get(0)!) / p;
-    expect(each(200), `per definition: ${each(50)} s at 50, ${each(200)} s at 200`).toBeLessThanOrEqual(1.5 * each(50));
+    // A cost that grows with the number of definitions each shows as 4× here (200 against 50); CPU time on a shared runner moves the
+    // ratio by tens of percent, which a tolerance of 2.5× (the one the other time checks here use) takes.
+    expect(each(200), `per definition: ${each(50)} s at 50, ${each(200)} s at 200`).toBeLessThanOrEqual(2.5 * each(50));
   }, 300_000);
 });
 
