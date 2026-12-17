@@ -127,3 +127,10 @@ vulnerabilities:
     statement: "Upstream image: Go 1.27.3 compiled into the pinned docker.io/library/caddy 2.11.9 binary; the flaw needs a net/http client configured with an https:// forward proxy, and the agent configures caddy with none. No caddy release is built with Go >= 1.27.5 yet. Ends when caddy releases one and Renovate moves the pin."
     paths: [usr/bin/caddy]
     expired_at: 2027-01-02
+  - id: CVE-2026-97050
+    statement: "Upstream image: Go 1.27.3 compiled into the pinned docker.io/library/caddy 2.11.9 binary; the flaw is excessive CPU and memory when encoding/json decodes crafted input. The JSON this caddy decodes is the configuration the agent computes and posts to its admin endpoint (a unix socket in a directory of its own, a random loopback port limited by admin.origins on Windows; nothing listens on 2019), and the routes the agent plans use only the headers, reverse_proxy, static_response, subroute and vars handlers, none of which decodes a request body as JSON. No caddy release is built with Go >= 1.27.5 yet. Ends when caddy releases one and Renovate moves the pin."
+    paths: [usr/bin/caddy]
+    expired_at: 2027-03-11
+  - id: CVE-2026-38754
+    statement: "Upstream image: busybox, busybox-binsh and ssl_client 1.37.0-r31 in the Alpine base of the pinned docker.io/library/caddy 2.11.9 image, which the agent runs unmodified; the flaw is a heap overflow in busybox's ash shell (ifsbreakup), and the agent starts the proxy as the caddy program itself (no entrypoint and caddy's own command on Docker, ExecStart /caddy on systemd), so no shell runs in it. Fixed in 1.37.0-r33; the 2.11.9 image is not rebuilt on it yet. Ends when the image is rebuilt on busybox >= 1.37.0-r33 and Renovate moves the pin."
+    expired_at: 2027-03-11
