@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.1 - 2026-12-17
+### Fixed
+* The standalone telo for musl on arm64 loads native add-ons such as SQLite; they no longer fail with `symbol not found`.
+
 ## 0.146.0 - 2026-12-16
 ### Added
 * The CLI exits 75 when a command failed only because a remote was unreachable or answered 429/5xx, so a caller can retry; any other failure still exits 1.
