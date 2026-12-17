@@ -85,7 +85,7 @@ apk add --no-cache g++ make python3 linux-headers binutils >/dev/null
 mkdir /build
 tar xzf "/source/node-v$VERSION.tar.gz" -C /build
 cd "/build/node-v$VERSION"
-# postject finds where to inject through the PT_NOTE segment a build id gives.
+# The injection carries its note in the PT_NOTE segment a build id gives.
 LDFLAGS=-Wl,--build-id=sha1 ./configure --partly-static
 make -j"$JOBS" V=
 node=out/Release/node
