@@ -56,6 +56,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readZipEntry, zipEntryNames } from "../src/package/zip.ts";
+import { elfInjectionDamage, injectSeaBlob } from "../src/standalone/elf-sea-injection.ts";
 
 const require = createRequire(import.meta.url);
 const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -285,6 +286,29 @@ async function bundle(stagingDir, versions, entry, name, metafile) {
   return outfile;
 }
 
+/** The fuse the Node runtime carries, flipped when a blob is injected. */
+const SEA_FUSE = "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2";
+
+/**
+ * postject, for Mach-O and PE. Its output is held and replayed only when the injection fails, so
+ * the exit code decides what is a failure rather than a pattern over someone else's text.
+ */
+function injectWithPostject(output, blob, isMac) {
+  const postjectArgs = [output, "NODE_SEA_BLOB", blob, "--sentinel-fuse", SEA_FUSE];
+  if (isMac) postjectArgs.push("--macho-segment-name", "NODE_SEA");
+  try {
+    execFileSync(
+      process.execPath,
+      [createRequire(path.join(CLI_DIR, "package.json")).resolve("postject/dist/cli.js"), ...postjectArgs],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+  } catch (err) {
+    process.stderr.write(String(err?.stdout ?? ""));
+    process.stderr.write(String(err?.stderr ?? ""));
+    throw new Error(`postject could not inject NODE_SEA_BLOB into ${output}: ${err?.message ?? err}`);
+  }
+}
+
 /**
  * The Node runtime to inject into: `--runtime` when given, else the official
  * build for the target, at the pinned version, downloaded and cached under the
@@ -437,40 +461,25 @@ async function main() {
   execFileSync(process.execPath, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
 
   const output = path.join(args.out, `${args.name}${spec.exe}`);
-  fs.copyFileSync(await runtimeBinary(args.target, stagingDir, args.nodeVersion, args.runtime), output);
-  fs.chmodSync(output, 0o755);
-
-  // macOS refuses to run a signed binary whose contents changed, so the
-  // signature comes off before injection and an ad-hoc one goes back on after.
-  // Injecting first and signing second is the only order that produces a
-  // runnable file.
+  const runtime = await runtimeBinary(args.target, stagingDir, args.nodeVersion, args.runtime);
   const isMac = args.target.startsWith("darwin");
-  if (isMac) run("codesign", ["--remove-signature", output]);
 
-  const postjectArgs = [
-    output,
-    "NODE_SEA_BLOB",
-    blob,
-    "--sentinel-fuse",
-    "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2",
-  ];
-  if (isMac) postjectArgs.push("--macho-segment-name", "NODE_SEA");
-  // postject drives LIEF, whose ELF reader emits `Can't find string offset for
-  // section name` once per note section of the official Node runtime — a remark
-  // about the input binary, not about the injection, and not fixable from here.
-  // Its output is held and replayed only when the injection fails, so the exit
-  // code decides what is a failure rather than a pattern over someone else's
-  // text.
-  try {
-    execFileSync(
-      process.execPath,
-      [createRequire(path.join(CLI_DIR, "package.json")).resolve("postject/dist/cli.js"), ...postjectArgs],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-  } catch (err) {
-    process.stderr.write(String(err?.stdout ?? ""));
-    process.stderr.write(String(err?.stderr ?? ""));
-    throw new Error(`postject could not inject NODE_SEA_BLOB into ${output}: ${err?.message ?? err}`);
+  if (args.target.startsWith("linux")) {
+    // postject's ELF rewrite damages the dynamic symbols of some runtimes (src/standalone/elf-sea-injection.ts).
+    const original = fs.readFileSync(runtime);
+    const injected = injectSeaBlob(original, fs.readFileSync(blob), SEA_FUSE);
+    const damage = elfInjectionDamage(original, injected);
+    if (damage) throw new Error(`injecting NODE_SEA_BLOB into ${output} damaged it: ${damage}`);
+    fs.writeFileSync(output, injected);
+    fs.chmodSync(output, 0o755);
+  } else {
+    fs.copyFileSync(runtime, output);
+    fs.chmodSync(output, 0o755);
+    // macOS refuses to run a signed binary whose contents changed, so the signature comes off
+    // before injection and an ad-hoc one goes back on after. Injecting first and signing second
+    // is the only order that produces a runnable file.
+    if (isMac) run("codesign", ["--remove-signature", output]);
+    injectWithPostject(output, blob, isMac);
   }
 
   if (isMac) run("codesign", ["--sign", "-", output]);
