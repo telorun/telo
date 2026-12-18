@@ -3,7 +3,7 @@ import { listRequests } from "./declaration-requests.js";
 import { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
 import { readCelEnvironment, type CelEnvironmentShape } from "./cel-environment-document.js";
-import { isCapabilityRole } from "./capability-roster.js";
+import { rolesUnder } from "./capability-roster.js";
 import type { BuildModuleGraphOptions, ModuleGraphDeps } from "./module-graph.js";
 import { choiceScopeOf } from "./choice-scope.js";
 import { ManifestAnalysis } from "./manifest-analysis.js";
@@ -604,22 +604,16 @@ export class AnalysisRegistry {
     return out;
   }
 
-  /** Like {@link capabilityForRef}, but a capability GROUP — a roster entry that is
-   *  no role, which role abstracts extend, i.e. `Telo.Executable` over Invocable
-   *  and Runnable — expands to the roles beneath it.
+  /** Like {@link capabilityForRef}, but a roster entry that is no role —
+   *  `Telo.Executable` — expands to the roles beneath it, read from the roster.
    *  Classification consumers (the editor's port flavor) match against leaf
    *  capabilities, so without expansion every `Telo.Executable` slot would fall
-   *  out of both classification sets and silently stop rendering — and so would
-   *  slots constrained to the next abstract-of-abstracts. */
+   *  out of both classification sets and silently stop rendering. */
   private leafCapabilitiesForRef(xTeloRef: string): string[] {
     const cap = this.capabilityForRef(xTeloRef);
     if (!cap) return [];
-    const leaves = this.defs
-      .getByExtends(cap)
-      .filter((d) => d.kind === "Telo.Abstract")
-      .map((d) => `${(d.metadata as { module?: string }).module}.${d.metadata.name}`)
-      .filter((kind) => isCapabilityRole(kind));
-    return leaves.length > 0 ? leaves : [cap];
+    const leaves = rolesUnder(cap);
+    return leaves.length > 0 ? [...leaves] : [cap];
   }
 
   /**
@@ -895,30 +889,38 @@ export class AnalysisRegistry {
     };
   }
 
-  /** Canonical kinds (`module.Name`) of every definition that extends the given
-   *  abstract kind — the concrete implementations a caller may instantiate in
-   *  its place. Empty when `kind` is not an abstract or has no implementations. */
+  /** Canonical kinds (`module.Name`) of every instantiable definition
+   *  assignable to the given abstract kind — the concrete implementations a
+   *  caller may instantiate in its place, `kind` itself never among them.
+   *  Empty when it has none. */
   implementationsOf(kind: string): string[] {
     const defs = this._context().definitions;
     if (!defs) return [];
-    return defs.getByExtends(kind).flatMap((def) => {
-      // The subtree carries abstracts too — `Telo.Runnable` and `Telo.Invocable`
-      // both extend `Telo.Executable` — and offering one as a substitute names a
-      // kind the kernel refuses at `create()`.
+    return defs.assignableKinds(kind).flatMap((def) => {
+      // The set carries abstracts too — an abstract with a role is assignable to
+      // `Telo.Executable` — and offering one as a substitute names a kind the
+      // kernel refuses at `create()`.
       if (!isInstantiableDefinition(def)) return [];
       const module = (def.metadata as { module?: string } | undefined)?.module;
       const name = def.metadata?.name as string | undefined;
-      return module && name ? [`${module}.${name}`] : [];
+      return module && name && `${module}.${name}` !== kind ? [`${module}.${name}`] : [];
     });
   }
 
-  /** Canonical kinds of every registered definition that extends `kind`, to any
-   *  depth, abstracts included — what a reference slot of `kind` may hold. */
-  kindsExtending(kind: string): string[] {
-    return (this._context().definitions?.getByExtends(kind) ?? []).map((def) => {
+  /** Canonical kinds of every registered definition assignable to `kind`,
+   *  abstracts included — what a reference slot of `kind` may hold. */
+  assignableKinds(kind: string): string[] {
+    return (this._context().definitions?.assignableKinds(kind) ?? []).map((def) => {
       const module = (def.metadata as { module?: string } | undefined)?.module;
       return module ? `${module}.${def.metadata?.name as string}` : String(def.metadata?.name);
     });
+  }
+
+  /** Whether canonical `candidate` is accepted where canonical `constraint` is
+   *  required — the one acceptance rule (`DefinitionRegistry.isAssignable`),
+   *  which the kernel's zone matching reads too. */
+  isAssignable(candidate: string, constraint: string): boolean {
+    return this._context().definitions?.isAssignable(candidate, constraint) ?? true;
   }
 
   allKinds(): string[] {
@@ -946,8 +948,8 @@ export class AnalysisRegistry {
   }
 
   /** Returns the **canonical** (`module.Type`) kinds that satisfy an `x-telo-ref`
-   *  constraint — an abstract target expands to its implementations (via the
-   *  extends / capability index), a concrete target yields just itself.
+   *  constraint — the assignable kinds: a roster entry's role players, an
+   *  abstract's subtypes, a concrete target and its subtypes.
    *  Resolution mirrors `validateReferences.checkKind`. Unlike
    *  {@link userFacingKindsForRef} this is import-independent: it includes
    *  locally-defined kinds (no alias), so callers can test whether an existing
@@ -960,13 +962,8 @@ export class AnalysisRegistry {
     const targetDef = this.defs.resolve(targetKind);
     if (!targetDef) return undefined;
 
-    // General single inheritance: the accepted set is the target kind plus every
-    // kind that transitively extends it (subtypes are substitutable). A concrete
-    // target contributes itself and any specializations; an abstract contributes
-    // its implementations. Same transitive index for both.
     const out = new Set<string>();
-    if (targetDef.kind !== "Telo.Abstract") out.add(targetKind);
-    for (const def of this.defs.getByExtends(targetKind)) {
+    for (const def of this.defs.assignableKinds(targetKind)) {
       const module = (def.metadata as { module?: string } | undefined)?.module;
       if (module && def.metadata?.name) {
         out.add(`${module}.${def.metadata.name as string}`);
@@ -977,16 +974,15 @@ export class AnalysisRegistry {
 
   /** Returns every user-facing (alias-form) kind that satisfies the given
    *  `x-telo-ref` constraint string, canonicalized (e.g. `"Telo.Invocable"`, `"sql.Connection"`).
-   *  Resolution mirrors `validateReferences.checkKind`: abstract targets expand to
-   *  the set of definitions extending them; concrete targets yield just themselves.
+   *  The set is {@link acceptedKindsForRef}'s, the assignable kinds.
    *  Returns `undefined` when the ref can't be resolved (e.g. unregistered identity),
    *  so callers can fall back to the unfiltered kind list.
    *
    *  This is the CREATION question — every "create one here" affordance in the
    *  editor reads it — so an abstract in the accepted set is dropped. The
    *  accepted set is a substitutability answer and legitimately contains
-   *  abstracts (`Telo.Executable` is extended by `Telo.Runnable` and
-   *  `Telo.Invocable`), which is what offered `kind: Telo.Invocable` as
+   *  abstracts (`Telo.Runnable` and `Telo.Invocable` are assignable to
+   *  `Telo.Executable`), which is what offered `kind: Telo.Invocable` as
    *  something to create at every step's `invoke:`. */
   userFacingKindsForRef(xTeloRef: string): string[] | undefined {
     const canonicalKinds = this.acceptedKindsForRef(xTeloRef);

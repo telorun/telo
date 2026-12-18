@@ -400,7 +400,7 @@ describe("a message quoting its place quotes its data.path", () => {
         ],
         [
           "REFERENCE_KIND_MISMATCH",
-          "Telo.Application/ShiftedFinding: reference at 'targets[2].then' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence, Run.Iteration, Run.Loop, Run.Sequence); 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target)",
+          "Telo.Application/ShiftedFinding: reference at 'targets[2].then' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service'",
           "targets[2].then",
         ],
       ]);

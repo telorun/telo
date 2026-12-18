@@ -145,7 +145,7 @@ import {
   collectErrorContextScopes,
   manifestRootForResolver,
 } from "./cel-scope.js";
-import { capabilityExtendsExecutable } from "./executable-capability.js";
+import { isExecutableCapability } from "./executable-capability.js";
 import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
 
 // The structural walks and the CEL scope rule moved out of this file — the
@@ -7321,9 +7321,9 @@ function ruleIssueDiagnostic(issue: ResourceRuleIssue | ReferrerRuleIssue): Anal
  * Is this kind acceptable in a slot that transfers control?
  *
  * The executable side is a POSITIVE test against the `Telo.Executable`
- * hierarchy: a capability that is, or `extends`, `Telo.Executable` is
- * executable, so a future executable capability opts in with one `extends:`
- * edge — no name list here to keep in step. This replaced
+ * hierarchy: a capability the roster places under `Telo.Executable` is
+ * executable, so a future executable role opts in with its roster entry — no
+ * name list here to keep in step. This replaced
  * `NON_INVOKABLE_CAPABILITIES`, a maintained set of capabilities the analyzer
  * believed could never be invoked, which was unsound in the direction that
  * rejects working manifests: it listed `Telo.Provider`, and a model kind is a
@@ -7343,7 +7343,7 @@ function ruleIssueDiagnostic(issue: ResourceRuleIssue | ReferrerRuleIssue): Anal
 function isExecutableKind(kind: string, defs: DefinitionLookup, aliases: AliasResolver): boolean {
   const capability = defs.effectiveKind(aliases.resolveKind(kind) ?? kind)?.capability;
   if (!capability) return true;
-  if (capabilityExtendsExecutable(capability, defs)) return true;
+  if (isExecutableCapability(capability)) return true;
   return !NO_ENTRY_POINT_CAPABILITIES.has(capability);
 }
 
@@ -12262,12 +12262,14 @@ export class StaticAnalyzer {
     const rootModules = new Set(registration.rootModules);
     const moduleCallNames = moduleCallNamesByModule(manifests as ResourceManifest[]);
     const reach = importReach(manifests as ResourceManifest[], rootModules);
-    /** A `capability:` the roster refuses, at the declaration for the entry's
-     *  own modules and at the entry's `imports:` entry reaching a dependency's. */
+    /** A `capability:` the roster refuses, or an `extends:` naming a roster
+     *  entry, at the declaration for the entry's own modules and at the entry's
+     *  `imports:` entry reaching a dependency's. */
     const capabilityDiagnostic = (
       m: ResourceManifest,
       declaringModule: string | undefined,
       issue: CapabilityProblem,
+      path: "capability" | "extends" = "capability",
     ): AnalysisDiagnostic => {
       const label = `${printedKindOf(m)} '${m.metadata?.name as string}'`;
       const written: AnalysisDiagnostic = {
@@ -12278,7 +12280,7 @@ export class StaticAnalyzer {
         data: {
           resource: { kind: m.kind, name: m.metadata?.name as string },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
-          path: "capability",
+          path,
         },
       };
       const via = declaringModule ? reach.of(declaringModule) : undefined;
@@ -12301,10 +12303,13 @@ export class StaticAnalyzer {
     const ownRuleDeclarers = ownRuleDeclarersOf(registration);
     for (const registered of registration.definitions) {
       const { manifest: m, module: ownModule } = registered;
-      // A refused capability is reported for a dependency's definition too —
+      // A refused capability or role `extends:` is reported for a dependency's definition too —
       // anchored at the `imports:` entry reaching it — since the manifest
       // importing it cannot start.
       if (registered.capability) kindOut("kindDocuments", capabilityDiagnostic(m, ownModule, registered.capability));
+      if (registered.extendsRole) {
+        kindOut("kindDocuments", capabilityDiagnostic(m, ownModule, registered.extendsRole, "extends"));
+      }
       // The rest only for definitions the author can edit: a published
       // dependency's is not the consumer's to fix.
       if (!isEntryOwned(m, rootModules)) continue;

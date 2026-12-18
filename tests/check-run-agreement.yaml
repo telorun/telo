@@ -314,6 +314,8 @@ targets:
   - !ref capabilityRoster
   - !ref capabilityUnknownAtRuntime
   - !ref capabilityNotDeclarableAtRuntime
+  - !ref extendsRole
+  - !ref extendsRoleAtRuntime
   - !ref schemaInPlaceCycle
   - !ref schemaInPlaceCycleAtRuntime
   - !ref scopedKindDocumentCapability
@@ -3215,6 +3217,27 @@ expect:
     - { code: CAPABILITY_NOT_DECLARABLE, message: "Telo.Definition 'Templated': 'Telo.Template' cannot be declared as a capability: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
   runFails: "[CAPABILITY_NOT_DECLARABLE] Imported library 'CapabilityRosterLib', reached through import 'Lib': Telo.Abstract 'ExecutableContract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
 ---
+# An `extends:` naming a roster entry beside a declared `capability:` — the one
+# spelling the `extends-role-as-capability` migration cannot move — refused at
+# the declaring library. A consumer's run is refused at load by the same analysis
+# ([EXTENDS_ROLE]); the kernel's registration guard (ERR_EXTENDS_ROLE) and its
+# text are pinned by the vectors in analyzer/capability-conformance/.
+kind: Assert.Manifest
+metadata: { name: extendsRole }
+source: ./__fixtures__/check-run-agreement/extends-role/lib/telo.yaml
+expect:
+  errors:
+    - code: EXTENDS_ROLE
+      message: "Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize, and this definition already declares 'capability: Telo.Service'. A kind's capability is declared in 'capability:' alone — remove 'extends: Telo.Executable'."
+---
+kind: Assert.Manifest
+metadata: { name: extendsRoleAtRuntime }
+source: ./__fixtures__/check-run-agreement/extends-role/telo.yaml
+expect:
+  errors:
+    - { code: EXTENDS_ROLE, message: "Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize" }
+  runFails: "[EXTENDS_ROLE] Imported library 'ExtendsRoleLib', reached through import 'Lib': Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize, and this definition already declares 'capability: Telo.Service'. A kind's capability is declared in 'capability:' alone — remove 'extends: Telo.Executable'."
+---
 # A named shape referring back to itself through in-place keywords alone, which
 # no validator finishes validating against: refused at the declaring library,
 # and a consumer's run is refused at load naming that cause. The kernel's own
@@ -5221,7 +5244,7 @@ source: ./__fixtures__/check-run-agreement/ref-slot-shape/unresolved/telo.yaml
 expect:
   errors:
     - { code: UNRESOLVED_REFERENCE, message: "Shape.ViaSelfShape (RefSlotShape.ViaSelfShape)/missing: reference at 'tree.children[0].children[0].target' → resource 'nosuch' not found" }
-    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable' (known implementations: Telo.OpenUrl, Telo.Value, Shape.ViaSelfShape (RefSlotShape.ViaSelfShape), Shape.ViaAliasShape (RefSlotShape.ViaAliasShape), Shape.ViaRuntimeShape (RefSlotShape.ViaRuntimeShape))" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable' — 'Telo.Invocable' takes a kind whose capability is 'Telo.Invocable'" }
   runFails: "Resource 'nosuch' not found in module context"
 ---
 # A computed value holding such a slot, in a field the kind evaluates at
@@ -9819,8 +9842,8 @@ source: ./__fixtures__/check-run-agreement/value-branch-document-reference-refus
 expect:
   errors:
     - code: INVALID_REFERENCE
-      message: "Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind extending Telo.Invocable; or an inline declaration { kind: <a kind extending Telo.Invocable>, … }."
-  runFails: "[INVALID_REFERENCE] Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind extending Telo.Invocable; or an inline declaration { kind: <a kind extending Telo.Invocable>, … }."
+      message: "Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind whose capability is Telo.Invocable; or an inline declaration { kind: <a kind whose capability is Telo.Invocable>, … }."
+  runFails: "[INVALID_REFERENCE] Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind whose capability is Telo.Invocable; or an inline declaration { kind: <a kind whose capability is Telo.Invocable>, … }."
 ---
 # A function's `returns.schema` names, with `!ref`, a resource that is no named
 # shape: refused where it is written…

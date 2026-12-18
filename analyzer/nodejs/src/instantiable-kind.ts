@@ -18,20 +18,16 @@ export function isInstantiableDefinition(def: { kind?: string } | undefined): bo
 
 /**
  * The kinds an author could write in place of an abstract one: every
- * instantiable definition that extends it, each named as the scope that wrote
+ * instantiable definition assignable to it, each named as the scope that wrote
  * the declaration spells it (`printKind`).
- *
- * The subtree is walked, not just its first level: an abstract extending an
- * abstract (`Telo.Runnable` under `Telo.Executable`) contributes its own
- * implementations rather than itself.
  */
 export function userFacingImplementationsOf(
   kind: string,
   scope: KindSpeller,
-  defs: Pick<DefinitionRegistry, "getByExtends">,
+  defs: Pick<DefinitionRegistry, "assignableKinds">,
 ): string[] {
   const out = new Set<string>();
-  for (const def of defs.getByExtends(kind)) {
+  for (const def of defs.assignableKinds(kind)) {
     if (!isInstantiableDefinition(def)) continue;
     const module = (def.metadata as { module?: string } | undefined)?.module;
     const name = def.metadata?.name as string | undefined;

@@ -3919,7 +3919,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-invalid-choice.yaml",
       "path": "target.then",
-      "message": "Self.Holder (ReferenceInvalidChoice.Holder)/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Runnable; or an inline declaration { kind: <a kind extending Telo.Runnable>, … }. (when variables.flag1 is true)",
+      "message": "Self.Holder (ReferenceInvalidChoice.Holder)/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind whose capability is Telo.Runnable; or an inline declaration { kind: <a kind whose capability is Telo.Runnable>, … }. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3933,7 +3933,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-choice.yaml",
       "path": "targets[1].then",
-      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3958,7 +3958,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-referent-choice.yaml",
       "path": "targets[1]",
-      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5511,7 +5511,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-inline-slot-kind-choice.yaml",
       "path": "handler",
-      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeInlineSlotKindChoice.Route) (when variables.flag1 is false)",
+      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5525,7 +5525,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-choice.yaml",
       "path": "handler.child.target",
-      "message": "ShapeInlineSlotNestedChoice.Route/route: reference at 'handler.child.target' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeInlineSlotNestedChoice.Route) (when variables.flag1 is true and variables.flag2 is true)",
+      "message": "ShapeInlineSlotNestedChoice.Route/route: reference at 'handler.child.target' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": true,
@@ -5763,7 +5763,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-way-slot-choice.yaml",
       "path": "s.next.x",
-      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' (known implementations: Telo.Target, ShapeWaySlotChoice.Route) (when variables.flag1 is true)",
+      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5845,7 +5845,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/sink-attachment-reference-choice.yaml",
       "path": "targets[0].then",
-      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' (known implementations: Telo.Sequence); 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' (known implementations: Telo.Target) (when variables.flag1 is true)",
+      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true

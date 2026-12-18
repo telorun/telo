@@ -23,7 +23,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
-use crate::capability_roster::{capability_problem, CapabilityProblem};
+use crate::capability_roster::{capability_problem, extends_role_problem, CapabilityProblem};
 use crate::extends_resolution::inherited_capability_by;
 use crate::kind_spelling::printed_kind_in;
 use crate::resolve_schema_ref_kinds::with_canonical_annotation_kinds;
@@ -49,6 +49,8 @@ pub struct RegisteredDefinition<'g> {
     /// The file it is written in.
     pub source: &'g str,
     pub capability: Option<CapabilityProblem>,
+    /// `EXTENDS_ROLE`: an `extends:` naming a roster entry.
+    pub extends_role: Option<CapabilityProblem>,
     /// The `x-telo-ref` annotations' own refusals.
     pub ref_slot_issues: Vec<RefSlotIssue>,
     /// `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
@@ -253,6 +255,7 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
             source: document.source,
             // The closed roster: a `capability:` names a lifecycle role a kernel implements.
             capability: capability_problem(m.get("capability"), m.get("extends").is_some()),
+            extends_role: extends_role_problem(m.get("extends"), m.get("capability")),
             ref_slot_issues: validate_ref_slot_declarations(m),
             slot_diagnostics,
         });
@@ -356,7 +359,8 @@ mod tests {
         assert_eq!(lib.resolve_kind("Self.Memory").as_deref(), Some("lib.Memory"));
         let memory_definition: &Definition = registration.registry.resolve("lib.Memory").expect("registered");
         assert_eq!(memory_definition.extends(), Some("base.Store"));
-        assert_eq!(registration.registry.parents_of("lib.Memory"), ["base.Store"]);
+        let subtypes: Vec<String> = registration.registry.subtypes("base.Store").iter().map(|d| d.key()).collect();
+        assert_eq!(subtypes, ["lib.Memory"]);
         let found: Vec<(&str, Option<&str>)> = registration
             .definitions
             .iter()

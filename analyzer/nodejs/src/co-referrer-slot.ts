@@ -1,5 +1,11 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { effectiveAuthorSchema, type DefResolver } from "./extends-resolution.js";
+import { isRosterEntry, rolesUnder } from "./capability-roster.js";
+import {
+  ancestorChain,
+  effectiveAuthorSchema,
+  inheritedCapability,
+  type DefResolver,
+} from "./extends-resolution.js";
 import { declaredReach } from "./declared-reach.js";
 import { pointerToPath } from "./resource-rule.js";
 import { readRefSlot } from "./ref-slot.js";
@@ -35,28 +41,24 @@ export function canonicalKindOf(definition: ResourceDefinition): string {
 }
 
 /**
- * Whether `kind` is `ancestor` or reaches it along `extends` and the role its
- * `capability:` names — the acceptance every reference slot applies, so a
- * child of a co-referrer kind is a co-referrer.
+ * Whether `kind` is `ancestor` or is accepted where it is required — by its role
+ * for a roster entry, else along `extends` — the acceptance every reference
+ * slot applies, so a child of a co-referrer kind is a co-referrer.
  */
 export function kindIsA(kind: string, ancestor: string, resolve: DefResolver): boolean {
-  const seen = new Set<string>();
-  const queue = [kind];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (current === ancestor) return true;
-    if (seen.has(current)) continue;
-    seen.add(current);
-    const definition = resolve(current);
-    if (!definition) continue;
-    const { extends: parent, capability } = definition as { extends?: unknown; capability?: unknown };
-    if (typeof parent === "string") {
-      const resolved = resolve(parent, definition);
-      queue.push(resolved ? canonicalKindOf(resolved) : parent);
-    }
-    if (typeof capability === "string" && capability !== current) queue.push(capability);
+  if (kind === ancestor) return true;
+  const definition = resolve(kind);
+  if (!definition) return false;
+  if (isRosterEntry(ancestor)) {
+    const capability = inheritedCapability(definition, resolve);
+    return capability !== undefined && rolesUnder(ancestor).includes(capability);
   }
-  return false;
+  return [definition, ...ancestorChain(definition, resolve)].some((current) => {
+    const written = (current as { extends?: unknown }).extends;
+    if (typeof written !== "string") return false;
+    const parent = resolve(written, current);
+    return (parent ? canonicalKindOf(parent) : written) === ancestor;
+  });
 }
 
 /** The kinds a co-referrer kind's slot at `pointer` accepts, read off its

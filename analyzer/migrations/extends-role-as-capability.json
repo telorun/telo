@@ -1,0 +1,39 @@
+{
+  "$comment": "The mirror of `capability-as-extends`. `valueOneOf` is the capability roster's entries — the roles and the `Telo.Executable` slot constraint — written out because an entry is data and reads no roster. A rewritten `Telo.Executable` or `Telo.Template` reaches the roster's own not-declarable refusal. Where `capability:` is already declared the rename refuses the occupied key and the node is left to the validator, which reports EXTENDS_ROLE.",
+  "id": "extends-role-as-capability",
+  "code": "EXTENDS_SHADOWS_CAPABILITY",
+  "severity": "warning",
+  "reason": "`extends:` names a kind this one specializes. A lifecycle role is not a kind: it is declared in `capability:`.",
+  "rules": [
+    {
+      "match": {
+        "key": "extends",
+        "inKind": [
+          "Telo.Definition",
+          "Telo.Abstract"
+        ],
+        "under": [
+          "extends"
+        ],
+        "valueOneOf": [
+          "Telo.Callable",
+          "Telo.Executable",
+          "Telo.Invocable",
+          "Telo.Mount",
+          "Telo.Provider",
+          "Telo.Runnable",
+          "Telo.Service",
+          "Telo.Sink",
+          "Telo.Template",
+          "Telo.Type"
+        ]
+      },
+      "patch": [
+        {
+          "op": "rename-key",
+          "to": "capability"
+        }
+      ]
+    }
+  ]
+}

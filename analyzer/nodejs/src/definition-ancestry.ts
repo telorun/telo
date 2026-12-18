@@ -1,11 +1,14 @@
 /**
- * Kind ancestry: the `extends` / role edges, parents and descendants, and the
- * effective kind — what a kind means once its `extends` chain is folded.
- * `DefinitionRegistry` delegates to it.
+ * Kind ancestry: two relations kept apart, and the one acceptance rule over
+ * them. SUBTYPING is the `extends:` chain and nothing else; ROLE is a kind's
+ * effective capability, its own or the nearest along `extends:`. Which roles a
+ * slot naming a roster entry accepts is the roster's (`rolesUnder`), never an
+ * edge here. Also the effective kind — what a kind means once its `extends`
+ * chain is folded. `DefinitionRegistry` delegates to it.
  */
 import type { ResourceDefinition } from "@telorun/sdk";
 import { frozenSchemaCopy } from "./frozen-kind-schema.js";
-import { isCapabilityRole } from "./capability-roster.js";
+import { isCapabilityRole, isRosterEntry, rolesUnder } from "./capability-roster.js";
 import { authorSchemaChain, effectiveAuthorSchema, effectiveStatusSchema, inheritedCapability, publishedOwnFields, type DefResolver } from "./extends-resolution.js";
 import { kindProjectionDeclarer } from "./schema-projection.js";
 import { declaredDisplayMessageEntries, effectiveThrows, type DeclaredDisplayMessageEntry, type ThrowsBlock } from "./throws-ceiling.js";
@@ -35,45 +38,40 @@ export interface EffectiveKind {
 }
 
 export class DefinitionAncestry {
-  /** Reverse inheritance index: parent kind → direct child kinds. */
+  /** Subtype index: parent kind → direct child kinds, `extends:` edges only. */
   private readonly extendedBy = new Map<string, string[]>();
+  /** Role → the kinds whose own `capability:` declares it. */
+  private readonly declaredBy = new Map<string, string[]>();
   /** Each kind's {@link EffectiveKind}, until a registration. */
   private readonly effectiveKinds = new Map<string, EffectiveKind>();
+  /** Each roster entry's role players, until a registration. */
+  private readonly players = new Map<string, readonly string[]>();
+  /** Each constraint's assignable kinds, until a registration. */
+  private readonly assignable = new Map<string, ReadonlySet<string>>();
 
   constructor(private readonly kinds: DefinitionKindMap) {}
 
-  /** Drops every kind's {@link EffectiveKind}: a registration changed what it is built from. */
-  clearEffectiveKinds(): void {
+  /** Drops every answer derived from the registered set: a registration changed
+   *  what each is built from. */
+  clearDerivedAnswers(): void {
     this.effectiveKinds.clear();
+    this.players.clear();
+    this.assignable.clear();
   }
 
-  /** Indexes the edges a definition adds: the role its `capability:` names and the
-   *  kind its `extends:` names. */
+  /** Indexes what a definition adds: the `extends:` edge to its parent, and the
+   *  role its own `capability:` declares. */
   indexDefinition(definition: ResourceDefinition, key: string): void {
-    // ROLE MEMBERSHIP, not inheritance: a kind playing `Telo.Invocable` is accepted
-    // wherever the role's abstract is, and transitively wherever its parent is
-    // (`Telo.Executable`). Only a roster role is indexed — `capability:` names
-    // nothing else, and a role abstract naming itself adds no edge.
-    if (
-      typeof definition.capability === "string" &&
-      definition.capability !== key &&
-      isCapabilityRole(definition.capability)
-    ) {
-      this.addExtendedBy(definition.capability, key);
-    }
-    // `extends` — first-class "implements-this-abstract" edge. Alias-form resolution
-    // happens in the analyzer before register() is called (analyzer.ts pre-resolves
-    // via aliases.resolveKind), so the value here is already the canonical kind string
-    // (e.g. "workflow.Backend"). If the analyzer could not resolve the alias (partial
-    // context, or the declaring file doesn't import the target's alias), the value
-    // stays as the original alias-prefixed form; validateExtends emits EXTENDS_MALFORMED
-    // or EXTENDS_UNKNOWN_TARGET depending on the case.
-    if (definition.extends) {
-      this.addExtendedBy(definition.extends, key);
+    // `extends` arrives canonical: the analyzer resolves the alias before
+    // registering (`registerDefinition`). One it could not resolve stays as
+    // written and is reported by `validateExtends`.
+    if (definition.extends) addEdge(this.extendedBy, definition.extends, key);
+    if (typeof definition.capability === "string" && isCapabilityRole(definition.capability)) {
+      addEdge(this.declaredBy, definition.capability, key);
     }
   }
 
-  /** The keys of every kind extending `key`, to any depth. */
+  /** The keys of every kind extending `key`, to any depth — its subtypes. */
   descendantKeys(key: string): string[] {
     const out: string[] = [];
     const queue = [key];
@@ -87,15 +85,6 @@ export class DefinitionAncestry {
       }
     }
     return out;
-  }
-
-  private addExtendedBy(parent: string, child: string): void {
-    const children = this.extendedBy.get(parent);
-    if (children) {
-      if (!children.includes(child)) children.push(child);
-    } else {
-      this.extendedBy.set(parent, [child]);
-    }
   }
 
   /**
@@ -151,63 +140,119 @@ export class DefinitionAncestry {
     return effective ? effective.schema : (definition.schema as Record<string, unknown> | undefined);
   }
 
-  /** The kinds a definition is accepted as DIRECTLY — the same two edges
-   *  `register` feeds into `extendedBy`, read the other way: the role its
-   *  `capability:` names and the kind its `extends:` names. A consumer walking
-   *  these by hand would be a second reading of what an edge IS, and the
-   *  downward index and the upward walk have to agree about that forever. */
-  parentsOf(kind: string): string[] {
-    const def = this.kinds.defs.get(kind);
-    if (!def) return [];
-    const role =
-      typeof def.capability === "string" && def.capability !== kind && isCapabilityRole(def.capability)
-        ? def.capability
-        : undefined;
-    return [role, def.extends].filter(
-      (parent): parent is string => typeof parent === "string" && parent.length > 0,
-    );
-  }
-
-  /** Whether every kind this one descends from is registered.
+  /** Whether every kind on this one's `extends:` chain is registered.
    *
-   *  When it is, what the kind implements is FULLY KNOWN: a target it does not
-   *  reach is one it genuinely does not implement, so a mismatch is a verdict.
+   *  When it is, the kind's place is FULLY KNOWN: a constraint it does not
+   *  reach is one it genuinely does not satisfy, so a mismatch is a verdict.
    *  When a hop is missing — an unimported abstract, an alias the declaring file
    *  could not resolve — a mismatch cannot be told from a missing dependency,
    *  which is the partial context every reference check stays lenient in. */
   ancestryResolved(kind: string): boolean {
-    const queue = [kind];
     const seen = new Set<string>();
-    while (queue.length > 0) {
-      const current = queue.shift()!;
-      if (seen.has(current)) continue;
+    for (let current: string | undefined = kind; current !== undefined && !seen.has(current); ) {
       seen.add(current);
-      if (!this.kinds.defs.has(current)) return false;
-      queue.push(...this.parentsOf(current));
+      const def = this.kinds.defs.get(current);
+      if (!def) return false;
+      current = typeof def.extends === "string" && def.extends.length > 0 ? def.extends : undefined;
     }
     return true;
   }
 
-  /** Returns all definitions that transitively extend the given abstract kind,
-   *  or play the role it names, to any depth (equivalent to instanceof in OOP).
-   *  Definitions are included regardless of registration order. */
-  getByExtends(abstractKind: string): ResourceDefinition[] {
-    const result: ResourceDefinition[] = [];
-    const queue = [abstractKind];
-    const seen = new Set<string>(queue);
-    while (queue.length > 0) {
-      const parent = queue.shift()!;
-      const children = this.extendedBy.get(parent);
-      if (!children) continue;
-      for (const child of children) {
-        // A kind reached by two paths (its parent and the role it plays) is one kind.
-        if (seen.has(child)) continue;
-        seen.add(child);
-        const def = this.kinds.defs.get(child);
-        if (def) result.push(def);
-        queue.push(child);
+  /** Every registered kind extending `kind`, to any depth — nominal subtyping. */
+  subtypes(kind: string): ResourceDefinition[] {
+    return this.definitionsOf(this.descendantKeys(kind));
+  }
+
+  /** The kinds whose role is among the roles under roster entry `entry`: each
+   *  kind declaring one of them, and its subtypes that inherit it. Empty for a
+   *  name outside the roster. */
+  rolePlayers(entry: string): ResourceDefinition[] {
+    return this.definitionsOf(this.rolePlayerKeys(entry));
+  }
+
+  private rolePlayerKeys(entry: string): readonly string[] {
+    const cached = this.players.get(entry);
+    if (cached) return cached;
+    const roles = rolesUnder(entry);
+    const out = new Set<string>();
+    for (const role of roles) {
+      for (const declarer of this.declaredBy.get(role) ?? []) {
+        for (const kind of [declarer, ...this.descendantKeys(declarer)]) {
+          // A subtype restating another role plays that one.
+          const capability = inheritedCapability(this.kinds.defs.get(kind), (k) => this.kinds.defs.get(k));
+          if (capability !== undefined && roles.includes(capability)) out.add(kind);
+        }
       }
     }
-    return result;
+    const players = [...out];
+    this.players.set(entry, players);
+    return players;
+  }
+
+  /** Every registered kind assignable to `constraint` ({@link isAssignable}
+   *  without the leniency), the constraint itself included when it is concrete. */
+  assignableKinds(constraint: string): ResourceDefinition[] {
+    return this.definitionsOf(this.assignableKeys(constraint));
+  }
+
+  private assignableKeys(constraint: string): ReadonlySet<string> {
+    const cached = this.assignable.get(constraint);
+    if (cached) return cached;
+    let out: Set<string>;
+    if (isRosterEntry(constraint)) {
+      out = new Set(this.rolePlayerKeys(constraint));
+      out.delete(constraint);
+    } else {
+      out = new Set(this.descendantKeys(constraint));
+      const target = this.kinds.defs.get(constraint);
+      if (target && target.kind !== "Telo.Abstract") out.add(constraint);
+    }
+    this.assignable.set(constraint, out);
+    return out;
+  }
+
+  /**
+   * THE acceptance rule: is `candidate` (canonical) accepted where `constraint`
+   * (canonical) is required? Every reader asking it reads this.
+   *
+   * - A roster entry (a role, or `Telo.Executable`): the candidate's role is
+   *   among the roles under it, and the candidate is not the entry itself.
+   * - An ordinary abstract: the abstract is on the candidate's `extends:` chain;
+   *   its own capability plays no part.
+   * - A concrete kind: the candidate is it, or it is on the candidate's chain.
+   *
+   * `isDeclaration` — the candidate is a library's `resources:` stand-in, which
+   * satisfies an abstract slot by identity. Lenient where the analysis cannot
+   * decide: a constraint or a candidate the registry never saw is accepted, and
+   * so is a candidate whose `extends:` chain is unresolved — at a roster entry
+   * only while no capability was found on its resolved part, since a declared
+   * capability is a verdict even with a missing parent.
+   */
+  isAssignable(candidate: string, constraint: string, isDeclaration = false): boolean {
+    const target = this.kinds.defs.get(constraint);
+    if (!target) return true;
+    if (candidate === constraint) return target.kind !== "Telo.Abstract" || isDeclaration;
+    if (this.assignableKeys(constraint).has(candidate)) return true;
+    if (!this.kinds.defs.has(candidate)) return true;
+    if (this.ancestryResolved(candidate)) return false;
+    return !isRosterEntry(constraint) || this.effectiveKind(candidate)?.capability === undefined;
+  }
+
+  private definitionsOf(keys: Iterable<string>): ResourceDefinition[] {
+    const out: ResourceDefinition[] = [];
+    for (const key of keys) {
+      const def = this.kinds.defs.get(key);
+      if (def) out.push(def);
+    }
+    return out;
+  }
+}
+
+function addEdge(index: Map<string, string[]>, from: string, to: string): void {
+  const entries = index.get(from);
+  if (entries) {
+    if (!entries.includes(to)) entries.push(to);
+  } else {
+    index.set(from, [to]);
   }
 }

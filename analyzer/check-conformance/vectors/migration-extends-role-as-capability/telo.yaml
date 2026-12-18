@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: RoleApp }
+---
+kind: Telo.Abstract
+metadata: { name: Handler }
+extends: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Broken }
+capability: Telo.Invokable

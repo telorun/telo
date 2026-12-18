@@ -78,7 +78,7 @@ export class DefinitionRegistry {
     // What a kind means along `extends` depends on its parent — possibly
     // registered after this child — so it recomputes lazily against the
     // now-larger def set.
-    this.ancestry.clearEffectiveKinds();
+    this.ancestry.clearDerivedAnswers();
     this.reach.clearReaches();
     this.ancestry.indexDefinition(definition, key);
     this.kindMap.registerBuiltinIdentity(definition);
@@ -346,16 +346,24 @@ export class DefinitionRegistry {
     return this.reach.resolveSchemaFromNode(schemaFrom, ownerScope);
   }
 
-  parentsOf(kind: string): string[] {
-    return this.ancestry.parentsOf(kind);
-  }
-
   ancestryResolved(kind: string): boolean {
     return this.ancestry.ancestryResolved(kind);
   }
 
-  getByExtends(abstractKind: string): ResourceDefinition[] {
-    return this.ancestry.getByExtends(abstractKind);
+  subtypes(kind: string): ResourceDefinition[] {
+    return this.ancestry.subtypes(kind);
+  }
+
+  rolePlayers(entry: string): ResourceDefinition[] {
+    return this.ancestry.rolePlayers(entry);
+  }
+
+  assignableKinds(constraint: string): ResourceDefinition[] {
+    return this.ancestry.assignableKinds(constraint);
+  }
+
+  isAssignable(candidate: string, constraint: string, isDeclaration = false): boolean {
+    return this.ancestry.isAssignable(candidate, constraint, isDeclaration);
   }
 
   kinds(): string[] {

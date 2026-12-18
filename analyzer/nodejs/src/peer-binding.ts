@@ -58,7 +58,7 @@
  * not vary invisibly: the resource is refused, so a second diagnostic about the
  * rule's internals would blame the kind's author for the manifest author's
  * mistake. Hence `kind-refused` plus {@link isSilentBindingFailure}, and hence
- * the acceptance rule arriving from the host — the subtype index and the
+ * the acceptance rule arriving from the host — the relations it reads and the
  * leniency that makes an undecidable kind acceptable both live there, and a
  * second implementation would eventually refuse what the reference check allows.
  *
@@ -137,7 +137,8 @@ import { importPathOf, importPathThrough, referenceLookup, scopeReadAt, type Ref
 export interface PeerBinderRegistry {
   effectiveSchema(kind: string): Record<string, any> | undefined;
   resolve(kind: string): { kind?: string; metadata?: { module?: string } } | undefined;
-  getByExtends(kind: string): { metadata: { module?: string; name?: unknown } }[];
+  /** The kinds a slot or filter naming `kind` accepts (`DefinitionRegistry.assignableKinds`). */
+  assignableKinds(kind: string): { metadata: { module?: string; name?: unknown } }[];
   declaredReachOf(
     resource: { kind: string; metadata?: { module?: unknown } },
     aliases?: KindResolver,
@@ -264,7 +265,7 @@ export interface PeerBinderEnv {
   /**
    * Whether a declaration of `declarationKind` satisfies a slot constrained to
    * `slotKinds` — the Liskov question `REFERENCE_KIND_MISMATCH` answers at that
-   * site, asked of the host because only it holds the subtype index.
+   * site, asked of the host because only it holds the acceptance rule.
    *
    * A rule reading through a slot that REFUSES what it names is a rule shown a
    * subject it was never written for, so the binding fails silently rather than
@@ -986,8 +987,8 @@ export function analyzerPeerBinder(
   aliases: PeerAliasScope,
   requests: DeclarationRequests,
   /** The Liskov acceptance rule at a kind constraint — `kindSatisfies` over the
-   *  concrete registry, supplied by the caller because the subtype index and the
-   *  leniency rule live there. Omitted, a slot refuses nothing. */
+   *  concrete registry, supplied by the caller because the relations it reads
+   *  and the leniency rule live there. Omitted, a slot refuses nothing. */
   slotAccepts?: (slotKinds: readonly string[], declarationKind: string) => boolean,
   /** How a bound declaration is read (`RuleDeclarationViews.of`). */
   viewOf?: (declaration: ResourceManifest) => ResourceManifest,
@@ -1158,11 +1159,7 @@ export function analyzerPeersTarget(
   registry: PeerBinderRegistry,
 ): (referrerKind: string, pointer: string) => PeersTarget {
   return (referrerKind, pointer) => {
-    const implementations = registry
-      .getByExtends(referrerKind)
-      .map((d) =>
-        d.metadata.module ? `${d.metadata.module}.${d.metadata.name}` : String(d.metadata.name),
-      );
+    const implementations = implementationsOf(registry, referrerKind);
     const candidates = [referrerKind, ...implementations];
     const path = pointerToPath(pointer);
     let sawSchema = false;
@@ -1210,11 +1207,7 @@ export function analyzerReferrerSlot(
   registry: PeerBinderRegistry,
 ): (referrerKind: string, pointer: string) => "ok" | "absent" | "unknown" {
   return (referrerKind, pointer) => {
-    const implementations = registry
-      .getByExtends(referrerKind)
-      .map((d) =>
-        d.metadata.module ? `${d.metadata.module}.${d.metadata.name}` : String(d.metadata.name),
-      );
+    const implementations = implementationsOf(registry, referrerKind);
     const path = pointerToPath(pointer);
     let sawSchema = false;
     for (const kind of [referrerKind, ...implementations]) {
@@ -1242,11 +1235,7 @@ export function analyzerReferrerDeclares(
   shapes?: RuleShapeLookup,
 ): (referrerKind: string, pointer: string) => "ok" | "absent" | "unknown" {
   return (referrerKind, pointer) => {
-    const implementations = registry
-      .getByExtends(referrerKind)
-      .map((d) =>
-        d.metadata.module ? `${d.metadata.module}.${d.metadata.name}` : String(d.metadata.name),
-      );
+    const implementations = implementationsOf(registry, referrerKind);
     let sawSchema = false;
     let unknown = false;
     const kindSchemas = analyzerKindSchemas(registry);
@@ -1272,12 +1261,7 @@ export function analyzerReferrerDeclares(
  *  implementation's — for a rule pointer continuing past a reference slot. */
 export function analyzerKindSchemas(registry: PeerBinderRegistry): KindSchemas {
   return (kind) => {
-    const kinds = [
-      kind,
-      ...registry
-        .getByExtends(kind)
-        .map((d) => (d.metadata.module ? `${d.metadata.module}.${d.metadata.name}` : String(d.metadata.name))),
-    ];
+    const kinds = [kind, ...implementationsOf(registry, kind)];
     return kinds.flatMap((k) => {
       const schema = registry.effectiveSchema(k);
       return schema && typeof schema === "object"
@@ -1285,4 +1269,12 @@ export function analyzerKindSchemas(registry: PeerBinderRegistry): KindSchemas {
         : [];
     });
   };
+}
+
+/** The kinds assignable to `kind` other than `kind` itself, canonical. */
+function implementationsOf(registry: PeerBinderRegistry, kind: string): string[] {
+  return registry
+    .assignableKinds(kind)
+    .map((d) => (d.metadata.module ? `${d.metadata.module}.${d.metadata.name}` : String(d.metadata.name)))
+    .filter((each) => each !== kind);
 }

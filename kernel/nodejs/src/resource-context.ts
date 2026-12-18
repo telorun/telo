@@ -666,8 +666,8 @@ export class ResourceContextImpl implements ResourceContext {
       manifest,
       resolveDefinition: (kind) => this.kernel.getAnalysisRegistry().resolveDefinition(kind),
       effectiveKind: (kind) => this.kernel.getAnalysisRegistry().effectiveKind(kind),
-      resolveDefinitionIn: (kind, module) =>
-        this.kernel.getAnalysisRegistry().resolveDefinitionIn(kind, module),
+      isAssignable: (candidate, constraint) =>
+        this.kernel.getAnalysisRegistry().isAssignable(candidate, constraint),
       scope: this.owningContext as unknown as WrittenScope,
       readDeclaration: (declaration) => this.readAcrossReference(declaration),
       kindScope: this.moduleContext as unknown as KernelModuleContextImpl,
@@ -1510,10 +1510,10 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.getAnalysisRegistry().resolveDefinitionIn(kind, module);
   }
 
-  /** The canonical kinds of every registered definition extending `kind`, abstracts
-   *  included. An internal seam of the definition meta-controllers. */
-  kindsExtending(kind: string): string[] {
-    return this.kernel.getAnalysisRegistry().kindsExtending(kind);
+  /** The canonical kinds of every registered definition assignable to `kind`,
+   *  abstracts included. An internal seam of the definition meta-controllers. */
+  assignableKinds(kind: string): string[] {
+    return this.kernel.getAnalysisRegistry().assignableKinds(kind);
   }
 
   /** Every position of a declaration at or above one of its reference slots,

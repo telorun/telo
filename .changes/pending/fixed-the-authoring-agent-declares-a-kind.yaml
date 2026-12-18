@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Fixed
+body: The authoring agent declares a kind's role in `capability:` and never writes
+  `extends:` naming a role.

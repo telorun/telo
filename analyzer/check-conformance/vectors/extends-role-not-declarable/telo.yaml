@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: RoleApp }
+---
+kind: Telo.Abstract
+metadata: { name: Contract }
+extends: Telo.Executable

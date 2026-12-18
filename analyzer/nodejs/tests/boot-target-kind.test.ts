@@ -88,7 +88,7 @@ describe("a boot target's kind", () => {
       [invocableDef, runnableDef, script, sequence],
     );
     expect(message).toContain("javascript.Script");
-    expect(message).toContain("known implementations");
+    expect(message).toContain("'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'");
     expect(message).toContain("(capability 'Telo.Invocable')");
   });
 

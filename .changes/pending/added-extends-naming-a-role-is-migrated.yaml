@@ -1,0 +1,12 @@
+units:
+  analyzer: Added
+body: >-
+  `extends:` naming a role is migrated or refused, so write the role in `capability:`.
+
+  - `extends: Telo.<role>` is migrated (`EXTENDS_SHADOWS_CAPABILITY`); beside a
+  `capability:` it is the error `EXTENDS_ROLE`.
+
+  - A role slot's `REFERENCE_KIND_MISMATCH` names the capabilities it takes, not every
+  implementation.
+
+  - `AnalysisRegistry.kindsExtending` is now `assignableKinds`.

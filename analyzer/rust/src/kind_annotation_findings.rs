@@ -155,12 +155,14 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
     let shapes = PlainRuleShapes { scope };
     let defs = scope.defs;
     let resolve_in = |kind: &str, module: Option<&str>| definition_in_scope(defs, kind, module, scope.aliases, scope.aliases_by_module);
-    // The schemas a slot's kind may hold: the kind's own and every implementation's; one this
+    // The schemas a slot's kind may hold: the kind's own and every assignable kind's; one this
     // analysis cannot read makes the slot unread.
     let kind_schemas = |kind: &str, module: Option<&str>| -> Option<Vec<Place>> {
         let definition = resolve_in(kind, module)?;
         let mut out = Vec::new();
-        for each in std::iter::once(definition).chain(defs.get_by_extends(&definition.key())) {
+        let key = definition.key();
+        let implementations = defs.assignable_kinds(&key).into_iter().filter(|each| each.key() != key);
+        for each in std::iter::once(definition).chain(implementations) {
             if let Some(schema) = own_effective_schema(each)? {
                 out.push(Place::root_of(schema, each.module()));
             }

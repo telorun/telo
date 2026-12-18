@@ -5,12 +5,13 @@
 //! `telo check` reads it, holding every kind (`complete`): a kind not yet loaded is not collected
 //! as pending.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 
 use serde_json::Value;
 
+use crate::capability_roster::{is_roster_entry, roles_under};
 use crate::declared_reach::declared_reach;
-use crate::extends_resolution::{effective_author_schema, DefResolver};
+use crate::extends_resolution::{effective_author_schema, inherited_capability_by, DefResolver};
 use crate::kind_declaration::Definition;
 use crate::kind_spelling::{print_kind_in, quote_kind_in};
 use crate::ref_slot::ref_slot_kinds;
@@ -32,25 +33,26 @@ pub fn canonical_kind_of(definition: &Definition) -> String {
     definition.key()
 }
 
-/// Whether `kind` is `ancestor` or reaches it along `extends` and the role its `capability:`
-/// names — the acceptance every reference slot applies.
-pub fn kind_is_a(kind: &str, ancestor: &str, resolve: &DefResolver) -> bool {
+/// Whether `kind` is `ancestor` or is accepted where it is required — by the role it plays for
+/// a roster entry, else along `extends` — the acceptance every reference slot applies.
+pub fn kind_is_a<'r, 'd>(kind: &str, ancestor: &str, resolve: &DefResolver<'_, 'r, 'd>) -> bool {
+    if kind == ancestor {
+        return true;
+    }
+    let definition = resolve(kind);
+    if is_roster_entry(ancestor) {
+        return inherited_capability_by(definition, resolve)
+            .is_some_and(|capability| roles_under(ancestor).iter().any(|role| capability.is(role)));
+    }
+    let Some(definition) = definition else { return false };
     let mut seen = HashSet::new();
-    let mut queue = VecDeque::from([kind.to_string()]);
-    while let Some(current) = queue.pop_front() {
-        if current == ancestor {
+    let mut current = definition.extends().map(str::to_string);
+    while let Some(written) = current.filter(|written| seen.insert(written.clone())) {
+        let parent = resolve(&written);
+        if parent.map_or(written, canonical_kind_of) == ancestor {
             return true;
         }
-        if !seen.insert(current.clone()) {
-            continue;
-        }
-        let Some(definition) = resolve(&current) else { continue };
-        if let Some(parent) = definition.extends() {
-            queue.push_back(resolve(parent).map(canonical_kind_of).unwrap_or_else(|| parent.to_string()));
-        }
-        if let Some(capability) = definition.capability().filter(|capability| *capability != current) {
-            queue.push_back(capability.to_string());
-        }
+        current = parent.and_then(|parent| parent.extends()).map(str::to_string);
     }
     false
 }

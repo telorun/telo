@@ -4,7 +4,8 @@
  * Everything a `ResourceContext` needs to open a zone declared by one of its
  * own slots, and to assert it is inside one: annotation resolution in the
  * kind's *declaring* scope, correlation-pointer resolution over the resource's
- * own (Phase-5-injected) manifest by the one reference crossing, `extends`-aware kind matching, and the
+ * own (Phase-5-injected) manifest by the one reference crossing, kind matching by
+ * the analyzer's one acceptance rule, and the
  * ambient-stack search.
  *
  * It lives beside `resource-handle.ts` rather than inside `resource-context.ts`
@@ -67,8 +68,9 @@ export interface ZoneHost {
   resolveDefinition(kind: string): ResourceDefinition | undefined;
   /** What a registered kind means along `extends`, resolved globally. */
   effectiveKind(kind: string): EffectiveKind | undefined;
-  /** The definition for a kind resolved in `module`'s alias scope. */
-  resolveDefinitionIn(kind: string, module?: string): ResourceDefinition | undefined;
+  /** Whether canonical `candidate` is accepted where canonical `constraint` is
+   *  required — the analyzer's one acceptance rule. */
+  isAssignable(candidate: string, constraint: string): boolean;
   /** The context the resource's own references are resolved in — its owning
    *  context, the scope its declaration was written in. */
   readonly scope: WrittenScope;
@@ -84,9 +86,9 @@ interface ResolvedRequirement {
   /** Canonical kind the requirement names; absent for a kindless one. */
   requiredKind?: string;
   /** Does an open zone's kind satisfy this requirement — is it the required
-   *  kind, or does it transitively `extends` it (Liskov acceptance)? Kindless,
+   *  kind, or one assignable to it? Kindless,
    *  does the zone its kind provides declare every listed attribute? Memoized
-   *  per entry kind, so the walk up the chain happens once. */
+   *  per entry kind. */
   accepts: (entryKind: string) => boolean;
   /** The instance the key pointers resolved to; absent = uncorrelated. */
   keyHandle?: ResourceHandle;
@@ -369,22 +371,18 @@ export class ZoneContext {
   }
 
   /**
-   * Acceptance for one requirement: the required kind, or anything that
-   * transitively `extends` it.
-   *
-   * A predicate rather than a precomputed set because the kernel's registry has
-   * no `extendedBy` index — only the upward `extends` link — so the set of
-   * acceptable kinds is not enumerable from the requirement alone. Each
-   * candidate walks UP instead, and only ever for a kind actually seen on the
-   * stack. The verdict is cached per entry kind, so a repeated dispatch through
-   * the same shape costs one map lookup.
+   * Acceptance for one requirement: the required kind, or any kind the
+   * analyzer's one acceptance rule finds assignable to it (`isAssignable`) — a
+   * role by capability, any other kind by `extends:` — so `telo check` and the
+   * kernel accept the same entry kinds. Cached per entry kind, so a repeated
+   * dispatch through the same shape costs one map lookup.
    */
   private acceptancePredicate(requiredKind: string): (entryKind: string) => boolean {
     const verdicts = new Map<string, boolean>([[requiredKind, true]]);
     return (entryKind: string): boolean => {
       const known = verdicts.get(entryKind);
       if (known !== undefined) return known;
-      const verdict = this.extendsChainReaches(entryKind, requiredKind);
+      const verdict = this.#host.isAssignable(entryKind, requiredKind);
       verdicts.set(entryKind, verdict);
       return verdict;
     };
@@ -402,20 +400,6 @@ export class ZoneContext {
       if (this.#attributes.has(entryKind)) verdicts.set(entryKind, verdict);
       return verdict;
     };
-  }
-
-  private extendsChainReaches(entryKind: string, requiredKind: string): boolean {
-    let current: string | undefined = entryKind;
-    const seen = new Set<string>();
-    while (current !== undefined && !seen.has(current)) {
-      if (current === requiredKind) return true;
-      seen.add(current);
-      const def = this.#host.resolveDefinition(current);
-      if (typeof def?.extends !== "string") return false;
-      const parent = this.#host.resolveDefinitionIn(def.extends, def.metadata.module);
-      current = parent ? `${parent.metadata.module}.${parent.metadata.name}` : undefined;
-    }
-    return false;
   }
 
   /** First pointer that resolves to a live instance wins — the manifest-level

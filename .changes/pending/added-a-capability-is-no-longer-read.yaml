@@ -1,0 +1,9 @@
+units:
+  kernel: Added
+body: >-
+  A `capability:` is no longer read as an `extends:` parent when a manifest runs.
+
+  - `extends:` naming a role beside a `capability:` is refused as `EXTENDS_ROLE`; remove
+  that `extends:`.
+
+  - A zone requirement naming a role accepts the same entry kinds as `telo check`.

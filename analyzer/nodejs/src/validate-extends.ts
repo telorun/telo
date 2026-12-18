@@ -2,7 +2,7 @@ import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { isCapabilityRole } from "./capability-roster.js";
+import { isCapabilityRole, isRosterEntry } from "./capability-roster.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   controllerBearingAncestor,
@@ -119,7 +119,8 @@ export function validateExtends(
     // "Acme.Model"). Resolve through the AliasResolver to the canonical form before
     // looking up the target definition.
     const extendsValue = (m as { extends?: unknown }).extends;
-    if (extendsValue !== undefined) {
+    // A roster entry named here is the registration pass's one `EXTENDS_ROLE`.
+    if (extendsValue !== undefined && !(typeof extendsValue === "string" && isRosterEntry(extendsValue))) {
       if (typeof extendsValue !== "string") {
         diagnostics.push({
           severity: DiagnosticSeverity.Error,
