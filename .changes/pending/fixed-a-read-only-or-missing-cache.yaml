@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: "A read-only or missing cache root no longer fails telo module sbom or telo sbom:
-  the layer is read from memory, and a failed write is the warning
-  TELO_CACHE_WRITE_FAILED."

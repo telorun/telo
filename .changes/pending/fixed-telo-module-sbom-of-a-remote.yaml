@@ -1,5 +1,0 @@
-units:
-  cli: Fixed
-body: telo module sbom of a remote ref caches under TELO_CACHE_DIR or the per-user
-  remote cache, and telo install --platform reports an sbom layer a read-only cache
-  could not store as a gap.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.146.1 - 2026-12-17
+### Fixed
+* The standalone telo for musl on arm64 loads native add-ons such as SQLite; they no longer fail with `symbol not found`.
+
+## 0.146.0 - 2026-12-16
+### Added
+* The CLI exits 75 when a command failed only because a remote was unreachable or answered 429/5xx, so a caller can retry; any other failure still exits 1.
+### Fixed
+* telo module sbom of a remote ref caches under TELO_CACHE_DIR or the per-user remote cache, and telo install --platform reports an sbom layer a read-only cache could not store as a gap.
+* Under telo run --watch, a desktop app's boot refusal in telo.startup stays up when a second save starts another generation, closing only once one starts.
+### Security
+* The `telorun/node` images ship an esbuild built with Go 1.27.5, clearing CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053.
+
 ## 0.145.1 - 2026-12-14
 ### Fixed
 * The standalone telo executables for Windows (amd64 and arm64) are built and published with the release again.

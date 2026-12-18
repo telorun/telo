@@ -1,5 +1,0 @@
-units:
-  analyzer: Added
-body: "@telorun/analyzer drops describeConfigurations and requiredWhenOf;
-  restrictConfigurations now takes (dimensions, within, space) and returns the kept
-  configurations as a condition."
