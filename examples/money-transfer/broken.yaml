@@ -16,7 +16,7 @@ metadata:
     execution-zone diagnostic can be seen rather than described.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports: { SQLite: ../../modules/sqlite }
+imports: { SQLite: oci://ghcr.io/telorun/sqlite@0.18.1#sha256-SeYCQbAct09C0JttVFu-fddV3rQsLuMIDMYfQ99z93Q }
 targets:
   - !ref payout
 ---
