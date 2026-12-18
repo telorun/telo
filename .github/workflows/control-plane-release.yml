@@ -543,9 +543,14 @@ jobs:
         with:
           ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      # codeql[actions/cache-poisoning/poisonable-step] the job runs the admitted release commit, and no job here restores or saves a cache.
+      - name: Install the release scripts' dependencies
+        # No dependency's install script runs in a job that publishes.
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: control-plane-{release,bundle-*}
@@ -587,9 +592,14 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      # codeql[actions/cache-poisoning/poisonable-step] the job runs the admitted release commit, and no job here restores or saves a cache.
+      - name: Install the release scripts' dependencies
+        # No dependency's install script runs in a job that publishes.
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
       - name: Update the redirect rules
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
