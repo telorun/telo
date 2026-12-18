@@ -11,6 +11,7 @@
 # copied because cargo reads every workspace member's manifest. Studio's web build is made in the `web` stage from
 # the Studio sources the context admits, and embedded as `TELO_CONTROL_PLANE_STUDIO`, so the image's digest covers
 # the Studio it serves at `/`.
+# The cargo step keeps `/src/target` in a cache mount shared by both images, so a rebuild on one builder compiles only what changed; nothing from it is in the image.
 FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS web
 WORKDIR /telo
 RUN corepack enable
@@ -29,6 +30,7 @@ WORKDIR /src
 COPY . .
 COPY --from=web /telo/apps/studio/dist /src/studio-web
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-target,target=/src/target,sharing=locked \
     triple="$(uname -m)-unknown-linux-musl" \
  && set -- \
  && if [ -n "$CARGO_FEATURES" ]; then set -- --features "$CARGO_FEATURES"; fi \

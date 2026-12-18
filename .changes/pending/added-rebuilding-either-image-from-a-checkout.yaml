@@ -1,0 +1,5 @@
+units:
+  apps/agent: Added
+  apps/control-plane: Added
+body: Rebuilding either image from a checkout reuses the crates its previous build on
+  the same machine compiled, so only what changed is compiled again.

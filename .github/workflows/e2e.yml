@@ -288,6 +288,77 @@ jobs:
             e2e-logs/
             examples/.telo.debug.jsonl
 
+  # The images the chart jobs install, each set built once and handed over as a run artifact (no job needs a
+  # credential, so a pull request from a fork passes too): `runtime` is the kernel image applications run on;
+  # `release-roots` the agent and the control plane from this tree, able to run a telo that is no release; `test-roots`
+  # the same trusting the committed test roots so the script can sign the self-update's releases, and the control
+  # plane and the agent one and two releases on (`next`, `broken`: the version of the two crates the control plane's
+  # group shares, raised in this checkout alone, their NEXT_VERSION and BROKEN_VERSION in `versions.env`).
+  chart-images:
+    name: Chart images (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.charts != 'false' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [runtime, release-roots, test-roots]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Build the images
+        shell: bash
+        env:
+          SET: ${{ matrix.set }}
+        run: |
+          set -euo pipefail
+          agent_features=""; control_plane_features="unreleased-runtime"
+          build_agent() { docker build -f apps/agent/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$agent_features" -t "telo-agent:$1" .; }
+          build_control_plane() { docker build -f apps/control-plane/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$control_plane_features" -t "telo-control-plane:$1" .; }
+          mkdir out
+          case "$SET" in
+            runtime)
+              docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5001/telo:e2e .
+              tags=(localhost:5001/telo:e2e)
+              ;;
+            release-roots)
+              build_agent e2e
+              build_control_plane e2e
+              tags=(telo-agent:e2e telo-control-plane:e2e)
+              ;;
+            test-roots)
+              agent_features="test-roots"; control_plane_features="unreleased-runtime,test-roots"
+              build_agent e2e
+              build_control_plane e2e
+              bump() { current=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/agent/Cargo.toml | head -1); next="${current%.*}.$((${current##*.} + $1))"
+                for crate in apps/agent apps/control-plane; do
+                  name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
+                  sed -i "0,/^version = \"$current\"/s//version = \"$next\"/" "$crate/Cargo.toml"
+                  perl -0pi -e "s/(name = \"$name\"\nversion = \")$current\"/\${1}$next\"/" Cargo.lock
+                done; bumped=$next; }
+              bump 1; next_version=$bumped; build_agent next; build_control_plane next
+              bump 1; broken_version=$bumped; build_agent broken; build_control_plane broken
+              printf '%s\n' "NEXT_VERSION=$next_version" "BROKEN_VERSION=$broken_version" > out/versions.env
+              tags=(telo-agent:e2e telo-agent:next telo-agent:broken telo-control-plane:e2e telo-control-plane:next telo-control-plane:broken)
+              ;;
+          esac
+          docker save "${tags[@]}" | zstd -T0 -3 -o out/images.tar.zst
+
+      - name: Upload the images
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: chart-images-${{ matrix.set }}
+          path: out/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   # The telo-agent and telo-control-plane charts, every configuration of them installed (`scripts/chart-e2e.mjs`) on a
   # kind cluster of the shape that configuration needs: `ingress` (ingress-nginx, no Gateway
   # API; also the self-update and its rollback), `gateway` (Gateway API with one implementation
@@ -312,8 +383,8 @@ jobs:
     name: Charts (kind, ${{ matrix.shape }}${{ matrix.ipFamily == 'ipv6' && ', ipv6' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.charts != 'false' }}
+    needs: [changes, chart-images]
+    if: ${{ !cancelled() && needs.changes.outputs.charts != 'false' && needs.chart-images.result == 'success' }}
 
     strategy:
       fail-fast: false
@@ -522,37 +593,29 @@ jobs:
                 echo "a pod reaches $host at $address"
               done' || translation
 
-      # The agent and the control plane from this tree (able to run a telo that is no release, and, on `ingress`,
-      # trusting the committed test roots so the script can sign the releases of the self-update), the kernel
-      # image applications run on, and — for the self-update — the control plane and the agent one and two
-      # releases on. `ingress` installs the agent from the registry by tag (its pod then runs a digest, which
-      # the successor is applied by and a failed update put back by); the broken agent is in a repository of
-      # its own, so no node can pull it by the digest the broken release names.
-      - name: Build and load the images
+      # The images come from `chart-images`. `ingress` installs the agent from the registry by tag (its pod then runs a
+      # digest, which the successor is applied by and a failed update put back by); the broken agent is in a repository
+      # of its own, so no node can pull it by the digest the broken release names.
+      - name: Download the runtime image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: chart-images-runtime
+          path: images/runtime
+
+      - name: Download the agent and control plane images
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: chart-images-${{ matrix.shape == 'ingress' && 'test-roots' || 'release-roots' }}
+          path: images/rust
+
+      - name: Load the images
         shell: bash
         run: |
           set -euo pipefail
-          ingress=false; [ "${{ matrix.shape }}" = "ingress" ] && ingress=true
-          agent_features=""; control_plane_features="unreleased-runtime"
-          if $ingress; then agent_features="test-roots"; control_plane_features="unreleased-runtime,test-roots"; fi
-          build_agent() { docker build -f apps/agent/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$agent_features" -t "telo-agent:$1" .; }
-          build_control_plane() { docker build -f apps/control-plane/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$control_plane_features" -t "telo-control-plane:$1" .; }
-          build_agent e2e
-          build_control_plane e2e
-          docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5001/telo:e2e .
+          for archive in images/runtime/images.tar.zst images/rust/images.tar.zst; do zstd -dc "$archive" | docker load; done
           docker push localhost:5001/telo:e2e
           kind load docker-image --name telo telo-agent:e2e telo-control-plane:e2e
-          if $ingress; then
-            # Release N+1 and N+2: the version of the two crates the control plane's group shares, raised in this
-            # checkout alone; the script is given both versions.
-            bump() { current=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/agent/Cargo.toml | head -1); next="${current%.*}.$((${current##*.} + $1))"
-              for crate in apps/agent apps/control-plane; do
-                name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
-                sed -i "0,/^version = \"$current\"/s//version = \"$next\"/" "$crate/Cargo.toml"
-                perl -0pi -e "s/(name = \"$name\"\nversion = \")$current\"/\${1}$next\"/" Cargo.lock
-              done; bumped=$next; }
-            bump 1; next_version=$bumped; build_agent next; build_control_plane next
-            bump 1; broken_version=$bumped; build_agent broken; build_control_plane broken
+          if [ "${{ matrix.shape }}" = "ingress" ]; then
             kind load docker-image --name telo telo-control-plane:next telo-control-plane:broken
             docker tag telo-agent:e2e localhost:5001/telo-agent:e2e
             docker tag telo-agent:next localhost:5001/telo-agent:next
@@ -560,8 +623,7 @@ jobs:
             docker push localhost:5001/telo-agent:e2e
             docker push localhost:5001/telo-agent:next
             docker push localhost:5001/telo-agent-unpulled:broken
-            echo "NEXT_VERSION=$next_version" >> "$GITHUB_ENV"
-            echo "BROKEN_VERSION=$broken_version" >> "$GITHUB_ENV"
+            cat images/rust/versions.env >> "$GITHUB_ENV"
           fi
 
       # The script signs and bundles the self-update's releases with the repository's release tooling.
