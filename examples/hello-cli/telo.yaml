@@ -38,7 +38,7 @@ variables:
     env: GREET_SHOUT
     default: false
     examples: [true]
-imports: { Console: ../../modules/console }
+imports: { Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY }
 targets:
   - name: greet
     invoke: !ref Console.writeLine

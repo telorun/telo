@@ -10,7 +10,7 @@ metadata:
     report their time, so you can see what native code buys on CPU-bound work.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports: { PowTs: ./pow-ts, PowRust: ./pow-rust, Console: ../../modules/console }
+imports: { PowTs: ./pow-ts, PowRust: ./pow-rust, Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY }
 variables:
   text:
     type: string

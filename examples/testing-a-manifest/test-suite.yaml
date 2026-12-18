@@ -6,7 +6,7 @@ metadata:
     Discovers the test manifests beside it and runs each in its own fresh
     kernel, a few at a time. A test is an ordinary application, so nothing here
     is a test framework — the suite is a resource like any other.
-imports: { Test: ../../modules/test }
+imports: { Test: oci://ghcr.io/telorun/test@0.15.0#sha256-Ro3Q_9HYmEIgbXLIhDvBihvr1waM291lVWuVSMC_m1M }
 targets:
   - !ref runAll
 ---

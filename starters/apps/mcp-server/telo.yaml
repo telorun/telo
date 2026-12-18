@@ -31,9 +31,9 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Http: ../../../modules/http-server
-  Mcp: ../../../modules/mcp-server
-  SQLite: ../../../modules/sqlite
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.28.0#sha256-aFhrGq5Q_4aEzpmmdM53ne-b-qub8WdYn6Z0SLteEDk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.1#sha256-SeYCQbAct09C0JttVFu-fddV3rQsLuMIDMYfQ99z93Q
 targets:
   - !ref migrate
   - !ref server
