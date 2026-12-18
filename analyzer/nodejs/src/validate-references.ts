@@ -24,6 +24,7 @@ import { type KindSpeller, kindScopeOf, printKind, printedKindOf, quoteKind, quo
 import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
 import { inheritedCapability } from "./extends-resolution.js";
+import { isRosterEntry, rolesUnder } from "./capability-roster.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { acceptsInline } from "./normalize-inline-resources.js";
@@ -213,27 +214,19 @@ export function duplicateNameDiagnostic(
 }
 
 /**
- * Liskov substitutability at a kind constraint: is `resolved` (a canonical
- * `<module>.<Kind>`) accepted where `targetKind` is required?
- *
- * THE one implementation — `checkKind` below builds a MESSAGE from it and adds
- * nothing to the rule, so a resource input's injection site and an ordinary ref
- * slot cannot come to disagree about what satisfies a constraint.
- *
- * A value satisfies the slot when it transitively extends the target kind, or —
- * for a CONCRETE target — IS that kind; `getByExtends` is the same transitive
- * subtype index for both. Accepts a constraint that resolves to nothing, and an
- * abstract with no loaded implementations: partial context, where a rejection
- * would be a guess.
+ * Is `resolved` (a canonical `<module>.<Kind>`) accepted where `targetKind` is
+ * required? The registry's one acceptance rule (`isAssignable`) — a roster
+ * entry by role, any other kind by `extends:` — after the constraint is read
+ * canonical. `checkKind` below builds a MESSAGE from it and adds nothing to the
+ * rule, so a resource input's injection site and an ordinary ref slot cannot
+ * come to disagree about what satisfies a constraint.
  *
  * An abstract is satisfied only by an implementer, never by the abstract itself,
  * because a resource declared `kind: <some abstract>` is refused at `create()`
- * and reported as `ABSTRACT_KIND_INSTANTIATED` at its declaration — so accepting
- * it here would leave the reference sites silent about a manifest that cannot
- * run. `isDeclaration` is the ONE exception and it is not an instance: a
- * library's `resources:` entry is constrained by kind alone, so its kind-only
- * stand-in routinely IS an abstract (`connection: {kind: Acme.Connection}`), and
- * every use of that name inside the library is a reference to it.
+ * and reported as `ABSTRACT_KIND_INSTANTIATED` at its declaration. `isDeclaration`
+ * is the ONE exception and it is not an instance: a library's `resources:` entry
+ * is constrained by kind alone, so its kind-only stand-in routinely IS an
+ * abstract (`connection: {kind: Acme.Connection}`).
  */
 export function kindSatisfies(
   resolved: string,
@@ -243,29 +236,14 @@ export function kindSatisfies(
    *  resource anything instantiates, so identity satisfies an abstract slot. */
   isDeclaration = false,
 ): boolean {
-  const canonical = registry.resolveRef(targetKind) ?? targetKind;
-  const targetDef = registry.resolve(canonical);
-  if (!targetDef) return true;
-  if ((targetDef.kind !== "Telo.Abstract" || isDeclaration) && resolved === canonical) return true;
-  const subtypes = registry.getByExtends(canonical);
-  if (subtypes.some((d) => `${d.metadata.module}.${d.metadata.name}` === resolved)) return true;
-  // Leniency is about the CANDIDATE, not about the population, and it is the
-  // same question for an abstract target and a concrete one. Accepting whenever
-  // no subtype happened to be loaded silenced the check exactly where it was
-  // needed: an app whose imports declare no `Telo.Runnable` is an app whose boot
-  // targets are all wrong, and every one of them passed.
-  //
-  // An UNREGISTERED candidate is not partial context, and the distinction is
-  // load-bearing: a kind nobody declared is an unknown kind or an unimported
-  // alias prefix (`NotAnAlias.Script`), which is precisely what this check
-  // exists to report. Only a kind that IS declared, whose ancestry reaches
-  // something this analysis never saw, is undecidable — there the missing hop is
-  // where the target it appears not to reach could have been declared.
-  // A candidate the registry never saw cannot be judged on what it implements —
-  // the analysis simply does not hold it. Whether its NAME is resolvable is a
-  // different question, asked of the alias scope by the caller.
-  if (!registry.resolve(resolved)) return true;
-  return !registry.ancestryResolved(resolved);
+  return registry.isAssignable(resolved, registry.resolveRef(targetKind) ?? targetKind, isDeclaration);
+}
+
+/** `'Telo.Invocable' or 'Telo.Runnable'` — the capabilities a slot naming a
+ *  roster entry takes, each as `quote` writes it. */
+function takenCapabilities(entry: string, quote: (role: string) => string): string {
+  const roles = rolesUnder(entry).map(quote);
+  return roles.length <= 1 ? (roles[0] ?? "") : `${roles.slice(0, -1).join(", ")} or ${roles[roles.length - 1]}`;
 }
 
 /** A JSON Schema node's type, as a reader names it. */
@@ -301,10 +279,20 @@ function acceptedAtSlot(
 ): string {
   const kinds = entry.refs.map((ref) => {
     const canonical = registry.resolveRef(ref) ?? ref;
-    return { written: printKind(canonical, scope), abstract: registry.resolve(canonical)?.kind === "Telo.Abstract" };
+    return {
+      canonical,
+      written: printKind(canonical, scope),
+      abstract: registry.resolve(canonical)?.kind === "Telo.Abstract",
+    };
   });
   const ofKinds = kinds
-    .map((k) => (k.abstract ? `a kind extending ${k.written}` : `kind ${k.written} or one extending it`))
+    .map((k) =>
+      isRosterEntry(k.canonical)
+        ? `a kind whose capability is ${takenCapabilities(k.canonical, (role) => role)}`
+        : k.abstract
+          ? `a kind extending ${k.written}`
+          : `kind ${k.written} or one extending it`,
+    )
     .join(", or ");
   const parts = new Set<string>();
   for (const branch of entry.valueBranches ?? []) {
@@ -356,23 +344,34 @@ function checkKind(
     const targetDef = registry.resolve(targetKind);
     if (!targetDef) return [];
     if (!unknownAlias && kindSatisfies(resolved, targetKind, registry, isDeclaration)) return [];
-    const subtypes = registry.getByExtends(targetKind);
+    // What this kind IS, beside what would fit: its effective capability is
+    // the half the author acts on ('Telo.Invocable' at a boot target points
+    // at an invoke step), so it is stated whatever follows.
+    const capability = inheritedCapability(registry.resolve(resolved), (k) => registry.resolve(k));
+    const ownRole = capability ? ` (capability '${capability}')` : "";
+    if (isRosterEntry(targetKind)) {
+      // A roster entry takes kinds by role, so the fix is the capability.
+      const target = quoteKind(targetKind, reader);
+      errors.push(
+        `${referentKind}${ownRole} does not implement ${target} — ${target} takes a kind whose capability is ` +
+          takenCapabilities(targetKind, (role) => quoteKind(role, reader)),
+      );
+      continue;
+    }
+    const subtypes = registry.assignableKinds(targetKind).filter(
+      (d) => `${d.metadata.module}.${d.metadata.name}` !== targetKind,
+    );
     const subtypeKinds = new Set(subtypes.map((d) => `${d.metadata.module}.${d.metadata.name}`));
     if (targetDef.kind === "Telo.Abstract") {
-      // Suggest only what an author can actually wire: with abstract-extends-
-      // abstract real (Telo.Executable over Invocable/Runnable), the transitive
-      // subtype list contains abstracts, which are non-instantiable and would
-      // read as fixes that cannot work.
+      // Suggest only what an author can actually wire: the subtree may hold
+      // abstracts, which are non-instantiable and would read as fixes that
+      // cannot work.
       const concrete = subtypes
         .filter((d) => d.kind !== "Telo.Abstract")
         .map((d) => spell(`${d.metadata.module}.${d.metadata.name}`));
       const options = concrete.length > 0 ? concrete : [...subtypeKinds].map(spell);
-      // What this kind IS, beside what would fit: its effective capability is
-      // the half the author acts on ('Telo.Invocable' at a boot target points
-      // at an invoke step), so it is stated whatever the list holds.
-      const capability = inheritedCapability(registry.resolve(resolved), (k) => registry.resolve(k));
       errors.push(
-        `${referentKind}${capability ? ` (capability '${capability}')` : ""} does not implement ${quoteKind(targetKind, reader)}` +
+        `${referentKind}${ownRole} does not implement ${quoteKind(targetKind, reader)}` +
           (options.length > 0 ? ` (known implementations: ${options.join(", ")})` : ""),
       );
     } else {

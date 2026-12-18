@@ -67,13 +67,13 @@ type Scope = Pick<RelationReaderScope, "defs" | "aliases" | "moduleNames">;
 /**
  * Whether a referrer of `kind` satisfies a rule's `referrer:` filter, which is
  * canonical by the time it gets here: the referring manifest's own `kind:` is
- * resolved, and a child of the named kind is one.
+ * resolved, and a kind assignable to the named one is one.
  */
 export function referrerKindMatches(defs: DefinitionLookup, aliases: AliasResolver): (filter: string, kind: string) => boolean {
   return (filter, kind) => {
     const resolved = aliases.resolveKind(kind) ?? kind;
     if (resolved === filter) return true;
-    return defs.getByExtends(filter).some((d) => `${d.metadata.module}.${d.metadata.name}` === resolved);
+    return defs.assignableKinds(filter).some((d) => `${d.metadata.module}.${d.metadata.name}` === resolved);
   };
 }
 

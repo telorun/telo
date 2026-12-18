@@ -1,0 +1,61 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CAPABILITY_NOT_DECLARABLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract 'Contract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Contract"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 9
+        },
+        "end": {
+          "line": 5,
+          "character": 24
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "EXTENDS_SHADOWS_CAPABILITY",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`extends: Telo.Executable` is now written `capability: Telo.Executable`.\n`extends:` names a kind this one specializes. A lifecycle role is not a kind: it is declared in `capability:`.\nno quick fix (renames a key) — run `telo migrate`",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "extends",
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Contract"
+        },
+        "migration": {
+          "id": "extends-role-as-capability",
+          "legacyPath": "extends",
+          "migratedPath": "capability"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 9
+        },
+        "end": {
+          "line": 5,
+          "character": 24
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_NOT_DECLARABLE] Telo.Abstract 'Contract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+}

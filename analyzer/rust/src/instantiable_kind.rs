@@ -14,11 +14,11 @@ pub fn is_instantiable_definition(definition: Option<&Definition>) -> bool {
 }
 
 /// The kinds an author could write in place of the abstract `kind`: every instantiable
-/// definition extending it, at any depth, each named as the declaring scope spells it
+/// definition assignable to it, each named as the declaring scope spells it
 /// (`print_kind`). Sorted.
 pub fn user_facing_implementations_of(kind: &str, aliases: &AliasResolver, defs: &DefinitionRegistry) -> Vec<String> {
     let mut out = BTreeSet::new();
-    for definition in defs.get_by_extends(kind) {
+    for definition in defs.assignable_kinds(kind) {
         if !is_instantiable_definition(Some(definition)) {
             continue;
         }

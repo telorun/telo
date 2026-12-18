@@ -262,16 +262,24 @@ impl<'d> DefinitionRegistry<'d> {
         self.kind_map.is_trusted(key)
     }
 
-    pub fn parents_of(&self, kind: &str) -> Vec<String> {
-        self.ancestry.parents_of(&self.kind_map, kind)
-    }
-
     pub fn ancestry_resolved(&self, kind: &str) -> bool {
         self.ancestry.ancestry_resolved(&self.kind_map, kind)
     }
 
-    pub fn get_by_extends(&self, abstract_kind: &str) -> Vec<&Definition<'d>> {
-        self.ancestry.get_by_extends(&self.kind_map, abstract_kind)
+    pub fn subtypes(&self, kind: &str) -> Vec<&Definition<'d>> {
+        self.ancestry.subtypes(&self.kind_map, kind)
+    }
+
+    pub fn role_players(&self, entry: &str) -> Vec<&Definition<'d>> {
+        self.ancestry.role_players(&self.kind_map, entry)
+    }
+
+    pub fn assignable_kinds(&self, constraint: &str) -> Vec<&Definition<'d>> {
+        self.ancestry.assignable_kinds(&self.kind_map, constraint)
+    }
+
+    pub fn is_assignable(&self, candidate: &str, constraint: &str, is_declaration: bool) -> bool {
+        self.ancestry.is_assignable(&self.kind_map, candidate, constraint, is_declaration)
     }
 
     /// Every registered key, in registration order.
@@ -316,11 +324,10 @@ mod tests {
         registry.register(declared(&store, "kv"));
         assert_eq!(registry.generation(), before + 2);
         assert!(!registry.is_trusted("kv.Store"));
-        assert_eq!(registry.parents_of("redis.Redis"), ["Telo.Invocable", "kv.Store"]);
         assert!(registry.ancestry_resolved("redis.Redis"));
-        let implementations: Vec<String> = registry.get_by_extends("kv.Store").iter().map(|d| d.key()).collect();
+        let implementations: Vec<String> = registry.subtypes("kv.Store").iter().map(|d| d.key()).collect();
         assert_eq!(implementations, ["redis.Redis"]);
-        assert!(registry.get_by_extends("Telo.Executable").iter().any(|d| d.key() == "redis.Redis"));
+        assert!(registry.assignable_kinds("Telo.Executable").iter().any(|d| d.key() == "redis.Redis"));
     }
 
     #[test]

@@ -38,7 +38,8 @@ template body inherits, by delegation:
 - **The capability — immutably.** Omit `capability` to inherit the ancestor's, or
   restate it identically. Declaring a *different* capability than an ancestor is a
   hard error (`EXTENDS_CAPABILITY_MISMATCH`). Inheritance never changes a kind's
-  lifecycle role.
+  lifecycle role. A role is never a parent: `extends:` naming one is migrated to
+  `capability:`, or refused as `EXTENDS_ROLE` beside a declared `capability:`.
 - **The schema.** With `base:` present, the child's author-facing schema is its
   **own** schema — the parent's config fields become internal, set solely through
   `base:`, so the child genuinely narrows. Without `base:`, the child's schema is

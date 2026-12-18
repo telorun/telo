@@ -564,10 +564,10 @@ export function requirementSlotsOf(
   return out;
 }
 
-/** The zone kind and every kind extending it — what discharges a requirement. */
+/** The zone kind and every kind assignable to it — what discharges a requirement. */
 export function acceptedZones(defs: DefinitionRegistry, zone: string): ReadonlySet<string> {
   const out = new Set<string>([zone]);
-  for (const def of defs.getByExtends(zone)) {
+  for (const def of defs.assignableKinds(zone)) {
     const module = (def.metadata as { module?: string } | undefined)?.module;
     if (module && def.metadata?.name) out.add(`${module}.${def.metadata.name as string}`);
   }

@@ -119,7 +119,7 @@ kind: Telo.Definition
 metadata:
   name: Server
   module: Http
-extends: Telo.Service
+capability: Telo.Service
 schema:
   type: object
   properties:
@@ -182,7 +182,7 @@ The older `anyOf` spelling still resolves for already-published modules; its bra
 
 ### `Telo.Executable`
 
-`Telo.Executable` is a built-in abstract, the parent of `Telo.Invocable` and `Telo.Runnable`: "control can be transferred to this". A slot that accepts either writes `kind: Telo.Executable` rather than listing both.
+`Telo.Executable` is a built-in slot constraint over the roles `Telo.Invocable` and `Telo.Runnable`: "control can be transferred to this". A slot accepts any kind whose capability is one of them. A slot that accepts either writes `kind: Telo.Executable` rather than listing both.
 
 It is a **slot constraint, never a lifecycle role** — `capability: Telo.Executable` is rejected, because it names no entry point a controller could implement. And it never gates `use`: a slot may declare `use: call` against any kind at all, which is what keeps a Provider exposing conventional entry points (`Ai.Model`) expressible.
 
@@ -488,7 +488,7 @@ Both read ONE traversal of a kind's schema (the reach, §9 Phase 1), which recor
 `DefinitionRegistry` is extended in two ways:
 
 1. `referenceSites(resource, aliases?, aliasesByModule?)` returns a resource's concrete sites, its kind resolved in the alias scope of the module that declared it and its static `x-telo-schema-from` slots expanded; `declaredReachOf` returns the patterns. The reach is memoized per kind and owner scope, the site list per resource object.
-2. `getByExtends(abstractKind): ResourceDefinition[]` — returns all definitions that transitively extend the given abstract kind, following the `extends` chain to any depth (equivalent to `instanceof` in OOP). A definition `D` is included if `D.extends === abstractKind`, or if `D.extends` is itself a kind that extends `abstractKind` through any number of hops. The lookup walks the registered inheritance graph at query time. Used by Phase 3 abstract kind validation and the editor dropdown.
+2. Three queries over the registered kinds, answered from the `extends:` index and the closed roster, never from a capability edge: `subtypes(kind)` returns the definitions that transitively extend the kind through `extends:` (equivalent to `instanceof` in OOP); `rolePlayers(role)` returns the definitions whose role is among the roles under the given role; `assignableKinds(constraint)` returns the set a slot accepts — the role players for a role constraint, the subtypes for an abstract or concrete one. Used by the slot checks and the editor dropdown.
 
 ### `@telorun/sdk` — `KindRef<T>`, `Ref()`, `ScopeRef`, and `Scope()`
 
@@ -640,7 +640,7 @@ For each reference site, the value must satisfy at least one kind the slots reac
 
 1. **Structural validation** — the reference object has both `kind` and `name` fields of type string.
 2. **Kind validation** — dispatched per ref value:
-   - `Telo.Abstract` target → `registry.getByExtends(targetKind)` must include the referenced resource's definition.
+   - `Telo.Abstract` target → `registry.assignableKinds(targetKind)` must include the referenced resource's definition.
    - `Telo.Definition` target → the alias-resolved reference `kind` must equal the target's canonical kind.
 3. **Scope validation** — uses the `AliasResolver` from `AnalysisContext`:
    - Scoped resources may reference outer (singleton-scoped) resources — outer resources are initialized before any scope opens.
@@ -704,7 +704,7 @@ At interaction time, when a user focuses a reference field, the editor performs 
 ```text
 for each ref in refs:
   if ref resolves to Telo.Abstract:
-    registry.getByExtends(targetKind)   // DefinitionRegistry reverse index
+    registry.assignableKinds(targetKind)   // DefinitionRegistry, the kinds the slot accepts
   else:
     registry.getByKind(targetKind)
 → union results, group by kind, render as dropdown

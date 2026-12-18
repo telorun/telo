@@ -7,9 +7,12 @@ import {
   capabilityProblem,
   capabilityRoster,
   declarableCapabilities,
+  extendsRoleProblem,
   observedStateOf,
+  rolesUnder,
   throwsAllowedCapabilities,
 } from "../src/capability-roster.js";
+import { DefinitionRegistry } from "../src/definition-registry.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 /** The vectors every runtime judging a `capability:` answers identically —
@@ -22,6 +25,14 @@ const CAPABILITY_VECTORS = VECTORS.rows as Array<{
   id: string;
   capability?: unknown;
   extends: boolean;
+  code: string | null;
+  message: string | null;
+}>;
+const SLOT_VECTORS = VECTORS.slots as Array<{ name: string; accepts: string[] }>;
+const EXTENDS_VECTORS = VECTORS.extends as Array<{
+  id: string;
+  extends?: unknown;
+  capability?: unknown;
   code: string | null;
   message: string | null;
 }>;
@@ -111,6 +122,37 @@ describe("capabilityProblem", () => {
   });
 });
 
+describe("a slot naming a roster entry", () => {
+  it("accepts the roles every slot vector lists, and a kind by its role alone", () => {
+    const registry = new DefinitionRegistry();
+    for (const role of declarableCapabilities()) {
+      registry.register({
+        kind: "Telo.Definition",
+        metadata: { name: role.slice("Telo.".length), module: "Acme" },
+        capability: role,
+        schema: { type: "object" },
+      } as never);
+    }
+    expect(SLOT_VECTORS.map((slot) => slot.name)).toEqual(capabilityRoster().map((e) => e.name));
+    for (const { name, accepts } of SLOT_VECTORS) {
+      expect(rolesUnder(name), name).toEqual(accepts);
+      for (const role of declarableCapabilities()) {
+        const kind = `Acme.${role.slice("Telo.".length)}`;
+        expect(registry.isAssignable(kind, name), `${kind} at ${name}`).toBe(accepts.includes(role));
+      }
+    }
+  });
+});
+
+describe("extendsRoleProblem", () => {
+  it("answers every extends conformance vector", () => {
+    for (const row of EXTENDS_VECTORS) {
+      const expected = row.code === null ? undefined : { code: row.code, message: row.message };
+      expect(extendsRoleProblem(row.extends, row.capability), row.id).toEqual(expected);
+    }
+  });
+});
+
 describe("telo check over a capability", () => {
   const app = { kind: "Telo.Application", metadata: { name: "App" } };
   const definition = (fields: Record<string, unknown>) => ({
@@ -178,6 +220,27 @@ describe("telo check over a capability", () => {
     expect(anchored).toEqual([
       ["CAPABILITY_UNKNOWN", "holder", "with[0].capability"],
       ["SCHEMA_VIOLATION", "holder", "with[1]"],
+    ]);
+  });
+
+  it("refuses an extends naming a capability on a kind document declared in a scope, at the member", () => {
+    const scoping = {
+      kind: "Telo.Definition",
+      metadata: { name: "Scoping", module: "App" },
+      capability: "Telo.Runnable",
+      controllers: ["pkg:npm/scoping@1.0.0"],
+      schema: { type: "object", properties: { with: { type: "array", "x-telo-scope": "/with" } } },
+    };
+    const holder = {
+      kind: "App.Scoping",
+      metadata: { name: "holder" },
+      with: [{ ...definition({ capability: "Telo.Service", extends: "Telo.Executable" }), metadata: { name: "Worker" } }],
+    };
+    const errors = new StaticAnalyzer()
+      .analyze(withSyntheticPositions([app, scoping, holder] as ResourceManifest[]))
+      .filter((d) => d.severity === 1);
+    expect(errors.map((d) => [d.code, (d.data as { path?: string }).path])).toEqual([
+      ["EXTENDS_ROLE", "with[0].extends"],
     ]);
   });
 });

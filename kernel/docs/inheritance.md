@@ -70,7 +70,7 @@ controllers:
   - pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#ConnectionController
 ```
 
-**Analyzer behavior:** For every reference typed `x-telo-ref: Sql.Connection`, the analyzer accepts any resource whose kind's definition has an `extends` edge leading to `SQL.Connection` (the canonical form after alias resolution). Acceptance is transitive, so a kind extending a kind that extends the abstract is accepted too. A `capability:` adds one more edge, to the role it names: a kind declaring `capability: Telo.Invocable` is accepted where `Telo.Invocable` (and its parent `Telo.Executable`) is — role membership, never inheritance of a schema or contract.
+**Analyzer behavior:** For every reference typed `x-telo-ref: Sql.Connection`, the analyzer accepts any resource whose kind's definition has an `extends` edge leading to `SQL.Connection` (the canonical form after alias resolution). Acceptance is transitive, so a kind extending a kind that extends the abstract is accepted too. A `capability:` is never a parent: a kind declaring `capability: Telo.Invocable` is accepted where `Telo.Invocable` or `Telo.Executable` is, by its role — role membership, never inheritance of a schema or contract.
 
 ---
 
@@ -78,7 +78,7 @@ controllers:
 
 Before `extends` was first-class, implementations declared themselves by overloading `capability` to name the abstract directly: `capability: Sql.Connection` instead of `capability: Telo.Provider, extends: Sql.Connection`. `capability:` now has one meaning — a lifecycle role from the closed roster — and the legacy spelling is carried by a migration rather than by a second meaning in code.
 
-The `capability-as-extends` migration rewrites `capability: <Alias>.<Kind>` (any alias but `Telo`) to `extends: <Alias>.<Kind>` at load and reports `CAPABILITY_SHADOWS_EXTENDS`, a deprecation warning, for the entry module's own files; `telo migrate` writes the rewrite to the file. A migrated kind is checked as the child it always claimed to be: the abstract's schema merges into its author surface, and the abstract's invocation contract, `throws` ceiling and capability apply — so a published dependency that violated its abstract's contract now fails, where it was skipped before.
+The `capability-as-extends` migration rewrites `capability: <Alias>.<Kind>` (any alias but `Telo`) to `extends: <Alias>.<Kind>` at load and reports `CAPABILITY_SHADOWS_EXTENDS`, a deprecation warning, for the entry module's own files; `telo migrate` writes the rewrite to the file. A migrated kind is checked as the child it always claimed to be: the abstract's schema merges into its author surface, and the abstract's invocation contract, `throws` ceiling and capability apply — so a published dependency that violated its abstract's contract now fails, where it was skipped before. The `extends-role-as-capability` migration is the mirror: `extends: Telo.<role>` is rewritten to `capability: Telo.<role>` with `EXTENDS_SHADOWS_CAPABILITY`; beside an existing `capability:` the document is refused as `EXTENDS_ROLE` (refused at load by `telo run`).
 
 ```yaml
 # Before (legacy, migrated and warned)

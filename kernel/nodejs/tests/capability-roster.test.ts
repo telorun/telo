@@ -10,12 +10,20 @@ import { createKindDocument } from "./create-kind-document.js";
  *  naming the role vocabulary. The pair with `telo check` is pinned by
  *  `tests/check-run-agreement.yaml`; the refusals' text by the vectors every
  *  runtime answers (`analyzer/capability-conformance/`). */
-const CAPABILITY_VECTORS = JSON.parse(
+const VECTORS = JSON.parse(
   readFileSync(
     new URL("../../../analyzer/capability-conformance/vectors.json", import.meta.url),
     "utf-8",
   ),
-).rows as Array<{
+);
+const EXTENDS_VECTORS = VECTORS.extends as Array<{
+  id: string;
+  extends?: unknown;
+  capability?: unknown;
+  code: string | null;
+  message: string | null;
+}>;
+const CAPABILITY_VECTORS = VECTORS.rows as Array<{
   id: string;
   capability?: unknown;
   extends: boolean;
@@ -23,16 +31,17 @@ const CAPABILITY_VECTORS = JSON.parse(
   message: string | null;
 }>;
 
+const refusal = (doc: Record<string, unknown>) => {
+  try {
+    refuseUndeclarableCapability(doc);
+    return undefined;
+  } catch (err) {
+    const { code, message } = err as { code?: string; message?: string };
+    return { code, message };
+  }
+};
+
 describe("the capability roster at registration", () => {
-  const refusal = (doc: Record<string, unknown>) => {
-    try {
-      refuseUndeclarableCapability(doc);
-      return undefined;
-    } catch (err) {
-      const { code, message } = err as { code?: string; message?: string };
-      return { code, message };
-    }
-  };
 
   it("answers every capability conformance vector, on a definition and an abstract", () => {
     for (const row of CAPABILITY_VECTORS) {
@@ -40,6 +49,23 @@ describe("the capability roster at registration", () => {
         const doc: Record<string, unknown> = { kind, metadata: { name: "Thing" } };
         if (Object.hasOwn(row, "capability")) doc.capability = row.capability;
         if (row.extends) doc.extends = "Lib.Base";
+        expect(refusal(doc), `${kind} ${row.id}`).toEqual(
+          row.code === null
+            ? undefined
+            : { code: `ERR_${row.code}`, message: `${kind} 'Thing': ${row.message}` },
+        );
+      }
+    }
+  });
+});
+
+describe("an extends naming a roster entry at registration", () => {
+  it("answers every extends conformance vector, on a definition and an abstract", () => {
+    for (const row of EXTENDS_VECTORS) {
+      for (const kind of ["Telo.Definition", "Telo.Abstract"]) {
+        const doc: Record<string, unknown> = { kind, metadata: { name: "Thing" } };
+        if (Object.hasOwn(row, "extends")) doc.extends = row.extends;
+        if (Object.hasOwn(row, "capability")) doc.capability = row.capability;
         expect(refusal(doc), `${kind} ${row.id}`).toEqual(
           row.code === null
             ? undefined

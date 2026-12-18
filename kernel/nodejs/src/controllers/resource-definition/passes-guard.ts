@@ -7,10 +7,10 @@ import {
 } from "@telorun/analyzer";
 import { RuntimeError, type ResourceDefinition } from "@telorun/sdk";
 
-/** What the guard reads of the kernel: a shape by name, and the kinds extending a kind. */
+/** What the guard reads of the kernel: a shape by name, and the kinds assignable to a kind. */
 export interface PassesGuardHost {
   lookupSchema(name: string): object | undefined;
-  kindsExtending(kind: string): string[];
+  assignableKinds(kind: string): string[];
 }
 
 /**
@@ -18,8 +18,9 @@ export interface PassesGuardHost {
  * analyzer's reader — `telo check` reports the same problems as
  * `X_TELO_REF_INVALID_PASSES`, and this is what refuses them in a dependency's
  * schema no load's analysis reaches. A location crossing a reference slot is
- * walked into the slot kind's effective schema; an abstract slot kind is not
- * walked past, since an implementation registered later may declare the field.
+ * walked into the effective schema of the slot kind and each kind assignable to
+ * it; an abstract slot kind is not walked past, since an implementation
+ * registered later may declare the field.
  * A slot kind not registered yet defers the definition, its own kind excepted.
  */
 export function refuseInvalidPasses(
@@ -39,12 +40,13 @@ export function refuseInvalidPasses(
     if (!found) pending.add(kind);
     return found;
   };
-  // A slot may hold the kind or any kind extending it, as the analyzer reads it.
+  // A slot may hold the kind or any kind assignable to it, as the analyzer reads it.
   const kindSchemas: KindSchemas = (kind) => {
     const found = resolve(kind);
     if (!found || (found as { kind?: string }).kind === "Telo.Abstract") return [];
     const canonical = found.metadata?.module ? `${found.metadata.module}.${found.metadata.name}` : String(found.metadata?.name);
-    return [found, ...ctx.kindsExtending(canonical).map((sub) => resolveDef(sub))].flatMap((definition) => {
+    const assignable = ctx.assignableKinds(canonical).filter((sub) => sub !== canonical);
+    return [found, ...assignable.map((sub) => resolveDef(sub))].flatMap((definition) => {
       if (!definition) return [];
       const schema = effectiveAuthorSchema(definition, resolveDef);
       return schema && typeof schema === "object" ? [{ schema: schema as Record<string, any>, module: definition.metadata?.module }] : [];

@@ -9,12 +9,14 @@
  * when its own `capability:` names itself (`Telo.Service` declares
  * `capability: Telo.Service`); `Telo.Template` is a role reserved for the
  * built-in document kinds, and `Telo.Executable` is no role at all — a slot
- * constraint. Both carry `declarable: false`.
+ * constraint. Both carry `declarable: false`. The role hierarchy — which roles
+ * a slot naming an entry accepts — is the entries' own `extends:` and nothing
+ * else (`rolesUnder`).
  *
  * Shared by `telo check` (the registration pass, the throws allowlist, when a
- * kind reports observed state), the Node kernel (its definition registration,
- * before schema validation, and its `setStatus` gate) and the editor support
- * (capability completion and hover). The Rust analyzer reads the same
+ * kind reports observed state, slot acceptance), the Node kernel (its definition
+ * registration, before schema validation, and its `setStatus` gate) and the
+ * editor support (capability completion and hover). The Rust analyzer reads the same
  * entries (`analyzer/rust/src/builtins.rs`) and words its refusals identically.
  *
  * Browser-safe — no I/O, no Node built-ins.
@@ -39,6 +41,9 @@ export interface CapabilityRosterEntry {
    *  entry that is no role. */
   readonly observedState: ObservedStateTiming | undefined;
   readonly description: string;
+  /** The roster entry this one sits under (`Telo.Executable` for Invocable and
+   *  Runnable); undefined for every other entry. */
+  readonly parent: string | undefined;
 }
 
 /**
@@ -50,7 +55,7 @@ export type ObservedStateTiming = "dispatch" | "init" | "none";
 
 const OBSERVED_STATE_TIMINGS: readonly ObservedStateTiming[] = ["dispatch", "init", "none"];
 
-export type CapabilityProblemCode = "CAPABILITY_UNKNOWN" | "CAPABILITY_NOT_DECLARABLE";
+export type CapabilityProblemCode = "CAPABILITY_UNKNOWN" | "CAPABILITY_NOT_DECLARABLE" | "EXTENDS_ROLE";
 
 export interface CapabilityProblem {
   readonly code: CapabilityProblemCode;
@@ -64,6 +69,7 @@ interface BuiltinDocument {
   declarable?: unknown;
   throwsAllowed?: unknown;
   observedState?: unknown;
+  extends?: unknown;
 }
 
 function builtinDocuments(): BuiltinDocument[] {
@@ -89,8 +95,29 @@ const ROSTER: readonly CapabilityRosterEntry[] = builtinDocuments()
       throwsAllowed: doc.throwsAllowed === true,
       observedState: role ? (doc.observedState as ObservedStateTiming) : undefined,
       description: typeof doc.metadata?.description === "string" ? doc.metadata.description : "",
+      parent: typeof doc.extends === "string" ? doc.extends : undefined,
     };
   });
+
+/** Each roster entry → the roles beneath it: itself when it is a role, and
+ *  every entry whose roster chain reaches it. Read from the roster alone. */
+const ROLES_UNDER: ReadonlyMap<string, readonly string[]> = new Map(
+  ROSTER.map((entry) => [
+    entry.name,
+    ROSTER.filter((candidate) => {
+      if (!candidate.role) return false;
+      const seen = new Set<string>();
+      for (let at: string | undefined = candidate.name; at && !seen.has(at); ) {
+        if (at === entry.name) return true;
+        seen.add(at);
+        at = ROSTER.find((e) => e.name === at)?.parent;
+      }
+      return false;
+    })
+      .map((candidate) => candidate.name)
+      .sort(),
+  ]),
+);
 
 /** Every kind name the built-in vocabulary declares, `Telo.`-qualified. */
 const BUILTIN_KIND_NAMES: ReadonlySet<string> = new Set(
@@ -141,6 +168,18 @@ export function reportingCapabilities(): readonly string[] {
 /** True when `name` is a lifecycle role of the roster, declarable or not. */
 export function isCapabilityRole(name: string): boolean {
   return ROSTER.some((e) => e.role && e.name === name);
+}
+
+/** True when `name` is an entry of the roster — a role or the slot constraint. */
+export function isRosterEntry(name: string): boolean {
+  return ROLES_UNDER.has(name);
+}
+
+/** The roles a slot naming roster entry `name` accepts, lexically sorted:
+ *  `name` itself when it is a role, and every role whose roster chain reaches
+ *  it. Empty for a name outside the roster. */
+export function rolesUnder(name: string): readonly string[] {
+  return ROLES_UNDER.get(name) ?? [];
 }
 
 /** A roster entry's description, or undefined for a name outside the roster. */
@@ -225,5 +264,32 @@ export function capabilityProblem(
     message:
       `'${value}' is not a capability: a lifecycle role is written '${BUILTIN_PREFIX}<Role>'.` +
       `${short ? ` Did you mean '${BUILTIN_PREFIX}${short}'?` : ""} One of: ${roleList()}.`,
+  };
+}
+
+/**
+ * What is wrong with an `extends:` naming a roster entry, or undefined when it
+ * names anything else (or is absent). A role is declared in `capability:`; the
+ * core migration `extends-role-as-capability` moves a lone one there, so this is
+ * the spelling it cannot move — beside a declared `capability:`.
+ */
+export function extendsRoleProblem(
+  extendsValue: unknown,
+  capability: unknown,
+): CapabilityProblem | undefined {
+  if (typeof extendsValue !== "string" || !isRosterEntry(extendsValue)) return undefined;
+  // An entry nothing may declare is never offered as the `capability:` to write.
+  const undeclarable = capabilityProblem(extendsValue, false);
+  return {
+    code: "EXTENDS_ROLE",
+    message:
+      capability !== undefined
+        ? `'extends: ${extendsValue}' names a capability, not a kind to specialize, and this ` +
+          `definition already declares 'capability: ${typeof capability === "string" ? capability : JSON.stringify(capability)}'. ` +
+          `A kind's capability is declared in 'capability:' alone — remove 'extends: ${extendsValue}'.`
+        : undeclarable
+          ? `'extends: ${extendsValue}' names no kind to specialize — remove it. ${undeclarable.message}`
+          : `'extends: ${extendsValue}' names a capability, not a kind to specialize. A kind's ` +
+            `capability is declared in 'capability:' — write 'capability: ${extendsValue}' in its place.`,
   };
 }

@@ -2,6 +2,7 @@ import { finishedIssues } from "./judged-validation.js";
 import { describe, expect, it } from "vitest";
 import { parseAllDocuments } from "yaml";
 import { defaultCustomTags, isTaggedSentinel } from "@telorun/templating";
+import { capabilityRoster } from "../src/capability-roster.js";
 import { Loader } from "../src/manifest-loader.js";
 import { parseLoadedFile } from "../src/parse-loaded-file.js";
 import { migrateFileText } from "../src/migrations/driver.js";
@@ -1036,6 +1037,60 @@ describe("capability-as-extends", () => {
     expect(migrated!.text).toBe(
       kindDoc(["extends: AbstractLib.Greeter  # legacy", "schema:", "  type: object"]),
     );
+  });
+});
+
+describe("extends-role-as-capability", () => {
+  const kindDoc = (lines: string[]) =>
+    ["kind: Telo.Definition", "metadata:", "  name: Handler", ...lines].join("\n") + "\n";
+
+  it("moves a capability out of extends: into capability:", () => {
+    const text = kindDoc(["extends: Telo.Invocable", "schema:", "  type: object"]);
+    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
+    const doc = file.manifests[0] as any;
+    expect(doc.capability).toBe("Telo.Invocable");
+    expect(doc.extends).toBeUndefined();
+    const diagnostic = file.migrations.diagnostics[0]!;
+    expect(diagnostic.code).toBe("EXTENDS_SHADOWS_CAPABILITY");
+    expect(diagnostic.severity).toBe(DiagnosticSeverity.Warning);
+    expect((diagnostic.data as any).path).toBe("extends");
+  });
+
+  it("moves every entry of the capability roster", () => {
+    for (const { name } of capabilityRoster()) {
+      const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", kindDoc([`extends: ${name}`]), {
+        migrate: true,
+      });
+      expect((file.manifests[0] as any).capability).toBe(name);
+    }
+  });
+
+  it("leaves a kind that is not a capability in extends:", () => {
+    for (const value of ["Telo.LogSink", "Telo.Invokable", "AbstractLib.Greeter"]) {
+      const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", kindDoc([`extends: ${value}`]), {
+        migrate: true,
+      });
+      expect(file.migrations.rewrites).toHaveLength(0);
+      expect((file.manifests[0] as any).extends).toBe(value);
+    }
+  });
+
+  it("refuses to move it onto a declared capability:", () => {
+    const text = kindDoc(["capability: Telo.Service", "extends: Telo.Executable"]);
+    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
+    expect(file.migrations.rewrites).toHaveLength(0);
+    expect((file.manifests[0] as any).extends).toBe("Telo.Executable");
+  });
+
+  it("rewrites the key in the file", () => {
+    const text = kindDoc(["extends: Telo.Invocable  # legacy", "schema:", "  type: object"]);
+    const migrated = migrateFileText({
+      source: "/ws/telo.yaml",
+      text,
+      documents: parseAllDocuments(text, { customTags: defaultCustomTags() }),
+      manifests: parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text).manifests,
+    });
+    expect(migrated!.text).toBe(kindDoc(["capability: Telo.Invocable  # legacy", "schema:", "  type: object"]));
   });
 });
 

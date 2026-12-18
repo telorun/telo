@@ -217,7 +217,7 @@ function probeOf(declaration: Record<string, unknown>, kind: string, writer: Res
 }
 
 /** What a `reachable:` walk reads of the registry: canonical kinds read in the
- *  scope of the module that wrote them, the subtype index, and each
+ *  scope of the module that wrote them, the assignable kinds, and each
  *  declaration's step `invoke:` slots from its references' own step walk. */
 function reachEnvOf(door: RuleDoor, isDependency: (module: string) => boolean): ReachEnv {
   const { defs, aliases, aliasesByModule } = door;
@@ -232,7 +232,7 @@ function reachEnvOf(door: RuleDoor, isDependency: (module: string) => boolean): 
     isKindOf: (candidate, ancestor) => {
       if (candidate === ancestor) return true;
       let below = descendants.get(ancestor);
-      if (!below) descendants.set(ancestor, (below = new Set(defs.getByExtends(ancestor).map(kindOf))));
+      if (!below) descendants.set(ancestor, (below = new Set(defs.assignableKinds(ancestor).map(kindOf))));
       return below.has(candidate);
     },
     isDependency,

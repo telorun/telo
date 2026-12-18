@@ -1,0 +1,12 @@
+# A capability is declared in `capability:` alone. Beside one, an `extends:`
+# naming a roster entry has nowhere to be moved, so `telo check` and the kernel
+# refuse it alike.
+kind: Telo.Library
+metadata: { name: ExtendsRoleLib }
+exports: { kinds: [Worker] }
+---
+kind: Telo.Definition
+metadata: { name: Worker }
+capability: Telo.Service
+extends: Telo.Executable
+schema: { type: object }

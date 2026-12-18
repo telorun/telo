@@ -461,9 +461,12 @@ export {
   capabilityProblem,
   capabilityRoster,
   declarableCapabilities,
+  extendsRoleProblem,
   isCapabilityRole,
+  isRosterEntry,
   observedStateOf,
   reportingCapabilities,
+  rolesUnder,
   throwsAllowedCapabilities,
 } from "./capability-roster.js";
 export type {

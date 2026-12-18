@@ -89,7 +89,7 @@ import {
   withNull,
   type DataToken,
 } from "./context-nullable-when.js";
-import { capabilityExtendsExecutable } from "./executable-capability.js";
+import { isExecutableCapability } from "./executable-capability.js";
 import { type ContractDirection } from "./extends-resolution.js";
 import {
   analyzerContractScope,
@@ -518,7 +518,7 @@ function callArgumentSites(
   if (!definition) return undefined;
   const effective = defs.effectiveKindOf(definition);
   const capability = effective ? effective.capability : (definition.capability as string | undefined);
-  if (capability === undefined || !capabilityExtendsExecutable(capability, defs)) return undefined;
+  if (capability === undefined || !isExecutableCapability(capability)) return undefined;
   return kindCelEvalSites(definition, defs, shapes);
 }
 

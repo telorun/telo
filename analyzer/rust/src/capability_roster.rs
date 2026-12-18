@@ -7,12 +7,18 @@
 //! (`builtins.rs`), read from those entries alone. An entry is a ROLE when its
 //! own `capability:` names itself; `Telo.Template` is a role reserved for the
 //! built-in document kinds and `Telo.Executable` is a slot constraint, and both
-//! carry `declarable: false`.
+//! carry `declarable: false`. The role hierarchy — which roles a slot naming an
+//! entry accepts — is the entries' own `extends:` and nothing else
+//! (`roles_under`).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 use serde_json::Value;
 
 use crate::builtins::builtin_entries;
 use crate::nearest_name::nearest_name;
+use crate::schema_error_report::json_stringify;
 
 /// The built-in module's prefix: `Telo.<Name>`.
 const BUILTIN_PREFIX: &str = "Telo.";
@@ -29,6 +35,9 @@ pub struct RosterEntry {
     /// or `none`; none for an entry that is no role.
     pub observed_state: Option<&'static str>,
     pub description: String,
+    /// The roster entry this one sits under (`Telo.Executable` for Invocable and
+    /// Runnable); none for every other entry.
+    pub parent: Option<String>,
 }
 
 /// The values a role's `observedState` takes.
@@ -61,6 +70,7 @@ pub fn capability_roster() -> Vec<RosterEntry> {
                 declarable: entry.declarable == Some(true),
                 observed_state,
                 description: entry.description.clone(),
+                parent: entry.data.get("extends").and_then(Value::as_str).map(str::to_string),
             }
         })
         .collect()
@@ -91,10 +101,54 @@ pub fn is_capability_role(name: &str) -> bool {
     capability_roster().iter().any(|entry| entry.role && entry.name == name)
 }
 
-/// A refusal of a `capability:` value.
+/// Each roster entry → the roles beneath it: itself when it is a role, and every
+/// entry whose roster chain reaches it.
+fn roles_under_entries() -> &'static HashMap<String, Vec<String>> {
+    static ROLES_UNDER: OnceLock<HashMap<String, Vec<String>>> = OnceLock::new();
+    ROLES_UNDER.get_or_init(|| {
+        let roster = capability_roster();
+        let reaches = |from: &RosterEntry, to: &str| {
+            let mut seen = HashSet::new();
+            let mut at = Some(from.name.as_str());
+            while let Some(current) = at.filter(|current| seen.insert(*current)) {
+                if current == to {
+                    return true;
+                }
+                at = roster.iter().find(|entry| entry.name == current).and_then(|entry| entry.parent.as_deref());
+            }
+            false
+        };
+        roster
+            .iter()
+            .map(|entry| {
+                let mut under: Vec<String> = roster
+                    .iter()
+                    .filter(|candidate| candidate.role && reaches(candidate, &entry.name))
+                    .map(|candidate| candidate.name.clone())
+                    .collect();
+                under.sort();
+                (entry.name.clone(), under)
+            })
+            .collect()
+    })
+}
+
+/// True when `name` is an entry of the roster — a role or the slot constraint.
+pub fn is_roster_entry(name: &str) -> bool {
+    roles_under_entries().contains_key(name)
+}
+
+/// The roles a slot naming roster entry `name` accepts, lexically sorted: `name`
+/// itself when it is a role, and every role whose roster chain reaches it. Empty
+/// for a name outside the roster.
+pub fn roles_under(name: &str) -> &'static [String] {
+    roles_under_entries().get(name).map(Vec::as_slice).unwrap_or_default()
+}
+
+/// A refusal of a `capability:` value, or of an `extends:` naming a roster entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityProblem {
-    /// `CAPABILITY_UNKNOWN` or `CAPABILITY_NOT_DECLARABLE`.
+    /// `CAPABILITY_UNKNOWN`, `CAPABILITY_NOT_DECLARABLE` or `EXTENDS_ROLE`.
     pub code: &'static str,
     pub message: String,
 }
@@ -174,9 +228,37 @@ pub fn capability_problem(value: Option<&Value>, declares_extends: bool) -> Opti
     ))
 }
 
+/// What is wrong with an `extends:` naming a roster entry, or none when it names
+/// anything else (or is absent). A role is declared in `capability:`; the core
+/// migration `extends-role-as-capability` moves a lone one there, so this is the
+/// spelling it cannot move — beside a declared `capability:`.
+pub fn extends_role_problem(extends: Option<&Value>, capability: Option<&Value>) -> Option<CapabilityProblem> {
+    let value = extends?;
+    let extends = value.as_str().filter(|extends| is_roster_entry(extends))?;
+    // An entry nothing may declare is never offered as the `capability:` to write.
+    let undeclarable = capability_problem(Some(value), false);
+    let message = match capability {
+        Some(capability) => {
+            let declared = capability.as_str().map_or_else(|| json_stringify(Some(capability)), str::to_string);
+            format!(
+                "'extends: {extends}' names a capability, not a kind to specialize, and this definition already declares 'capability: {declared}'. A kind's capability is declared in 'capability:' alone — remove 'extends: {extends}'."
+            )
+        }
+        None => match undeclarable {
+            Some(refused) => format!("'extends: {extends}' names no kind to specialize — remove it. {}", refused.message),
+            None => format!(
+                "'extends: {extends}' names a capability, not a kind to specialize. A kind's capability is declared in 'capability:' — write 'capability: {extends}' in its place."
+            ),
+        },
+    };
+    Some(CapabilityProblem { code: "EXTENDS_ROLE", message })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::definition_registry::DefinitionRegistry;
+    use crate::kind_declaration::kind_declaration_of;
     use serde_json::json;
 
     #[test]
@@ -239,6 +321,43 @@ mod tests {
         assert_eq!(actual, expected);
         for (name, timing) in &expected {
             assert_eq!(observed_state_of(name), Some(timing.as_str()), "{name}");
+        }
+    }
+
+    #[test]
+    fn accepts_at_a_roster_entry_the_roles_every_slot_vector_lists() {
+        let vectors: Value = serde_json::from_str(VECTORS).expect("vectors parse");
+        let kind_of_role = |role: &str| format!("Acme.{}", role.trim_start_matches(BUILTIN_PREFIX));
+        let documents: Vec<Value> = declarable_capabilities()
+            .iter()
+            .map(|role| json!({ "kind": "Telo.Definition", "metadata": { "name": role.trim_start_matches(BUILTIN_PREFIX) }, "capability": role }))
+            .collect();
+        let mut registry = DefinitionRegistry::new();
+        for document in &documents {
+            registry.register(kind_declaration_of(document).expect("a kind").declared_in(Some("Acme"), None));
+        }
+        let slots = vectors["slots"].as_array().expect("slots");
+        let names: Vec<&str> = slots.iter().map(|slot| slot["name"].as_str().expect("name")).collect();
+        assert_eq!(names, capability_roster().iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>());
+        for slot in slots {
+            let name = slot["name"].as_str().expect("name");
+            let accepts: Vec<&str> = slot["accepts"].as_array().expect("accepts").iter().map(|role| role.as_str().expect("role")).collect();
+            assert_eq!(roles_under(name), accepts, "{name}");
+            for role in declarable_capabilities() {
+                let kind = kind_of_role(&role);
+                assert_eq!(registry.is_assignable(&kind, name, false), accepts.contains(&role.as_str()), "{kind} at {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn answers_every_extends_conformance_vector() {
+        let vectors: Value = serde_json::from_str(VECTORS).expect("vectors parse");
+        for row in vectors["extends"].as_array().expect("extends") {
+            let id = row["id"].as_str().expect("id");
+            let answer = extends_role_problem(row.get("extends"), row.get("capability"));
+            let expected = row["code"].as_str().map(|code| (code, row["message"].as_str().expect("message")));
+            assert_eq!(answer.as_ref().map(|problem| (problem.code, problem.message.as_str())), expected, "{id}");
         }
     }
 
