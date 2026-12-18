@@ -9,6 +9,7 @@
 # named by CARGO_FEATURES, which a development or CI build passes with 0). The session router it
 # carries is built first by its reproducible build and embedded (TELO_AGENT_ROUTER); the same bytes are
 # /telo-router, which a cluster's router pods run from this image. The whole admitted context is copied because cargo reads every workspace member's manifest.
+# The cargo step keeps `/src/target` in a cache mount shared by both images, so a rebuild on one builder compiles only what changed; nothing from it is in the image.
 FROM rust:1.95.0-alpine@sha256:606fd313a0f49743ee2a7bd49a0914bab7deedb12791f3a846a34a4711db7ed2 AS build
 ARG TELO_REQUIRE_RELEASE_ROOTS=1
 ARG CARGO_FEATURES=
@@ -19,6 +20,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=cargo-target,target=/src/target,sharing=locked \
     triple="$(uname -m)-unknown-linux-musl" \
  && set -- \
  && if [ -n "$CARGO_FEATURES" ]; then set -- --features "$CARGO_FEATURES"; fi \
