@@ -7,7 +7,9 @@ set -eu
 target="$1"
 out="$2"
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
-cargo_home="$(cd "${CARGO_HOME:-$HOME/.cargo}" && pwd -P)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+mkdir -p "$cargo_home"
+cargo_home="$(cd "$cargo_home" && pwd -P)"
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 cd "$root"
 RUSTFLAGS="--remap-path-prefix=$root=/src --remap-path-prefix=$cargo_home=/cargo" \
