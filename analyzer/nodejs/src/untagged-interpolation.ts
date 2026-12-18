@@ -2,7 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { interpolationShape, isTaggedSentinel } from "@telorun/templating";
 import type { ModuleDocuments } from "./module-documents.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -84,7 +84,7 @@ export function untaggedInterpolationInLibraries(
     }
     if (sites.length === 0) continue;
     const message =
-      `the imported library '${library.module}' holds a plain string with '\${{' that no hole ` +
+      `the imported library '${printedModuleName(library.module)}' holds a plain string with '\${{' that no hole ` +
       `can be read out of (${sites.join(", ")}), so it fails to load with ERR_UNTAGGED_INTERPOLATION. ` +
       `It is the library's to fix; import a version that writes it as !interpolate or !literal.`;
     const imports = importsOf(manifests, library.module, rootModules);
@@ -94,7 +94,7 @@ export function untaggedInterpolationInLibraries(
         severity: DiagnosticSeverity.Error,
         code: "UNTAGGED_INTERPOLATION",
         source: SOURCE,
-        message: `Telo.Library/${library.module}: ${message}`,
+        message: `Telo.Library/${printedModuleName(library.module)}: ${message}`,
         data: {
           filePath: (first?.metadata as { source?: string } | undefined)?.source,
           path: "",
@@ -139,7 +139,7 @@ function importsOf(
     if (m.kind !== "Telo.Import") return false;
     const metadata = (m.metadata ?? {}) as Record<string, unknown>;
     const owner = ownerModule(m);
-    return metadata.resolvedModuleName === module && (owner === undefined || rootModules.has(owner));
+    return metadata.resolvedModule === module && (owner === undefined || rootModules.has(owner));
   });
 }
 

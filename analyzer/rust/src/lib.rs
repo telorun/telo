@@ -4,7 +4,9 @@
 //! reading a manifest file, parsing its documents (through `telo-templating`'s YAML
 //! composer, with each document's position index beside the tree), applying the manifest
 //! migrations of `analyzer/migrations/` to them, walking an entry's module graph — inline
-//! imports desugared, `include:` partials read, versions reconciled, each import's failure
+//! imports desugared, `include:` partials read, versions reconciled, each module given its
+//! identity — its name unless another module of the graph holds it (`module_identity`) — which
+//! every table keys by while every message prints the name, each import's failure
 //! and each file's module-declaration and partial refusal coded as Node codes them —
 //! rewriting `!ref` sentinels, and reading what a schema node says of the value at it (the
 //! host-path slot readers and the walk pairing each text leaf with its node). Its static
@@ -40,7 +42,8 @@
 //! the graph's declaration plane (`graph_registration`): the kind registry with the built-in
 //! definitions, each kind's effective kind and the schema store (`definition_registry`,
 //! `definition_ancestry`, `definition_schema_store`), every module scope's alias table (`alias_resolver`,
-//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`, each re-exported
+//! `module_alias_scope`, each reading a written canonical id by the written-id rule,
+//! `written_schema_id`) and the plane's flatten stamps (`flatten_for_analyzer`, each re-exported
 //! instance or shape's owner among them), joined by what
 //! each library's `reexport: true` imports bring (`reexport_selection`, which the kernel reads
 //! too). Node's other
@@ -152,6 +155,7 @@ pub mod module_declaration_refusals;
 pub mod module_documents;
 pub mod module_file_claims;
 pub mod module_file_existence;
+pub mod module_identity;
 pub mod module_library;
 pub mod module_named_files;
 pub mod module_origin;
@@ -251,6 +255,7 @@ pub mod value_type_keyword;
 pub mod vcs_revision_format;
 pub mod vcs_url_format;
 pub mod version_range;
+pub mod written_schema_id;
 pub mod xpath_format;
 pub mod xpath_reading;
 pub mod xslt_pattern_format;
@@ -278,6 +283,7 @@ pub use loaded_types::{
     GraphLoadError, ImportEdge, ImportFailureReason, LoadedFile, LoadedGraph, LoadedModule, ParseError,
     ParseErrorOrigin,
 };
+pub use module_identity::{module_source_digest, ModuleIdentities};
 pub use module_origin::{module_origins, reached_module_sources, ModuleOrigin};
 pub use manifest_loader::{
     import_target_identity, is_local_path_source, load_graph, resolve_source, ImportTargetPort, ManifestLoader,

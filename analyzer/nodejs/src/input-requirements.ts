@@ -31,6 +31,7 @@
  * Browser-safe.
  */
 import type { ResourceManifest } from "@telorun/sdk";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { isCompiledValue } from "@telorun/sdk";
 import {
   celExpressionsOf,
@@ -207,7 +208,7 @@ export function inputRequirements(
   libraries: readonly ModuleDocuments[],
 ): InputRequirements {
   const root = manifests.find((m) => m.kind === "Telo.Application") as Record<string, any> | undefined;
-  const rootName = root?.metadata?.name as string | undefined;
+  const rootName = moduleIdentityOfDocument(root as ResourceManifest | undefined);
   const ownNeeds = readNeeds(root);
   const callNames = moduleCallNamesByModule(manifests);
 
@@ -358,7 +359,7 @@ interface RequirementContext {
 /** The library documents an import reaches. */
 function importTarget(importDoc: ResourceManifest, context: RequirementContext): ModuleDocuments | undefined {
   const meta = importDoc.metadata as
-    | { name?: string; source?: string; resolvedModuleName?: string; resolvedSource?: string }
+    | { name?: string; source?: string; resolvedModule?: string; resolvedSource?: string }
     | undefined;
   if (!meta?.name) return undefined;
   // A library's own import carries its target on the analysed set's copy.
@@ -370,10 +371,10 @@ function importTarget(importDoc: ResourceManifest, context: RequirementContext):
             m.kind === "Telo.Import" &&
             m.metadata?.name === meta.name &&
             (m.metadata as { source?: string }).source === meta.source,
-        )?.metadata as { resolvedModuleName?: string; resolvedSource?: string } | undefined);
+        )?.metadata as { resolvedModule?: string; resolvedSource?: string } | undefined);
   const bySource = context.libraries.find((d) => d.sourceId === stamped?.resolvedSource);
   if (bySource) return bySource;
-  const named = context.libraries.filter((d) => d.module === stamped?.resolvedModuleName);
+  const named = context.libraries.filter((d) => d.module === stamped?.resolvedModule);
   return named.length === 1 ? named[0] : undefined;
 }
 
@@ -519,7 +520,7 @@ function libraryRequirement(documents: ModuleDocuments, context: RequirementCont
   const choices = readChoices(declarations, sentinels);
   const libraryDoc = all.find((m) => m.kind === "Telo.Library");
   const declared = readNeeds(libraryDoc);
-  const libraryName = libraryDoc?.metadata?.name as string | undefined;
+  const libraryName = moduleIdentityOfDocument(libraryDoc);
 
   // Which needs the imports leave to the environment decides the nested
   // presence dimensions, so the imports are read for that over the choices'

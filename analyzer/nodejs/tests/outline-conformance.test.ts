@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { collectModuleDocuments } from "../src/index.js";
-import { flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
+import { registerLoadedGraph } from "../src/graph-registration.js";
 import { Loader } from "../src/manifest-loader.js";
+import { moduleIdentityOfDocument } from "../src/module-identity.js";
 import type { ManifestSource } from "../src/types.js";
 
 /** `analyzer/outline-conformance/`: each vector is a module and the outline
@@ -49,20 +49,16 @@ describe("outline conformance", () => {
         desugarImports: true,
       });
       expect(graph.errors).toEqual([]);
-      const manifests = flattenForAnalyzer(graph);
       const registry = new AnalysisRegistry();
-      const diagnostics = new StaticAnalyzer().analyze(
-        manifests,
-        { moduleDocuments: collectModuleDocuments(graph) },
-        registry,
-      );
+      const { registration, manifests, moduleDocuments } = registerLoadedGraph(graph, registry);
+      const diagnostics = new StaticAnalyzer().analyzeRegistered(manifests, { moduleDocuments }, registration);
       expect(diagnostics.filter((d) => d.severity === 1)).toEqual([]);
       const root = manifests.find(
         (m) =>
           (m.kind === "Telo.Application" || m.kind === "Telo.Library") &&
           m.metadata?.source === graph.entry.owner.source,
       );
-      const options = { root, entryModule: root?.metadata?.name as string };
+      const options = { root, entryModule: moduleIdentityOfDocument(root)! };
       const outline = registry
         .analysisOf(manifests)
         .outline(registry.moduleGraphDeps(manifests, options), options);

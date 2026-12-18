@@ -75,7 +75,9 @@ import { canonicalJson } from "./canonical-json.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { referenceLookup, type ReferenceName } from "./scoped-name-resolver.js";
 import { isScopeMember } from "./scope-declarations.js";
-import { printedKindOf, printKind, quoteKind } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName, printKind, quoteKind, withKindScopes, type KindScopes } from "./kind-spelling.js";
+import { AliasResolver } from "./alias-resolver.js";
+import { moduleIdentitiesOf, moduleIdentityOfDocument } from "./module-identity.js";
 
 /**
  * THE NEED TABLE — every need of a loaded application, where it sits in the
@@ -170,6 +172,10 @@ export interface NeedGraphImport {
 
 export interface NeedGraphModule {
   key: string;
+  /** The module's identity (`module-identity.ts`), what kinds and problems are
+   *  keyed by. */
+  identity: string;
+  /** The module's name, which paths and messages show. */
   name: string;
   /** The module document, which a problem about a `needs:` entry anchors on. */
   doc?: ResourceManifest;
@@ -222,6 +228,10 @@ export interface NeedGraph {
   /** Where a module's optional need is proven present, in {@link logic};
    *  read from {@link presentNeeds} when absent. */
   presentNeed?(module: string, need: string): unknown;
+  /** The alias tables and name reader the table's messages are spelled in
+   *  outside an analysis (a host resolving a whole graph); the running
+   *  analysis's when absent. */
+  kindScopes?: KindScopes;
 }
 
 /** The connectives a need table's findings are held in. */
@@ -253,7 +263,7 @@ export interface NeedProblem {
   code: string;
   /** The code the kernel raises at load. */
   runtimeCode: string;
-  /** Name of the module the problem is in — what an analysis scopes on. */
+  /** Identity of the module the problem is in — what an analysis scopes on. */
   module: string;
   message: string;
   filePath?: string;
@@ -385,6 +395,11 @@ function list(names: Iterable<string>): string {
 
 /** Resolve the need table of `graph`. */
 export function resolveNeedTable(graph: NeedGraph): NeedTable {
+  return graph.kindScopes ? withKindScopes(graph.kindScopes, () => resolveNeedTableIn(graph)) : resolveNeedTableIn(graph);
+}
+
+/** {@link resolveNeedTable} in the scopes its messages are spelled in. */
+function resolveNeedTableIn(graph: NeedGraph): NeedTable {
   const logic = graph.logic ?? ONE_CONFIGURATION;
   const problems: NeedProblem[] = [];
   const problem: Report = (module, code, message, at) => {
@@ -394,7 +409,7 @@ export function resolveNeedTable(graph: NeedGraph): NeedTable {
     problems.push({
       code,
       runtimeCode: runtimeCodeOf(code),
-      module: module.name,
+      module: module.identity,
       message,
       filePath: sourceOf(manifest),
       resource: at.resource ?? {
@@ -413,7 +428,8 @@ export function resolveNeedTable(graph: NeedGraph): NeedTable {
   }
   checkConstraintsVerified(graph, problem, logic);
 
-  const { entries, environment, applications, applicationSites } = walkTree(graph);
+  const { entries, environment, applications, applicationSites, collisions } = walkTree(graph);
+  checkPathCollisions(graph, collisions, problem);
   const root = graph.modules.get(graph.root);
   checkLibraryAddressNeeds(graph, problem);
   if (root?.application) {
@@ -1849,6 +1865,7 @@ function walkTree(graph: NeedGraph): {
   environment: NeedEnvironmentEntry[];
   applications: string[][];
   applicationSites: NeedApplicationSite[];
+  collisions: PathCollision[];
 } {
   const entries: NeedTableEntry[] = [];
   const root = graph.modules.get(graph.root);
@@ -1941,7 +1958,105 @@ function walkTree(graph: NeedGraph): {
     entries,
     environment: entries.filter((entry): entry is NeedEnvironmentEntry => entry.supply === "environment"),
     applications,
+    collisions: pathCollisions(graph, tree, entries),
   };
+}
+
+/** Two module instances spelling one path that leaves the process. */
+interface PathCollision {
+  readonly path: readonly string[];
+  /** `need` for a need read outside the tree, `application` for a child
+   *  application's state directory. */
+  readonly what: "need" | "application";
+  readonly first: ModuleInstance<NeedGraphImport>;
+  readonly later: ModuleInstance<NeedGraphImport>;
+}
+
+/**
+ * The need paths and application paths two `lifecycle: shared` libraries
+ * sharing a name both spell: each is one instance under the root named by its
+ * name, so whatever either leaves to the environment, its importer or a state
+ * directory would be read under one path. A need supplied inside the tree is
+ * read where it is supplied, so only one left unsupplied counts.
+ */
+function pathCollisions(
+  graph: NeedGraph,
+  tree: ModuleInstance<NeedGraphImport>,
+  entries: readonly NeedTableEntry[],
+): PathCollision[] {
+  const sharedTop = (instance: ModuleInstance<NeedGraphImport>): ModuleInstance<NeedGraphImport> | undefined => {
+    let at: ModuleInstance<NeedGraphImport> | undefined = instance;
+    while (at && at.path.length > 1) at = at.importer;
+    return at && at.path.length === 1 && graph.modules.get(at.module)?.shared === true ? at : undefined;
+  };
+  const spelled = new Map<string, { instance: ModuleInstance<NeedGraphImport>; top: ModuleInstance<NeedGraphImport> }>();
+  const out: PathCollision[] = [];
+  const seen = new Set<string>();
+  const spell = (path: readonly string[], what: PathCollision["what"], instance: ModuleInstance<NeedGraphImport>): void => {
+    const top = sharedTop(instance);
+    if (!top) return;
+    const key = `${what}\0${path.join(".")}`;
+    const first = spelled.get(key);
+    if (!first) {
+      spelled.set(key, { instance, top });
+      return;
+    }
+    if (first.top.module === top.module) return;
+    const reported = `${key}\0${instance.module}`;
+    if (seen.has(reported)) return;
+    seen.add(reported);
+    out.push({ path, what, first: first.instance, later: instance });
+  };
+  const instances = instancesOf(tree);
+  const instanceAt = new Map<string, ModuleInstance<NeedGraphImport>[]>();
+  for (const instance of instances) {
+    const key = instance.path.join(".");
+    instanceAt.set(key, [...(instanceAt.get(key) ?? []), instance]);
+  }
+  for (const entry of entries) {
+    if (entry.supply !== "environment" && entry.supply !== "importer") continue;
+    const owners = instanceAt.get(entry.path.slice(0, -1).join(".")) ?? [];
+    const owner = owners.find((instance) => instance.module === entry.declaredBy);
+    if (owner) spell(entry.path, "need", owner);
+  }
+  for (const instance of instances) {
+    for (const place of graph.modules.get(instance.module)?.applications ?? []) {
+      spell([...instance.path, ...place], "application", instance);
+    }
+  }
+  return out;
+}
+
+/** `NEED_PATH_COLLISION`, at the import reaching the later of two instances. */
+function checkPathCollisions(graph: NeedGraph, collisions: readonly PathCollision[], report: Report): void {
+  for (const { path, what, first, later } of collisions) {
+    const importer = later.importer ? graph.modules.get(later.importer.module) : undefined;
+    const imp = later.via;
+    if (!importer || !imp) continue;
+    const firstModule = graph.modules.get(first.module)!;
+    const laterModule = graph.modules.get(later.module)!;
+    const sourceText = (module: NeedGraphModule) => sourceOf(module.doc) ?? module.key;
+    const spelledAs =
+      what === "need"
+        ? `need path '${path.join(".")}': one value would be read for both. Supply the need whole at an ` +
+          `import of one of them ('needs: { ${path[path.length - 1]}: !ref <a need or fulfilment> }'), so it is ` +
+          `read where it is supplied.`
+        : `application path '${path.join(".")}': both child applications would keep their state in ` +
+          `'apps/${path.join(".")}'. Only one of them can run in this application: remove the import that ` +
+          `reaches one of them, or give one of them another \`metadata.name\`.`;
+    report(
+      importer,
+      "NEED_PATH_COLLISION",
+      `Library '${laterModule.name}' (${sourceText(laterModule)}) and library '${firstModule.name}' ` +
+        `(${sourceText(firstModule)}) are two 'lifecycle: shared' libraries of one name, so both spell ${spelledAs}`,
+      {
+        manifest: imp.anchor?.manifest ?? imp.manifest,
+        resource: imp.anchor?.resource ?? { kind: "Telo.Import", name: imp.alias },
+        path: imp.anchor?.path ?? "",
+        ...(imp.held !== undefined ? { held: imp.held } : {}),
+      },
+    );
+  }
 }
 
 /** Each field of a need's type as its supplier must fill it. */
@@ -1991,6 +2106,9 @@ export interface NeedGraphScope {
   runsApplication?(kind: string): boolean;
   /** For a canonical kind running a child application, the field holding its source. */
   applicationSourceField?(kind: string): string | undefined;
+  /** The alias tables and name reader a whole-graph table's messages are
+   *  spelled in ({@link NeedGraph.kindScopes}). */
+  kindScopes?: KindScopes;
 }
 
 /**
@@ -2023,16 +2141,27 @@ export function needGraphScopeOf(
       const definition = registry.resolveDefinition(kind);
       return definition ? readApplicationSourceSlot(definitions?.effectiveSchemaOf(definition)) !== undefined : false;
     },
+    // Read when a message is spelled, so a scope outlives a re-registration.
+    kindScopes: {
+      get aliases() {
+        return registry._context().aliases ?? new AliasResolver();
+      },
+      get aliasesByModule() {
+        return registry._context().aliasesByModule ?? new Map<string, AliasResolver>();
+      },
+      rootModules: new Set(entryModule === undefined ? [] : [entryModule]),
+      moduleNameOf: (identity) => registry.moduleNameOf(identity),
+    },
   };
 }
 
-/** Whether `m` of an analysed set is a document of root module `name`'s own. */
-function ownedBy(m: ResourceManifest, name: string): boolean {
+/** Whether `m` of an analysed set is a document of root module `identity`'s own. */
+function ownedBy(m: ResourceManifest, identity: string): boolean {
   const meta = m.metadata as
     | { name?: string; module?: string; forwardedExport?: boolean; forwardedInternal?: boolean; forwardedShape?: boolean }
     | undefined;
-  if (isModuleKind(m.kind)) return meta?.name === name;
-  return meta?.module === name && !meta.forwardedExport && !meta.forwardedInternal && !meta.forwardedShape;
+  if (isModuleKind(m.kind)) return moduleIdentityOfDocument(m) === identity;
+  return meta?.module === identity && !meta.forwardedExport && !meta.forwardedInternal && !meta.forwardedShape;
 }
 
 /** Module `module`'s import `alias` in an expanded analysed set. */
@@ -2051,8 +2180,9 @@ function moduleUnit(
 ): NeedGraphModule | undefined {
   const doc = manifests.find((m) => isModuleKind(m.kind));
   const name = doc?.metadata?.name;
-  if (!doc || typeof name !== "string") return undefined;
-  const resolve = (kind: string) => scope.resolveKind(name, kind);
+  const identity = moduleIdentityOfDocument(doc);
+  if (!doc || typeof name !== "string" || identity === undefined) return undefined;
+  const resolve = (kind: string) => scope.resolveKind(identity, kind);
   const otherNames = new Map<string, string>();
   otherNames.set(name, `this module's own name`);
   const declarations: NeedGraphDeclaration[] = [];
@@ -2111,6 +2241,7 @@ function moduleUnit(
   });
   return {
     key,
+    identity,
     name,
     doc,
     application: doc.kind === "Telo.Application",
@@ -2318,12 +2449,13 @@ export function needGraphFromLoadedGraph(
     }
   }
   const expanded = reading.expanded;
+  const identities = moduleIdentitiesOf(graph);
   for (const [source, mod] of graph.modules) {
     if (!reached.has(source)) continue;
-    const written = flattenLoadedModule(mod);
-    const rootName = source === graph.rootSource ? written.find((m) => isModuleKind(m.kind))?.metadata?.name : undefined;
+    const written = flattenLoadedModule(mod, identities.identityOf(source));
+    const rootModule = source === graph.rootSource ? identities.identityOf(source) : undefined;
     const documents =
-      expanded && typeof rootName === "string" ? expanded.filter((m) => ownedBy(m, rootName)) : written;
+      expanded && rootModule !== undefined ? expanded.filter((m) => ownedBy(m, rootModule)) : written;
     const unit = moduleUnit(source, documents, scope, (imp, alias) => {
       const owner = sourceOf(imp);
       return owner ? graph.importEdges.get(owner)?.get(alias)?.targetSource : undefined;
@@ -2336,7 +2468,7 @@ export function needGraphFromLoadedGraph(
       const needs = (imp.manifest as { needs?: unknown }).needs;
       if (!needsWriteChoice(needs)) return [imp];
       // A library's import as the configuration's expansion holds it.
-      const taken = expanded && !imp.holders?.length ? expandedImport(expanded, unit.name, imp.alias) : undefined;
+      const taken = expanded && !imp.holders?.length ? expandedImport(expanded, unit.identity, imp.alias) : undefined;
       const readings = taken ? [readSuppliedNeeds(taken)] : suppliedNeedReadings(needs);
       return [
         { ...imp, reading: "written" as const },
@@ -2348,7 +2480,7 @@ export function needGraphFromLoadedGraph(
   const typeModules = new Map<string, string>();
   for (const unit of modules.values()) {
     for (const doc of unit.needTypes) {
-      const type = `${unit.name}.${doc.metadata?.name as string}`;
+      const type = `${unit.identity}.${doc.metadata?.name as string}`;
       if (!typeModules.has(type)) typeModules.set(type, unit.key);
     }
   }
@@ -2358,6 +2490,7 @@ export function needGraphFromLoadedGraph(
     needType: scope.needType,
     isKind: scope.isKind,
     needTypeModule: (type) => typeModules.get(type),
+    ...(scope.kindScopes ? { kindScopes: scope.kindScopes } : {}),
   };
 }
 
@@ -2393,14 +2526,14 @@ export function needGraphFromManifests(
     flatImports.set(`${module ?? ""}\0${m.metadata?.name as string}`, m);
   }
   const targetOfImport = (imp: ResourceManifest): string | undefined => {
-    const meta = imp.metadata as { resolvedSource?: string; resolvedModuleName?: string };
-    return meta.resolvedSource ?? meta.resolvedModuleName;
+    const meta = imp.metadata as { resolvedSource?: string; resolvedModule?: string };
+    return meta.resolvedSource ?? meta.resolvedModule;
   };
   let root: string | undefined;
   for (const doc of manifests) {
     if (!isModuleKind(doc.kind)) continue;
-    const name = doc.metadata?.name;
-    if (typeof name !== "string" || (rootModules.size > 0 && !rootModules.has(name))) continue;
+    const name = moduleIdentityOfDocument(doc);
+    if (name === undefined || (rootModules.size > 0 && !rootModules.has(name))) continue;
     const own = manifests.filter(
       (m) =>
         m === doc ||
@@ -2441,15 +2574,15 @@ export function needGraphFromManifests(
     for (const imp of unit.imports) {
       if (!imp.target || modules.has(imp.target)) continue;
       const meta = imp.manifest.metadata as {
-        resolvedModuleName?: string;
+        resolvedModule?: string;
         sharedLibrary?: boolean;
         requiredNeeds?: Record<
           string,
           { kind: string; optional: boolean; parameters?: unknown; version?: unknown; features?: unknown }
         >;
       };
-      const targetName = meta.resolvedModuleName ?? imp.target;
-      const documents = documentsOf(imp.target, meta.resolvedModuleName);
+      const targetModule = meta.resolvedModule ?? imp.target;
+      const documents = documentsOf(imp.target, meta.resolvedModule);
       const whole = documents
         ? moduleUnit(imp.target, documents.manifests, scope, (libImport, alias) => {
             const flat = flatImports.get(`${documents.module}\0${alias}`);
@@ -2457,20 +2590,21 @@ export function needGraphFromManifests(
           })
         : undefined;
       if (whole) {
-        whole.imports = whole.imports.flatMap((own) => readLibraryImport(whole.name, own) ?? [own]);
+        whole.imports = whole.imports.flatMap((own) => readLibraryImport(whole.identity, own) ?? [own]);
         modules.set(imp.target, whole);
         pending.push(whole);
         continue;
       }
       modules.set(imp.target, {
         key: imp.target,
-        name: targetName,
+        identity: targetModule,
+        name: printedModuleName(targetModule),
         application: false,
         shared: meta.sharedLibrary === true,
         needs: Object.entries(meta.requiredNeeds ?? {}).map(([name, need]) => ({
           name,
           kind: need.kind,
-          type: scope.resolveKind(targetName, need.kind),
+          type: scope.resolveKind(targetModule, need.kind),
           optional: need.optional === true,
           declaresEnv: false,
           ...(need.parameters !== undefined ? { parameters: need.parameters } : {}),

@@ -26,6 +26,7 @@ import { isModuleKind } from "./module-kinds.js";
 import { BUILT_IN, placePath, schemaPlaceOf, type WrittenSchemaPlace } from "./schema-provenance.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 type Schema = Record<string, any>;
 
@@ -50,6 +51,7 @@ const REFERENCE_CODES: ReadonlySet<string> = new Set([
   "CONTRACT_TYPE_NOT_FOUND",
   "SCHEMA_TYPE_REF_UNRESOLVED",
   "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
+  "SCHEMA_TYPE_REF_AMBIGUOUS",
   "REFERENCE_KIND_MISMATCH",
 ]);
 
@@ -144,7 +146,7 @@ function shapeReferenceFinding(place: WrittenSchemaPlace, node: Schema): Analysi
 
 /** Whether `manifest` is declared in one of the entry's own modules. */
 function declaredInEntry(manifest: ResourceManifest, rootModules: ReadonlySet<string>): boolean {
-  if (isModuleKind(manifest.kind)) return rootModules.has(String(manifest.metadata?.name));
+  if (isModuleKind(manifest.kind)) return rootModules.has(moduleIdentityOfDocument(manifest) ?? "");
   const module = (manifest.metadata as { module?: unknown } | undefined)?.module;
   return typeof module !== "string" || rootModules.has(module);
 }

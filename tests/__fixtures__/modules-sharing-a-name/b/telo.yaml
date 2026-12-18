@@ -1,0 +1,25 @@
+# Shares its name with ./a; its `Client` takes a string.
+kind: Telo.Library
+metadata: { name: Shared, version: 1.0.0 }
+exports: { kinds: [Client], resources: [client] }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+capability: Telo.Invocable
+schema: { type: object }
+inputType: { type: object, properties: { output: { type: string } }, required: [output] }
+outputType: { type: object, properties: { greeting: { type: string } }, required: [greeting] }
+resources:
+  - kind: Telo.Value
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { output: { type: string } }, required: [output] }
+    value:
+      greeting: !interpolate "hello ${{ inputs.output }}"
+invoke: !ref answer
+inputs:
+  output: !cel "inputs.output"
+---
+kind: Self.Client
+metadata: { name: client }

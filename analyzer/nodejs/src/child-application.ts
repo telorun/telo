@@ -1,6 +1,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { requiredInEveryConfiguration } from "./child-port-requirements.js";
 import { kindDocumentIn } from "./loaded-kind-scope.js";
+import { moduleIdentityOf } from "./module-identity.js";
 import type { ApplicationSourceLoad, GraphLoadError, LoadedGraph, LoadedModule } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
@@ -136,5 +137,6 @@ function resolveNeedType(
   if (kind.startsWith("Telo.")) return { type: kind };
   const found = kindDocumentIn(graph, mod, kind);
   if (!found || !isNeedTypeDoc(found.doc)) return {};
-  return { type: `${found.moduleName}.${String(found.doc.metadata?.name)}`, shape: readNeedTypeShape(found.doc) };
+  const module = moduleIdentityOf(graph, found.module);
+  return module ? { type: `${module}.${String(found.doc.metadata?.name)}`, shape: readNeedTypeShape(found.doc) } : {};
 }

@@ -46,6 +46,7 @@ import { readDeadBranches, type PassTable, type ReadFinding } from "./union-pass
 import { listenerDiagnostic } from "./validate-port-listeners.js";
 import { bindVerdict, endpointBindDiagnostic, importBindDiagnostic } from "./validate-port-binds.js";
 import type { DeadBranchRun } from "./world-reader.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 type Keys = readonly (string | number)[];
 
@@ -165,7 +166,7 @@ function sourcesOf(inputs: PortPassInputs): BindSource<HeldAt, PortSource>[] {
 /** The root Application of the entry's own modules. */
 function entryApplication(union: ConditionedExpansion, rootModules: ReadonlySet<string>): ConditionedDeclaration | undefined {
   return union.declarations.find(
-    (d) => d.manifest.kind === "Telo.Application" && rootModules.has(String(d.manifest.metadata?.name ?? "")),
+    (d) => d.manifest.kind === "Telo.Application" && rootModules.has(moduleIdentityOfDocument(d.manifest) ?? ""),
   );
 }
 

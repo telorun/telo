@@ -125,6 +125,7 @@ describe("the `with:` corpus", () => {
       // module is skipped rather than fetched.
       expect(analysed).toBeGreaterThan(corpus.length * 0.8);
     },
-    300_000,
+    // A hang guard: the whole-corpus walk takes up to ~7 min on a CI runner.
+    1_200_000,
   );
 });

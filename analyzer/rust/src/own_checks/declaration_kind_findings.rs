@@ -10,7 +10,7 @@ use crate::builtin_vocabulary::BUILTIN_VOCABULARY_NOT_A_MODULE;
 use crate::declared_definition::DeclaredDefinition;
 use crate::deprecation::read_deprecation;
 use crate::instantiable_kind::user_facing_implementations_of;
-use crate::kind_spelling::{quote_kind, quote_kind_in, quoted_kind_in};
+use crate::kind_spelling::{canonical_kind_name, printed_module_name, quote_kind, quote_kind_in, quoted_kind_in};
 use crate::kind_suggest::compute_suggest_kind;
 use crate::own_checks::own_check_world::OwnCheckWorld;
 use crate::scoped_import_identity::scoped_import_kind_message;
@@ -47,10 +47,11 @@ pub fn declaration_kind_findings(
             let suffix = kind.split_once('.').map_or(kind, |(_, suffix)| suffix);
             let exported = if exported.is_empty() { "(none)".to_string() } else { exported.join(", ") };
             let quoted = quote_kind(&format!("{module}.{suffix}"), None, Some(kind));
+            let printed = printed_module_name(module);
             Some(AnalysisDiagnostic::error(
                 "KIND_NOT_EXPORTED",
                 format!(
-                    "Kind {quoted} is not exported by module '{module}'. Add '{suffix}' to that module's exports.kinds to make it importable. Exported kinds: {exported}."
+                    "Kind {quoted} is not exported by module '{printed}'. Add '{suffix}' to that module's exports.kinds to make it importable. Exported kinds: {exported}."
                 ),
                 at_kind(),
             ))
@@ -104,7 +105,8 @@ pub fn declaration_kind_findings(
             let hint = if implementations.is_empty() {
                 "no concrete implementations are registered — import a module that provides one".to_string()
             } else {
-                format!("instantiate a concrete implementation: {}", implementations.join(", "))
+                let named: Vec<String> = implementations.iter().map(|kind| canonical_kind_name(kind)).collect();
+                format!("instantiate a concrete implementation: {}", named.join(", "))
             };
             Some(AnalysisDiagnostic::error(
                 "ABSTRACT_KIND_INSTANTIATED",

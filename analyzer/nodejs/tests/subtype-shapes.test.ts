@@ -35,7 +35,7 @@ describe("a named shape's inherited capability", () => {
     definition("ShapesB", "Thing", { extends: "A.Shape" }),
     {
       kind: "Telo.Import",
-      metadata: { name: "A", module: "ShapesB", resolvedModuleName: "ShapesA" },
+      metadata: { name: "A", module: "ShapesB", resolvedModule: "ShapesA" },
     } as unknown as ResourceManifest,
   ]);
 

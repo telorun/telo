@@ -2,6 +2,7 @@ import {
   choiceScopeOf,
   collectModuleDocuments,
   inputRequirements,
+  moduleIdentityOfDocument,
   needGraphFromLoadedGraph,
   needGraphScopeOf,
   readChoices,
@@ -68,7 +69,7 @@ export async function loadNeedTable(
   // The table reads every option of every import's `needs:`: a need some
   // configuration leaves to the environment is listed, required where the
   // requirements say, and a problem it finds in any option refuses.
-  const scope = needGraphScopeOf(registry, root.metadata?.name as string | undefined);
+  const scope = needGraphScopeOf(registry, moduleIdentityOfDocument(root));
   const table = resolveNeedTable(needGraphFromLoadedGraph(graph, scope));
   const refusals: AnalysisDiagnostic[] = [
     ...errors,

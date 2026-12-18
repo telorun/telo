@@ -1,4 +1,5 @@
 import {
+  canonicalKindName,
   capabilityDescription,
   CelParseError,
   declarableCapabilities,
@@ -58,12 +59,13 @@ function kindHover(kind: string, def: Definition | undefined, registry: Analysis
   const effective = registry?.effectiveKindOf(def);
   const capability = effective ? effective.capability : def.capability;
   const role = capability ? `\`${capability}\`` : "resource";
-  const module = def.metadata?.module ? ` · module \`${def.metadata.module}\`` : "";
+  const nameOf = (identity: string) => registry?.moduleNameOf(identity) ?? identity;
+  const module = def.metadata?.module ? ` · module \`${nameOf(def.metadata.module)}\`` : "";
   lines.push(`${role}${module}`);
   const schema = (effective ? effective.schema : def.schema) as Record<string, any> | undefined;
   const desc = schema?.description ?? schema?.title;
   if (typeof desc === "string" && desc) lines.push("", desc);
-  if (def.extends) lines.push("", `Extends \`${def.extends}\``);
+  if (def.extends) lines.push("", `Extends \`${canonicalKindName(def.extends, nameOf)}\``);
   const input = typeName(def.inputType);
   const output = typeName(def.outputType);
   if (input) lines.push(`Input \`${input}\``);

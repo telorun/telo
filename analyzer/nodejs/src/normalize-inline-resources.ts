@@ -1,5 +1,6 @@
 import { inlineStepTargetName, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isShallowMember, shallowMember } from "./shallow-member.js";
+import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -83,6 +84,8 @@ export function cloneForMutation(value: unknown): unknown {
   for (const key of Object.keys(value)) {
     out[key] = cloneForMutation((value as Record<string, unknown>)[key]);
   }
+  // A minted `$ref` stays minted in the copy, never resolved by name again.
+  carryAuthoredSchemaRef(value, out);
   return inheritSchemaPlace(out, value);
 }
 

@@ -9,7 +9,7 @@ const importDoc = (owner: string, alias: string, target: string, source: string)
       name: alias,
       module: owner,
       source: `file:///${owner}/telo.yaml`,
-      resolvedModuleName: target,
+      resolvedModule: target,
       resolvedSource: source,
     },
   }) as unknown as ResourceManifest;

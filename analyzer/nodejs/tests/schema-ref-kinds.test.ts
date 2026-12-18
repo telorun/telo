@@ -92,7 +92,7 @@ function libraryManifests(refConstraint: string, namespace?: string): ResourceMa
     },
     {
       kind: "Telo.Import",
-      metadata: { name: "Store", resolvedModuleName: "kv-store", module: "App" },
+      metadata: { name: "Store", resolvedModule: "kv-store", module: "App" },
       source: "./kv-store",
     },
     {

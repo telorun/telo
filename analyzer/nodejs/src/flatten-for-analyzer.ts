@@ -43,6 +43,8 @@ import {
 } from "./import-stamps.js";
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 import { graphReexports, reexportEntryTexts } from "./reexport-selection.js";
+import { moduleIdentitiesOf, moduleIdentityOfDocument } from "./module-identity.js";
+import { loadedWrittenModules, standaloneWrittenModule, writtenModuleIdentity, writtenModuleOf } from "./written-schema-id.js";
 
 // Re-exported so importers keep this path.
 export { parseExportEntry, resolveExportedEnvironments, resolveExportedKinds, resolveExportedResourceOwners, stampExportedEnvironments, stampExportedKinds, stampReExportedKinds, stampReExportedResources };
@@ -151,6 +153,15 @@ export function selectModuleManifestsForAnalysis(
 function ownModuleNames(libDoc: ResourceManifest | undefined): ReadonlySet<string> {
   const libName = libDoc?.metadata?.name;
   return new Set(typeof libName === "string" ? [SELF_ALIAS, libName] : [SELF_ALIAS]);
+}
+
+/** Whether a written canonical id's module name `name` names the library
+ *  `libDoc` declares itself, by the written-id rule. */
+function namesOwnModule(name: string, libDoc: ResourceManifest | undefined): boolean {
+  const own = libDoc?.metadata?.name;
+  const identity = libDoc ? moduleIdentityOfDocument(libDoc) : undefined;
+  if (typeof own !== "string" || identity === undefined) return false;
+  return writtenModuleIdentity(writtenModuleOf(name, identity, standaloneWrittenModule(identity, own))) === identity;
 }
 
 /**
@@ -377,7 +388,7 @@ function closeOverOwnShapes(
           names.push(target.name);
         }
       }
-      for (const name of ownShapeIdsIn(record[field], ownNames)) byId.add(name);
+      for (const name of ownShapeIdsIn(record[field], ownNames, libDoc)) byId.add(name);
     }
     forward(names, [...byId]);
   }
@@ -403,9 +414,10 @@ function isShapeDocument(manifest: ResourceManifest): boolean {
 }
 
 /** The names of the library's own shapes a `$ref` under `value` names by id —
- *  canonical (`telo:<Library>/<Type>`) or authored (`telo://Self/<Type>`) — the
- *  spellings a shape names a sibling shape by, besides `!ref`. */
-function ownShapeIdsIn(value: unknown, ownNames: ReadonlySet<string>): string[] {
+ *  canonical (`telo:<Library>/<Type>`, read by the written-id rule) or authored
+ *  (`telo://Self/<Type>`) — the spellings a shape names a sibling shape by,
+ *  besides `!ref`. */
+function ownShapeIdsIn(value: unknown, ownNames: ReadonlySet<string>, libDoc: ResourceManifest | undefined): string[] {
   const out: string[] = [];
   const walk = (node: unknown): void => {
     if (!node || typeof node !== "object") return;
@@ -415,7 +427,7 @@ function ownShapeIdsIn(value: unknown, ownNames: ReadonlySet<string>): string[] 
     }
     const ref = (node as Record<string, unknown>).$ref;
     const canonical = parseCanonicalTypeSchemaId(ref);
-    if (canonical && ownNames.has(canonical.moduleName)) out.push(canonical.typeName);
+    if (canonical && namesOwnModule(canonical.moduleName, libDoc)) out.push(canonical.typeName);
     const authored = parseTeloTypeRef(ref);
     if (authored && ownNames.has(authored.authority)) out.push(authored.typeName);
     Object.values(node as Record<string, unknown>).forEach(walk);
@@ -444,10 +456,11 @@ function withModuleGlobals(
  *
  *  - `metadata.source` and `metadata.sourceLine` — already on each manifest
  *    from `parseLoadedFile`, copied here unchanged.
- *  - `metadata.module` — the owning module's `Telo.Application` /
- *    `Telo.Library` `metadata.name`, applied to non-module manifests that
+ *  - `metadata.module` — the owning module's identity (`module-identity.ts`):
+ *    its `Telo.Application` / `Telo.Library` `metadata.name` unless another
+ *    module of the graph holds that name, applied to non-module manifests that
  *    don't already carry one.
- *  - `metadata.resolvedModuleName` / `metadata.resolvedNamespace` — for every
+ *  - `metadata.resolvedModule` / `metadata.resolvedNamespace` — for every
  *    `Telo.Import` manifest, looked up via `graph.importEdges` to find the
  *    target module's own `Telo.Library` identity. Without this, the
  *    analyzer's alias resolver and `validate-extends` fall back to
@@ -517,7 +530,8 @@ export function declarationPlaneOf(graph: LoadedGraph): DeclarationPlane {
 function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   const result: ResourceManifest[] = [];
 
-  const rootManifests = collectModuleManifests(graph.entry);
+  const identities = moduleIdentitiesOf(graph);
+  const rootManifests = collectModuleManifests(graph.entry, identities.identityOf(graph.rootSource));
   result.push(...selectModuleManifestsForAnalysis(rootManifests, true));
 
   const paths = importPathsOf(graph);
@@ -525,7 +539,7 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   const selectionOf = (source: string): LibrarySelection | undefined => {
     if (selections.has(source)) return selections.get(source);
     const mod = graph.modules.get(source);
-    const selection = mod ? librarySelection(collectModuleManifests(mod)) : undefined;
+    const selection = mod ? librarySelection(collectModuleManifests(mod, identities.identityOf(source))) : undefined;
     if (selection) selections.set(source, selection);
     return selection;
   };
@@ -594,7 +608,7 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
 
     const newMetadata: Record<string, unknown> = {
       ...m.metadata,
-      resolvedModuleName: edge.targetModuleName,
+      resolvedModule: edge.targetModule,
       resolvedNamespace: edge.targetNamespace,
     };
     result[i] = { ...m, metadata: newMetadata as ResourceManifest["metadata"] };
@@ -657,12 +671,20 @@ function importedShapes(
     }
     const refs = foreignShapeRefs(read);
     if (refs.length === 0) continue;
+    // A written canonical id names the module the written-id rule answers from `source`.
+    const written = loadedWrittenModules(graph);
+    const writer = written.keyOf(source);
+    const writtenTargets = refs.map((ref) =>
+      ref.moduleName === undefined ? undefined : writtenModuleIdentity(writtenModuleOf(ref.moduleName, writer, written.graph)),
+    );
     for (const [alias, edge] of graph.importEdges.get(source) ?? []) {
       const named = refs
-        .filter((ref) => ref.alias === alias || ref.moduleName === edge.targetModuleName)
+        .filter((ref, index) => ref.alias === alias || (writtenTargets[index] !== undefined && writtenTargets[index] === edge.targetModule))
         .map((ref) => ref.typeName);
       if (named.length === 0) continue;
-      const childPath = isSharedLibrary(graph, edge.targetSource) ? [edge.targetModuleName] : [...importPath, alias];
+      const childPath = isSharedLibrary(graph, edge.targetSource)
+        ? [moduleIdentitiesOf(graph).nameOf(edge.targetModule)]
+        : [...importPath, alias];
       const childKey = instanceKey(edge.targetSource, childPath);
       if (!paths.get(edge.targetSource)?.some((p) => instanceKey(edge.targetSource, p) === childKey)) continue;
       const set = demanded.get(childKey) ?? new Set<string>();
@@ -772,11 +794,12 @@ function isForwardedInstance(m: ResourceManifest): boolean {
 /**
  * Every import path from the root reaching each library — the aliases from the
  * root down, the module-instance identity the need table names needs by. A
- * `lifecycle: shared` library is one instance, named by the library itself
+ * `lifecycle: shared` library is one instance, named by the library's name
  * whatever reaches it, and the libraries beneath it are reached under its name.
  */
 function importPathsOf(graph: LoadedGraph): Map<string, string[][]> {
   const out = new Map<string, string[][]>();
+  const identities = moduleIdentitiesOf(graph);
   const walk = (source: string, path: readonly string[], stack: ReadonlySet<string>) => {
     for (const edge of edgesFrom(graph, source)) {
       const alias = edge.alias;
@@ -786,7 +809,7 @@ function importPathsOf(graph: LoadedGraph): Map<string, string[][]> {
       if (readLibraryLifecycle(libDoc) === "shared") {
         // One instance, walked once.
         if (out.has(edge.targetSource)) continue;
-        const reached = [edge.targetModuleName];
+        const reached = [identities.nameOf(edge.targetModule)];
         out.set(edge.targetSource, [reached]);
         walk(edge.targetSource, reached, new Set([...stack, edge.targetSource]));
         continue;
@@ -825,12 +848,13 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   const hostPathInputs = new Map<string, Record<string, HostPathInput>>();
   // What each library's `reexport: true` imports bring, joined to its written entries.
   const reexports = graphReexports(graph);
+  const identities = moduleIdentitiesOf(graph);
   for (const [source, mod] of graph.modules) {
     if (source === graph.rootSource) continue; // root is an Application — no exports
     const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
       | (ResourceManifest & { exports?: { resources?: unknown[]; kinds?: string[] } })
       | undefined;
-    const moduleName = libDoc?.metadata?.name as string | undefined;
+    const moduleName = identities.identityOf(source);
     if (!libDoc || !moduleName) continue;
     const computed = reexports.get(mod);
     const computedKinds = computed ? reexportEntryTexts(computed, "kinds") : [];
@@ -845,7 +869,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
       module: moduleName,
       exported: exportedResources,
       declared: new Set(
-        collectModuleManifests(mod)
+        collectModuleManifests(mod, moduleName)
           .filter(isCelEnvironmentDoc)
           .map((m) => m.metadata?.name as string),
       ),
@@ -859,7 +883,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
     if (readLibraryLifecycle(libDoc) === "shared") sharedModules.add(moduleName);
     declaredResources.set(
       moduleName,
-      collectModuleManifests(mod)
+      collectModuleManifests(mod, moduleName)
         .filter((m) => !isModuleKind(m.kind))
         .map((m) => m.metadata?.name)
         .filter((name): name is string => typeof name === "string"),
@@ -868,10 +892,13 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
       declaredKinds.set(moduleName, [...libDoc.exports.kinds, ...computedKinds].map((e) => parseExportEntry(e).name));
     }
   }
+  // A module's own written name names the module itself, as an import alias
+  // names its target.
   const aliasToModule = (module: string, alias: string): string | undefined => {
+    if (ownerSourceOf.has(module) && alias === identities.nameOf(module)) return module;
     const ownerSource = ownerSourceOf.get(module);
     return ownerSource
-      ? (graph.importEdges.get(ownerSource)?.get(alias)?.targetModuleName ?? undefined)
+      ? (graph.importEdges.get(ownerSource)?.get(alias)?.targetModule ?? undefined)
       : undefined;
   };
   const pathsBySource = importPathsOf(graph);
@@ -890,13 +917,13 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
     const owner = (m.metadata as { source?: string } | undefined)?.source;
     const alias = m.metadata?.name as string | undefined;
     const edge = owner && alias ? graph.importEdges.get(owner)?.get(alias) : undefined;
-    if (edge?.targetModuleName) imports.push({ manifest: m, targetModule: edge.targetModuleName });
+    if (edge?.targetModule) imports.push({ manifest: m, targetModule: edge.targetModule });
     if (edge?.targetSource) sources.push({ manifest: m, targetSource: edge.targetSource });
   }
   for (const edges of graph.scopedImportEdges?.values() ?? []) {
     for (const edge of edges) {
       const manifest = edge.member as unknown as ResourceManifest;
-      imports.push({ manifest, targetModule: edge.targetModuleName });
+      imports.push({ manifest, targetModule: edge.targetModule });
       sources.push({ manifest, targetSource: edge.targetSource });
     }
   }
@@ -916,12 +943,13 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
 }
 
 /** Project a LoadedModule (owner + partials) to a flat ResourceManifest[]
- *  with `metadata.module` stamped on non-module docs. The kernel's runtime
- *  entry load uses this to convert a `Loader.loadModule` result into the
- *  classic ResourceManifest[] shape it iterates over. Imports are not
+ *  with `metadata.module` stamped on non-module docs — `identity`, the
+ *  module's identity in the graph that holds it, else its name. The kernel's
+ *  runtime entry load uses this to convert a `Loader.loadModule` result into
+ *  the classic ResourceManifest[] shape it iterates over. Imports are not
  *  followed — the kernel's import-controller loads each import's module
  *  separately at runtime. */
-export function flattenLoadedModule(mod: LoadedModule): ResourceManifest[] {
-  return collectModuleManifests(mod);
+export function flattenLoadedModule(mod: LoadedModule, identity?: string): ResourceManifest[] {
+  return collectModuleManifests(mod, identity);
 }
 

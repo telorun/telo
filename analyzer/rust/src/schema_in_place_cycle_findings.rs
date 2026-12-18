@@ -26,12 +26,14 @@ use telorun_sdk_core::parse_canonical_type_schema_id;
 use crate::document_findings::KindDocumentScope;
 use crate::named_shape_reader::ShapeAnswer;
 use crate::module_alias_scope::declaring_module_scope;
-use crate::resolve_schema_type_refs::{canonical_shape_schema, with_canonical_ref_sentinels};
+use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::schema_in_place_cycle::{canonical_pointer, in_place_references, written_references, InPlaceHop, InPlaceTarget};
 use crate::schema_reference::schema_reference_parts;
 use crate::kind_document_problem::{kind_document_problem_diagnostic, KindDocumentProblem};
 use crate::loaded_types::LoadedGraph;
-use crate::reaching_import::{import_reach, module_name_of};
+use crate::kind_spelling::canonical_kind_name;
+use crate::module_identity::module_identity_of;
+use crate::reaching_import::import_reach;
 use crate::schema_in_place_cycle::{in_place_cycle_message, SCHEMA_IN_PLACE_CYCLE};
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic};
@@ -84,7 +86,7 @@ pub fn module_input_cycle_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagno
     let mut out = Vec::new();
     for (source, module) in &graph.modules {
         let own = *source == graph.root_source;
-        if !own && module_name_of(graph, source).and_then(|name| reach.of(name)).is_none() {
+        if !own && module_identity_of(graph, source).and_then(|identity| reach.of(identity)).is_none() {
             continue;
         }
         for file in module.files() {
@@ -130,7 +132,7 @@ impl Document<'_> {
             Owner::Kind { path, .. } => path.clone(),
             Owner::Shape { id } => match parse_canonical_type_schema_id(id) {
                 Some((module, name)) if Some(module) == from => name.to_string(),
-                Some((module, name)) => format!("{module}.{name}"),
+                Some((module, name)) => canonical_kind_name(&format!("{module}.{name}")),
                 None => id.clone(),
             },
         }
@@ -163,8 +165,7 @@ pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindD
     let canonical_in = |schema: &Value, module: Option<&str>| -> Value {
         let Some(module) = module else { return schema.clone() };
         let module_scope = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-        let declaring = |alias: &str, name: &str| module_scope.declaring_module(alias, name).map(str::to_string);
-        canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(module), &declaring), module, &declaring)
+        canonical_named_shape_schema(schema, module, module_scope)
     };
 
     let mut out = Vec::new();
@@ -173,7 +174,7 @@ pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindD
     for kind in kinds {
         let (m, module_name) = (kind.manifest, kind.module);
         let own = module_name.is_none_or(|module| scope.root_modules.contains(module));
-        if !own && module_name.and_then(|name| reach.of(name)).is_none() {
+        if !own && module_name.and_then(|identity| reach.of(identity)).is_none() {
             continue;
         }
         let Some(kind_name) = kind_of(m) else { continue };
@@ -201,13 +202,13 @@ pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindD
     }
     for id in shapes.declared_ids() {
         let Some((module, _)) = parse_canonical_type_schema_id(&id) else { continue };
-        // A library's shape is read as written there; its references are read canonical in its
-        // module, as every other document's.
+        // The reader's schema is already canonical in its module; canonicalizing it again would
+        // re-read a minted id as written.
         let ShapeAnswer::Present([class, ..]) = shapes.answer(&id) else { continue };
         documents.push(Document {
             key: id.clone(),
             module: Some(module.to_string()),
-            schema: canonical_in(&class.schema, Some(module)),
+            schema: class.schema.clone(),
             owner: Owner::Shape { id: id.clone() },
         });
     }
@@ -344,7 +345,7 @@ fn shape_declaration<'g>(
         return Some((declaration.manifest, declaration.source));
     }
     let (source, _) =
-        graph.modules.iter().find(|(source, _)| **source != graph.root_source && module_name_of(graph, source) == Some(module))?;
+        graph.modules.iter().find(|(source, _)| **source != graph.root_source && module_identity_of(graph, source) == Some(module))?;
     graph.modules[source]
         .files()
         .flat_map(|file| file.documents().map(move |document| (document, file.source.as_str())))

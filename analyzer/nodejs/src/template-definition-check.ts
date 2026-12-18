@@ -107,6 +107,7 @@ import { extractContextsFromSchema } from "./validate-cel-context.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readForwardPath, type ForwardSegment } from "./template-self-forward.js";
 import { iteratesFamilySource, type LoopView } from "./family-source.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import {
   ConditionSpace,
   definitionDimensionKey,
@@ -311,7 +312,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
   const refused: { holder: ResourceManifest; path: string }[] = [];
   const rootModules = new Set<string>();
   for (const m of manifests) {
-    if (isModuleKind(m.kind) && typeof m.metadata?.name === "string") rootModules.add(m.metadata.name);
+    if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined) rootModules.add(moduleIdentityOfDocument(m)!);
   }
   const globals = buildKernelGlobalsIndex(
     listRequests(manifests as ResourceManifest[]),
@@ -416,7 +417,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
     const moduleNames = moduleCallNamesOf(callNames, definition);
     const moduleDoc = manifests.find(
       (m) => (m.kind === "Telo.Application" || m.kind === "Telo.Library") &&
-        (metadata?.module === undefined || m.metadata?.name === metadata.module),
+        (metadata?.module === undefined || moduleIdentityOfDocument(m) === metadata.module),
     ) as Record<string, any> | undefined;
     const moduleMetadata = (moduleDoc?.metadata ?? {}) as Record<string, unknown>;
 

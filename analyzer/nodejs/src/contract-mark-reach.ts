@@ -1,5 +1,6 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { SCHEMA_REGION_KEYS } from "./schema-region.js";
 import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
 
@@ -134,7 +135,7 @@ export function isExportedShape(
   const name = manifest.metadata?.name;
   if (typeof name !== "string") return false;
   return manifests.some((m) => {
-    if (m.kind !== "Telo.Library" || m.metadata?.name !== owner) return false;
+    if (m.kind !== "Telo.Library" || moduleIdentityOfDocument(m) !== owner) return false;
     const exported = (m as { exports?: { resources?: unknown } }).exports?.resources;
     return Array.isArray(exported) && exported.includes(name);
   });

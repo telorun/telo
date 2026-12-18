@@ -111,7 +111,7 @@ describe("what the analyzer makes of a module call", () => {
         metadata: {
           name: "Billing",
           source: "telo.yaml",
-          resolvedModuleName: "billing",
+          resolvedModule: "billing",
           declaredResources: [],
         },
         source: "../billing",
@@ -207,7 +207,7 @@ describe("names a module call takes over", () => {
       { kind: "Telo.Application", metadata: { name: "Checkout", source: "telo.yaml" } },
       {
         kind: "Telo.Import",
-        metadata: { name: "Billing", source: "telo.yaml", resolvedModuleName: "billing" },
+        metadata: { name: "Billing", source: "telo.yaml", resolvedModule: "billing" },
         source: "../billing",
       },
       bindingsDef,
@@ -241,7 +241,7 @@ describe("an import alias a kind already put in CEL scope", () => {
       { kind: "Telo.Application", metadata: { name: "Checkout", source: "telo.yaml" } },
       {
         kind: "Telo.Import",
-        metadata: { name: "Request", source: "telo.yaml", resolvedModuleName: "req" },
+        metadata: { name: "Request", source: "telo.yaml", resolvedModule: "req" },
         source: "../req",
       },
       {

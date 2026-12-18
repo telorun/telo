@@ -51,6 +51,7 @@ import { schemaReferenceParts } from "./schema-reference.js";
 import type { ReadFinding } from "./union-passes.js";
 import type { WorldReader } from "./world-reader.js";
 import type { AnalysisDiagnostic } from "./types.js";
+import { canonicalKindName } from "./kind-spelling.js";
 
 type Schema = Record<string, any>;
 
@@ -87,7 +88,7 @@ export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], s
     if (!module) return schema;
     const moduleScope = declaringModuleScope(module, scope.aliases, compileScope);
     const declaringModule = (alias: string, name: string) => moduleScope.declaringModule(alias, name);
-    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, declaringModule);
+    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, moduleScope);
   };
 
   const documents: Document[] = [];
@@ -99,7 +100,7 @@ export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], s
   const shapeLabel = (id: string) => (from: string | undefined) => {
     const named = parseCanonicalTypeSchemaId(id);
     if (!named) return id;
-    return named.moduleName === from ? named.typeName : `${named.moduleName}.${named.typeName}`;
+    return named.moduleName === from ? named.typeName : canonicalKindName(`${named.moduleName}.${named.typeName}`);
   };
 
   const judged = new Set<string>();

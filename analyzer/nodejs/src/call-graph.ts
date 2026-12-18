@@ -99,6 +99,7 @@ import {
 } from "./module-instance-tree.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import {
   answerLookup,
   importPathOf,
@@ -1518,8 +1519,8 @@ export function buildCallGraph(
   const callNames = moduleCallNamesByModule(resources);
   const rootModules = new Set<string>();
   for (const manifest of resources) {
-    const name = manifest.metadata?.name;
-    if (isModuleKind(manifest.kind as string) && typeof name === "string") rootModules.add(name);
+    const identity = isModuleKind(manifest.kind as string) ? moduleIdentityOfDocument(manifest) : undefined;
+    if (identity !== undefined) rootModules.add(identity);
   }
   const moduleKeyOf = (manifest: ResourceManifest): string => {
     const key = declaringModuleKey(manifest);

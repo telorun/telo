@@ -72,7 +72,7 @@ import { codesOutsideCeiling, throwsNotSubstitutableMessage } from "./throws-cei
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
 import { describeSignatureMismatch } from "./validate-invocation-contract.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, canonicalKindName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -413,7 +413,7 @@ function writtenReference(node: unknown): string | undefined {
 /** A definition's canonical `<module>.<Kind>` label. */
 function kindLabel(def: { metadata?: unknown }): string {
   const metadata = def.metadata as { module?: string; name?: string } | undefined;
-  return `${metadata?.module ?? ""}.${metadata?.name ?? "?"}`.replace(/^\./, "");
+  return canonicalKindName(`${metadata?.module ?? ""}.${metadata?.name ?? "?"}`.replace(/^\./, ""));
 }
 
 /** The registry key of a kind document. */

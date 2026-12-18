@@ -1,5 +1,5 @@
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { printKind, type KindSpeller } from "./kind-spelling.js";
+import { printKind, type KindSpeller, canonicalKindName } from "./kind-spelling.js";
 
 /**
  * "Can this kind be written as a resource?" — asked in one place.
@@ -51,7 +51,7 @@ export function userFacingImplementationsOf(
  */
 export function abstractKindMessage(quotedKind: string, implementations: string[]): string {
   const hint = implementations.length
-    ? `instantiate a concrete implementation: ${implementations.join(", ")}`
+    ? `instantiate a concrete implementation: ${implementations.map((kind) => canonicalKindName(kind)).join(", ")}`
     : "no concrete implementations are registered — import a module that provides one";
   return `Kind ${quotedKind} is abstract and cannot be instantiated directly; ${hint}.`;
 }

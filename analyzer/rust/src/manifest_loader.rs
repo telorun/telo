@@ -24,6 +24,7 @@ use crate::loaded_types::{
 };
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
 use crate::module_file_existence::collect_local_module_file_diagnostics;
+use crate::module_identity::{assign_module_identities, ModuleIdentities, ModuleIdentityGraph};
 use crate::module_declaration_refusals::{
     duplicate_module_target_message, module_declaration_errors, module_document_kinds, partial_failure_reason,
     partial_glob_unsupported_error, partial_kind_errors, partial_not_found_error,
@@ -360,6 +361,7 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
         requested: [(entry_url.to_string(), root_source.clone()), (root_source.clone(), root_source.clone())].into(),
         import_edges: IndexMap::new(),
         overrides: IndexMap::new(),
+        module_identities: ModuleIdentities::default(),
         parse_diagnostics: Vec::new(),
         version_diagnostics: Vec::new(),
         migration_diagnostics: Vec::new(),
@@ -370,6 +372,7 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
     graph.modules.insert(root_source.clone(), entry);
     // The built-in vocabulary is read, never run or checked as a module: nothing it holds is walked.
     if builtin_vocabulary {
+        graph.module_identities = assign_module_identities(&ModuleIdentityGraph::of(&graph));
         graph.parse_diagnostics = collect_parse_diagnostics(graph.files());
         graph.parse_diagnostics.push(builtin_vocabulary_entry_refusal(&graph.modules[&root_source].owner));
         return Ok(graph);
@@ -378,6 +381,16 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
     let reconciliation = reconcile_module_versions(&graph.modules, &mut graph.import_edges);
     graph.overrides = reconciliation.overrides;
     graph.version_diagnostics = reconciliation.diagnostics;
+    // Identity comes after reconciliation, over the modules the repointed edges reach; every
+    // edge then names its target by it.
+    graph.module_identities = assign_module_identities(&ModuleIdentityGraph::of(&graph));
+    for edge in graph.import_edges.values_mut().flat_map(IndexMap::values_mut) {
+        edge.target_module = graph
+            .module_identities
+            .identity_of(&edge.target_source)
+            .unwrap_or_else(|| panic!("No module identity was assigned to import target '{}'.", edge.target_source))
+            .to_string();
+    }
     graph.parse_diagnostics = collect_parse_diagnostics(graph.files());
     // Rewrite always, report locally: every file was migrated, and only the entry's own report.
     graph.migration_diagnostics =
@@ -416,7 +429,7 @@ fn walk_imports<P: ImportTargetPort>(port: &P, graph: &mut LoadedGraph) {
                     ImportTargetLoad::Loaded { canonical, name } => {
                         aliases.insert(
                             request.alias.clone(),
-                            ImportEdge { target_source: canonical.clone(), target_ref: request.source.clone(), target_module_name: name },
+                            ImportEdge { target_source: canonical.clone(), target_ref: request.source.clone(), target_module: name },
                         );
                         if visited.insert(canonical.clone()) {
                             queue.push_back(canonical);

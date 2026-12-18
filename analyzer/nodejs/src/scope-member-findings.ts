@@ -39,6 +39,7 @@ import { scopeArrayNameCollisions } from "./validate-scoped-imports.js";
 import { sinkUnattachedDiagnostic } from "./validate-sink-attachment.js";
 import { fixedFindings, readDeadBranches, type PassTable } from "./union-passes.js";
 import type { DeadBranchRun } from "./world-reader.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 type Keys = readonly (string | number)[];
 
@@ -88,7 +89,7 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
   const { space } = union;
   const moduleDocNames = new Set<string>();
   for (const { manifest } of union.declarations) {
-    if (isModuleKind(manifest.kind) && typeof manifest.metadata?.name === "string") moduleDocNames.add(manifest.metadata.name);
+    if (isModuleKind(manifest.kind) && moduleIdentityOfDocument(manifest) !== undefined) moduleDocNames.add(moduleIdentityOfDocument(manifest)!);
   }
 
   // Every object of a declaration that declares a scope and that a run analyses

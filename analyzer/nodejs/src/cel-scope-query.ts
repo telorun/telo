@@ -51,6 +51,7 @@ import {
   type MatchedContext,
 } from "./validate-cel-context.js";
 import { CONTEXT_REF_FROM, refFromPaths } from "./context-ref-from.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** Where a CEL context binding was declared: the manifest that declares it,
  *  by identity, plus the concrete path within it. Identity rather than the
@@ -120,7 +121,8 @@ export class CelScopeQuery {
     const { defs, aliases, aliasesByModule, libraries } = ctx;
     const rootModules = new Set<string>();
     for (const m of declarations.moduleDocuments()) {
-      if (m.metadata?.name) rootModules.add(m.metadata.name as string);
+      const identity = moduleIdentityOfDocument(m);
+      if (identity) rootModules.add(identity);
     }
     const scopes: ModuleScopes = { aliasesByModule, rootModules, libraries };
     const observed = [...observedDeclarations(declarations, defs, aliases, scopes)];

@@ -28,7 +28,8 @@ import { variableDefaultOf, type ListenPortInput } from "./listen-port-inputs.js
 import { importAnchoredDiagnostic } from "./reaching-import.js";
 import { pathText } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 export const PORT_LOOPBACK_BIND = "PORT_LOOPBACK_BIND";
 export const PORT_LOCAL_BIND_EXPOSED = "PORT_LOCAL_BIND_EXPOSED";
@@ -168,9 +169,9 @@ export function importBindDiagnostic(
   via: { readonly resource: { readonly kind: string; readonly name: string }; readonly filePath: string | undefined; readonly path: string },
 ): AnalysisDiagnostic {
   const alias = String(metadata.name ?? "");
-  const library = String(metadata.resolvedModuleName ?? alias);
+  const library = String(metadata.resolvedModule ?? alias);
   const endpoint =
-    `${reached.endpoint.resource} in library '${reached.endpoint.module}' ('${reached.endpoint.address}', ` +
+    `${reached.endpoint.resource} in library '${printedModuleName(reached.endpoint.module)}' ('${reached.endpoint.address}', ` +
     `its port fed through variable '${reached.input}')`;
   return importAnchoredDiagnostic(
     verdict.code,
@@ -186,7 +187,7 @@ export function entryApplication(
   manifests: readonly ResourceManifest[],
   rootModules: ReadonlySet<string>,
 ): ResourceManifest | undefined {
-  return manifests.find((m) => m.kind === "Telo.Application" && rootModules.has(String(m.metadata?.name ?? "")));
+  return manifests.find((m) => m.kind === "Telo.Application" && rootModules.has(moduleIdentityOfDocument(m) ?? ""));
 }
 
 /** The bind findings of the entry's own modules and of the libraries its imports feed. */

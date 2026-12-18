@@ -32,6 +32,7 @@ import {
   makeTaggedSentinel,
   type ExpansionSentinel,
 } from "@telorun/templating";
+import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { branchKeys, branchValue, declaresNoResource, STAND_IN, type Decisions } from "./choice-reading.js";
 import { withBranchStamps } from "./chosen-scoped-import.js";
 import { declaredMetadata, isChoice, relocatePath, STAND_IN_MARK, STAND_IN_SOURCE } from "./choice-expansion.js";
@@ -770,6 +771,7 @@ export function expandUnion(
       taken = space.and(taken, r.taken);
       if (r.present) record[key] = r.value;
     }
+    carryAuthoredSchemaRef(value, record);
     return { present: true, value: record, taken };
   };
 

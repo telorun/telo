@@ -18,7 +18,7 @@ const library = {
 
 const dependencyImport = {
   kind: "Telo.Import",
-  metadata: { name: "Dep", module: "Own", resolvedModuleName: "Dep", source: "own/telo.yaml" },
+  metadata: { name: "Dep", module: "Own", resolvedModule: "Dep", source: "own/telo.yaml" },
   source: "./dep",
 } as unknown as ResourceManifest;
 

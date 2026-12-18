@@ -117,7 +117,7 @@ describe("an imported library's resources", () => {
   const importDoc = (owner: string, alias: string, target: string, source: string) =>
     ({
       kind: "Telo.Import",
-      metadata: { name: alias, module: owner, source: `file:///${owner}/telo.yaml`, resolvedModuleName: target, resolvedSource: source },
+      metadata: { name: alias, module: owner, source: `file:///${owner}/telo.yaml`, resolvedModule: target, resolvedSource: source },
     }) as unknown as ResourceManifest;
   const libraryAt = (sourceId: string, specifier: string) => ({
     module: "Lib",

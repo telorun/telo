@@ -1,11 +1,13 @@
 //! How a message names a kind: as the reader's file spells it, followed once by the owner's
 //! canonical name where the two differ (`Eng.Query (AcmeStore.Query)`). A kind written at the site
 //! keeps its spelling; a kind the file only reaches takes the first import, in `imports:` order,
-//! that exports it; a kind the file cannot spell is named canonically. Mirrors
-//! `../../nodejs/src/kind-spelling.ts`, the running analysis's tables held the same way.
+//! that exports it; a kind the file cannot spell is named canonically. A canonical kind is keyed by
+//! its module's identity and always printed by the module's name ([`printed_module_name`]).
+//! Mirrors `../../nodejs/src/kind-spelling.ts`, the running analysis's tables held the same way; a
+//! kernel here prints its kinds by name, so a scope carries no name reader of its own.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -15,14 +17,32 @@ use crate::module_alias_scope::declaring_module_scope;
 
 /// `canonical` named for a reader of `scope`, `written_as` where the site wrote it.
 pub fn print_kind(canonical: &str, scope: Option<&AliasResolver>, written_as: Option<&str>) -> String {
-    let spelled = spelling(canonical, scope, written_as);
-    if spelled == canonical { spelled } else { format!("{spelled} ({canonical})") }
+    let named = canonical_kind_name(canonical);
+    let spelled = spelling(&named, canonical, scope, written_as);
+    if spelled == named { spelled } else { format!("{spelled} ({named})") }
 }
 
 /// [`print_kind`], the spelling quoted.
 pub fn quote_kind(canonical: &str, scope: Option<&AliasResolver>, written_as: Option<&str>) -> String {
-    let spelled = spelling(canonical, scope, written_as);
-    if spelled == canonical { format!("'{spelled}'") } else { format!("'{spelled}' ({canonical})") }
+    let named = canonical_kind_name(canonical);
+    let spelled = spelling(&named, canonical, scope, written_as);
+    if spelled == named { format!("'{spelled}'") } else { format!("'{spelled}' ({named})") }
+}
+
+/// The canonical kind `<identity>.<Kind>` as printed: `<name>.<Kind>`, the name read through the
+/// running analysis's name reader.
+pub fn canonical_kind_name(canonical: &str) -> String {
+    match canonical.find('.') {
+        Some(dot) if dot > 0 => format!("{}{}", printed_module_name(&canonical[..dot]), &canonical[dot..]),
+        _ => canonical.to_string(),
+    }
+}
+
+/// The name reader of the running analysis: the name module identity `identity` carries, which
+/// every message and data field shows; the identity itself outside an analysis.
+pub fn printed_module_name(identity: &str) -> String {
+    CURRENT.with(|current| current.borrow().as_ref().and_then(|scopes| scopes.module_names.get(identity).cloned()))
+        .unwrap_or_else(|| identity.to_string())
 }
 
 /// A kind written in `scope`, named with its canonical name where they differ.
@@ -35,11 +55,11 @@ pub fn quote_written_kind(written: &str, scope: Option<&AliasResolver>) -> Strin
     quote_kind(&canonical_of(written, scope), scope, Some(written))
 }
 
-fn spelling(canonical: &str, scope: Option<&AliasResolver>, written_as: Option<&str>) -> String {
+fn spelling(named: &str, canonical: &str, scope: Option<&AliasResolver>, written_as: Option<&str>) -> String {
     written_as
         .map(str::to_string)
         .or_else(|| scope.and_then(|scope| scope.spell_kind(canonical)))
-        .unwrap_or_else(|| canonical.to_string())
+        .unwrap_or_else(|| named.to_string())
 }
 
 fn canonical_of(written: &str, scope: Option<&AliasResolver>) -> String {
@@ -51,6 +71,8 @@ pub struct KindScopes {
     pub aliases: AliasResolver,
     pub aliases_by_module: IndexMap<String, AliasResolver>,
     pub root_modules: HashSet<String>,
+    /// The registry's name reader: each module identity to the name it carries.
+    pub module_names: HashMap<String, String>,
 }
 
 thread_local! {

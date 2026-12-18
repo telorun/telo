@@ -12,6 +12,7 @@ use indexmap::IndexMap;
 use telo_templating::UnsupportedConstruct;
 
 use crate::migrations::FileMigrations;
+use crate::module_identity::ModuleIdentities;
 use crate::parse_loaded_file::{parse_error_message, YamlErrorKind};
 use crate::position_metadata::DocumentPosition;
 use crate::sources::source_failure::SourceFailureKind;
@@ -124,8 +125,10 @@ pub struct ImportEdge {
     pub target_source: String,
     /// The import's `source` exactly as authored.
     pub target_ref: String,
-    /// The target library's `metadata.name`.
-    pub target_module_name: String,
+    /// The target library's module identity (`module_identity`): its `metadata.name` unless
+    /// another module of the graph holds that name — the name itself until the load assigns
+    /// identities.
+    pub target_module: String,
 }
 
 /// Why an import contributes no edge.
@@ -172,6 +175,9 @@ pub struct LoadedGraph {
     pub import_edges: IndexMap<String, IndexMap<String, ImportEdge>>,
     /// Each losing version's canonical source, to the winner's.
     pub overrides: IndexMap<String, String>,
+    /// Every module's identity and the name it carries, assigned after version reconciliation;
+    /// a graph built by hand assigns its own (`assign_module_identities`).
+    pub module_identities: ModuleIdentities,
     /// Every file's parse errors as diagnostics.
     pub parse_diagnostics: Vec<AnalysisDiagnostic>,
     /// What version reconciliation reports: a hoist between differing sources, a conflict

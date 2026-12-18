@@ -17,7 +17,7 @@ const httpClientKind: ResourceManifest = {
 
 const httpImport: ResourceManifest = {
   kind: "Telo.Import",
-  metadata: { name: "Http", module: "lib", resolvedModuleName: "http-client", exportedKinds: ["Client"] },
+  metadata: { name: "Http", module: "lib", resolvedModule: "http-client", exportedKinds: ["Client"] },
   source: "http-client",
 } as unknown as ResourceManifest;
 

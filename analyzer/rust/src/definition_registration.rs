@@ -17,11 +17,12 @@
 //! registers also holds its other annotations' kinds canonical, which no reader here asks for.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
-use crate::alias_resolver::AliasResolver;
+use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
 use crate::capability_roster::{capability_problem, CapabilityProblem};
 use crate::extends_resolution::inherited_capability_by;
 use crate::kind_spelling::printed_kind_in;
@@ -84,10 +85,12 @@ pub(crate) fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// A library's own alias table, which names the built-ins as every module's does.
-fn library_table<'t>(tables: &'t mut IndexMap<String, AliasResolver>, module: &str) -> &'t mut AliasResolver {
+/// A library's own alias table, which names the built-ins as every module's does and reads a
+/// written canonical id through `written`.
+fn library_table<'t>(tables: &'t mut IndexMap<String, AliasResolver>, module: &str, written: &WrittenModulesAnswer) -> &'t mut AliasResolver {
     tables.entry(module.to_string()).or_insert_with(|| {
         let mut table = AliasResolver::new();
+        table.bind_written_modules(Arc::clone(written));
         table.register_ungated_alias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
         table
     })
@@ -97,10 +100,13 @@ fn metadata_text<'g>(manifest: &'g Value, key: &str) -> Option<&'g str> {
     manifest.get("metadata").and_then(|metadata| metadata.get(key)).and_then(Value::as_str)
 }
 
-/// Registers the declaration plane `plane`: module documents, imports and kind documents only.
-pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegistration<'g> {
-    let mut registry = DefinitionRegistry::new();
+/// Registers the declaration plane `plane` into `registry` — which holds the name each module
+/// identity carries and the written-id rule's answers: module documents, imports and kind
+/// documents only.
+pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: DefinitionRegistry<'g>) -> DefinitionRegistration<'g> {
+    let written = registry.written_modules_answer();
     let mut aliases = AliasResolver::new();
+    aliases.bind_written_modules(Arc::clone(&written));
     // `Telo` crosses no import boundary: the built-ins resolve with no `imports:` entry.
     aliases.register_ungated_alias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
     let mut aliases_by_module: IndexMap<String, AliasResolver> = IndexMap::new();
@@ -109,7 +115,7 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
     let root_modules: HashSet<String> = plane
         .iter()
         .filter(|document| document.kind().is_some_and(is_module_document))
-        .filter_map(|document| document.name().filter(|name| !name.is_empty()).map(str::to_string))
+        .filter_map(|document| document.module_identity().filter(|identity| !identity.is_empty()).map(str::to_string))
         .collect();
 
     // One alias namespace per module scope, across inline `imports:` entries and authored
@@ -117,17 +123,19 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
     let mut seen_alias_by_scope: HashMap<String, HashSet<&str>> = HashMap::new();
     for document in plane {
         if document.kind().is_some_and(is_module_document) {
-            if let Some(module_name) = document.name().filter(|name| !name.is_empty()) {
+            if let Some(module_name) = document.module_identity().filter(|identity| !identity.is_empty()) {
                 registry.register_module_identity(metadata_text(document.manifest, "namespace"), module_name);
                 // `Self` and the module's own name resolve its kinds ungated: `exports.kinds`
-                // gates importers, not internal use.
+                // gates importers, not internal use. Both name the module's identity; the name is
+                // the one the file writes.
+                let written_name = registry.module_name_of(module_name).to_string();
                 let table = if root_modules.contains(module_name) {
                     &mut aliases
                 } else {
-                    library_table(&mut aliases_by_module, module_name)
+                    library_table(&mut aliases_by_module, module_name, &written)
                 };
                 table.register_ungated_alias("Self", module_name);
-                table.register_ungated_alias(module_name, module_name);
+                table.register_ungated_alias(&written_name, module_name);
             }
         }
         if document.kind() != Some(IMPORT) {
@@ -160,13 +168,13 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
         // An import whose target was never identified registers no alias, and the name is
         // never guessed from the source.
         let (Some(alias), true, Some(resolved)) =
-            (alias, truthy(document.manifest.get("source")), document.import.resolved_module_name.as_deref())
+            (alias, truthy(document.manifest.get("source")), document.import.resolved_module.as_deref())
         else {
             continue;
         };
         registry.register_module_identity(document.import.resolved_namespace.as_deref(), resolved);
         let table = match own_module {
-            Some(module) if !root_modules.contains(module) => library_table(&mut aliases_by_module, module),
+            Some(module) if !root_modules.contains(module) => library_table(&mut aliases_by_module, module, &written),
             _ => &mut aliases,
         };
         table.register_import(alias, resolved, document.import.exported_kinds.as_deref());
@@ -185,12 +193,13 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
             continue;
         }
         let Some(module) = document.module.filter(|module| !root_modules.contains(*module)) else { continue };
-        let table = library_table(&mut aliases_by_module, module);
+        let written_name = registry.module_name_of(module).to_string();
+        let table = library_table(&mut aliases_by_module, module, &written);
         if !table.has_alias("Self") {
             table.register_ungated_alias("Self", module);
         }
-        if !table.has_alias(module) {
-            table.register_ungated_alias(module, module);
+        if !table.has_alias(&written_name) {
+            table.register_ungated_alias(&written_name, module);
         }
     }
 
@@ -236,8 +245,7 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
         let canonical_extends = declared.extends().map(|extends| scope.resolve_kind(extends).unwrap_or_else(|| extends.to_string()));
         let alias_scope = module_alias_scope(document.module, &aliases, &aliases_by_module);
         let kinds = with_canonical_annotation_kinds(m, alias_scope);
-        let declaring = |alias: &str, name: &str| alias_scope.declaring_module(alias, name).map(str::to_string);
-        let registered = registered_definition_copy(kinds.as_ref().unwrap_or(m), document.module, &declaring);
+        let registered = registered_definition_copy(kinds.as_ref().unwrap_or(m), document.module, alias_scope);
         registry.register_with_canonical_kinds(declared.with_canonical_extends(canonical_extends), kinds, registered);
         definitions.push(RegisteredDefinition {
             manifest: m,
@@ -273,7 +281,7 @@ mod tests {
 
     fn import<'g>(manifest: &'g Value, source: &'g str, module: &'g str, target: Option<&str>) -> StampedDocument<'g> {
         let mut document = stamped(manifest, source, Some(module));
-        document.import.resolved_module_name = target.map(str::to_string);
+        document.import.resolved_module = target.map(str::to_string);
         document
     }
 
@@ -287,7 +295,7 @@ mod tests {
             import(&first, "/app/telo.yaml", "App", Some("kv")),
             import(&again, "/app/telo.yaml", "App", Some("other")),
         ];
-        let registration = register_definitions(&plane);
+        let registration = register_definitions(&plane, DefinitionRegistry::new());
         let [duplicate] = registration.duplicate_aliases.as_slice() else { panic!("{:?}", registration.duplicate_aliases) };
         assert_eq!(duplicate.code.as_deref(), Some(DUPLICATE_IMPORT_ALIAS));
         assert_eq!(
@@ -310,7 +318,7 @@ mod tests {
             import(&b, "/two/telo.yaml", "Lib", Some("dep")),
             import(&c, "/app/telo.yaml", "App", Some("dep")),
         ];
-        assert!(register_definitions(&plane).duplicate_aliases.is_empty());
+        assert!(register_definitions(&plane, DefinitionRegistry::new()).duplicate_aliases.is_empty());
     }
 
     #[test]
@@ -318,7 +326,7 @@ mod tests {
         let app = json!({ "kind": "Telo.Application", "metadata": { "name": "App" } });
         let unresolved = json!({ "kind": "Telo.Import", "metadata": { "name": "Missing" }, "source": "./missing" });
         let plane = [stamped(&app, "/app/telo.yaml", None), import(&unresolved, "/app/telo.yaml", "App", None)];
-        let registration = register_definitions(&plane);
+        let registration = register_definitions(&plane, DefinitionRegistry::new());
         assert!(!registration.aliases.has_alias("Missing"));
         assert_eq!(registration.aliases.module_for_alias("Self"), Some("App"));
     }
@@ -339,7 +347,7 @@ mod tests {
             stamped(&store, "/base/telo.yaml", Some("base")),
             stamped(&memory, "/lib/telo.yaml", Some("lib")),
         ];
-        let registration = register_definitions(&plane);
+        let registration = register_definitions(&plane, DefinitionRegistry::new());
         assert_eq!(registration.root_modules, HashSet::from(["App".to_string()]));
         assert_eq!(registration.aliases.resolve_kind("Lib.Memory").as_deref(), Some("lib.Memory"));
         assert_eq!(registration.aliases.resolve_kind("Base.Store"), None, "the library's alias is its own");
@@ -362,7 +370,7 @@ mod tests {
         let app = json!({ "kind": "Telo.Application", "metadata": { "name": "App" } });
         let need = json!({ "kind": "Telo.NeedType", "metadata": { "name": "Access" }, "fields": {} });
         let plane = [stamped(&app, "/app/telo.yaml", None), stamped(&need, "/app/telo.yaml", Some("App"))];
-        let registration = register_definitions(&plane);
+        let registration = register_definitions(&plane, DefinitionRegistry::new());
         assert!(registration.definitions.is_empty());
         assert_eq!(registration.registry.resolve("App.Access").and_then(|d| d.capability()), Some("Telo.Provider"));
     }

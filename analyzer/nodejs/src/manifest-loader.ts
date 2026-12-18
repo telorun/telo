@@ -50,6 +50,7 @@ import {
 import type { YamlParseCache } from "./yaml-parse-cache.js";
 import { isLocalPathSource } from "./sources/local-path-ref.js";
 import { reconcileModuleVersions } from "./reconcile-module-versions.js";
+import { assignModuleIdentities } from "./module-identity.js";
 import {
   isReservedKindPrefix,
   reservedImportAliasMessage,
@@ -717,7 +718,7 @@ export class Loader {
             aliases.set(alias, {
               targetSource: targetCanonical,
               targetRef: importSource,
-              targetModuleName: identity.name,
+              targetModule: identity.name,
               targetNamespace: identity.namespace,
             });
 
@@ -772,7 +773,7 @@ export class Loader {
             edges.push({
               targetSource: targetCanonical,
               targetRef: importSource,
-              targetModuleName: loaded.identity.name,
+              targetModule: loaded.identity.name,
               targetNamespace: loaded.identity.namespace,
               alias: site.alias,
               holders: site.holders,
@@ -796,6 +797,16 @@ export class Loader {
     // before any consumer walks the edges: repoints losing `importEdges` in
     // place and yields the runtime override map + hoist/conflict diagnostics.
     const { overrides, diagnostics } = reconcileModuleVersions(modules, importEdges);
+    // Identity comes after reconciliation, over the modules the repointed edges
+    // reach; every edge then names its target by it.
+    const moduleIdentities = await assignModuleIdentities({ rootSource, modules, importEdges, scopedImportEdges, overrides });
+    for (const edges of [...importEdges.values(), ...scopedImportEdges.values()]) {
+      for (const edge of edges.values()) {
+        const identity = moduleIdentities.identityOf(edge.targetSource);
+        if (identity === undefined) throw new Error(`No module identity was assigned to import target '${edge.targetSource}'.`);
+        edge.targetModule = identity;
+      }
+    }
 
     return {
       rootSource,
@@ -804,6 +815,7 @@ export class Loader {
       importEdges,
       scopedImportEdges,
       overrides,
+      moduleIdentities,
       migrate: options?.migrate === true,
       migrationDiagnostics: collectMigrationDiagnostics(entry),
       versionDiagnostics: diagnostics,

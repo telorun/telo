@@ -1,6 +1,8 @@
 //! The flattening of a loaded graph into the analyzer's one set of documents. A PARTIAL twin of
 //! `../../nodejs/src/flatten-for-analyzer.ts`: its declaration plane (`declarationPlaneOf`) and
-//! the walk over a module's import edges (`edgesFrom`). The plane is what registration reads —
+//! the walk over a module's import edges (`edgesFrom`). Every module is keyed by its identity
+//! (`module_identity`), and a module's own written name names it as an import alias names its
+//! target. The plane is what registration reads —
 //! the entry's module documents, every `Telo.Import` stamped with its target's identity and
 //! export gates, and every kind document — the entry's and those each library forwards, each
 //! library as the entry's import edges first reach it. The flatten of the instances
@@ -25,7 +27,7 @@ use crate::loaded_types::{ImportEdge, LoadedGraph};
 use crate::module_documents::{collect_module_manifests, StampedDocument};
 use crate::reexport_selection::{graph_reexports, reexport_entry_texts};
 use crate::system_kinds::{is_module_document, LIBRARY};
-use crate::types::{kind_of, name_of};
+use crate::types::kind_of;
 
 /// The documents registration reads, in the order flatten places them.
 pub struct DeclarationPlane<'g> {
@@ -51,7 +53,8 @@ pub fn edges_from<'g>(graph: &'g LoadedGraph, source: &str) -> Vec<(&'g str, &'g
 /// The declaration plane of `graph`: the entry module's own documents, then each library's kind
 /// documents and imports as the entry's import edges first reach it, every import stamped.
 pub fn declaration_plane_of(graph: &LoadedGraph) -> DeclarationPlane<'_> {
-    let mut manifests: Vec<StampedDocument<'_>> = collect_module_manifests(graph.entry())
+    let identities = &graph.module_identities;
+    let mut manifests: Vec<StampedDocument<'_>> = collect_module_manifests(graph.entry(), identities.identity_of(&graph.root_source))
         .into_iter()
         .filter(|document| is_declaration_plane_document(document.manifest))
         .collect();
@@ -65,7 +68,9 @@ pub fn declaration_plane_of(graph: &LoadedGraph) -> DeclarationPlane<'_> {
             queue.push_back(&edge.target_source);
             let Some(target) = graph.modules.get(&edge.target_source) else { continue };
             manifests.extend(
-                collect_module_manifests(target).into_iter().filter(|document| declares_kind_or_import(document.manifest)),
+                collect_module_manifests(target, identities.identity_of(&edge.target_source))
+                    .into_iter()
+                    .filter(|document| declares_kind_or_import(document.manifest)),
             );
         }
     }
@@ -87,6 +92,7 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
     let mut declared_kinds: HashMap<String, Vec<String>> = HashMap::new();
     let mut resource_modules: Vec<(&str, &Value, Vec<String>)> = Vec::new();
     let reexports = graph_reexports(graph);
+    let identities = &graph.module_identities;
     for (source, module) in &graph.modules {
         if *source == graph.root_source {
             continue;
@@ -95,24 +101,28 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
         else {
             continue;
         };
-        let Some(name) = name_of(library).filter(|name| !name.is_empty()) else { continue };
-        owner_source_of.insert(name, &module.owner.source);
+        let Some(identity) = identities.identity_of(source) else { continue };
+        owner_source_of.insert(identity, &module.owner.source);
         let kinds = library.get("exports").and_then(|exports| exports.get("kinds"));
         let entries = kinds.map(|kinds| kinds.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>());
         let computed = reexports.get(source).map(|computed| reexport_entry_texts(computed, "kinds")).unwrap_or_default();
         if let Some(entries) = &entries {
             declared_kinds.insert(
-                name.to_string(),
+                identity.to_string(),
                 entries.iter().copied().chain(computed.iter().map(String::as_str)).map(|entry| parse_export_entry(entry).name.to_string()).collect(),
             );
         }
         let computed_resources = reexports.get(source).map(|computed| reexport_entry_texts(computed, "resources")).unwrap_or_default();
-        resource_modules.push((name, library, computed_resources));
-        kind_modules.push(KindModule { module: name, exports_kinds: entries, reexported_kinds: computed });
+        resource_modules.push((identity, library, computed_resources));
+        kind_modules.push(KindModule { module: identity, exports_kinds: entries, reexported_kinds: computed });
     }
+    // A module's own written name names the module itself, as an import alias names its target.
     let alias_to_module = |module: &str, alias: &str| {
+        if owner_source_of.contains_key(module) && alias == identities.name_of(module) {
+            return Some(module.to_string());
+        }
         let owner = owner_source_of.get(module)?;
-        graph.import_edges.get(*owner)?.get(alias).map(|edge| edge.target_module_name.clone())
+        graph.import_edges.get(*owner)?.get(alias).map(|edge| edge.target_module.clone())
     };
     let exported_kinds = resolve_exported_kinds(&kind_modules, &alias_to_module);
     let computed_resources: Vec<Vec<Value>> =
@@ -141,13 +151,13 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
         }
         let Some(alias) = document.name() else { continue };
         let Some(edge) = graph.import_edges.get(document.source).and_then(|edges| edges.get(alias)) else { continue };
-        document.import.resolved_module_name = Some(edge.target_module_name.clone());
+        document.import.resolved_module = Some(edge.target_module.clone());
         document.import.resolved_namespace = library_document(graph, &edge.target_source)
             .and_then(|library| library.get("metadata"))
             .and_then(|metadata| metadata.get("namespace"))
             .and_then(Value::as_str)
             .map(str::to_string);
-        imports.push((&mut document.import, edge.target_module_name.as_str()));
+        imports.push((&mut document.import, edge.target_module.as_str()));
     }
     stamp_re_exported_kinds(&mut imports, &exported_kinds);
     stamp_re_exported_resources(&mut imports, &resource_owners);

@@ -1113,7 +1113,7 @@ export function validateTexts(options: TextPassOptions): AnalysisDiagnostic[] {
     if (!Array.isArray(listed)) return [];
     const importTargets = new Map<string, string>();
     for (const m of manifests) {
-      const target = (m.metadata as { resolvedModuleName?: unknown } | undefined)?.resolvedModuleName;
+      const target = (m.metadata as { resolvedModule?: unknown } | undefined)?.resolvedModule;
       if (m.kind === "Telo.Import" && typeof target === "string" && scope.moduleOf(m) === appModule) {
         importTargets.set(String(m.metadata?.name), target);
       }
@@ -1232,7 +1232,7 @@ export class CalleeResolver {
       if (typeof name !== "string") continue;
       const module = scope.moduleOf(manifest);
       if (manifest.kind === "Telo.Import") {
-        const target = (manifest.metadata as { resolvedModuleName?: unknown }).resolvedModuleName;
+        const target = (manifest.metadata as { resolvedModule?: unknown }).resolvedModule;
         if (typeof target === "string") this.imports.set(`${module}\0${name}`, target);
         continue;
       }
@@ -1302,7 +1302,7 @@ export class ClosureTexts {
   ) {
     for (const manifest of manifests) {
       if (manifest.kind !== "Telo.Import") continue;
-      const target = (manifest.metadata as { resolvedModuleName?: unknown }).resolvedModuleName;
+      const target = (manifest.metadata as { resolvedModule?: unknown }).resolvedModule;
       if (typeof target !== "string") continue;
       const from = scope.moduleOf(manifest);
       let set = this.edges.get(from);

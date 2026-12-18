@@ -7,6 +7,7 @@ import { injectedNeedDeclarations } from "./need-type.js";
 import { injectedDeclarations } from "./resource-input.js";
 import { graphReexports, reexportEntryTexts } from "./reexport-selection.js";
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
+import { moduleIdentitiesOf, moduleIdentityOfDocument } from "./module-identity.js";
 
 /**
  * One imported library's FULL document set — what the flattened analysis view
@@ -26,7 +27,8 @@ import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
  * `import(...)` type expression standing in for the dependency nobody wanted.
  */
 export interface ModuleDocuments {
-  /** The library's module name (its `Telo.Library` doc's `metadata.name`). */
+  /** The library's module identity (`module-identity.ts`): its `Telo.Library`
+   *  doc's `metadata.name` unless another module of the graph holds it. */
   module: string;
   /** Stable source identity of the library's owner file — the cache key. */
   sourceId: string;
@@ -59,12 +61,13 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
   const reached = reachedModuleSources(graph);
   const out: ModuleDocuments[] = [];
   const reexports = graphReexports(graph);
+  const identities = moduleIdentitiesOf(graph);
   for (const [source, mod] of graph.modules) {
     if (source === graph.rootSource) continue;
     const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
       | (ResourceManifest & { exports?: { resources?: unknown[] } })
       | undefined;
-    const moduleName = libDoc?.metadata?.name as string | undefined;
+    const moduleName = identities.identityOf(source);
     if (!libDoc || !moduleName) continue;
     const exportedNames: string[] = [];
     for (const entry of libDoc.exports?.resources ?? []) {
@@ -77,7 +80,7 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
     out.push({
       module: moduleName,
       sourceId: mod.owner.source,
-      manifests: collectModuleManifests(mod),
+      manifests: collectModuleManifests(mod, moduleName),
       exportedNames,
       ...(reexportedResources.length > 0 ? { reexportedResources } : {}),
       reached: reached.has(mod.owner.source),
@@ -110,11 +113,18 @@ function reachedModuleSources(graph: LoadedGraph): Set<string> {
   return reached;
 }
 
-export function collectModuleManifests(mod: LoadedModule): ResourceManifest[] {
-  const owner = stampFile(mod.owner, ownerModuleName(mod.owner));
+/**
+ * A module's documents, each stamped with its `metadata.source` and — a
+ * non-module document — `metadata.module`: `identity`, the module's identity in
+ * the graph holding it, else its name. A module document carries
+ * `metadata.module` only where its identity is not its name.
+ */
+export function collectModuleManifests(mod: LoadedModule, identity?: string): ResourceManifest[] {
+  const ownerModule = identity ?? ownerModuleName(mod.owner);
+  const owner = stampFile(mod.owner, ownerModule);
   const partials: ResourceManifest[] = [];
   for (const p of mod.partials) {
-    partials.push(...stampFile(p, ownerModuleName(mod.owner)));
+    partials.push(...stampFile(p, ownerModule));
   }
   const all = [...owner, ...partials];
   // A library's `resources:` block declares the instances it requires from
@@ -127,7 +137,7 @@ export function collectModuleManifests(mod: LoadedModule): ResourceManifest[] {
   // borrowed instance itself.
   const moduleDoc = all.find((m) => isModuleKind(m.kind));
   if (moduleDoc) {
-    const ownModule = moduleDoc.metadata?.name as string | undefined;
+    const ownModule = moduleIdentityOfDocument(moduleDoc);
     all.push(...injectedDeclarations(moduleDoc, ownModule));
     // A `needs:` entry is the same kind of stand-in: a declaration in the
     // module's scope, bound at load to whatever fulfils it.
@@ -163,7 +173,7 @@ function stampFile(
       source: file.source,
       sourceLine,
     };
-    if (ownerModule && !isModuleKind(m.kind) && !metadata.module) {
+    if (ownerModule && !metadata.module && (!isModuleKind(m.kind) || metadata.name !== ownerModule)) {
       metadata.module = ownerModule;
     }
 

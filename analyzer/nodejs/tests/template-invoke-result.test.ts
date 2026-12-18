@@ -32,7 +32,7 @@ const reshaperAbstract: ResourceManifest = {
 
 const authImport: ResourceManifest = {
   kind: "Telo.Import",
-  metadata: { name: "Auth", resolvedModuleName: "auth" },
+  metadata: { name: "Auth", resolvedModule: "auth" },
   source: "auth",
 } as unknown as ResourceManifest;
 

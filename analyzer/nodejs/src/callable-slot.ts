@@ -28,6 +28,7 @@ import type { FunctionReader } from "./module-function-index.js";
 import { mapJudgement, type Judgement } from "./schema-comparison.js";
 import { signatureMismatches } from "./signature-substitution.js";
 import { describeSignatureMismatch } from "./validate-invocation-contract.js";
+import { canonicalKindName } from "./kind-spelling.js";
 
 export interface CallableSlotContext {
   /** The analyzed manifests — where a kind's twin with its `!ref`s resolved is. */
@@ -68,7 +69,7 @@ export function callableSlotVerdict(
   const from = (index: number, reasons: readonly string[]): Judgement<CallableSlotVerdict> => {
     const target = targets[index];
     if (!target) return { satisfied: false, reasons };
-    const targetName = `${target.metadata?.module}.${target.metadata?.name}`;
+    const targetName = canonicalKindName(`${target.metadata?.module}.${target.metadata?.name}`);
     const required = {
       params: readParams(analyzedTwin(ctx, signatureDeclarer(target, ctx.resolveDef, "params"))),
       returns: readReturns(

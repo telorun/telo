@@ -8,6 +8,7 @@ import { parseExportEntry } from "./flatten-for-analyzer.js";
 import { BOOLEAN_LOGIC, type LoopLogic } from "./dependency-graph.js";
 import { moduleImports, ROOT_MODULE_KEY } from "./module-imports.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -69,12 +70,13 @@ export function exportFindings<T>(inputs: ExportFindingInputs<T>): ExportEntryFi
 
   for (const { manifest: lib, held: libHeld } of inputs.declarations) {
     if (lib.kind !== "Telo.Library") continue;
-    const moduleName = lib.metadata?.name as string | undefined;
+    const moduleName = moduleIdentityOfDocument(lib);
     if (!moduleName || !rootModules.has(moduleName)) continue;
+    const written = String(lib.metadata?.name);
     const exports = (lib as { exports?: { kinds?: unknown; resources?: unknown } }).exports;
     if (!exports || typeof exports !== "object") continue;
     const filePath = (lib.metadata as { source?: string } | undefined)?.source;
-    const resource = { kind: lib.kind, name: moduleName };
+    const resource = { kind: lib.kind, name: written };
 
     const own = (m: ResourceManifest): boolean => {
       const mod = (m.metadata as { module?: string } | undefined)?.module;
@@ -106,7 +108,7 @@ export function exportFindings<T>(inputs: ExportFindingInputs<T>): ExportEntryFi
       if (manifest.kind !== "Telo.Import" || (module !== ROOT_MODULE_KEY && module !== moduleName)) continue;
       importAliases.push({
         alias,
-        target: (manifest.metadata as { resolvedModuleName?: string } | undefined)?.resolvedModuleName,
+        target: (manifest.metadata as { resolvedModule?: string } | undefined)?.resolvedModule,
         held: heldOf.get(manifest) ?? logic.TRUE,
       });
     }
@@ -119,7 +121,7 @@ export function exportFindings<T>(inputs: ExportFindingInputs<T>): ExportEntryFi
       severity: DiagnosticSeverity.Error,
       code,
       source: SOURCE,
-      message: `Telo.Library/${moduleName}: ${message}`,
+      message: `Telo.Library/${written}: ${message}`,
       data: { resource, filePath, path, ...(fix ? { fix: { replacement: fix } } : {}) },
     });
 

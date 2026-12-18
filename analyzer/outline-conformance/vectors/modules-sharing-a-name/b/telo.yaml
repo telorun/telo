@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata: { name: Shared, version: 0.1.0, description: Sweeps the second store. }
+needs: { store: { kind: Self.Store } }
+exports: { kinds: [Sweeper], resources: [sweeper] }
+---
+kind: Telo.NeedType
+metadata: { name: Store, description: The store the second sweeper sweeps. }
+fields: { url: { type: string } }
+required: [url]
+---
+kind: Telo.Definition
+metadata: { name: Sweeper, description: Sweeps a store once. }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/shared.mjs&local_path=./nodejs/src/index.ts#Sweeper]
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Self.Sweeper
+metadata: { name: sweeper }
+label: second

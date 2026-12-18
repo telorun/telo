@@ -29,8 +29,8 @@ export function stampDeclaredResources(
 /** Stamp `metadata.resolvedSource` — the canonical resolved URL of an import's
  *  target — onto every `Telo.Import`. It is the identity the kernel keys a
  *  singleton's registry on, so a check that has to decide whether two imports
- *  reach the SAME library has to key on it too: `resolvedModuleName` is the
- *  module's own name, which two versions of it share. */
+ *  reach the SAME library has to key on it too: `resolvedModule` is the
+ *  module's identity, which two versions of it share. */
 export function stampResolvedSource(
   imports: ReadonlyArray<{ manifest: ResourceManifest; targetSource: string }>,
 ): void {

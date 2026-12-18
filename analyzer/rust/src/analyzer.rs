@@ -84,6 +84,7 @@ use crate::validate_resource_rules::{rule_collection_problem, rule_pointer_reach
 use crate::graph_registration::RegisteredGraph;
 use crate::kind_spelling::{printed_kind_in, with_kind_scopes, KindScopes};
 use crate::module_alias_scope::declaring_module_scope;
+use crate::module_identity::module_identity_of;
 use crate::system_kinds::LIBRARY;
 use crate::definition_registration::{DefinitionRegistration, RegisteredDefinition};
 use crate::finding_order::FindingOrder;
@@ -147,6 +148,7 @@ pub fn analysis(graph: &LoadedGraph) -> Analysis {
         aliases: registration.aliases.clone(),
         aliases_by_module: registration.aliases_by_module.clone(),
         root_modules: registration.root_modules.clone(),
+        module_names: registration.registry.module_names().clone(),
     };
     let undecided = judgement.undecided;
     with_kind_scopes(scopes, || {
@@ -191,7 +193,7 @@ fn registered_analysis(
         aliases_by_module: &registration.aliases_by_module,
         root_modules: &registration.root_modules,
     };
-    let shape_of = input_shape_lookup(&shapes, &input_scope);
+    let shape_of = input_shape_lookup(&shapes);
     diagnostics.extend(in_family("moduleDocuments", validate_input_defaults(documents, root_modules, &input_scope, &shape_of)));
     diagnostics.extend(in_family("moduleDocuments", module_input_cycle_diagnostics(graph)));
     let kinds: Vec<KindDocument> = registration
@@ -305,29 +307,36 @@ fn shape_reader<'r, 'a, 'g>(
     NamedShapeReader::new(&registration.registry, declarations, library_named_shapes(graph, &scope))
 }
 
+/// The module a document of the entry's files is declared in, by identity: the entry's, and on a
+/// module document only where that is not its name (`collect_module_manifests`).
+fn entry_module_of<'g>(manifest: &Value, entry: Option<&'g str>) -> Option<&'g str> {
+    if kind_of(manifest).is_some_and(is_module_document) {
+        entry.filter(|identity| name_of(manifest) != Some(*identity))
+    } else {
+        entry
+    }
+}
+
 /// The documents the analysis judges as the entry's: every document of the entry module's
-/// files, each with the module it is declared in — none for a module document.
+/// files, each with the identity of the module it is declared in — a module document's only where
+/// that is not its name.
 fn analysed_documents(graph: &LoadedGraph) -> Vec<SourcedDocument<'_>> {
     let entry = graph.entry();
-    let module = entry.owner.module_document().and_then(name_of);
+    let module = module_identity_of(graph, &graph.root_source);
     entry
         .files()
         .flat_map(|file| {
-            file.documents().map(move |manifest| SourcedDocument {
-                manifest,
-                module: if kind_of(manifest).is_some_and(is_module_document) { None } else { module },
-                source: &file.source,
-            })
+            file.documents().map(move |manifest| SourcedDocument { manifest, module: entry_module_of(manifest, module), source: &file.source })
         })
         .collect()
 }
 
-/// The names of the entry's own modules: its module documents'.
+/// The identities of the entry's own modules: its module documents'.
 fn root_modules(documents: &[SourcedDocument]) -> HashSet<String> {
     documents
         .iter()
         .filter(|document| kind_of(document.manifest).is_some_and(is_module_document))
-        .filter_map(|document| name_of(document.manifest).map(str::to_string))
+        .filter_map(|document| document.module.or_else(|| name_of(document.manifest)).map(str::to_string))
         .collect()
 }
 
@@ -364,7 +373,8 @@ fn capability_diagnostic(registered: &RegisteredDefinition, problem: &Capability
 /// A top-level declaration of the entry module, as the kind findings read it.
 struct EntryDeclaration<'g> {
     manifest: &'g Value,
-    /// The module declaring it; none for a module document.
+    /// The identity of the module declaring it; a module document's only where that is not its
+    /// name.
     module: Option<&'g str>,
     source: &'g str,
 }
@@ -386,15 +396,11 @@ fn entry_writes_expansion(graph: &LoadedGraph) -> bool {
 
 fn written_entry_declarations(graph: &LoadedGraph) -> Vec<EntryDeclaration<'_>> {
     let entry = graph.entry();
-    let module = entry.owner.module_document().and_then(name_of);
+    let module = module_identity_of(graph, &graph.root_source);
     entry
         .files()
         .flat_map(|file| {
-            file.written_documents().map(move |manifest| EntryDeclaration {
-                manifest,
-                module: if kind_of(manifest).is_some_and(is_module_document) { None } else { module },
-                source: &file.source,
-            })
+            file.written_documents().map(move |manifest| EntryDeclaration { manifest, module: entry_module_of(manifest, module), source: &file.source })
         })
         .collect()
 }
@@ -430,13 +436,14 @@ fn scope_fields_of(holder: &Value, module: Option<&str>, registration: &Definiti
     Ok(properties.iter().filter(|(_, node)| node.as_object().is_some_and(|node| node.contains_key("x-telo-scope"))).map(|(field, _)| field.clone()).collect())
 }
 
-/// The library document of the module named `module`, as the loaded graph holds it.
+/// The library document of the module `module`, by identity, as the loaded graph holds it.
 fn library_document<'g>(graph: &'g LoadedGraph, module: &str) -> Option<&'g Value> {
     graph
         .modules
-        .values()
-        .filter_map(|loaded| loaded.owner.module_document())
-        .find(|document| kind_of(document) == Some(LIBRARY) && name_of(document) == Some(module))
+        .iter()
+        .filter(|(source, _)| module_identity_of(graph, source) == Some(module))
+        .filter_map(|(_, loaded)| loaded.owner.module_document())
+        .find(|document| kind_of(document) == Some(LIBRARY))
 }
 
 /// What each declaration of the entry module says by its `kind:` — Node's
@@ -515,7 +522,7 @@ fn analyzed_set(graph: &LoadedGraph, registration: &DefinitionRegistration, reac
     if declarations.is_empty() {
         return None;
     }
-    let module = graph.entry().owner.module_document().and_then(name_of);
+    let module = module_identity_of(graph, &graph.root_source);
     let manifests: Vec<Value> = declarations
         .iter()
         .map(|declaration| {
@@ -870,6 +877,31 @@ mod tests {
 
     fn messages(files: &[(&'static str, &'static str)], code: &str) -> Vec<String> {
         findings(files, code).into_iter().map(|d| d.message).collect()
+    }
+
+    /// Two libraries sharing one `metadata.name`, each with its own exported kind.
+    const SHARED_CLIENT: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Client] }\n---\nkind: Telo.Definition\nmetadata: { name: Client }\ncapability: Telo.Invocable\n";
+    const SHARED_SERVER: &str = "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Server] }\n---\nkind: Telo.Definition\nmetadata: { name: Server }\ncapability: Telo.Invocable\n";
+
+    /// Each of two same-named libraries is judged by its own kinds and its own `exports.kinds`,
+    /// and every message names it by its name.
+    #[test]
+    fn judges_two_libraries_sharing_a_name_apart() {
+        let libraries = [("/app/a/telo.yaml", SHARED_CLIENT), ("/app/b/telo.yaml", SHARED_SERVER)];
+        let own = "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ./a, B: ./b }\n---\nkind: A.Client\nmetadata: { name: client }\n---\nkind: B.Server\nmetadata: { name: server }\n";
+        let loader = ManifestLoader::new(vec![Box::new(Files([("/app/telo.yaml", own), libraries[0], libraries[1]].into_iter().collect()))]);
+        let graph = load_graph(&loader, "/app/telo.yaml").expect("graph loads");
+        assert_eq!(analyze(&graph), Vec::new());
+
+        let crossed = "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ./a, B: ./b }\n---\nkind: A.Server\nmetadata: { name: server }\n---\nkind: B.Client\nmetadata: { name: client }\n";
+        let found = messages(&[("/app/telo.yaml", crossed), libraries[0], libraries[1]], "UNDEFINED_KIND");
+        assert_eq!(
+            found,
+            [
+                "No Telo.Definition found for kind 'A.Server': module 'Shared' declares no kind 'Server'.",
+                "No Telo.Definition found for kind 'B.Client': module 'Shared' declares no kind 'Client'.",
+            ]
+        );
     }
 
     const DEPRECATED_LIB: &str = "kind: Telo.Library\nmetadata: { name: LegacyLib }\n---\nkind: Telo.Definition\nmetadata: { name: Gone, deprecated: { reason: Superseded., replacedBy: Absent.Thing } }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Blank, deprecated: { reason: '   ' } }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Flag, deprecated: true }\ncapability: Telo.Invocable\n";

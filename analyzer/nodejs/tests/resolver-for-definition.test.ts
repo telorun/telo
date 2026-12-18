@@ -46,7 +46,7 @@ const CACHE_MEMORY_LIB: ResourceManifest[] = [
     metadata: {
       name: "Cache",
       module: "cache-memory",
-      resolvedModuleName: "cache",
+      resolvedModule: "cache",
       resolvedNamespace: "std",
     },
     source: "../cache",
@@ -104,14 +104,14 @@ const ROOT: ResourceManifest[] = [
     kind: "Telo.Import",
     metadata: {
       name: "CacheMemory",
-      resolvedModuleName: "cache-memory",
+      resolvedModule: "cache-memory",
       resolvedNamespace: "std",
     },
     source: "../cache-memory",
   },
   {
     kind: "Telo.Import",
-    metadata: { name: "Shell", resolvedModuleName: "shell", resolvedNamespace: "std" },
+    metadata: { name: "Shell", resolvedModule: "shell", resolvedNamespace: "std" },
     source: "../shell",
   },
 ] as unknown as ResourceManifest[];

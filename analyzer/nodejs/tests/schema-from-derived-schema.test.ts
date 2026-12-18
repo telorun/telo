@@ -30,11 +30,11 @@ function carrier(matcherSchema: Record<string, unknown>, defs: Record<string, un
 const manifests = (carrierDef: ResourceManifest, routes: unknown): ResourceManifest[] =>
   [
     { kind: "Telo.Application", metadata: { name: "AcmeApp", version: "1.0.0" } },
-    { kind: "Telo.Import", metadata: { name: "Srv", resolvedModuleName: "AcmeServer" }, source: "../server" },
+    { kind: "Telo.Import", metadata: { name: "Srv", resolvedModule: "AcmeServer" }, source: "../server" },
     { kind: "Telo.Library", metadata: { name: "AcmeServer" }, exports: { kinds: ["Api"] } },
     {
       kind: "Telo.Import",
-      metadata: { name: "Carrier", module: "AcmeServer", resolvedModuleName: "AcmeCarrier" },
+      metadata: { name: "Carrier", module: "AcmeServer", resolvedModule: "AcmeCarrier" },
       source: "../carrier",
     },
     {

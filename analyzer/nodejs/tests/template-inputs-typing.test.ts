@@ -21,7 +21,7 @@ const repositoryAbstract: ResourceManifest = {
 
 const aliasImport: ResourceManifest = {
   kind: "Telo.Import",
-  metadata: { name: "Repo", resolvedModuleName: "repo" },
+  metadata: { name: "Repo", resolvedModule: "repo" },
   source: "repo",
 } as unknown as ResourceManifest;
 

@@ -19,7 +19,7 @@ describe("untagged interpolation", () => {
   });
 
   it("reads a library's documents beside the declarations, at the import reaching it", () => {
-    const entryImport = { ...manifest("Telo.Import", "Lib", {}, "App"), metadata: { name: "Lib", source: "app.yaml", module: "App", resolvedModuleName: "Library" } } as unknown as ResourceManifest;
+    const entryImport = { ...manifest("Telo.Import", "Lib", {}, "App"), metadata: { name: "Lib", source: "app.yaml", module: "App", resolvedModule: "Library" } } as unknown as ResourceManifest;
     const library = { module: "Library", manifests: [manifest("Test.Thing", "inside", { text: "${{" }, "Library")] };
     expect(untaggedInterpolationInManifests([entryImport], roots)).toEqual([]);
     const found = untaggedInterpolationInLibraries([entryImport], roots, [library as never]);

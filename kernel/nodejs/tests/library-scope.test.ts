@@ -1,3 +1,4 @@
+import { moduleSourceDigest } from "@telorun/analyzer";
 import { canonicalTypeSchemaId, RuntimeError } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { resolveLibraryScope } from "../src/controllers/module/library-scope.js";
@@ -160,6 +161,32 @@ schema: { type: object, properties: { price: { $ref: "telo://Two/Price" } } }
     expect([...choices.inputNames.variables]).toEqual(["flag"]);
     expect(price(true)).toEqual({ type: "integer" });
     expect(price(false)).toEqual({ type: "string" });
+  });
+
+  it("claims its identity after every module the load holds", async () => {
+    const library = (type: string) => `kind: Telo.Library
+metadata: { name: Shared }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+capability: Telo.Type
+schema: { type: ${type} }
+`;
+    const memory = new MemorySource();
+    memory.set("loaded", library("integer"));
+    memory.set("late", library("string"));
+    memory.set("app", "kind: Telo.Application\nmetadata: { name: App }\nimports: { Loaded: memory://loaded }\n");
+    const kernel = new Kernel({ sources: [memory], env: {} });
+    await kernel.load("memory://app", { analyzeOnly: true });
+
+    const scope = await resolveLibraryScope("memory://late", "Shared", outOfGraphContext(kernel));
+
+    const identity = `Shared-${await moduleSourceDigest("memory://late/telo.yaml")}`;
+    expect(scope.identity).toBe(identity);
+    expect(scope.registry.resolveDefinition(scope.registry.resolveKind("Self.Client")!)?.schema).toEqual({ type: "string" });
+    const registry = kernel.getAnalysisRegistry();
+    expect(registry.moduleNameOf(identity)).toBe("Shared");
+    expect(registry.resolveDefinition("Shared.Client")?.schema).toEqual({ type: "integer" });
   });
 
   it("holds the library's other errors beside its stamps", async () => {

@@ -6,7 +6,7 @@
  * reference it with a standard JSON Schema `$ref`. Authors write the reference
  * through an import — `telo://Self/<typeName>` for the declaring module's own
  * type, or `telo://<Alias>/<typeName>` for an imported module's type — and the
- * loader rewrites the authority (`Self` / alias) to the resolved module name.
+ * loader rewrites the authority (`Self` / alias) to the resolved module's identity.
  * The version is carried by the `imports:` entry, never by the URI: only the
  * pinned version is ever loaded, so the canonical id stays version-free.
  */
@@ -15,6 +15,10 @@ export const TELO_TYPE_SCHEME = "telo://";
 
 /**
  * The canonical, alias-resolved id a named type schema is registered under.
+ * `moduleName` is the module's IDENTITY: its `metadata.name`, unless another
+ * module of the graph holds that name, when it is `<name>-<12 hex digits of its
+ * source's digest>`. An id an author writes as `telo:<Name>/<type>` names a
+ * module by name and is resolved to this form where it is written.
  *
  * Authority-free (`telo:<module>/<type>`, not `telo://<module>/<type>`) because
  * a JSON Schema validator has to RESOLVE it: AJV parses a `$ref` as a
@@ -33,7 +37,8 @@ export function canonicalTypeSchemaId(moduleName: string, typeName: string): str
   return `telo:${moduleName}/${typeName}`;
 }
 
-/** The inverse of {@link canonicalTypeSchemaId}. Returns null for any other
+/** The inverse of {@link canonicalTypeSchemaId}: `moduleName` is the module
+ *  segment as spelled, an identity in a minted id. Returns null for any other
  *  string, including the authoring authority form and fragment-bearing built-ins.
  *
  *  A resolver reads a named shape through this rather than by bare name: the

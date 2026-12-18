@@ -194,7 +194,7 @@ mod tests {
     }
 
     fn edge(target: &str, reference: &str) -> ImportEdge {
-        ImportEdge { target_source: target.into(), target_ref: reference.into(), target_module_name: "Acme".into() }
+        ImportEdge { target_source: target.into(), target_ref: reference.into(), target_module: "Acme".into() }
     }
 
     fn reconcile(versions: [(&str, &str, &str); 2]) -> (VersionReconciliation, IndexMap<String, IndexMap<String, ImportEdge>>) {

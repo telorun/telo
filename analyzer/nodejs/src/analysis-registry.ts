@@ -9,6 +9,7 @@ import { choiceScopeOf } from "./choice-scope.js";
 import { ManifestAnalysis } from "./manifest-analysis.js";
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { isModuleKind } from "./module-kinds.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { configuredNamedShapes, declaresNamedShape, libraryNamedShapes } from "./configured-named-shapes.js";
 import { DefinitionRegistry, type EffectiveKind } from "./definition-registry.js";
 import {
@@ -42,6 +43,7 @@ import { inheritSchemaPlace, inheritSchemaPlaces } from "./schema-provenance.js"
 import type { AnalysisContext } from "./types.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import type { LoadedGraph } from "./loaded-types.js";
 import { possibleUses, type RefSlot } from "./ref-slot.js";
 import { producedOutputContract, referenceOutputRefusal } from "./validate-reference-output.js";
 import { celScopeHolderOf } from "./validate-observed-state.js";
@@ -107,6 +109,7 @@ export class AnalysisRegistry {
     this.ownShapes = ownShapes;
     this.defs = scope?.defs ?? new DefinitionRegistry();
     this.aliases = scope?.aliases ?? new AliasResolver();
+    this.aliases.bindWrittenModules(this.defs.writtenModules.answer);
     this.aliasesByModule = scope?.aliasesByModule ?? new Map();
     this.views = scope?.views ?? new Map();
     this.libraries = scope?.libraries ?? {};
@@ -121,12 +124,13 @@ export class AnalysisRegistry {
    * whatever the pass registers lands in the one shared index.
    *
    * A module that has no table yet gets one seeded with the names every module
-   * resolves without an import — `Telo`, `Self` and its own name.
+   * resolves without an import — `Telo`, `Self` and its own name, each naming
+   * its identity.
    *
-   * Tables are keyed by module name, so the entry's own name is refused: its
-   * scope is the top-level table, and a table under its name would be read for
-   * every one of its resources in place of that. A library sharing the entry's
-   * name needs a registry of its own.
+   * Tables are keyed by module identity (`module-identity.ts`), so the entry's
+   * own identity is refused: its scope is the top-level table, and a table
+   * under it would be read for every one of its resources in place of that. A
+   * library sharing the entry's name has an identity of its own.
    */
   forModule(module: string): AnalysisRegistry {
     const cached = this.views.get(module);
@@ -142,8 +146,10 @@ export class AnalysisRegistry {
       table.registerUngatedAlias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
       this.aliasesByModule.set(module, table);
     }
+    table.bindWrittenModules(this.defs.writtenModules.answer);
     if (!table.hasAlias("Self")) table.registerUngatedAlias("Self", module);
-    if (!table.hasAlias(module)) table.registerUngatedAlias(module, module);
+    const name = this.moduleNameOf(module);
+    if (!table.hasAlias(name)) table.registerUngatedAlias(name, module);
     const view = new AnalysisRegistry({
       defs: this.defs,
       aliases: table,
@@ -173,7 +179,8 @@ export class AnalysisRegistry {
   forConfiguration(expanded: readonly ResourceManifest[]): AnalysisRegistry {
     const rootModules = new Set<string>();
     for (const m of expanded) {
-      if (isModuleKind(m.kind) && typeof m.metadata?.name === "string") rootModules.add(m.metadata.name);
+      const identity = isModuleKind(m.kind) ? moduleIdentityOfDocument(m) : undefined;
+      if (identity !== undefined) rootModules.add(identity);
     }
     const scope = { defs: this.defs, aliases: this.aliases, aliasesByModule: this.aliasesByModule, rootModules };
     let folded: ReturnType<typeof configuredNamedShapes> | undefined;
@@ -255,7 +262,7 @@ export class AnalysisRegistry {
     const written = (doc as { context?: Record<string, any> }).context;
     const context =
       written && typeof written === "object"
-        ? canonicalShapeSchema(written, owner, (alias, name) => scope.declaringModule(alias, name))
+        ? canonicalShapeSchema(written, owner, scope)
         : undefined;
     if (context) inheritSchemaPlaces(context, written);
     const shape = readCelEnvironment(
@@ -291,6 +298,24 @@ export class AnalysisRegistry {
 
   registerModuleIdentity(namespace: string | null, name: string): void {
     this.defs.registerModuleIdentity(namespace, name);
+  }
+
+  /** Every module of `graph` reads a written canonical id through `graph`'s
+   *  modules and imports (`written-schema-id.ts`), unless a graph registered
+   *  before holds it; shared by every view. */
+  registerWrittenModules(graph: LoadedGraph): void {
+    this.defs.writtenModules.register(graph);
+  }
+
+  /** Records the name the module identity `identity` carries, shared by every view. */
+  registerModuleName(identity: string, name: string): void {
+    this.defs.registerModuleName(identity, name);
+  }
+
+  /** The name reader: the name module identity `identity` carries, which every
+   *  printed surface shows; never derived from the identity's spelling. */
+  moduleNameOf(identity: string): string {
+    return this.defs.moduleNameOf(identity);
   }
 
   /** `kinds` is the target's `exports.kinds` gate — only listed kinds resolve, and an
@@ -374,7 +399,7 @@ export class AnalysisRegistry {
     const module = metadata.module;
     if (typeof module !== "string") return schema;
     const scope = moduleAliasScope(metadata, this.aliases, this.aliasesByModule);
-    return canonicalShapeSchema(schema, module, (alias, name) => scope.declaringModule(alias, name));
+    return canonicalShapeSchema(schema, module, scope);
   }
 
   /** The named shape registered under a canonical `telo:<module>/<Type>` id by

@@ -153,7 +153,9 @@ export async function startBootEntries(
       throw new Error(`Unrecognized target shape at index ${i}: ${safeStringify(target)}`);
     } catch (err) {
       if (!dispatched) {
-        recordDispatchExit(err, () => context.failureGraph?.(), undefined, caller, `/targets/${i}`);
+        recordDispatchExit(err, () => context.failureGraph?.(), undefined, caller, `/targets/${i}`, (identity) =>
+          context.moduleNameOf(identity),
+        );
       }
       throw err;
     }

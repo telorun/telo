@@ -30,6 +30,7 @@ import { readTemplateConsumers } from "./template-consumers.js";
 import { holdsTemplateConstructs } from "./template-definition-check.js";
 import { buildTemplateForwardViews, formatPath, referenceBoundTo, type TemplateForwardViews } from "./template-forward.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /**
  * THE analysis-side crossing: from a declaration of record, a self-relative
@@ -125,7 +126,7 @@ export class DeclarationCrossing {
   ) {
     const roots = new Set<string>();
     for (const m of manifests) {
-      if (isModuleKind(m.kind) && typeof m.metadata?.name === "string" && !isForwardedDeclaration(m)) roots.add(m.metadata.name);
+      if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined && !isForwardedDeclaration(m)) roots.add(moduleIdentityOfDocument(m)!);
       const module = (m.metadata as { module?: unknown } | undefined)?.module;
       if (typeof module === "string" && importPathOf(m) !== undefined) this.instanced.add(module);
     }

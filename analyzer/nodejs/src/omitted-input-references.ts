@@ -142,14 +142,14 @@ export function omittedInputFindings(manifests: readonly ResourceManifest[], doc
       name?: string;
       module?: string;
       source?: string;
-      resolvedModuleName?: string;
+      resolvedModule?: string;
       optionalResources?: readonly string[];
     };
-    if (!meta.name || !meta.resolvedModuleName || !meta.optionalResources?.length) continue;
+    if (!meta.name || !meta.resolvedModule || !meta.optionalResources?.length) continue;
     const supplied = readSuppliedResources(imp);
     const omitted = new Set(meta.optionalResources.filter((name) => !Object.hasOwn(supplied, name)));
     if (omitted.size === 0) continue;
-    const target = documents.find((d) => d.module === meta.resolvedModuleName);
+    const target = documents.find((d) => d.module === meta.resolvedModule);
     if (!target) continue;
     const library = scope.library(target);
     const meaningOf = (key: string): TranslationMeaning | undefined => {

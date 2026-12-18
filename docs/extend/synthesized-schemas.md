@@ -164,7 +164,10 @@ The kind needs no controller. When a declaration is created the kernel
 registers the shape under `telo:<module>/<name>` (and `<module>.<name>`), as it
 registers a `Telo.JsonSchema`, so `ctx.lookupSchema("telo:Acme/Recorded")`
 answers it — before the declaration is created too, from the shape `telo check`
-computed. A controller holding such a declaration inline at one of its own
+computed. `<module>` is the module's identity: its `metadata.name`, unless
+another module the application loads carries the same name, when all of them
+but one register under the name followed by a suffix derived from where each
+is loaded from. A controller holding such a declaration inline at one of its own
 slots reads the shape with `ctx.resolveSynthesizedSchema("/model")`.
 
 ## Holding a name to what its operand has

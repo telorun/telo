@@ -1,15 +1,16 @@
 import {
-  AnalysisRegistry,
   collectFilePositions,
   DiagnosticSeverity,
   FindingOrder,
   flattenLoadedModule,
   importPathOf,
   libraryReexports,
+  moduleIdentitiesOf,
   METADATA_RESERVED_FIELD,
   stampScopedImportsIn,
   withLibraryMigrationsApplied,
   type AnalysisDiagnostic,
+  type AnalysisRegistry,
   type LibraryReexports,
   type LoadedGraph,
   type LoadedModule,
@@ -52,6 +53,10 @@ import { rootContextOf } from "./shared-libraries.js";
  * kernel.
  */
 export interface LibraryScope {
+  /** The library's module identity — its name unless another module of the
+   *  load holds that, claimed after everything the load holds for a library
+   *  the load did not reach. */
+  readonly identity: string;
   /** The library's own manifests, compiled — normalized per import site. */
   readonly rawManifests: ResourceManifest[];
   /** The kernel registry as seen from inside the library. */
@@ -143,27 +148,26 @@ async function computeLibraryScope(
   const target = await loadLibraryTarget(resolvedUrl, ctx);
   // The library's trees as the stage migrated them: the record of the load's
   // graph, or — for a library it did not reach — of the library's own graph.
-  const manifestsUnder = (record: ModuleMigrationRecord | undefined): ResourceManifest[] => {
-    const rawManifests = flattenLoadedModule(withLibraryMigrations(target, record));
+  const manifestsUnder = (record: ModuleMigrationRecord | undefined, identity: string): ResourceManifest[] => {
+    const rawManifests = flattenLoadedModule(withLibraryMigrations(target, record), identity);
     // The library's own scoped `Telo.Import`s carry the identity the load gave them.
     if (host.loadedGraph) stampScopedImportsIn(host.loadedGraph, rawManifests);
     return rawManifests;
   };
 
-  if (module === host.entryModule) {
-    return ownRegistryScope(resolvedUrl, module, ctx, target, manifestsUnder);
-  }
-  const registry = host.registry.forModule(module);
   if (ctx.isImportValidatedAtLoad(resolvedUrl)) {
-    const rawManifests = manifestsUnder(libraryMigrationRecordOf(host.loadedGraph, target.owner.source));
     const loaded = host.loadedGraph?.modules.get(target.owner.source);
-    if (!host.loadedGraph || !loaded) {
+    const identity = host.loadedGraph && loaded ? moduleIdentitiesOf(host.loadedGraph).identityOf(target.owner.source) : undefined;
+    if (!host.loadedGraph || !loaded || identity === undefined) {
       throw new RuntimeError(
         "ERR_FATAL",
         `Library '${module}' (${resolvedUrl}) was validated at load but is not a module of the loaded graph.`,
       );
     }
+    const registry = host.registry.forModule(identity);
+    const rawManifests = manifestsUnder(libraryMigrationRecordOf(host.loadedGraph, target.owner.source), identity);
     return {
+      identity,
       rawManifests,
       registry,
       reexports: libraryReexports(host.loadedGraph, loaded),
@@ -171,21 +175,23 @@ async function computeLibraryScope(
       // targets they would turn `!ref <module>.x` into a cross-module reference
       // to the library itself.
       targetsAt: applicationTargets(
-        host.loadTimeManifests.filter((m) => (m.metadata as { module?: unknown } | undefined)?.module !== module),
+        host.loadTimeManifests.filter((m) => (m.metadata as { module?: unknown } | undefined)?.module !== identity),
       ),
       choiceDocumentsAt: (instancePath) =>
-        withImportedShapes(rawManifests, module, host.loadTimeManifests, instancePath),
+        withImportedShapes(rawManifests, identity, host.loadTimeManifests, instancePath),
       writtenStamps: [],
     };
   }
 
   const {
     graph,
+    identity,
+    registry,
     registration,
     manifests: graphManifests,
     moduleDocuments,
     applicationSources,
-  } = await host.loadLibrary(resolvedUrl, registry);
+  } = await host.loadLibrary(resolvedUrl);
   const positions = collectFilePositions(graph);
   const writtenStamps = analysedLibrary(
     graph,
@@ -193,19 +199,20 @@ async function computeLibraryScope(
     graph.metadataDiagnostics,
     host.analyzer.analyzeRegistered(graphManifests, { moduleDocuments, applicationSources, positions }, registration),
   );
-  const rawManifests = manifestsUnder(libraryMigrationRecordOf(graph, target.owner.source));
+  const rawManifests = manifestsUnder(libraryMigrationRecordOf(graph, target.owner.source), identity);
   return {
+    identity,
     rawManifests,
     registry,
     targetsAt: () => graphManifests,
-    choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
+    choiceDocumentsAt: () => withImportedShapes(rawManifests, identity, graphManifests, []),
     writtenStamps,
     reexports: libraryReexports(graph, graph.entry),
   };
 }
 
 /**
- * `own` — the manifests of library `module` — with the named shapes of the
+ * `own` — the manifests of the library whose identity is `module` — with the named shapes of the
  * modules it reaches through its imports that `analysed` (an analysis's
  * flattened set) forwards beneath the instance at `instancePath`, each import
  * path read relative to it, and the imports of those modules that bind them.
@@ -225,7 +232,7 @@ function withImportedShapes(
   for (let grew = true; grew; ) {
     grew = false;
     for (const m of imports) {
-      const target = (m.metadata as { resolvedModuleName?: unknown }).resolvedModuleName;
+      const target = (m.metadata as { resolvedModule?: unknown }).resolvedModule;
       if (reached.has(moduleOf(m)) && typeof target === "string" && !reached.has(target)) {
         reached.add(target);
         grew = true;
@@ -246,8 +253,8 @@ function withImportedShapes(
   const identity = new Map<string, Record<string, unknown>>();
   for (const m of imports) {
     if (moduleOf(m) !== module) continue;
-    const { source, name, resolvedModuleName, resolvedNamespace } = m.metadata as Record<string, unknown>;
-    identity.set(`${String(source)}\0${String(name)}`, { resolvedModuleName, resolvedNamespace });
+    const { source, name, resolvedModule, resolvedNamespace } = m.metadata as Record<string, unknown>;
+    identity.set(`${String(source)}\0${String(name)}`, { resolvedModule, resolvedNamespace });
   }
   const stamped = own.map((m) => {
     const stamp = m.kind === "Telo.Import" ? identity.get(`${String((m.metadata as { source?: unknown }).source)}\0${String(m.metadata?.name)}`) : undefined;
@@ -301,52 +308,6 @@ function applicationTargets(targets: ResourceManifest[]): (instancePath: readonl
       }
     }
     return out;
-  };
-}
-
-/**
- * A library named like the application it is imported into. The shared registry
- * keys each module's alias table by module name, so the two cannot both have
- * one there: the application's resources would resolve their kinds through the
- * library's imports, find no definition, and get no reference injection. The
- * library is analyzed into a registry of its own instead.
- */
-async function ownRegistryScope(
-  resolvedUrl: string,
-  module: string,
-  ctx: BuiltinControllerContext,
-  target: LoadedModule,
-  manifestsUnder: (record: ModuleMigrationRecord | undefined) => ResourceManifest[],
-): Promise<LibraryScope> {
-  const host = ctx.libraryAnalysisHost();
-  const registry = new AnalysisRegistry();
-  const {
-    graph,
-    registration,
-    manifests: graphManifests,
-    moduleDocuments,
-    applicationSources,
-  } = await host.loadLibrary(resolvedUrl, registry);
-  const walked = ctx.isImportValidatedAtLoad(resolvedUrl);
-  const positions = collectFilePositions(graph);
-  const writtenStamps = analysedLibrary(
-    graph,
-    new FindingOrder(graphManifests, positions),
-    walked ? [] : graph.metadataDiagnostics,
-    host.analyzer.analyzeRegistered(
-      graphManifests,
-      { skipValidation: walked, moduleDocuments, applicationSources, positions },
-      registration,
-    ),
-  );
-  const rawManifests = manifestsUnder(libraryMigrationRecordOf(graph, target.owner.source));
-  return {
-    rawManifests,
-    registry,
-    targetsAt: () => graphManifests,
-    choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
-    writtenStamps,
-    reexports: libraryReexports(graph, graph.entry),
   };
 }
 

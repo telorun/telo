@@ -1,6 +1,7 @@
 import type { ResourceDefinition } from "@telorun/sdk";
 import { inheritSchemaPlaces } from "./schema-provenance.js";
-import { recordAuthoredSchemaRef } from "./authored-schema-refs.js";
+import { carryMintedSchemaRef, holdsMintedSchemaRef, markMintedSchemaRef, recordAuthoredSchemaRef } from "./authored-schema-refs.js";
+import { writtenModuleIdentity, type WrittenModuleAnswer } from "./written-schema-id.js";
 import { inheritedCapability } from "./extends-resolution.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
@@ -51,10 +52,13 @@ const SIGNATURE_FIELDS = ["params", "returns"];
  * the same way, since a published artifact carries it. The version lives on the
  * `imports:` entry, never the URI — only the pinned version is loaded, so the
  * canonical id is version-free; a JSON Pointer into a shape
- * (`telo://Self/<type>#/properties/x`) keeps its pointer. Already-canonical refs
- * and fragment-bearing built-ins (`telo://manifest#/$defs/ResourceRef`) are left
- * untouched: the former because the authority resolves to nothing, the latter
- * because they do not match the `authority/type` grammar.
+ * (`telo://Self/<type>#/properties/x`) keeps its pointer. A canonical id as
+ * written (`telo:<Name>/<type>`) names a module by name: it becomes the id of
+ * the module the written-id rule answers (`written-schema-id.ts`), and one it
+ * answers nothing or two modules for stays as written. An id this pass minted
+ * is never read again, and fragment-bearing built-ins
+ * (`telo://manifest#/$defs/ResourceRef`) do not match the `authority/type`
+ * grammar.
  */
 export function resolveSchemaTypeRefs(
   resources: ResourceManifest[],
@@ -69,11 +73,12 @@ export function resolveSchemaTypeRefs(
     const resolver = moduleAliasScope(r.metadata, aliases, aliasesByModule);
     const resolveAuthority = (authority: string, typeName: string): string | undefined =>
       authority === "Self" ? ownModule : resolver?.declaringModule(authority, typeName);
+    const written = writtenIdResolver(resolver);
     for (const field of SCHEMA_FIELDS) {
-      canonicalizeInPlace((r as Record<string, unknown>)[field], resolveAuthority, ownModule, true);
+      canonicalizeInPlace((r as Record<string, unknown>)[field], resolveAuthority, written, ownModule, true);
     }
     for (const field of SIGNATURE_FIELDS) {
-      canonicalizeInPlace((r as Record<string, unknown>)[field], resolveAuthority, ownModule, false);
+      canonicalizeInPlace((r as Record<string, unknown>)[field], resolveAuthority, written, ownModule, false);
     }
     // A module document's `variables:` / `secrets:` entries are schemas, read
     // in the module the document declares.
@@ -84,7 +89,7 @@ export function resolveSchemaTypeRefs(
       for (const field of ["variables", "secrets"]) {
         const block = (r as Record<string, unknown>)[field];
         if (!block || typeof block !== "object" || Array.isArray(block)) continue;
-        for (const entry of Object.values(block)) canonicalizeInPlace(entry, authority, declared, false);
+        for (const entry of Object.values(block)) canonicalizeInPlace(entry, authority, written, declared, false);
       }
     }
     if (!defs) continue;
@@ -110,8 +115,9 @@ export function resolveSchemaTypeRefs(
  *    (`withCanonicalAnnotationKinds`);
  *  - every named-shape reference in its schema, contract and signature as the
  *    canonical id — a `telo://<Self|Alias>/<Type>` `$ref` rewritten to
- *    `telo:<module>/<Type>`, and a `!ref` in its contract or signature replaced
- *    by `{ $ref: "telo:<module>/<Type>" }`;
+ *    `telo:<module>/<Type>`, a written `telo:<Name>/<Type>` to the id of the
+ *    module the written-id rule answers, and a `!ref` in its contract or
+ *    signature replaced by `{ $ref: "telo:<module>/<Type>" }`;
  *  - `extends` as `canonicalExtends` when one is given.
  *
  * A kind extending it in merge form inherits these nodes, and its own module is
@@ -147,11 +153,12 @@ export function registeredDefinitionForms<T extends object>(
   const resolver = moduleAliasScope(metadata, aliases, aliasesByModule);
   const resolveAuthority = (authority: string, typeName: string): string | undefined =>
     authority === "Self" ? ownModule : resolver?.declaringModule(authority, typeName);
+  const written = writtenIdResolver(resolver);
   const kinds = resolver ? withCanonicalAnnotationKinds(definition, resolver) : definition;
   let copy: Record<string, unknown> | undefined = kinds === definition ? undefined : { ...(kinds as Record<string, unknown>) };
   for (const field of [...SCHEMA_FIELDS, ...SIGNATURE_FIELDS]) {
     const value = (kinds as Record<string, unknown>)[field];
-    const canonical = canonicalTypeRefStrings(value, resolveAuthority, field !== "schema");
+    const canonical = canonicalTypeRefStrings(value, resolveAuthority, written, field !== "schema");
     if (canonical !== value) (copy ??= { ...(definition as Record<string, unknown>) })[field] = canonical;
   }
   if (canonicalExtends !== undefined && canonicalExtends !== (definition as { extends?: unknown }).extends) {
@@ -166,20 +173,27 @@ export function registeredDefinitionForms<T extends object>(
 function canonicalTypeRefStrings(
   value: unknown,
   resolveAuthority: ShapeModuleResolver,
+  written: WrittenIdResolver,
   /** Whether a `!ref` here names a shape — in a contract or a signature. */
   shapeRefs: boolean,
+  /** Whether a written id already naming its module's identity is copied and
+   *  marked minted too, so a reader in another scope never resolves it again. */
+  markUnchanged = false,
 ): unknown {
   if (value === null || typeof value !== "object") return value;
   if (isTaggedSentinel(value)) {
     const target = shapeRefs ? refSentinelTarget(value) : undefined;
     if (!target || (target.indexes?.length ?? 0) > 0) return value;
     const module = resolveAuthority(target.alias ?? "Self", target.name);
-    return module ? { $ref: canonicalTypeSchemaId(module, target.name) } : value;
+    if (!module) return value;
+    const minted = { $ref: canonicalTypeSchemaId(module, target.name) };
+    markMintedSchemaRef(minted);
+    return minted;
   }
   if (Array.isArray(value)) {
     let items: unknown[] | undefined;
     value.forEach((item, index) => {
-      const read = canonicalTypeRefStrings(item, resolveAuthority, shapeRefs);
+      const read = canonicalTypeRefStrings(item, resolveAuthority, written, shapeRefs, markUnchanged);
       if (read !== item) (items ??= [...value])[index] = read;
     });
     return items ?? value;
@@ -189,19 +203,74 @@ function canonicalTypeRefStrings(
   let copy: Record<string, unknown> | undefined;
   const ref = (value as { $ref?: unknown }).$ref;
   if (typeof ref === "string") {
-    const { shape, pointer } = schemaReferenceParts(ref);
-    const parsed = parseTeloTypeRef(shape);
-    const module = parsed ? resolveAuthority(parsed.authority, parsed.typeName) : undefined;
-    if (parsed && module) {
-      copy = { ...value, $ref: `${canonicalTypeSchemaId(module, parsed.typeName)}${pointer === "#" ? "" : pointer}` };
+    const minted = mintedRef(value, ref, resolveAuthority, written);
+    // A written id naming its module's identity already is left in place.
+    if (minted !== undefined && (minted !== ref || markUnchanged)) {
+      copy = { ...value, $ref: minted };
+      if (minted !== ref) recordAuthoredSchemaRef(copy, ref);
+      markMintedSchemaRef(copy);
     }
   }
   for (const [key, child] of Object.entries(value)) {
     if (key === "$ref") continue;
-    const read = canonicalTypeRefStrings(child, resolveAuthority, shapeRefs);
-    if (read !== child) (copy ??= { ...value })[key] = read;
+    const read = canonicalTypeRefStrings(child, resolveAuthority, written, shapeRefs, markUnchanged);
+    if (read !== child) {
+      if (!copy) {
+        copy = { ...value };
+        carryMintedSchemaRef(value, copy);
+      }
+      copy[key] = read;
+    }
   }
   return copy ?? value;
+}
+
+/**
+ * The `$ref` a node written as `ref` holds once canonical: an authored
+ * `telo://<Self|Alias>/<Type>` resolved in the writer's scope, a written
+ * `telo:<Name>/<Type>` to the id of the module the written-id rule answers —
+ * the same id where the name is that module's identity — keeping its pointer.
+ * Undefined for a `$ref` already minted, a resolved reference's stamp, and one
+ * neither resolves.
+ */
+function mintedRef(
+  node: object,
+  ref: string,
+  resolveAuthority: ShapeModuleResolver,
+  written: WrittenIdResolver,
+): string | undefined {
+  if (holdsMintedSchemaRef(node) || isResolvedReference(node)) return undefined;
+  const { shape, pointer } = schemaReferenceParts(ref);
+  const suffix = pointer === "#" ? "" : pointer;
+  const authored = parseTeloTypeRef(shape);
+  if (authored) {
+    const module = resolveAuthority(authored.authority, authored.typeName);
+    return module ? `${canonicalTypeSchemaId(module, authored.typeName)}${suffix}` : undefined;
+  }
+  const canonical = parseCanonicalTypeSchemaId(shape);
+  const module = canonical ? written(canonical.moduleName) : undefined;
+  return module ? `${canonicalTypeSchemaId(module, canonical!.typeName)}${suffix}` : undefined;
+}
+
+/** The identity a written canonical id's module name means in a writer's scope. */
+type WrittenIdResolver = (name: string) => string | undefined;
+
+/** The written-id rule as `scope` answers it; a scope bound to no graph leaves
+ *  every written id as written. */
+function writtenIdResolver(scope: Pick<ShapeScope, "writtenModule"> | undefined): WrittenIdResolver {
+  return (name) => writtenModuleIdentity(scope?.writtenModule(name));
+}
+
+/** A scope answering nothing: every reference stays as written. */
+export const NO_SHAPE_SCOPE: ShapeScope = { declaringModule: () => undefined, writtenModule: () => undefined };
+
+/** What canonicalizing a schema reads of its writer's module scope — an
+ *  `AliasResolver` answers both. */
+export interface ShapeScope {
+  /** The module declaring the named shape `typeName` reached through `alias`. */
+  declaringModule(alias: string, typeName: string): string | undefined;
+  /** The module a written canonical id `telo:<name>/<Type>` names. */
+  writtenModule(name: string): WrittenModuleAnswer | undefined;
 }
 
 /** The module declaring the named shape `typeName` reached through `alias` in
@@ -241,7 +310,10 @@ function stampShapeReferences(
     if (parseCanonicalTypeSchemaId((value as { $ref?: unknown }).$ref)) return;
     const module =
       value.alias === undefined || value.alias === "Self" ? ownModule : resolveAuthority(value.alias, value.name);
-    if (module) (value as unknown as Record<string, unknown>).$ref = canonicalTypeSchemaId(module, value.name);
+    if (module) {
+      (value as unknown as Record<string, unknown>).$ref = canonicalTypeSchemaId(module, value.name);
+      markMintedSchemaRef(value);
+    }
     return;
   }
   for (const child of Object.values(value)) stampShapeReferences(child, resolveAuthority, ownModule, namesShape);
@@ -249,21 +321,22 @@ function stampShapeReferences(
 
 /**
  * A copy of a named shape's schema with every shape reference nested in it — a
- * resolved `!ref`, or the authored `telo://<Self|Alias>/<Type>` — made canonical
- * in the declaring module's scope, the form the registry holds a shape in, so
- * whatever validates through it follows the reference. A reference that resolves
- * to nothing stays as written, for the check that reports it; the schema passed
- * in is not changed.
+ * resolved `!ref`, the authored `telo://<Self|Alias>/<Type>` or a written
+ * `telo:<Name>/<Type>` — made canonical in the declaring module's scope, the
+ * form the registry holds a shape in, so whatever validates through it follows
+ * the reference. A reference that resolves to nothing stays as written, for the
+ * check that reports it; the schema passed in is not changed.
  */
 export function canonicalShapeSchema(
   schema: Record<string, any>,
   ownModule: string,
-  declaringModule: ShapeModuleResolver,
+  scope: ShapeScope,
 ): Record<string, any> {
   const copy = plainCopy(schema) as Record<string, any>;
   canonicalizeInPlace(
     copy,
-    (authority, typeName) => (authority === "Self" ? ownModule : declaringModule(authority, typeName)),
+    (authority, typeName) => (authority === "Self" ? ownModule : scope.declaringModule(authority, typeName)),
+    writtenIdResolver(scope),
     ownModule,
     false,
   );
@@ -277,6 +350,7 @@ function plainCopy(value: unknown): unknown {
   if (prototype !== Object.prototype && prototype !== null) return value;
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) out[key] = plainCopy(child);
+  carryMintedSchemaRef(value, out);
   return out;
 }
 
@@ -285,6 +359,7 @@ export { authoredSchemaRef, carryAuthoredSchemaRef } from "./authored-schema-ref
 function canonicalizeInPlace(
   value: unknown,
   resolveAuthority: ShapeModuleResolver,
+  written: WrittenIdResolver,
   ownModule: string | undefined,
   // The type field's OWN value is a declared reference slot (`x-telo-ref:
   // Telo.Type`), with its own reference validation and its own editor picker.
@@ -295,20 +370,20 @@ function canonicalizeInPlace(
 ): void {
   if (value === null || typeof value !== "object") return;
   if (Array.isArray(value)) {
-    for (const item of value) canonicalizeInPlace(item, resolveAuthority, ownModule, false);
+    for (const item of value) canonicalizeInPlace(item, resolveAuthority, written, ownModule, false);
     return;
   }
   const obj = value as Record<string, unknown>;
   // A JSON Pointer into a named shape keeps its pointer; the shape is named as a
   // whole shape is.
-  const { shape, pointer } = typeof obj.$ref === "string" ? schemaReferenceParts(obj.$ref) : { shape: undefined, pointer: "#" };
-  const parsed = parseTeloTypeRef(shape);
-  if (parsed) {
-    const module = resolveAuthority(parsed.authority, parsed.typeName);
-    if (module) {
-      recordAuthoredSchemaRef(obj, obj.$ref as string);
-      obj.$ref = `${canonicalTypeSchemaId(module, parsed.typeName)}${pointer === "#" ? "" : pointer}`;
+  const ref = obj.$ref;
+  const minted = typeof ref === "string" ? mintedRef(obj, ref, resolveAuthority, written) : undefined;
+  if (minted !== undefined) {
+    if (minted !== ref) {
+      recordAuthoredSchemaRef(obj, ref as string);
+      obj.$ref = minted;
     }
+    markMintedSchemaRef(obj);
   }
   // A reference the tag left behind. Rewritten in place rather than replaced,
   // so a node that carried siblings (a `title`, a `description`) keeps them —
@@ -321,6 +396,7 @@ function canonicalizeInPlace(
     // here would turn a typo into a `$ref` that resolves to the wrong shape.
     if (module) {
       const canonical = canonicalTypeSchemaId(module, named.name);
+      markMintedSchemaRef(obj);
       if (isSlotRoot) {
         // At the slot root the reference STAYS a reference — the canonical id
         // is stamped beside it. That is what makes the resolver alias-aware
@@ -338,7 +414,36 @@ function canonicalizeInPlace(
       }
     }
   }
-  for (const key of Object.keys(obj)) canonicalizeInPlace(obj[key], resolveAuthority, ownModule, false);
+  for (const key of Object.keys(obj)) canonicalizeInPlace(obj[key], resolveAuthority, written, ownModule, false);
+}
+
+/**
+ * A template body entry with every schema id in its schema, contract and
+ * signature fields — `telo://<Self|Alias>/<Type>` and a written
+ * `telo:<Name>/<Type>` — minted in the scope of `ownModule`, the module whose
+ * definition writes the body. No pass canonicalizes a body entry, so each
+ * reader takes it through here before reading it, and a consumer's forward
+ * view carries the ids minted here rather than resolving them where the
+ * consumer stands. A `!ref` stays as written. Only the containers on the way to
+ * a minted id are copied; with none the entry itself is returned.
+ */
+export function withCanonicalBodySchemaIds<T extends object>(
+  entry: T,
+  ownModule: string | undefined,
+  scope: ShapeScope | undefined,
+): T {
+  const resolveAuthority: ShapeModuleResolver = (authority, typeName) =>
+    authority === "Self" ? ownModule : scope?.declaringModule(authority, typeName);
+  const written = writtenIdResolver(scope);
+  let copy: Record<string, unknown> | undefined;
+  for (const field of [...SCHEMA_FIELDS, ...SIGNATURE_FIELDS]) {
+    const value = (entry as Record<string, unknown>)[field];
+    const canonical = canonicalTypeRefStrings(value, resolveAuthority, written, false, true);
+    if (canonical !== value) (copy ??= { ...(entry as Record<string, unknown>) })[field] = canonical;
+  }
+  if (!copy) return entry;
+  inheritSchemaPlaces(copy, entry);
+  return copy as T;
 }
 
 /**
@@ -363,7 +468,10 @@ export function withCanonicalRefSentinels(
   if (target) {
     const module =
       target.alias === undefined || target.alias === "Self" ? ownModule : resolveModule(target.alias, target.name);
-    return module ? { $ref: canonicalTypeSchemaId(module, target.name) } : value;
+    if (!module) return value;
+    const minted = { $ref: canonicalTypeSchemaId(module, target.name) };
+    markMintedSchemaRef(minted);
+    return minted;
   }
   if (Array.isArray(value)) {
     return value.map((item) => withCanonicalRefSentinels(item, ownModule, resolveModule));
@@ -375,6 +483,7 @@ export function withCanonicalRefSentinels(
   for (const [key, child] of Object.entries(value)) {
     out[key] = withCanonicalRefSentinels(child, ownModule, resolveModule);
   }
+  carryMintedSchemaRef(value, out);
   return out;
 }
 
@@ -399,7 +508,8 @@ export function withCanonicalSignature(
     if (copy[field] !== undefined) copy[field] = withCanonicalRefSentinels(copy[field], ownModule, resolveModule);
   }
   const resolveAuthority = (authority: string) => (authority === "Self" ? ownModule : resolveModule(authority));
-  for (const field of SIGNATURE_FIELDS) canonicalizeInPlace(copy[field], resolveAuthority, ownModule, false);
+  const written = writtenIdResolver(resolver);
+  for (const field of SIGNATURE_FIELDS) canonicalizeInPlace(copy[field], resolveAuthority, written, ownModule, false);
   return copy as unknown as ResourceManifest;
 }
 

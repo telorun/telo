@@ -23,6 +23,8 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { isModuleKind } from "./module-kinds.js";
 import { declaringModuleKey, moduleImports, ROOT_MODULE_KEY } from "./module-imports.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
+import { printedModuleName } from "./kind-spelling.js";
 
 export { declaringModuleKey, ROOT_MODULE_KEY };
 
@@ -77,14 +79,15 @@ export function moduleCallNamesByModule(
   const rootModules = new Set<string>();
   const namesFor = (module: string): Set<string> => {
     let names = byModule.get(module);
-    if (!names) byModule.set(module, (names = baseNames(module)));
+    // A module calls itself by the name it writes, which its identity carries.
+    if (!names) byModule.set(module, (names = baseNames(printedModuleName(module))));
     return names;
   };
 
   for (const m of manifests) {
     if (!isModuleKind(m.kind)) continue;
-    const name = m.metadata?.name;
-    if (typeof name !== "string" || !name) continue;
+    const name = moduleIdentityOfDocument(m);
+    if (!name) continue;
     rootModules.add(name);
     namesFor(name);
   }

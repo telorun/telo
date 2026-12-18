@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata:
+  name: Pair
+  version: 0.1.0
+  description: Starts the sweeper of each of two libraries that share one name.
+imports: { First: ./a, Second: ./b }
+targets:
+  - !ref First.sweeper
+  - !ref Second.sweeper

@@ -1,4 +1,4 @@
-import type { LoadedGraph } from "@telorun/analyzer";
+import { canonicalKindName, type LoadedGraph } from "@telorun/analyzer";
 import {
   appendFailureFrame,
   droppedFramesOf,
@@ -16,17 +16,19 @@ import { writtenPositionOf, type DispatchCaller } from "./failure-location.js";
  */
 
 /** A resource as a frame names it. `pointer` is stated only when there is one;
- *  `""` is the resource itself. */
+ *  `""` is the resource itself. A canonical kind is named by its module's name,
+ *  read through `moduleNameOf`. */
 export function frameOf(
   subject: DispatchCaller,
   pointer: string | undefined,
   graph: LoadedGraph | undefined,
+  moduleNameOf?: (identity: string) => string,
 ): FailureFrame {
   const position =
     graph && subject.declaration ? writtenPositionOf(graph, subject.declaration, pointer) : undefined;
   const module = position?.file ?? subject.module ?? sourceOf(subject);
   return {
-    kind: subject.kind,
+    kind: moduleNameOf ? canonicalKindName(subject.kind, moduleNameOf) : subject.kind,
     name: subject.name,
     ...(module !== undefined ? { module } : {}),
     ...(pointer !== undefined ? { pointer } : {}),
@@ -51,9 +53,10 @@ export function recordDispatchExit(
   target: (() => DispatchCaller) | undefined,
   caller: DispatchCaller | undefined,
   calledAt: string | undefined,
+  moduleNameOf?: (identity: string) => string,
 ): void {
   if (target && failureFramesOf(err).length === 0 && droppedFramesOf(err) === 0) {
-    appendFailureFrame(err, () => frameOf(target(), raisedAtOf(err) ?? "", graph()));
+    appendFailureFrame(err, () => frameOf(target(), raisedAtOf(err) ?? "", graph(), moduleNameOf));
   }
-  if (caller) appendFailureFrame(err, () => frameOf(caller, calledAt, graph()));
+  if (caller) appendFailureFrame(err, () => frameOf(caller, calledAt, graph(), moduleNameOf));
 }

@@ -312,7 +312,8 @@ class ResourceDefinition implements ResourceInstance {
           .resolve(controllers, source, policy, artifact, libraries, sources)
           .catch((err) => {
             if (err instanceof RuntimeError) {
-              throw new RuntimeError(err.code, `kind '${moduleName}.${kindName}': ${err.message}`);
+              const names = ctx.moduleContext as unknown as { moduleNameOf(identity: string): string };
+              throw new RuntimeError(err.code, `kind '${names.moduleNameOf(moduleName)}.${kindName}': ${err.message}`);
             }
             throw err;
           });

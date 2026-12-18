@@ -188,7 +188,7 @@ export function importInputDiagnostics(
         name?: string;
         module?: string;
         source?: string;
-        resolvedModuleName?: string;
+        resolvedModule?: string;
         requiredResources?: RequiredResources;
         optionalResources?: readonly string[];
         sharedLibrary?: boolean;
@@ -200,7 +200,7 @@ export function importInputDiagnostics(
   // An import whose target identity was never established registers nothing —
   // reporting a missing input against it would blame the author for a
   // dependency the loader has already said it could not obtain.
-  if (!meta?.resolvedModuleName) return out;
+  if (!meta?.resolvedModule) return out;
 
   // A singleton has no room for a per-import override: `logging:` scopes a
   // subtree that is no longer this import's subtree, and `runtime:` selects a
@@ -216,7 +216,7 @@ export function importInputDiagnostics(
         source: SOURCE,
         message:
           `Import '${alias}' declares '${field}:', but module ` +
-          `'${meta.resolvedModuleName}' is 'lifecycle: shared' — one instantiation for the ` +
+          `'${meta.resolvedModule}' is 'lifecycle: shared' — one instantiation for the ` +
           `whole application, so a per-import override cannot apply to it. Remove it, or ` +
           `make the library 'lifecycle: isolated'.`,
         data: {
@@ -243,7 +243,7 @@ export function importInputDiagnostics(
       source: SOURCE,
       message:
         `Import '${alias}' does not supply the resource input '${entryName}', which module ` +
-        `'${meta.resolvedModuleName}' requires (kind ${quoteKindFor(m, entryKind)}). Add ` +
+        `'${meta.resolvedModule}' requires (kind ${quoteKindFor(m, entryKind)}). Add ` +
         `\`resources: { ${entryName}: !ref <name> }\` to the import.`,
       data: { resource, filePath, path: "resources" },
     });
@@ -261,7 +261,7 @@ export function importInputDiagnostics(
         source: SOURCE,
         message:
           `Import '${alias}' supplies a resource input '${name}', which module ` +
-          `'${meta.resolvedModuleName}' does not declare. Declared inputs: ${known}.`,
+          `'${meta.resolvedModule}' does not declare. Declared inputs: ${known}.`,
         data: { resource, filePath, path },
       });
       continue;
@@ -390,7 +390,7 @@ export function suppliedConfigOf(
  *
  * Every pair compared, in the order the conflicts are reported: grouped by the
  * target's RESOLVED SOURCE, the identity the kernel keys its singleton registry
- * on (`resolvedModuleName` would collapse two versions of one module, which are
+ * on (`resolvedModule` would collapse two versions of one module, which are
  * two libraries), each later import against the first.
  */
 export function sharedLibraryPairs(

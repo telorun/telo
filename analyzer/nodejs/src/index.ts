@@ -123,6 +123,19 @@ export {
 } from "./flatten-for-analyzer.js";
 export { pathCrossesNestedResource } from "./cel-judge.js";
 export {
+    assignModuleIdentities,
+    claimModuleIdentities,
+    declaredModuleName,
+    ModuleIdentities,
+    moduleIdentitiesOf,
+    moduleIdentityOf,
+    moduleIdentityOfDocument,
+    moduleSourceDigest,
+    portableModuleSource,
+    type ModuleIdentityGraph,
+} from "./module-identity.js";
+export { canonicalKindName, printedModuleName } from "./kind-spelling.js";
+export {
   accessorBindingOf,
   accessorFields,
   accessorProblems,

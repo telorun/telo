@@ -83,7 +83,7 @@ ref), but `telo check` type-checks the known ones and flags a near-miss of a
 known name (`licence:`), because a field nothing reads has no runtime failure
 mode that would surface a typo. Unknown keys are otherwise allowed, except the
 keys the loader stamps itself (`module`, `source`, `sourceLine`, `importPath`,
-`resolvedModuleName`, `xTeloOrigin`, …): an author-written one is refused
+`resolvedModule`, `xTeloOrigin`, …): an author-written one is refused
 (`METADATA_RESERVED_FIELD`) — on an inline declaration, a `with:` member or a
 template body entry too, in every branch of every `!if` / `!switch` whether or
 not any configuration takes it — so never write `metadata.module`. There is
@@ -3883,7 +3883,8 @@ Never sign or verify a JWT in a script. Use the `jose` module:
 `metadata.name` becomes the module's canonical kind prefix. It is not a
 locator (imports resolve by `source`), so write it as a name, not a slug —
 PascalCase (`OAuthClient`, `HttpServer`, `SQL`), which the whole standard
-library uses. It must contain no dot.
+library uses. It must contain no dot. Two imported libraries may share a
+`metadata.name`: each is judged and run apart, by where it was loaded from.
 `metadata.version` is a semver string, required on the root doc.
 
 RUNTIME REQUIREMENTS: a module doc may carry `requires: { telo: ">=<version>",

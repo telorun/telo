@@ -81,6 +81,7 @@ import { checkName, type NameLevel } from "./identifier-name.js";
 import { importPathOf } from "./scoped-name-resolver.js";
 import { TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 import { isModuleKind } from "./module-kinds.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { injectedNeedOf, readNeeds } from "./need-type.js";
 import { readResourceInputs, readSuppliedResources } from "./resource-input.js";
 import { compileRuleCondition, forbiddenCatalogCall, ruleEnv } from "./rule-condition.js";
@@ -314,7 +315,7 @@ export function readChoices(
   refused: ReadonlySet<unknown> = new Set(),
 ): ChoiceReading {
   const roots = new Set(
-    manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string).filter(Boolean),
+    manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m)).filter((m): m is string => !!m),
   );
   const firstRoot = roots.values().next().value as string | undefined;
   const moduleOf = (doc: ResourceManifest): string | undefined =>
@@ -352,7 +353,7 @@ export function readChoices(
 
   // What each module declares and how a library's inputs are bound.
   const moduleDocs = new Map<string, Record<string, any>>();
-  for (const m of manifests) if (isModuleKind(m.kind)) moduleDocs.set(m.metadata?.name as string, m as Record<string, any>);
+  for (const m of manifests) if (isModuleKind(m.kind)) moduleDocs.set(moduleIdentityOfDocument(m)!, m as Record<string, any>);
   const libraryGlobals = new Map<string, Record<string, any>>();
   for (const m of [...manifests, ...documents]) {
     const meta = m.metadata as { module?: string; moduleGlobals?: Record<string, any> } | undefined;
@@ -381,7 +382,7 @@ export function readChoices(
     path: readonly string[] | undefined,
   ): { importDoc: ResourceManifest; shared: boolean } | undefined => {
     const reaching = imports.filter(
-      (m) => (m.metadata as { resolvedModuleName?: string } | undefined)?.resolvedModuleName === module,
+      (m) => (m.metadata as { resolvedModule?: string } | undefined)?.resolvedModule === module,
     );
     const shared = reaching.some((m) => (m.metadata as { sharedLibrary?: unknown }).sharedLibrary === true);
     const chosen = path && !shared
@@ -1988,7 +1989,7 @@ function nameTableDiagnostics(
   ].sort((a, b) => lineOf(a) - lineOf(b));
   const byName = new Map<string, ResourceManifest[]>();
   for (const doc of peers) {
-    const key = `${isModuleKind(doc.kind) ? doc.metadata?.name : moduleOf(doc)}\0${nameOf(doc)}`;
+    const key = `${isModuleKind(doc.kind) ? moduleIdentityOfDocument(doc) : moduleOf(doc)}\0${nameOf(doc)}`;
     byName.set(key, [...(byName.get(key) ?? []), doc]);
   }
   for (const list of byName.values()) {

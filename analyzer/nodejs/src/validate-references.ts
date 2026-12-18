@@ -19,7 +19,7 @@ import { judgedBy } from "./schema-judge.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type AnalysisContext } from "./types.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { type KindSpeller, kindScopeOf, printKind, printedKindOf, quoteKind, quotedKindFor } from "./kind-spelling.js";
+import { type KindSpeller, kindScopeOf, printKind, printedKindOf, quoteKind, quotedKindFor, printedModuleName } from "./kind-spelling.js";
 import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
 import { inheritedCapability } from "./extends-resolution.js";
@@ -50,6 +50,7 @@ import { moduleCallNamesByModule } from "./module-call-names.js";
 import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./module-function-index.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -98,12 +99,12 @@ function duplicateNameDiagnostics(
 
   const moduleDocNames = new Set<string>();
   for (const r of resources) {
-    if (isModuleKind(r.kind) && typeof r.metadata?.name === "string") {
-      moduleDocNames.add(r.metadata.name);
+    if (isModuleKind(r.kind) && moduleIdentityOfDocument(r) !== undefined) {
+      moduleDocNames.add(moduleIdentityOfDocument(r)!);
     }
   }
   // A module doc belongs in the scope its OWN resources are in. Flattened, they
-  // carry `metadata.module` equal to its name, so it scopes to itself — which is
+  // carry `metadata.module` equal to its identity, so it scopes to itself — which is
   // what puts an application's name beside its imports. Unflattened (a hand-built
   // fixture, a single-file editor analysis) nothing is stamped, so its resources
   // sit in the unnamed scope and the doc has to join them there or a collision
@@ -128,8 +129,9 @@ function duplicateNameDiagnostics(
     // A scope member shares a namespace with its scope's other members alone:
     // it may shadow a module-level name.
     const member = scopeMemberOf(r);
+    const identity = isModuleKind(r.kind) ? moduleIdentityOfDocument(r) : undefined;
     const module = isModuleKind(r.kind)
-      ? (stampedModules.has(name) ? name : "")
+      ? (identity !== undefined && stampedModules.has(identity) ? identity : "")
       : (moduleOf(r) ?? "");
     // A scope with no module doc in this set is an imported library's, whose
     // doc `selectModuleManifestsForAnalysis` drops — its internals are its own
@@ -410,8 +412,8 @@ export function callableSlotContextOf(
       if (!functions) {
         const rootModules = new Set<string>();
         for (const r of resources) {
-          if (isModuleKind(r.kind) && typeof r.metadata?.name === "string") {
-            rootModules.add(r.metadata.name);
+          if (isModuleKind(r.kind) && moduleIdentityOfDocument(r) !== undefined) {
+            rootModules.add(moduleIdentityOfDocument(r)!);
           }
         }
         functions = new ModuleFunctionIndex(plainCallables(listRequests(resources as ResourceManifest[])), {
@@ -692,7 +694,7 @@ const moduleOfManifest = (r: ResourceManifest): string | undefined => (r.metadat
 
 /**
  * Modules whose import subtree was actually loaded in this analysis. A resolved
- * `Telo.Import` carries `resolvedModuleName` (stamped only once the edge — and
+ * `Telo.Import` carries `resolvedModule` (stamped only once the edge — and
  * thus the imported module — resolved); forwarded exports carry
  * `metadata.module`. Either marks the module loaded independent of how many
  * instances it exports, so a loaded library that exports nothing still reports
@@ -703,7 +705,7 @@ export function loadedModulesOf(resources: Iterable<ResourceManifest>): Set<stri
   const loaded = new Set<string>();
   for (const r of resources) {
     if (r.kind === "Telo.Import") {
-      const m = (r.metadata as { resolvedModuleName?: unknown } | undefined)?.resolvedModuleName;
+      const m = (r.metadata as { resolvedModule?: unknown } | undefined)?.resolvedModule;
       if (typeof m === "string") loaded.add(m);
       continue;
     }
@@ -781,7 +783,7 @@ export function referenceSiteDiagnostics(
       return [
         found(
           "UNRESOLVED_REFERENCE",
-          `${resourceLabel}: reference at '${concretePath}' → '${refName}' is not exported by module '${module ?? aliasPrefix}' (add it to exports.resources)`,
+          `${resourceLabel}: reference at '${concretePath}' → '${refName}' is not exported by module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (add it to exports.resources)`,
         ),
       ];
     }

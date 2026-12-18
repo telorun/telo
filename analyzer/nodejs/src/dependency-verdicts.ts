@@ -16,8 +16,10 @@ import type { HostVersions } from "./requires-block.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { FOUND_HEAD, foundChildrenOf, foundEntryOf } from "./module-file-existence.js";
 import { sha256Base64Url } from "./sources/integrity.js";
+import { moduleIdentitiesOf } from "./module-identity.js";
 import { TELO_RUNNING_SURFACE } from "./telo-version.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /**
  * The dependency stage: every library an application loads is judged by its
@@ -149,7 +151,7 @@ export async function analyzeDependencies(
 
   const entryManifests = options.entryManifests ?? flattenForAnalyzer(graph);
   const rootModules = new Set(
-    entryManifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+    entryManifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
   );
   const reach = importReach(entryManifests as ResourceManifest[], rootModules);
   const memo = options.memo ?? processMemoFor(options.analyzer);
@@ -167,7 +169,8 @@ export async function analyzeDependencies(
       return fresh;
     });
     const origin = origins.get(source)!;
-    const reachedThrough = reach.of(verdict.module);
+    // The reach is keyed by identity; the verdict, kept across graphs, names the library.
+    const reachedThrough = reach.of(moduleIdentitiesOf(graph).identityOf(source) ?? verdict.module);
     const libraryDoc = libraryDocumentOf(graph, source);
     const imports = importsOfLibrary(graph, reached, source);
     const diagnostics: AnalysisDiagnostic[] = [];
@@ -382,13 +385,13 @@ export function libraryGraph(graph: LoadedGraph, librarySource: string): LoadedG
     const file = (d.data as { filePath?: string } | undefined)?.filePath;
     return file !== undefined && files.has(file);
   };
+  const rerooted = { rootSource: librarySource, modules, importEdges, scopedImportEdges, overrides: graph.overrides };
   return {
-    rootSource: librarySource,
+    ...rerooted,
     entry,
-    modules,
-    importEdges,
-    scopedImportEdges,
-    overrides: graph.overrides,
+    // The identities of the application's load: each module of the closure is
+    // keyed as the application's analysis keys it, and printed by its name.
+    moduleIdentities: moduleIdentitiesOf(graph),
     migrate: graph.migrate,
     // A migration reports only for the entry's own files: here the library's.
     migrationDiagnostics: [entry.owner, ...entry.partials].flatMap((file) => file.migrations.diagnostics),

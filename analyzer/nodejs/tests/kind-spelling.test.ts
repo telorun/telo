@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
+import { canonicalKindName } from "../src/kind-spelling.js";
 import { Loader } from "../src/manifest-loader.js";
 import type { ManifestSource } from "../src/types.js";
 
@@ -136,5 +137,17 @@ steps:
         "place → Orders.targets[0] reaches the application's boot targets, which nothing encloses. " +
         "the message would be stored apart from the data.",
     ]);
+  });
+});
+
+describe("a canonical kind's printed name", () => {
+  it("refuses a declaration naming no kind with a coded error", () => {
+    let thrown: unknown;
+    try {
+      canonicalKindName(undefined as unknown as string);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: "ERR_FATAL", message: "No kind to print: the declaration names none (got undefined)." });
   });
 });

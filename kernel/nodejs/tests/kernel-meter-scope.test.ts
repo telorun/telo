@@ -22,7 +22,7 @@ describe("the module a kind's meter is scoped to", () => {
     await kernel.boot();
     try {
       await kernel.invoke("MeterDomain.Probe.probe", {});
-      expect(() => kernel.moduleNameDeclaringKind("Nowhere.Probe")).toThrow(
+      expect(() => kernel.moduleIdentityDeclaringKind("Nowhere.Probe")).toThrow(
         expect.objectContaining({ code: "ERR_FATAL" }),
       );
     } finally {

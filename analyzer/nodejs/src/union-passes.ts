@@ -37,6 +37,7 @@ import { validateUnusedDeclarations } from "./validate-unused-declarations.js";
 import type { DeadBranchRun, WorldReader } from "./world-reader.js";
 import { reportPassBranch } from "./cel-site-judgements.js";
 import type { UnionPassName } from "./analysis-families.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 export type { UnionPassName };
 
 /** One finding of a pass over the configurations: where it holds, and what it
@@ -255,7 +256,7 @@ export function duplicateNameFindings(
   const moduleDocNames = new Set<string>();
   const stampedModules = new Set<string>();
   for (const { manifest: r } of declarations) {
-    if (isModuleKind(r.kind) && typeof r.metadata?.name === "string") moduleDocNames.add(r.metadata.name);
+    if (isModuleKind(r.kind) && moduleIdentityOfDocument(r) !== undefined) moduleDocNames.add(moduleIdentityOfDocument(r)!);
     const m = moduleOf(r);
     if (m) stampedModules.add(m);
   }

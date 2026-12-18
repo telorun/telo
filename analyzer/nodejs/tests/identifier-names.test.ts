@@ -254,7 +254,7 @@ describe("validateIdentifierNames", () => {
         metadata: { name: "Dep", module: "NamesApp" },
         source: "../dep",
         // The loader stamps a forwarded manifest with the library it came from.
-        resolvedModuleName: "Dep",
+        resolvedModule: "Dep",
       } as unknown as ResourceManifest,
       {
         kind: "Run.Sequence",

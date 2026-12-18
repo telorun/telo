@@ -5,8 +5,10 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use crate::kind_spelling::printed_module_name;
 use crate::loaded_types::LoadedGraph;
-use crate::types::{name_of, AnalysisDiagnostic, DiagnosticData, WrittenAt};
+use crate::module_identity::module_identity_of;
+use crate::types::{AnalysisDiagnostic, DiagnosticData, WrittenAt};
 
 /// An `imports:` entry of the entry module, as a diagnostic anchor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,7 +19,7 @@ pub struct ReachingImport {
     pub path: String,
 }
 
-/// Which of the entry's imports first reaches each dependency, by module name.
+/// Which of the entry's imports first reaches each dependency, by module identity.
 pub struct ImportReach {
     first: HashMap<String, ReachingImport>,
 }
@@ -31,18 +33,13 @@ impl ImportReach {
     }
 }
 
-/// The module name of the file at `source`: its module document's `metadata.name`.
-pub fn module_name_of<'g>(graph: &'g LoadedGraph, source: &str) -> Option<&'g str> {
-    graph.modules.get(source)?.owner.module_document().and_then(name_of)
-}
-
 pub fn import_reach(graph: &LoadedGraph) -> ImportReach {
-    let root = module_name_of(graph, &graph.root_source);
+    let root = module_identity_of(graph, &graph.root_source);
     let mut by_owner: HashMap<&str, Vec<&str>> = HashMap::new();
     for (file, aliases) in &graph.import_edges {
-        let Some(owner) = module_name_of(graph, file) else { continue };
+        let Some(owner) = module_identity_of(graph, file) else { continue };
         for edge in aliases.values() {
-            by_owner.entry(owner).or_default().push(&edge.target_module_name);
+            by_owner.entry(owner).or_default().push(&edge.target_module);
         }
     }
     let mut first: HashMap<String, ReachingImport> = HashMap::new();
@@ -56,7 +53,7 @@ pub fn import_reach(graph: &LoadedGraph) -> ImportReach {
             path: format!("imports.{alias}"),
         };
         let mut seen: HashSet<&str> = HashSet::new();
-        let mut queue: VecDeque<&str> = VecDeque::from([edge.target_module_name.as_str()]);
+        let mut queue: VecDeque<&str> = VecDeque::from([edge.target_module.as_str()]);
         while let Some(module) = queue.pop_front() {
             if Some(module) == root || !seen.insert(module) {
                 continue;
@@ -70,7 +67,8 @@ pub fn import_reach(graph: &LoadedGraph) -> ImportReach {
 
 /// A dependency's refusal, reported at the entry's import reaching it. `written` is where the
 /// defect is written in the dependency — the place its own check reports it at — or `None` for
-/// a refusal the import's context makes.
+/// a refusal the import's context makes. `module` is the dependency's identity, printed by its
+/// name.
 pub fn import_anchored_diagnostic(
     code: &str,
     module: &str,
@@ -80,7 +78,7 @@ pub fn import_anchored_diagnostic(
 ) -> AnalysisDiagnostic {
     AnalysisDiagnostic::error(
         code,
-        format!("Imported library '{module}', reached through import '{}': {message}", via.alias),
+        format!("Imported library '{}', reached through import '{}': {message}", printed_module_name(module), via.alias),
         DiagnosticData {
             file_path: Some(via.file_path.clone()),
             path: Some(via.path.clone()),

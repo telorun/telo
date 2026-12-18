@@ -37,6 +37,7 @@ import { withRefSlotsAsReadings } from "./ref-slot-reading.js";
 import { withJoinedRootContext } from "./root-context-inheritance.js";
 import { inlineNamedShapes } from "./schema-compat.js";
 import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
+import type { WrittenModuleAnswer } from "./written-schema-id.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import { inheritSchemaPlaces } from "./schema-provenance.js";
 import { dispatchTargetOf } from "./template-body.js";
@@ -111,8 +112,10 @@ function writtenSchemaMap(
   const known = byModule.get(module);
   if (known) return known;
   const scope = moduleAliasScope(metadata, opts.aliases, opts.aliasesByModule);
-  const declaringModule = (alias: string, name: string) => scope?.declaringModule?.(alias, name);
-  const canonical = canonicalShapeSchema(map, module, declaringModule);
+  const canonical = canonicalShapeSchema(map, module, {
+    declaringModule: (alias, name) => scope?.declaringModule?.(alias, name),
+    writtenModule: (name) => scope?.writtenModule?.(name),
+  });
   inheritSchemaPlaces(canonical, map);
   byModule.set(module, canonical);
   return canonical;
@@ -146,6 +149,8 @@ export interface ContextAliasScope {
   resolveKind(kind: string): string | undefined;
   /** The module declaring `name` that `alias` reaches, re-exports followed. */
   declaringModule?(alias: string, name: string): string | undefined;
+  /** The module a written canonical id `telo:<name>/<Type>` names. */
+  writtenModule?(name: string): WrittenModuleAnswer | undefined;
 }
 
 export interface ContextResolveOpts {
@@ -245,7 +250,7 @@ function kindIndexOf(declarations: DeclarationRequests): KindIndex {
     const imported = writer ? declarations.names.inModule(prefix, writer) : undefined;
     const target =
       imported?.kind === "Telo.Import"
-        ? (imported.metadata as { resolvedModuleName?: unknown } | undefined)?.resolvedModuleName
+        ? (imported.metadata as { resolvedModule?: unknown } | undefined)?.resolvedModule
         : undefined;
     return canonical.get(`${typeof target === "string" ? target : prefix}.${name}`);
   };

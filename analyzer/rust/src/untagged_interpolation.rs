@@ -16,7 +16,8 @@ use telo_templating::{expansion_tag_of, interpolation_shape, is_tagged_sentinel,
 use crate::inline_imports::IMPORT;
 use crate::loaded_types::{LoadedFile, LoadedGraph};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
-use crate::kind_spelling::printed_kind_in;
+use crate::kind_spelling::{printed_kind_in, printed_module_name};
+use crate::module_identity::module_identity_of;
 
 /// What both halves say about a plain string still holding `${{` at `path`.
 pub fn untagged_interpolation_message(path: &str) -> String {
@@ -61,15 +62,16 @@ fn untagged_interpolation_in_entry(graph: &LoadedGraph) -> Vec<AnalysisDiagnosti
 
 /// What each imported library holds, reported at the entry's imports of it.
 fn untagged_interpolation_in_libraries(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
-    let root_module = graph.entry().owner.module_document().and_then(name_of);
+    let root_module = module_identity_of(graph, &graph.root_source);
     let mut out = Vec::new();
     for (source, library) in &graph.modules {
         if *source == graph.root_source {
             continue;
         }
-        let Some(module) = library.owner.module_document().and_then(name_of).filter(|name| !name.is_empty()) else {
+        if library.owner.module_document().and_then(name_of).is_none_or(str::is_empty) {
             continue;
-        };
+        }
+        let Some(module) = module_identity_of(graph, source) else { continue };
         if Some(module) == root_module {
             continue;
         }
@@ -85,15 +87,16 @@ fn untagged_interpolation_in_libraries(graph: &LoadedGraph) -> Vec<AnalysisDiagn
         if sites.is_empty() {
             continue;
         }
+        let printed = printed_module_name(module);
         let message = format!(
-            "the imported library '{module}' holds a plain string with '${{{{' that no hole can be read out of ({}), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal.",
+            "the imported library '{printed}' holds a plain string with '${{{{' that no hole can be read out of ({}), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal.",
             sites.join(", ")
         );
         let imports = imports_of(graph, module);
         if imports.is_empty() {
             out.push(AnalysisDiagnostic::error(
                 "UNTAGGED_INTERPOLATION",
-                format!("Telo.Library/{module}: {message}"),
+                format!("Telo.Library/{printed}: {message}"),
                 DiagnosticData { file_path: Some(library.owner.source.clone()), path: Some(String::new()), ..Default::default() },
             ));
             continue;
@@ -121,7 +124,7 @@ fn imports_of<'g>(graph: &'g LoadedGraph, module: &str) -> Vec<(&'g str, &'g str
         let Some(edges) = graph.import_edges.get(&file.source) else { continue };
         for manifest in file.documents().filter(|m| kind_of(m) == Some(IMPORT)) {
             let Some(alias) = name_of(manifest) else { continue };
-            if edges.get(alias).is_some_and(|edge| edge.target_module_name == module) {
+            if edges.get(alias).is_some_and(|edge| edge.target_module == module) {
                 out.push((file.source.as_str(), alias));
             }
         }

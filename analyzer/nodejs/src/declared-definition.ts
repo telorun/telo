@@ -142,11 +142,11 @@ export function importersByModuleOf(manifests: Iterable<ResourceManifest>, rootM
   const out = new Map<string, { alias: string; entryScoped: boolean }[]>();
   for (const m of manifests) {
     if (m.kind !== "Telo.Import") continue;
-    const meta = m.metadata as { name?: string; module?: string; resolvedModuleName?: string };
-    if (!meta.name || !meta.resolvedModuleName) continue;
-    const list = out.get(meta.resolvedModuleName) ?? [];
+    const meta = m.metadata as { name?: string; module?: string; resolvedModule?: string };
+    if (!meta.name || !meta.resolvedModule) continue;
+    const list = out.get(meta.resolvedModule) ?? [];
     list.push({ alias: meta.name, entryScoped: !meta.module || rootModules.has(meta.module) });
-    out.set(meta.resolvedModuleName, list);
+    out.set(meta.resolvedModule, list);
   }
   return out;
 }

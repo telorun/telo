@@ -7,6 +7,7 @@
 //! entry library's re-export duplicates (`reexport_selection`), read off the graph.
 
 use crate::definition_registration::{register_definitions, DefinitionRegistration};
+use crate::definition_registry::DefinitionRegistry;
 use crate::flatten_for_analyzer::{declaration_plane_of, DeclarationPlane};
 use crate::loaded_types::LoadedGraph;
 use crate::reexport_selection::reexport_duplicate_diagnostics;
@@ -18,8 +19,15 @@ pub struct RegisteredGraph<'g> {
 }
 
 pub fn register_loaded_graph(graph: &LoadedGraph) -> RegisteredGraph<'_> {
+    // The name every module identity carries, and what a written canonical id names from each
+    // module, before anything is registered.
+    let mut registry = DefinitionRegistry::new();
+    for (identity, name) in graph.module_identities.entries() {
+        registry.register_module_name(identity, name);
+    }
+    registry.register_written_modules(graph);
     let plane = declaration_plane_of(graph);
-    let mut registration = register_definitions(&plane.manifests);
+    let mut registration = register_definitions(&plane.manifests, registry);
     registration.reexport_duplicates = reexport_duplicate_diagnostics(graph, graph.entry());
     RegisteredGraph { registration, plane }
 }

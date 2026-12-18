@@ -1,0 +1,16 @@
+units:
+  analyzer: Fixed
+  packages/ide-support: Fixed
+  cli: Fixed
+body: >-
+  Two imported libraries sharing a metadata.name are now judged apart, and a schema $ref
+  reads the shape its writer means.
+
+  - Each kind, instance and contract resolves in its own library, and messages still
+  print the name.
+
+  - A written $ref telo:<Name>/<Type> naming its own library, or one it imports, reads
+  that module's shape when another loaded module shares the name.
+
+  - A $ref in a template body entry is read where the body is written, so
+  telo://Self/<Type> no longer names the consuming module.

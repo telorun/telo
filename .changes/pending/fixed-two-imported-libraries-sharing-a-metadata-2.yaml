@@ -1,0 +1,5 @@
+units:
+  kernel: Fixed
+body: Two imported libraries sharing a metadata.name now each run their own kinds and
+  instances at telo run; errors, spans, logs, events, the startup profile and meter
+  scopes still show the name.

@@ -44,6 +44,7 @@ import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf } from "./scope-members.js";
 import { isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { carryAuthoredSchemaRef, withCanonicalBodySchemaIds } from "./resolve-schema-type-refs.js";
 import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
@@ -1015,8 +1016,14 @@ function forwardedEntries(
   // A nested kind is written through the alias scope of the module that
   // declared the definition.
   const bodyScope = moduleAliasScope(body.metadata, aliases, scopes.aliasesByModule);
+  const definingModule = (body.metadata as { module?: string } | undefined)?.module;
   const out: BuiltEntry[] = [];
-  const entries = bodyEntriesOf(body, union.space);
+  // Each entry's schema ids are minted where the body is written, never where
+  // the consumer stands.
+  const entries = bodyEntriesOf(body, union.space).map((entry) => ({
+    ...entry,
+    manifest: withCanonicalBodySchemaIds(entry.manifest, definingModule, bodyScope),
+  }));
   const siblingNames = new Set(
     entries.flatMap((entry) => (typeof entry.manifest.metadata?.name === "string" ? [entry.manifest.metadata.name] : [])),
   );
@@ -1174,6 +1181,7 @@ function instantiatedEntry(
       // An inline declaration's kind is written through the defining module's
       // aliases; the view is read in the consumer's.
       if (typeof record.kind === "string") record.kind = canonicalKind(record.kind);
+      carryAuthoredSchemaRef(value as object, record);
       union.hold(record);
       return record;
     }

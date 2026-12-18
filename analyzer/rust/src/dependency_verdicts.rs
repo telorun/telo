@@ -23,6 +23,7 @@ use crate::diagnostic_identity::{defect_identity, written_place_of};
 use crate::entry_diagnostics::assemble_entry_diagnostics;
 use crate::loaded_types::LoadedGraph;
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
+use crate::module_identity::module_identity_of;
 use crate::module_file_existence::{found_children_of, found_entry_of, FOUND_HEAD};
 use crate::module_origin::{module_origins, reached_module_sources, ModuleOrigin};
 use crate::reaching_import::{import_anchored_diagnostic, import_reach, ReachingImport};
@@ -164,7 +165,8 @@ pub fn analyze_dependencies(graph: &LoadedGraph, options: &DependencyAnalysisOpt
             fresh
         });
         let origin = origins[source.as_str()];
-        let reached_through = reach.of(&verdict.module).cloned();
+        // The reach is keyed by identity; the verdict, kept across graphs, names the library.
+        let reached_through = reach.of(module_identity_of(graph, source).unwrap_or(&verdict.module)).cloned();
         let mut diagnostics = Vec::new();
         for d in &verdict.diagnostics {
             if d.code.as_deref().is_some_and(|code| RULE_EXERCISE_CODES.contains(&code)) {
@@ -390,6 +392,9 @@ pub fn library_graph(graph: &LoadedGraph, library_source: &str) -> LoadedGraph {
             .map(|(file, edges)| (file.clone(), edges.clone()))
             .collect(),
         overrides: graph.overrides.clone(),
+        // The identities of the application's load: each module of the closure is keyed as the
+        // application's analysis keys it, and printed by its name.
+        module_identities: graph.module_identities.clone(),
         migration_diagnostics,
         version_diagnostics: graph.version_diagnostics.iter().filter(|d| in_closure(d)).cloned().collect(),
         module_file_diagnostics: graph.module_file_diagnostics.iter().filter(|d| in_closure(d)).cloned().collect(),

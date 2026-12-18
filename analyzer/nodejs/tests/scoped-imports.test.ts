@@ -48,7 +48,7 @@ describe("a Telo.Import declared in a scope", () => {
     const [edge] = [...graph.scopedImportEdges!.values()].flat();
     expect(edge).toMatchObject({
       alias: "Inner",
-      targetModuleName: "ScopedGreetLib",
+      targetModule: "ScopedGreetLib",
       holders: [{ name: "seq", field: "with", index: 0 }],
     });
     expect(graph.modules.has(edge!.targetSource)).toBe(true);
@@ -87,8 +87,8 @@ describe("a Telo.Import declared in a scope", () => {
       { desugarImports: true },
     );
     expect(
-      [...graph.scopedImportEdges!.values()].flat().map(({ alias, holderKind, holders, place, options, targetModuleName }) => ({
-        alias, holderKind, holders, place, options, targetModuleName,
+      [...graph.scopedImportEdges!.values()].flat().map(({ alias, holderKind, holders, place, options, targetModule }) => ({
+        alias, holderKind, holders, place, options, targetModule,
       })),
     ).toEqual([
       {
@@ -97,7 +97,7 @@ describe("a Telo.Import declared in a scope", () => {
         holders: [{ name: "holder", field: "with", index: 0 }],
         place: ["then", "with", 0],
         options: [{ at: [], branch: "then" }],
-        targetModuleName: "ScopedChoiceNeedLib",
+        targetModule: "ScopedChoiceNeedLib",
       },
       {
         alias: "Inner",
@@ -105,7 +105,7 @@ describe("a Telo.Import declared in a scope", () => {
         holders: [{ name: "scope", field: "with", index: 0 }],
         place: ["with", "then", 0],
         options: [{ at: ["with"], branch: "then" }],
-        targetModuleName: "ScopedChoiceNeedLib",
+        targetModule: "ScopedChoiceNeedLib",
       },
       {
         alias: "Bad",
@@ -113,7 +113,7 @@ describe("a Telo.Import declared in a scope", () => {
         holders: [{ name: "scope", field: "with", index: 1 }],
         place: ["with", "then", 1],
         options: [{ at: ["with"], branch: "then" }],
-        targetModuleName: "ScopedChoiceBadNeedLib",
+        targetModule: "ScopedChoiceBadNeedLib",
       },
       {
         alias: "Inner",
@@ -121,7 +121,7 @@ describe("a Telo.Import declared in a scope", () => {
         holders: [{ name: "member", field: "with", index: 0 }],
         place: ["with", 0, "then"],
         options: [{ at: ["with", 0], branch: "then" }],
-        targetModuleName: "ScopedChoiceNeedLib",
+        targetModule: "ScopedChoiceNeedLib",
       },
     ]);
   });

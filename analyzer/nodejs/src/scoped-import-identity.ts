@@ -34,10 +34,10 @@ export function scopedImportReach(
   writer: unknown,
 ): { module: string; importPath: string[] } | undefined {
   const holders = scopeHoldersOf(member);
-  const meta = (member as { metadata?: { name?: unknown; resolvedModuleName?: unknown } }).metadata;
-  if (!holders || typeof meta?.name !== "string" || typeof meta.resolvedModuleName !== "string") return undefined;
+  const meta = (member as { metadata?: { name?: unknown; resolvedModule?: unknown } }).metadata;
+  if (!holders || typeof meta?.name !== "string" || typeof meta.resolvedModule !== "string") return undefined;
   return {
-    module: meta.resolvedModuleName,
+    module: meta.resolvedModule,
     importPath: [...(importPathOf(writer) ?? []), ...holders, meta.name],
   };
 }

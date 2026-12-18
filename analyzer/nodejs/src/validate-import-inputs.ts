@@ -1,3 +1,4 @@
+import { printedModuleName } from "./kind-spelling.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCanonicalTypeSchemaId, VALUE_TYPES } from "@telorun/sdk";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, VALUE_DEPTH_EXCEEDED } from "./schema-validation.js";
@@ -39,7 +40,7 @@ export function validateImportInputs(
   rootModules: ReadonlySet<string>,
   documents: readonly ModuleDocuments[],
   defs: DefinitionRegistry,
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule" | "writtenModule">>,
 ): AnalysisDiagnostic[] {
   const out: AnalysisDiagnostic[] = [];
   for (const manifest of manifests) {
@@ -65,7 +66,7 @@ export function validateImportInputs(
             "SCHEMA_TYPE_REF_UNRESOLVED",
             library.documentSet.module,
             { alias, ...(filePath ? { filePath } : {}), path: missing.supplied ? missing.entry : "", resource },
-            `${missing.entry}: schema $ref '${missing.ref}' resolves to module '${missing.module}', which declares no ` +
+            `${missing.entry}: schema $ref '${missing.ref}' resolves to module '${printedModuleName(missing.module)}', which declares no ` +
               `Telo.Type named '${missing.type}' in the configuration this import runs in.`,
             missing.writtenAt,
           ),

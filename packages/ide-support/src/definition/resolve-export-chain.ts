@@ -1,5 +1,6 @@
 import {
   graphReexports,
+  moduleIdentitiesOf,
   parseExportEntry,
   reexportEntryTexts,
   resolveExportedKinds,
@@ -12,7 +13,6 @@ import {
   locateResource,
   moduleDoc,
   moduleFiles,
-  moduleName,
 } from "./manifest-navigation.js";
 
 /** One `exports.*` list as authored. `undefined` means the block is ABSENT,
@@ -29,15 +29,16 @@ function exportList(
   return list.filter((e): e is string => typeof e === "string");
 }
 
-/** Every loaded module keyed by its `metadata.name` — what `resolveExportedKinds`
+/** Every loaded module keyed by its module identity — what `resolveExportedKinds`
  *  speaks, since a canonical kind names its owning module rather than a URL. */
-function modulesByName(graph: LoadedGraph): Map<string, LoadedModule> {
-  const byName = new Map<string, LoadedModule>();
-  for (const mod of graph.modules.values()) {
-    const name = moduleName(mod);
-    if (name && !byName.has(name)) byName.set(name, mod);
+function modulesByIdentity(graph: LoadedGraph): Map<string, LoadedModule> {
+  const identities = moduleIdentitiesOf(graph);
+  const byIdentity = new Map<string, LoadedModule>();
+  for (const [source, mod] of graph.modules) {
+    const identity = identities.identityOf(source);
+    if (identity && !byIdentity.has(identity)) byIdentity.set(identity, mod);
   }
-  return byName;
+  return byIdentity;
 }
 
 /** Resolve the kind suffix `name` exported by the module at `targetSource` to
@@ -68,10 +69,10 @@ export function resolveExportedKind(
     if (own) return own;
   }
 
-  const targetName = moduleName(target);
+  const targetName = moduleIdentitiesOf(graph).identityOf(target.owner.source);
   if (!targetName) return undefined;
 
-  const byName = modulesByName(graph);
+  const byName = modulesByIdentity(graph);
   const reexports = graphReexports(graph);
   const tables = resolveExportedKinds(
     [...byName].map(([module, mod]) => {
@@ -84,7 +85,7 @@ export function resolveExportedKind(
     }),
     (module, alias) => {
       const owner = byName.get(module)?.owner.source;
-      return owner ? graph.importEdges.get(owner)?.get(alias)?.targetModuleName ?? undefined : undefined;
+      return owner ? graph.importEdges.get(owner)?.get(alias)?.targetModule ?? undefined : undefined;
     },
   );
 

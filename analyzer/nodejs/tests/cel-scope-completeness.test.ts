@@ -203,7 +203,7 @@ describe("an expression an import supplies", () => {
     } as unknown as ResourceManifest;
     const imported = {
       kind: "Telo.Import",
-      metadata: { name: "Lib", resolvedModuleName: "Lib" },
+      metadata: { name: "Lib", resolvedModule: "Lib" },
       source: "./lib",
       variables: { a: value },
     } as unknown as ResourceManifest;

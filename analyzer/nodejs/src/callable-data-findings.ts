@@ -910,8 +910,8 @@ class CallableData<T> {
     const { rootModules, moduleDocuments } = this.pass;
     const owner = moduleOf(entry.holder);
     if (owner !== undefined && !rootModules.has(owner)) return [];
-    const meta = entry.holder.metadata as { name?: unknown; resolvedModuleName?: unknown; source?: string };
-    const target = meta.resolvedModuleName;
+    const meta = entry.holder.metadata as { name?: unknown; resolvedModule?: unknown; source?: string };
+    const target = meta.resolvedModule;
     if (typeof target !== "string" || typeof meta.name !== "string") return [];
     const views = this.viewsOf.get(entry.declaration) ?? [];
     if (!views.some((view) => Object.keys(readSuppliedResources(view.manifests[0]!.manifest)).length > 0)) return [];
