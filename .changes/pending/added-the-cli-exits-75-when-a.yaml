@@ -1,4 +1,0 @@
-units:
-  cli: Added
-body: The CLI exits 75 when a command failed only because a remote was unreachable or
-  answered 429/5xx, so a caller can retry; any other failure still exits 1.

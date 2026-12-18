@@ -1,5 +1,0 @@
-units:
-  analyzer: Fixed
-body: telo check no longer repeats its checks per configuration or per way of deciding a
-  template definition's own choices, so a manifest with many independent choices costs
-  about what one with a few does.

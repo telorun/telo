@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.146.0 - 2026-12-16
+### Fixed
+* The module graph drawn in a configuration shows the reference slots a named shape declares in some configurations only as that configuration holds them, and draws the callsCoReferrers fan-out there.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * Completion and hover inside a kind's `x-telo-ref` mapping and each `x-telo-referrer-rules` entry: every key the analyzer reads (`passes`, `outputTo`, `resolveInputs`, `in`, …) is offered with its description.

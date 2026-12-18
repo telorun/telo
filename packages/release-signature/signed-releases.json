@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "product": "telo",
+    "version": "0.146.1",
+    "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
+    "payload": "sha256:e80055f164fe80680a10db9d8fc2ed738db36ddd5917034eabda5109a613b416"
+  }
+]

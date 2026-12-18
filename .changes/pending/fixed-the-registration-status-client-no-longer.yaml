@@ -1,4 +1,0 @@
-units:
-  apps/hub-web: Fixed
-body: The registration status client no longer reads a nextAttemptAt field; a failed
-  module is read again when its digest, the ingest revision or the hub version changes.

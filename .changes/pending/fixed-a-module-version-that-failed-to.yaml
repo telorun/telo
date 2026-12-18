@@ -1,5 +1,0 @@
-units:
-  apps/hub: Fixed
-body: A module version that failed to ingest is read again once when the hub version or
-  INGEST_REV changes, not on every pass; an unreachable origin is retried inside the
-  run.

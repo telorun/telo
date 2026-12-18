@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 - 2026-12-16
+### Fixed
+* The registration status client no longer reads a nextAttemptAt field; a failed module is read again when its digest, the ingest revision or the hub version changes.
+
 ## 0.3.0 - 2026-12-07
 ### Added
 * An application's ports on a module page show their transport and exposure.

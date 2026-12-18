@@ -1,4 +1,0 @@
-units:
-  sdk: Fixed
-body: "A durable step retry with jitter or a fractional factor no longer fails to park:
-  the journaled due instant is now a whole number of milliseconds."

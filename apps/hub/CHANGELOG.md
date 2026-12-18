@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.37.0 - 2026-12-16
+### Added
+* /register/status no longer returns nextAttemptAt: a failed module is read again when its digest, INGEST_REV or the hub version changes.
+### Fixed
+* A module version that failed to ingest is read again once when the hub version or INGEST_REV changes, not on every pass; an unreachable origin is retried inside the run.
+
 ## 0.36.0 - 2026-12-13
 ### Added
 * Ingest reads the `reexports` member of `telo module manifest --json` and registers every owner it names; `get_kinds` on a backend answers a re-exported kind from its owner at the version the backend pins (`re-exported from`, `, definition not indexed` until the owner is indexed) and on an owner's kind says `re-exported by`; `search_resources` hits carry `reexportedBy` and `find_implementations` rows `reexportsFrom`. Ingest revision 14 re-reads every version; a library that re-exports while the CLI reports no `reexports` fails its ingest with INGEST_REEXPORTS_MISSING.

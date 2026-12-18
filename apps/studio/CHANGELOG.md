@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.0 - 2026-12-16
+### Fixed
+* The module graph drawn in a configuration shows the reference slots a named shape declares in some configurations only as that configuration holds them, and draws the callsCoReferrers fan-out there.
+
 ## 0.46.0 - 2026-12-13
 ### Added
 * A form field offers the analyzer's known values as a picker with their descriptions; any other value can still be typed
