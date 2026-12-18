@@ -10,14 +10,14 @@ units:
       npm:
         nodejs: sha256-Wt6j1LihuJHC5T0hKGzUt3bwaVDzqamRGaW4TV2wlTY
   apps/agent:
-    version: 0.5.2
+    version: 0.5.3
     layers:
       cargo:
-        .: sha256-BO6cUtdroITC0eRu-Q2m7MJBoITfz6JGN0BvWwZWBT0
+        .: sha256-y_SBTjY_JQCAt2opPYJYfnEsHSLINwMqspqHNPwx2xY
       docker:
-        .: sha256-AbzCsSfkZASPseUJJhObNxvlHOTxRfE_tTTMqMspX3k
+        .: sha256-kQTjeyRf6S4J_ppjeu_2tES59K3agNPJwpOqPOT07DU
       helm:
-        chart: sha256-jT1cxotNpjsdYYL0UUkjrlJ0hqRUrYoUICkJOa4UxJg
+        chart: sha256-P8I_17rURJ3yePvvE1e2HjghHfLQFIAEjsQW9pGlZQU
       payload: sha256-mjc_t1F93DBt__0pl9CfP4K2sw17hUgSQCPalsyV3l4
   apps/authoring-agent:
     version: 0.46.1
@@ -34,15 +34,15 @@ units:
           manifest: sha256-wgpePgSfTsyvdpQXIZW8mv0VBMK8JKMgCUxCq9uUq2g
           sbom: sha256-tdA0MKUX4DACG3o9HFQPPHmkywFdhxbeH7v9053QYg8
   apps/control-plane:
-    version: 0.5.2
+    version: 0.5.3
     layers:
       cargo:
-        .: sha256-9feeR0PUPK0PJAjIX-SAyGJmsqo-EUdMEmi_z7CZnnY
+        .: sha256-adr_39jM5M5mq0moZ0zlDomZ8sHva5XJh3XFCACAf9Y
       docker:
-        .: sha256-FYnFDn5rT4xuJdWBf2LUGGqhMZmxxVxYVJOZXDCub_M
+        .: sha256-6AaUgUepX-euSAgzYMvCUdoC0r78ay9JTcWxD_sJrbU
       helm:
-        chart: sha256-J9UWbcTWnLmjVKYl_9yGbPTp8NwCyFvjc-SKqxB5IfU
-      payload: sha256-IsT-ByWiXMh72arAE6biLv7wRGbR5XbyKR30qqfrtZM
+        chart: sha256-4sGqiazYq-HzbKGZ1BekNburDlkJn7BW7DA3J9gF7ME
+      payload: sha256-wvEzgUVsJP4FZoUOsAcTQOKfbhVaIynbO9or2Wr6kiA
   apps/docker-runner:
     version: 0.24.0
     layers:
@@ -103,11 +103,11 @@ units:
       helm:
         chart: sha256-nKkUgnAcMMKoUCIOUgDmDy3OdCRRLvDYespY21UNfmg
   apps/studio-server:
-    version: 0.3.2
+    version: 0.3.3
     layers:
       cargo:
-        .: sha256-S1m3bZGht69VOOHo1OJms5pyqNpOyXLrlRj7qBRDVkA
-      payload: sha256-pVteD4Yy5RETY-PijE9uqnnqV6vE3AqTFJJCY114R8E
+        .: sha256-soclYbJXwiqulz5HDKcKURBmrPcD52Hm92YTpdzJOgQ
+      payload: sha256-voAqHqc2I9SAzqjPM4CiDlA4qsPV7_9V_dcTJoFCDHQ
   blueprints/agent-app:
     version: 0.15.1
     registry: oci://ghcr.io/telorun/blueprints
