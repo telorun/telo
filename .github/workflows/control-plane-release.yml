@@ -547,7 +547,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-      # codeql[actions/cache-poisoning/poisonable-step] the job runs the admitted release commit, and no job here restores or saves a cache.
       - name: Install the release scripts' dependencies
         # No dependency's install script runs in a job that publishes.
         run: pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
@@ -596,7 +595,6 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
-      # codeql[actions/cache-poisoning/poisonable-step] the job runs the admitted release commit, and no job here restores or saves a cache.
       - name: Install the release scripts' dependencies
         # No dependency's install script runs in a job that publishes.
         run: pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
