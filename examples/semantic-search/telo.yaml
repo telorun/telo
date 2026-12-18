@@ -12,12 +12,12 @@ metadata:
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  HttpClient: ../../modules/http-client
-  OpenAI: ../../modules/openai
-  Embedding: ../../modules/embedding
-  VectorStoreMemory: ../../modules/vector-store-memory
-  Console: ../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  OpenAI: oci://ghcr.io/telorun/openai@0.26.0#sha256-E9vHYSO5GT1hlSYsY5JFCMKl73Gb2Bf8XqrMmndGHSc
+  Embedding: oci://ghcr.io/telorun/embedding@0.12.4#sha256-eQw69oNDiur8o7XM5nWZZDC9jFOBJHv0XcDjMlE7dkI
+  VectorStoreMemory: oci://ghcr.io/telorun/vector-store-memory@0.10.0#sha256-HDlmox6Vo6Zhejxo3qurjucCBbdMK2PWtPwHFYGJhHQ
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - !ref indexCorpus
   - !ref server

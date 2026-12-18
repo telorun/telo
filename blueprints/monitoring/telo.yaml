@@ -15,18 +15,18 @@ metadata:
 requires: { telo: ">=0.145.0" }
 imports:
   # Relative rather than pinned: publishing rewrites them to the versions in use.
-  Http: ../../modules/http-server
-  Metrics: ../../modules/metrics-sqlite
-  Alerting: ../../modules/alerting-sqlite
-  AlertRules: ../../modules/alert-rules-sqlite
-  QueueSqlite: ../../modules/queue-sqlite
-  SQLite: ../../modules/sqlite
-  Mail: ../../modules/mail
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  MetricsUi: ../../modules/metrics-ui
-  AlertingUi: ../../modules/alerting-ui
-  AlertRulesUi: ../../modules/alert-rules-ui
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Metrics: oci://ghcr.io/telorun/metrics-sqlite@0.3.1#sha256-xz-4bJrwiNl5jVCNafS0NDGl_hptO0EiP_-WH2wRbdY
+  Alerting: oci://ghcr.io/telorun/alerting-sqlite@0.3.1#sha256-txIOjGhuq4OXTOqnSGj6zPB-BJqxNTOSJ1Q5CeGl1HI
+  AlertRules: oci://ghcr.io/telorun/alert-rules-sqlite@0.3.1#sha256-0DvR-CZMd_IlP6VX8KoKt0-kJMmTNF1ElI_kiqCGF7E
+  QueueSqlite: oci://ghcr.io/telorun/queue-sqlite@0.9.1#sha256-0ayVOqjNrB86yobFWyxVx5C-BjEZO7AMmsRLFUprcw4
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.1#sha256-SeYCQbAct09C0JttVFu-fddV3rQsLuMIDMYfQ99z93Q
+  Mail: oci://ghcr.io/telorun/mail@0.3.0#sha256-mUfL9W-5cNE3dutYBplsxQDeLiC3CzPRA0s3TVEO-Yc
+  Ui: oci://ghcr.io/telorun/ui@0.21.0#sha256-LRrzAcNuS0mzwo4GOtTItMyibo4t5X1ErT1SC01D4ow
+  UiReact: oci://ghcr.io/telorun/ui-react@0.23.1#sha256-coSyu0qPTb2a41uvW8xIDiJaj5WGgrJMUYi4UazmXxA
+  MetricsUi: oci://ghcr.io/telorun/metrics-ui@0.3.0#sha256-GeO6VBI_19QBA7ROjLQ4s5QeP9Ft_YzTFdXsSXeLIwk
+  AlertingUi: oci://ghcr.io/telorun/alerting-ui@0.3.0#sha256-v_gwlXAGLHUNiv3N5XQFl5WJPL3lfrgKQgNT_P98IU8
+  AlertRulesUi: oci://ghcr.io/telorun/alert-rules-ui@0.3.0#sha256-djuZjorogXZOtEXVvU6Ge0zEQdCfQqs130RAV1ZjZ7E
 resources:
   connection:
     kind: SQLite.Connection

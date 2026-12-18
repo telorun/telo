@@ -13,11 +13,11 @@ metadata:
     `HUB_MCP_URL`, and check the key the example's client sends and that the model is
     offered the example's own tools and the hub's, in one set.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
-  Mcp: ../../../modules/mcp-server
+  App: oci://ghcr.io/telorun/app@0.9.0#sha256-1EGTkUxbjolRvY86K0vJfH-bGBzKfj5Ku806K5HnCzU
+  Server: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.28.0#sha256-aFhrGq5Q_4aEzpmmdM53ne-b-qub8WdYn6Z0SLteEDk
 variables:
   # The DIRECTORY each run's state goes in, anchored at the working directory;
   # a run keeps its own subdirectory, since a chat's database outlives the test.

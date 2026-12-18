@@ -7,10 +7,10 @@ metadata:
     that the control room draws an Approve action on a timer, sends the approval the
     way that action does while the run is parked, and checks the run is paid once.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Timer: ../../../modules/timer
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.9.0#sha256-1EGTkUxbjolRvY86K0vJfH-bGBzKfj5Ku806K5HnCzU
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
 variables:
   stateRoot:
     env: APPROVAL_EXAMPLE_TEST_DIR

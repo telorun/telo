@@ -34,21 +34,21 @@ metadata:
     and DB_NAME, never a developer's database. Run only by the hub's own suite
     through that command.
 imports:
-  Run: ../../../../modules/run
-  Http: ../../../../modules/http-server
-  Sql: ../../../../modules/sql
-  Postgres: ../../../../modules/postgres
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Sql: oci://ghcr.io/telorun/sql@0.33.0#sha256-6eoSvDcVc-aaIaBnlyyIYaKQK3PlD2tCeWYb2YS1oWc
+  Postgres: oci://ghcr.io/telorun/postgres@0.15.0#sha256-YZx7MtDpaKT_tjYlNmLduvHVRGRjWySGOEy772g0IRs
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Shell: ../../../../modules/shell
-  Embedding: ../../../../modules/embedding
-  OpenAI: ../../../../modules/openai
-  HttpClient: ../../../../modules/http-client
-  VectorStore: ../../../../modules/vector-store
-  VectorStorePgvector: ../../../../modules/vector-store-pgvector
-  Timer: ../../../../modules/timer
-  RateLimit: ../../../../modules/rate-limit
-  CacheMemory: ../../../../modules/cache-memory
-  Assert: ../../../../modules/assert
+  Shell: oci://ghcr.io/telorun/shell@0.13.4#sha256-m-StJF4Zkcd6sDTz8f7usHEing3GLAsJ0cigjt43JPs
+  Embedding: oci://ghcr.io/telorun/embedding@0.12.4#sha256-eQw69oNDiur8o7XM5nWZZDC9jFOBJHv0XcDjMlE7dkI
+  OpenAI: oci://ghcr.io/telorun/openai@0.26.0#sha256-E9vHYSO5GT1hlSYsY5JFCMKl73Gb2Bf8XqrMmndGHSc
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.11.4#sha256-26iiC6epfIiovJcpaZM0hB5flFebFfeRq3kBFR40gmU
+  VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.22.0#sha256-ECkpq9K8nkVT1-5rgo-DPac4IlnHoeTsYD_uJkDaUAY
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.13.0#sha256-aF0CtvNEcNVeRZsNoRftgaEnrBYzIgcwxrOWDv09GQY
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
   Schema:
     source: ../../hub-schema.yaml
     resources:
