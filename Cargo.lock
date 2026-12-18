@@ -3706,7 +3706,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "telo-agent"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3791,7 +3791,7 @@ dependencies = [
 
 [[package]]
 name = "telo-control-plane"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3925,7 +3925,7 @@ dependencies = [
 
 [[package]]
 name = "telo-studio-server"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "aws-lc-rs",
  "serde",
