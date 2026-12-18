@@ -268,8 +268,12 @@ jobs:
         if: matrix.os == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake clang ${{ matrix.libc == 'musl' && 'musl-tools' || '' }}
       - name: Add the targets
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          ROUTER: ${{ matrix.router }}
         run: |
-          rustup target add "${{ matrix.triple }}" "${{ matrix.router }}"
+          # One download per target: naming a target twice races rustup on the same file.
+          if [ "$TRIPLE" = "$ROUTER" ]; then rustup target add "$TRIPLE"; else rustup target add "$TRIPLE" "$ROUTER"; fi
       # codeql[actions/cache-poisoning/poisonable-step] the job runs the admitted release commit, and no job here restores or saves a cache.
       - name: Build
         env:

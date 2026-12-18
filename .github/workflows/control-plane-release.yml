@@ -344,6 +344,7 @@ jobs:
           ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - name: Build
+        shell: bash
         env:
           TELO_REQUIRE_RELEASE_ROOTS: "1"
           VERSION: ${{ needs.context.outputs.version }}
