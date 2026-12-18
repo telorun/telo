@@ -75,7 +75,7 @@ import {
 } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { BindingOutcome, ViewBinding } from "./view-binding.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -451,7 +451,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
                   resolved: {
                     kind: "open",
                     at: { holder, keys },
-                    reason: `it crosses into a declaration of module '${crossed.module ?? "<entry>"}', whose configuration is not this one's to decide`,
+                    reason: `it crosses into a declaration of module '${crossed.module === undefined ? "<entry>" : printedModuleName(crossed.module)}', whose configuration is not this one's to decide`,
                   },
                   holding: h,
                 });

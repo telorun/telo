@@ -96,8 +96,8 @@ export function moduleDoc(mod: LoadedModule): Record<string, unknown> | undefine
   return index < 0 ? undefined : (mod.owner.manifests[index] as Record<string, unknown> | null) ?? undefined;
 }
 
-/** The module's `metadata.name` — the identity a canonical kind (`<module>.<Kind>`)
- *  and an `ImportEdge.targetModuleName` are expressed in. */
+/** The module's `metadata.name`; a canonical kind (`<module>.<Kind>`) and an
+ *  `ImportEdge.targetModule` name its identity (`moduleIdentitiesOf`). */
 export function moduleName(mod: LoadedModule): string | undefined {
   return (moduleDoc(mod) as NavigableManifest | undefined)?.metadata?.name;
 }

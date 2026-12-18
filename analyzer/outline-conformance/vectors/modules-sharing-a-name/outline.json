@@ -1,0 +1,72 @@
+{
+  "outlineVersion": 1,
+  "module": {
+    "name": "Pair",
+    "kind": "Telo.Application",
+    "version": "0.1.0",
+    "description": "Starts the sweeper of each of two libraries that share one name."
+  },
+  "inputs": [
+    {
+      "block": "needs",
+      "name": "Second.store",
+      "fields": {
+        "url": {
+          "env": "TELO_NEED_SECOND__STORE__URL",
+          "envSource": "derived",
+          "required": true,
+          "sensitive": false
+        }
+      },
+      "type": "Shared.Store",
+      "required": false,
+      "readBy": []
+    }
+  ],
+  "boot": [
+    {
+      "id": "Telo.Application\u0000Pair#target:sweeper",
+      "index": 0,
+      "target": "Shared\u0000Self.Sweeper\u0000sweeper",
+      "targetName": "First.sweeper"
+    },
+    {
+      "id": "Telo.Application\u0000Pair#target:sweeper~2",
+      "index": 1,
+      "target": "Shared-a5a2cdfd6264\u0000Self.Sweeper\u0000sweeper",
+      "targetName": "Second.sweeper"
+    }
+  ],
+  "roots": [
+    "Shared\u0000Self.Sweeper\u0000sweeper",
+    "Shared-a5a2cdfd6264\u0000Self.Sweeper\u0000sweeper"
+  ],
+  "entryPoints": [],
+  "resources": [
+    {
+      "id": "Shared\u0000Self.Sweeper\u0000sweeper",
+      "name": "sweeper",
+      "kind": "Self.Sweeper",
+      "canonicalKind": "Shared.Sweeper",
+      "module": "Shared",
+      "external": true,
+      "alias": "First",
+      "capability": "Telo.Runnable",
+      "rows": [],
+      "edges": []
+    },
+    {
+      "id": "Shared-a5a2cdfd6264\u0000Self.Sweeper\u0000sweeper",
+      "name": "sweeper",
+      "kind": "Self.Sweeper",
+      "canonicalKind": "Shared.Sweeper",
+      "module": "Shared",
+      "external": true,
+      "alias": "Second",
+      "capability": "Telo.Runnable",
+      "rows": [],
+      "edges": []
+    }
+  ],
+  "unreached": []
+}

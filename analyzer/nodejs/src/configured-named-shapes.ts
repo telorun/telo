@@ -83,7 +83,7 @@ export function configuredNamedShapes(
           declaringModule,
         ) as Record<string, any>,
         module,
-        declaringModule,
+        moduleScope,
       ),
     });
   }

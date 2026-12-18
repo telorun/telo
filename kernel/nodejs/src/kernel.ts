@@ -1,5 +1,6 @@
 import { refuseSchemaExpressionAnnotations } from "./controllers/resource-definition/schema-expression-guard.js";
 import { registerDerivedShape } from "./derived-shapes.js";
+import { registryKindNames } from "./module-names.js";
 import { randomUUID } from "crypto";
 import { judgeCacheRoot } from "./cache-writability.js";
 import {
@@ -34,6 +35,9 @@ import {
   diffManifests,
   flattenForAnalyzer,
   registerLoadedGraph,
+  claimModuleIdentities,
+  moduleIdentitiesOf,
+  moduleIdentityOf,
   formatAjvErrors,
   flattenLoadedModule,
   stampScopedImportsIn,
@@ -150,7 +154,7 @@ import {
   stepValueSlots,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
-import { metricViewProblems, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
+import { metricViewProblems, moduleIdentityOfDocument, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
 import { fileURLToPath } from "node:url";
 import { KernelMeter } from "./metrics/kernel-meter.js";
 import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
@@ -578,6 +582,8 @@ export class Kernel implements IKernel {
   private readonly loader: Loader;
   private readonly analyzer = new StaticAnalyzer({ celHandlers: nodeCelHandlers });
   private readonly registry = new AnalysisRegistry();
+  /** Names a module identity in a kernel message by the name the registry records. */
+  private readonly kindNames = registryKindNames(this.registry);
   private controllers: ControllerRegistry = new ControllerRegistry();
   /** The controllers this load's declared resources need, loaded ahead of the init loop. */
   private readonly earlyControllerLoads = new EarlyControllerLoads(this.controllers, () => this.logging.kernelLogger());
@@ -668,7 +674,7 @@ export class Kernel implements IKernel {
   /** Each module file's `lang:` — the language the texts it writes are in — by
    *  the file's source, partials included. */
   private readonly moduleLangs = new Map<string, string | null>();
-  /** Each loaded module's own document, by module name: what a kind refusal
+  /** Each loaded module's own document, by module identity: what a kind refusal
    *  reads the module's migrations off. */
   private readonly moduleDocuments = new Map<string, ResourceManifest>();
   /** Resolved native file URIs per module and name; a rejection is dropped so a
@@ -1231,13 +1237,19 @@ export class Kernel implements IKernel {
       registry: this.registry,
       loadTimeManifests: this.loadTimeManifests,
       loadTimeDocuments: this.loadTimeDocuments,
-      entryModule: this._appName,
       loadedGraph: this._loadedGraph,
       loadModule: (url, options) => this.loadAdoptedModule(url, options),
-      loadLibrary: async (url, registry) => {
+      loadLibrary: async (url) => {
         const graph = await this.loader.loadGraph(url, { desugarImports: true, migrate: true });
         if (graph.errors.length > 0) throw importLoadFailure(graph);
-        return { graph, ...registerLoadedGraph(graph, registry) };
+        // Read after the load: its modules claim after everything the load holds.
+        if (this._loadedGraph) await claimModuleIdentities(graph, moduleIdentitiesOf(this._loadedGraph));
+        const identity = moduleIdentitiesOf(graph).identityOf(graph.rootSource);
+        if (identity === undefined) {
+          throw new RuntimeError("ERR_FATAL", `Library '${url}' was assigned no module identity.`);
+        }
+        const registry = this.registry.forModule(identity);
+        return { graph, identity, registry, ...registerLoadedGraph(graph, registry) };
       },
     };
   }
@@ -1844,11 +1856,9 @@ export class Kernel implements IKernel {
         // namespace and need none — their constraints name an import alias, which
         // the analyzer canonicalizes in the declaring module's scope.
         for (const m of staticManifests) {
-          if (isModuleKind(m.kind) && m.metadata?.name && m.metadata?.namespace) {
-            this.registry.registerModuleIdentity(
-              m.metadata.namespace as string,
-              m.metadata.name as string,
-            );
+          const identity = isModuleKind(m.kind) ? moduleIdentityOfDocument(m) : undefined;
+          if (identity && m.metadata?.namespace) {
+            this.registry.registerModuleIdentity(m.metadata.namespace as string, identity);
           }
         }
         // Hash-keyed analysis cache: when the entry's full LoadedGraph matches
@@ -1952,7 +1962,7 @@ export class Kernel implements IKernel {
       // shapes once and `$ref`s them (a library of many kinds) has no
       // type doc in the flattened view at all.
       const graphDocs = [...analysisGraph.modules.values()].flatMap((mod) =>
-        flattenLoadedModule(mod),
+        flattenLoadedModule(mod, moduleIdentityOf(analysisGraph, mod)),
       );
       // Canonicalize `telo://Self/<type>` to the id the type registers under,
       // on copies: these projections share their fields with the documents as
@@ -1983,7 +1993,7 @@ export class Kernel implements IKernel {
     // Every option of every import's `needs:`: what some configuration may leave
     // to the environment — what `--help` lists and a choice reading a library's
     // need is decided through. Its refusals are the analysis's, raised above.
-    const needScope = needGraphScopeOf(this.registry, rootModuleDoc?.metadata?.name as string | undefined);
+    const needScope = needGraphScopeOf(this.registry, moduleIdentityOfDocument(rootModuleDoc));
     const acrossConfigurations = resolveNeedTable(needGraphFromLoadedGraph(analysisGraph, needScope));
     this._needsAcrossConfigurations = acrossConfigurations;
 
@@ -2023,7 +2033,7 @@ export class Kernel implements IKernel {
           inputs: this._inputs,
           argv: this.argv,
           only,
-          needs: { entries: environment, shapeOf: (entry) => this.needShapeOf(entry) },
+          needs: { entries: environment, shapeOf: (entry) => this.needShapeOf(entry), kindNames: this.kindNames },
         },
         opts.inputResolver,
       );
@@ -2230,8 +2240,8 @@ export class Kernel implements IKernel {
           // imported with alias '<name>'".
           if (appName) {
             refuseReservedKindPrefix(appName, () => reservedModuleNameMessage(appName));
-            this.rootContext.registerUngatedAlias("Self", appName);
-            this.rootContext.registerUngatedAlias(appName, appName);
+            // The entry claims its name first, so its identity is its name.
+            this.rootContext.registerOwnModule(appName, appName);
           }
         }
       }
@@ -2278,7 +2288,7 @@ export class Kernel implements IKernel {
           demand: this._inputDemand!,
           inputs: withDimensionInputs(this._inputs, this._runningConfiguration?.inputs),
           argv: this.argv,
-          needs: { entries: environment, shapeOf },
+          needs: { entries: environment, shapeOf, kindNames: this.kindNames },
           assignPort: (port) => this.assignPort(port),
           // Asked about a busy default only where a person can answer: the root, with a resolver.
           ...(inputResolver && !this._inputs?.child
@@ -2475,17 +2485,22 @@ export class Kernel implements IKernel {
     });
   }
 
-  /** A meter creating instruments under the scope of `module`, at that
-   *  module's version when it declares one: `ctx.meter` passes the module
-   *  declaring the resource, `ctx.controllerMeter` the one declaring its kind. */
+  /** A meter creating instruments under the scope of the module whose identity
+   *  is `module`: its name, at its version when it declares one — OTel's scope
+   *  identity, so two modules sharing a name and version share one scope.
+   *  `ctx.meter` passes the module declaring the resource, `ctx.controllerMeter`
+   *  the one declaring its kind. */
   meterForModule(module: string): Meter {
     const version = (this.moduleDocuments.get(module)?.metadata as { version?: unknown } | undefined)?.version;
-    return this.meter.meterFor({ name: module, ...(typeof version === "string" ? { version } : {}) });
+    return this.meter.meterFor({
+      name: this.registry.moduleNameOf(module),
+      ...(typeof version === "string" ? { version } : {}),
+    });
   }
 
-  /** The name of the module declaring `kind`, read off its registered
+  /** The identity of the module declaring `kind`, read off its registered
    *  definition — never its spelling, which an alias or a re-export changes. */
-  moduleNameDeclaringKind(kind: string | undefined): string {
+  moduleIdentityDeclaringKind(kind: string | undefined): string {
     const definition = kind === undefined ? undefined : this.registry.resolveDefinition(kind);
     const module = (definition?.metadata as { module?: unknown } | undefined)?.module;
     if (typeof module === "string" && module) return module;
@@ -3356,7 +3371,8 @@ export class Kernel implements IKernel {
         browser: owner.browser,
       };
       const moduleDoc = file.manifests.find((m) => m && isModuleKind(m.kind));
-      if (owner.name !== undefined && moduleDoc) this.moduleDocuments.set(owner.name, moduleDoc);
+      const identity = moduleIdentityOf(graph, module);
+      if (identity !== undefined && moduleDoc) this.moduleDocuments.set(identity, moduleDoc);
       const lang = moduleLangOf(moduleDoc);
       for (const declaring of [file, ...module.partials]) {
         this.nativeFileModules.set(declaring.source, native);
@@ -3542,7 +3558,7 @@ export class Kernel implements IKernel {
   private printedKindOf(declaration: ResourceManifest): string {
     const written = String(declaration.kind);
     const definition = this.registry.resolveDefinitionIn(written, (declaration.metadata as { module?: string } | undefined)?.module);
-    return printKind(definition ? `${definition.metadata.module}.${definition.metadata.name}` : written, undefined, written);
+    return printKind(definition ? `${definition.metadata.module}.${definition.metadata.name}` : written, this.kindNames, written);
   }
 
   private resolveDeclaredKind(module: ModuleContext, kind: string): string {
@@ -3551,7 +3567,10 @@ export class Kernel implements IKernel {
     } catch (error) {
       if (!(error instanceof KindNotExportedError) || this.registry.resolveDefinition(`${error.module}.${error.name}`)) throw error;
       const reason = removedKindReason(this.moduleDocuments.get(error.module), error.name);
-      throw new RuntimeError("ERR_UNDEFINED_KIND", undeclaredKindMessage(kind, error.module, error.name, reason));
+      throw new RuntimeError(
+        "ERR_UNDEFINED_KIND",
+        undeclaredKindMessage(kind, this.registry.moduleNameOf(error.module), error.name, reason),
+      );
     }
   }
 
@@ -3755,7 +3774,7 @@ export class Kernel implements IKernel {
    *  twin of `telo check`'s judgement, which covers the entry's own modules alone. */
   private evalAnnotationProblems(definition: ResourceDefinition): { code: string; message: string }[] {
     const module = (definition.metadata as { module?: string } | undefined)?.module;
-    const entryModule = (this.rootContext as unknown as { ownModuleName?(): string | undefined } | undefined)?.ownModuleName?.();
+    const entryModule = (this.rootContext as unknown as { ownModule?(): string | undefined } | undefined)?.ownModule?.();
     const scope = module && module !== entryModule ? this.registry.forModule(module) : this.registry;
     const name = String(definition.metadata?.name);
     const found: { code: string; message: string }[] = [];
@@ -3790,15 +3809,16 @@ export class Kernel implements IKernel {
       variables: Record<string, unknown>;
       declaredVariables: ReadonlySet<string> | undefined;
       callNames(): ReadonlySet<string>;
-      ownModuleName(): string | undefined;
+      ownModule(): string | undefined;
     };
     const stamped = (resource.metadata as { module?: unknown } | undefined)?.module;
+    const identity = typeof stamped === "string" ? stamped : module.ownModule?.();
     return {
       environment: (name) => this.registry.environment(name),
       variables: module.variables ?? {},
       declaredVariables: module.declaredVariables ?? new Set(Object.keys(module.variables ?? {})),
       moduleNames: module.callNames(),
-      module: typeof stamped === "string" ? stamped : (module.ownModuleName?.() ?? ""),
+      module: identity === undefined ? "" : this.registry.moduleNameOf(identity),
       moduleSource: module.source,
       position: (pointer) => {
         const graph = this._loadedGraph;
@@ -3857,8 +3877,8 @@ export class Kernel implements IKernel {
     const fills = mappedReferences(label, caller.kind, crossing, record, mapping);
 
     // The kind is spelled as the module declaring the caller's kind spells it.
-    const kindModule = this.moduleNameDeclaringKind(caller.kind);
-    const view = kindModule === this.rootContext.ownModuleName() ? this.registry : this.registry.forModule(kindModule);
+    const kindModule = this.moduleIdentityDeclaringKind(caller.kind);
+    const view = kindModule === this.rootContext.ownModule() ? this.registry : this.registry.forModule(kindModule);
     const reading = readPreparedDocument(text, {
       resolveKind: (written) => {
         const canonical =
@@ -4247,7 +4267,7 @@ export class Kernel implements IKernel {
       !!definition && !mapper && isCallableKind(definition, this.scopedDefResolver());
     const nativeFunction =
       callable && callableBodyField(definition!, this.scopedDefResolver()) === undefined;
-    const resourceLabel = `${printKind(resolvedKind, undefined, kind)}/${(resource.metadata?.name as string | undefined) ?? "<unnamed>"}`;
+    const resourceLabel = `${printKind(resolvedKind, this.kindNames, kind)}/${(resource.metadata?.name as string | undefined) ?? "<unnamed>"}`;
 
     const fingerprint = policyFingerprint(findEnclosingPolicy(evalContext));
     let controller = mapper ? undefined : this.controllers.getControllerOrUndefined(resolvedKind, fingerprint);
@@ -4443,7 +4463,7 @@ export class Kernel implements IKernel {
             : String(error);
         throw new RuntimeError(
           "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED",
-          `Resource does not match schema for kind ${printKind(resolvedKind, undefined, kind)}: ${reason}`,
+          `Resource does not match schema for kind ${printKind(resolvedKind, this.kindNames, kind)}: ${reason}`,
         );
       }
     }
@@ -4810,7 +4830,7 @@ export class Kernel implements IKernel {
       const observing = observingPointers(this.referenceSitesIn(kindModule, processedResource));
       if (observing.size > 0) {
         const tracker = new NeedObservations(
-          `${printKind(resolvedKind, undefined, String(processedResource.kind))} '${(processedResource.metadata?.name as string | undefined) ?? "<unnamed>"}'`,
+          `${printKind(resolvedKind, this.kindNames, String(processedResource.kind))} '${(processedResource.metadata?.name as string | undefined) ?? "<unnamed>"}'`,
           observationDeadline(
             this.registry.effectiveKindOf(definition)?.capability,
           ),
@@ -5029,7 +5049,7 @@ export class Kernel implements IKernel {
     if (memo && memo.graph === graph && memo.manifests === this.staticManifests) {
       return memo.declarations;
     }
-    const graphDocs = graph ? [...graph.modules.values()].flatMap((mod) => flattenLoadedModule(mod)) : [];
+    const graphDocs = graph ? [...graph.modules.values()].flatMap((mod) => flattenLoadedModule(mod, moduleIdentityOf(graph, mod))) : [];
     const declarations = [...this.staticManifests, ...graphDocs] as Record<string, any>[];
     this.typeDeclarationsMemo = { graph, manifests: this.staticManifests, declarations };
     return declarations;
@@ -5205,7 +5225,7 @@ export class Kernel implements IKernel {
     const { factory, projections } = this.contractScope(ctx);
 
     refuseNonShapeReferences(
-      `${printKind(resolvedKind, undefined, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
+      `${printKind(resolvedKind, this.kindNames, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
       (["inputType", "outputType"] as const).flatMap((direction) => {
         const schema =
           (resource as unknown as Record<string, unknown>)[direction] ??
@@ -5260,7 +5280,7 @@ export class Kernel implements IKernel {
     bindContract(instance, {
       input,
       output,
-      describeTarget: () => `${printKind(resolvedKind, undefined, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
+      describeTarget: () => `${printKind(resolvedKind, this.kindNames, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
     });
   }
 
@@ -5282,9 +5302,11 @@ export class Kernel implements IKernel {
       controller = this.controllers.getControllerOrUndefined(ancestorKind, fingerprint);
     }
     if (!controller) {
+      const kind = printKind(`${moduleName}.${kindName}`, this.kindNames);
+      const ancestor = printKind(ancestorKind, this.kindNames);
       throw new Error(
-        `Kind '${moduleName}.${kindName}' inherits the controller of '${ancestorKind}', ` +
-          `and no controller is registered for '${ancestorKind}' (runtime fingerprint "${fingerprint}").`,
+        `Kind '${kind}' inherits the controller of '${ancestor}', ` +
+          `and no controller is registered for '${ancestor}' (runtime fingerprint "${fingerprint}").`,
       );
     }
     this.controllers.registerController(`${moduleName}.${kindName}`, controller, fingerprint);

@@ -1,4 +1,5 @@
 import type { Argv } from "yargs";
+import { moduleIdentityOfDocument } from "@telorun/analyzer";
 import { loadAnalyzedGraph, printRefusals } from "../analyzed-graph.js";
 import { createLogger } from "../logger.js";
 import { outErrLine, outLine, output } from "../output.js";
@@ -28,7 +29,7 @@ async function runDescribe(argv: { manifest: string }): Promise<void> {
     return;
   }
 
-  const entryModule = root.metadata?.name as string | undefined;
+  const entryModule = moduleIdentityOfDocument(root);
   const options = { root, ...(entryModule ? { entryModule } : {}) };
   const outline = registry
     .analysisOf(manifests)

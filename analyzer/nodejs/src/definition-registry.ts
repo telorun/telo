@@ -20,6 +20,7 @@ import {
   type VaryingShapeClasses,
 } from "./definition-reference-reach.js";
 import { DefinitionSchemaStore } from "./definition-schema-store.js";
+import { WrittenModules } from "./written-schema-id.js";
 
 export { observeVaryingShapeCopyReads, reportVaryingShapeCopyRead };
 export type { EffectiveKind, ReachDecision, VaryingShapeClasses };
@@ -98,6 +99,22 @@ export class DefinitionRegistry {
   registerModuleIdentity(namespace: string | null, moduleName: string): void {
     this.kindMap.registerModuleIdentity(namespace, moduleName);
   }
+
+  /** Records the name the module identity `identity` carries (`module-identity.ts`). */
+  registerModuleName(identity: string, name: string): void {
+    this.moduleNames.set(identity, name);
+  }
+
+  /** The name reader: the name module identity `identity` carries — the
+   *  identity itself when the registry recorded none, which no other module of
+   *  its graph shares. */
+  moduleNameOf(identity: string): string {
+    return this.moduleNames.get(identity) ?? identity;
+  }
+  private readonly moduleNames = new Map<string, string>();
+
+  /** What a written canonical id names from each module of a registered graph. */
+  readonly writtenModules = new WrittenModules();
 
   registerEnvironment(environment: CelEnvironmentShape): void {
     this.kindMap.registerEnvironment(environment);

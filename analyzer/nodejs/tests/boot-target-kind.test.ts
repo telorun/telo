@@ -104,7 +104,7 @@ describe("a boot target's kind", () => {
     } as unknown as ResourceManifest;
     const imp = {
       kind: "Telo.Import",
-      metadata: { name: "Console", resolvedModuleName: "console" },
+      metadata: { name: "Console", resolvedModule: "console" },
       source: "../console",
     } as unknown as ResourceManifest;
     const writer = {

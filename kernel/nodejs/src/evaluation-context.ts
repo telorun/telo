@@ -122,7 +122,7 @@ import {
   buildPublishedProps,
   diagnoseObservedStateAccess,
 } from "./observed-state.js";
-import { isResolvedReference, printKind } from "@telorun/analyzer";
+import { canonicalKindName, isResolvedReference, printKind } from "@telorun/analyzer";
 import { handleOfInstance } from "./resource-handle.js";
 
 export { resourceKey };
@@ -513,15 +513,17 @@ export async function publishedPropsOf(
   name: string,
   instance: ResourceInstance,
   effectiveKind: ((kind: string) => EffectiveKind | undefined) | undefined,
+  /** The name a module identity carries, which a refusal shows. */
+  moduleNameOf: (identity: string) => string,
 ): Promise<Record<string, unknown>> {
   const snap =
     typeof instance.snapshot === "function"
       ? ((await Promise.resolve(instance.snapshot())) as Record<string, unknown> | undefined)
       : undefined;
   const props = buildPublishedProps(snap, {
-    kind,
+    kind: canonicalKindName(kind, moduleNameOf),
     name,
-    module: kind.split(".")[0],
+    module: moduleNameOf(kind.split(".")[0]!),
     statusSchema: effectiveKind?.(kind)?.status,
     status: reportedStatus.get(instance),
     started: startedInstances.has(instance),
@@ -1206,10 +1208,11 @@ export class EvaluationContext implements IEvaluationContext {
       ? ((await Promise.resolve(entry.instance.snapshot())) as Record<string, unknown> | undefined)
       : undefined;
     const snap = own ? { ...(snapshot ?? {}), ...own } : snapshot;
+    const module = entry.resource.metadata?.module;
     const props = buildPublishedProps(snap, {
-      kind,
+      kind: this.namedKind(kind),
       name,
-      module: entry.resource.metadata?.module as string | undefined,
+      module: typeof module === "string" ? this.moduleNameOf(module) : undefined,
       statusSchema,
       status: reportedStatus.get(entry.instance),
       started: startedInstances.has(entry.instance),
@@ -1575,6 +1578,7 @@ export class EvaluationContext implements IEvaluationContext {
         }),
         undefined,
         undefined,
+        (identity) => this.moduleNameOf(identity),
       );
     };
     const cleared = (name: string): void => {
@@ -1697,7 +1701,9 @@ export class EvaluationContext implements IEvaluationContext {
       if (initStartedAt !== undefined) {
         await this.emit(
           RESOURCE_INITIALIZATION_COMPLETED,
-          resourceTiming(resource, this.resourceId(resource.kind, name), initStartedAt, initOutcome),
+          resourceTiming(resource, this.resourceId(resource.kind, name), initStartedAt, initOutcome, (identity) =>
+            this.moduleNameOf(identity),
+          ),
         );
       }
       return progress;
@@ -1749,7 +1755,10 @@ export class EvaluationContext implements IEvaluationContext {
               resource: {
                 kind: createdRes.kind,
                 name: createdRes.metadata.name,
-                module: createdRes.metadata.module,
+                module:
+                  typeof createdRes.metadata.module === "string"
+                    ? this.moduleNameOf(createdRes.metadata.module)
+                    : createdRes.metadata.module,
                 id: this.resourceId(createdRes.kind, createdRes.metadata.name),
               },
               ...(this.owner ? { owner: this.owner } : {}),
@@ -1777,7 +1786,9 @@ export class EvaluationContext implements IEvaluationContext {
         if (createStartedAt !== undefined) {
           await this.emit(
             RESOURCE_CREATE_COMPLETED,
-            resourceTiming(resource, this.resourceId(resource.kind, name), createStartedAt, createOutcome),
+            resourceTiming(resource, this.resourceId(resource.kind, name), createStartedAt, createOutcome, (identity) =>
+              this.moduleNameOf(identity),
+            ),
           );
         }
         // Initialized as soon as it is created: the pending list is in creation
@@ -2692,7 +2703,7 @@ export class EvaluationContext implements IEvaluationContext {
       capability,
       phase,
       ...(outcome !== undefined ? { outcome } : {}),
-      ref: { kind, name, id: this.resourceId(kind, name) },
+      ref: { kind: this.namedKind(kind), name, id: this.resourceId(this.namedKind(kind), name) },
       ...(this.owner ? { owner: this.owner } : {}),
     };
     // Inputs, outputs, error data and scope may hold a value built at dispatch, which
@@ -2718,7 +2729,7 @@ export class EvaluationContext implements IEvaluationContext {
   /** Count a dispatch in `telo.dispatch.active` while metrics are on; the start time `measureDispatchEnd` reads. */
   private measureDispatchStart(kind: string, name: string): number | undefined {
     if (!this.meter?.enabled) return undefined;
-    this.meter.dispatchStarted(kind, name);
+    this.meter.dispatchStarted(this.namedKind(kind), name);
     return this.clock.source.monotonicNow();
   }
 
@@ -2735,7 +2746,7 @@ export class EvaluationContext implements IEvaluationContext {
     if (since === undefined || !this.meter) return;
     const spanId = traceId !== undefined && spanCounter !== undefined ? formatSpanCounter(spanCounter) : undefined;
     this.meter.dispatchEnded(
-      kind,
+      this.namedKind(kind),
       name,
       (this.clock.source.monotonicNow() - since) / 1000,
       outcome,
@@ -2746,7 +2757,13 @@ export class EvaluationContext implements IEvaluationContext {
 
   /** The attributes the runtime puts on every dispatch span. */
   private dispatchSpanAttributes(kind: string, name: string): Record<string, unknown> {
-    return { "telo.resource.kind": kind, "telo.resource.name": name };
+    return { "telo.resource.kind": this.namedKind(kind), "telo.resource.name": name };
+  }
+
+  /** A dispatched kind as a span, event or metric shows it: a canonical one
+   *  named by its module's name, never its identity. */
+  private namedKind(kind: string): string {
+    return canonicalKindName(kind, (identity) => this.moduleNameOf(identity));
   }
 
   private async runInvoke<TInputs>(
@@ -3048,7 +3065,9 @@ export class EvaluationContext implements IEvaluationContext {
 
   /** A dispatch refused before it reached a target: the failure gains the caller's frame alone. */
   private refusedDispatch(err: RuntimeError, caller: DispatchCaller | undefined, ctx?: InvokeContext): RuntimeError {
-    recordDispatchExit(err, () => this.failureGraph?.(), undefined, caller, ctx?.calledAt);
+    recordDispatchExit(err, () => this.failureGraph?.(), undefined, caller, ctx?.calledAt, (identity) =>
+      this.moduleNameOf(identity),
+    );
     return err;
   }
 
@@ -3078,6 +3097,7 @@ export class EvaluationContext implements IEvaluationContext {
       () => this.dispatchTarget(kind, name, instance),
       caller,
       calledAt,
+      (identity) => this.moduleNameOf(identity),
     );
   }
 
@@ -3100,6 +3120,13 @@ export class EvaluationContext implements IEvaluationContext {
    *  `ModuleContext` holds the table, so the base spells nothing. */
   spellKind(canonical: string): string | undefined {
     return undefined;
+  }
+
+  /** The name the module identity `identity` carries, which every message
+   *  shows: the enclosing module's reading of the analysis registry. */
+  moduleNameOf(identity: string): string {
+    const parent = this.parent as { moduleNameOf?(identity: string): string } | undefined;
+    return parent?.moduleNameOf ? parent.moduleNameOf(identity) : identity;
   }
 
   /** `written`, a kind spelled in this module's scope, named in a message: as

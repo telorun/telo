@@ -1,60 +1,121 @@
-//! Schema references to named shapes made canonical: `telo://<Self|Alias>/<Type>` and a `!ref`
-//! written where a schema belongs, each as `telo:<module>/<Type>` in the declaring module's scope.
-//! A PARTIAL twin of `../../nodejs/src/resolve-schema-type-refs.ts`: the copies a reader judging a
-//! shape or a kind document compares (`canonicalShapeSchema`, `withCanonicalRefSentinels`) and the
-//! registry's definition copy (the registered half of `registeredDefinitionForms`). The in-place
-//! pass over an analyzed set (`resolveSchemaTypeRefs`) and the shape-reference stamps have no
-//! reader here.
+//! Schema references to named shapes made canonical: `telo://<Self|Alias>/<Type>`, a written
+//! `telo:<Name>/<Type>` and a `!ref` written where a schema belongs, each as `telo:<module>/<Type>`
+//! in the declaring module's scope. A PARTIAL twin of `../../nodejs/src/resolve-schema-type-refs.ts`:
+//! the copies a reader judging a shape or a kind document compares (`canonicalShapeSchema`,
+//! `withCanonicalRefSentinels`) and the registry's definition copy (the registered half of
+//! `registeredDefinitionForms`). The in-place pass over an analyzed set (`resolveSchemaTypeRefs`)
+//! and the shape-reference stamps have no reader here.
+//!
+//! A written `telo:<Name>/<Type>` names a module by name: it becomes the id of the module the
+//! written-id rule answers from the writer (`written_schema_id`), and one it answers nothing or two
+//! modules for stays as written. An id minted here is never read again, where Node marks each node
+//! it mints, so a reader never canonicalizes a schema that is already canonical (a named shape's
+//! schema is built canonical, [`canonical_named_shape_schema`]): a minted id would be read again as
+//! written.
 
 use serde_json::{Map, Value};
 use telo_templating::is_tagged_sentinel;
 
-use telorun_sdk_core::{canonical_type_schema_id, parse_telo_type_ref};
+use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id, parse_telo_type_ref};
+use crate::alias_resolver::AliasResolver;
 use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::resolved_reference::{is_resolved_reference, RESOLVED_REFERENCE_MARKER};
 use crate::schema_reference::schema_reference_parts;
+use crate::written_schema_id::WrittenModuleAnswer;
 
 /// The module declaring the named shape `type_name` reached through `alias` in the writer's
 /// scope — the owner a re-export leads to, else the alias's target (`declaring_module`).
 pub type ShapeModuleResolver<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
 
+/// What canonicalizing a schema reads of its writer's module scope — an [`AliasResolver`] answers
+/// both.
+pub trait ShapeScope {
+    /// The module declaring the named shape `type_name` reached through `alias`.
+    fn declaring_module(&self, alias: &str, type_name: &str) -> Option<String>;
+    /// The module a written canonical id `telo:<name>/<Type>` names.
+    fn written_module(&self, name: &str) -> Option<WrittenModuleAnswer>;
+}
+
+impl ShapeScope for AliasResolver {
+    fn declaring_module(&self, alias: &str, type_name: &str) -> Option<String> {
+        AliasResolver::declaring_module(self, alias, type_name).map(str::to_string)
+    }
+
+    fn written_module(&self, name: &str) -> Option<WrittenModuleAnswer> {
+        AliasResolver::written_module(self, name)
+    }
+}
+
+/// The identity a written canonical id's module name means in a writer's scope.
+type WrittenIdResolver<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
 /// A copy of a named shape's schema with every shape reference nested in it — a resolved `!ref`,
-/// or the authored `telo://<Self|Alias>/<Type>` — made canonical in the declaring module's scope,
-/// the form the registry holds a shape in. A reference that resolves to nothing stays as written,
-/// for the check that reports it.
-pub fn canonical_shape_schema(schema: &Value, own_module: &str, declaring_module: &ShapeModuleResolver) -> Value {
+/// the authored `telo://<Self|Alias>/<Type>` or a written `telo:<Name>/<Type>` — made canonical in
+/// the declaring module's scope, the form the registry holds a shape in. A reference that resolves
+/// to nothing stays as written, for the check that reports it.
+pub fn canonical_shape_schema(schema: &Value, own_module: &str, scope: &dyn ShapeScope) -> Value {
     let mut copy = schema.clone();
     let resolve = |authority: &str, type_name: &str| {
         if authority == "Self" {
             Some(own_module.to_string())
         } else {
-            declaring_module(authority, type_name)
+            scope.declaring_module(authority, type_name)
         }
     };
-    canonicalize_in_place(&mut copy, &resolve, Some(own_module), false);
+    let written = |name: &str| scope.written_module(name).and_then(|answer| answer.identity().map(str::to_string));
+    canonicalize_in_place(&mut copy, &resolve, &written, Some(own_module), false);
     copy
 }
 
-fn canonicalize_in_place(value: &mut Value, resolve_authority: &ShapeModuleResolver, own_module: Option<&str>, is_slot_root: bool) {
+/// [`canonical_shape_schema`] with every `!ref` it holds minted too, the form a named shape's
+/// schema is read in: the references written as ids are read first, so an id minted from a `!ref`
+/// never meets the written-id rule.
+pub fn canonical_named_shape_schema(schema: &Value, own_module: &str, scope: &dyn ShapeScope) -> Value {
+    let declaring = |alias: &str, name: &str| scope.declaring_module(alias, name);
+    with_canonical_ref_sentinels(&canonical_shape_schema(schema, own_module, scope), Some(own_module), &declaring)
+}
+
+/// The `$ref` a node written as `reference` holds once canonical: an authored
+/// `telo://<Self|Alias>/<Type>` resolved in the writer's scope, a written `telo:<Name>/<Type>` to
+/// the id of the module the written-id rule answers, keeping its pointer; `None` for one neither
+/// resolves.
+fn minted_ref(reference: &str, resolve_authority: &ShapeModuleResolver, written: &WrittenIdResolver) -> Option<String> {
+    let parts = schema_reference_parts(reference);
+    let shape = parts.shape?;
+    let pointer = if parts.pointer == "#" { "" } else { parts.pointer };
+    if let Some((authority, type_name)) = parse_telo_type_ref(shape) {
+        let module = resolve_authority(authority, type_name)?;
+        return Some(format!("{}{pointer}", canonical_type_schema_id(&module, type_name)));
+    }
+    let (name, type_name) = parse_canonical_type_schema_id(shape)?;
+    let module = written(name)?;
+    Some(format!("{}{pointer}", canonical_type_schema_id(&module, type_name)))
+}
+
+fn canonicalize_in_place(
+    value: &mut Value,
+    resolve_authority: &ShapeModuleResolver,
+    written: &WrittenIdResolver,
+    own_module: Option<&str>,
+    is_slot_root: bool,
+) {
     if is_tagged_sentinel(value) {
         return;
     }
     match value {
         Value::Array(items) => {
             for item in items {
-                canonicalize_in_place(item, resolve_authority, own_module, false);
+                canonicalize_in_place(item, resolve_authority, written, own_module, false);
             }
         }
         Value::Object(_) => {
             // A JSON Pointer into a named shape keeps its pointer; the shape is named as a whole
-            // shape is.
-            let rewritten = value.get("$ref").and_then(Value::as_str).and_then(|reference| {
-                let parts = schema_reference_parts(reference);
-                let (authority, type_name) = parse_telo_type_ref(parts.shape?)?;
-                let module = resolve_authority(authority, type_name)?;
-                let pointer = if parts.pointer == "#" { "" } else { parts.pointer };
-                Some(format!("{}{pointer}", canonical_type_schema_id(&module, type_name)))
-            });
+            // shape is. A resolved reference's own stamp is the tag's, never a written id.
+            let rewritten = if is_resolved_reference(value) {
+                None
+            } else {
+                value.get("$ref").and_then(Value::as_str).and_then(|reference| minted_ref(reference, resolve_authority, written))
+            };
             let named = resolved_ref_in_schema(value);
             let obj = value.as_object_mut().expect("an object");
             if let Some(rewritten) = rewritten {
@@ -77,7 +138,7 @@ fn canonicalize_in_place(value: &mut Value, resolve_authority: &ShapeModuleResol
                 }
             }
             for child in obj.values_mut() {
-                canonicalize_in_place(child, resolve_authority, own_module, false);
+                canonicalize_in_place(child, resolve_authority, written, own_module, false);
             }
         }
         _ => {}
@@ -95,28 +156,29 @@ const SIGNATURE_FIELDS: [&str; 2] = ["params", "returns"];
 /// annotation kinds canonical — with every authored `telo://<authority>/<Type>` in its schema
 /// fields and signature made canonical in `own_module`'s scope, and in a contract or a signature a
 /// `!ref` too; `None` when nothing changes.
-pub fn registered_definition_copy(kinds: &Value, own_module: Option<&str>, declaring_module: &ShapeModuleResolver) -> Option<Value> {
+pub fn registered_definition_copy(kinds: &Value, own_module: Option<&str>, scope: &dyn ShapeScope) -> Option<Value> {
     let resolve = |authority: &str, type_name: &str| {
         if authority == "Self" {
             own_module.map(str::to_string)
         } else {
-            declaring_module(authority, type_name)
+            scope.declaring_module(authority, type_name)
         }
     };
+    let written = |name: &str| scope.written_module(name).and_then(|answer| answer.identity().map(str::to_string));
     let map = kinds.as_object()?;
     let mut copy: Option<Map<String, Value>> = None;
     for field in SCHEMA_FIELDS.iter().chain(&SIGNATURE_FIELDS) {
         let Some(value) = map.get(*field) else { continue };
-        if let Some(canonical) = canonical_type_ref_strings(value, &resolve, *field != "schema") {
+        if let Some(canonical) = canonical_type_ref_strings(value, &resolve, &written, *field != "schema") {
             copy.get_or_insert_with(|| map.clone()).insert(field.to_string(), canonical);
         }
     }
     copy.map(Value::Object)
 }
 
-/// `canonicalTypeRefStrings`: `value` with each authored shape reference canonical; `None` when
-/// nothing changes.
-fn canonical_type_ref_strings(value: &Value, resolve_authority: &ShapeModuleResolver, shape_refs: bool) -> Option<Value> {
+/// `canonicalTypeRefStrings`: `value` with each authored shape reference and written id canonical;
+/// `None` when nothing changes. A `!ref` is minted into a node of its own, never read again.
+fn canonical_type_ref_strings(value: &Value, resolve_authority: &ShapeModuleResolver, written: &WrittenIdResolver, shape_refs: bool) -> Option<Value> {
     if is_tagged_sentinel(value) {
         if !shape_refs {
             return None;
@@ -131,7 +193,7 @@ fn canonical_type_ref_strings(value: &Value, resolve_authority: &ShapeModuleReso
         Value::Array(items) => {
             let mut copy: Option<Vec<Value>> = None;
             for (index, item) in items.iter().enumerate() {
-                if let Some(read) = canonical_type_ref_strings(item, resolve_authority, shape_refs) {
+                if let Some(read) = canonical_type_ref_strings(item, resolve_authority, written, shape_refs) {
                     copy.get_or_insert_with(|| items.clone())[index] = read;
                 }
             }
@@ -139,13 +201,9 @@ fn canonical_type_ref_strings(value: &Value, resolve_authority: &ShapeModuleReso
         }
         Value::Object(map) => {
             let mut copy: Option<Map<String, Value>> = None;
-            if let Some(reference) = map.get("$ref").and_then(Value::as_str) {
-                let parts = schema_reference_parts(reference);
-                let rewritten = parts.shape.and_then(parse_telo_type_ref).and_then(|(authority, type_name)| {
-                    let module = resolve_authority(authority, type_name)?;
-                    let pointer = if parts.pointer == "#" { "" } else { parts.pointer };
-                    Some(format!("{}{pointer}", canonical_type_schema_id(&module, type_name)))
-                });
+            if let Some(reference) = map.get("$ref").and_then(Value::as_str).filter(|_| !is_resolved_reference(value)) {
+                // A written id naming its module's identity already is left in place.
+                let rewritten = minted_ref(reference, resolve_authority, written).filter(|minted| minted != reference);
                 if let Some(rewritten) = rewritten {
                     copy.get_or_insert_with(|| map.clone()).insert("$ref".to_string(), Value::String(rewritten));
                 }
@@ -154,7 +212,7 @@ fn canonical_type_ref_strings(value: &Value, resolve_authority: &ShapeModuleReso
                 if key == "$ref" {
                     continue;
                 }
-                if let Some(read) = canonical_type_ref_strings(child, resolve_authority, shape_refs) {
+                if let Some(read) = canonical_type_ref_strings(child, resolve_authority, written, shape_refs) {
                     copy.get_or_insert_with(|| map.clone()).insert(key.clone(), read);
                 }
             }
@@ -214,17 +272,17 @@ fn resolved_ref_in_schema(obj: &Value) -> Option<(String, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::written_schema_id::{written_module_of, StandaloneWrittenModule, WrittenModuleCandidate, WrittenModuleGraph};
     use serde_json::json;
+    use std::sync::Arc;
 
     /// An authored reference and a `!ref` are made canonical in the declaring module, through a
     /// re-export to its owner; a pointer into the shape is kept and an unknown alias left alone.
     #[test]
     fn makes_shape_references_canonical_in_the_declaring_module() {
-        let declaring = |alias: &str, name: &str| match (alias, name) {
-            ("Lib", "Row") => Some("rows".to_string()),
-            ("Lib", _) => Some("lib".to_string()),
-            _ => None,
-        };
+        let mut scope = AliasResolver::new();
+        scope.register_import("Lib", "lib", None);
+        scope.register_resource_re_export("Lib", "Row", "rows");
         let schema = json!({
             "properties": {
                 "own": { "$ref": "telo://Self/Answer#/properties/x" },
@@ -235,7 +293,7 @@ mod tests {
             }
         });
         assert_eq!(
-            canonical_shape_schema(&schema, "app", &declaring)["properties"],
+            canonical_shape_schema(&schema, "app", &scope)["properties"],
             json!({
                 "own": { "$ref": "telo:app/Answer#/properties/x" },
                 "row": { "$ref": "telo:rows/Row" },
@@ -244,5 +302,85 @@ mod tests {
                 "local": { "$ref": "#/$defs/A" }
             })
         );
+    }
+
+    /// Two modules named `Shared`: the bare name's holder and a suffixed one importing it as
+    /// `Other`.
+    struct TwoShared;
+
+    impl WrittenModuleGraph for TwoShared {
+        fn name_of(&self, identity: &str) -> Option<&str> {
+            matches!(identity, "Shared" | "Shared-0123456789ab").then_some("Shared")
+        }
+
+        fn import_targets_of(&self, writer: &str) -> Vec<&str> {
+            if writer == "Shared-0123456789ab" { vec!["Shared"] } else { Vec::new() }
+        }
+
+        fn modules_named(&self, name: &str) -> Vec<&str> {
+            if name == "Shared" { vec!["Shared", "Shared-0123456789ab"] } else { Vec::new() }
+        }
+
+        fn source_of(&self, _: &str) -> Option<&str> {
+            None
+        }
+    }
+
+    fn suffixed_scope() -> AliasResolver {
+        let mut scope = AliasResolver::new();
+        scope.register_ungated_alias("Self", "Shared-0123456789ab");
+        scope.register_import("Other", "Shared", None);
+        scope.bind_written_modules(Arc::new(|name: &str, writer: Option<&str>| written_module_of(name, writer, &TwoShared)));
+        scope
+    }
+
+    /// A written id names the writer's own module, and the id a `!ref` mints from the holder's
+    /// name is never read as written.
+    #[test]
+    fn reads_a_written_id_from_its_writer_and_never_a_minted_one() {
+        let schema = json!({
+            "properties": {
+                "own": { "$ref": "telo:Shared/X" },
+                "holder": { "$ref": "telo://Other/X" },
+                "minted": make_ref("Other.X"),
+                "ambiguous": { "$ref": "telo:Nobody/X" }
+            }
+        });
+        let minted = json!({
+            "own": { "$ref": "telo:Shared-0123456789ab/X" },
+            "holder": { "$ref": "telo:Shared/X" },
+            "minted": { "$ref": "telo:Shared/X" },
+            "ambiguous": { "$ref": "telo:Nobody/X" }
+        });
+        let scope = suffixed_scope();
+        assert_eq!(canonical_named_shape_schema(&schema, "Shared-0123456789ab", &scope)["properties"], minted);
+        let definition = json!({ "kind": "Telo.Definition", "inputType": { "properties": { "own": { "$ref": "telo:Shared/X" }, "holder": make_ref("Other.X") } } });
+        assert_eq!(
+            registered_definition_copy(&definition, Some("Shared-0123456789ab"), &scope).unwrap()["inputType"]["properties"],
+            json!({ "own": { "$ref": "telo:Shared-0123456789ab/X" }, "holder": { "$ref": "telo:Shared/X" } })
+        );
+    }
+
+    /// A written id the rule answers two modules for, or none, stays as written.
+    #[test]
+    fn leaves_an_ambiguous_written_id_as_written() {
+        let mut scope = AliasResolver::new();
+        scope.register_ungated_alias("Self", "App");
+        scope.bind_written_modules(Arc::new(|name: &str, _: Option<&str>| {
+            (name == "Shared").then(|| {
+                WrittenModuleAnswer::Ambiguous(vec![
+                    WrittenModuleCandidate { identity: "Shared".into(), source: None },
+                    WrittenModuleCandidate { identity: "Shared-0123456789ab".into(), source: None },
+                ])
+            })
+        }));
+        let schema = json!({ "$ref": "telo:Shared/X" });
+        assert_eq!(canonical_shape_schema(&schema, "App", &scope), schema);
+        let lone = StandaloneWrittenModule { identity: "App", name: "App" };
+        assert_eq!(written_module_of("App", Some("App"), &lone), Some(WrittenModuleAnswer::Identity("App".into())));
+    }
+
+    fn make_ref(text: &str) -> Value {
+        telo_templating::make_tagged_sentinel(telo_templating::REF_ENGINE, text)
     }
 }

@@ -6,11 +6,28 @@
 //! environment rather than answering that an import exports none.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Definition;
+use crate::written_schema_id::WrittenModuleAnswer;
+
+/// The written-id rule's answers (`written_schema_id`): what a name written in a canonical id by
+/// a writer module means.
+pub type WrittenModulesAnswer = Arc<dyn Fn(&str, Option<&str>) -> Option<WrittenModuleAnswer> + Send + Sync>;
+
+/// The answers a table is bound to, by the registration that made it.
+#[derive(Clone, Default)]
+struct WrittenModulesBinding(Option<WrittenModulesAnswer>);
+
+impl fmt::Debug for WrittenModulesBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.0.is_some() { "bound" } else { "unbound" })
+    }
+}
 
 /// Why an alias-qualified kind did or did not resolve.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +51,7 @@ pub struct AliasResolver {
     ungated: HashSet<String>,
     /// `<alias>.<name>` → the module declaring an instance or named shape an import re-exports.
     re_exported_resources: HashMap<String, String>,
+    written_modules: WrittenModulesBinding,
 }
 
 impl AliasResolver {
@@ -73,6 +91,18 @@ impl AliasResolver {
     /// owner's identity.
     pub fn declaring_module(&self, alias: &str, name: &str) -> Option<&str> {
         self.re_exported_resources.get(&format!("{alias}.{name}")).or_else(|| self.import_aliases.get(alias)).map(String::as_str)
+    }
+
+    /// Answers the module a written canonical id names through `answer`.
+    pub fn bind_written_modules(&mut self, answer: WrittenModulesAnswer) {
+        self.written_modules = WrittenModulesBinding(Some(answer));
+    }
+
+    /// The module the name `name` in a canonical id `telo:<name>/<Type>` written in this scope's
+    /// module means; `None` where no registered graph answers it, which leaves the id as written.
+    pub fn written_module(&self, name: &str) -> Option<WrittenModuleAnswer> {
+        let answer = self.written_modules.0.as_ref()?;
+        answer(name, self.import_aliases.get("Self").map(String::as_str))
     }
 
     /// The module an alias names.

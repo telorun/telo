@@ -38,7 +38,7 @@ import { moduleAliasScope } from "./module-alias-scope.js";
 import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reach-sites.js";
 import { holderInputNames } from "./ref-slot.js";
 import { readArgumentMapDefault, stepArgumentMapOf, type ArgumentMapDefault } from "./argument-map-default.js";
-import { withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
+import { withCanonicalBodySchemaIds, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { isSchemaFromSite, schemaFromSites } from "./schema-from-sites.js";
 import { resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot } from "./step-slot.js";
@@ -416,10 +416,11 @@ export function templateCallSite(
     // references read through the body's lookup — a contract the entry's kind
     // derives from the entry names what the kernel's child context does.
     const siblings = bodyEntryDeclarations(manifest, module);
-    const entry = target.entry && {
-      ...target.entry,
-      metadata: { ...target.entry.metadata, module },
-      inputType: withCanonicalRefSentinels(target.entry.inputType, module, (alias, name) =>
+    const written = target.entry && withCanonicalBodySchemaIds(target.entry, module, aliases);
+    const entry = written && {
+      ...written,
+      metadata: { ...written.metadata, module },
+      inputType: withCanonicalRefSentinels(written.inputType, module, (alias, name) =>
         aliases?.declaringModule(alias, name),
       ),
     };

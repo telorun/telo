@@ -46,7 +46,7 @@ import {
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
-import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKindFor, quoteWrittenKind, withKindScopes } from "./kind-spelling.js";
+import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKindFor, quoteWrittenKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
 import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
 import {
   buildCelEnvironment,
@@ -516,6 +516,7 @@ import { Placement, provenanceOf, type CarriedCover } from "./placement.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { optionalInputReferenceMessage, optionalInputReferences } from "./optional-input-references.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
 import { needTableReportsFinding, needTypeOf } from "./need-type.js";
@@ -979,8 +980,8 @@ function shapeInstanceOf(
   const own = importPathOf(within) ?? [];
   const named = parseCanonicalTypeSchemaId(id);
   const shapeModule = named?.moduleName;
-  const metadata = (within.metadata ?? {}) as { module?: unknown; name?: unknown; resolvedModuleName?: unknown };
-  if (within.kind === "Telo.Import" && metadata.resolvedModuleName === shapeModule && typeof metadata.name === "string") {
+  const metadata = (within.metadata ?? {}) as { module?: unknown; name?: unknown; resolvedModule?: unknown };
+  if (within.kind === "Telo.Import" && metadata.resolvedModule === shapeModule && typeof metadata.name === "string") {
     return importPathThrough(within, metadata.name);
   }
   if (shapeModule === undefined || shapeModule === metadata.module) return own;
@@ -1582,7 +1583,7 @@ function reachedDefinitionsOf(
 ): ReachedDefinitions {
   const scope = registry._context();
   const entryModules = new Set(
-    declarations.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+    declarations.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
   );
   return reachedDefinitions(
     declarations,
@@ -1620,7 +1621,7 @@ function dependencyDefinitionPasses(
   const dependencies = manifests.filter((m) => m.kind === "Telo.Definition" && reached.has(m) && !reached.isOwn(m));
   if (dependencies.length === 0) return [];
   const { defs, aliases, aliasesByModule } = scope;
-  const rootModules = new Set(manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string));
+  const rootModules = new Set(manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string));
   const out: AnalysisDiagnostic[] = [];
   if (templateBody) {
     for (const definition of dependencies) reportKeyCost({ kind: "pass-reading", pass: "templateBody", declaration: definition });
@@ -2488,7 +2489,10 @@ function registryKindScopes(registry: AnalysisRegistry, manifests: readonly Reso
   return {
     aliases: ctx.aliases ?? new AliasResolver(),
     aliasesByModule: ctx.aliasesByModule ?? new Map(),
-    rootModules: new Set(manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string)),
+    rootModules: new Set(
+      manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m)).filter((m): m is string => m !== undefined),
+    ),
+    moduleNameOf: (identity) => registry.moduleNameOf(identity),
   };
 }
 
@@ -4258,6 +4262,8 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const site = namedShapeReferenceSites(region.holder as ResourceManifest, scope.rootModules, scope).find(
         (each) => pathText(each.keys) === pathText(instance.anchor),
       );
+      // A written canonical id is answered by the graph's names alone.
+      if (site?.form === "writtenId") return { places: [] };
       return { places: [], scopes: true, ...(site ? { shapes: [site.name] } : {}) };
     },
     judge: (instance, { value, door }) => {
@@ -6120,11 +6126,11 @@ function environmentRefusal(name: string, scope: AliasResolver, defs: Definition
   if (module === undefined) return `'${alias}' is no import of this module`;
   const canonical = scope.resolveEnvironment(name);
   if (canonical !== undefined) {
-    return defs.environment(canonical) ? undefined : `module '${module}' declares no 'Telo.CelEnvironment' named '${suffix}'`;
+    return defs.environment(canonical) ? undefined : `module '${printedModuleName(module)}' declares no 'Telo.CelEnvironment' named '${suffix}'`;
   }
   const exported = scope.environmentsThrough(alias);
   return (
-    `module '${module}' exports no environment of that name` +
+    `module '${printedModuleName(module)}' exports no environment of that name` +
     ` (${exported.length > 0 ? `it exports ${exported.map((each) => `'${each}'`).join(", ")}` : "it exports none"}; a library exports one through 'exports.resources')`
   );
 }
@@ -6798,7 +6804,7 @@ function browserEntriesIn(
   const doc = types
     .moduleDocuments()
     .find((candidate) =>
-      module === undefined ? rootModules.has(candidate.metadata?.name as string) : candidate.metadata?.name === module,
+      module === undefined ? rootModules.has(moduleIdentityOfDocument(candidate)!) : moduleIdentityOfDocument(candidate) === module,
     );
   return doc ? readBrowserEntries(doc).entries : [];
 }
@@ -7422,7 +7428,7 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
       }
       return found(
         "UNRESOLVED_REFERENCE",
-        `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → '${refName}' is not an exported instance of module '${module ?? aliasPrefix}' (reference a declared instance, not a kind)`,
+        `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → '${refName}' is not an exported instance of module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (reference a declared instance, not a kind)`,
       );
     }
     const localName = aliasPrefix === "Self" ? refName.slice(dot + 1) : refName;
@@ -7861,6 +7867,7 @@ export class StaticAnalyzer {
       aliases: registered.aliases!,
       aliasesByModule: registered.aliasesByModule!,
       rootModules: registration.rootModules as Set<string>,
+      moduleNameOf: (identity: string) => registration.registry.moduleNameOf(identity),
     };
     try {
       const found = withKindScopes(scopes, () => this.analyzeFindings(manifests, options, registration, zoneExportCache));
@@ -8006,7 +8013,7 @@ export class StaticAnalyzer {
     // A dependency's definition is expanded too, so its body is typed with its
     // bindings in scope, and what is found in it is its own module's to report.
     const entryModules = new Set(
-      declarations.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+      declarations.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
     );
     const isOwnDefinition = (m: ResourceManifest) => isEntryOwned(m, entryModules);
     // The definitions the analysis reads: the entry's own and each
@@ -8537,7 +8544,7 @@ export class StaticAnalyzer {
             const application = union!.declarations.find(
               (d) =>
                 (d.manifest.kind === "Telo.Application" || d.manifest.kind === "Telo.Library") &&
-                rootModules.has((d.manifest.metadata as { module?: string } | undefined)?.module ?? (d.manifest.metadata?.name as string)),
+                rootModules.has(moduleIdentityOfDocument(d.manifest)!),
             );
             const bootGraphs = inAnalysisStage("bootGraph", () => {
               const exported = importedExportDeclarations(listRequests(unionManifests), aliases);
@@ -8860,6 +8867,10 @@ export class StaticAnalyzer {
                   applicationNeedsFeed: (kind) => {
                     const definition = defs.resolve(kind);
                     return definition ? readApplicationSourceSlot(defs.effectiveSchemaOf(definition))?.feeds.needs : undefined;
+                  },
+                  runsApplication: (kind) => {
+                    const definition = defs.resolve(kind);
+                    return definition ? readApplicationSourceSlot(defs.effectiveSchemaOf(definition)) !== undefined : false;
                   },
                 },
                 libraries: options?.moduleDocuments ?? [],
@@ -9573,7 +9584,7 @@ export class StaticAnalyzer {
     const aliases = ctx.aliases!;
     const aliasesByModule = ctx.aliasesByModule ?? new Map<string, AliasResolver>();
     const rootModules = new Set(
-      union.declarations.filter((d) => isModuleKind(d.manifest.kind)).map((d) => d.manifest.metadata?.name as string),
+      union.declarations.filter((d) => isModuleKind(d.manifest.kind)).map((d) => moduleIdentityOfDocument(d.manifest) as string),
     );
     const { space } = union;
     type RunNamed = { readonly name: string; readonly scope: ScopeSite | undefined };
@@ -9665,7 +9676,7 @@ export class StaticAnalyzer {
     const { space } = union;
     const manifests = union.declarations.map((d) => d.manifest);
     const rootModules = new Set(
-      manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+      manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
     );
     const shapes = viewShapeLookup(
       { defs, aliases, aliasesByModule, rootModules },
@@ -9891,7 +9902,7 @@ export class StaticAnalyzer {
     const { space } = union;
     const manifests = union.declarations.map((d) => d.manifest);
     const rootModules = new Set(
-      manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+      manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
     );
     const { shapes, targetsOf, expandLifted, expandLibraries } = this.liftedConsumerReaders(union, registry, valueOutcomes, nested, libraries);
     const sites = new WeakMap<object, Map<string, Set<string>>>();
@@ -10080,7 +10091,7 @@ export class StaticAnalyzer {
     if (dependencyTemplated) {
       const ctx = registry._context();
       const rootModules = new Set(
-        may.declarations.filter((d) => isModuleKind(d.manifest.kind)).map((d) => d.manifest.metadata?.name as string),
+        may.declarations.filter((d) => isModuleKind(d.manifest.kind)).map((d) => moduleIdentityOfDocument(d.manifest) as string),
       );
       const scoped = scopedImportIndex(
         may.declarations,
@@ -10112,7 +10123,7 @@ export class StaticAnalyzer {
     const declarations = manifests.filter((m) => !isExpansionSentinel(m));
     const rootModules = new Set<string>();
     for (const m of declarations) {
-      if (isModuleKind(m.kind) && m.metadata?.name) rootModules.add(m.metadata.name as string);
+      if (isModuleKind(m.kind) && moduleIdentityOfDocument(m)) rootModules.add(moduleIdentityOfDocument(m)!);
     }
     const names = new ConditionedNameIndex(union);
     // A declaration holding a cut point varies with the classes deciding it.
@@ -12327,7 +12338,7 @@ export class StaticAnalyzer {
       const parent = registered ? resolveParent(registered, (k) => defs.resolve(k)) : undefined;
       if (!parent) return { resource, referrer };
       const kindOf = (d: ResourceDefinition) =>
-        d.metadata?.module ? `${d.metadata.module}.${d.metadata.name}` : d.metadata?.name;
+        d.metadata?.module ? canonicalKindName(`${d.metadata.module}.${d.metadata.name}`) : d.metadata?.name;
       for (const { declarer: ancestor, rules } of declaredResourceRules(parent, (k) => defs.resolve(k))) {
         for (const rule of rules) resource.set(rule.code, kindOf(ancestor));
       }
@@ -12749,7 +12760,7 @@ export class StaticAnalyzer {
         if (!shape) return [];
         const written = shapeSchemaWithCanonicalKinds(m.schema as Record<string, any>, shape.scope);
         const schema = canonical
-          ? canonicalShapeSchema(written, shape.ownModule, (alias, name) => shape.scope.declaringModule(alias, name))
+          ? canonicalShapeSchema(written, shape.ownModule, shape.scope)
           : written;
         return [{ m, shape, schema }];
       });
@@ -14307,6 +14318,10 @@ export class StaticAnalyzer {
           const definition = defs.resolve(kind);
           return definition ? readApplicationSourceSlot(defs.effectiveSchemaOf(definition))?.feeds.needs : undefined;
         },
+        (kind) => {
+          const definition = defs.resolve(kind);
+          return definition ? readApplicationSourceSlot(defs.effectiveSchemaOf(definition)) !== undefined : false;
+        },
       ),
     );
 
@@ -14604,13 +14619,13 @@ export class StaticAnalyzer {
     const positions = readExpansionSites(declarations, documents, ctx.definitions!, ctx.aliases, ctx.aliasesByModule);
     // Its choices, read as the root they are in its own check: every refusal an
     // error, labelled with the configurations it holds in.
-    const library = declarations.find((m) => isModuleKind(m.kind))?.metadata?.name as string | undefined;
+    const library = moduleIdentityOfDocument(declarations.find((m) => isModuleKind(m.kind)));
     const ownFiles = new Set(manifests.map((m) => (m.metadata as { source?: unknown } | undefined)?.source));
     const moduleOf = (m: ResourceManifest) => (m.metadata as { module?: unknown } | undefined)?.module;
     const dependencies = related.filter((m) =>
       m.kind === "Telo.Import"
         ? moduleOf(m) === library &&
-          typeof (m.metadata as { resolvedModuleName?: unknown }).resolvedModuleName === "string"
+          typeof (m.metadata as { resolvedModule?: unknown }).resolvedModule === "string"
         : moduleOf(m) !== library && !isModuleKind(m.kind),
     );
     const set = [...declarations, ...dependencies.filter((m) => !isExpansionSentinel(m))];

@@ -9,7 +9,7 @@ What an analyzer answers when asked what a module does — the `outlineVersion: 
 - `telo.yaml` — the entry module, a `Telo.Application` or a `Telo.Library`. Every module it imports sits beside it, under the vector's own directory, imported by relative path; nothing is fetched.
 - `outline.json` — the outline of that module: the analysis's facet over its module graph, with the entry module doc as the graph's root and its name as the entry module.
 
-A vector analyzes clean: no load error and no error diagnostic. Ids are the module graph's — `<module>\u0000<kind>\u0000<name>` for a resource, `#step:` / `#entry:` / `#target:` rows beneath it — so a runner compares the document as JSON, ids included.
+A vector analyzes clean: no load error and no error diagnostic. Ids are the module graph's — `<module>\u0000<kind>\u0000<name>` for a resource, `#step:` / `#entry:` / `#target:` rows beneath it — so a runner compares the document as JSON, ids included. The `<module>` segment of an id is the module's identity: its `metadata.name`, or, when two modules of the graph share that name, `<name>-<first 12 lowercase hex of SHA-256 of the portable spelling of its canonical source>` — a `file:` source as its URL path relative to the directory of the entry's — so ids do not depend on the machine or where the vector is checked out. A `module` or `canonicalKind` field prints the name.
 
 Every value the document carries as written — a matcher's in `match`, a call's `inputs`, a step's `predicate`, a boot target's `when`, an input's `default` — is in one encoding, so a literal can never read as an expression:
 
@@ -29,6 +29,7 @@ Three fields the document carries beyond the module graph's own words:
 
 - `application` — inputs bound to the environment and the command line, a secret with a default it never shows, an Application need, a gated inline boot target, a step body with both branches of an `if`, entry points labelled by an entry list's matcher and by a top-level matcher of a kind the module declares itself, a catch ladder answering per code across a route's list and its server's scope list (undecided entries, an unbounded union's one answer for any other code), and an unreached resource.
 - `library` — a Library's variables, secrets and resource input, its own need and an imported library's need reaching it unsupplied (fields with no environment name), and its exported instance as the root.
+- `modules-sharing-a-name` — two imported libraries both named `Shared`, each exporting an instance the application boots: the later one's ids carry its suffixed identity, while `module` and `canonicalKind` print `Shared`.
 - `router-on-two-servers` — one router mounted on two servers, one rendering a code with a `when:` naming it, the other with a catch-all: coverage is per code, so the code is `covered` and each server's rung names its own entry.
 - `written-values` — the literal mapping `{ tag: cel, source: "1+1" }` beside `!cel "1+1"` in a step's `inputs`, the same literal as an element of a matcher list and as a variable's default, a `!ref` at a reference slot inside a call's `inputs`, and typed expression matchers: an `!interpolate` matcher of an entry list and a top-level `!cel` matcher of a kind the module declares.
 

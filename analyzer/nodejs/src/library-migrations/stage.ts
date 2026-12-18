@@ -27,6 +27,8 @@ import { expansionBody, expansionTagOf, isExpansionSentinel } from "@telorun/tem
 import type { DefinitionRegistry } from "../definition-registry.js";
 import { isKindDocument } from "../kind-declaration.js";
 import { exportOwner, filesOf, importTarget, kindDocumentIn, moduleNameOf } from "../loaded-kind-scope.js";
+import { moduleIdentityOf } from "../module-identity.js";
+import { loadedWrittenModules, writtenModuleIdentity, writtenModuleOf } from "../written-schema-id.js";
 import type { LoadedFile, LoadedGraph, LoadedModule } from "../loaded-types.js";
 import { isModuleKind } from "../module-kinds.js";
 import { reachedModuleSources } from "../module-origin.js";
@@ -64,6 +66,8 @@ import { applyMigrationRule, cloneMigrationTree, type BindingReading, type KindS
 /** A library whose module doc declares migrations. */
 interface MigratingLibrary {
   readonly name: string;
+  /** The library's module identity, what its kinds are registered under. */
+  readonly identity: string;
   readonly source: string;
   /** The library's source as its importers requested it. */
   readonly requested: string;
@@ -130,9 +134,11 @@ function migratingLibraries(graph: LoadedGraph): Map<string, MigratingLibrary> {
     const doc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind));
     const migrations = readLibraryMigrations(doc);
     const name = moduleNameOf(mod);
-    if (!name || migrations.length === 0) continue;
-    out.set(name, {
+    const identity = moduleIdentityOf(graph, mod);
+    if (!name || !identity || migrations.length === 0) continue;
+    out.set(identity, {
       name,
+      identity,
       source: mod.owner.source,
       requested: mod.owner.requestedUrl,
       migrations: [...migrations].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)),
@@ -316,7 +322,7 @@ class ModuleStage {
     if (this.shapes.has(id)) return this.shapes.get(id) ?? undefined;
     this.shapes.set(id, null);
     const parsed = parseCanonicalTypeSchemaId(id);
-    const mod = parsed ? [...this.graph.modules.values()].find((m) => moduleNameOf(m) === parsed.moduleName) : undefined;
+    const mod = parsed ? [...this.graph.modules.values()].find((m) => moduleIdentityOf(this.graph, m) === parsed.moduleName) : undefined;
     const doc = mod
       ? filesOf(mod)
           .flatMap((f) => f.manifests)
@@ -331,12 +337,18 @@ class ModuleStage {
       for (const [key, child] of Object.entries(node)) {
         const parts = key === "$ref" && typeof child === "string" ? schemaReferenceParts(child) : undefined;
         const ref = parts?.shape !== undefined ? parseTeloTypeRef(parts.shape) : null;
+        const written = parts?.shape !== undefined && !ref ? parseCanonicalTypeSchemaId(parts.shape) : null;
+        const pointer = parts && parts.pointer !== "#" ? parts.pointer : "";
         if (ref) {
           const own = ref.authority === "Self" || ref.authority === moduleNameOf(mod);
           const target = own ? mod : exportOwner(this.graph, mod, ref.authority, ref.typeName);
-          const name = target ? moduleNameOf(target) : undefined;
-          const pointer = parts!.pointer === "#" ? "" : parts!.pointer;
+          const name = target ? moduleIdentityOf(this.graph, target) : undefined;
           out[key] = name ? `${canonicalTypeSchemaId(name, ref.typeName)}${pointer}` : child;
+        } else if (written) {
+          // A written canonical id names a module by name, read where the shape is written.
+          const graph = loadedWrittenModules(this.graph);
+          const name = writtenModuleIdentity(writtenModuleOf(written.moduleName, graph.keyOf(mod.owner.source), graph.graph));
+          out[key] = name ? `${canonicalTypeSchemaId(name, written.typeName)}${pointer}` : child;
         } else out[key] = canonical(child);
       }
       return out;
@@ -351,8 +363,8 @@ class ModuleStage {
       const name = typeRef ? typeRef.typeName : dot > 0 ? written.slice(dot + 1) : written;
       const own = alias === undefined || alias === "Self" || alias === moduleNameOf(mod);
       const target = own ? mod : exportOwner(this.graph, mod, alias!, name);
-      const moduleName = target ? moduleNameOf(target) : undefined;
-      return moduleName ? canonicalTypeSchemaId(moduleName, name) : undefined;
+      const module = target ? moduleIdentityOf(this.graph, target) : undefined;
+      return module ? canonicalTypeSchemaId(module, name) : undefined;
     };
     const read = foldTypeExtends(canonical(schema) as Record<string, any>, (doc as { extends?: unknown }).extends, (parent) => {
       const parent_ = parentId(parent);
@@ -429,8 +441,8 @@ class ModuleStage {
   /** Whether `library` declares the type `name`: a kind or a named shape. */
   declares(library: MigratingLibrary, name: string): boolean {
     return (
-      this.defs.resolve(`${library.name}.${name}`) !== undefined ||
-      this.namedShape(canonicalTypeSchemaId(library.name, name)) !== undefined
+      this.defs.resolve(`${library.identity}.${name}`) !== undefined ||
+      this.namedShape(canonicalTypeSchemaId(library.identity, name)) !== undefined
     );
   }
 
@@ -465,34 +477,35 @@ class ModuleStage {
     if (typeof doc.kind !== "string") return false;
     if (doc.kind === "Telo.JsonSchema") return true;
     const identity = this.kindIdentity(doc.kind, mod);
-    const definition = identity ? this.defs.resolve(`${identity.moduleName}.${identity.name}`) : undefined;
+    const definition = identity ? this.defs.resolve(`${identity.module}.${identity.name}`) : undefined;
     return inheritedCapability(definition, (k) => this.defs.resolve(k)) === "Telo.Type";
   }
 
   /** The canonical identity of a kind as written in `mod` (this module by default). */
-  kindIdentity(written: string, mod: LoadedModule = this.mod): { moduleName: string; name: string } | undefined {
-    if (written.startsWith("Telo.")) return { moduleName: "Telo", name: written.slice("Telo.".length) };
+  kindIdentity(written: string, mod: LoadedModule = this.mod): { module: string; name: string } | undefined {
+    if (written.startsWith("Telo.")) return { module: "Telo", name: written.slice("Telo.".length) };
     const found = kindDocumentIn(this.graph, mod, written);
     if (found && typeof found.doc.metadata?.name === "string") {
-      return { moduleName: found.moduleName, name: found.doc.metadata.name };
+      const module = moduleIdentityOf(this.graph, found.module);
+      return module ? { module, name: found.doc.metadata.name } : undefined;
     }
     const dot = written.indexOf(".");
     if (dot <= 0) return undefined;
     const prefix = written.slice(0, dot);
     const own = prefix === "Self" || prefix === moduleNameOf(mod);
     const target = own ? mod : importTarget(this.graph, mod, prefix);
-    const moduleName = target ? moduleNameOf(target) : undefined;
-    return moduleName ? { moduleName, name: written.slice(dot + 1) } : undefined;
+    const module = target ? moduleIdentityOf(this.graph, target) : undefined;
+    return module ? { module, name: written.slice(dot + 1) } : undefined;
   }
 
   /** A type's current schema: a kind's effective schema, or a named shape's. */
-  schemaOf(target: { moduleName: string; name: string }): Record<string, any> | undefined {
-    const key = `${target.moduleName}.${target.name}`;
+  schemaOf(target: { module: string; name: string }): Record<string, any> | undefined {
+    const key = `${target.module}.${target.name}`;
     if (!this.schemaCache.has(key)) {
       const definition = this.defs.resolve(key);
       const schema = definition
         ? (this.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined)
-        : this.namedShape(canonicalTypeSchemaId(target.moduleName, target.name));
+        : this.namedShape(canonicalTypeSchemaId(target.module, target.name));
       this.schemaCache.set(key, schema ?? null);
     }
     return this.schemaCache.get(key) ?? undefined;
@@ -511,7 +524,7 @@ class ModuleStage {
     const found = new Map<string, Candidate>();
     if (declaration) this.declaration(value, [], found);
     else {
-      const schema = this.schemaOf({ moduleName: target.library.name, name: target.type });
+      const schema = this.schemaOf({ module: target.library.identity, name: target.type });
       if (schema) this.walk(value, schema, [], found, [{ path: [], library: target.library }]);
       else this.legacyBody(value, [], target.library, found);
     }
@@ -530,7 +543,7 @@ class ModuleStage {
       if (!isMigrationMap(decl) || typeof decl.kind !== "string") continue;
       const identity = this.kindIdentity(decl.kind);
       if (!identity) continue;
-      const library = this.libraries.get(identity.moduleName);
+      const library = this.libraries.get(identity.module);
       const own = library ? [...owned, { path: standing.path, library }] : [];
       if (library) this.add(found, { library, type: identity.name, path: standing.path, declaration: true });
       const schema = this.schemaOf(identity);
@@ -558,7 +571,7 @@ class ModuleStage {
       }
       if (!isMigrationMap(at)) continue;
       if (typeof at.kind === "string") {
-        if (this.kindIdentity(at.kind)?.moduleName === library.name) this.declaration(at, standing.path, found);
+        if (this.kindIdentity(at.kind)?.module === library.identity) this.declaration(at, standing.path, found);
         continue;
       }
       for (const [key, child] of Object.entries(at)) this.legacy(child, [...standing.path, key], library, found);
@@ -629,10 +642,10 @@ class ModuleStage {
     const libraryModule = [...this.graph.modules.values()].find((m) => m.owner.source === library.source);
     const reExports = prefix !== "Self" && libraryModule !== undefined && importTarget(this.graph, libraryModule, prefix) !== undefined;
     if (prefix !== "Self" && !reExports) return { kind: written };
-    if (moduleNameOf(this.mod) === library.name) return { kind: `Self.${name}` };
+    if (moduleIdentityOf(this.graph, this.mod) === library.identity) return { kind: `Self.${name}` };
     for (const file of filesOf(this.mod)) {
       for (const [alias, edge] of this.graph.importEdges.get(file.source) ?? []) {
-        if (edge.targetModuleName === library.name) return { kind: `${alias}.${name}` };
+        if (edge.targetModule === library.identity) return { kind: `${alias}.${name}` };
       }
     }
     return {
@@ -996,7 +1009,7 @@ class ModulePass {
       current = applied.value;
       if (declaration && isMigrationMap(current) && typeof current.kind === "string") {
         const identity = this.stage.kindIdentity(current.kind);
-        const owner = identity ? this.libraries.get(identity.moduleName) : undefined;
+        const owner = identity ? this.libraries.get(identity.module) : undefined;
         if (!identity || !owner) {
           this.remember(current, input, next);
           break;
@@ -1240,7 +1253,7 @@ function retypeKindOnlyDeclarations(
     for (const [name, entry] of Object.entries(entries)) {
       if (!isMigrationMap(entry) || typeof entry.kind !== "string") continue;
       const identity = stage.kindIdentity(entry.kind);
-      const library = identity ? libraries.get(identity.moduleName) : undefined;
+      const library = identity ? libraries.get(identity.module) : undefined;
       if (!identity || !library || stage.declares(library, identity.name)) continue;
       if (!stage.removedKinds(library).has(identity.name)) continue;
       const path: ValuePath = [block, name];
@@ -1382,7 +1395,7 @@ function validateConverged(stage: ModuleStage, value: unknown, target: TypeTarge
   const identity =
     declaration && isMigrationMap(value) && typeof value.kind === "string"
       ? stage.kindIdentity(value.kind)
-      : { moduleName: target.library.name, name: target.type };
+      : { module: target.library.identity, name: target.type };
   const schema = identity ? stage.schemaOf(identity) : undefined;
   if (!schema) return undefined;
   let data = value;

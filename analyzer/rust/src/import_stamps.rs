@@ -12,8 +12,9 @@ use serde_json::Value;
 /// The stamps an import carries about its target.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportStamps {
-    /// `metadata.resolvedModuleName`: the target library's name, when the import resolved.
-    pub resolved_module_name: Option<String>,
+    /// `metadata.resolvedModule`: the target library's module identity (`module_identity`), when
+    /// the import resolved.
+    pub resolved_module: Option<String>,
     /// `metadata.resolvedNamespace`: the target library's `metadata.namespace`.
     pub resolved_namespace: Option<String>,
     /// `metadata.exportedKinds`: the target's `exports.kinds` gate as bare suffixes; `None` for a

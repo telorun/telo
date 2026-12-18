@@ -1144,11 +1144,11 @@ export function importsClosure(manifests: readonly ResourceManifest[]): (module:
   const direct = new Map<string, string[]>();
   for (const m of manifests) {
     if (m.kind !== "Telo.Import") continue;
-    const meta = m.metadata as { module?: unknown; resolvedModuleName?: unknown } | undefined;
-    if (typeof meta?.module !== "string" || typeof meta.resolvedModuleName !== "string") continue;
+    const meta = m.metadata as { module?: unknown; resolvedModule?: unknown } | undefined;
+    if (typeof meta?.module !== "string" || typeof meta.resolvedModule !== "string") continue;
     const list = direct.get(meta.module);
-    if (list) list.push(meta.resolvedModuleName);
-    else direct.set(meta.module, [meta.resolvedModuleName]);
+    if (list) list.push(meta.resolvedModule);
+    else direct.set(meta.module, [meta.resolvedModule]);
   }
   const closures = new Map<string, Set<string>>();
   return (module, target) => {

@@ -3,6 +3,7 @@ import type { CelProgramSite } from "@telorun/templating";
 import type { Document } from "yaml";
 import type { LibraryMigrationOutcome } from "./library-migrations/stage.js";
 import type { FileMigrations } from "./migrations/driver.js";
+import type { ModuleIdentities } from "./module-identity.js";
 import type { DocumentPosition } from "./position-metadata.js";
 import type { AnalysisDiagnostic, Range } from "./types.js";
 import type { AstDocument } from "./yaml-ast.js";
@@ -69,8 +70,8 @@ export interface LoadedModule {
 }
 
 /** Resolved Telo.Import edge: where the import points and what library
- *  identity it resolves to. Carrying the name on the edge means
- *  `flattenForAnalyzer` can stamp `metadata.resolvedModuleName` from this
+ *  identity it resolves to. Carrying the identity on the edge means
+ *  `flattenForAnalyzer` can stamp `metadata.resolvedModule` from this
  *  single source rather than re-deriving the target from manifest metadata,
  *  which would silently miss whenever a future projection forgets to stamp
  *  `metadata.source` consistently. */
@@ -82,11 +83,13 @@ export interface ImportEdge {
    *  this (minus its version), since it names the module's location
    *  independently of what the module declares about itself. */
   targetRef: string;
-  /** Target library's `metadata.name`. Never absent: an import whose target
-   *  names no library identity registers no edge at all and is reported in
+  /** Target library's module identity (`module-identity.ts`): its
+   *  `metadata.name` unless another module of the graph holds that name — the
+   *  name itself until the load assigns identities. Never absent: an import
+   *  whose target names no library registers no edge at all and is reported in
    *  `LoadedGraph.errors`, so an edge that exists is one every consumer can
    *  resolve a kind through. */
-  targetModuleName: string;
+  targetModule: string;
   /** DEPRECATED. Target library's `metadata.namespace`, or `null` when it
    *  declares none. Feeds only the legacy `<namespace>/<module>#<Kind>` form
    *  of `x-telo-ref`; nothing else reads it. */
@@ -157,6 +160,10 @@ export interface LoadedGraph {
    *  it independently re-resolves an import (the analyzer already sees repointed
    *  `importEdges`). Empty when no module identity appeared at two sources. */
   overrides: Map<string, string>;
+  /** Every module's identity and the name it carries, assigned after version
+   *  reconciliation; read through `moduleIdentitiesOf`, which assigns one for a
+   *  graph built without it. */
+  moduleIdentities?: ModuleIdentities;
   /** Deprecation diagnostics from the loader's migration phase, scoped to the
    *  ENTRY's own module (owner + its `include:` partials). A migration rewrites
    *  always — the runtime must read artifacts published years ago — but reports

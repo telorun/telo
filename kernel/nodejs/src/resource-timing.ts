@@ -59,12 +59,14 @@ export function startTiming(emit: EmitEvent, event: string): TimingStart | undef
   return { at: process.hrtime.bigint(), memoryBytes };
 }
 
-/** The timing event's payload. */
+/** The timing event's payload; `module` is the module's name, read through
+ *  `moduleNameOf` from the identity the resource carries. */
 export function resourceTiming(
   resource: ResourceManifest,
   id: string,
   started: TimingStart,
   outcome: string,
+  moduleNameOf: (identity: string) => string,
 ): Record<string, unknown> {
   const startedAt = started.at;
   const module = resource.metadata.module;
@@ -72,7 +74,7 @@ export function resourceTiming(
     resource: {
       kind: resource.kind,
       name: resource.metadata.name,
-      ...(typeof module === "string" ? { module } : {}),
+      ...(typeof module === "string" ? { module: moduleNameOf(module) } : {}),
       id,
     },
     // Monotonic, so a consumer can nest one resource's window inside another's.

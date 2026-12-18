@@ -170,7 +170,7 @@ pub fn importers_by_module_of(manifests: &[StampedDocument], root_modules: &Hash
         if document.kind() != Some(IMPORT) {
             continue;
         }
-        let (Some(alias), Some(module)) = (document.name().filter(|a| !a.is_empty()), document.import.resolved_module_name.as_deref())
+        let (Some(alias), Some(module)) = (document.name().filter(|a| !a.is_empty()), document.import.resolved_module.as_deref())
         else {
             continue;
         };
@@ -273,9 +273,9 @@ mod tests {
         let a = json!({ "kind": "Telo.Import", "metadata": { "name": "Kv" }, "source": "./kv" });
         let b = json!({ "kind": "Telo.Import", "metadata": { "name": "Store" }, "source": "../kv" });
         let mut entry = StampedDocument { manifest: &a, source: "/app/telo.yaml", module: Some("App"), import: Default::default() };
-        entry.import.resolved_module_name = Some("kv".to_string());
+        entry.import.resolved_module = Some("kv".to_string());
         let mut library = StampedDocument { manifest: &b, source: "/lib/telo.yaml", module: Some("lib"), import: Default::default() };
-        library.import.resolved_module_name = Some("kv".to_string());
+        library.import.resolved_module = Some("kv".to_string());
         let importers = importers_by_module_of(&[entry, library], &["App".to_string()].into());
         assert_eq!(
             importers["kv"],

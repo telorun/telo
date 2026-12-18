@@ -277,7 +277,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
     if (!schema || typeof schema !== "object") return undefined;
     const moduleScope = declaringModuleScope(module, scope.aliases, compileScope);
     const declaringModule = (alias: string, name: string) => moduleScope.declaringModule(alias, name);
-    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, declaringModule);
+    return canonicalShapeSchema(withCanonicalRefSentinels(schema, module, declaringModule) as Schema, module, moduleScope);
   };
 
   const judged = new Set<string>();

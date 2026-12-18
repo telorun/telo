@@ -334,7 +334,7 @@ describe("template body: reference slots inside entries", () => {
   it("leaves a published dependency's body alone", () => {
     const diags = analyze(
       queryKind,
-      { kind: "Telo.Import", metadata: { name: "Lib", resolvedModuleName: "lib", module: "app" }, source: "lib" } as unknown as ResourceManifest,
+      { kind: "Telo.Import", metadata: { name: "Lib", resolvedModule: "lib", module: "app" }, source: "lib" } as unknown as ResourceManifest,
       template({ invoke: { kind: "sql.Query", name: "query" } }),
       { kind: "Telo.Application", metadata: { name: "app" } } as unknown as ResourceManifest,
     );

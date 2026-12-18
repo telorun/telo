@@ -1,0 +1,25 @@
+# Shares its name with ./b; its `Client` takes an integer.
+kind: Telo.Library
+metadata: { name: Shared, version: 1.0.0 }
+exports: { kinds: [Client], resources: [client] }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+capability: Telo.Invocable
+schema: { type: object }
+inputType: { type: object, properties: { output: { type: integer } }, required: [output] }
+outputType: { type: object, properties: { doubled: { type: integer } }, required: [doubled] }
+resources:
+  - kind: Telo.Value
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { output: { type: integer } }, required: [output] }
+    value:
+      doubled: !cel "inputs.output * 2"
+invoke: !ref answer
+inputs:
+  output: !cel "inputs.output"
+---
+kind: Self.Client
+metadata: { name: client }

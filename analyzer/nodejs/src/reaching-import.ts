@@ -5,6 +5,7 @@ import { instancesOf, moduleInstanceTree, ROOT_INSTANCE, type ModuleInstance } f
 import type { ModuleDocuments } from "./module-documents.js";
 import { writtenAt, type WrittenAt } from "./diagnostic-identity.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedModuleName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -120,8 +121,8 @@ export function entryImports(manifests: readonly ResourceManifest[], rootModules
   }
   for (const { member, top, path } of scopedImportMembers(manifests)) {
     const topMeta = top.metadata as { name?: string; source?: string; module?: string } | undefined;
-    const meta = member.metadata as { name?: unknown; resolvedModuleName?: string; scopeHolders?: string[] };
-    if (!isEntry(topMeta?.module) || typeof meta.name !== "string" || !meta.resolvedModuleName) continue;
+    const meta = member.metadata as { name?: unknown; resolvedModule?: string; scopeHolders?: string[] };
+    if (!isEntry(topMeta?.module) || typeof meta.name !== "string" || !meta.resolvedModule) continue;
     out.push({
       manifest: member,
       anchor: {
@@ -212,9 +213,9 @@ export function reachedInstances<E extends EntryImport>(
 /** A `Telo.Import` stamped with the module it reaches, as an edge. */
 function importEdgeOf(m: ResourceManifest): ImportEdge | undefined {
   if (m.kind !== "Telo.Import") return undefined;
-  const meta = m.metadata as { name?: unknown; resolvedModuleName?: string; resolvedSource?: string };
-  if (typeof meta?.name !== "string" || !meta.resolvedModuleName) return undefined;
-  return { manifest: m, alias: meta.name, target: meta.resolvedModuleName, ...(meta.resolvedSource ? { source: meta.resolvedSource } : {}) };
+  const meta = m.metadata as { name?: unknown; resolvedModule?: string; resolvedSource?: string };
+  if (typeof meta?.name !== "string" || !meta.resolvedModule) return undefined;
+  return { manifest: m, alias: meta.name, target: meta.resolvedModule, ...(meta.resolvedSource ? { source: meta.resolvedSource } : {}) };
 }
 
 const ownerOf = (m: ResourceManifest) => (m.metadata as { module?: string } | undefined)?.module;
@@ -244,7 +245,8 @@ function edgesByOwner(edges: readonly ImportEdge[]): Map<string, ImportEdge[]> {
  * the defect is written in the dependency — the place the dependency's own
  * check reports it at, carried as `data.writtenAt` so that finding covers this
  * one — or `null` for a refusal the import's context makes, which no
- * dependency's own check reports and nothing covers.
+ * dependency's own check reports and nothing covers. `module` is the
+ * dependency's identity, printed by its name.
  */
 export function importAnchoredDiagnostic(
   code: string,
@@ -257,7 +259,7 @@ export function importAnchoredDiagnostic(
     severity: DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `Imported library '${module}', reached through import '${via.alias}': ${message}`,
+    message: `Imported library '${printedModuleName(module)}', reached through import '${via.alias}': ${message}`,
     data: {
       filePath: via.filePath,
       path: via.path,

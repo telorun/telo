@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use serde_json::{json, Value};
 use telo_analyzer::{
-    analyze, assemble_graph_diagnostics, load_graph, locate_diagnostic, LoadError, ManifestLoader,
-    ManifestSource, ReadManifest,
+    analyze, analyze_loaded_graph, assemble_graph_diagnostics, DependencyAnalysisOptions, load_graph, locate_diagnostic, unapplied_library_migrations, LoadError,
+    ManifestLoader, ManifestSource, ReadManifest,
 };
 
 /// Files by absolute path; a directory reads its `telo.yaml`.
@@ -274,4 +274,36 @@ fn a_name_declared_through_extends_is_not_a_legacy_reference_form() {
         "kind: Telo.Application\nmetadata: { name: ExtendsApp }\ntargets:\n  - { invoke: { kind: Self.Child, name: child } }\n---\nkind: Telo.Definition\nmetadata: { name: Base }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    name: { type: string }\n---\nkind: Telo.Definition\nmetadata: { name: Child }\nextends: Self.Base\n",
     )];
     assert_eq!(check(&files, "/ws/telo.yaml"), json!([]));
+}
+
+#[test]
+fn an_unapplied_library_migration_names_its_library_by_name_when_two_modules_share_it() {
+    let files = [
+        ("/ws/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ../a, B: ../b }\n---\nkind: B.Thing\nmetadata: { name: thing }\nold: x\n"),
+        ("/ws/a/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\n"),
+        ("/ws/b/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object, properties: { new: { type: string } } }\n"),
+    ];
+    let loader = ManifestLoader::new(vec![Box::new(MemorySource(
+        files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect(),
+    ))]);
+    let graph = load_graph(&loader, "/ws/app/telo.yaml").expect("graph loads");
+    let found = unapplied_library_migrations(&graph);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].library, "Shared");
+    assert!(found[0].message(|file| file.to_string()).contains("imports.B: Shared (/ws/b"));
+}
+
+#[test]
+fn a_shape_chain_through_a_module_sharing_a_name_closes_no_cycle() {
+    let files = [
+        ("/ws/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ../a, B: ../b }\n"),
+        ("/ws/a/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { resources: [X] }\n---\nkind: Telo.JsonSchema\nmetadata: { name: X }\nschema: { type: string }\n"),
+        ("/ws/b/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nimports: { Other: ../a }\nexports: { resources: [X, Y] }\n---\nkind: Telo.JsonSchema\nmetadata: { name: X }\nschema:\n  allOf:\n    - { $ref: \"telo://Self/Y\" }\n---\nkind: Telo.JsonSchema\nmetadata: { name: Y }\nschema:\n  allOf:\n    - { $ref: \"telo://Other/X\" }\n"),
+    ];
+    let loader = ManifestLoader::new(vec![Box::new(MemorySource(
+        files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect(),
+    ))]);
+    let graph = load_graph(&loader, "/ws/app/telo.yaml").expect("graph loads");
+    let found = analyze_loaded_graph(&graph, &DependencyAnalysisOptions { store: None, memo: None }).diagnostics;
+    assert_eq!(found, vec![], "a library's own verdict, not only the entry's");
 }

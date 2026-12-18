@@ -52,7 +52,7 @@ pub fn canonical_kind_schema(m: &Value, module: Option<&str>, scope: &KindDocume
     }
     let Some(module) = module else { return Some(schema.clone()) };
     let module_scope = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-    Some(canonical_shape_schema(schema, module, &|alias: &str, name: &str| module_scope.declaring_module(alias, name).map(str::to_string)))
+    Some(canonical_shape_schema(schema, module, module_scope))
 }
 
 /// Whether `error` is the schema pattern seam's refusal of a pattern `schema` holds.

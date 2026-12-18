@@ -59,6 +59,7 @@ import { parseExportEntry } from "./flatten-for-analyzer.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { isModuleKind } from "./module-kinds.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { scopedMemberId } from "./node-identity.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
@@ -386,7 +387,7 @@ export function walkBootGraph<T>(
 ): BootGraph<T> {
   const { aliases, aliasesByModule, rootModules, app } = scope;
   const { logic } = side;
-  const appModule = app ? (moduleOf(app) ?? (app.metadata?.name as string)) : ([...rootModules][0] ?? "");
+  const appModule = app ? moduleIdentityOfDocument(app)! : ([...rootModules][0] ?? "");
   const startable = startableReader(scope);
 
   // A library's declarations, as written.
@@ -759,9 +760,9 @@ export function graphDeclarationOf(graph: CallGraph, id: string): string {
 export function readBootTargets(input: BootTargetsInput, ownerOf: (id: string) => string): BootGraph<boolean> {
   const { rootModules, graph } = input;
   const root = input.manifests.find(
-    (m) => (m.kind === "Telo.Application" || m.kind === "Telo.Library") && rootModules.has(moduleOf(m) ?? (m.metadata?.name as string)),
+    (m) => (m.kind === "Telo.Application" || m.kind === "Telo.Library") && rootModules.has(moduleIdentityOfDocument(m)!),
   );
-  const rootModule = root ? (moduleOf(root) ?? (root.metadata?.name as string)) : undefined;
+  const rootModule = root ? moduleIdentityOfDocument(root) : undefined;
   const startable = startableReader(input);
   const inEntry = (m: ResourceManifest) => {
     const module = moduleOf(m);
@@ -888,7 +889,7 @@ export function liftedBootGraphs(inputs: LiftedBootInputs): BootGraphs {
   const { union, graph, names, application, rootModules } = inputs;
   const { space } = union;
   const app = application?.manifest;
-  const module = app ? (moduleOf(app) ?? (app.metadata?.name as string)) : ([...rootModules][0] ?? "");
+  const module = app ? moduleIdentityOfDocument(app)! : ([...rootModules][0] ?? "");
   const byManifest = new Map<ResourceManifest, ConditionedDeclaration>(union.declarations.map((d) => [d.manifest, d]));
   const unionFrame = (declaration: ConditionedDeclaration, keys: Keys): BootFrame => ({
     declaration: declaration.manifest,

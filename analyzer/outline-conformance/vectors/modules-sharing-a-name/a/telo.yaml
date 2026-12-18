@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: Shared, version: 0.1.0, description: Sweeps the first store. }
+exports: { kinds: [Sweeper], resources: [sweeper] }
+---
+kind: Telo.Definition
+metadata: { name: Sweeper, description: Sweeps a store once. }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/shared.mjs&local_path=./nodejs/src/index.ts#Sweeper]
+schema: { type: object, properties: { interval: { type: integer } } }
+---
+kind: Self.Sweeper
+metadata: { name: sweeper }
+interval: 5

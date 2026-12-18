@@ -27,6 +27,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::module_identity::module_identity_of;
 use crate::finishing_pipeline::file_cover_key;
 use crate::loaded_types::LoadedGraph;
 use crate::module_origin::reached_module_sources;
@@ -101,11 +102,16 @@ pub fn reached_library_documents(graph: &LoadedGraph) -> Vec<SourcedDocument<'_>
                 && reached.contains(source.as_str())
                 && module.owner.module_document().and_then(name_of).is_some()
         })
-        .flat_map(|(_, module)| module.files())
-        .flat_map(|file| {
-            file.documents()
-                .filter(|manifest| kind_of(manifest).is_some_and(is_module_document))
-                .map(|manifest| SourcedDocument { manifest, module: None, source: &file.source })
+        .flat_map(|(source, module)| {
+            // A module document carries its identity only where that is not its name.
+            let identity = module_identity_of(graph, source);
+            module.files().flat_map(move |file| {
+                file.documents().filter(|manifest| kind_of(manifest).is_some_and(is_module_document)).map(move |manifest| SourcedDocument {
+                    manifest,
+                    module: identity.filter(|identity| name_of(manifest) != Some(*identity)),
+                    source: &file.source,
+                })
+            })
         })
         .collect()
 }

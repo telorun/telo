@@ -19,6 +19,8 @@
  */
 
 import { scopedImportMembers, scopedImportPlace, scopeHoldersOf } from "./scoped-import-identity.js";
+import { printedModuleName } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** How the tree reads a module and its imports. */
 export interface ModuleInstanceSource<I> {
@@ -101,28 +103,28 @@ export const ROOT_INSTANCE = "";
 
 /**
  * The tree of a flattened set, read off its `Telo.Import` documents — every
- * module's, each stamped with the module it reached (`resolvedModuleName`) and
+ * module's, each stamped with the module it reached (`resolvedModule`) and
  * whether that is a shared library (`sharedLibrary`). The root is the set's own
- * module documents ({@link ROOT_INSTANCE}); a library is keyed by its name.
+ * module documents ({@link ROOT_INSTANCE}); a library is keyed by its identity,
+ * and a shared one's instance path is its name.
  */
 export function moduleInstanceTreeOfSet(
   manifests: readonly { kind?: unknown; metadata?: Record<string, unknown> }[],
 ): { tree: ModuleInstance<ImportDocument>; rootModules: ReadonlySet<string> } {
   const rootModules = new Set<string>();
   for (const m of manifests) {
-    if ((m.kind === "Telo.Application" || m.kind === "Telo.Library") && typeof m.metadata?.name === "string") {
-      rootModules.add(m.metadata.name);
-    }
+    const identity = moduleIdentityOfDocument(m);
+    if ((m.kind === "Telo.Application" || m.kind === "Telo.Library") && identity !== undefined) rootModules.add(identity);
   }
   const ownerOf = (module: unknown): string =>
     typeof module !== "string" || rootModules.has(module) ? ROOT_INSTANCE : module;
   const importsBy = new Map<string, ImportDocument[]>();
   const shared = new Set<string>();
   const add = (meta: Record<string, unknown>, module: unknown, holders?: readonly string[], field?: string): void => {
-    if (typeof meta.name !== "string" || typeof meta.resolvedModuleName !== "string") return;
+    if (typeof meta.name !== "string" || typeof meta.resolvedModule !== "string") return;
     const imp: ImportDocument = {
       alias: meta.name,
-      target: meta.resolvedModuleName,
+      target: meta.resolvedModule,
       ...(typeof meta.resolvedSource === "string" ? { source: meta.resolvedSource } : {}),
       ...(holders ? { holders } : {}),
       ...(meta.sharedLibrary === true ? { shared: true } : {}),
@@ -152,7 +154,7 @@ export function moduleInstanceTreeOfSet(
     aliasOf: (imp) => imp.alias,
     holdersOf: (imp) => imp.holders ?? [],
     isShared: (module) => shared.has(module),
-    nameOf: (module) => module,
+    nameOf: (module) => printedModuleName(module),
   });
   return { tree, rootModules };
 }

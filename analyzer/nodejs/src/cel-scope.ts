@@ -36,7 +36,7 @@ import {
 } from "./cel-environment.js";
 import { celSchemaResolver } from "./cel-schema-resolver.js";
 import { chainForwardIn, chainSchemaIn } from "./cel-schema-node.js";
-import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
+import { canonicalShapeSchema, NO_SHAPE_SCOPE } from "./resolve-schema-type-refs.js";
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { schemaReferenceParts } from "./schema-reference.js";
 import type { ModuleGlobals } from "./flatten-for-analyzer.js";
@@ -110,7 +110,7 @@ import { auditFlagsOf, type CallableFlags, type CallableFlagsIndex } from "./cal
 import { declaredDocument } from "./referenced-shape.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot, type StepSlot } from "./step-slot.js";
-import { withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
+import { withCanonicalBodySchemaIds, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
 import {
   computedProducers,
@@ -1263,9 +1263,15 @@ export class CelScopeResolver {
       const definition = defs.resolve(declaringScope?.resolveKind(kind) ?? kind) ?? defs.resolve(kind);
       return definition ? (defs.effectiveSchemaOf(definition) as Record<string, any> | undefined) : undefined;
     };
-    this.bodyScopes = templateBodies(m, defs, aliases, scopes).map((template) => {
+    this.bodyScopes = templateBodies(m, defs, aliases, scopes).map((written) => {
       // A body entry is authoring data, so a named contract is still a `!ref`;
       // it is read in the canonical form a registered resource carries.
+      const manifest = withCanonicalBodySchemaIds(
+        written.manifest,
+        declaringModule,
+        declaringScope && "declaringModule" in declaringScope ? (declaringScope as AliasResolver) : undefined,
+      );
+      const template = manifest === written.manifest ? written : { ...written, manifest };
       const inputType = (template.manifest as Record<string, any>).inputType;
       const body =
         inputType === undefined
@@ -1571,9 +1577,8 @@ export class CelScopeResolver {
         // The shape's own module's import aliases: the root's table for an
         // entry module, a library's own otherwise.
         const scope = scopes.rootModules.has(module) ? aliases : scopes.aliasesByModule.get(module);
-        const declaringModule = (alias: string, name: string) =>
-          scope && "declaringModule" in scope ? (scope as AliasResolver).declaringModule(alias, name) : undefined;
-        const canonical = canonicalShapeSchema(schema, module, declaringModule);
+        const shapeScope = scope && "declaringModule" in scope ? (scope as AliasResolver) : NO_SHAPE_SCOPE;
+        const canonical = canonicalShapeSchema(schema, module, shapeScope);
         return plain ? plainFormSchema(canonical) : canonical;
       });
       known.set(shapes, resolver);

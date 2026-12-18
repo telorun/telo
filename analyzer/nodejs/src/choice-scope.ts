@@ -28,6 +28,7 @@ import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./modu
 import { isModuleKind } from "./module-kinds.js";
 import { needTypeOf, readNeeds, type NeedTypeShape } from "./need-type.js";
 import type { NeedTable, NeedTableEntry } from "./need-table.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** What a `resources.<name>` read of a need reaches: the need the environment
  *  or the importer is read for, or a supply at an import (a fulfilment, or a
@@ -73,7 +74,7 @@ export function choiceScopeOf(
   const aliasesByModule = ctx.aliasesByModule ?? new Map();
   const rootModules = new Set<string>();
   for (const m of manifests) {
-    if (isModuleKind(m.kind) && typeof m.metadata?.name === "string") rootModules.add(m.metadata.name);
+    if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined) rootModules.add(moduleIdentityOfDocument(m)!);
   }
   let names: ReadonlyMap<string, ReadonlySet<string>> | undefined;
   const callNames = () => (names ??= moduleCallNamesByModule(manifests));
@@ -93,7 +94,7 @@ export function choiceScopeOf(
   });
   const moduleDocs = new Map<string, ResourceManifest>();
   for (const m of manifests) {
-    if (isModuleKind(m.kind) && typeof m.metadata?.name === "string") moduleDocs.set(m.metadata.name, m);
+    if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined) moduleDocs.set(moduleIdentityOfDocument(m)!, m);
   }
   const fieldsOf = (shape: NeedTypeShape | undefined) =>
     (shape?.fields ?? {}) as Readonly<Record<string, Record<string, unknown>>>;

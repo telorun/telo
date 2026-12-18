@@ -26,7 +26,9 @@
 //! `exports` entry or an earlier marked import is a duplicate, reported at the later import.
 //!
 //! Read over a loaded graph, as written: a kind spelled through an import resolves through that
-//! import's own re-exports, computed ones included.
+//! import's own re-exports, computed ones included. A kind and a shape are keyed by the source of
+//! the module declaring them, since two modules may share a name, and a written canonical id
+//! `telo:<Module>/<Shape>` names the module the written-id rule answers (`written_schema_id`).
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -51,6 +53,7 @@ use crate::schema_reference::schema_reference_parts;
 use crate::system_kinds::{APPLICATION, LIBRARY};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
+use crate::written_schema_id::{loaded_written_modules, written_module_of, LoadedWrittenModules, WrittenModuleGraph};
 use crate::zone_slot::required_zone_kind;
 
 const KINDS: &str = "kinds";
@@ -221,7 +224,8 @@ struct KindNode<'g> {
 impl<'g> KindNode<'g> {
     fn of(module: &'g LoadedModule, module_name: &'g str, document: &'g Value) -> Self {
         Self {
-            key: format!("{module_name}.{}", name_of(document).unwrap_or_default()),
+            // Keyed by the declaring module's source: two modules may share a name.
+            key: format!("{}\0{}", module.owner.source, name_of(document).unwrap_or_default()),
             module,
             module_name,
             document,
@@ -252,6 +256,13 @@ struct Shape<'g> {
     owner: &'g LoadedModule,
     owner_name: &'g str,
     name: String,
+}
+
+impl Shape<'_> {
+    /// The shape's key: its declaring module's source and its name.
+    fn key(&self) -> String {
+        format!("{}\0{}", self.owner.owner.source, self.name)
+    }
 }
 
 fn is_kind_doc(document: &Value) -> bool {
@@ -288,6 +299,8 @@ struct ReexportReader<'g> {
     chains: HashMap<String, Rc<Vec<KindNode<'g>>>>,
     slots: HashMap<String, Rc<Vec<SlotKind<'g>>>>,
     zones: HashMap<String, Rc<Vec<KindNode<'g>>>>,
+    /// The written-id rule's reading of the graph, read on the first written id.
+    written: Option<LoadedWrittenModules>,
 }
 
 impl<'g> ReexportReader<'g> {
@@ -299,6 +312,7 @@ impl<'g> ReexportReader<'g> {
             chains: HashMap::new(),
             slots: HashMap::new(),
             zones: HashMap::new(),
+            written: None,
         }
     }
 
@@ -328,12 +342,14 @@ impl<'g> ReexportReader<'g> {
             return LibraryReexports::default();
         }
 
-        // The marked imports by the module each reaches: the first marking wins.
+        // The marked imports by the module each reaches, keyed by its source: the first marking
+        // wins.
+        let library_source = library.owner.source.as_str();
         let mut alias_of_owner: HashMap<&str, &str> = HashMap::new();
         for alias in &marked {
-            let name = import_target(self.graph, library, alias).and_then(module_name_of);
-            if let Some(name) = name.filter(|name| *name != library_name) {
-                alias_of_owner.entry(name).or_insert(alias);
+            let Some(target) = import_target(self.graph, library, alias) else { continue };
+            if module_name_of(target).is_some() && target.owner.source != library_source {
+                alias_of_owner.entry(target.owner.source.as_str()).or_insert(alias);
             }
         }
 
@@ -350,18 +366,18 @@ impl<'g> ReexportReader<'g> {
         while index < reached.len() {
             let node = reached[index].clone();
             index += 1;
-            if !node.is_abstract && node.module_name != library_name {
+            if !node.is_abstract && node.source() != library_source {
                 kinds.insert(node.key.clone(), node.clone());
             }
             for shape in self.shapes_named_by(&node) {
-                resources.insert(format!("{}\0{}", shape.owner_name, shape.name), shape);
+                resources.insert(shape.key(), shape);
             }
-            if !selected.contains_key(&node.key) && !alias_of_owner.contains_key(node.module_name) {
+            if !selected.contains_key(&node.key) && !alias_of_owner.contains_key(node.source()) {
                 continue;
             }
             for slot in self.slots_of(&node).iter() {
                 let Some(target) = slot.node.as_ref() else { continue };
-                if target.is_abstract || target.module_name == library_name || !seen.insert(target.key.clone()) {
+                if target.is_abstract || target.source() == library_source || !seen.insert(target.key.clone()) {
                     continue;
                 }
                 reached.push(target.clone());
@@ -373,7 +389,7 @@ impl<'g> ReexportReader<'g> {
             let Some(target) = import_target(self.graph, library, alias) else { continue };
             for (shape, kind) in self.instances_of(target) {
                 if seen.contains(&kind.key) {
-                    resources.insert(format!("{}\0{}", shape.owner_name, shape.name), shape);
+                    resources.insert(shape.key(), shape);
                 }
             }
         }
@@ -382,14 +398,14 @@ impl<'g> ReexportReader<'g> {
         while index < resources.len() {
             let shape = resources[index].clone();
             for next in self.shapes_named_by_shape(&shape) {
-                resources.entry(format!("{}\0{}", next.owner_name, next.name)).or_insert(next);
+                resources.entry(next.key()).or_insert(next);
             }
             index += 1;
         }
 
         let mut candidates: Vec<ComputedReexport> = Vec::new();
         for node in kinds.values() {
-            if let Some(alias) = alias_of_owner.get(node.module_name) {
+            if let Some(alias) = alias_of_owner.get(node.source()) {
                 if exports_kind(node.module, node.name()) {
                     candidates.push(ComputedReexport {
                         list: KINDS,
@@ -401,7 +417,7 @@ impl<'g> ReexportReader<'g> {
             }
         }
         for shape in resources.values() {
-            if let Some(alias) = alias_of_owner.get(shape.owner_name) {
+            if let Some(alias) = alias_of_owner.get(shape.owner.owner.source.as_str()) {
                 if exports_resource(shape.owner, &shape.name) {
                     candidates.push(ComputedReexport {
                         list: RESOURCES,
@@ -634,7 +650,7 @@ impl<'g> ReexportReader<'g> {
                 let parts = schema_reference_parts(reference);
                 let Some(named) = parts.shape.and_then(|id| self.shape_of_id(module, id)) else { continue };
                 let Some(schema) = shape_schema_of(&named) else { continue };
-                if !entered.insert(format!("{}\0{}\0{}\0{one}", named.owner_name, named.name, parts.pointer)) {
+                if !entered.insert(format!("{}\0{}\0{one}", named.key(), parts.pointer)) {
                     continue;
                 }
                 let Some(target) = resolve_schema_pointer(schema, parts.pointer).filter(|target| target.is_object()) else { continue };
@@ -746,13 +762,19 @@ impl<'g> ReexportReader<'g> {
     }
 
     /// The shape a non-local `$ref`'s id names in `module`: authored `telo://<Alias>/<Shape>`
-    /// through `module`'s imports, canonical `telo:<Module>/<Shape>` by its module's name.
+    /// through `module`'s imports, a written `telo:<Module>/<Shape>` by the written-id rule.
     fn shape_of_id(&mut self, module: &'g LoadedModule, id: &str) -> Option<Shape<'g>> {
         if let Some((authority, type_name)) = parse_telo_type_ref(id) {
             return self.shape_owned_by(module, Some(authority), type_name);
         }
         let (module_name, type_name) = parse_canonical_type_schema_id(id)?;
-        self.module_named(module_name).map(|(owner, owner_name)| Shape { owner, owner_name, name: type_name.to_string() })
+        let graph = self.graph;
+        let written = self.written.get_or_insert_with(|| loaded_written_modules(graph));
+        let answer = written_module_of(module_name, written.key_of(&module.owner.source), written)?;
+        let source = written.source_of(answer.identity()?)?.to_string();
+        let owner = graph.modules.get(&source)?;
+        let owner_name = module_name_of(owner)?;
+        Some(Shape { owner, owner_name, name: type_name.to_string() })
     }
 
     /// Each shape or instance a `$ref` or plain `!ref` under `value` names; a `!ref` to a name in
@@ -784,9 +806,6 @@ impl<'g> ReexportReader<'g> {
         }
     }
 
-    fn module_named(&self, name: &str) -> Option<(&'g LoadedModule, &'g str)> {
-        self.graph.modules.values().find_map(|module| module_name_of(module).filter(|own| *own == name).map(|own| (module, own)))
-    }
 }
 
 /// The string entries of a module's own `exports.<list>`, or `None` when it declares no list.

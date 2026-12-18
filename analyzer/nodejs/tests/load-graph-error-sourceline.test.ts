@@ -164,6 +164,6 @@ describe("Loader.loadGraph — error sourceLine", () => {
     expect(graph.errors[0].fromSource).toBe("/ws/lib/telo.yaml");
     expect(graph.errors[0].reason).toBe("unusable-target");
     // The valid import in the same graph is unaffected.
-    expect(graph.importEdges.get("/ws/telo.yaml")?.get("Lib")?.targetModuleName).toBe("lib");
+    expect(graph.importEdges.get("/ws/telo.yaml")?.get("Lib")?.targetModule).toBe("lib");
   });
 });

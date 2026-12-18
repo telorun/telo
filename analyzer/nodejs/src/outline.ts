@@ -28,6 +28,7 @@ import { accessChains } from "./cel-access-chains.js";
 import { nodeIdFor, type CallGraph } from "./call-graph.js";
 import type { CatchLadder, CatchListAnswer, ScopeRung, SiteLadder } from "./catch-scope.js";
 import { readDeprecation, type Deprecation } from "./deprecation.js";
+import { canonicalKindName } from "./kind-spelling.js";
 import type { ContractDirection } from "./extends-resolution.js";
 import { readGraphMatch, type GraphEdge, type GraphNode, type GraphRow, type ModuleGraph } from "./module-graph.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
@@ -243,6 +244,8 @@ export interface OutlineSources {
   started: StartedDeclarations;
   /** A kind resolved in its declaring module's scope. */
   definition(kind: string, module?: string): ResourceDefinition | undefined;
+  /** The name reader: the name a module identity carries. */
+  moduleName(identity: string): string;
   ladder: CatchLadder;
   /** The analysis's need table: the inputs' needs are read from it alone. */
   needs: NeedTable | undefined;
@@ -434,8 +437,8 @@ function outlineResource(
     id: node.id,
     name: node.name,
     kind: node.kind,
-    ...(node.canonicalKind ? { canonicalKind: node.canonicalKind } : {}),
-    ...(node.module ? { module: node.module } : {}),
+    ...(node.canonicalKind ? { canonicalKind: canonicalKindName(node.canonicalKind, sources.moduleName) } : {}),
+    ...(node.module ? { module: sources.moduleName(node.module) } : {}),
     ...(node.external ? { external: true } : {}),
     ...(node.alias ? { alias: node.alias } : {}),
     ...(node.ownership === "injected" ? { injected: true } : {}),
@@ -674,7 +677,7 @@ function inputsOf(
       });
     }
     for (const entry of sources.needs?.environment ?? []) {
-      const input = needInput(entry, readBy);
+      const input = needInput(entry, readBy, sources.moduleName);
       const requirement = requirements.inputs.find((i) => i.block === "needs" && i.name === input.name);
       out.push({
         ...input,
@@ -711,7 +714,7 @@ function inputsOf(
     });
   }
   for (const entry of sources.needs?.entries ?? []) {
-    if (entry.supply === "importer") out.push(needInput(entry, readBy));
+    if (entry.supply === "importer") out.push(needInput(entry, readBy, sources.moduleName));
   }
   return out;
 }
@@ -722,6 +725,7 @@ function inputsOf(
 function needInput(
   entry: NeedEnvironmentEntry | NeedImporterEntry,
   readBy: (key: string) => OutlineRead[],
+  moduleName: (identity: string) => string,
 ): OutlineInput {
   const fields: Record<string, OutlineNeedField> = {};
   if (entry.supply === "environment") {
@@ -737,7 +741,7 @@ function needInput(
     block: "needs",
     name: entry.path.join("."),
     fields,
-    type: entry.need.type ?? entry.need.kind,
+    type: entry.need.type === undefined ? entry.need.kind : canonicalKindName(entry.need.type, moduleName),
     required: !entry.need.optional,
     readBy: entry.path.length === 1 ? readBy(`resources\0${entry.path[0]}`) : [],
   };

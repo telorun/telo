@@ -34,7 +34,10 @@ export interface SharedLibrary {
    *  any `#sha256-` pin, so two imports of the same source at different
    *  integrity are different libraries, which is the truth. */
   readonly url: string;
+  /** The library's module identity, which its import alias names. */
   readonly module: string;
+  /** The library's name, which a refusal shows. */
+  readonly moduleName: string;
   /** The alias of the import that instantiated it, named in a conflict. */
   readonly owner: string;
   readonly context: ModuleContext;
@@ -112,7 +115,7 @@ export function assertSharedInputsAgree(
   const conflict = (block: string, key: string, detail?: string): never => {
     throw new RuntimeError(
       "ERR_SHARED_LIBRARY_CONFLICT",
-      `Import '${alias}' and import '${entry.owner}' both reach module '${entry.module}', which ` +
+      `Import '${alias}' and import '${entry.owner}' both reach module '${entry.moduleName}', which ` +
         `declares 'lifecycle: shared' — one instantiation for the whole application — but they ` +
         `supply different values for ${block}.${key}${detail ? ` (${detail})` : ""}. Make the two ` +
         `imports agree, or make the library 'lifecycle: isolated'.`,

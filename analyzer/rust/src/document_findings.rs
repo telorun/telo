@@ -23,7 +23,6 @@ use crate::schema_compile_findings::schema_compile_findings;
 use crate::schema_in_place_cycle_findings::schema_in_place_cycle_findings;
 use crate::types::AnalysisDiagnostic;
 use crate::validate_extends::{validate_extends, KindDocument};
-use crate::validate_input_defaults::{canonical_in_module, InputDefaultsScope};
 use crate::validate_provider_coherence::validate_provider_coherence;
 
 /// What the kind stages read.
@@ -53,14 +52,14 @@ pub fn kind_document_findings(graph: &LoadedGraph, kinds: &[KindDocument], plane
 /// `inputShapeLookup`: each named shape by canonical id as the plain reader takes it, canonical in
 /// the module declaring it, each read once; none where the reader holds no class of it — absent,
 /// or not read.
-pub fn input_shape_lookup<'a>(shapes: &'a NamedShapeReader, scope: &'a InputDefaultsScope) -> impl Fn(&str) -> Option<Value> + 'a {
+pub fn input_shape_lookup<'a>(shapes: &'a NamedShapeReader) -> impl Fn(&str) -> Option<Value> + 'a {
     let known: RefCell<HashMap<String, Option<Value>>> = RefCell::default();
     move |id: &str| {
         if let Some(schema) = known.borrow().get(id) {
             return schema.clone();
         }
         let schema = match (parse_canonical_type_schema_id(id), shapes.answer(id)) {
-            (Some((module, _)), ShapeAnswer::Present([class, ..])) => Some(canonical_in_module(&class.schema, module, scope)),
+            (Some(_), ShapeAnswer::Present([class, ..])) => Some(class.schema.clone()),
             _ => None,
         };
         known.borrow_mut().insert(id.to_string(), schema.clone());

@@ -26,6 +26,7 @@
  *
  * Browser-safe.
  */
+import { printedModuleName } from "./kind-spelling.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { KeyCoverage } from "./cel-site-solve.js";
@@ -562,7 +563,7 @@ export function doorRequests(
       for (const d of scope.union.declarations) {
         const name = d.manifest.metadata?.name;
         if (typeof name !== "string" || moduleOfManifest(d.manifest) !== module || !isModuleInstanceDeclaration(d.manifest)) continue;
-        guardName(scope, name, `for the declarations of module '${module}', among them the one named`);
+        guardName(scope, name, `for the declarations of module '${printedModuleName(module)}', among them the one named`);
       }
       return whole().filter((m) => moduleOfManifest(m) === module && isModuleInstanceDeclaration(m) && !analysisOnly(m));
     },

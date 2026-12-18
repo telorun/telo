@@ -7,6 +7,7 @@
 use std::collections::{HashSet, VecDeque};
 
 use crate::loaded_types::{LoadedFile, LoadedGraph, LoadedModule};
+use crate::module_identity::declared_module_name;
 use crate::metadata_stamps::{metadata_stamp_message, written_metadata_stamps, METADATA_RESERVED_FIELD};
 use crate::reaching_import::{import_anchored_diagnostic, ReachingImport};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource, WrittenAt};
@@ -37,7 +38,7 @@ pub fn metadata_stamp_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic
                     let written = stamp.data.as_ref().map(WrittenAt::of);
                     out.push(import_anchored_diagnostic(
                         METADATA_RESERVED_FIELD,
-                        &next.target_module_name,
+                        declared_module_name(module).unwrap_or(&next.target_module),
                         &via,
                         &stamp.message,
                         written,

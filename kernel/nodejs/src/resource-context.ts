@@ -829,13 +829,13 @@ export class ResourceContextImpl implements ResourceContext {
   get meter(): Meter {
     const module = this.metadata?.module;
     return (this.#meter ??= this.kernel.meterForModule(
-      typeof module === "string" ? module : this.kernel.moduleNameDeclaringKind(this.#resolvedKind),
+      typeof module === "string" ? module : this.kernel.moduleIdentityDeclaringKind(this.#resolvedKind),
     ));
   }
 
   /** Instruments under the scope of the module declaring this resource's kind. */
   get controllerMeter(): Meter {
-    return (this.#controllerMeter ??= this.kernel.meterForModule(this.kernel.moduleNameDeclaringKind(this.#resolvedKind)));
+    return (this.#controllerMeter ??= this.kernel.meterForModule(this.kernel.moduleIdentityDeclaringKind(this.#resolvedKind)));
   }
 
   invoke<TInputs>(
@@ -1148,7 +1148,13 @@ export class ResourceContextImpl implements ResourceContext {
     const checked = checkObservation(label, pointer, observes, observation);
     this.#needObservations?.record(pointer);
     const shape = needTypeOf(this.kernel.getAnalysisRegistry().resolveDefinition(fulfilment.type));
-    compareObservation(this.outermostNeed(needPath), fulfilment.type, shape?.features ?? [], checked);
+    compareObservation(
+      this.outermostNeed(needPath),
+      fulfilment.type,
+      shape?.features ?? [],
+      checked,
+      this.moduleContext as unknown as KindSpelling,
+    );
   }
 
   #synthesizedSchemaAt: ((place: readonly string[]) => Record<string, unknown> | undefined) | undefined;

@@ -92,7 +92,7 @@ mod tests {
         let edge = ImportEdge {
             target_source: "file:///m/lib/telo.yaml".to_string(),
             target_ref: "./lib".to_string(),
-            target_module_name: "Lib".to_string(),
+            target_module: "Lib".to_string(),
         };
         let owner = Owner { label: "Telo.Import/Lib", source: "file:///m/telo.yaml" };
         let Err(refusal) = import_spec(&document, &edge, owner, "imports.Lib", "Lib") else {

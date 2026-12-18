@@ -24,7 +24,8 @@ use telo_templating::{expansion_tag_of, is_tagged_sentinel, EXPANSION_MARKER};
 use super::declaration::{read_library_migrations, root_kind_written, LibraryMigration};
 use super::r#match::migration_match_holds;
 use crate::loaded_types::{LoadedFile, LoadedGraph};
-use crate::reaching_import::{import_reach, module_name_of};
+use crate::module_identity::module_identity_of;
+use crate::reaching_import::import_reach;
 use crate::system_kinds::{is_module_document, DEFINITION};
 use crate::types::{kind_of, Position};
 
@@ -96,8 +97,8 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
     let mut scanned: HashMap<&str, Vec<ScannedMap>> = HashMap::new();
     let mut out = Vec::new();
     for (library_source, migrations) in &libraries {
-        let Some(name) = module_name_of(graph, library_source) else { continue };
-        let Some(via) = reach.of(name) else { continue };
+        let Some(identity) = module_identity_of(graph, library_source) else { continue };
+        let Some(via) = reach.of(identity) else { continue };
         let library_doc = graph.modules[*library_source].owner.module_document();
         let exported_kinds: HashSet<&str> = library_doc
             .and_then(|doc| doc.get("exports"))
@@ -146,7 +147,7 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
         out.push(UnappliedLibraryMigration {
             import_file: via.file_path.clone(),
             import_path: via.path.clone(),
-            library: name.to_string(),
+            library: graph.module_identities.name_of(identity).to_string(),
             library_source: library_file.requested_url.clone(),
             migration: migration.code.clone(),
             node_file: map.file.source.clone(),

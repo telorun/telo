@@ -835,8 +835,8 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
     if (entry.kind !== "Telo.Import") continue;
     const owner = moduleOf(entry);
     if (owner !== undefined && !rootModules.has(owner)) continue;
-    const meta = entry.metadata as { name?: unknown; resolvedModuleName?: unknown; source?: string };
-    const target = meta.resolvedModuleName;
+    const meta = entry.metadata as { name?: unknown; resolvedModule?: unknown; source?: string };
+    const target = meta.resolvedModule;
     if (typeof target !== "string" || typeof meta.name !== "string") continue;
     if (Object.keys(readSuppliedResources(entry)).length === 0) continue;
     const library = input.moduleDocuments.find((documents) => documents.module === target);

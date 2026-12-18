@@ -43,6 +43,7 @@ import {
 import { enclosingKeys, fieldPlace, type ReadReporter } from "./read-place.js";
 import { readCatchesFor } from "./catches-for-slot.js";
 import { raiseSites, withinHolder } from "./raises-slot.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** One entry of an outcome list, as written. */
 export interface OutcomeEntry {
@@ -739,7 +740,7 @@ export class CatchLadder {
     const exported = new Map<string, Set<string>>();
     for (const doc of this.declarations.moduleDocuments()) {
       const names = (doc as { exports?: { resources?: unknown } }).exports?.resources;
-      const module = doc.metadata?.name as string | undefined;
+      const module = moduleIdentityOfDocument(doc);
       if (!Array.isArray(names) || !module) continue;
       exported.set(module, new Set(names.filter((n): n is string => typeof n === "string" && !n.includes("."))));
     }

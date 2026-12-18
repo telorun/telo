@@ -24,7 +24,7 @@ const app = {
 
 const libImport = {
   kind: "Telo.Import",
-  metadata: { name: "Sql", resolvedModuleName: "sql" },
+  metadata: { name: "Sql", resolvedModule: "sql" },
   source: "./sql",
 } as unknown as ResourceManifest;
 
@@ -36,7 +36,7 @@ const connectionAbstract = {
 
 const sqliteImport = {
   kind: "Telo.Import",
-  metadata: { name: "Sqlite", resolvedModuleName: "sqlite" },
+  metadata: { name: "Sqlite", resolvedModule: "sqlite" },
   source: "./sqlite",
 } as unknown as ResourceManifest;
 

@@ -75,6 +75,7 @@ import {
 import { inputRequirements, requirementDimensions } from "./input-requirements.js";
 import { answerLookup, importPathThrough, manifestNames, referenceLookup } from "./scoped-name-resolver.js";
 import type { ReferenceBinding } from "./resolved-reference.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** What the registry answers for one configuration of a manifest set: the
  *  view a running configuration's context holds (`forConfiguration`). */
@@ -160,7 +161,7 @@ export class ManifestAnalysis {
   ) {
     const rootModules = new Set<string>();
     for (const m of manifests) {
-      if (isModuleKind(m.kind) && m.metadata?.name) rootModules.add(m.metadata.name as string);
+      if (isModuleKind(m.kind) && moduleIdentityOfDocument(m)) rootModules.add(moduleIdentityOfDocument(m)!);
     }
     this.scopes = { aliasesByModule: ctx.aliasesByModule, rootModules, libraries: ctx.libraries };
   }
@@ -346,6 +347,7 @@ export class ManifestAnalysis {
       callGraph: this.callGraph,
       started: this.started,
       definition: (kind, module) => deps.definition(kind, module),
+      moduleName: (identity) => this.ctx.defs.moduleNameOf(identity),
       ladder: this.catchLadder,
       needs: this.needs?.table,
       requirements: this.applicationRequirements,

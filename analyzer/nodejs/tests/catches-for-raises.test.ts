@@ -1,6 +1,7 @@
 import { collectFilePositions } from "../src/diagnostic-location.js";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
+import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { collectModuleDocuments } from "../src/index.js";
 import { flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
@@ -259,6 +260,21 @@ mounts: [{ mount: !ref orders${mount} }]
   it("joins every code a list declares where an importer may mount it", async () => {
     const library = "kind: Telo.Library\nmetadata: { name: Shop }\nexports: { resources: [orders] }";
     expect(await findings(router(catchAll), kinds(), library)).toEqual([["CEL_UNKNOWN_FIELD", "routes[0].catches[0].body"]]);
+  });
+
+  it("joins every code a list declares where an importer may mount it, in a library sharing its name", async () => {
+    // `b` sorts after `a`, so its identity is suffixed: its exports are still its own.
+    const library = "kind: Telo.Library\nmetadata: { name: Shop }\nexports: { resources: [orders] }";
+    const files = {
+      "/app/telo.yaml": "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ./a/telo.yaml, B: ./b/telo.yaml }\n",
+      "/app/a/telo.yaml": "kind: Telo.Library\nmetadata: { name: Shop }\n",
+      "/app/b/telo.yaml": `${library}\n${kinds()}${router(catchAll)}`,
+    };
+    const graph = await new Loader([inMemorySource(files)]).loadGraph("/app/telo.yaml", { desugarImports: true });
+    const { diagnostics } = await analyzeLoadedGraph(graph);
+    expect(
+      diagnostics.map((d) => [d.code, (d.data as { filePath?: string }).filePath, (d.data as { path?: string }).path]),
+    ).toEqual([["CEL_UNKNOWN_FIELD", "/app/b/telo.yaml", "routes[0].catches[0].body"]]);
   });
 
   it("types another module's mount kind by its two annotations alone", async () => {

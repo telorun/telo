@@ -8,7 +8,7 @@ import { BUILTIN_VOCABULARY_NOT_A_MODULE } from "../builtin-vocabulary.js";
 import { type DeclaredDefinition } from "../declared-definition.js";
 import { type ResourceManifest } from "@telorun/sdk";
 import { computeSuggestKind } from "../kind-suggest.js";
-import { quoteKind, quoteKindFor, quotedKindOf } from "../kind-spelling.js";
+import { quoteKind, quoteKindFor, quotedKindOf, printedModuleName } from "../kind-spelling.js";
 import { readDeprecation } from "../deprecation.js";
 import { removedKindReason, undeclaredKindMessage } from "../undeclared-kind.js";
 import { reportOwnStage } from "../cel-site-judgements.js";
@@ -42,7 +42,7 @@ export function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifes
         code: "KIND_NOT_EXPORTED",
         source: SOURCE,
         message:
-          `Kind ${quoteKind(`${declared.module}.${m.kind.slice(m.kind.indexOf(".") + 1)}`, undefined, m.kind)} is not exported by module '${declared.module}'. ` +
+          `Kind ${quoteKind(`${declared.module}.${m.kind.slice(m.kind.indexOf(".") + 1)}`, undefined, m.kind)} is not exported by module '${printedModuleName(declared.module)}'. ` +
           `Add '${m.kind.slice(m.kind.indexOf(".") + 1)}' to that module's exports.kinds ` +
           `to make it importable. Exported kinds: ${declared.exported.join(", ") || "(none)"}.`,
         data: { resource, filePath, path: "kind" },

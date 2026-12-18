@@ -18,6 +18,7 @@ import { isScopeMemberDeclaration } from "./scope-members.js";
 import { importPathOf } from "./scoped-name-resolver.js";
 import type { TemplateBodyResources } from "./template-body-resources.js";
 import { applyObservedStateNode, applyReadingNode } from "./validate-observed-state.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /**
  * Kernel global names available in every CEL evaluation context at runtime.
@@ -119,14 +120,15 @@ export function buildKernelGlobalsIndex(
       | Record<string, any>
       | undefined);
 
-  const entryDecided = narrowing?.(entryDoc?.metadata?.name as string | undefined);
+  const entryModule = moduleIdentityOfDocument(entryDoc as ResourceManifest | undefined);
+  const entryDecided = narrowing?.(entryModule);
   const entrySchema = globalsSchema(
     blocksOf(entryDoc, entryDecided),
     narrowedNeeds(
       buildResourcesSchema(
         declarations,
         resources,
-        entryDoc?.metadata?.name as string | undefined,
+        entryModule,
         functions,
         analysisOnly,
       ),

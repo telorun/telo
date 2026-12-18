@@ -83,18 +83,18 @@ function aliasedManifests(step: Record<string, unknown>) {
   // `Console.ReadLine` must resolve through `aliases.resolveKind` to
   // `console.ReadLine` before its config is validated.
   const app = { kind: "Telo.Application", metadata: { name: "app" }, targets: [] };
-  // `resolvedModuleName` is what the loader stamps once it has read the
+  // `resolvedModule` is what the loader stamps once it has read the
   // target's Telo.Library doc. Stated explicitly here because nothing ever
   // derives a module name from the source string — an import with no resolved
   // identity registers no alias at all.
   const runImport = {
     kind: "Telo.Import",
-    metadata: { name: "Run", resolvedModuleName: "run" },
+    metadata: { name: "Run", resolvedModule: "run" },
     source: "run",
   };
   const consoleImport = {
     kind: "Telo.Import",
-    metadata: { name: "Console", resolvedModuleName: "console" },
+    metadata: { name: "Console", resolvedModule: "console" },
     source: "console",
   };
   const seq = { kind: "Run.Sequence", metadata: { name: "Loop" }, steps: [step] };

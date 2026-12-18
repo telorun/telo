@@ -30,7 +30,7 @@ import type { DispatchCaller } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
 import { ModuleFunctionTable, splitQualifiedCall } from "./module-functions.js";
 import type { NeedFulfilment } from "./need-fulfilment.js";
-import { quoteKind, resolvedReference, type AnalysisRegistry } from "@telorun/analyzer";
+import { quoteKind, resolvedReference, type AnalysisRegistry, type KindSpelling } from "@telorun/analyzer";
 
 /** Where a call through an import alias stands. */
 export type ImportedFunctionTarget =
@@ -64,15 +64,18 @@ function collectSecretValues(secrets: Record<string, unknown>): Set<string> {
  *  carrying the resolved module and the kind's name, so a caller holding the
  *  definitions can first ask whether the module declares the kind at all. */
 export class KindNotExportedError extends Error {
+  /** @param module the module's identity; `names` names it in the message. */
   constructor(
     readonly kind: string,
     readonly module: string,
     readonly name: string,
     alias: string,
     exported: readonly string[],
+    names: KindSpelling,
   ) {
     super(
-      `Kind ${quoteKind(`${module}.${name}`, undefined, kind)} is not exported by module '${module}' (imported as '${alias}'). ` +
+      `Kind ${quoteKind(`${module}.${name}`, names, kind)} is not exported by module ` +
+        `'${names.moduleNameOf?.(module) ?? module}' (imported as '${alias}'). ` +
         `Exported kinds: ${exported.join(", ")}`,
     );
   }
@@ -185,6 +188,11 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   setAnalysisView(view: AnalysisRegistry | undefined): void {
     this._analysisView = view;
+  }
+
+  override moduleNameOf(identity: string): string {
+    const view = this.analysisView;
+    return view ? view.moduleNameOf(identity) : super.moduleNameOf(identity);
   }
 
   /** This module's view, else the nearest enclosing module's. */
@@ -385,6 +393,16 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     this.ungatedAliases.add(alias);
   }
 
+  /** The module's own kinds, ungated: `Self` and the name its file writes, each
+   *  naming its identity — the key every table holds it under. */
+  registerOwnModule(name: string, identity: string): void {
+    this.registerUngatedAlias("Self", identity);
+    this.registerUngatedAlias(name, identity);
+    this._ownName = name;
+  }
+
+  private _ownName: string | undefined;
+
   /** `canonical` as this module spells it: through the first import, in
    *  registration order, that reaches it — undefined when none does. */
   override spellKind(canonical: string): string | undefined {
@@ -456,7 +474,8 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   /** Build this module's flattened export tables from `exports.resources` / `exports.kinds`.
    *  A resource entry is a local export (no alias) or a re-export `Alias.Name` (alias set); a
    *  kind entry is a local kind (no alias) or a re-export `Alias.Kind` (alias set). A local
-   *  export gets a fresh terminal getter / `<module>.<Kind>` canonical; a re-export copies the
+   *  export gets a fresh terminal getter / `<identity>.<Kind>` canonical, the module named
+   *  `moduleName` in a refusal; a re-export copies the
    *  source import's terminal getter / already-canonical kind by reference, collapsing the chain
    *  to a single hop. Called once by the Telo.Import controller after this module's own imports
    *  have initialized (leaves-first), so re-export sources are already registered — an
@@ -464,6 +483,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   buildExportTable(
     entries: ReadonlyArray<{ name: string; alias?: string }>,
     kindEntries: ReadonlyArray<{ name: string; alias?: string }>,
+    identity: string,
     moduleName: string,
   ): void {
     for (const entry of entries) {
@@ -499,7 +519,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         // and event naming are scope-independent (matches resolve-ref-sentinels.ts).
         const rawKind = inst.resource.kind as string;
         const kind = rawKind.startsWith("Self.")
-          ? `${moduleName}.${rawKind.slice("Self.".length)}`
+          ? `${identity}.${rawKind.slice("Self.".length)}`
           : rawKind;
         // The manifest rides along because a DECLARATION-derived contract
         // (`x-telo-schema-projection-from`) reads the target's own declaration,
@@ -536,7 +556,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         this.exportedKindScopes.set(k.name, source.getExportedKindScope(k.name) ?? source);
         continue;
       }
-      this.exportedKinds.set(k.name, `${moduleName}.${k.name}`);
+      this.exportedKinds.set(k.name, `${identity}.${k.name}`);
       this.exportedKindScopes.set(k.name, this);
     }
   }
@@ -598,6 +618,11 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   /** The module's own name, which a call spells beside `Self`. */
   ownModuleName(): string | undefined {
+    return this._ownName;
+  }
+
+  /** The module's identity, which `Self` names. */
+  ownModule(): string | undefined {
     return this.importAliases.get("Self");
   }
 
@@ -759,7 +784,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     }
     const allowed = this.importedKinds.get(prefix);
     if (allowed !== undefined && !allowed.has(suffix)) {
-      throw new KindNotExportedError(kind, realModule, suffix, prefix, [...allowed]);
+      throw new KindNotExportedError(kind, realModule, suffix, prefix, [...allowed], this);
     }
     const library = this.importedKindScopes.get(prefix);
     if (!library) {

@@ -21,7 +21,7 @@ const importOf = (alias: string, module: string, from?: string): ResourceManifes
     kind: "Telo.Import",
     metadata: {
       name: alias,
-      resolvedModuleName: module,
+      resolvedModule: module,
       source: from ? `${from}/telo.yaml` : "app.yaml",
       ...(from ? { module: from } : {}),
     },

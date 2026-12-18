@@ -57,7 +57,7 @@ const userApp: ResourceManifest = {
 
 const userImport: ResourceManifest = {
   kind: "Telo.Import",
-  metadata: { name: "Lib", resolvedModuleName: "lib", resolvedNamespace: "std" },
+  metadata: { name: "Lib", resolvedModule: "lib", resolvedNamespace: "std" },
   source: "../lib",
 } as unknown as ResourceManifest;
 
@@ -349,7 +349,7 @@ describe("names that share the kernel's one namespace", () => {
     } as unknown as ResourceManifest;
     const selfNamedImport = {
       kind: "Telo.Import",
-      metadata: { name: "Scheduler", module: "Scheduler", resolvedModuleName: "scheduler" },
+      metadata: { name: "Scheduler", module: "Scheduler", resolvedModule: "scheduler" },
       source: "../scheduler",
     } as unknown as ResourceManifest;
 
@@ -407,12 +407,12 @@ describe("names that share the kernel's one namespace", () => {
     } as unknown as ResourceManifest;
     const appImport = {
       kind: "Telo.Import",
-      metadata: { name: "Console", module: "App", resolvedModuleName: "console" },
+      metadata: { name: "Console", module: "App", resolvedModule: "console" },
       source: "../console",
     } as unknown as ResourceManifest;
     const libraryImport = {
       kind: "Telo.Import",
-      metadata: { name: "Console", module: "SomeLib", resolvedModuleName: "console" },
+      metadata: { name: "Console", module: "SomeLib", resolvedModule: "console" },
       source: "../console",
     } as unknown as ResourceManifest;
 
@@ -437,7 +437,7 @@ describe("names that share the kernel's one namespace", () => {
     } as unknown as ResourceManifest;
     const libImport = {
       kind: "Telo.Import",
-      metadata: { name: "Thing", module: "SomeLib", resolvedModuleName: "other" },
+      metadata: { name: "Thing", module: "SomeLib", resolvedModule: "other" },
       source: "../other",
     } as unknown as ResourceManifest;
 
@@ -456,12 +456,12 @@ describe("names that share the kernel's one namespace", () => {
     } as unknown as ResourceManifest;
     const first = {
       kind: "Telo.Import",
-      metadata: { name: "Dep", module: "App", resolvedModuleName: "one" },
+      metadata: { name: "Dep", module: "App", resolvedModule: "one" },
       source: "../one",
     } as unknown as ResourceManifest;
     const second = {
       kind: "Telo.Import",
-      metadata: { name: "Dep", module: "App", resolvedModuleName: "two" },
+      metadata: { name: "Dep", module: "App", resolvedModule: "two" },
       source: "../two",
     } as unknown as ResourceManifest;
 

@@ -78,7 +78,7 @@ const consumerImport: ResourceManifest = {
   metadata: {
     name: "HttpDispatch",
     module: "consumer",
-    resolvedModuleName: "http-dispatch",
+    resolvedModule: "http-dispatch",
     resolvedNamespace: "std",
   },
   source: "../http-dispatch",
@@ -95,7 +95,7 @@ const userImportOfConsumer: ResourceManifest = {
   kind: "Telo.Import",
   metadata: {
     name: "Cons",
-    resolvedModuleName: "consumer",
+    resolvedModule: "consumer",
     resolvedNamespace: "test",
   },
   source: "../consumer",
@@ -241,7 +241,7 @@ describe("x-telo-schema-from with import-aliased absolute paths", () => {
   });
 
   it("blames the unresolved import, not the dependency, when the import has no resolved identity", () => {
-    // The loader stamps `resolvedModuleName` once it has read the target's
+    // The loader stamps `resolvedModule` once it has read the target's
     // library doc; an import that never resolved carries none. Nothing derives
     // a name from the source string, so the alias is simply unregistered —
     // where a guess would have produced a canonical kind no registry can hold
@@ -301,7 +301,7 @@ describe("x-telo-schema-from with import-aliased absolute paths", () => {
 
     const userImportOfCodec: ResourceManifest = {
       kind: "Telo.Import",
-      metadata: { name: "Codec", resolvedModuleName: "codec", resolvedNamespace: "std" },
+      metadata: { name: "Codec", resolvedModule: "codec", resolvedNamespace: "std" },
       source: "../codec",
     } as unknown as ResourceManifest;
 

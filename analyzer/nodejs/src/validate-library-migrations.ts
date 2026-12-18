@@ -17,6 +17,7 @@ import { nearestName } from "./nearest-name.js";
 import { isRefSlot } from "./ref-slot.js";
 import { stampedReexports } from "./reexport-selection.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -80,19 +81,20 @@ export function libraryMigrationDiagnostics(
   shapes: NamedShapeLookup,
 ): AnalysisDiagnostic[] {
   if (lib.kind !== "Telo.Library") return [];
-  const moduleName = lib.metadata?.name as string | undefined;
+  const moduleName = moduleIdentityOfDocument(lib);
   if (!moduleName || !rootModules.has(moduleName)) return [];
+  const libraryName = String(lib.metadata?.name);
   const block = (lib as { migrations?: unknown }).migrations;
   if (block === undefined) return [];
   const out: AnalysisDiagnostic[] = [];
   const filePath = (lib.metadata as { source?: string } | undefined)?.source;
-  const resource = { kind: lib.kind, name: moduleName };
+  const resource = { kind: lib.kind, name: libraryName };
   const report = (code: string, path: string, message: string) =>
     out.push({
       severity: DiagnosticSeverity.Error,
       code,
       source: SOURCE,
-      message: `Telo.Library/${moduleName}: ${message}`,
+      message: `Telo.Library/${libraryName}: ${message}`,
       data: { resource, filePath, path },
     });
 
@@ -134,7 +136,7 @@ export function libraryMigrationDiagnostics(
       report(
         "MIGRATION_TYPE_UNKNOWN",
         `${rule.path}.rewrite`,
-        `\`rewrite: Self.${rule.rewrite}\` names no type ${moduleName} declares. Name the current type that now ` +
+        `\`rewrite: Self.${rule.rewrite}\` names no type ${libraryName} declares. Name the current type that now ` +
           `holds the position, or, for a removed kind, give it a replacement with a rule writing ` +
           `\`set: { kind: Self.<Kind> }\` at its root.`,
       );
@@ -156,7 +158,7 @@ export function libraryMigrationDiagnostics(
     if (self !== undefined && (declaredKinds.has(self) || removedKinds.has(self))) continue;
     if (reExported.has(written.kind)) continue;
     report("MIGRATION_KIND_FOREIGN", written.path, foreignKindMessage(written.kind, {
-      moduleName,
+      moduleName: libraryName,
       kinds: [...declaredKinds, ...removedKinds],
       importAliases,
     }));

@@ -2,17 +2,23 @@
 //! `../../nodejs/src/definition-registry.ts`, the facade over the registered definitions
 //! (`definition_kind_map`), their ancestry and effective kinds (`definition_ancestry`) and the
 //! schema store (`definition_schema_store`), holding the built-in definitions from its
-//! construction. The reference reach Node's facade also composes is the analysis's own
+//! construction, the name each module identity carries (`module_identity`) and what a written
+//! canonical id names from each module (`written_schema_id`). The reference reach Node's facade also composes is the analysis's own
 //! (`definition_reference_reach`), built over this registry; the named-shape layer, the withheld
 //! shapes, the union plan and the derived shapes are owed to 3e-19, the evaluation environments
 //! to the slice reading them.
+
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::Value;
 use telorun_cel_value::CelValue;
 
 use crate::definition_registration::truthy;
-use crate::alias_resolver::AliasResolver;
+use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
+use crate::loaded_types::LoadedGraph;
+use crate::written_schema_id::WrittenModules;
 use crate::builtins::builtin_definitions;
 use crate::definition_ancestry::{DefinitionAncestry, EffectiveKind};
 use crate::definition_kind_map::DefinitionKindMap;
@@ -26,6 +32,10 @@ pub struct DefinitionRegistry<'d> {
     kind_map: DefinitionKindMap<'d>,
     ancestry: DefinitionAncestry,
     schemas: DefinitionSchemaStore,
+    /// The name each module identity carries (`module_identity`).
+    module_names: HashMap<String, String>,
+    /// What a written canonical id names from each module of a registered graph.
+    written_modules: Arc<WrittenModules>,
 }
 
 impl Default for DefinitionRegistry<'_> {
@@ -41,6 +51,8 @@ impl<'d> DefinitionRegistry<'d> {
             kind_map: DefinitionKindMap::default(),
             ancestry: DefinitionAncestry::default(),
             schemas: DefinitionSchemaStore::default(),
+            module_names: HashMap::new(),
+            written_modules: Arc::default(),
         };
         for definition in builtin_definitions() {
             registry.add(definition.clone(), true);
@@ -203,6 +215,34 @@ impl<'d> DefinitionRegistry<'d> {
 
     pub fn register_module_identity(&mut self, namespace: Option<&str>, module_name: &str) {
         self.kind_map.register_module_identity(namespace, module_name);
+    }
+
+    /// Records the name the module identity `identity` carries.
+    pub fn register_module_name(&mut self, identity: &str, name: &str) {
+        self.module_names.insert(identity.to_string(), name.to_string());
+    }
+
+    /// The name reader: the name module identity `identity` carries — the identity itself when
+    /// the registry recorded none, which no other module of its graph shares.
+    pub fn module_name_of<'a>(&'a self, identity: &'a str) -> &'a str {
+        self.module_names.get(identity).map(String::as_str).unwrap_or(identity)
+    }
+
+    /// Every identity the registry recorded a name for, with that name.
+    pub fn module_names(&self) -> &HashMap<String, String> {
+        &self.module_names
+    }
+
+    /// Every module of `graph` reads a written canonical id through `graph`'s modules and
+    /// imports (`written_schema_id`), unless a graph registered before holds it.
+    pub fn register_written_modules(&mut self, graph: &LoadedGraph) {
+        Arc::make_mut(&mut self.written_modules).register(graph);
+    }
+
+    /// The written-id rule's answers, as a module's alias table is bound to them.
+    pub fn written_modules_answer(&self) -> WrittenModulesAnswer {
+        let written = Arc::clone(&self.written_modules);
+        Arc::new(move |name: &str, writer: Option<&str>| written.answer(name, writer))
     }
 
     pub fn resolve_ref(&self, x_telo_ref: &str) -> Option<String> {

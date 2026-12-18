@@ -18,6 +18,7 @@ import {
 } from "./metadata-stamps.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { isModuleKind } from "./module-kinds.js";
+import { declaredModuleName } from "./module-identity.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { optionViews, type OptionView } from "./option-views.js";
 import { withQuotedPath, type WrittenPlace } from "./quoted-place.js";
@@ -136,7 +137,13 @@ export function metadataStampDiagnostics(graph: StampGraph): AnalysisDiagnostic[
         for (const dependencyFile of filesOf(mod)) {
           for (const stamp of writtenStamps(dependencyFile)) {
             out.push(
-              importAnchoredDiagnostic(METADATA_RESERVED_FIELD, next.targetModuleName, via, stamp.message, writtenPlaceOf(stamp)),
+              importAnchoredDiagnostic(
+                METADATA_RESERVED_FIELD,
+                declaredModuleName(mod) ?? next.targetModule,
+                via,
+                stamp.message,
+                writtenPlaceOf(stamp),
+              ),
             );
           }
         }

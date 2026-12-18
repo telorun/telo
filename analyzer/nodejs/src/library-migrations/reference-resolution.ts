@@ -29,7 +29,7 @@ export interface ReferenceReachSource {
   readonly defs: DefinitionRegistry;
   /** The named-shape lookup read off the graph, so the reach sees what analysis sees. */
   readonly shapeLookup: NamedShapeLookup;
-  kindIdentity(written: string): { moduleName: string; name: string } | undefined;
+  kindIdentity(written: string): { module: string; name: string } | undefined;
 }
 
 /** A declaration a `!ref` may resolve to. */
@@ -86,7 +86,7 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
     if (isKindDocument(obj)) return [templateScope(obj as ResourceManifest)];
     const identity = typeof obj.kind === "string" ? source.kindIdentity(obj.kind) : undefined;
     if (!identity) return [];
-    const resource = { kind: `${identity.moduleName}.${identity.name}` } as ResourceManifest;
+    const resource = { kind: `${identity.module}.${identity.name}` } as ResourceManifest;
     return declaredScopes(source.defs.referenceSites(resource, undefined, undefined, obj as ResourceManifest, source.shapeLookup));
   };
 

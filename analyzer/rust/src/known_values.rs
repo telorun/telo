@@ -25,6 +25,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 use telo_templating::{is_tagged_sentinel, ref_sentinel_source};
 
+use crate::module_identity::module_identity_of;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registration::truthy;
 use crate::definition_registry::DefinitionRegistry;
@@ -373,7 +374,7 @@ pub fn value_unknown_findings(graph: &LoadedGraph, registered: &RegisteredGraph)
         registry: &registration.registry,
         aliases: &registration.aliases,
         aliases_by_module: &registration.aliases_by_module,
-        module: entry.owner.module_document().and_then(name_of),
+        module: module_identity_of(graph, &graph.root_source),
         declarations,
         shapes: NamedShapes::new(graph),
         declaring: RefCell::new(HashMap::new()),

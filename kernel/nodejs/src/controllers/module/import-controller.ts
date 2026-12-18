@@ -27,6 +27,7 @@ import {
   isResolvedReference,
   runtimeCodeOf,
   moduleLangOf,
+  moduleIdentityOfDocument,
   quoteKind,
   textParametersOfBlock,
 } from "@telorun/analyzer";
@@ -52,6 +53,7 @@ import { isDefinitionRegistered } from "../resource-definition/registered-defini
 import { isNeedFulfilment, needFulfilment, type NeedFulfilment } from "../../need-fulfilment.js";
 import { refuseUnusableDirectories } from "../../durable-directories.js";
 import { markWrittenDeclaration } from "../../failure-location.js";
+import { registryKindNames } from "../../module-names.js";
 import { environmentNeed } from "./environment-needs.js";
 import { importChoices } from "../../running-configuration.js";
 import {
@@ -270,10 +272,12 @@ export async function create(
       ),
     ]),
   });
+  // The library's identity keys every table; its name is what a message shows.
+  const moduleIdentity = scope.identity;
   const libraryName = libraryDocument.metadata.name as string;
   const imported = (m: ResourceManifest) => {
     const module = (m.metadata as { module?: unknown } | undefined)?.module;
-    return typeof module === "string" && module !== libraryName;
+    return typeof module === "string" && module !== moduleIdentity;
   };
   const manifests = analyzer.normalize(
     expanded.filter((m) => !imported(m)),
@@ -285,7 +289,6 @@ export async function create(
   // configuration these inputs decided.
   const view = libraryRegistry.forConfiguration([...manifests, ...expanded.filter(imported)]);
   const moduleManifest = manifests.find((m: any) => m.kind === "Telo.Library")!;
-  const targetModule: string = moduleManifest.metadata.name;
 
   // Then the whole block, against the entries as this configuration declares
   // them — decoded, built and validated (`settleImportInputs`), the one decode
@@ -304,7 +307,7 @@ export async function create(
   const settledInputs = settleImportBlocks(resource, written, libraryInputs, alias, ctx, lang, inputShapes);
   const { variables: importVariables, secrets: importSecrets } = settledInputs;
   const declaredInputs = readResourceInputs(moduleManifest);
-  validateResourceInputs(declaredInputs, borrowed, targetModule);
+  validateResourceInputs(declaredInputs, borrowed, libraryName);
   // An optional input this import omits is referenced nowhere the expansion
   // kept — refused before any of the library's resources registers.
   const omittedRefusals = analyzer.omittedInputRefusals(
@@ -315,7 +318,7 @@ export async function create(
   if (omittedRefusals.length > 0) {
     throw new RuntimeError(
       "ERR_RESOURCE_INPUT_OPTIONAL_REFERENCED",
-      `Import '${alias}' omits a resource input module '${targetModule}' references where it may be ` +
+      `Import '${alias}' omits a resource input module '${libraryName}' references where it may be ` +
         `absent: ${omittedRefusals.join(" ")}`,
     );
   }
@@ -365,7 +368,7 @@ export async function create(
   // alive — the context-level form of `TEARDOWN_LAST`.
   const isShared = readLibraryLifecycle(moduleManifest) === "shared";
   if (isShared) {
-    assertNoSharedOverride(resource, alias, targetModule);
+    assertNoSharedOverride(resource, alias, libraryName);
     childCtx.teardownPriority = TEARDOWN_LAST;
   }
   const child = isShared
@@ -375,12 +378,11 @@ export async function create(
   // A library references its own kinds via `Self.<Kind>` (e.g. when it declares an
   // instance to export). Register `Self` → the library's own module in the child context
   // so those resolve at runtime — ungated, since this is internal use, not an importer.
-  // Its OWN NAME resolves the same kinds and for the same reason: `<module>.<Kind>` is
-  // the canonical identity the registry keys on and every diagnostic prints, which the
-  // analyzer resolves and the kernel did not — so that spelling passed `telo check` and
-  // failed at boot with "no module imported with alias '<name>'".
-  childCtx.registerUngatedAlias("Self", targetModule);
-  childCtx.registerUngatedAlias(targetModule, targetModule);
+  // Its OWN NAME resolves the same kinds and for the same reason: `<name>.<Kind>` is how
+  // every diagnostic prints its canonical kind, which the analyzer resolves and the
+  // kernel did not — so that spelling passed `telo check` and failed at boot with
+  // "no module imported with alias '<name>'". Both name the library's identity.
+  childCtx.registerOwnModule(libraryName, moduleIdentity);
 
   // Stamp the resolved controller policy on the child only when the import
   // specifies a `runtime:` field that resolves to something other than the
@@ -415,7 +417,7 @@ export async function create(
   // than under an importer, and naming it after whichever import was created
   // first would make a log line's scope depend on init order.
   const scopePath = isShared
-    ? targetModule
+    ? libraryName
     : parentScope.scope
       ? `${parentScope.scope}.${alias}`
       : alias;
@@ -425,7 +427,7 @@ export async function create(
   (child as ModuleContext).setLoggingConfig({
     ...buildScopeConfig(importLogging, parentScope),
     scope: scopePath,
-    module: targetModule,
+    module: libraryName,
     secretValues: child.secretValues,
   });
 
@@ -524,19 +526,10 @@ export async function create(
   if (cycleError) {
     throw new RuntimeError(
       "ERR_CIRCULAR_DEPENDENCY",
-      `Circular dependency in imported library '${targetModule}': ${cycleError}`,
+      `Circular dependency in imported library '${libraryName}': ${cycleError}`,
     );
   }
   if (order) (child as ModuleContext).setInitOrder(order);
-
-  // Link the target module context as a child of the declaring module context in
-  // the lifecycle tree. This enables cascading teardown (parent → child order)
-  // and makes the import hierarchy visible at runtime.
-  // const declaringCtx: ModuleContext = ctx.getModuleContext(declaringModule);
-  // const targetCtx: ModuleContext = (ctx as any).getModuleContext(targetModule);
-  // if (!targetCtx.parent) {
-  //   declaringCtx.spawnChild(targetCtx);
-  // }
 
   // Try to evaluate the target module's exports.
   // Throws if resources.X is not yet populated — the kernel retry loop catches this and retries.
@@ -569,7 +562,7 @@ export async function create(
     if (typeof e !== "string") {
       throw new RuntimeError(
         "ERR_INVALID_EXPORT",
-        `Library '${targetModule}' exports.resources entries must be plain names ('Name' or ` +
+        `Library '${libraryName}' exports.resources entries must be plain names ('Name' or ` +
           `'Alias.Name'); the '!ref' tag is not allowed in exports.resources.`,
       );
     }
@@ -592,14 +585,14 @@ export async function create(
   if (duplicate) {
     throw new RuntimeError(
       `ERR_${exportDuplicateCode(duplicate)}`,
-      `Library '${targetModule}' exports.${duplicate.list}[${duplicate.index}]: ${exportDuplicateSentence(duplicate)}`,
+      `Library '${libraryName}' exports.${duplicate.list}[${duplicate.index}]: ${exportDuplicateSentence(duplicate)}`,
     );
   }
   const [reexportDuplicate] = scope.reexports.duplicates;
   if (reexportDuplicate) {
     throw new RuntimeError(
       `ERR_${reexportDuplicateCode(reexportDuplicate)}`,
-      `Library '${targetModule}' imports.${reexportDuplicate.entry.alias}: ${reexportDuplicateSentence(reexportDuplicate)}`,
+      `Library '${libraryName}' imports.${reexportDuplicate.entry.alias}: ${reexportDuplicateSentence(reexportDuplicate)}`,
     );
   }
   /** Build this library's resources and its export tables — the work an
@@ -616,7 +609,7 @@ export async function create(
     // registered (leaves-first), so a re-export (`!ref Alias.name` /
     // `Alias.Kind`) copies the source import's terminal getter / canonical kind
     // by reference — O(1) resolution at any depth.
-    childCtx.buildExportTable(exportEntries, kindEntries, targetModule);
+    childCtx.buildExportTable(exportEntries, kindEntries, moduleIdentity, libraryName);
   };
 
   // The singleton, registered before any alias so a second import created in
@@ -627,7 +620,8 @@ export async function create(
     ? {
         build: buildLibrary,
         url: resolvedUrl,
-        module: targetModule,
+        module: moduleIdentity,
+        moduleName: libraryName,
         owner: alias,
         context: childCtx,
         child,
@@ -671,7 +665,7 @@ export async function create(
           },
         };
       }
-      ctx.registerModuleImport(alias, targetModule, exportedKindSuffixes);
+      ctx.registerModuleImport(alias, moduleIdentity, exportedKindSuffixes);
 
       // Publish the child's exported instances to the parent so cross-module `!ref Alias.name`
       // (Phase 5 injection / boot targets) and `${{ resources.Alias.name }}` (CEL value-flow)
@@ -722,6 +716,7 @@ export async function create(
             name,
             target.instance,
             childCtx.effectiveKind,
+            (identity) => childCtx.moduleNameOf(identity),
           );
         }
       }
@@ -796,7 +791,7 @@ function borrowSharedLibrary(
   supplies: ReadonlyMap<string, NeedSupplyValue>,
   ctx: BuiltinControllerContext,
 ): ResourceInstance {
-  assertNoSharedOverride(resource, alias, entry.module);
+  assertNoSharedOverride(resource, alias, entry.moduleName);
   const settledInputs = settleImportBlocks(
     resource,
     importBlocksOf(resource, ctx),
@@ -828,6 +823,7 @@ function borrowSharedLibrary(
             name,
             target.instance,
             childCtx.effectiveKind,
+            (identity) => childCtx.moduleNameOf(identity),
           );
         }
       }
@@ -1177,7 +1173,11 @@ function resolveNeedSupplies(
 function bindNeedSupplies(
   moduleManifest: ResourceManifest,
   supplies: ReadonlyMap<string, NeedSupplyValue>,
-  libraryRegistry: { resolveKind(kind: string): string | undefined; resolveDefinition(kind: string): any },
+  libraryRegistry: {
+    resolveKind(kind: string): string | undefined;
+    resolveDefinition(kind: string): any;
+    moduleNameOf(identity: string): string;
+  },
   alias: string,
   needPath: readonly string[],
   ctx: BuiltinControllerContext,
@@ -1188,6 +1188,7 @@ function bindNeedSupplies(
   const out = new Map<string, { manifest: ResourceManifest; fulfilment: NeedFulfilment } | null>();
   const unrequired = new Set<string>();
   const targetModule = moduleManifest.metadata.name as string;
+  const identity = moduleIdentityOfDocument(moduleManifest) ?? targetModule;
   const needs = readNeeds(moduleManifest);
   const declared = new Set(needs.map((need) => need.name));
   for (const name of supplies.keys()) {
@@ -1200,7 +1201,7 @@ function bindNeedSupplies(
   }
   for (const need of needs) {
     const type = libraryRegistry.resolveKind(need.kind) ?? need.kind;
-    const shownType = quoteKind(type, undefined, need.kind);
+    const shownType = quoteKind(type, registryKindNames(libraryRegistry), need.kind);
     const shape = needTypeOf(libraryRegistry.resolveDefinition(type));
     if (!shape) {
       throw new RuntimeError(
@@ -1211,7 +1212,7 @@ function bindNeedSupplies(
     }
     const manifest = {
       kind: need.kind,
-      metadata: { name: need.name, module: targetModule },
+      metadata: { name: need.name, module: identity },
     } as unknown as ResourceManifest;
     const supply = supplies.get(need.name);
     if (!supply) {

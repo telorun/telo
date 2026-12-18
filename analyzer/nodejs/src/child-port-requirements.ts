@@ -6,6 +6,7 @@ import { registerLoadedGraph } from "./graph-registration.js";
 import { inputRequirements } from "./input-requirements.js";
 import type { LoadedGraph } from "./loaded-types.js";
 import { needGraphFromLoadedGraph, needGraphScopeOf, resolveNeedTable } from "./need-table.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const requiredByChild = new WeakMap<LoadedGraph, ReadonlySet<string>>();
 
@@ -25,7 +26,7 @@ function readRequiredPorts(child: LoadedGraph): ReadonlySet<string> {
   const registry = new AnalysisRegistry();
   const { manifests, moduleDocuments } = registerLoadedGraph(child, registry);
   const root = manifests.find((m) => m.kind === "Telo.Application");
-  const table = resolveNeedTable(needGraphFromLoadedGraph(child, needGraphScopeOf(registry, root?.metadata?.name as string | undefined)));
+  const table = resolveNeedTable(needGraphFromLoadedGraph(child, needGraphScopeOf(registry, moduleIdentityOfDocument(root))));
   const declarations = manifests.filter((m) => !isExpansionSentinel(m));
   const choices = readChoices(declarations, manifests.filter(isExpansionSentinel), choiceScopeOf(declarations, registry, undefined, table));
   const out = new Set<string>();

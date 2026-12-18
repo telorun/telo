@@ -122,7 +122,7 @@ function twoModuleGraph(storeExports: StoreExports = LISTED_EXPORTS) {
             {
               targetSource: storeSrc,
               targetRef: "../store",
-              targetModuleName: "store",
+              targetModule: "store",
               targetNamespace: null,
             },
           ],
@@ -402,10 +402,10 @@ describe("buildDefinition", () => {
       { kind: "Telo.Library", metadata: { name: "inner" } },
       { kind: "Telo.Definition", metadata: { name: "Thing" }, capability: "Telo.Service" },
     ]);
-    const edge = (targetSource: string, targetModuleName: string) => ({
+    const edge = (targetSource: string, targetModule: string) => ({
       targetSource,
       targetRef: targetSource,
-      targetModuleName,
+      targetModule,
       targetNamespace: null,
     });
     const graph = {

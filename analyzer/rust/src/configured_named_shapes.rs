@@ -12,6 +12,7 @@ use serde_json::Value;
 use telo_templating::{expansion_tag_of, is_tagged_sentinel};
 use telorun_sdk_core::canonical_type_schema_id;
 
+use crate::module_identity::module_identity_of;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
 use crate::extends_resolution::inherited_capability;
@@ -19,7 +20,7 @@ use crate::loaded_types::LoadedGraph;
 use crate::named_shape_reading::holds_expansion;
 use crate::module_alias_scope::{declaring_module_scope, definition_in_scope};
 use crate::named_shape_extends::{FoldedNamedShapes, NamedShapeDeclaration};
-use crate::resolve_schema_type_refs::{canonical_shape_schema, with_canonical_ref_sentinels};
+use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::types::{kind_of, name_of};
 
 /// What reading the named shapes of one configuration needs of its scope.
@@ -47,12 +48,11 @@ pub fn configured_shape_declaration(m: &Value, module: &str, scope: &ConfiguredS
     let name = name_of(m)?;
     let schema = m.get("schema").filter(|schema| schema.is_object() || schema.is_array())?;
     let module_scope = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-    let declaring = |alias: &str, name: &str| module_scope.declaring_module(alias, name).map(str::to_string);
     Some(NamedShapeDeclaration {
         module: module.to_string(),
         name: name.to_string(),
         extends: m.get("extends").cloned(),
-        schema: canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(module), &declaring), module, &declaring),
+        schema: canonical_named_shape_schema(schema, module, module_scope),
     })
 }
 
@@ -84,9 +84,8 @@ pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -
         if *source == graph.root_source {
             continue;
         }
-        let Some(library) = module.owner.module_document().and_then(name_of) else { continue };
+        let Some(library) = module_identity_of(graph, source) else { continue };
         let library_scope = declaring_module_scope(Some(library), scope.aliases, scope.aliases_by_module, scope.root_modules);
-        let declaring = |alias: &str, name: &str| library_scope.declaring_module(alias, name).map(str::to_string);
         for doc in module.files().flat_map(|file| file.documents()) {
             if writes_identity_by_choice(doc) {
                 out.choice_identity_modules.insert(library.to_string());
@@ -104,7 +103,7 @@ pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -
                 module: library.to_string(),
                 name: name.to_string(),
                 extends: doc.get("extends").cloned(),
-                schema: canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(library), &declaring), library, &declaring),
+                schema: canonical_named_shape_schema(schema, library, library_scope),
             });
         }
     }

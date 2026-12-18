@@ -1,4 +1,5 @@
 import type { LibraryDeclarations } from "./library-declarations.js";
+import type { WrittenModuleAnswer } from "./written-schema-id.js";
 /** Pure alias → real module name resolver.
  *  Ported from ModuleContext.resolveKind() without any lifecycle dependency. */
 export class AliasResolver {
@@ -17,6 +18,20 @@ export class AliasResolver {
   /** `${alias}.${suffix}` → canonical `<owningModule>.<Name>` of each evaluation
    *  environment an import exports, its re-exports resolved to their owner. */
   private readonly exportedEnvironments = new Map<string, string>();
+  /** The written-id rule's answers (`written-schema-id.ts`), bound by the registry. */
+  private writtenModules?: (name: string, writer: string | undefined) => WrittenModuleAnswer | undefined;
+
+  /** Answers the module a written canonical id names through `answer`. */
+  bindWrittenModules(answer: (name: string, writer: string | undefined) => WrittenModuleAnswer | undefined): void {
+    this.writtenModules = answer;
+  }
+
+  /** The module the name `name` in a canonical id `telo:<name>/<Type>` written in
+   *  this scope's module means; undefined where no registered graph answers it,
+   *  which leaves the id as written. */
+  writtenModule(name: string): WrittenModuleAnswer | undefined {
+    return this.writtenModules?.(name, this.importAliases.get("Self"));
+  }
 
   /** Register an import alias gated to the target's `exports.kinds`. Only listed kinds
    *  resolve; an empty list exports nothing. `exportedKinds` is `undefined` for exactly one

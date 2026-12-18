@@ -5,6 +5,12 @@
 //! (`telo://Self/<Shape>`, `telo://<Module>/<Shape>`, `telo:<Module>/<Shape>`, a bare name or a
 //! `!ref <Shape>` in a type field), and the shared manifest fragments. A shape another module
 //! exports, one folding parents and a derived shape are not read, so a reader stops there.
+//!
+//! A module is keyed by its identity (`module_identity`), and `telo://<Module>/…` names it by the
+//! name it writes. A reader here meets ids written and ids minted alike, so a `telo:<Module>/…` is
+//! read only where `<Module>` is the module's identity: a minted id is that, and so is a written
+//! one wherever the module holds its bare name; a written id in a module whose name another holds
+//! is not read.
 
 use std::collections::HashMap;
 
@@ -23,29 +29,37 @@ use crate::validate_resource_rules::{Place, RuleShapeLookup};
 
 /// The named shapes of a loaded graph, by the module declaring them.
 pub struct NamedShapes<'g> {
-    /// Each module name read once; a name two loaded modules declare is ambiguous and reads
-    /// nothing.
-    modules: HashMap<&'g str, Option<&'g LoadedModule>>,
+    /// Each module identity read once, with the name it carries; an identity two loaded modules
+    /// answer to (a version reconciliation lost) is ambiguous and reads nothing.
+    modules: HashMap<&'g str, Option<(&'g str, &'g LoadedModule)>>,
 }
 
 impl<'g> NamedShapes<'g> {
     pub fn new(graph: &'g LoadedGraph) -> Self {
-        Self::of_modules(graph.modules.values())
+        let identities = &graph.module_identities;
+        Self::of_modules(graph.modules.iter().filter_map(|(source, module)| {
+            let identity = identities.identity_of(source)?;
+            Some((identity, identities.name_of(identity), module))
+        }))
     }
 
-    /// The named shapes `modules` declare.
-    pub fn of_modules(loaded: impl IntoIterator<Item = &'g LoadedModule>) -> Self {
-        let mut modules: HashMap<&'g str, Option<&'g LoadedModule>> = HashMap::new();
-        for module in loaded {
-            let Some(name) = module.owner.module_document().and_then(name_of) else { continue };
-            modules.entry(name).and_modify(|seen| *seen = None).or_insert(Some(module));
+    /// The named shapes `modules` declare, each with its identity and name.
+    pub fn of_modules(loaded: impl IntoIterator<Item = (&'g str, &'g str, &'g LoadedModule)>) -> Self {
+        let mut modules: HashMap<&'g str, Option<(&'g str, &'g LoadedModule)>> = HashMap::new();
+        for (identity, name, module) in loaded {
+            modules.entry(identity).and_modify(|seen| *seen = None).or_insert(Some((name, module)));
         }
         NamedShapes { modules }
     }
 
+    /// The name module `module` writes for itself.
+    fn name_of(&self, module: &str) -> Option<&'g str> {
+        self.modules.get(module).copied().flatten().map(|(name, _)| name)
+    }
+
     /// The schema the shape `name` declared in `module` is.
     pub fn shape(&self, module: &str, name: &str) -> Option<&'g Value> {
-        let loaded = (*self.modules.get(module)?)?;
+        let (_, loaded) = (*self.modules.get(module)?)?;
         let mut found = loaded
             .files()
             .flat_map(|file| file.documents())
@@ -67,7 +81,7 @@ impl<'g> NamedShapes<'g> {
         let id = parts.shape?;
         let module = module?;
         let name = if let Some((authority, name)) = parse_telo_type_ref(id) {
-            (authority == "Self" || authority == module).then_some(name)?
+            (authority == "Self" || Some(authority) == self.name_of(module)).then_some(name)?
         } else {
             let (owner, name) = parse_canonical_type_schema_id(id)?;
             (owner == module).then_some(name)?
@@ -87,7 +101,7 @@ impl<'g> NamedShapes<'g> {
         let target = ref_sentinel_target(value).filter(|target| target.indexes.is_empty())?;
         match target.alias.as_deref() {
             None | Some("Self") => self.shape(module, &target.name),
-            Some(alias) if alias == module => self.shape(module, &target.name),
+            Some(alias) if Some(alias) == self.name_of(module) => self.shape(module, &target.name),
             Some(_) => None,
         }
     }

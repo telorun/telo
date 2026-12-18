@@ -57,6 +57,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic, type Range } from "./types
 import { coverKey, type RefusalCover } from "./finishing-pipeline.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 /** What a construct's place makes of it. */
 export type ExpansionPosition =
@@ -135,7 +136,7 @@ export function readExpansionSites(
   const diagnostics: AnalysisDiagnostic[] = [];
   // The entry's own modules: what a module doc in the set names, or no module.
   const rootModules = new Set(
-    manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
+    manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string),
   );
   const isOwn = (m: ResourceManifest): boolean => {
     if (everyDocument) return true;

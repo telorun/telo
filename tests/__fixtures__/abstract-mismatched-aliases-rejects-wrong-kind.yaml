@@ -20,7 +20,7 @@ schema:
 #
 # Catches a subtle loader bug: when abstract-impl's `Telo.Import{AbstractLib}` is
 # transitively visited but then short-circuited because the consumer already
-# loaded abstract-lib, that forwarded import doc must still get `resolvedModuleName`
+# loaded abstract-lib, that forwarded import doc must still get `resolvedModule`
 # stamped from cache. Without that stamping, the analyzer's per-library alias
 # resolution falls back to `source.split("/").pop()` ("abstract-lib.yaml" instead
 # of "abstract-lib"), populating `extendedBy` under the wrong canonical key. The

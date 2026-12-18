@@ -13,6 +13,8 @@
  *    `Self` nor an import of the module;
  *  - SCHEMA_TYPE_REF_UNRESOLVED — a `$ref` naming a type its module does not
  *    declare, or a `!ref` in a named shape's `schema` naming nothing;
+ *  - SCHEMA_TYPE_REF_AMBIGUOUS — a written canonical id `telo:<Name>/<Type>`
+ *    whose name the written-id rule answers with two or more modules;
  *  - REFERENCE_KIND_MISMATCH — a contract, a callable signature or a named
  *    shape's `schema` naming a declaration that holds no named shape;
  *  - CONTRACT_TYPE_NOT_FOUND — a contract, or the callable signature of a
@@ -36,12 +38,15 @@ import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { authoredSchemaRef } from "./resolve-schema-type-refs.js";
+import { holdsMintedSchemaRef } from "./authored-schema-refs.js";
+import type { WrittenModuleCandidate } from "./written-schema-id.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import type { ScopeSite } from "./scope-address.js";
 import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
-import { printedKindFor, printedKindOf } from "./kind-spelling.js";
+import { printedKindFor, printedKindOf, printedModuleName } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
@@ -55,12 +60,13 @@ const CONTRACT_FIELDS = ["inputType", "outputType"] as const;
 /** One reference to a named shape, as written. */
 export interface NamedShapeReferenceSite {
   readonly keys: Keys;
-  /** `schemaRef`: a `$ref`; `shapeRef`: a `!ref` in a named shape's schema;
+  /** `schemaRef`: a `$ref` written `telo://<Alias>/<Type>`; `writtenId`: a
+   *  `$ref` written as a canonical id `telo:<Name>/<Type>`; `shapeRef`: a `!ref` in a named shape's schema;
    *  `contractRef`: a `!ref` in a kind's contract; `signatureRef`: a `!ref` in
    *  the `params[].schema` / `returns.schema` of a kind or of an instance whose
    *  callable kind declares that half; `contractName`: a contract root naming a
    *  type. */
-  readonly form: "schemaRef" | "shapeRef" | "contractRef" | "signatureRef" | "contractName";
+  readonly form: "schemaRef" | "writtenId" | "shapeRef" | "contractRef" | "signatureRef" | "contractName";
   /** The type's name as written. */
   readonly name: string;
   /** Where the site's text is written, as the diagnostic names it. */
@@ -103,6 +109,12 @@ function schemaRefTarget(ref: string): { authority: string; typeName: string } |
   return authored ? { authority: authored.authority, typeName: authored.typeName } : undefined;
 }
 
+/** The type a schema `$ref` written as a canonical id names: `telo:<Name>/<Type>`. */
+function writtenCanonicalTarget(ref: string): { typeName: string } | undefined {
+  const parsed = parseCanonicalTypeSchemaId(schemaReferenceParts(ref).shape);
+  return parsed ? { typeName: parsed.typeName } : undefined;
+}
+
 /** Whether `keys` (from the document root) names a schema node: one beneath no
  *  data keyword and no annotation, where a `!ref` is a reference to a shape. */
 function atSchemaPosition(keys: Keys): boolean {
@@ -137,10 +149,14 @@ export function namedShapeReferenceSites(
     }
     const obj = value as Record<string, unknown>;
     // A `$ref` stamped beside a resolved reference is the resolution's, judged
-    // as the reference.
-    const ref = typeof obj.$ref === "string" && !isResolvedReference(obj) ? (authoredSchemaRef(obj) ?? obj.$ref) : undefined;
-    const written = ref === undefined ? undefined : schemaRefTarget(ref);
-    if (written) out.push({ keys: [...keys, "$ref"], form: "schemaRef", name: written.typeName, path: `${path}.$ref`, ref: ref! });
+    // as the reference; one canonicalization minted is judged by what it was
+    // written as.
+    const authored = authoredSchemaRef(obj);
+    const ref = typeof obj.$ref === "string" && !isResolvedReference(obj) ? (authored ?? obj.$ref) : undefined;
+    const authority = ref === undefined ? undefined : schemaRefTarget(ref);
+    if (authority) out.push({ keys: [...keys, "$ref"], form: "schemaRef", name: authority.typeName, path: `${path}.$ref`, ref: ref! });
+    const written = ref === undefined || authority || (authored === undefined && holdsMintedSchemaRef(obj)) ? undefined : writtenCanonicalTarget(ref);
+    if (written) out.push({ keys: [...keys, "$ref"], form: "writtenId", name: written.typeName, path: `${path}.$ref`, ref: ref! });
     for (const key of Object.keys(obj)) walk(obj[key], [...keys, key], `${path}.${key}`);
   };
   for (const field of SCHEMA_FIELDS) walk(md[field], [field], field);
@@ -269,7 +285,24 @@ export function unknownAuthorityMessage(label: string, ref: string, authority: s
 
 /** A schema `$ref` naming a type its module does not declare. */
 export function undeclaredShapeMessage(label: string, ref: string, module: string, typeName: string): string {
-  return `${label}: schema $ref '${ref}' resolves to module '${module}', which declares no Telo.Type named '${typeName}'.`;
+  return `${label}: schema $ref '${ref}' resolves to module '${printedModuleName(module)}', which declares no Telo.Type named '${typeName}'.`;
+}
+
+/** A written canonical id whose module name the written-id rule answers with
+ *  two or more modules. */
+export function ambiguousModuleMessage(
+  label: string,
+  ref: string,
+  name: string,
+  typeName: string,
+  candidates: readonly WrittenModuleCandidate[],
+): string {
+  const sources = candidates.map((c) => `'${c.source ?? printedModuleName(c.identity)}'`);
+  const listed = sources.length === 2 ? `${sources[0]} and ${sources[1]}` : `${sources.slice(0, -1).join(", ")} and ${sources[sources.length - 1]}`;
+  return (
+    `${label}: schema $ref '${ref}' names the module '${name}', and ${candidates.length} modules carry that name: ` +
+    `${listed}. Write \`telo://<Alias>/${typeName}\` through the import of the one you mean.`
+  );
 }
 
 /** A callable signature's `!ref` naming nothing in scope — the kernel's
@@ -293,7 +326,7 @@ export function namedShapeReferenceFinding(
   const name = m.metadata?.name as string;
   // A module document declares the module its own name names.
   const ownModule =
-    (m.metadata as { module?: string } | undefined)?.module ?? (isModuleKind(m.kind) ? (m.metadata?.name as string | undefined) : undefined);
+    moduleIdentityOfDocument(m);
   const filePath = (m.metadata as { source?: string } | undefined)?.source;
   const resource = { kind: m.kind, name };
   const label = `${printedKindOf(m)}/${name}`;
@@ -307,12 +340,31 @@ export function namedShapeReferenceFinding(
   });
   const moduleScope = moduleAliasScope(m.metadata, scope.aliases, scope.aliasesByModule);
 
+  // A `$ref` canonicalization minted from what was written is judged by the id
+  // it minted where its writer stands — never resolved again from here.
+  const minted = typeof value === "string" && site.ref !== undefined && site.ref !== value ? value : undefined;
+
+  if (site.form === "writtenId") {
+    if (typeof value !== "string" || minted !== undefined) return undefined;
+    const ref = site.ref ?? value;
+    const written = parseCanonicalTypeSchemaId(schemaReferenceParts(ref).shape);
+    const answer = written ? moduleScope.writtenModule(written.moduleName) : undefined;
+    if (!written || !answer || !("ambiguous" in answer)) return undefined;
+    return error(
+      "SCHEMA_TYPE_REF_AMBIGUOUS",
+      ambiguousModuleMessage(label, ref, written.moduleName, written.typeName, answer.ambiguous),
+      site.path,
+    );
+  }
+
   if (site.form === "schemaRef") {
     if (typeof value !== "string") return undefined;
     const ref = site.ref ?? value;
     const parsed = schemaRefTarget(ref);
     if (!parsed) return undefined;
-    const module = parsed.authority === "Self" ? ownModule : moduleScope.declaringModule(parsed.authority, parsed.typeName);
+    const mintedModule = minted === undefined ? undefined : parseCanonicalTypeSchemaId(schemaReferenceParts(minted).shape)?.moduleName;
+    const module =
+      mintedModule ?? (parsed.authority === "Self" ? ownModule : moduleScope.declaringModule(parsed.authority, parsed.typeName));
     if (!module) return error("SCHEMA_TYPE_REF_UNKNOWN_ALIAS", unknownAuthorityMessage(label, ref, parsed.authority), site.path);
     if (scope.defs.claimsSchemaId(canonicalTypeSchemaId(module, parsed.typeName))) return undefined;
     const declared = scope.inModule(parsed.typeName, module);

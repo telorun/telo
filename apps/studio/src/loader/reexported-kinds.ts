@@ -53,7 +53,7 @@ function loadedScope(workspace: Workspace): {
       edges.set(imp.name, {
         targetSource: imp.resolvedPath,
         targetRef: imp.source,
-        targetModuleName: target.metadata.name,
+        targetModule: target.metadata.name,
         targetNamespace: null,
       });
     }

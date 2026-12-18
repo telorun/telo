@@ -24,20 +24,22 @@ export interface LibraryAnalysisHost {
   /** The load-time flattened set as written, before this configuration's
    *  expansion: every library document's choices still in it. */
   loadTimeDocuments: ResourceManifest[];
-  /** The root Application's `metadata.name`. */
-  entryModule: string | undefined;
   /** The graph the load read, whose scoped imports a library's own reading
    *  is stamped from. */
   loadedGraph: LoadedGraph | undefined;
   /** An import target as the loader read it — what the import's identity is
    *  judged on — with its expressions adopted like any loaded module's. */
   loadModule(url: string, options?: LoadOptions): Promise<LoadedModule>;
-  /** A library's graph registered into `registry` and flattened: the graph,
-   *  which carries its library migration stage's result, its registration, its
-   *  analysis set, the full documents of every library it imports — what its
-   *  analysis resolves a projection hop into another library's internals
-   *  against — and the child applications its resources run. */
-  loadLibrary(url: string, registry: AnalysisRegistry): Promise<RegisteredGraph & { graph: LoadedGraph }>;
+  /** A library the load did not reach: its graph, each module of it claiming
+   *  its identity after everything the load holds, registered into the
+   *  registry's view of the library's `identity` and flattened — the graph,
+   *  which carries its library migration stage's result, that view, its
+   *  registration, its analysis set, the full documents of every library it
+   *  imports — what its analysis resolves a projection hop into another
+   *  library's internals against — and the child applications its resources run. */
+  loadLibrary(
+    url: string,
+  ): Promise<RegisteredGraph & { graph: LoadedGraph; identity: string; registry: AnalysisRegistry }>;
 }
 
 /**

@@ -12,7 +12,7 @@ import { scopedMemberPath } from "./scoped-imports.js";
 
 /**
  * Stamp each scoped `Telo.Import` member, in place, with the identity a
- * top-level import is stamped with — `resolvedModuleName`, `resolvedNamespace`,
+ * top-level import is stamped with — `resolvedModule`, `resolvedNamespace`,
  * `resolvedSource`, `sharedLibrary` — plus `scopeHolders`, the holder names from
  * its module's top level down. Its alias is a scope's instance name, never a
  * module alias, so nothing registers it as one.
@@ -62,7 +62,7 @@ function stampScopedMember(
   const target = graph.modules.get(edge.targetSource);
   const libDoc = target?.owner.manifests.find((m) => m && isModuleKind(m.kind));
   const meta = { ...((member.metadata as Record<string, unknown> | undefined) ?? {}) };
-  meta.resolvedModuleName = edge.targetModuleName;
+  meta.resolvedModule = edge.targetModule;
   meta.resolvedNamespace = edge.targetNamespace;
   meta.resolvedSource = edge.targetSource;
   meta.scopeHolders = edge.holders.map((h) => h.name);

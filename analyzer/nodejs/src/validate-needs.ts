@@ -18,6 +18,7 @@ import { importAnchoredDiagnostic } from "./reaching-import.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { ReachSite } from "./reach-sites.js";
 import { type AnalysisDiagnostic, DiagnosticSeverity } from "./types.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -47,6 +48,7 @@ export function needTableDiagnostics(
   libraries: readonly ModuleDocuments[] = [],
   referenceSites?: (manifest: ResourceManifest) => readonly ReachSite[],
   applicationNeedsFeed?: (kind: string) => readonly string[] | undefined,
+  runsApplication?: (kind: string) => boolean,
 ): AnalysisDiagnostic[] {
   const built = needGraphFromManifests(
     manifests,
@@ -57,6 +59,7 @@ export function needTableDiagnostics(
       isKind: (kind) => resolveDefinition(kind) !== undefined,
       ...(referenceSites ? { referenceSites } : {}),
       ...(applicationNeedsFeed ? { applicationNeedsFeed } : {}),
+      ...(runsApplication ? { runsApplication } : {}),
     },
     libraries,
   );
@@ -164,7 +167,7 @@ function reachingImports(
   const out = new Map<string, { via: NeedGraphImport; held?: unknown }>();
   const logic = graph.logic;
   for (const module of graph.modules.values()) {
-    if (!rootModules.has(module.name)) continue;
+    if (!rootModules.has(module.identity)) continue;
     for (const imp of module.imports) {
       const queue = imp.target ? [imp.target] : [];
       const seen = new Set<string>();
@@ -174,9 +177,9 @@ function reachingImports(
         if (seen.has(key)) continue;
         seen.add(key);
         const target = graph.modules.get(key);
-        if (!target || rootModules.has(target.name)) continue;
-        const known = out.get(target.name);
-        if (!known) out.set(target.name, { via: imp, ...(logic ? { held: present } : {}) });
+        if (!target || rootModules.has(target.identity)) continue;
+        const known = out.get(target.identity);
+        if (!known) out.set(target.identity, { via: imp, ...(logic ? { held: present } : {}) });
         else if (logic) known.held = logic.or(known.held, present);
         for (const next of target.imports) if (next.target) queue.push(next.target);
       }
@@ -198,10 +201,10 @@ export function importNeedsSlotSchema(
 ): Record<string, unknown> | undefined {
   if (importDoc.kind !== "Telo.Import") return undefined;
   const meta = importDoc.metadata as {
-    resolvedModuleName?: string;
+    resolvedModule?: string;
     requiredNeeds?: Record<string, { kind: string }>;
   };
-  const target = meta.resolvedModuleName;
+  const target = meta.resolvedModule;
   if (!target || !meta.requiredNeeds) return undefined;
   const needs: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(readSuppliedNeeds(importDoc))) {
@@ -228,7 +231,7 @@ export function registeredNeedTable(
   const aliases = ctx.aliases!;
   const aliasesByModule = ctx.aliasesByModule ?? new Map<string, AliasResolver>();
   const rootModules = new Set<string>();
-  for (const m of manifests) if (isModuleKind(m.kind) && m.metadata?.name) rootModules.add(m.metadata.name as string);
+  for (const m of manifests) if (isModuleKind(m.kind) && moduleIdentityOfDocument(m)) rootModules.add(moduleIdentityOfDocument(m)!);
   return needTableOf(
     manifests,
     rootModules,

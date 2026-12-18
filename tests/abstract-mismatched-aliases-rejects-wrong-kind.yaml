@@ -9,7 +9,7 @@ targets:
 # wrong-kind reference must fire INVALID_REFERENCE; this only happens when
 # `extendedBy` is keyed under the canonical kind, which in turn requires that
 # transitively-visited (and short-circuited) Telo.Import docs still get stamped
-# with `resolvedModuleName` from the per-URL identity cache.
+# with `resolvedModule` from the per-URL identity cache.
 kind: Assert.Manifest
 metadata: { name: testRejectsWrongKind }
 source: ./__fixtures__/abstract-mismatched-aliases-rejects-wrong-kind.yaml

@@ -58,11 +58,11 @@ export function resourceInputBinding<T>(
   for (const m of manifests) {
     if (m.kind !== "Telo.Import") continue;
     const meta = m.metadata as {
-      resolvedModuleName?: unknown;
+      resolvedModule?: unknown;
       requiredResources?: Record<string, unknown>;
     };
-    if (typeof meta.resolvedModuleName !== "string") continue;
-    const module = meta.resolvedModuleName;
+    if (typeof meta.resolvedModule !== "string") continue;
+    const module = meta.resolvedModule;
     const list = importsOf.get(module);
     if (list) list.push(m);
     else importsOf.set(module, [m]);
@@ -101,7 +101,7 @@ export function resourceInputBinding<T>(
     const reaching = importPath?.at(-1);
     // A `shared` library's instance is named by the library itself, so any of
     // its imports may be the one that supplied it.
-    const shared = reaching === module;
+    const shared = (importsOf.get(module) ?? []).some((m) => (m.metadata as { sharedLibrary?: unknown }).sharedLibrary === true);
     const candidates = (importsOf.get(module) ?? []).filter(
       (m) => shared || reaching === undefined || m.metadata?.name === reaching,
     );

@@ -20,6 +20,7 @@ import {
   membersSlotOf,
   decodePlainLiterals,
   quoteKind,
+  type KindSpelling,
 } from "@telorun/analyzer";
 import type {
   ResourceContext,
@@ -326,6 +327,8 @@ async function portsInUse(
 export interface NeedEnvironmentRequest {
   entries: readonly NeedEnvironmentEntry[];
   shapeOf(entry: NeedEnvironmentEntry): NeedTypeShape | undefined;
+  /** Names a need type's module in a refusal. */
+  kindNames: KindSpelling;
 }
 
 /** A need the environment cannot fulfil: nothing set for a required one
@@ -566,7 +569,7 @@ function resolveNeedEnvironment(
       answered.add(field.env);
     }
     const subject =
-      `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, undefined, entry.need.kind)}, declared by module ` +
+      `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, request.kindNames, entry.need.kind)}, declared by module ` +
       `'${entry.moduleName}')`;
     const set = fields.filter(([, field]) => isSetIn(env, field.env));
     if (set.length === 0) {
@@ -737,7 +740,7 @@ function resolveSuppliedNeed(
   for (const name of Object.keys(supply)) {
     if (Object.hasOwn(fields, name)) continue;
     findings.fail(
-      `${label}: field '${name}' is not declared by need type ${quoteKind(entry.need.type ?? entry.need.kind, undefined, entry.need.kind)}` +
+      `${label}: field '${name}' is not declared by need type ${quoteKind(entry.need.type ?? entry.need.kind, request.kindNames, entry.need.kind)}` +
         ` (it declares: ${Object.keys(fields).join(", ") || "none"})`,
     );
     refused = true;
@@ -752,7 +755,7 @@ function resolveSuppliedNeed(
       entry,
       missing: [],
       message:
-        `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, undefined, entry.need.kind)}, declared by module ` +
+        `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, request.kindNames, entry.need.kind)}, declared by module ` +
         `'${entry.moduleName}') is supplied by name by ${supplier} only in part: ` +
         `${given.length > 0 ? `${given.join(", ")} ${given.length === 1 ? "is" : "are"} given, and ` : ""}` +
         `the required ${missing.map(([name]) => name).join(", ")} ` +
@@ -790,7 +793,7 @@ function resolveSuppliedNeed(
       entry,
       missing: [],
       message:
-        `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, undefined, entry.need.kind)}, declared by module ` +
+        `Need '${path}' (type ${quoteKind(entry.need.type ?? entry.need.kind, request.kindNames, entry.need.kind)}, declared by module ` +
         `'${entry.moduleName}'): ${invalid}.`,
     });
     return undefined;

@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use telo_templating::is_tagged_sentinel;
 
+use crate::module_identity::module_identity_of;
 use crate::loaded_types::LoadedGraph;
 use crate::definition_registration::DefinitionRegistration;
 use crate::module_alias_scope::definition_in_scope;
@@ -423,7 +424,7 @@ pub fn target_reference_forms(
 /// nothing, or to a definition with no schema here, is not judged.
 pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRegistration) -> Vec<AnalysisDiagnostic> {
     let file = &graph.entry().owner;
-    let module = file.module_document().and_then(name_of);
+    let module = module_identity_of(graph, &graph.root_source);
     let DefinitionRegistration { registry, aliases, aliases_by_module, .. } = registration;
     let definition = |kind: &str| definition_in_scope(registry, kind, module, aliases, aliases_by_module);
     let declares_name = |kind: &str| {

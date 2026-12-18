@@ -87,7 +87,7 @@ export function resolveExportedKinds(
  *  target re-exports kinds, so the analyzer can register the re-export mappings. Only entries
  *  that point at a module OTHER than the import's own target are stamped (genuine re-exports;
  *  a locally-defined kind resolves through the normal alias path). Stamped on `metadata` (which
- *  permits additional properties, like `resolvedModuleName`) since the `Telo.Import` schema
+ *  permits additional properties, like `resolvedModule`) since the `Telo.Import` schema
  *  forbids extra top-level fields. Shared by both paths. */
 export function stampReExportedKinds(
   imports: ReadonlyArray<{ manifest: ResourceManifest; targetModule: string }>,

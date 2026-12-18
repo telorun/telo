@@ -4,7 +4,7 @@ import { holdsHostPath } from "./host-path-slot.js";
 import { liftFragmentDefs, slotAtPointer } from "./manifest-schemas.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { inputValueSchema } from "./residual-schema.js";
-import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
+import { canonicalShapeSchema, NO_SHAPE_SCOPE, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { textOrRecordSchema, textParametersOf, type LibraryTextParameter } from "./text-parameter.js";
 import { textParameterFragment } from "./text-slot.js";
 
@@ -24,7 +24,7 @@ export function importInputsSchema(
   documents: readonly ModuleDocuments[],
   /** Each module's import table, so a shape an entry names resolves in the
    *  library's own scope; absent, such a reference stays as written. */
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule" | "writtenModule">>,
 ): Record<string, any> | undefined {
   const found = libraryDocOf(importDoc, documents);
   if (!found) return undefined;
@@ -42,7 +42,7 @@ export function importInputsSchema(
 export function importInputsJoinSchema(
   importDoc: ResourceManifest,
   documents: readonly ModuleDocuments[],
-  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">>,
+  aliasesByModule?: ReadonlyMap<string, Pick<AliasResolver, "declaringModule" | "writtenModule">>,
 ): Record<string, any> | undefined {
   const found = libraryDocOf(importDoc, documents);
   if (!found) return undefined;
@@ -79,7 +79,7 @@ const BLOCKS = ["variables", "secrets"] as const;
 function blocksSchema(
   library: ResourceManifest,
   documentSet: ModuleDocuments,
-  aliasesByModule: ReadonlyMap<string, Pick<AliasResolver, "declaringModule">> | undefined,
+  aliasesByModule: ReadonlyMap<string, Pick<AliasResolver, "declaringModule" | "writtenModule">> | undefined,
   keep: (entry: Record<string, any>) => boolean,
   /** An expression is joined against a text parameter as a slot taking a text
    *  or the record of one, which its record branch alone admits. */
@@ -91,7 +91,7 @@ function blocksSchema(
     canonicalShapeSchema(
       withCanonicalRefSentinels(entry, documentSet.module, declaringModule) as Record<string, any>,
       documentSet.module,
-      declaringModule,
+      aliasesByModule?.get(documentSet.module) ?? NO_SHAPE_SCOPE,
     );
   const properties: Record<string, unknown> = {};
   for (const block of BLOCKS) {
@@ -123,11 +123,11 @@ export function libraryDocOf(
   documents: readonly ModuleDocuments[],
 ): { library: ResourceManifest; documentSet: ModuleDocuments } | undefined {
   if (importDoc.kind !== "Telo.Import") return undefined;
-  const meta = importDoc.metadata as { resolvedSource?: string; resolvedModuleName?: string } | undefined;
+  const meta = importDoc.metadata as { resolvedSource?: string; resolvedModule?: string } | undefined;
   const bySource = meta?.resolvedSource
     ? documents.find((documentSet) => documentSet.sourceId === meta.resolvedSource)
     : undefined;
-  const byName = documents.filter((documentSet) => documentSet.module === meta?.resolvedModuleName);
+  const byName = documents.filter((documentSet) => documentSet.module === meta?.resolvedModule);
   const found = bySource ?? (byName.length === 1 ? byName[0] : undefined);
   const library = found?.manifests.find((manifest) => manifest.kind === "Telo.Library");
   return library && found ? { library, documentSet: found } : undefined;

@@ -1,6 +1,7 @@
 import {
   inheritedCapability,
   isModuleKind,
+  moduleIdentityOfDocument,
   templateModule,
   type AnalysisRegistry,
   type ManifestAnalysis,
@@ -30,7 +31,7 @@ export function templateGraphOf(
   if (!definition) return null;
   const module = (definition.metadata as { module?: string } | undefined)?.module;
   const moduleDoc = analysis.manifests.find(
-    (m) => isModuleKind(m.kind) && (!module || m.metadata?.name === module),
+    (m) => isModuleKind(m.kind) && (!module || moduleIdentityOfDocument(m) === module),
   );
   const body = templateModule(definition, moduleDoc, analysis.manifests);
   const manifests = [...body.resources, body.root];

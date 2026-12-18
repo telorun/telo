@@ -4,6 +4,7 @@ import { recordDocumentPlaces } from "./schema-provenance.js";
 import { isExpansionSentinel } from "@telorun/templating";
 import { AliasResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
+import type { DefinitionRegistry } from "./definition-registry.js";
 import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
 import { isCelEnvironmentDoc, readCelEnvironment } from "./cel-environment-document.js";
 import { inheritedCapability } from "./extends-resolution.js";
@@ -25,6 +26,7 @@ import { validateRefSlotDeclarations, type RefSlotIssue } from "./validate-ref-s
 import { scopeOpenedByProblems, scopeSlotProblems } from "./validate-scope-slots.js";
 import { validateZoneSlotDeclarations, type ZoneSlotIssue } from "./validate-zone-slots.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -81,8 +83,9 @@ export function observeDefinitionRegistrations(listener: () => void): () => void
 }
 
 /** A library's own alias table, which names the built-ins as every module's does. */
-function libraryAliasTable(tables: Map<string, AliasResolver>, module: string): AliasResolver {
+function libraryAliasTable(tables: Map<string, AliasResolver>, module: string, defs: DefinitionRegistry): AliasResolver {
   const table = new AliasResolver();
+  table.bindWrittenModules(defs.writtenModules.answer);
   table.registerUngatedAlias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
   tables.set(module, table);
   return table;
@@ -120,7 +123,8 @@ export function registerDefinitions(
   // own library's scope.
   const rootModules = new Set<string>();
   for (const m of plane) {
-    if (isModuleKind(m.kind) && m.metadata?.name) rootModules.add(m.metadata.name as string);
+    const identity = isModuleKind(m.kind) ? moduleIdentityOfDocument(m) : undefined;
+    if (identity) rootModules.add(identity);
   }
   // Every imported library's own declarations, read by a projection hop into
   // a library's internals. Shared with the registry so an editor's contract
@@ -135,26 +139,28 @@ export function registerDefinitions(
   for (const m of plane) {
     if (isModuleKind(m.kind)) {
       const namespace = ((m.metadata as any).namespace as string | undefined) ?? null;
-      const moduleName = m.metadata.name as string;
+      const moduleName = moduleIdentityOfDocument(m);
       if (moduleName) defs.registerModuleIdentity(namespace, moduleName);
       // `Self` and the module's own name resolve its kinds UNGATED — a module
       // may reference its own kinds regardless of `exports.kinds`, which gates
-      // importers, not internal use. `<module>.<Kind>` is the canonical
-      // identity every diagnostic prints, and the kernel registers both in
-      // every context.
+      // importers, not internal use. `<module>.<Kind>` is the canonical kind
+      // every diagnostic prints by the module's name, and the kernel registers
+      // both in every context, each naming the module's identity.
       if (moduleName) {
+        const written = registry.moduleNameOf(moduleName);
         if (rootModules.has(moduleName)) {
           aliases.registerUngatedAlias("Self", moduleName);
-          aliases.registerUngatedAlias(moduleName, moduleName);
+          aliases.registerUngatedAlias(written, moduleName);
         } else {
           let libResolver = aliasesByModule.get(moduleName);
           if (!libResolver) {
             libResolver = new AliasResolver();
+            libResolver.bindWrittenModules(defs.writtenModules.answer);
             libResolver.registerUngatedAlias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
             aliasesByModule.set(moduleName, libResolver);
           }
           libResolver.registerUngatedAlias("Self", moduleName);
-          libResolver.registerUngatedAlias(moduleName, moduleName);
+          libResolver.registerUngatedAlias(written, moduleName);
         }
       }
     }
@@ -168,7 +174,7 @@ export function registerDefinitions(
       // The target's `exports.kinds` gate, stamped onto this import by
       // `stampExportedKinds`. Undefined means the target declares no gate.
       const exportedKinds = (m.metadata as { exportedKinds?: string[] } | undefined)?.exportedKinds;
-      const resolvedModuleName = (m.metadata as any).resolvedModuleName as string | undefined;
+      const resolvedModule = (m.metadata as any).resolvedModule as string | undefined;
       const resolvedNamespace = (m.metadata as any).resolvedNamespace as string | null | undefined;
       const ownModule = (m.metadata as { module?: string } | undefined)?.module;
       // A module NAME is not a module INSTANCE: one library may be reached
@@ -206,18 +212,18 @@ export function registerDefinitions(
       // An import whose target identity was never established registers NO
       // alias, and the name is never guessed from the source string: every use
       // degrades to "cannot resolve alias '<X>'", pointing at the import.
-      if (alias && source && resolvedModuleName) {
+      if (alias && source && resolvedModule) {
         // Module identity is registered globally so x-telo-ref resolution sees
         // transitively-imported modules regardless of which scope brought them in.
-        defs.registerModuleIdentity(resolvedNamespace ?? null, resolvedModuleName);
+        defs.registerModuleIdentity(resolvedNamespace ?? null, resolvedModule);
         // `metadata.reExportedKinds` maps an exported suffix to the true owning
         // module's canonical kind for kinds this import transitively re-exports.
         const reExportedKinds = ((m.metadata as any)?.reExportedKinds ?? {}) as Record<string, string>;
         const resolver =
           !ownModule || rootModules.has(ownModule)
             ? aliases
-            : (aliasesByModule.get(ownModule) ?? libraryAliasTable(aliasesByModule, ownModule));
-        resolver.registerImport(alias, resolvedModuleName, exportedKinds);
+            : (aliasesByModule.get(ownModule) ?? libraryAliasTable(aliasesByModule, ownModule, defs));
+        resolver.registerImport(alias, resolvedModule, exportedKinds);
         for (const [suffix, canonical] of Object.entries(reExportedKinds)) {
           resolver.registerKindReExport(alias, suffix, canonical);
         }
@@ -242,11 +248,13 @@ export function registerDefinitions(
     let libResolver = aliasesByModule.get(ownModule);
     if (!libResolver) {
       libResolver = new AliasResolver();
+      libResolver.bindWrittenModules(defs.writtenModules.answer);
       libResolver.registerUngatedAlias(TELO_BUILTIN_MODULE, TELO_BUILTIN_MODULE);
       aliasesByModule.set(ownModule, libResolver);
     }
     if (!libResolver.hasAlias("Self")) libResolver.registerUngatedAlias("Self", ownModule);
-    if (!libResolver.hasAlias(ownModule)) libResolver.registerUngatedAlias(ownModule, ownModule);
+    const written = registry.moduleNameOf(ownModule);
+    if (!libResolver.hasAlias(written)) libResolver.registerUngatedAlias(written, ownModule);
   }
 
   // Every evaluation environment, before any definition naming one whatever the

@@ -217,6 +217,7 @@ mod tests {
             requested: HashMap::new(),
             import_edges: Default::default(),
             overrides: Default::default(),
+            module_identities: Default::default(),
             parse_diagnostics: Vec::new(),
             version_diagnostics: Vec::new(),
             migration_diagnostics: Vec::new(),

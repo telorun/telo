@@ -9,6 +9,7 @@
  *
  * Browser-safe.
  */
+import { printedModuleName } from "./kind-spelling.js";
 import { readLibraryMigrations, rootKindWritten } from "./library-migrations/declaration.js";
 
 /**
@@ -28,7 +29,7 @@ export function removedKindReason(moduleDoc: unknown, name: string): string | un
  *  `module` declares no kind `name`. */
 export function undeclaredKindMessage(kind: string, module: string, name: string, reason: string | undefined): string {
   return (
-    `No Telo.Definition found for kind '${kind}': module '${module}' declares no kind '${name}'.` +
+    `No Telo.Definition found for kind '${kind}': module '${printedModuleName(module)}' declares no kind '${name}'.` +
     (reason !== undefined ? ` It was removed: ${reason}` : "")
   );
 }

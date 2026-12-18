@@ -21,6 +21,7 @@ use std::collections::HashSet;
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::module_identity::module_identity_of;
 use crate::co_referrer_slot::{co_referrer_call_problems, CO_REFERRER_CALL_CODE};
 use crate::completed_when_slot::{completed_when_problems, FollowSibling, COMPLETED_WHEN_CODE};
 use crate::definition_registration::truthy;
@@ -43,7 +44,7 @@ use crate::output_to_slot::{output_to_problems, OUTPUT_TO_CODE};
 use crate::passes_slot::{passes_problems, PassesReading, PASSES_CODE};
 use crate::quoted_place::with_quoted_path;
 use crate::reaching_import::{import_reach, ImportReach};
-use crate::resolve_schema_type_refs::{canonical_shape_schema, with_canonical_ref_sentinels};
+use crate::resolve_schema_type_refs::{canonical_named_shape_schema, canonical_shape_schema};
 use crate::schema_error_report::js_string;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic};
 use crate::validate_extends::KindDocument;
@@ -105,8 +106,7 @@ fn canonical_kind_schema(schema: Option<&Value>, module: Option<&str>, scope: &K
     let schema = schema.filter(|schema| schema.is_object() || schema.is_array())?;
     let Some(module) = module else { return Some(schema.clone()) };
     let table = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-    let declaring = |alias: &str, name: &str| table.declaring_module(alias, name).map(str::to_string);
-    Some(canonical_shape_schema(schema, module, &declaring))
+    Some(canonical_shape_schema(schema, module, table))
 }
 
 /// `canonicalIn`: a named shape's schema with every shape reference it writes — a `!ref` where a
@@ -114,8 +114,7 @@ fn canonical_kind_schema(schema: Option<&Value>, module: Option<&str>, scope: &K
 fn canonical_in(schema: Option<&Value>, module: &str, scope: &KindDocumentScope) -> Option<Value> {
     let schema = schema.filter(|schema| schema.is_object() || schema.is_array())?;
     let table = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-    let declaring = |alias: &str, name: &str| table.declaring_module(alias, name).map(str::to_string);
-    Some(canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(module), &declaring), module, &declaring))
+    Some(canonical_named_shape_schema(schema, module, table))
 }
 
 /// A document's misdirected `completedWhen`s and `outputTo`s, its schema read once, each finding
@@ -242,17 +241,17 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
         if *source == graph.root_source {
             continue;
         }
-        let Some(library) = loaded.owner.module_document().and_then(name_of) else { continue };
-        if scope.root_modules.contains(library) {
+        let Some(identity) = module_identity_of(graph, source) else { continue };
+        if scope.root_modules.contains(identity) {
             continue;
         }
-        let library_scope = declaring_module_scope(Some(library), scope.aliases, scope.aliases_by_module, scope.root_modules);
+        let library_scope = declaring_module_scope(Some(identity), scope.aliases, scope.aliases_by_module, scope.root_modules);
         for file in loaded.files() {
             for m in file.documents() {
                 let (Some(name), Some(kind)) = (m.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str), kind_of(m)) else {
                     continue;
                 };
-                let key = format!("{library}\0{name}");
+                let key = format!("{identity}\0{name}");
                 if judged.contains(&key) {
                     continue;
                 }
@@ -264,8 +263,8 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
                     }
                 }
                 judged.insert(key);
-                let schema = canonical_in(m.get("schema"), library, scope);
-                sibling_annotations(&mut out, m, Some(library), Some(&file.source), schema.as_ref(), scope.shapes, scope.defs, &reach);
+                let schema = canonical_in(m.get("schema"), identity, scope);
+                sibling_annotations(&mut out, m, Some(identity), Some(&file.source), schema.as_ref(), scope.shapes, scope.defs, &reach);
             }
         }
     }

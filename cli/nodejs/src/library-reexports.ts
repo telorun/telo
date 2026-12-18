@@ -110,11 +110,12 @@ function declaringModule(
   const edge = [via.importer.owner, ...via.importer.partials]
     .map((file) => graph.importEdges.get(file.source)?.get(via.alias))
     .find((e) => e !== undefined);
-  if (!edge) return undefined;
+  const ownerName = moduleDocOf(owner)?.metadata?.name;
+  if (!edge || typeof ownerName !== "string") return undefined;
   const version = (moduleDocOf(owner)?.metadata as { version?: unknown } | undefined)?.version;
   return {
     ref: refWithoutPin(edge.targetRef),
-    name: edge.targetModuleName,
+    name: ownerName,
     version: typeof version === "string" ? version : null,
   };
 }

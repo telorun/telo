@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::{Definition, ABSTRACT_KIND};
-use crate::kind_spelling::print_kind;
+use crate::kind_spelling::{canonical_kind_name, print_kind};
 
 pub fn is_instantiable_definition(definition: Option<&Definition>) -> bool {
     definition.is_some_and(|definition| definition.kind() != ABSTRACT_KIND)
@@ -36,7 +36,8 @@ pub fn abstract_kind_message(quoted_kind: &str, implementations: &[String]) -> S
     let hint = if implementations.is_empty() {
         "no concrete implementations are registered — import a module that provides one".to_string()
     } else {
-        format!("instantiate a concrete implementation: {}", implementations.join(", "))
+        let named: Vec<String> = implementations.iter().map(|kind| canonical_kind_name(kind)).collect();
+        format!("instantiate a concrete implementation: {}", named.join(", "))
     };
     format!("Kind {quoted_kind} is abstract and cannot be instantiated directly; {hint}.")
 }

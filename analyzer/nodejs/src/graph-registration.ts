@@ -5,6 +5,7 @@ import { registerDefinitions, type DefinitionRegistration } from "./definition-r
 import { collectModuleDocuments, declarationPlaneOf, flattenForAnalyzer } from "./flatten-for-analyzer.js";
 import { runLibraryMigrationStage, takeLibraryMigrationCopies } from "./library-migrations/stage.js";
 import type { LoadedGraph } from "./loaded-types.js";
+import { moduleIdentitiesOf } from "./module-identity.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { bindReaderOf } from "./bind-endpoints.js";
 import { listenPortInputsOf, type ListenPortGraph, type ListenPortInput } from "./listen-port-inputs.js";
@@ -34,6 +35,8 @@ export interface RegisteredGraph {
  * declares that its importers' imports stamp — so it is read again.
  */
 export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegistry): RegisteredGraph {
+  for (const [identity, name] of moduleIdentitiesOf(graph).entries()) registry.registerModuleName(identity, name);
+  registry.registerWrittenModules(graph);
   const pending = graph.migrate ? takeLibraryMigrationCopies(graph) : undefined;
   let moduleDocuments = collectModuleDocuments(graph);
   let plane = declarationPlaneOf(graph);
@@ -77,7 +80,7 @@ function stampListenPortInputs(
   }
   const scopedTargets = new Map<object, string>();
   for (const edges of graph.scopedImportEdges?.values() ?? []) {
-    for (const edge of edges) scopedTargets.set(edge.member, edge.targetModuleName);
+    for (const edge of edges) scopedTargets.set(edge.member, edge.targetModule);
   }
   const listenGraph: ListenPortGraph = {
     documentsOf: (module) => documents.get(module),
@@ -86,7 +89,7 @@ function stampListenPortInputs(
       if (scoped !== undefined) return scoped;
       const metadata = (importDoc.metadata ?? {}) as { source?: unknown; name?: unknown };
       if (typeof metadata.source !== "string" || typeof metadata.name !== "string") return undefined;
-      return graph.importEdges.get(metadata.source)?.get(metadata.name)?.targetModuleName ?? undefined;
+      return graph.importEdges.get(metadata.source)?.get(metadata.name)?.targetModule ?? undefined;
     },
     reader: bindReaderOf(registry, rootModules),
   };

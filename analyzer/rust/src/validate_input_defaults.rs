@@ -24,7 +24,7 @@ use crate::manifest_navigation::resolve_schema_pointer;
 use crate::module_alias_scope::declaring_module_scope;
 use crate::plain_literal_decoding::walk_text_leaves;
 use crate::residual_schema::residual_entry_schema;
-use crate::resolve_schema_type_refs::{canonical_shape_schema, with_canonical_ref_sentinels};
+use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::schema_error_report::value_type_refusal_code;
 use crate::schema_validation::{schema_nesting_exceeded_message, validate_against_schema_with_shapes, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::types::{AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
@@ -42,8 +42,7 @@ pub struct InputDefaultsScope<'a> {
 /// `canonicalInModule`: `schema` with every named-shape reference made canonical in `module`.
 pub fn canonical_in_module(schema: &Value, module: &str, scope: &InputDefaultsScope) -> Value {
     let table = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
-    let declaring = |alias: &str, name: &str| table.declaring_module(alias, name).map(str::to_string);
-    canonical_shape_schema(&with_canonical_ref_sentinels(schema, Some(module), &declaring), module, &declaring)
+    canonical_named_shape_schema(schema, module, table)
 }
 
 const APPLICATION: &str = "Telo.Application";

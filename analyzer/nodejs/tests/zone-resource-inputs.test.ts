@@ -76,7 +76,7 @@ describe("resourceInputBinding", () => {
       metadata: {
         name: alias,
         module,
-        resolvedModuleName: target,
+        resolvedModule: target,
         requiredResources: Object.fromEntries(inputs.map((input) => [input, "sql.Connection"])),
       },
       resources,

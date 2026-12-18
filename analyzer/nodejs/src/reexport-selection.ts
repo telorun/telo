@@ -10,6 +10,7 @@ import { reachOfNode, reachOfSchema, type Pattern, type SchemaReach } from "./re
 import { isResolvedReference } from "./resolved-reference.js";
 import { resolveSchemaReference, schemaReferenceParts } from "./schema-reference.js";
 import { readRequiresZone } from "./zone-slot.js";
+import { loadedWrittenModules, writtenModuleIdentity, writtenModuleOf } from "./written-schema-id.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
 /**
@@ -313,11 +314,10 @@ class ReexportReader {
     if (marked.length === 0) return EMPTY;
 
     // The marked imports by the module each reaches: the first marking wins.
-    const aliasOfOwner = new Map<string, string>();
+    const aliasOfOwner = new Map<LoadedModule, string>();
     for (const alias of marked) {
       const target = importTarget(this.graph, library, alias);
-      const name = target ? moduleNameOf(target) : undefined;
-      if (name && name !== libraryName && !aliasOfOwner.has(name)) aliasOfOwner.set(name, alias);
+      if (target && moduleNameOf(target) && target !== library && !aliasOfOwner.has(target)) aliasOfOwner.set(target, alias);
     }
 
     const own = this.kindsOf(library);
@@ -331,12 +331,12 @@ class ReexportReader {
     const resources = new Map<string, ShapeRef>();
     for (let i = 0; i < reached.length; i++) {
       const node = reached[i]!;
-      if (!node.abstract && node.moduleName !== libraryName) kinds.set(node.key, node);
-      for (const shape of this.shapesNamedBy(node)) resources.set(`${shape.ownerName}\0${shape.name}`, shape);
-      if (!selected.has(node.key) && !aliasOfOwner.has(node.moduleName)) continue;
+      if (!node.abstract && node.module !== library) kinds.set(node.key, node);
+      for (const shape of this.shapesNamedBy(node)) resources.set(shapeKey(shape), shape);
+      if (!selected.has(node.key) && !aliasOfOwner.has(node.module)) continue;
       for (const slot of this.slotsOf(node)) {
         const target = slot.node;
-        if (!target || target.abstract || target.moduleName === libraryName || seen.has(target.key)) continue;
+        if (!target || target.abstract || target.module === library || seen.has(target.key)) continue;
         seen.add(target.key);
         reached.push(target);
       }
@@ -346,25 +346,25 @@ class ReexportReader {
       const target = importTarget(this.graph, library, alias);
       if (!target) continue;
       for (const instance of this.instancesOf(target)) {
-        if (seen.has(instance.kind.key)) resources.set(`${instance.shape.ownerName}\0${instance.shape.name}`, instance.shape);
+        if (seen.has(instance.kind.key)) resources.set(shapeKey(instance.shape), instance.shape);
       }
     }
     // A brought shape brings the shapes it names, transitively; each owner exports its own.
     for (const shape of resources.values()) {
       for (const next of this.shapesNamedByShape(shape)) {
-        const key = `${next.ownerName}\0${next.name}`;
+        const key = shapeKey(next);
         if (!resources.has(key)) resources.set(key, next);
       }
     }
 
     const candidates: ComputedReexport[] = [];
     for (const node of kinds.values()) {
-      const alias = aliasOfOwner.get(node.moduleName);
+      const alias = aliasOfOwner.get(node.module);
       const name = node.doc.metadata?.name as string;
       if (alias && exportsKind(node.module, name)) candidates.push({ list: "kinds", name, alias, owner: node.moduleName });
     }
     for (const shape of resources.values()) {
-      const alias = aliasOfOwner.get(shape.ownerName);
+      const alias = aliasOfOwner.get(shape.owner);
       if (alias && exportsResource(shape.owner, shape.name)) {
         candidates.push({ list: "resources", name: shape.name, alias, owner: shape.ownerName });
       }
@@ -552,7 +552,7 @@ class ReexportReader {
         const named = shape === undefined ? undefined : this.shapeOfId(mod, shape);
         const schema = named ? shapeSchemaOf(named) : undefined;
         if (!named || !schema) continue;
-        const key = `${named.ownerName}\0${named.name}\0${pointer}\0${one}`;
+        const key = `${shapeKey(named)}\0${pointer}\0${one}`;
         if (entered.has(key)) continue;
         entered.add(key);
         const target = resolveSchemaReference(ref, undefined, () => schema);
@@ -645,13 +645,18 @@ class ReexportReader {
   }
 
   /** The shape a non-local `$ref`'s id names in `mod`: authored `telo://<Alias>/<Shape>`
-   *  through `mod`'s imports, canonical `telo:<Module>/<Shape>` by its module's name. */
+   *  through `mod`'s imports, a written `telo:<Module>/<Shape>` by the written-id rule. */
   private shapeOfId(mod: LoadedModule, id: string): ShapeRef | undefined {
     const authored = parseTeloTypeRef(id);
     if (authored) return this.shapeOwnedBy(mod, authored.authority, authored.typeName);
     const canonical = parseCanonicalTypeSchemaId(id);
-    const declaring = canonical ? this.moduleNamed(canonical.moduleName) : undefined;
-    return canonical && declaring ? { owner: declaring, ownerName: canonical.moduleName, name: canonical.typeName } : undefined;
+    if (!canonical) return undefined;
+    const written = loadedWrittenModules(this.graph);
+    const key = writtenModuleIdentity(writtenModuleOf(canonical.moduleName, written.keyOf(mod.owner.source), written.graph));
+    const source = key === undefined ? undefined : written.graph.sourceOf(key);
+    const declaring = source === undefined ? undefined : this.graph.modules.get(source);
+    const ownerName = declaring ? moduleNameOf(declaring) : undefined;
+    return declaring && ownerName ? { owner: declaring, ownerName, name: canonical.typeName } : undefined;
   }
 
   /** Each shape or instance a `$ref` or plain `!ref` under `value` names; a
@@ -676,11 +681,6 @@ class ReexportReader {
       Object.values(item as Record<string, unknown>).forEach(walk);
     };
     walk(value);
-  }
-
-  private moduleNamed(name: string): LoadedModule | undefined {
-    for (const mod of this.graph.modules.values()) if (moduleNameOf(mod) === name) return mod;
-    return undefined;
   }
 }
 
@@ -715,9 +715,13 @@ function shapeSchemaOf(shape: ShapeRef): Record<string, any> | undefined {
   return undefined;
 }
 
+/** A shape's key: its declaring module's source and its name. */
+const shapeKey = (shape: ShapeRef): string => `${shape.owner.owner.source}\0${shape.name}`;
+
 function nodeOf(module: LoadedModule, moduleName: string, doc: ResourceManifest): KindNode {
   return {
-    key: `${moduleName}.${doc.metadata!.name as string}`,
+    // Keyed by the declaring module's source: two modules may share a name.
+    key: `${module.owner.source}\0${doc.metadata!.name as string}`,
     module,
     moduleName,
     doc,

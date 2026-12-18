@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 
+use crate::kind_spelling::printed_module_name;
 use crate::library_migrations::declaration::{read_library_migrations, root_kind_written};
 
 /// The reason of the target library's migration that removes `name` — one of its rules
@@ -22,7 +23,7 @@ pub fn removed_kind_reason(module_doc: Option<&Value>, name: &str) -> Option<Str
 /// kind `name`.
 pub fn undeclared_kind_message(kind: &str, module: &str, name: &str, reason: Option<&str>) -> String {
     let removed = reason.map(|reason| format!(" It was removed: {reason}")).unwrap_or_default();
-    format!("No Telo.Definition found for kind '{kind}': module '{module}' declares no kind '{name}'.{removed}")
+    format!("No Telo.Definition found for kind '{kind}': module '{}' declares no kind '{name}'.{removed}", printed_module_name(module))
 }
 
 #[cfg(test)]

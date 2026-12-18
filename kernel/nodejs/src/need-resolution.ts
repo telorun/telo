@@ -1,10 +1,12 @@
 import {
+  canonicalKindName,
   needFeatures,
   quoteKind,
   needVersionRange,
   parseModuleVersion,
   rangeAccepts,
   type NeedConstraint,
+  type KindSpelling,
   type NeedTableEntry,
   type ReachSite, isResolvedReference,
 } from "@telorun/analyzer";
@@ -131,6 +133,8 @@ export function compareObservation(
   type: string,
   typeFeatures: readonly string[],
   observation: NeedObservation,
+  /** Names the need type's module; the running analysis's name reader when absent. */
+  names?: KindSpelling,
 ): void {
   if (!outermost) return;
   const range = needVersionRange(outermost.need);
@@ -159,8 +163,10 @@ export function compareObservation(
     .join(", and ");
   const error = new RuntimeError(
     "ERR_NEED_UNMET",
-    `Need '${path}' (type ${quoteKind(type, undefined, outermost.need.kind)}) is not met: the fulfilment supplied from ${text} has ${what}.`,
+    `Need '${path}' (type ${quoteKind(type, names, outermost.need.kind)}) is not met: the fulfilment supplied from ${text} has ${what}.`,
   );
-  Object.assign(error, { data: { need: path, type, source, required, actual } });
+  Object.assign(error, {
+    data: { need: path, type: names?.moduleNameOf ? canonicalKindName(type, (id) => names.moduleNameOf!(id)) : type, source, required, actual },
+  });
   throw error;
 }

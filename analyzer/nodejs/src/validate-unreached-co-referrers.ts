@@ -5,7 +5,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { shownReference } from "./validate-co-referrers.js";
 import { pointerToPath } from "./resource-rule.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName } from "./kind-spelling.js";
 
 export const CO_REFERRER_UNREACHED = "CO_REFERRER_UNREACHED";
 
@@ -84,7 +84,7 @@ export function unreachedCoReferrerDiagnostic(
   const head = `${printedKindOf(node.manifest)} '${node.name}' names ${target} at '${slot}', but no dispatch through a 'callsCoReferrers' slot names that ${target}`;
   const message =
     twinModule !== undefined
-      ? `${head}: the dispatch names another instance of it, because module '${twinModule}' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.`
+      ? `${head}: the dispatch names another instance of it, because module '${printedModuleName(twinModule)}' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.`
       : `${head} in this application, so it is never called.`;
   return {
     severity: DiagnosticSeverity.Warning,

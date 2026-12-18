@@ -8,7 +8,7 @@ import type { ScopedImportIndex } from "./scoped-import-index.js";
 import { scopesDeclaredBy } from "./scope-members.js";
 import { pathText } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printedModuleName } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -42,7 +42,7 @@ export function scopedImportAliasCollisions(
             source: SOURCE,
             message:
               `Telo.Import/${place.alias}: the import declared in the \`${place.field}:\` scope of ` +
-              `'${place.holder}' is named like ${collides} of module '${module}', so ` +
+              `'${place.holder}' is named like ${collides} of module '${printedModuleName(module)}', so ` +
               `\`!ref ${place.alias}.<name>\` inside that scope would read one and mean the other. ` +
               `Rename the scoped import.`,
             data: {

@@ -23,7 +23,7 @@ const app = {
 
 const dependencyImport = {
   kind: "Telo.Import",
-  metadata: { name: "Dep", resolvedModuleName: "dep", source: "app.yaml" },
+  metadata: { name: "Dep", resolvedModule: "dep", source: "app.yaml" },
   source: "./dep",
 } as unknown as ResourceManifest;
 
@@ -75,12 +75,12 @@ describe("an evaluation-time rule failure", () => {
   it("is anchored at the entry's import that first reaches a transitive dependency", () => {
     const wrapImport = {
       kind: "Telo.Import",
-      metadata: { name: "Wrap", resolvedModuleName: "wrap", source: "app.yaml" },
+      metadata: { name: "Wrap", resolvedModule: "wrap", source: "app.yaml" },
       source: "./wrap",
     } as unknown as ResourceManifest;
     const innerImport = {
       kind: "Telo.Import",
-      metadata: { name: "Dep", resolvedModuleName: "dep", module: "wrap", source: "wrap/telo.yaml" },
+      metadata: { name: "Dep", resolvedModule: "dep", module: "wrap", source: "wrap/telo.yaml" },
       source: "./dep",
     } as unknown as ResourceManifest;
     expect(

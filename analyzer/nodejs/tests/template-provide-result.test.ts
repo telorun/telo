@@ -41,7 +41,7 @@ const httpRequestKind: ResourceManifest = {
 
 const mcpImport: ResourceManifest = {
   kind: "Telo.Import",
-  metadata: { name: "Mcp", resolvedModuleName: "mcp" },
+  metadata: { name: "Mcp", resolvedModule: "mcp" },
   source: "mcp",
 } as unknown as ResourceManifest;
 

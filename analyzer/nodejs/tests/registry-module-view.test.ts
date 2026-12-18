@@ -11,17 +11,17 @@ const flattened = withSyntheticPositions([
   { kind: "Telo.Application", metadata: { name: "App" } },
   {
     kind: "Telo.Import",
-    metadata: { name: "Source", module: "App", resolvedModuleName: "LeftSource" },
+    metadata: { name: "Source", module: "App", resolvedModule: "LeftSource" },
     source: "./left",
   },
   {
     kind: "Telo.Import",
-    metadata: { name: "Reader", module: "App", resolvedModuleName: "Reader" },
+    metadata: { name: "Reader", module: "App", resolvedModule: "Reader" },
     source: "./reader",
   },
   {
     kind: "Telo.Import",
-    metadata: { name: "Source", module: "Reader", resolvedModuleName: "RightSource" },
+    metadata: { name: "Source", module: "Reader", resolvedModule: "RightSource" },
     source: "../right",
   },
   {
@@ -70,7 +70,7 @@ describe("AnalysisRegistry.forModule", () => {
         { kind: "Telo.Library", metadata: { name: "Detached" } },
         {
           kind: "Telo.Import",
-          metadata: { name: "Dep", module: "Detached", resolvedModuleName: "DepModule" },
+          metadata: { name: "Dep", module: "Detached", resolvedModule: "DepModule" },
           source: "./dep",
         },
       ] as unknown as ResourceManifest[]),

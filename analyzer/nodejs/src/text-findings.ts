@@ -658,7 +658,7 @@ export function textFindings(inputs: TextFindingsInputs): PassTable {
     const appModule = scope.moduleOf(application);
     const importTargets = new Map<string, string>();
     for (const m of fixed) {
-      const target = (m.metadata as { resolvedModuleName?: unknown } | undefined)?.resolvedModuleName;
+      const target = (m.metadata as { resolvedModule?: unknown } | undefined)?.resolvedModule;
       if (m.kind === "Telo.Import" && typeof target === "string" && scope.moduleOf(m) === appModule) importTargets.set(String(m.metadata?.name), target);
     }
     // Every declaration a listing may name, each where its reading holds.
@@ -882,7 +882,7 @@ class UnionCallees {
     fixedDocuments: readonly ResourceManifest[],
   ) {
     for (const m of fixedDocuments) {
-      const target = (m.metadata as { resolvedModuleName?: unknown } | undefined)?.resolvedModuleName;
+      const target = (m.metadata as { resolvedModule?: unknown } | undefined)?.resolvedModule;
       if (m.kind === "Telo.Import" && typeof target === "string") this.imports.set(`${scope.moduleOf(m)}\0${String(m.metadata?.name)}`, target);
     }
     for (const d of union.declarations) {

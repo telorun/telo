@@ -304,13 +304,13 @@ describe("a Provider's observed state, reported from init()", () => {
 
   const backendImport = {
     kind: "Telo.Import",
-    metadata: { name: "Contract", module: "backend", resolvedModuleName: "contract" },
+    metadata: { name: "Contract", module: "backend", resolvedModule: "contract" },
     source: "./contract",
   } as unknown as ResourceManifest;
 
   const consumerImport = {
     kind: "Telo.Import",
-    metadata: { name: "Backend", resolvedModuleName: "backend" },
+    metadata: { name: "Backend", resolvedModule: "backend" },
     source: "./backend",
   } as unknown as ResourceManifest;
 
@@ -503,7 +503,7 @@ describe("status: inherited from a Telo.Abstract", () => {
 
   const backendImport = {
     kind: "Telo.Import",
-    metadata: { name: "Contract", module: "backend", resolvedModuleName: "contract" },
+    metadata: { name: "Contract", module: "backend", resolvedModule: "contract" },
     source: "./contract",
   } as unknown as ResourceManifest;
 
@@ -514,7 +514,7 @@ describe("status: inherited from a Telo.Abstract", () => {
 
   const consumerImport = {
     kind: "Telo.Import",
-    metadata: { name: "Backend", resolvedModuleName: "backend" },
+    metadata: { name: "Backend", resolvedModule: "backend" },
     source: "./backend",
   } as unknown as ResourceManifest;
 
@@ -572,10 +572,10 @@ describe("status: on a cross-module exported instance", () => {
 
   const libImport = {
     kind: "Telo.Import",
-    // `resolvedModuleName` is what the loader stamps once it has read the target
+    // `resolvedModule` is what the loader stamps once it has read the target
     // library doc; the alias→module mapping is what makes the exported names
     // reachable under `resources.Lib.…`.
-    metadata: { name: "Lib", resolvedModuleName: "ObservedLib" },
+    metadata: { name: "Lib", resolvedModule: "ObservedLib" },
     source: "./lib",
   } as unknown as ResourceManifest;
 
