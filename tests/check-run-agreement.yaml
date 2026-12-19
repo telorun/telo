@@ -314,8 +314,7 @@ targets:
   - !ref capabilityRoster
   - !ref capabilityUnknownAtRuntime
   - !ref capabilityNotDeclarableAtRuntime
-  - !ref extendsRole
-  - !ref extendsRoleAtRuntime
+  - !ref executableService
   - !ref schemaInPlaceCycle
   - !ref schemaInPlaceCycleAtRuntime
   - !ref scopedKindDocumentCapability
@@ -3217,26 +3216,15 @@ expect:
     - { code: CAPABILITY_NOT_DECLARABLE, message: "Telo.Definition 'Templated': 'Telo.Template' cannot be declared as a capability: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
   runFails: "[CAPABILITY_NOT_DECLARABLE] Imported library 'CapabilityRosterLib', reached through import 'Lib': Telo.Abstract 'ExecutableContract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
 ---
-# An `extends:` naming a roster entry beside a declared `capability:` — the one
-# spelling the `extends-role-as-capability` migration cannot move — refused at
-# the declaring library. A consumer's run is refused at load by the same analysis
-# ([EXTENDS_ROLE]); the kernel's registration guard (ERR_EXTENDS_ROLE) and its
-# text are pinned by the vectors in analyzer/capability-conformance/.
+# `extends: Telo.Executable` gives a kind no role: a `capability: Telo.Service`
+# beside it is all the kind is, so an executable slot refuses it.
 kind: Assert.Manifest
-metadata: { name: extendsRole }
-source: ./__fixtures__/check-run-agreement/extends-role/lib/telo.yaml
+metadata: { name: executableService }
+source: ./__fixtures__/check-run-agreement/executable-service/telo.yaml
 expect:
   errors:
-    - code: EXTENDS_ROLE
-      message: "Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize, and this definition already declares 'capability: Telo.Service'. A kind's capability is declared in 'capability:' alone — remove 'extends: Telo.Executable'."
----
-kind: Assert.Manifest
-metadata: { name: extendsRoleAtRuntime }
-source: ./__fixtures__/check-run-agreement/extends-role/telo.yaml
-expect:
-  errors:
-    - { code: EXTENDS_ROLE, message: "Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize" }
-  runFails: "[EXTENDS_ROLE] Imported library 'ExtendsRoleLib', reached through import 'Lib': Telo.Definition 'Worker': 'extends: Telo.Executable' names a capability, not a kind to specialize, and this definition already declares 'capability: Telo.Service'. A kind's capability is declared in 'capability:' alone — remove 'extends: Telo.Executable'."
+    - { code: REFERENCE_KIND_MISMATCH, message: "Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) (capability 'Telo.Service') does not implement 'Telo.Executable' — 'Telo.Executable' takes a kind whose capability is 'Telo.Invocable' or 'Telo.Runnable'" }
+  runFails: "[REFERENCE_KIND_MISMATCH] Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) (capability 'Telo.Service') does not implement 'Telo.Executable' — 'Telo.Executable' takes a kind whose capability is 'Telo.Invocable' or 'Telo.Runnable'"
 ---
 # A named shape referring back to itself through in-place keywords alone, which
 # no validator finishes validating against: refused at the declaring library,

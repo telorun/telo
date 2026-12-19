@@ -18,7 +18,6 @@ use serde_json::Value;
 
 use crate::builtins::builtin_entries;
 use crate::nearest_name::nearest_name;
-use crate::schema_error_report::json_stringify;
 
 /// The built-in module's prefix: `Telo.<Name>`.
 const BUILTIN_PREFIX: &str = "Telo.";
@@ -145,10 +144,10 @@ pub fn roles_under(name: &str) -> &'static [String] {
     roles_under_entries().get(name).map(Vec::as_slice).unwrap_or_default()
 }
 
-/// A refusal of a `capability:` value, or of an `extends:` naming a roster entry.
+/// A refusal of a `capability:` value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityProblem {
-    /// `CAPABILITY_UNKNOWN`, `CAPABILITY_NOT_DECLARABLE` or `EXTENDS_ROLE`.
+    /// `CAPABILITY_UNKNOWN` or `CAPABILITY_NOT_DECLARABLE`.
     pub code: &'static str,
     pub message: String,
 }
@@ -226,32 +225,6 @@ pub fn capability_problem(value: Option<&Value>, declares_extends: bool) -> Opti
     unknown(format!(
         "'{value}' is not a capability: a lifecycle role is written '{BUILTIN_PREFIX}<Role>'.{suggestion} One of: {roles}."
     ))
-}
-
-/// What is wrong with an `extends:` naming a roster entry, or none when it names
-/// anything else (or is absent). A role is declared in `capability:`; the core
-/// migration `extends-role-as-capability` moves a lone one there, so this is the
-/// spelling it cannot move — beside a declared `capability:`.
-pub fn extends_role_problem(extends: Option<&Value>, capability: Option<&Value>) -> Option<CapabilityProblem> {
-    let value = extends?;
-    let extends = value.as_str().filter(|extends| is_roster_entry(extends))?;
-    // An entry nothing may declare is never offered as the `capability:` to write.
-    let undeclarable = capability_problem(Some(value), false);
-    let message = match capability {
-        Some(capability) => {
-            let declared = capability.as_str().map_or_else(|| json_stringify(Some(capability)), str::to_string);
-            format!(
-                "'extends: {extends}' names a capability, not a kind to specialize, and this definition already declares 'capability: {declared}'. A kind's capability is declared in 'capability:' alone — remove 'extends: {extends}'."
-            )
-        }
-        None => match undeclarable {
-            Some(refused) => format!("'extends: {extends}' names no kind to specialize — remove it. {}", refused.message),
-            None => format!(
-                "'extends: {extends}' names a capability, not a kind to specialize. A kind's capability is declared in 'capability:' — write 'capability: {extends}' in its place."
-            ),
-        },
-    };
-    Some(CapabilityProblem { code: "EXTENDS_ROLE", message })
 }
 
 #[cfg(test)]
@@ -351,14 +324,21 @@ mod tests {
     }
 
     #[test]
-    fn answers_every_extends_conformance_vector() {
-        let vectors: Value = serde_json::from_str(VECTORS).expect("vectors parse");
-        for row in vectors["extends"].as_array().expect("extends") {
-            let id = row["id"].as_str().expect("id");
-            let answer = extends_role_problem(row.get("extends"), row.get("capability"));
-            let expected = row["code"].as_str().map(|code| (code, row["message"].as_str().expect("message")));
-            assert_eq!(answer.as_ref().map(|problem| (problem.code, problem.message.as_str())), expected, "{id}");
+    fn takes_a_role_from_extending_it_and_none_from_the_executable_constraint() {
+        let documents = [
+            json!({ "kind": "Telo.Definition", "metadata": { "name": "Echo" }, "extends": "Telo.Invocable" }),
+            json!({ "kind": "Telo.Definition", "metadata": { "name": "Daemon" }, "capability": "Telo.Service", "extends": "Telo.Executable" }),
+            json!({ "kind": "Telo.Definition", "metadata": { "name": "Shapeless" }, "extends": "Telo.Executable" }),
+        ];
+        let mut registry = DefinitionRegistry::new();
+        for document in &documents {
+            registry.register(kind_declaration_of(document).expect("a kind").declared_in(Some("Acme"), None));
         }
+        assert!(registry.is_assignable("Acme.Echo", "Telo.Executable", false));
+        assert!(!registry.is_assignable("Acme.Echo", "Telo.Runnable", false));
+        assert!(!registry.is_assignable("Acme.Daemon", "Telo.Executable", false));
+        assert!(registry.is_assignable("Acme.Daemon", "Telo.Service", false));
+        assert!(!registry.is_assignable("Acme.Shapeless", "Telo.Executable", false));
     }
 
     #[test]

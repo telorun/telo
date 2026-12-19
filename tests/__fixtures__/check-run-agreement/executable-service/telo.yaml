@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: ExecutableService, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Daemon }
+capability: Telo.Service
+extends: Telo.Executable
+schema: { type: object }
+run: !ref idle
+resources:
+  - { kind: Telo.Value, metadata: { name: idle }, value: 1 }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Telo.Executable, use: schema } } }
+invoke: !ref out
+resources:
+  - { kind: Telo.Value, metadata: { name: out }, value: 1 }
+---
+kind: Self.Daemon
+metadata: { name: daemon }
+---
+kind: Self.Holder
+metadata: { name: holder }
+target: !ref daemon

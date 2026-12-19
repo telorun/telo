@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata: { name: ExtendsRoleGivesTheRole, version: 1.0.0 }
+imports: { Assert: ../../modules/assert }
+targets:
+  - !ref main
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Invocable
+schema: { type: object, properties: { who: { type: string, x-telo-eval: compile } } }
+invoke: !ref greeting
+resources:
+  - kind: Telo.Value
+    metadata: { name: greeting }
+    value: !cel "'hello ' + self.who"
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Telo.Executable, use: schema } } }
+invoke: !ref out
+resources:
+  - { kind: Telo.Value, metadata: { name: out }, value: 1 }
+---
+kind: Self.Greet
+metadata: { name: subject }
+who: world
+---
+kind: Self.Holder
+metadata: { name: holder }
+target: !ref subject
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: greet, invoke: !ref subject }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.greet.result", expected: hello world }

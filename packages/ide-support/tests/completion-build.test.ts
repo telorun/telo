@@ -1,5 +1,5 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { AnalysisRegistry, capabilityDescription, capabilityRoster, declarableCapabilities } from "@telorun/analyzer";
+import { AnalysisRegistry, capabilityDescription, declarableCapabilities } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { buildCompletions } from "../src/completions/build.js";
@@ -76,17 +76,6 @@ describe("buildCompletions — a capability value", () => {
     const items = await buildCompletions(text, 3, "capability: ".length, buildRegistry());
     expect(items.map((item) => item.label)).toEqual([...declarableCapabilities()]);
     for (const item of items) expect(item.documentation).toBe(capabilityDescription(item.label));
-  });
-});
-
-describe("buildCompletions — an extends value", () => {
-  it("offers no capability-roster entry, a role being no kind to specialize", async () => {
-    const roster = new Set(capabilityRoster().map((entry) => entry.name));
-    for (const kind of ["Telo.Definition", "Telo.Abstract"]) {
-      const text = [`kind: ${kind}`, "metadata:", "  name: Thing", "extends: "].join("\n");
-      const items = await buildCompletions(text, 3, "extends: ".length, buildRegistry());
-      expect(items.filter((item) => roster.has(item.label)), kind).toEqual([]);
-    }
   });
 });
 

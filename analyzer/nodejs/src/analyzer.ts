@@ -12262,14 +12262,12 @@ export class StaticAnalyzer {
     const rootModules = new Set(registration.rootModules);
     const moduleCallNames = moduleCallNamesByModule(manifests as ResourceManifest[]);
     const reach = importReach(manifests as ResourceManifest[], rootModules);
-    /** A `capability:` the roster refuses, or an `extends:` naming a roster
-     *  entry, at the declaration for the entry's own modules and at the entry's
-     *  `imports:` entry reaching a dependency's. */
+    /** A `capability:` the roster refuses, at the declaration for the entry's
+     *  own modules and at the entry's `imports:` entry reaching a dependency's. */
     const capabilityDiagnostic = (
       m: ResourceManifest,
       declaringModule: string | undefined,
       issue: CapabilityProblem,
-      path: "capability" | "extends" = "capability",
     ): AnalysisDiagnostic => {
       const label = `${printedKindOf(m)} '${m.metadata?.name as string}'`;
       const written: AnalysisDiagnostic = {
@@ -12280,7 +12278,7 @@ export class StaticAnalyzer {
         data: {
           resource: { kind: m.kind, name: m.metadata?.name as string },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
-          path,
+          path: "capability",
         },
       };
       const via = declaringModule ? reach.of(declaringModule) : undefined;
@@ -12303,13 +12301,10 @@ export class StaticAnalyzer {
     const ownRuleDeclarers = ownRuleDeclarersOf(registration);
     for (const registered of registration.definitions) {
       const { manifest: m, module: ownModule } = registered;
-      // A refused capability or role `extends:` is reported for a dependency's definition too —
+      // A refused capability is reported for a dependency's definition too —
       // anchored at the `imports:` entry reaching it — since the manifest
       // importing it cannot start.
       if (registered.capability) kindOut("kindDocuments", capabilityDiagnostic(m, ownModule, registered.capability));
-      if (registered.extendsRole) {
-        kindOut("kindDocuments", capabilityDiagnostic(m, ownModule, registered.extendsRole, "extends"));
-      }
       // The rest only for definitions the author can edit: a published
       // dependency's is not the consumer's to fix.
       if (!isEntryOwned(m, rootModules)) continue;

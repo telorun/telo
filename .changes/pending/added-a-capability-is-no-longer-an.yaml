@@ -1,0 +1,14 @@
+units:
+  analyzer: Added
+body: >-
+  A `capability:` is no longer an `extends:` parent; role slots accept a kind by its
+  capability.
+
+
+  - A role slot's `REFERENCE_KIND_MISMATCH` names the capabilities it takes, not every
+  implementation.
+
+  - A role slot no longer accepts a kind with `extends: Telo.Executable` and no
+  `capability:`; declare one.
+
+  - `AnalysisRegistry.kindsExtending` is now `assignableKinds`.

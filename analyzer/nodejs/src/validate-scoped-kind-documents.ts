@@ -2,7 +2,7 @@ import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { quotingIssue, type QuotedPlace } from "./quoted-place.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { capabilityProblem, extendsRoleProblem } from "./capability-roster.js";
+import { capabilityProblem } from "./capability-roster.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
@@ -99,11 +99,6 @@ function scopedKindJudge(
       (member as Record<string, unknown>).extends !== undefined,
     );
     if (capability) report(capability.code, `${label}: ${capability.message}`, "capability");
-    const extendsRole = extendsRoleProblem(
-      (member as Record<string, unknown>).extends,
-      (member as Record<string, unknown>).capability,
-    );
-    if (extendsRole) report(extendsRole.code, `${label}: ${extendsRole.message}`, "extends");
     const outcome = validate(member, kind);
     if (!outcome.finished) {
       report(SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage(`${kind}/${member.metadata.name}`, "the document", outcome), "");

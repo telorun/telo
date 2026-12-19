@@ -192,7 +192,7 @@ Loaded **only** as an imported dependency.
 - `Telo.Type` — pure schema, no runtime instance
 - `Telo.Callable` — a synchronous function reached from CEL (`Self.fn(x)`, `<Alias>.fn(x)`); `Telo.Function` is the CEL-bodied one. Guide `docs/extend/cel-functions.md`.
 
-A capability is never a parent: a kind's role is its `capability:` or the nearest along `extends:`. `Telo.Executable` is a slot constraint accepting any kind whose capability is `Telo.Invocable` or `Telo.Runnable`, not a capability; `Telo.Template` is the role of built-in documents. `extends:` naming a role is migrated to `capability:` or refused (`EXTENDS_ROLE`).
+A kind's role is its `capability:` or the nearest along `extends:` (`extends: Telo.Invocable` alone gives that role); `capability:` adds no `extends:` edge. `Telo.Executable` is a slot constraint accepting any kind whose capability is `Telo.Invocable` or `Telo.Runnable`, not a capability; `Telo.Template` is the role of built-in documents.
 
 ## Lifecycle & value flow
 

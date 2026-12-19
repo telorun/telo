@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use crate::alias_resolver::AliasResolver;
-use crate::capability_roster::{is_capability_role, is_roster_entry};
+use crate::capability_roster::is_capability_role;
 use crate::definition_registry::DefinitionRegistry;
 use crate::entry_ownership::is_entry_owned;
 use crate::extends_resolution::{
@@ -83,10 +83,6 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
         }
 
         let Some(extends) = extends else { continue };
-        // A roster entry named here is the registration pass's one `EXTENDS_ROLE`.
-        if extends.as_str().is_some_and(is_roster_entry) {
-            continue;
-        }
         let Some(written) = extends.as_str() else {
             out.push(AnalysisDiagnostic::error(
                 "EXTENDS_MALFORMED",

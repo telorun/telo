@@ -128,8 +128,7 @@ Any other value is `CAPABILITY_UNKNOWN` (`Telo.Executable` and `Telo.Template`
 are `CAPABILITY_NOT_DECLARABLE`). A kind your definition specializes — a module's
 abstract (`Sql.Connection`) or a built-in kind that is not a role
 (`Telo.LogSink`) — goes in `extends:`, never in `capability:`; the capability is
-inherited from it. A role never goes in `extends:`: `extends: Telo.Invocable` is
-migrated to `capability: Telo.Invocable`, and beside a `capability:` it is an error.
+inherited from it.
 
 NEVER write a resource whose `kind:` is an abstract — neither a capability
 name (`kind: Telo.Invocable`) nor a module contract (`kind: Sql.Connection`).
@@ -606,8 +605,8 @@ refuses a wrong result at run time.
 
 `Telo.Executable` is a slot constraint accepting any kind whose capability is
 `Telo.Invocable` or `Telo.Runnable` — use it for any slot that accepts either.
-Never write `capability: Telo.Executable` or
-`extends: Telo.Executable` on a definition.
+Never write `capability: Telo.Executable` on a
+definition, and `extends: Telo.Executable` gives a kind no capability.
 `Telo.Service` is NOT executable, so a slot that also accepts services writes
 the list `[Telo.Runnable, Telo.Service]`.
 

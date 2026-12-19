@@ -55,7 +55,7 @@ export type ObservedStateTiming = "dispatch" | "init" | "none";
 
 const OBSERVED_STATE_TIMINGS: readonly ObservedStateTiming[] = ["dispatch", "init", "none"];
 
-export type CapabilityProblemCode = "CAPABILITY_UNKNOWN" | "CAPABILITY_NOT_DECLARABLE" | "EXTENDS_ROLE";
+export type CapabilityProblemCode = "CAPABILITY_UNKNOWN" | "CAPABILITY_NOT_DECLARABLE";
 
 export interface CapabilityProblem {
   readonly code: CapabilityProblemCode;
@@ -264,32 +264,5 @@ export function capabilityProblem(
     message:
       `'${value}' is not a capability: a lifecycle role is written '${BUILTIN_PREFIX}<Role>'.` +
       `${short ? ` Did you mean '${BUILTIN_PREFIX}${short}'?` : ""} One of: ${roleList()}.`,
-  };
-}
-
-/**
- * What is wrong with an `extends:` naming a roster entry, or undefined when it
- * names anything else (or is absent). A role is declared in `capability:`; the
- * core migration `extends-role-as-capability` moves a lone one there, so this is
- * the spelling it cannot move — beside a declared `capability:`.
- */
-export function extendsRoleProblem(
-  extendsValue: unknown,
-  capability: unknown,
-): CapabilityProblem | undefined {
-  if (typeof extendsValue !== "string" || !isRosterEntry(extendsValue)) return undefined;
-  // An entry nothing may declare is never offered as the `capability:` to write.
-  const undeclarable = capabilityProblem(extendsValue, false);
-  return {
-    code: "EXTENDS_ROLE",
-    message:
-      capability !== undefined
-        ? `'extends: ${extendsValue}' names a capability, not a kind to specialize, and this ` +
-          `definition already declares 'capability: ${typeof capability === "string" ? capability : JSON.stringify(capability)}'. ` +
-          `A kind's capability is declared in 'capability:' alone — remove 'extends: ${extendsValue}'.`
-        : undeclarable
-          ? `'extends: ${extendsValue}' names no kind to specialize — remove it. ${undeclarable.message}`
-          : `'extends: ${extendsValue}' names a capability, not a kind to specialize. A kind's ` +
-            `capability is declared in 'capability:' — write 'capability: ${extendsValue}' in its place.`,
   };
 }

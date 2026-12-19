@@ -461,7 +461,6 @@ export {
   capabilityProblem,
   capabilityRoster,
   declarableCapabilities,
-  extendsRoleProblem,
   isCapabilityRole,
   isRosterEntry,
   observedStateOf,

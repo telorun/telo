@@ -5,7 +5,7 @@ import { isExpansionSentinel } from "@telorun/templating";
 import { AliasResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { capabilityProblem, extendsRoleProblem, type CapabilityProblem } from "./capability-roster.js";
+import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
 import { isCelEnvironmentDoc, readCelEnvironment } from "./cel-environment-document.js";
 import { inheritedCapability } from "./extends-resolution.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
@@ -41,8 +41,6 @@ export interface RegisteredDefinition {
   readonly manifest: ResourceManifest;
   readonly module: string | undefined;
   readonly capability: CapabilityProblem | undefined;
-  /** `EXTENDS_ROLE`: an `extends:` naming a roster entry. */
-  readonly extendsRole: CapabilityProblem | undefined;
   readonly refConstraintIssues: readonly RefConstraintIssue[];
   readonly refSlotIssues: readonly RefSlotIssue[];
   /** `SERIALIZABLE_ANNOTATION_INVALID`, `RETRY_FOR_INVALID`,
@@ -320,7 +318,6 @@ export function registerDefinitions(
       // The closed roster: a `capability:` names a lifecycle role a kernel
       // implements, or the kernel refuses the definition at registration.
       capability: capabilityProblem(def.capability, def.extends !== undefined),
-      extendsRole: extendsRoleProblem(def.extends, def.capability),
       refConstraintIssues,
       refSlotIssues: validateRefSlotDeclarations(m),
       slotDiagnostics,

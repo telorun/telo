@@ -1,3 +1,0 @@
-kind: Telo.Application
-metadata: { name: ExtendsRoleApp }
-imports: { Lib: ./lib }

@@ -57,15 +57,16 @@ export interface ResourceDefinition {
    *  sometimes-absent one is declared with a nullable type instead. */
   status?: Record<string, any>;
   /** The lifecycle role a kernel drives the kind through — one of the closed
-   *  capability roster (`Telo.Invocable`, `Telo.Service`, …). A role is never a
-   *  parent: a slot naming one accepts a kind by this field, inherited along
-   *  `extends`, and never by an `extends` edge. */
+   *  capability roster (`Telo.Invocable`, `Telo.Service`, …). A slot naming a role
+   *  accepts a kind by this field, its own or inherited along `extends`;
+   *  declaring it adds no `extends` edge. */
   capability?: string;
   /** Alias-form reference to the kind this definition specializes, e.g. "Acme.Model" —
    *  an abstract it implements or a concrete kind it inherits. Resolved against the
-   *  declaring file's imports, as kind prefixes are (`kind: Acme.Server`). It never names
-   *  a capability: subtyping is the `extends` chain alone, so a reference typed
-   *  `x-telo-ref: <Alias>.<Abstract>` accepts this definition and its subtypes. */
+   *  declaring file's imports, as kind prefixes are (`kind: Acme.Server`). It may name
+   *  a role (`Telo.Invocable`), which gives the kind that role. Subtyping is the
+   *  `extends` chain alone, so a reference typed `x-telo-ref: <Alias>.<Abstract>`
+   *  accepts this definition and its subtypes. */
   extends?: string;
   /** Type reference (named, inline `Type.JsonSchema`, or raw schema) for the
    *  resource's `invoke()` inputs / outputs. Read by the analyzer's CEL typing
