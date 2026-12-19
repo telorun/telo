@@ -340,32 +340,28 @@ fn root_modules(documents: &[SourcedDocument]) -> HashSet<String> {
         .collect()
 }
 
-/// The closed roster: a `capability:` names a lifecycle role and an `extends:` none, or the
-/// kernel refuses the definition. Every definition the registration registered is judged — a dependency's too, at
+/// The closed roster: a `capability:` names a lifecycle role, or the kernel refuses the
+/// definition. Every definition the registration registered is judged — a dependency's too, at
 /// the entry's `imports:` entry reaching it, since the manifest importing it cannot start.
 fn capability_diagnostics(graph: &LoadedGraph, registration: &DefinitionRegistration) -> Vec<AnalysisDiagnostic> {
     let reach = import_reach(graph);
     registration
         .definitions
         .iter()
-        .flat_map(|registered| {
-            [(&registered.capability, "capability"), (&registered.extends_role, "extends")]
-                .into_iter()
-                .filter_map(|(problem, path)| problem.as_ref().map(|problem| capability_diagnostic(registered, problem, path, &reach)))
-        })
+        .filter_map(|registered| registered.capability.as_ref().map(|problem| capability_diagnostic(registered, problem, &reach)))
         .collect()
 }
 
-/// A refused `capability:` or `extends:`, at the declaration for the entry's own modules and at
-/// the entry's `imports:` entry reaching a dependency's.
-fn capability_diagnostic(registered: &RegisteredDefinition, problem: &CapabilityProblem, path: &str, reach: &ImportReach) -> AnalysisDiagnostic {
+/// A refused `capability:`, at the declaration for the entry's own modules and at the entry's
+/// `imports:` entry reaching a dependency's.
+fn capability_diagnostic(registered: &RegisteredDefinition, problem: &CapabilityProblem, reach: &ImportReach) -> AnalysisDiagnostic {
     let kind = kind_of(registered.manifest).unwrap_or_default();
     let name = name_of(registered.manifest).unwrap_or_default();
     let message = format!("{} '{name}': {}", printed_kind_in(kind, registered.module), problem.message);
     let written = DiagnosticData {
         resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
         file_path: Some(registered.source.to_string()),
-        path: Some(path.to_string()),
+        path: Some("capability".to_string()),
         ..Default::default()
     };
     match registered.module.and_then(|module| reach.of(module).map(|via| (module, via))) {

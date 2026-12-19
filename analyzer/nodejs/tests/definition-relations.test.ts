@@ -41,6 +41,23 @@ describe("the definition registry's two relations", () => {
     expect(kindsOf(own.assignableKinds("Telo.Runnable"))).toEqual(["Acme.Migration", "Acme.Schema", "Telo.Sequence"]);
   });
 
+  it("gives a kind that only extends a role that role", () => {
+    const own = new DefinitionRegistry();
+    own.register(definition("Echo", { extends: "Telo.Invocable" }));
+    expect(own.isAssignable("Acme.Echo", "Telo.Invocable")).toBe(true);
+    expect(own.isAssignable("Acme.Echo", "Telo.Executable")).toBe(true);
+    expect(own.isAssignable("Acme.Echo", "Telo.Runnable")).toBe(false);
+  });
+
+  it("takes no role from extending the executable constraint", () => {
+    const own = new DefinitionRegistry();
+    own.register(definition("Daemon", { capability: "Telo.Service", extends: "Telo.Executable" }));
+    own.register(definition("Shapeless", { extends: "Telo.Executable" }));
+    expect(own.isAssignable("Acme.Daemon", "Telo.Executable")).toBe(false);
+    expect(own.isAssignable("Acme.Daemon", "Telo.Service")).toBe(true);
+    expect(own.isAssignable("Acme.Shapeless", "Telo.Executable")).toBe(false);
+  });
+
   it("accepts at an ordinary abstract exactly its extends subtree", () => {
     expect(kindsOf(registry.assignableKinds("Acme.Store"))).toEqual(kindsOf(registry.subtypes("Acme.Store")));
     expect(kindsOf(registry.assignableKinds("Acme.Store"))).toEqual(["Acme.Memory", "Acme.Snapshot"]);

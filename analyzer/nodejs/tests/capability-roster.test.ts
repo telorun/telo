@@ -7,7 +7,6 @@ import {
   capabilityProblem,
   capabilityRoster,
   declarableCapabilities,
-  extendsRoleProblem,
   observedStateOf,
   rolesUnder,
   throwsAllowedCapabilities,
@@ -29,13 +28,6 @@ const CAPABILITY_VECTORS = VECTORS.rows as Array<{
   message: string | null;
 }>;
 const SLOT_VECTORS = VECTORS.slots as Array<{ name: string; accepts: string[] }>;
-const EXTENDS_VECTORS = VECTORS.extends as Array<{
-  id: string;
-  extends?: unknown;
-  capability?: unknown;
-  code: string | null;
-  message: string | null;
-}>;
 
 /** The capability roster is the built-in abstracts carrying `declarable`, read
  *  from `sdk/builtins/`; every other answer about a `capability:` value derives
@@ -144,15 +136,6 @@ describe("a slot naming a roster entry", () => {
   });
 });
 
-describe("extendsRoleProblem", () => {
-  it("answers every extends conformance vector", () => {
-    for (const row of EXTENDS_VECTORS) {
-      const expected = row.code === null ? undefined : { code: row.code, message: row.message };
-      expect(extendsRoleProblem(row.extends, row.capability), row.id).toEqual(expected);
-    }
-  });
-});
-
 describe("telo check over a capability", () => {
   const app = { kind: "Telo.Application", metadata: { name: "App" } };
   const definition = (fields: Record<string, unknown>) => ({
@@ -220,27 +203,6 @@ describe("telo check over a capability", () => {
     expect(anchored).toEqual([
       ["CAPABILITY_UNKNOWN", "holder", "with[0].capability"],
       ["SCHEMA_VIOLATION", "holder", "with[1]"],
-    ]);
-  });
-
-  it("refuses an extends naming a capability on a kind document declared in a scope, at the member", () => {
-    const scoping = {
-      kind: "Telo.Definition",
-      metadata: { name: "Scoping", module: "App" },
-      capability: "Telo.Runnable",
-      controllers: ["pkg:npm/scoping@1.0.0"],
-      schema: { type: "object", properties: { with: { type: "array", "x-telo-scope": "/with" } } },
-    };
-    const holder = {
-      kind: "App.Scoping",
-      metadata: { name: "holder" },
-      with: [{ ...definition({ capability: "Telo.Service", extends: "Telo.Executable" }), metadata: { name: "Worker" } }],
-    };
-    const errors = new StaticAnalyzer()
-      .analyze(withSyntheticPositions([app, scoping, holder] as ResourceManifest[]))
-      .filter((d) => d.severity === 1);
-    expect(errors.map((d) => [d.code, (d.data as { path?: string }).path])).toEqual([
-      ["EXTENDS_ROLE", "with[0].extends"],
     ]);
   });
 });

@@ -17,7 +17,7 @@ The analyzer's kind registry does read it as one. A kind with `capability: Telo.
 Consequences a manifest author can hit today:
 
 - The kernel and the analyzer disagree. The kernel's zone acceptance walks `extends:` only, so a zone requirement that names a role is accepted for different kinds by `telo check` and `telo run`.
-- A kind written as `capability: Telo.Service` with `extends: Telo.Executable` is accepted at both a Service slot and an Executable slot, although its `extends:` names something that is not a kind it specializes.
+- A kind written as `capability: Telo.Service` with `extends: Telo.Executable` is accepted at both a Service slot and an Executable slot, although its role is `Telo.Service`.
 - A future change to what a role accepts cannot be made without also changing what inheritance means, because the two share one edge. The follow-up that gives UI components a role of their own would run into this.
 
 ## Constraints
@@ -28,14 +28,13 @@ None.
 
 **Added**
 
-- `EXTENDS_SHADOWS_CAPABILITY` — a warning from the new core migration `extends-role-as-capability`, the mirror of `CAPABILITY_SHADOWS_EXTENDS`: `extends: Telo.<role>` on a `Telo.Definition` or `Telo.Abstract` is rewritten to `capability: Telo.<role>`. `telo migrate` writes it back; published artifacts keep loading.
-- `EXTENDS_ROLE` — an error where `extends:` names a role and the rewrite has nowhere to go (the kind already declares a `capability:`). `telo run` refuses it at load carrying `[EXTENDS_ROLE]`; `ERR_EXTENDS_ROLE` is the kernel's registration guard for a definition no analysis read.
+None.
 
 **Changed**
 
-- `extends:` — may no longer name a built-in role (`Telo.Invocable`, `Telo.Runnable`, `Telo.Service`, `Telo.Provider`, `Telo.Mount`, `Telo.Sink`, `Telo.Type`, `Telo.Callable`) nor `Telo.Executable`.
 - `REFERENCE_KIND_MISMATCH` and `INVALID_REFERENCE` at a slot that names a role — the message names the candidate's capability and the capabilities the slot takes (for example "`Telo.Executable` takes a kind whose capability is `Telo.Invocable` or `Telo.Runnable`") instead of listing every implementation. Messages at slots that name an ordinary kind are unchanged.
 - A zone requirement that names a role — the kernel accepts the same entry kinds as `telo check`.
+- `extends: Telo.Executable` with no `capability:` — the kind has no role, so a slot naming a role or `Telo.Executable` no longer accepts it.
 
 **Removed**
 
@@ -45,7 +44,7 @@ None.
 
 +0 −0
 
-Nothing is added to the built-in vocabulary. `capability:` and `extends:` keep their meaning; the two diagnostics are the migration's and the refusal's codes.
+Nothing is added to the built-in vocabulary. `capability:` and `extends:` keep their meaning.
 
 ## Impact
 
@@ -57,10 +56,10 @@ Nothing is added to the built-in vocabulary. `capability:` and `extends:` keep t
 ### The two relations
 
 - **Subtyping** is the `extends:` chain and nothing else. The index holds `extends:` edges only; every kind has at most one parent.
-- **Role** is a kind's effective capability: its own `capability:`, else the nearest one along its `extends:` chain. A role is decided as soon as any capability is found on the resolved part of the chain; it cannot change further up (`EXTENDS_CAPABILITY_MISMATCH` and its kernel guard already keep that true).
+- **Role** is a kind's effective capability: its own `capability:`, else the nearest one along its `extends:` chain. A role is decided as soon as any capability is found on the resolved part of the chain. `telo check` refuses a chain that declares two different ones (`EXTENDS_CAPABILITY_MISMATCH`); the kernel has no guard of its own, so a mismatched kind in an imported library still runs.
 - **The role hierarchy** is read from the closed roster alone, never from the registry. `Telo.Executable` is not a role and not declarable; its sub-roles are `Telo.Invocable` and `Telo.Runnable`. No other roster entry has a parent or children. "Roles under R" is R itself (when R is a role) plus every roster entry whose roster chain reaches R, so `Telo.Executable` covers `Telo.Invocable` and `Telo.Runnable`, and every other role covers only itself.
 
-This is class inheritance kept apart from interface implementation, as in Java, C# and TypeScript: an `extends` clause names a class, an `implements` clause names an interface, and naming an interface in `extends` is an error. A kind implements exactly one role from a closed set; that narrows the pattern and does not change it.
+So `capability:` adds no subtype edge, while `extends:` may name a built-in role, whose entry then sits on the chain and gives the kind that role. `Telo.Executable` declares no capability, so extending it gives none.
 
 ### One acceptance rule
 
@@ -84,32 +83,31 @@ Readers that move to assignable kinds: the slot check and its mismatch message, 
 
 ### `extends:` naming a role
 
-The core migration `extends-role-as-capability` renames `extends: Telo.<role>` to `capability: Telo.<role>` on `Telo.Definition` and `Telo.Abstract`, with `EXTENDS_SHADOWS_CAPABILITY` as the warning, as `capability-as-extends` does for the opposite spelling. A rewritten `Telo.Executable` or `Telo.Template` then reaches the existing refusal that those are not declarable capabilities. Where `capability:` is already present the rename cannot apply; that leftover is `EXTENDS_ROLE`, which `telo run` refuses at load through the analysis; `ERR_EXTENDS_ROLE` is the kernel's registration guard, through the same roster reader, for a definition no analysis read. The other `EXTENDS_*` codes keep their meaning.
+It stays legal. `extends: Telo.Invocable` alone gives the kind that role, so a role slot and a step's `invoke:` accept it. `extends: Telo.Executable` alone gives no role: role slots refuse the kind, while a step's `invoke:`, which has its own rule, still accepts it. `extends: Telo.Template` alone gives the role of the built-in documents, which neither accepts.
 
 ### Does any manifest change meaning
 
-No manifest in the repo changes. No authored `extends:` names a role (the only hits are the recorded built-in archive of an earlier release, whose entries are the roster itself, and one example in the kernel's resource-reference doc, which becomes `capability:`). No `referrer:`, `zone:` or `reachable` filter names a role. Every kind whose capability and `extends:` disagree is already refused. For valid manifests the two relations give the same answers, so this is a refactor with new test vectors, clarified guides and the migration. Three cases change:
+No manifest in the repo changes. No authored `extends:` names a role apart from one example in the kernel's resource-reference doc, and no `referrer:`, `zone:` or `reachable` filter names one. Every kind whose capability and `extends:` chain disagree is already refused by `telo check`. For other manifests the two relations give the same answers except in three cases:
 
-1. `extends: Telo.<declarable role>` — migrated with a warning.
-2. A `capability:` beside an `extends:` naming a role (`capability: Telo.Service` with `extends: Telo.Executable`) — becomes `EXTENDS_ROLE`. Consumers of a published artifact in that state are refused at boot until its publisher republishes.
+1. A `capability:` beside `extends: Telo.Executable` (`capability: Telo.Service`) — no longer accepted at an executable slot.
+2. `extends: Telo.Executable` with no `capability:` — no longer accepted at an executable slot.
 3. Partial context: a candidate with a declared capability that does not fit a role slot, whose parent is not loaded, becomes a mismatch instead of a lenient accept.
 
 Studio's step-slot picker lists the same kinds before and after this plan. Which kinds belong in it is the separate follow-up about UI components' capability.
 
 ### Polyglot and kernel
 
-The Rust analyzer stores `extends:` edges only plus the declared-role index, gains the subtype, role-player and assignable queries, and adds `EXTENDS_ROLE` to its extends and roster pass; the migration is data, so its reader picks it up. The Rust kernel already refuses every `extends:` after analysis. The Node kernel gains `ERR_EXTENDS_ROLE` in its kind-document guard, replaces its zone `extends`-walk with the analyzer's predicate, and reads assignable kinds in the `passes` guard. `telo release floor` has nothing to measure: the grammar narrows, no module adopts new syntax.
+The Rust analyzer stores `extends:` edges only plus the declared-role index, and gains the subtype, role-player and assignable queries. The Rust kernel already refuses every `extends:` after analysis. The Node kernel replaces its zone `extends`-walk with the analyzer's predicate and reads assignable kinds in the `passes` guard. `telo release floor` has nothing to measure: the grammar is unchanged.
 
 ### Documentation
 
-The analyzer guide (the roster paragraph, the `Telo.Executable` paragraph and the `capability` bullet), the kernel guide's "Capability governs wiring" line, the root guide's Capabilities section (a capability is never a parent; `extends:` naming a role is migrated or refused), the kind-inheritance and manifest-migrations docs, the diagnostics reference, the kernel's inheritance and resource-reference docs, the migrations guide's entry list, a comment in the SDK types, and the authoring agent's primer (the closed-roster paragraph, and `Telo.Executable` described as a slot constraint that accepts any kind whose capability is `Telo.Invocable` or `Telo.Runnable`; never `extends:` a role). The hub's library-design guide states neither model and is unchanged. One `Added` fragment each for the analyzer and the kernel states the `extends:` break and what to write instead.
+The analyzer guide (the roster paragraph, the `Telo.Executable` paragraph and the `capability` bullet), the kernel guide's "Capability governs wiring" line, the root guide's Capabilities section (a kind's role is its capability or the nearest along `extends:`), the kind-inheritance doc, the kernel's inheritance and resource-reference docs, a comment in the SDK types, and the authoring agent's primer (the closed-roster paragraph, and `Telo.Executable` described as a slot constraint that accepts any kind whose capability is `Telo.Invocable` or `Telo.Runnable`). The hub's library-design guide states neither model and is unchanged. One `Added` fragment each for the analyzer and the kernel states what changes, and a `Fixed` one covers the authoring agent.
 
 ## Verify
 
-1. **Unit, both analyzers:** a kind with only `capability: Telo.Invocable` has no parent; the subtypes of `Telo.Invocable` exclude it and the assignable kinds of `Telo.Executable` include it; the assignable kinds of an ordinary abstract equal its `extends:` subtree exactly. The same rows pass in Node and Rust.
+1. **Unit, both analyzers:** a kind with only `capability: Telo.Invocable` has no parent; the subtypes of `Telo.Invocable` exclude it and the assignable kinds of `Telo.Executable` include it; the assignable kinds of an ordinary abstract equal its `extends:` subtree exactly; a kind with only `extends: Telo.Invocable` has that role; `capability: Telo.Service` with `extends: Telo.Executable` is not assignable to `Telo.Executable`. The same rows pass in Node and Rust.
 2. **No behaviour change:** every existing module test and check-conformance vector passes; the only edited expectations are the reworded messages at role-constrained slots; Studio's step-slot picker lists the same kinds before and after.
-3. **Capability conformance:** a `slots` section (each roster entry → the roles it accepts) and `extends` rows with the `EXTENDS_ROLE` text. All four runners run the `extends` rows; `slots` is run by every runner whose runtime gives a slot or zone verdict — the Node analyzer, the Rust analyzer and the Node kernel's zone matching. The Rust kernel gives neither, so it runs no `slots` (the runner list in the vectors' README).
-4. **Check conformance:** three vectors on both analyzers — the migration, the leftover `EXTENDS_ROLE`, and `extends: Telo.Executable` reaching the not-declarable refusal.
-5. **Check/run agreement:** `capability: Telo.Service` with `extends: Telo.Executable` is `EXTENDS_ROLE` from `telo check` and `ERR_MANIFEST_VALIDATION_FAILED` carrying `[EXTENDS_ROLE]` from `telo run`; `extends: Telo.Invocable` alone gives the `EXTENDS_SHADOWS_CAPABILITY` warning, `telo migrate` writes `capability: Telo.Invocable`, and the result is accepted at a step's `invoke:`.
-6. **Zones:** a zone requirement naming a role is accepted for the same entry kinds by the analyzer and the kernel, pinned by a kernel zone unit test.
-7. **Source sweep:** no reader outside the ancestry module walks a capability as an edge.
+3. **Capability conformance:** a `slots` section (each roster entry → the roles it accepts), run by every runner whose runtime gives a slot or zone verdict — the Node analyzer, the Rust analyzer and the Node kernel's zone matching. The Rust kernel gives neither, so it runs no `slots` (the runner list in the vectors' README).
+4. **Manifest tests:** a kind with only `extends: Telo.Invocable` is accepted at an executable slot and a step's `invoke:`, and runs. In the check/run agreement suite, `capability: Telo.Service` with `extends: Telo.Executable` at an executable slot is `REFERENCE_KIND_MISMATCH` from `telo check`, and `telo run` refuses with it.
+5. **Zones:** a zone requirement naming a role is accepted for the same entry kinds by the analyzer and the kernel, pinned by a kernel zone unit test.
+6. **Source sweep:** no reader outside the ancestry module walks a capability as an edge.
