@@ -7,13 +7,11 @@ metadata:
   version: 1.0.0
   description: Fixture kinds holding a text formatted with declared values, and a text or a text with values.
 lang: en
-exports:
-  kinds: [Heading, Caption]
+exports: { kinds: [Heading, Caption] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Heading
-capability: Telo.Provider
+metadata: { name: Heading }
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -22,16 +20,12 @@ schema:
       x-telo-text-values: { count: { type: integer }, name: { type: string } }
 provide: !ref shape
 resources:
-  - kind: Telo.JsonSchema
-    metadata: { name: shape }
-    schema: { type: object }
+  - { kind: Telo.Value, metadata: { name: shape }, value: {} }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caption
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Caption
+metadata: { name: Caption }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Caption]
 schema:
   type: object
   additionalProperties: false
@@ -41,7 +35,7 @@ schema:
   $defs:
     Caption:
       anyOf:
-        - $ref: "telo://manifest#/$defs/Text"
+        - { $ref: "telo://manifest#/$defs/Text" }
         - type: object
           additionalProperties: false
           required: [text, values]

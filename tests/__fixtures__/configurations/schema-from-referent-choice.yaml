@@ -8,13 +8,13 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Engine }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { modes: { type: object } } }
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

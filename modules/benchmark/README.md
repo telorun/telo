@@ -4,7 +4,7 @@ Load and performance benchmarking. `Benchmark.Suite` drives weighted scenarios a
 
 ## Why use this
 
-- **Invocable-agnostic** — HTTP calls, SQL queries, a local `Run.Sequence` — anything with the `Telo.Invocable` capability is a valid scenario target.
+- **Target-agnostic** — HTTP calls, SQL queries, a local `Run.Sequence` — anything that is a `Telo.Operation` is a valid scenario target.
 - **Weighted scenarios** — run mixed workloads in parallel with per-scenario `weight`.
 - **Threshold gating** — `report.thresholds` exits non-zero when `p99` / `p95` / `p50` / `errorRate` are breached; drop straight into CI.
 - **Result validation** — per-scenario CEL `validate` expression flags failed responses without halting the suite.
@@ -15,8 +15,8 @@ Load and performance benchmarking. `Benchmark.Suite` drives weighted scenarios a
 
 | Kind | Purpose |
 | --- | --- |
-| `Benchmark.Suite` | Runnable that executes weighted scenarios against an invocable and reports latency / error metrics. |
-| `Benchmark.Comparison` | Runnable that starts programs and compares their boot time, throughput, latency, CPU and memory. See [docs/comparison.md](docs/comparison.md). |
+| `Benchmark.Suite` | Task that executes weighted scenarios against an invocable and reports latency / error metrics. |
+| `Benchmark.Comparison` | Task that starts programs and compares their boot time, throughput, latency, CPU and memory. See [docs/comparison.md](docs/comparison.md). |
 
 ## Example
 

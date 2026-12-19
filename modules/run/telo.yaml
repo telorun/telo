@@ -10,7 +10,7 @@ metadata:
     concurrency; loops that repeat a step body while a condition holds;
     first-match decision tables; and background dispatch that returns without
     waiting.
-requires: { telo: ">=0.128.0" }
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Sequence, Value, Choice, Loop, Iteration, Projection, Detach] }
 ---
 kind: Telo.Definition
@@ -29,7 +29,7 @@ metadata:
   deprecated:
     reason: Identical to the kernel built-in Telo.Value, which needs no import.
     replacedBy: Telo.Value
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Value]
 schema:
   type: object
@@ -101,7 +101,7 @@ kind: Telo.Definition
 metadata:
   name: Choice
   description: First-match decision table — returns the value of the first choice whose predicate holds, or a declared default.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Choice]
 throws:
   codes:
@@ -217,7 +217,7 @@ kind: Telo.Definition
 metadata:
   name: Iteration
   description: Runs a step body once per collection element with configurable concurrency and whole-operation error catches.
-capability: Telo.Runnable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Iteration]
 throws: { inherit: true }
 schema:
@@ -324,7 +324,7 @@ kind: Telo.Definition
 metadata:
   name: Projection
   description: Maps each collection element through a step body and CEL outputs into a result array, with configurable concurrency.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Projection]
 throws: { inherit: true }
 outputType:
@@ -454,7 +454,7 @@ kind: Telo.Definition
 metadata:
   name: Loop
   description: Repeats a step body while a CEL condition holds or up to maxIterations, seeing iteration count and previous result.
-capability: Telo.Runnable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Loop]
 throws: { inherit: true }
 schema:
@@ -562,7 +562,7 @@ kind: Telo.Definition
 metadata:
   name: Detach
   description: Dispatches a wrapped invocable in the background and returns immediately, off the caller's response path.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/run.mjs&local_path=./nodejs/src/index.ts#Detach]
 inputType:
   kind: Telo.JsonSchema
@@ -588,4 +588,4 @@ schema:
       title: Invoke
       description: The invocable dispatched in the background.
       type: object
-      x-telo-ref: { kind: Telo.Invocable, use: detached }
+      x-telo-ref: { kind: Telo.Operation, use: detached }

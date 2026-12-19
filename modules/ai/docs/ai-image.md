@@ -7,7 +7,7 @@ sidebar_label: Ai.Image
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Ai` (and `openai` as `OpenAI`). Kind references follow those aliases — substitute if you import under different names.
 
-`Ai.Image` is a `Telo.Invocable` that turns a prompt into pictures using any [`Ai.ImageModel`](./ai-image-model.md) implementation. It owns option-merging and input validation; the model handles the HTTP call.
+`Ai.Image` is a `Telo.Operation` that turns a prompt into pictures using any [`Ai.ImageModel`](./ai-image-model.md) implementation. It owns option-merging and input validation; the model handles the HTTP call.
 
 ```yaml
 kind: Telo.Application

@@ -1,0 +1,176 @@
+{
+  "diagnostics": [
+    {
+      "code": "CAPABILITY_REMOVED",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "migration": {
+          "id": "capability-removed",
+          "legacyPath": "capability",
+          "migratedPath": "capability"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Drain"
+        }
+      },
+      "message": "`capability` is no longer used.\nA kind's role is the root of its `extends:` chain, so `capability:` either named the kind's parent or restated the role its parent gives it; where the parent reaches no role, give it one, or make it a named shape the kinds' schemas reference when their roles differ.\nno quick fix (removes an entry) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 25,
+          "line": 16
+        },
+        "start": {
+          "character": 12,
+          "line": 16
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "CAPABILITY_REMOVED",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "migration": {
+          "id": "capability-removed",
+          "legacyPath": "capability",
+          "migratedPath": "capability"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Worker"
+        }
+      },
+      "message": "`capability` is no longer used.\nA kind's role is the root of its `extends:` chain, so `capability:` either named the kind's parent or restated the role its parent gives it; where the parent reaches no role, give it one, or make it a named shape the kinds' schemas reference when their roles differ.\nno quick fix (removes an entry) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 24,
+          "line": 9
+        },
+        "start": {
+          "character": 12,
+          "line": 9
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "KIND_ROLE_MISSING",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "",
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Consumer"
+        }
+      },
+      "message": "Telo.Abstract/Consumer: reaches no role — extend one, or make it a named shape",
+      "range": {
+        "end": {
+          "character": 9007199254740991,
+          "line": 3
+        },
+        "start": {
+          "character": 0,
+          "line": 3
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "KIND_ROLE_MISSING",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Drain"
+        }
+      },
+      "message": "Telo.Definition/Drain: reaches no role: its `extends:` chain ends at 'Self.Consumer' (LegacyLib.Consumer), which extends none — extend a role there, or make it a named shape (`kind: Telo.JsonSchema`) referenced from `schema:` and extend a role here",
+      "range": {
+        "end": {
+          "character": 9007199254740991,
+          "line": 14
+        },
+        "start": {
+          "character": 0,
+          "line": 14
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "KIND_ROLE_MISSING",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Worker"
+        }
+      },
+      "message": "Telo.Definition/Worker: reaches no role: its `extends:` chain ends at 'Self.Consumer' (LegacyLib.Consumer), which extends none — extend a role there, or make it a named shape (`kind: Telo.JsonSchema`) referenced from `schema:` and extend a role here",
+      "range": {
+        "end": {
+          "character": 9007199254740991,
+          "line": 7
+        },
+        "start": {
+          "character": 0,
+          "line": 7
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "ROLE_RENAMED",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "fix": {
+          "replacement": "Telo.Task"
+        },
+        "migration": {
+          "id": "builtin-roles-renamed",
+          "legacyPath": "capability",
+          "migratedPath": "capability"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Drain"
+        }
+      },
+      "message": "`capability: Telo.Runnable` is now written `capability: Telo.Task`.\nThe roles are named for what a kind is: `Telo.Operation` is called with inputs and answers outputs, `Telo.Task` is one-shot work started and awaited.\nRun `telo migrate` to apply it.",
+      "range": {
+        "end": {
+          "character": 25,
+          "line": 16
+        },
+        "start": {
+          "character": 12,
+          "line": 16
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_ROLE_MISSING] Imported library 'LegacyLib', reached through import 'Lib': Telo.Abstract/Consumer: reaches no role — extend one, or make it a named shape\n  [KIND_ROLE_MISSING] Imported library 'LegacyLib', reached through import 'Lib': Telo.Definition/Drain: reaches no role: its `extends:` chain ends at 'Self.Consumer' (LegacyLib.Consumer), which extends none — extend a role there, or make it a named shape (`kind: Telo.JsonSchema`) referenced from `schema:` and extend a role here\n  [KIND_ROLE_MISSING] Imported library 'LegacyLib', reached through import 'Lib': Telo.Definition/Worker: reaches no role: its `extends:` chain ends at 'Self.Consumer' (LegacyLib.Consumer), which extends none — extend a role there, or make it a named shape (`kind: Telo.JsonSchema`) referenced from `schema:` and extend a role here"
+}

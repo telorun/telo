@@ -27,7 +27,7 @@ const CACHE_LIB: ResourceManifest[] = [
   {
     kind: "Telo.Abstract",
     metadata: { name: "Store", module: "cache" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object", properties: { ttl: { type: "integer" } } },
   },
 ] as unknown as ResourceManifest[];
@@ -54,7 +54,6 @@ const CACHE_MEMORY_LIB: ResourceManifest[] = [
   {
     kind: "Telo.Definition",
     metadata: { name: "Store", module: "cache-memory" },
-    capability: "Telo.Provider",
     extends: "Cache.Store",
     controllers: ["pkg:npm/x@0.0.0#store"],
     schema: {
@@ -75,13 +74,12 @@ const SHELL_LIB: ResourceManifest[] = [
   {
     kind: "Telo.Abstract",
     metadata: { name: "Host", module: "shell" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object", properties: { shell: { type: "string" } } },
   },
   {
     kind: "Telo.Definition",
     metadata: { name: "LocalHost", module: "shell" },
-    capability: "Telo.Provider",
     extends: "Self.Host",
     controllers: ["pkg:npm/x@0.0.0#local"],
     schema: {

@@ -8,6 +8,6 @@ files: ["nodejs/*.mjs"]
 ---
 kind: Telo.Definition
 metadata: { name: Connection }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/base.mjs#connection]
 schema: { type: object, additionalProperties: false, properties: {} }

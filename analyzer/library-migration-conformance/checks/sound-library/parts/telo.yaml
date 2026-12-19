@@ -4,5 +4,5 @@ exports: { kinds: [Panel] }
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { url: { type: string } } }

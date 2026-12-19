@@ -158,12 +158,12 @@ function inWrittenOrder(ports: GraphPort[]): GraphPort[] {
   return out;
 }
 
-const TYPE_CAPABILITY = "Telo.Type";
+const TYPE_ROLE = "Telo.Type";
 
 /** A `schema` slot that names a type. One that names an instance held as a
  *  schema (a page a link opens) is wiring like any other reference. */
 export function namesShape(port: GraphPort): boolean {
-  return port.class === "shape" && port.capabilities.every((capability) => capability === TYPE_CAPABILITY);
+  return port.class === "shape" && port.roles.every((role) => role === TYPE_ROLE);
 }
 
 /** An edge the canvas does not draw because it names a type: the edge of a

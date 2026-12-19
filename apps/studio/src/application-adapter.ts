@@ -329,7 +329,7 @@ export function moduleRootKind(manifest: ParsedManifest): AvailableKind {
     fullKind: kindId,
     alias: "Telo",
     kindName: isApplication ? "Application" : "Library",
-    capability: kindId,
+    role: kindId,
     topology: MODULE_OVERVIEW_TOPOLOGY,
     schema: rootSchema(isApplication),
     categories: [],

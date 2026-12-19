@@ -16,7 +16,7 @@ metadata:
     Also: two schema resources naming one ledger. Their histories would merge and
     each would then read the other's tables as removed.
 
-    A schema resource is `Telo.Runnable`, so these are invoked from steps rather
+    A schema resource is `Telo.Task`, so these are invoked from steps rather
     than listed in `targets:` — that is what makes a refusal observable from inside
     the manifest instead of taking the whole boot down with it.
 imports:

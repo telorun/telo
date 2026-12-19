@@ -11,7 +11,7 @@ metadata:
     expires, can be bound to the browser that asked for it, and a code stops
     redeeming after a few wrong guesses. Issuing again replaces the previous
     token, at most once per waiting period.
-requires: { telo: ">=0.129.0" }
+requires: { telo: ">=unreleased" }
 imports: { KvStore: ../kv-store }
 exports: { kinds: [Tokens, Links, Codes, Issue, RedeemLink, RedeemCode, Revoke] }
 ---
@@ -23,7 +23,7 @@ metadata:
     A set of single-use tokens kept in durable key/value storage under a stable
     name. A set holds at most one live token per subject; each expires, and a
     new one for the same subject is refused until a waiting period has passed.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [store, name, expiresIn]
@@ -75,7 +75,6 @@ metadata:
     A set of single-use links: a random URL-safe secret sent to a person, who
     opens it once. Only a digest of the secret is stored, so a copy of the
     storage yields no usable link.
-capability: Telo.Provider
 extends: Self.Tokens
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#LinksController]
 schema:
@@ -96,7 +95,6 @@ metadata:
     A set of single-use typed codes: a short number a person reads from a
     message and types in. A code is bound to its subject, stops redeeming after
     a bounded number of wrong guesses, and expires in minutes.
-capability: Telo.Provider
 extends: Self.Tokens
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#CodesController]
 schema:
@@ -147,7 +145,7 @@ metadata:
     previous token. Answers the token once with its expiry, or, when the subject
     was issued one too recently, how many seconds to wait while the previous token
     stays live. The token can be bound to a holder the redeemer must present again.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#IssueController]
 throws:
   codes:
@@ -199,7 +197,7 @@ metadata:
     consumes it, so it works exactly once across every replica sharing the store.
     A link that is unknown, used, replaced, revoked or expired, or presented by a
     different holder, answers a refusal naming which, and a wrong holder does not consume it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#RedeemLinkController]
 throws:
   codes:
@@ -244,7 +242,7 @@ metadata:
     consumes the code. A wrong code uses one attempt and the last attempt answers
     exhausted, after which the code no longer redeems; a different holder is
     refused without costing an attempt.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#RedeemCodeController]
 throws:
   codes:
@@ -289,7 +287,7 @@ metadata:
     Withdraws the live token of a subject so it can no longer be redeemed, and
     lets the subject be issued another at once. Answers whether a live token
     existed. A code that used up its attempts is not withdrawn: its waiting period still applies.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/one-time.mjs&local_path=./nodejs/src/index.ts#RevokeController]
 throws:
   codes:

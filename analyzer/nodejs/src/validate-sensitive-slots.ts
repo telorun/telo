@@ -3,7 +3,7 @@ import {
   contractSites,
   inNamedShape,
   isExportedShape,
-  type KindCapability,
+  type KindRoleReader,
   markedNodes,
   namedShapeResolver,
   unreachedMarkPlace,
@@ -49,7 +49,7 @@ const ANNOTATION = SENSITIVE_ANNOTATION;
 export function validateSensitiveSlots(
   manifests: readonly ResourceManifest[],
   rootModules: ReadonlySet<string>,
-  capabilityOf: KindCapability,
+  kindRoleOf: KindRoleReader,
 ): SensitiveSlotIssue[] {
   const marks = markedNodes(manifests, ANNOTATION);
   if (marks.size === 0) return [];
@@ -61,7 +61,7 @@ export function validateSensitiveSlots(
   for (const [node, written] of marks) {
     const issue = sensitiveMarkIssue(node, written, reached.has(node), {
       rootModules,
-      capabilityOf,
+      kindRoleOf,
       needFields,
       exported: (manifest) => isExportedShape(manifest, manifests),
     });
@@ -90,7 +90,7 @@ export function sensitiveNeedFields(manifests: readonly ResourceManifest[]): Set
 /** What one mark's verdict reads beside whether a contract reaches it. */
 export interface SensitiveMarkContext {
   readonly rootModules: ReadonlySet<string>;
-  readonly capabilityOf: KindCapability;
+  readonly kindRoleOf: KindRoleReader;
   readonly needFields: ReadonlySet<object>;
   /** Whether a named shape is exported by its library. */
   readonly exported: (manifest: ResourceManifest) => boolean;
@@ -119,7 +119,7 @@ export function sensitiveMarkIssue(
     };
   }
   if (reached) return undefined;
-  if (inNamedShape(written, ctx.capabilityOf) && ctx.exported(written.manifest)) return undefined;
+  if (inNamedShape(written, ctx.kindRoleOf) && ctx.exported(written.manifest)) return undefined;
   return {
     code: "SENSITIVE_ANNOTATION_MISPLACED",
     manifest: written.manifest,
@@ -127,7 +127,7 @@ export function sensitiveMarkIssue(
     message:
       `'${ANNOTATION}' is only read where a resource's declared contract ` +
       `(\`inputType\` / \`outputType\`) reaches it, following \`$ref\`, and this node is ` +
-      `${unreachedMarkPlace(written, ctx.capabilityOf)}. The kernel will not redact it, so the value would still reach trace ` +
+      `${unreachedMarkPlace(written, ctx.kindRoleOf)}. The kernel will not redact it, so the value would still reach trace ` +
       `payloads and the debug wire. Move the mark onto the contract property ` +
       `that carries the value.`,
   };

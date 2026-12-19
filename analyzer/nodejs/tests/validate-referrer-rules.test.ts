@@ -56,7 +56,7 @@ const definition = (schema: unknown): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Reference", module: "HttpServer" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema,
   }) as unknown as ResourceManifest;
 
@@ -419,7 +419,7 @@ describe("peer rules", () => {
   const tableDefinition = {
     kind: "Telo.Definition",
     metadata: { name: "Table", module: "SQL" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: TABLE_SCHEMA,
   } as unknown as ResourceManifest;
 

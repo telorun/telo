@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_INPUT_TYPE",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "schema.properties.source",
+        "quotedPlace": [
+          {
+            "after": "' declares 'inputType', but its kind admits 'Telo.Task', which is entered with no arguments — name 'Telo.Operation', or a kind extending it, where the holder passes arguments.",
+            "before": "Telo.Definition 'Caller': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.source",
+            "place": "schema.properties.source"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Caller"
+        }
+      },
+      "message": "Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'inputType', but its kind admits 'Telo.Task', which is entered with no arguments — name 'Telo.Operation', or a kind extending it, where the holder passes arguments.",
+      "range": {
+        "end": {
+          "character": 135,
+          "line": 9
+        },
+        "start": {
+          "character": 12,
+          "line": 9
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_OUTPUT_TYPE",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.answer",
+        "quotedPlace": [
+          {
+            "after": "' declares 'outputType', but its kind admits 'Telo.Task', which answers nothing — name 'Telo.Operation', or a kind extending it, where the holder uses the answer.",
+            "before": "Telo.Definition 'Holder': x-telo-ref at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "schema.properties.answer",
+            "place": "schema.properties.answer"
+          }
+        ],
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Holder"
+        }
+      },
+      "message": "Telo.Definition 'Holder': x-telo-ref at 'schema.properties.answer' declares 'outputType', but its kind admits 'Telo.Task', which answers nothing — name 'Telo.Operation', or a kind extending it, where the holder uses the answer.",
+      "range": {
+        "end": {
+          "character": 88,
+          "line": 10
+        },
+        "start": {
+          "character": 12,
+          "line": 10
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_INPUT_TYPE] Imported library 'SlotRoleLib', reached through import 'Lib': Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'inputType', but its kind admits 'Telo.Task', which is entered with no arguments — name 'Telo.Operation', or a kind extending it, where the holder passes arguments.\n  [X_TELO_REF_INVALID_OUTPUT_TYPE] Telo.Definition 'Holder': x-telo-ref at 'schema.properties.answer' declares 'outputType', but its kind admits 'Telo.Task', which answers nothing — name 'Telo.Operation', or a kind extending it, where the holder uses the answer."
+}

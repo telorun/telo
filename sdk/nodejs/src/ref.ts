@@ -5,7 +5,7 @@ import type { ResourceInstance } from "./resource-instance.js";
  *  at runtime this field holds a resolved reference — `{ __ref: true, kind, name }` — until
  *  Phase 5 injection replaces it. The `__ref` marker is what tells a reference from an inline
  *  declaration, which holds `kind` and may hold a `name` field of its own.
- *  T is a phantom type — any capability interface (Invocable, Runnable, …) or ResourceInstance.
+ *  T is a phantom type — any controller interface (Invocable, Runnable, …) or ResourceInstance.
  *
  *  `alias` is set only for cross-module references resolved from `!ref Alias.name` against an
  *  imported library's `exports.resources`. It names the import alias whose child context owns
@@ -166,7 +166,7 @@ export type Injected<T> = {
 /** Returns a schema node that emits `x-telo-ref` for the reference reach and carries
  *  KindRef<T> as its TypeScript type. For TypeBox schemas use Type.Unsafe<KindRef<T>>(Ref(...)).
  *
- *  @param ref The slot's `x-telo-ref` constraint, e.g. "Sql.Connection" or "Telo.Invocable" */
+ *  @param ref The slot's `x-telo-ref` constraint, e.g. "Sql.Connection" or "Telo.Operation" */
 export const Ref = <T = ResourceInstance>(ref: string): KindRef<T> =>
   ({ "x-telo-ref": ref } as unknown as KindRef<T>);
 

@@ -118,7 +118,6 @@ metadata:
     workers on any number of machines pass over each other's claimed rows and
     are woken when work arrives; messages are deduplicated by id within a
     retention window and can be delivered in order per group.
-capability: Telo.Provider
 extends: QueueSql.Queue
 controllers: [pkg:telo/local/js?path=./nodejs/queue-postgres.mjs&local_path=./nodejs/src/index.ts#Queue]
 # Narrows the three storage slots to this engine's own kinds; `name`,

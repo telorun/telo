@@ -301,7 +301,7 @@ const SHIFTED = [
   "    then: { name: late, invoke: !ref val, timeout: 0 }",
   "  - !if",
   '    if: !cel "variables.flag2"',
-  "    then: !ref val",
+  "    then: !ref holder",
   "---",
   "kind: Telo.Value",
   "metadata: { name: val }",
@@ -390,7 +390,7 @@ describe("a message quoting its place quotes its data.path", () => {
         ],
         [
           "REFERENCE_KIND_MISMATCH",
-          "Telo.Sequence/stepped: step invoke at 'steps[1].then.invoke' → 'Tree.Holder' is a Telo.Mount and cannot be invoked in a step — it has no invoke or run method (runtime ERR_RESOURCE_NOT_INVOKABLE)",
+          "Telo.Sequence/stepped: reference at 'steps[1].then.invoke' → 'Tree.Holder' extends 'Telo.Mount', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
           "steps[1].then.invoke",
         ],
         [
@@ -400,7 +400,7 @@ describe("a message quoting its place quotes its data.path", () => {
         ],
         [
           "REFERENCE_KIND_MISMATCH",
-          "Telo.Application/ShiftedFinding: reference at 'targets[2].then' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service'",
+          "Telo.Application/ShiftedFinding: reference at 'targets[2].then' → 'Tree.Holder' extends 'Telo.Mount', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
           "targets[2].then",
         ],
       ]);

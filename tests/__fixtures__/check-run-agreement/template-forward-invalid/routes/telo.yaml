@@ -9,15 +9,12 @@ metadata:
   description: >-
     Fixture library exporting a mountable router whose routes are supplied by the
     instance and forwarded to the router verbatim.
-imports:
-  Http: ../../../../../modules/http-server
-exports:
-  kinds: [Routes]
+imports: { Http: ../../../../../modules/http-server }
+exports: { kinds: [Routes] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Routes
-capability: Telo.Mount
+metadata: { name: Routes }
+extends: Telo.Mount
 schema:
   type: object
   required: [routes]
@@ -30,11 +27,7 @@ schema:
           request: { title: Request }
           inputs: { title: Inputs }
           returns: { title: Returns }
-          handler:
-            x-telo-ref:
-              kind: Telo.Executable
-              use: trigger.inbound
-              inputs: /inputs
+          handler: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs } }
 resources:
   - kind: Http.Api
     metadata: { name: api }

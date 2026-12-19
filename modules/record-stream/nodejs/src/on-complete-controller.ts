@@ -1,5 +1,5 @@
-import type { ControllerContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
-import { InvokeError, Stream } from "@telorun/sdk";
+import type { ControllerContext, InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { InvokeError, resolveInvocableDispatcher, Stream } from "@telorun/sdk";
 
 /**
  * RecordStream.OnComplete — deprecated in favour of RecordStream.EndHandler, which
@@ -9,7 +9,7 @@ import { InvokeError, Stream } from "@telorun/sdk";
  * A stream passthrough that fires a side effect once the input has been fully
  * consumed. Every item forwards to `output` in order as it
  * arrives (the downstream consumer streams live); the items are also retained, and
- * when the input completes normally the injected `handler` Invocable is called once
+ * when the input completes normally the `handler` operation is called once
  * with `{ records, context }` — `records` is the full list observed, `context` is the
  * opaque caller data passed through the `context` input.
  *
@@ -26,8 +26,7 @@ import { InvokeError, Stream } from "@telorun/sdk";
  */
 interface OnCompleteResource {
   metadata: { name: string; module?: string };
-  /** Live Invocable instance after Phase 5 ref injection. */
-  handler: { invoke(inputs: unknown): Promise<unknown> };
+  handler?: unknown;
 }
 
 interface OnCompleteInputs {
@@ -40,9 +39,12 @@ interface OnCompleteOutputs {
 }
 
 class OnComplete implements ResourceInstance<OnCompleteInputs, OnCompleteOutputs> {
-  constructor(private readonly resource: OnCompleteResource) {}
+  constructor(
+    private readonly resource: OnCompleteResource,
+    private readonly ctx: ResourceContext,
+  ) {}
 
-  async invoke(inputs: OnCompleteInputs): Promise<OnCompleteOutputs> {
+  async invoke(inputs: OnCompleteInputs, invokeCtx?: InvokeContext): Promise<OnCompleteOutputs> {
     const name = this.resource.metadata.name;
     const input = inputs?.input;
     if (!input || typeof (input as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] !== "function") {
@@ -51,13 +53,11 @@ class OnComplete implements ResourceInstance<OnCompleteInputs, OnCompleteOutputs
         `RecordStream.OnComplete "${name}": 'input' must be an AsyncIterable.`,
       );
     }
-    const handler = this.resource.handler;
-    if (!handler || typeof handler.invoke !== "function") {
-      throw new InvokeError(
-        "ERR_INVALID_REFERENCE",
-        `RecordStream.OnComplete "${name}": 'handler' is not a live Invocable instance — check that Phase 5 injection ran.`,
-      );
-    }
+    const dispatch = resolveInvocableDispatcher(
+      this.resource.handler,
+      this.ctx,
+      () => `RecordStream.OnComplete "${name}"`,
+    );
     const context = inputs.context;
 
     async function* passthrough(): AsyncGenerator<unknown> {
@@ -68,7 +68,7 @@ class OnComplete implements ResourceInstance<OnCompleteInputs, OnCompleteOutputs
       }
       // Input ran to its end — fire the completion handler once, then close. An error
       // from the handler propagates (the stream ends by throwing); it is not swallowed.
-      await handler.invoke({ records, context });
+      await dispatch({ records, context }, invokeCtx);
     }
 
     return { output: new Stream(passthrough()) };
@@ -83,7 +83,7 @@ export function register(_ctx: ControllerContext): void {}
 
 export async function create(
   resource: OnCompleteResource,
-  _ctx: ResourceContext,
+  ctx: ResourceContext,
 ): Promise<OnComplete> {
-  return new OnComplete(resource);
+  return new OnComplete(resource, ctx);
 }

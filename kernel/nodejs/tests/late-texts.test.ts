@@ -49,7 +49,7 @@ describe("a kind typing an accessor field's value as text", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Column", module: "Grid" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: {
@@ -75,7 +75,7 @@ describe("a kind declaring the values a text is formatted with", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Counter", module: "Grid" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: { count: { type: "integer", "x-telo-text-values": {} } },

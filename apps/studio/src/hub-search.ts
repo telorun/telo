@@ -24,7 +24,8 @@ export interface HubMatchedKind {
   name?: string;
   /** The kind the entry is, or instantiates. */
   kind: string;
-  capability: string;
+  /** Null where the kind reaches no role. */
+  role: string | null;
   description: string;
   score: number;
 }

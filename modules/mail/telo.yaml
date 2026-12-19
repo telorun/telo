@@ -11,7 +11,7 @@ metadata:
     recipients, subject, text and HTML bodies, headers and attachments. Includes
     SMTP delivery with a connection pool and an in-memory capture transport that
     records each message so tests can read it back.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The SMTP controller reads `timeout` through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -117,7 +117,7 @@ metadata:
     Returns the message id and which recipients were accepted and rejected; some
     recipients being rejected is a result, not an error. A refused message and an
     unreachable or failing service are distinct errors.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_MAIL_REJECTED:
@@ -251,7 +251,7 @@ metadata:
     Reads back the messages a capture transport recorded, oldest first, each as it
     was handed to the transport plus its message id. Optionally only the messages
     addressed to one recipient in their to list, compared case-insensitively.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/mail.mjs&local_path=./nodejs/src/index.ts#CaptureRead]
 inputType:
   kind: Telo.JsonSchema

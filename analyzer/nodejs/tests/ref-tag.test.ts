@@ -17,7 +17,7 @@ const app: ResourceManifest = {
 const scriptDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: { code: { type: "string" } },
@@ -29,7 +29,7 @@ const scriptDef: ResourceManifest = {
 const dispatcherDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Dispatcher", module: "std" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {

@@ -33,7 +33,6 @@
 
 import { inheritSchemaPlace, recordBuiltInSchema } from "./schema-provenance.js";
 import { BUILTIN_DOCUMENT_FILES, BUILTIN_FRAGMENT_FILES } from "./builtin-entries/index.js";
-import { refuseRosterMarkers } from "./builtin-entry-markers.js";
 import { SCHEMA_REGION_KEYS } from "./schema-region.js";
 import { setOwnProperty } from "./own-property.js";
 
@@ -234,7 +233,6 @@ function readFragments(): Record<string, Record<string, unknown>> {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
       throw new Error(`sdk/builtins/fragments/${name}.json: a fragment is a JSON Schema object.`);
     }
-    refuseRosterMarkers(data, `sdk/builtins/fragments/${name}.json`);
     defs[name] = structuredClone(data) as Record<string, unknown>;
   }
   return defs;

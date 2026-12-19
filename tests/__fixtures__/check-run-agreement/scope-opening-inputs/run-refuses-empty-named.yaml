@@ -10,7 +10,7 @@ schema: { type: object, required: [greeting], properties: { greeting: { type: st
 # A contract named by `$ref` is resolved before `{}` is held to it.
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Runnable
+extends: Telo.Task
 inputType: { $ref: "telo://Self/Greeting" }
 schema: { type: object }
 resources:
@@ -18,7 +18,7 @@ resources:
     metadata: { name: main }
     steps:
       - { name: say, value: 1 }
-run: !ref main
+targets: [!ref main]
 ---
 kind: Self.Greeter
 metadata: { name: greet }

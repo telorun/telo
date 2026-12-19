@@ -12,7 +12,7 @@ function resolveHubUrl(explicit?: string): string {
 
 interface KindHit {
   kind: string;
-  capability: string;
+  role: string | null;
   description: string;
   module: { ref: string; version: string; description: string };
   score: number;
@@ -21,13 +21,14 @@ interface KindHit {
 interface ModuleHit {
   module: { ref: string; version: string; description: string };
   score: number;
-  matchedKinds: { kind: string; capability: string; description: string; score: number }[];
+  matchedKinds: { kind: string; role: string | null; description: string; score: number }[];
   exportedKinds: string[];
 }
 
-/** `Telo.Invocable` → `Invocable`; abstracts and empty capabilities stay as-is. */
-function capabilityLabel(capability: string): string {
-  return capability.startsWith("Telo.") ? capability.slice("Telo.".length) : capability;
+/** `Telo.Operation` → `(Operation)`; a kind with no role has no label. */
+function roleLabel(role: string | null): string {
+  if (!role) return "";
+  return `(${role.startsWith("Telo.") ? role.slice("Telo.".length) : role})`;
 }
 
 function firstLine(text: string): string {
@@ -108,14 +109,10 @@ async function runSearch(argv: {
   for (const h of hits) {
     out.line(`${h.module.ref}@${h.module.version}  —  ${firstLine(h.module.description)}`);
     const kindWidth = Math.max(...h.matchedKinds.map((k) => k.kind.length));
-    const capWidth = Math.max(
-      ...h.matchedKinds.map((k) => capabilityLabel(k.capability).length + 2),
-    );
+    const roleWidth = Math.max(...h.matchedKinds.map((k) => roleLabel(k.role).length));
     for (const k of h.matchedKinds) {
-      const cap = `(${capabilityLabel(k.capability)})`;
-      out.line(
-        `  ${k.kind.padEnd(kindWidth)}  ${log.dim(cap.padEnd(capWidth))}  ${firstLine(k.description)}`,
-      );
+      const role = log.dim(roleLabel(k.role).padEnd(roleWidth));
+      out.line(`  ${k.kind.padEnd(kindWidth)}  ${role}  ${firstLine(k.description)}`);
     }
   }
 }

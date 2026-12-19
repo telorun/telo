@@ -37,7 +37,7 @@ metadata:
     conversation, the assistant answers from the whole history — calling the
     listed tools as it needs them — and the reply is stored and returned.
     Conversations are identified by the caller and survive restarts.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [port, model, system, history]
@@ -80,8 +80,8 @@ schema:
         properties:
           tool:
             title: Resource
-            description: The invocable the tool runs.
-            x-telo-ref: { kind: Telo.Executable, use: call }
+            description: The operation the tool runs.
+            x-telo-ref: { kind: Telo.Operation, use: call }
           parameters:
             title: Parameters
             description: JSON Schema of the arguments the model must produce.

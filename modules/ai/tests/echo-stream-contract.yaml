@@ -7,7 +7,7 @@ targets:
 kind: AiEcho.EchoModelStream
 metadata: { name: echo }
 ---
-# AiEcho.StreamCollector (a test-support Invocable) takes the Echo model as an
+# AiEcho.StreamCollector (a test-support operation) takes the Echo model as an
 # x-telo-ref so Phase 5 injection hands it the live instance. It then consumes
 # echo.stream(...) and returns the collected StreamPart data we can assert on.
 kind: AiEcho.StreamCollector

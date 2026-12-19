@@ -957,7 +957,7 @@ steps:
                (SELECT COALESCE(json_agg(k.entry ORDER BY k.name), '[]'::json) FROM (
                 SELECT rk.name, json_build_object(
                          'kind', rk.name, 'ref', m.ref, 'reexported', FALSE,
-                         'capability', rk.capability,
+                         'role', rk.role,
                          'abstract', rk.abstract, 'description', rk.description,
                          'extends', json_build_object('kind', rk.extends_kind, 'ref', rk.extends_ref),
                          'runtime', json_build_object('runtimes', rk.runtimes,
@@ -973,7 +973,7 @@ steps:
                 UNION ALL
                 SELECT rx.name, json_build_object(
                          'kind', rx.name, 'ref', rx.kind_ref, 'reexported', TRUE,
-                         'capability', COALESCE(ok.capability, ''),
+                         'role', ok.role,
                          'abstract', COALESCE(ok.abstract, FALSE),
                          'description', COALESCE(ok.description, ''),
                          'extends', json_build_object('kind', COALESCE(ok.extends_kind, ''),
@@ -1127,7 +1127,7 @@ steps:
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT m.ref, rk.version, rk.name AS kind, rk.capability, rk.description,
+        SELECT m.ref, rk.version, rk.name AS kind, rk.role, rk.description,
                (SELECT COALESCE(json_agg(json_build_object('slug', s, 'label', l) ORDER BY s), '[]'::json)
                 FROM unnest(rk.categories, rk.category_labels) AS t(s, l)) AS categories,
                rk.portable, rk.runtimes,
@@ -1151,11 +1151,11 @@ steps:
 outputs:
   implementations: !cel >-
     steps.rows.result.rows.map(r, {'ref': r.ref, 'version': r.version, 'kind': r.kind,
-                                   'capability': r.capability, 'description': r.description,
+                                   'role': r.role, 'description': r.description,
                                    'categories': r.categories})
   detailed: !cel >-
     steps.rows.result.rows.map(r, merge(
-      {'ref': r.ref, 'version': r.version, 'kind': r.kind, 'capability': r.capability,
+      {'ref': r.ref, 'version': r.version, 'kind': r.kind, 'role': r.role,
        'description': r.description, 'categories': r.categories},
       compact({
         'runtimes': r.portable || r.builtin ? dyn(null) : dyn(r.runtimes),

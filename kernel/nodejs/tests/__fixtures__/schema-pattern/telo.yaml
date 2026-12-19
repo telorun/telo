@@ -5,7 +5,7 @@ metadata: { name: PatternProbe }
 # expressions read it, RE2 does not, and it is judged though never compiled.
 kind: Telo.Definition
 metadata: { name: Model }
-capability: Telo.Invocable
+extends: Telo.Type
 schema:
   type: object
   properties: { code: { type: string } }

@@ -1,0 +1,35 @@
+# A holder registers the mount its slot holds; a templated mount forwards the
+# call to the entry its `mount:` names, whose controller here has no register().
+kind: Telo.Application
+metadata: { name: TemplatedMountRegister }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./mounts.mjs#plate]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Wrapped }
+extends: Telo.Mount
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Self.Plate, metadata: { name: plate } }
+mount: !ref plate
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./mounts.mjs#holder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [mount]
+  properties: { mount: { x-telo-ref: { kind: Telo.Mount, use: dependency } } }
+---
+kind: Self.Wrapped
+metadata: { name: wrapped }
+---
+kind: Self.Holder
+metadata: { name: holder }
+mount: !ref wrapped

@@ -40,7 +40,7 @@ describe("controller selectors are read off kind documents only", () => {
         {
           kind: "Telo.Definition",
           metadata: { name: "Holder", module: "demo", source: "file:///demo/telo.yaml" },
-          capability: "Telo.Invocable",
+          extends: "Telo.Operation",
           controllers: ["pkg:npm/demo@1.0.0?local_path=./nodejs#demo"],
           schema: { type: "object", properties: { controllers: { type: "array", items: { type: "string" } } } },
         },
@@ -181,7 +181,7 @@ describe("the abi axis", () => {
         {
           kind: "Telo.Definition",
           metadata: { name: "Thing", module: "Demo", source: "file:///demo/telo.yaml" },
-          capability: "Telo.Invocable",
+          extends: "Telo.Operation",
           controllers: ["pkg:telo/local/node?path=./demo.node&os=linux&abi=node-137"],
         },
       ] as unknown as ResourceManifest[]),

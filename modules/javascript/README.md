@@ -1,6 +1,6 @@
 # JavaScript
 
-Inline JavaScript executed by the kernel. `JavaScript.Script` is a `Telo.Invocable` for per-request compute that is too complex for a CEL expression but does not warrant a dedicated controller.
+Inline JavaScript executed by the kernel. `JavaScript.Script` is a `Telo.Operation` for per-request compute that is too complex for a CEL expression but does not warrant a dedicated controller.
 
 ## Deprecated
 
@@ -15,7 +15,7 @@ There is no single replacement, because what replaces a script depends on what t
 
 ## Why use this
 
-- **Invocable anywhere** — usable from HTTP handlers, sequence steps, workflow nodes, or any invocable slot.
+- **Callable from anywhere** — usable from HTTP handlers, sequence steps, workflow nodes, or any invocable slot.
 - **Typed inputs and outputs** — `inputType` / `outputType` accept inline JSON Schema or a named `Type.JsonSchema`; the runtime validates inputs before `main` runs.
 - **Async-aware** — `main` may be `async`; the kernel awaits the return value.
 - **Structured errors** — thrown `Error`s surface through the normal `Run.Sequence` `try/catch` flow.

@@ -20,7 +20,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const extractDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Extract", module: "extract" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   "x-telo-schema-projection": {
     entries: "/fields",
     key: "type",
@@ -127,7 +127,7 @@ describe("a nested projection", () => {
     const sequence = {
       kind: "Telo.Definition",
       metadata: { name: "Sequence", module: "run" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -138,7 +138,7 @@ describe("a nested projection", () => {
               type: "object",
               properties: {
                 name: { type: "string" },
-                invoke: { "x-telo-ref": "Telo.Invocable" },
+                invoke: { "x-telo-ref": "Telo.Operation" },
                 inputs: { type: "object", additionalProperties: true },
               },
             },

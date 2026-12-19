@@ -3,7 +3,8 @@ metadata: { name: MissingApp }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-thing?local_path=./rust#thing"]
 schema: { type: object }
 ---
 metadata: { name: kindless }

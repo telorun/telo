@@ -48,20 +48,14 @@ services:
       MANIFEST_BUCKET_FORCE_PATH_STYLE: "true"
       # Curated seed; the reconcile pass enumerates these refs' versions at boot
       # and on every TRACK_CRON tick thereafter.
-      # `console` is seeded for the e2e: it is the only one of these that
-      # exports ready-made INSTANCES (`writeLine` / `readLine`) rather than
-      # only kinds, so it is what covers the `exportedResources` half of a
-      # module's public surface. The `./modules/…` refs are this checkout's
-      # own modules, read from the repository mounted at the working directory
-      # (ALLOW_LOCAL_REFS), so an unpublished module is indexed as it is on
-      # disk. `ocr` is the contract `tesseract` implements, so a query for what
-      # OCR does reaches the implementation. The `tesseract-lang/*` ones export one model each and define no
-      # kind, so they are what the instance axis (`/instances`,
-      # `find_instances`) lists under `tesseract-model`'s `Language` kind.
+      # `./modules/**` is every module of this checkout, read from the
+      # repository mounted at the working directory (ALLOW_LOCAL_REFS), so an
+      # unpublished module is indexed as it is on disk. That needs the
+      # development image: `docker compose up --build hub`.
       # `oci://ghcr.io/telorun/log` is RESERVED for the hub-web freshness test
       # (apps/hub-web/tests/e2e), which asserts it is unknown before registering
       # it: never seed it here, and never register it from another test.
-      SEED_REFS: '["oci://ghcr.io/telorun/kv-store","oci://ghcr.io/telorun/kv-store-redis","oci://ghcr.io/telorun/kv-store-memory","./modules/timer","./modules/scheduler","./modules/run","./modules/ocr","./modules/tesseract-model","./modules/tesseract","./modules/tesseract-lang/pol","./modules/tesseract-lang/deu","./modules/tesseract-lang/fra","./modules/console","./apps/hub/tests/e2e/__fixtures__/quoted-kinds"]'
+      SEED_REFS: '["oci://ghcr.io/telorun/kv-store","oci://ghcr.io/telorun/kv-store-redis","oci://ghcr.io/telorun/kv-store-memory","./modules/**","./apps/hub/tests/e2e/__fixtures__/quoted-kinds"]'
       ALLOW_LOCAL_REFS: "true"
       # Self-hosted embeddinggemma-300m sidecar, OpenAI-compatible /embeddings.
       # The controller appends `/embeddings`, so point at the `/v1` base.

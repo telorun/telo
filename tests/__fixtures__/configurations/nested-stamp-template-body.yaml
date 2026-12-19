@@ -8,7 +8,7 @@ targets: [!ref job]
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { fast: { type: boolean, x-telo-eval: compile } } }
 resources:
   - kind: Telo.Sequence
@@ -20,7 +20,7 @@ resources:
           then: { kind: Telo.Value, metadata: { xTeloChoice: true }, value: 1 }
           else: { kind: Telo.Value, metadata: { module: Elsewhere }, value: 2 }
   - { kind: Telo.Value, metadata: { name: other, xTeloOrigin: forged }, value: 4 }
-run: !ref body
+targets: [!ref body]
 ---
 kind: Self.Job
 metadata: { name: job }

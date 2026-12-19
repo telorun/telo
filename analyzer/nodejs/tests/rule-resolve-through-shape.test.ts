@@ -46,7 +46,7 @@ schema: { type: object, properties: { entries: ${ENTRIES}, options: ${OPTIONS} }
 ---
 kind: Telo.Definition
 metadata: { name: Language }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -68,7 +68,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Recognizer }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

@@ -1,5 +1,5 @@
 ---
-description: "Mcp.Prompts — passive bundle of prompt entries listed via prompts/list and rendered via prompts/get. Each entry maps a named prompt and its arguments to any Telo.Invocable handler via CEL adapters."
+description: "Mcp.Prompts — passive bundle of prompt entries listed via prompts/list and rendered via prompts/get. Each entry maps a named prompt and its arguments to any Telo.Operation handler via CEL adapters."
 sidebar_label: Mcp.Prompts
 ---
 
@@ -25,7 +25,7 @@ entries:
       - name: <argument>
         description: <text>
         required: true
-    handler: <ref to a Telo.Invocable>
+    handler: <ref to a Telo.Operation>
     inputs:                            # CEL: MCP request → handler input
       <handlerField>: !cel "request.arguments.<argument>"
     result:                            # CEL: handler output → GetPromptResult

@@ -1,3 +1,4 @@
+import { roleOfCapability } from "../language/generation-two-model";
 import type { EngineKinds } from "../language/kind-schema-store";
 import type {
   AvailableKind,
@@ -6,6 +7,7 @@ import type {
   ParsedResource,
   Workspace,
 } from "../model";
+import { builtinRoleOf } from "./builtin-role";
 import { resolveExtendsTarget } from "./declaring-scope";
 import { reexportedKindsReader } from "./reexported-kinds";
 import { workspaceSchemas } from "./module-schemas";
@@ -38,7 +40,7 @@ export function getAvailableKinds(
       if (r.kind === "Telo.Definition") result.push(kindOf(imp.name, mod, r));
     }
     // What the import re-exports is listed under the alias it was reached by,
-    // keeping its owner's schema and capability.
+    // keeping its owner's schema and role.
     for (const re of reexportedKinds(mod)) {
       result.push(kindOf(imp.name, re.owner, re.definition));
     }
@@ -71,7 +73,7 @@ export function getImportedConfig(
   return out;
 }
 
-/** The capability and schema of the kind `definition` declares in `owner`: the
+/** The role and schema of the kind `definition` declares in `owner`: the
  *  engine's when it says them, else read from the workspace. What a new
  *  declaration is written with is the engine's alone. */
 export function declaredKindReading(
@@ -79,10 +81,10 @@ export function declaredKindReading(
   owner: ParsedManifest,
   definition: Pick<ParsedResource, "name" | "module" | "fields">,
   engineKinds?: EngineKinds | null,
-): Pick<AvailableKind, "capability" | "schema" | "newDeclaration"> {
+): Pick<AvailableKind, "role" | "schema" | "newDeclaration"> {
   const engine = engineKinds?.get(`${definition.module ?? owner.metadata.name}.${definition.name}`);
   return {
-    capability: engine ? engine.capability : resolveCapability(workspace, owner, definition.fields),
+    role: engine ? engine.role : resolveRole(workspace, owner, definition.fields),
     schema:
       engine?.schema ??
       workspaceSchemas(workspace).kindSchema(owner, (definition.fields.schema ?? {}) as Record<string, unknown>),
@@ -90,24 +92,17 @@ export function declaredKindReading(
   };
 }
 
-/** A kind's capability — its own when it declares one, else the one it inherits
- *  along `extends`.
+/** A kind's role: the nearest one along `extends`.
  *
- *  Omitting `capability:` to inherit the ancestor's is the sanctioned spelling,
- *  so reading the field alone leaves every implementation kind without one.
  *  Each hop resolves in its own declaring module's aliases, so a chain crossing
- *  library boundaries walks correctly. A `Telo.Abstract` parent counts: a
- *  contract declares the capability its implementations inherit.
- *
- *  Empty when nothing in reach declares one — a built-in `Telo.*` parent owns no
- *  module the workspace can read. Empty rather than undefined so a caller cannot
- *  be handed a value its type says it will never see: this used to be cast from
- *  the raw field, and an inherited-capability kind blanked the editor the moment
- *  it was imported.
+ *  library boundaries walks correctly. A built-in parent owns no module the
+ *  workspace can read, so its role is the built-in vocabulary's. A manifest not
+ *  yet migrated names its role by `capability:`. Empty when nothing in reach
+ *  names one.
  *
  *  Read only for an engine that predates `telo/kindSchema`, whose model gives a
- *  kind's own capability alone; delete it when those engines are dropped. */
-export function resolveCapability(
+ *  kind's own role alone; delete it when those engines are dropped. */
+export function resolveRole(
   workspace: Workspace,
   declaring: ParsedManifest,
   fields: Record<string, unknown>,
@@ -118,8 +113,13 @@ export function resolveCapability(
   // only has to terminate.
   const seen = new Set<string>();
   for (;;) {
-    if (typeof current.capability === "string") return current.capability;
-    const target = resolveExtendsTarget(workspace, module, current.extends);
+    if (typeof current.capability === "string") return roleOfCapability(current.capability);
+    const parentName = current.extends;
+    if (typeof parentName === "string") {
+      const builtin = builtinRoleOf(roleOfCapability(parentName));
+      if (builtin) return builtin;
+    }
+    const target = resolveExtendsTarget(workspace, module, parentName);
     if (!target) return "";
     const key = `${target.module.filePath}#${target.kindName}`;
     if (seen.has(key)) return "";

@@ -5,20 +5,11 @@ metadata:
   description: A provider whose init() reports observed state and then defers.
 ---
 kind: Telo.Definition
-metadata:
-  name: Deferring
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./nodejs/status.mjs#deferring
-schema:
-  type: object
-  additionalProperties: false
-  properties: {}
-status:
-  type: object
-  properties:
-    port: { type: integer }
+metadata: { name: Deferring }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/status.mjs#deferring]
+schema: { type: object, additionalProperties: false, properties: {} }
+status: { type: object, properties: { port: { type: integer } } }
 ---
 kind: Self.Deferring
-metadata:
-  name: deferred
+metadata: { name: deferred }

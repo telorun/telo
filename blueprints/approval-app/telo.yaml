@@ -38,7 +38,7 @@ metadata:
     automatically when the rule allows it and otherwise waits for a reviewer;
     the approve or reject handler runs once the decision is in. A request left
     undecided past the deadline is rejected.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [port, request, onApproved, onRejected, journal]

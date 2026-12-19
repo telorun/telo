@@ -7,7 +7,7 @@ Batch YAML parsing for Telo manifests. Multi-document-aware, returns plain JS va
 - **Multi-doc native** — `yaml.parseAllDocuments` under the hood; single-doc input still lands in `docs[0]`.
 - **Plain JS values** — output is regular objects, arrays, and scalars — no proxy or wrapper types.
 - **Typed errors** — invalid YAML surfaces as `ERR_PARSE_FAILED` with the original parser error (line/column when available) preserved on `data`.
-- **Batch, not stream** — built as a `Telo.Invocable` because parsing needs the whole document; no stream-codec overhead.
+- **Batch, not stream** — built as a `Telo.Operation` because parsing needs the whole document; no stream-codec overhead.
 
 ## Kinds
 
@@ -44,7 +44,7 @@ outputs:
 
 ## Why a dedicated module (and not a codec)?
 
-The format-codec abstracts (`Codec.Encoder` / `Codec.Decoder`) are stream-oriented — they carry `Stream<Uint8Array>` end-to-end so manifests can pipe bytes without buffering. YAML parsing is fundamentally batch: the parser needs the whole document before it can build the syntax tree, so a stream-typed input/output adds nothing. `Yaml.Parse` is therefore a plain `Telo.Invocable`, not a `Codec.Decoder`.
+The format-codec abstracts (`Codec.Encoder` / `Codec.Decoder`) are stream-oriented — they carry `Stream<Uint8Array>` end-to-end so manifests can pipe bytes without buffering. YAML parsing is fundamentally batch: the parser needs the whole document before it can build the syntax tree, so a stream-typed input/output adds nothing. `Yaml.Parse` is therefore a plain `Telo.Operation`, not a `Codec.Decoder`.
 
 ## Roadmap
 

@@ -10,7 +10,7 @@ metadata:
     usual fresh and stale windows, bounded by a maximum entry count. Needs no
     external service, so it suits single-instance deployments, local development
     and tests.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Cache: { source: ../cache, reexport: true } }
 exports: { kinds: [Store] }
 ---
@@ -21,7 +21,6 @@ metadata:
     Caches entries in the process's own memory, bounded by a maximum entry count that
     evicts the oldest write first. Nothing is shared between instances and nothing
     survives a restart.
-capability: Telo.Provider
 extends: Cache.Store
 controllers: [pkg:telo/local/js?path=./nodejs/cache-memory.mjs&local_path=./nodejs/src/index.ts#StoreController]
 schema:

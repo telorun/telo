@@ -1,13 +1,10 @@
 # Every position a tag may stand at, each written in the form that position takes.
 kind: Telo.Library
-metadata:
-  name: ExpansionLegal
-imports:
-  Run: ../../../../modules/run
+metadata: { name: ExpansionLegal }
+imports: { Run: ../../../../modules/run }
 ---
 kind: Run.Sequence
-metadata:
-  name: sequence
+metadata: { name: sequence }
 with:
   - !if
     metadata: { name: member }
@@ -16,17 +13,14 @@ with:
 steps:
   - !switch
     switch: a
-    cases:
-      a: { name: chosen, value: 1 }
+    cases: { a: { name: chosen, value: 1 } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Templated
-capability: Telo.Runnable
+metadata: { name: Templated }
+extends: Telo.Task
 schema:
   type: object
-  properties:
-    items: { type: array, items: { type: integer } }
+  properties: { items: { type: array, items: { type: integer } } }
 resources:
   - !for-each
     metadata: { name: family }

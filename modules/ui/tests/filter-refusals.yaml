@@ -136,9 +136,9 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.SearchBoxPlacement/searchBoxSummary: / must NOT have additional properties ('summary' is not allowed)"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.OverlayPlacement/overlayInPanel: reference at 'surface' → 'Ui.Panel' (capability 'Telo.Provider') does not implement 'Ui.Overlay'"
+      message: "Ui.OverlayPlacement/overlayInPanel: reference at 'surface' → 'Ui.Panel' (role 'Telo.Provider') does not implement 'Ui.Overlay'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.AsidePlacement/compactAbove: reference at 'compact' → 'Ui.AbovePlacement' (capability 'Telo.Provider') does not implement 'Ui.FoldingFilterPlacement'"
+      message: "Ui.AsidePlacement/compactAbove: reference at 'compact' → 'Ui.AbovePlacement' (role 'Telo.Provider') does not implement 'Ui.FoldingFilterPlacement'"
 ---
 # Bars pin a filter or the search under every placement; the ones where nothing
 # ever folds are told it says nothing. An aside bar folds on a narrow viewport,

@@ -12,7 +12,7 @@ import { buildCompletions } from "../src/completions/build.js";
 const HOST: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Host", module: "test-fx" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -42,7 +42,7 @@ const TURN = {
 const INLINE: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Inline", module: "test-fx" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object" },
   inputType: {
     kind: "Telo.JsonSchema",
@@ -54,7 +54,7 @@ const INLINE: ResourceDefinition = {
 const TYPED: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Typed", module: "test-fx" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: { contextType: { "x-telo-ref": { kind: "Telo.Type", use: "schema" } } },

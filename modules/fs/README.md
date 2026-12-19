@@ -9,7 +9,7 @@ it in memory.
 
 ## Kinds
 
-All are `Telo.Invocable` — invoke them from a `Run.Sequence` or wrap them as
+All are `Telo.Operation` — invoke them from a `Run.Sequence` or wrap them as
 `Ai.Tools` for an agent.
 
 - **[`Fs.File`](docs/file.md)** — read a file. `{ path, encoding?, maxBytes? }` →

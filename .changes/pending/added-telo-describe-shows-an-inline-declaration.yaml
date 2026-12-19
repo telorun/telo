@@ -1,5 +1,0 @@
-units:
-  cli: Added
-body: "`telo describe` shows an inline declaration as `declares <Kind>`; `-o json` is
-  `outlineVersion: 2`, its `inline` / `reference` rows replaced by a row's `declaration`
-  / `declares`."

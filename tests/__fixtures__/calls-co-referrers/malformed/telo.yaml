@@ -6,7 +6,7 @@ exports: { kinds: [Unresolved, NoSlot, CannotHold, NotAnObject] }
 ---
 kind: Telo.Definition
 metadata: { name: Unresolved }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -15,7 +15,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: NoSlot }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -24,7 +24,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: CannotHold }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -33,7 +33,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: NotAnObject }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

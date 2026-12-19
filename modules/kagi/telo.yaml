@@ -29,7 +29,6 @@ metadata:
     further pages hold results. Sends the country hint as a region filter and the
     recency hint as a start date; a rejected token, rate or usage limits and
     failures are distinct errors.
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

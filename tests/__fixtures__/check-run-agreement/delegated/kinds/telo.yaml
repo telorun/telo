@@ -22,8 +22,9 @@ kind: Telo.Definition
 metadata:
   name: Card
   description: Provides the body it was configured with, exactly as it received it.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+outputType: { type: object }
 schema:
   type: object
   additionalProperties: false
@@ -60,7 +61,7 @@ kind: Telo.Definition
 metadata:
   name: Wrapper
   description: Provides a card whose title is the expression its consumer wrote.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -76,8 +77,7 @@ schema:
             x-telo-context-eval: [delegated, accessor]
             type: object
             additionalProperties: false
-            properties:
-              title: { type: string }
+            properties: { title: { type: string } }
       properties:
         title: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
 resources:
@@ -90,7 +90,7 @@ provide: !ref card
 ---
 kind: Telo.Definition
 metadata: { name: Read, description: Returns what the value source it holds provides. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
   type: object

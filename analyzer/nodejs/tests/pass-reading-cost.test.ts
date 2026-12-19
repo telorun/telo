@@ -403,7 +403,7 @@ function bodyReferencesBeside(k: number): string {
     "---",
     "kind: Telo.Definition",
     "metadata: { name: Wrapper }",
-    "capability: Telo.Provider",
+    "extends: Telo.Provider",
     "schema: { type: object, properties: {} }",
     "resources:",
     ...flags.flatMap((i) => [`  - kind: Kinds.Holder`, `    metadata: { name: inner${i} }`, `    store: !ref ${helper(i)}`]),

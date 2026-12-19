@@ -4,4 +4,4 @@ imports: { Self: ./lib }
 ---
 kind: Telo.Definition
 metadata: { name: Misspelled }
-capability: Telo.Invokable
+extends: Telo.Invokable

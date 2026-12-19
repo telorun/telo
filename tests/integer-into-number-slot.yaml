@@ -35,7 +35,7 @@ value: !cel "inputs.n / 2.0"
 ---
 kind: Telo.Definition
 metadata: { name: Scaled, description: Returns the factor it is configured with. }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

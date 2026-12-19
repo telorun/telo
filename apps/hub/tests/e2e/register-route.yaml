@@ -322,7 +322,7 @@ steps:
         applicationHits: !cel >-
           steps.asApplication.result.body.hits
             .filter(h, h.module.ref.endsWith('/examples/agent-console/telo.yaml'))
-            .map(h, [h.entry, h.name, h.kind, h.kindRef, h.capability, h.runtime])
+            .map(h, [h.entry, h.name, h.kind, h.kindRef, h.role, h.runtime])
         entriesRanked: !cel >-
           ['kind', 'instance', 'application'].map(t,
             steps.allThree.result.body.hits.exists(h, h.entry == t))
@@ -355,7 +355,7 @@ steps:
         runtime: null
         inDefaultSearch: false
         applicationHits:
-          - [application, AgentConsole, Application, "", "", null]
+          - [application, AgentConsole, Application, "", null, null]
         entriesRanked: [true, true, true]
         refs: 0
         suggested: 0

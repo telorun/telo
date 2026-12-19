@@ -11,7 +11,7 @@ kind: Telo.Definition
 metadata:
   name: Sampler
   description: Calls its source with its own `at` merged into the written inputs, and answers what the source answered.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Sampler]
 schema:
   type: object
@@ -20,7 +20,7 @@ schema:
   properties:
     source:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: call
         inputs: /inputs
         inputType: { type: object, properties: { at: { type: string } } }

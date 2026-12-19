@@ -1,0 +1,12 @@
+{
+  "kind": "Telo.Abstract",
+  "metadata": {
+    "name": "Task",
+    "description": "One-shot work the runtime starts and waits for: a migration, a seed, a pipeline, a boot step. The runtime enters it through run(), which does the work and returns what undoes it; a failure it throws is a structured error the step or target that started it can catch."
+  },
+  "extends": "Telo.Executable",
+  "entryPoint": "run",
+  "declarable": true,
+  "throwsAllowed": true,
+  "observedState": "dispatch"
+}

@@ -11,26 +11,17 @@ metadata:
   description: >-
     Fixture library declaring a kind and an instance under one name, which the
     kernel refuses at boot and this library's own `telo check` reports.
-exports:
-  kinds:
-    - Job
-imports:
-  Run: ../../../../../modules/run
+exports: { kinds: [Job] }
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Job
-capability: Telo.Invocable
-schema:
-  type: object
+metadata: { name: Job }
+extends: Telo.Operation
+schema: { type: object }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: ok
+  - { kind: Run.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Run.Value
-metadata:
-  name: Job
+metadata: { name: Job }
 value: collides-with-the-kind-above

@@ -10,7 +10,7 @@ kind: Telo.Definition
 metadata:
   name: Holder
   description: Holds the node it is declared with in a slot of the vocabulary's node shape.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./holder.mjs#Holder]
 schema:
   type: object

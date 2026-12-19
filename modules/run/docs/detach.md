@@ -21,7 +21,7 @@ sidebar_label: Run.Detach
 ```yaml
 kind: Run.Detach
 metadata: { name: RecordClick }
-invoke: !ref InsertClick     # any Telo.Invocable
+invoke: !ref InsertClick     # any Telo.Operation
 ```
 
 Invoking `RecordClick` with the inner's inputs returns immediately; the wrapped `InsertClick` runs detached. Inputs are forwarded verbatim to the target.

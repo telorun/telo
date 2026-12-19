@@ -11,7 +11,7 @@ metadata:
     tokens, bytes, any metered spend — reserving up front and settling to the actual
     amount. Both return a verdict with what remains and when to retry, rather than
     raising.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
@@ -25,7 +25,7 @@ metadata:
     Limits how many requests a key — a client IP, API key, user or tenant — may make
     within a sliding window. Returns whether this one is allowed, how many remain and
     how long until the window frees, instead of raising.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/rate-limit.mjs&local_path=./nodejs/src/index.ts#GuardController]
 inputType:
   kind: Telo.JsonSchema
@@ -90,7 +90,7 @@ metadata:
     reserves its worst-case cost up front and settles to the actual cost afterwards,
     so concurrent callers can never overshoot the ceiling and abandoned work cannot
     leak budget.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/rate-limit.mjs&local_path=./nodejs/src/index.ts#BudgetController]
 inputType:
   kind: Telo.JsonSchema

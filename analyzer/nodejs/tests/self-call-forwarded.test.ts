@@ -49,7 +49,7 @@ body: !cel "Self.small(size)"
 ---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -79,7 +79,7 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: Crate }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:

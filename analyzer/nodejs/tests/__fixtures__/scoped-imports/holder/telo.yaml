@@ -5,7 +5,7 @@ exports: { kinds: [Pair] }
 ---
 kind: Telo.Definition
 metadata: { name: Pair }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

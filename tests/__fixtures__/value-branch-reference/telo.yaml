@@ -7,16 +7,14 @@ metadata:
   description: >-
     Fixture library whose kind selects, per call, one of several referenced
     resources by a predicate written beside each reference.
-exports:
-  kinds: [Chosen]
+exports: { kinds: [Chosen] }
 ---
 kind: Telo.Definition
 metadata:
   name: Chosen
   description: Invokes the first listed target whose predicate holds for the call, and reports whether that target arrived as a live instance.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./chosen.mjs#Chosen
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./chosen.mjs#Chosen]
 schema:
   type: object
   additionalProperties: false
@@ -24,20 +22,15 @@ schema:
   properties:
     target:
       anyOf:
-        - x-telo-ref: { kind: Telo.Invocable, use: call }
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
         - type: array
           items:
             type: object
             additionalProperties: false
             required: [target]
             properties:
-              target:
-                type: object
-                x-telo-ref: { kind: Telo.Invocable, use: call }
+              target: { type: object, x-telo-ref: { kind: Telo.Operation, use: call } }
               when:
                 type: boolean
                 x-telo-eval: runtime
-                x-telo-context:
-                  type: object
-                  properties:
-                    inputs: {}
+                x-telo-context: { type: object, properties: { inputs: {} } }

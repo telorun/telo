@@ -10,7 +10,7 @@ import { observedStateRead } from "../src/validate-observed-state.js";
 const LISTENER_DEF: any = {
   kind: "Telo.Definition",
   metadata: { name: "RedirectListener", module: "OAuthClient" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: { port: { type: "integer" } },
@@ -28,7 +28,7 @@ const LISTENER_DEF: any = {
 const CONSUMER_DEF = {
   kind: "Telo.Definition",
   metadata: { name: "Client", module: "Consumer" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: {
@@ -145,7 +145,7 @@ describe("reading observed state of a resource nothing can start", () => {
     const sequence = {
       kind: "Telo.Definition",
       metadata: { name: "Sequence", module: "Run" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -156,7 +156,7 @@ describe("reading observed state of a resource nothing can start", () => {
               type: "object",
               properties: {
                 name: { type: "string" },
-                invoke: { type: "object", anyOf: [{ "x-telo-ref": "Telo.Runnable" }] },
+                invoke: { type: "object", anyOf: [{ "x-telo-ref": "Telo.Task" }] },
                 inputs: { type: "object", additionalProperties: true, "x-telo-eval": "runtime" },
               },
             },
@@ -190,13 +190,13 @@ describe("reading observed state of a resource nothing can start", () => {
     const handler = {
       ...LISTENER_DEF,
       metadata: { name: "Handler", module: "OAuthClient" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
     } as unknown as ResourceManifest;
     const instance = { kind: "OAuthClient.Handler", metadata: { name: "loopback" } } as unknown as ResourceManifest;
     const sequence = {
       kind: "Telo.Definition",
       metadata: { name: "Sequence", module: "Run" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -238,7 +238,7 @@ describe("reading observed state of a resource nothing can start", () => {
     const plain = {
       kind: "Telo.Definition",
       metadata: { name: "Plain", module: "OAuthClient" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: { type: "object", properties: {} },
     } as unknown as ResourceManifest;
     const instance = {
@@ -291,7 +291,7 @@ describe("a Provider's observed state, reported from init()", () => {
   const contract = {
     kind: "Telo.Abstract",
     metadata: { name: "Endpoint", module: "contract" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     status: { type: "object", properties: { host: { type: "string" } } },
   } as unknown as ResourceManifest;
 
@@ -364,7 +364,7 @@ describe("a Provider's observed state, reported from init()", () => {
     const scopeDef = {
       kind: "Telo.Definition",
       metadata: { name: "Scoped", module: "Run" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -373,7 +373,7 @@ describe("a Provider's observed state, reported from init()", () => {
             type: "array",
             items: { type: "object" },
           },
-          targets: { type: "array", items: { "x-telo-ref": { kind: "Telo.Runnable", use: "call" } } },
+          targets: { type: "array", items: { "x-telo-ref": { kind: "Telo.Task", use: "call" } } },
           steps: { type: "array", items: { $ref: "telo://manifest#/$defs/Step" } },
           label: { type: "string", "x-telo-eval": "compile" },
         },
@@ -487,14 +487,13 @@ describe("status: inherited from a Telo.Abstract", () => {
   const contract = {
     kind: "Telo.Abstract",
     metadata: { name: "Listener", module: "contract" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     status: { type: "object", properties: { endpoint: { type: "string" } } },
   } as unknown as ResourceManifest;
 
   const backend = {
     kind: "Telo.Definition",
     metadata: { name: "Loopback", module: "backend" },
-    capability: "Telo.Service",
     // `Contract` is an alias declared by `backend`, not by the consumer.
     extends: "Contract.Listener",
     schema: { type: "object", properties: {} },

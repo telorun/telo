@@ -10,14 +10,14 @@ const ref = (name: string) => makeTaggedSentinel("ref", name);
 const echoDef = {
   kind: "Telo.Definition",
   metadata: { name: "Echo", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: {} },
 };
 
 const holderDef = {
   kind: "Telo.Definition",
   metadata: { name: "Holder", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -30,7 +30,7 @@ const holderDef = {
 const typeDef = {
   kind: "Telo.Definition",
   metadata: { name: "Shape", module: "test" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: { type: "object", properties: {} },
 };
 
@@ -40,7 +40,7 @@ const typeDef = {
 const appDef = {
   kind: "Telo.Definition",
   metadata: { name: "App", module: "test" },
-  capability: "Telo.Template",
+  extends: "Telo.Template",
   schema: {
     type: "object",
     properties: {
@@ -108,7 +108,7 @@ describe("buildDependencyGraph — parity with the pre-graph walker", () => {
     const cyclicDef = {
       kind: "Telo.Definition",
       metadata: { name: "Loop", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { dep: { "x-telo-ref": { kind: "test.Loop", use: "dependency" } } },
@@ -128,7 +128,7 @@ describe("buildDependencyGraph — parity with the pre-graph walker", () => {
     const loopDef = {
       kind: "Telo.Definition",
       metadata: { name: "Loop", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { dep: { "x-telo-ref": { kind: "test.Loop", use: "dependency" } } },
@@ -156,7 +156,7 @@ describe("buildDependencyGraph — parity with the pre-graph walker", () => {
     const scopedDef = {
       kind: "Telo.Definition",
       metadata: { name: "Scoped", module: "test" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -241,7 +241,7 @@ describe("buildDependencyGraph — startup reads of observed state", () => {
   const endpointDef = {
     kind: "Telo.Definition",
     metadata: { name: "Endpoint", module: "test" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: {
       type: "object",
       properties: {

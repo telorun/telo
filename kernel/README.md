@@ -26,14 +26,13 @@ Every resource in a manifest is an instance of a `Telo.Definition`. A definition
 
 | Facet         | Field          | Purpose                                                                             |
 | ------------- | -------------- | ----------------------------------------------------------------------------------- |
-| `capability`  | Lifecycle role | One of `Runnable`, `Service`, `Invocable`, `Mount`, `Provider` — mutually exclusive |
 | `topology`    | Composition    | How the kind is structured internally: `Sequence`, `Router`, `Workflow`             |
-| `extends`     | Inheritance    | Abstract interface this kind fulfills (cross-module plugin pattern)                 |
+| `extends`     | What it is     | The role, abstract or kind this one specializes (cross-module plugin pattern)       |
 | `controllers` | Execution      | PURL-referenced controller implementations                                          |
 
-### Capability
+### Role
 
-`capability` assigns a single lifecycle role. The kernel uses it to determine when to call `init()`, `run()`, or `invoke()` on the controller. A definition declares exactly one capability.
+Every kind reaches exactly one built-in role through its `extends:` chain. The role names the one method the kernel dispatches on the controller.
 
 → [docs/capabilities.md](docs/capabilities.md)
 
@@ -45,7 +44,7 @@ Every resource in a manifest is an instance of a `Telo.Definition`. A definition
 
 ### Inheritance
 
-`extends` declares that a definition fulfills an abstract interface (`Telo.Abstract`) declared by another module. This is the plugin pattern for subsystems like workflow backends.
+`extends` also declares that a definition fulfills an abstract interface (`Telo.Abstract`) declared by another module. This is the plugin pattern for subsystems like workflow backends.
 
 → [docs/inheritance.md](docs/inheritance.md)
 
@@ -86,7 +85,7 @@ kind: Telo.Definition
 metadata:
   name: Server # fully-qualified kind: Http.Server
   module: Http
-capability: Service # one of: Runnable, Service, Invocable, Mount, Provider, Template
+extends: Telo.Service # a role: Operation, Task, Service, Provider, Mount, Sink, Type, Callable
 schema: # JSON Schema — validated against each resource before create()
   type: object
   properties:

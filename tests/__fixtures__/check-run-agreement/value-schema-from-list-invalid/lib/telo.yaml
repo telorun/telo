@@ -7,13 +7,11 @@ metadata:
   description: >-
     Fixture library whose kind types an input from a list of locations holding
     one that is malformed.
-imports:
-  Run: ../../../../../modules/run
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -30,12 +28,7 @@ schema:
       type: array
       items:
         type: object
-        properties:
-          contextType:
-            x-telo-ref: { kind: Telo.Type, use: schema }
+        properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

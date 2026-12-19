@@ -368,7 +368,7 @@ pub fn console_library(controllers: &[String]) -> (String, String) {
         .to_string();
     let candidates: String = controllers.iter().map(|c| format!("  - {c}\n")).collect();
     let rest = format!(
-        "---\nkind: Telo.Definition\nmetadata:\n  name: WriteLine\ncapability: Telo.Invocable\n\
+        "---\nkind: Telo.Definition\nmetadata:\n  name: WriteLine\nextends: Telo.Operation\n\
          controllers:\n{candidates}\
          inputType:\n  kind: Telo.JsonSchema\n  schema:\n    type: object\n    properties:\n      output: {{ type: string }}\n    required: [output]\n\
          schema:\n  type: object\n  additionalProperties: false\n\

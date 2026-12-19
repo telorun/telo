@@ -5,7 +5,7 @@ metadata: { name: RuleKinds }
 ---
 kind: Telo.Definition
 metadata: { name: Counter }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object }
 ---
@@ -15,13 +15,13 @@ extends: Self.Counter
 ---
 kind: Telo.Definition
 metadata: { name: Gauge }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Selector }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

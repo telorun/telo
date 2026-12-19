@@ -27,7 +27,7 @@ imports:
   see, independent of the resource's own name; the `telo.` prefix belongs to the
   runtime.
 - **Observable values need no loop.** A queue depth or a pool size is an
-  `observe` invocable the runtime calls once per collection, answering `{ measurements }`.
+  `observe` operation the runtime calls once per collection, answering `{ measurements }`.
 - **One path into a store.** `Metrics.StoreSink` hands each export batch to a
   store in the same application; `Metrics.Write` writes timestamped gauge samples,
   each `{ labels, value }`, as a list or a stream — the `samples` a query
@@ -46,7 +46,7 @@ imports:
 | [`Metrics.UpDownCounter`](docs/instruments.md#updowncounter) | A count that rises and falls. |
 | [`Metrics.Histogram`](docs/instruments.md#histogram) | Distribution of non-negative values; `boundaries` is advisory. |
 | [`Metrics.Gauge`](docs/instruments.md#gauge) | Latest value per attribute set. |
-| [`Metrics.ObservableCounter`, `Metrics.ObservableUpDownCounter`, `Metrics.ObservableGauge`](docs/instruments.md#observable-instruments) | Instruments the runtime reads through an `observe` invocable. |
+| [`Metrics.ObservableCounter`, `Metrics.ObservableUpDownCounter`, `Metrics.ObservableGauge`](docs/instruments.md#observable-instruments) | Instruments the runtime reads through an `observe` operation. |
 | [`Metrics.Record`](docs/instruments.md#recording) | Records one `{ value, attributes }` to a synchronous instrument. |
 | `Metrics.Instrument`, `Metrics.SynchronousInstrument`, `Metrics.ObservableInstrument` | Abstracts the instruments specialize. |
 | [`Metrics.Source`, `Metrics.Store`](docs/store-contract.md) | Abstracts: the read side, and a store that also accepts points. A backend extends them. |

@@ -8,7 +8,7 @@ function withSlot(annotations: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Thing", module: "test" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { slot: { ...annotations } } },
   } as unknown as ResourceManifest;
 }
@@ -201,7 +201,7 @@ describe("validate-zone-slots — x-telo-zone-enlists", () => {
     ({
       kind: "Telo.Definition",
       metadata: { name: "Store", module: "test" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         "x-telo-zone-enlists": value,

@@ -13,7 +13,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const KIND = {
   kind: "Telo.Definition",
   metadata: { name: "Store", module: "App" },
-  capability: "Telo.Service",
+  extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
   schema: {
     type: "object",
     properties: {
@@ -211,7 +211,7 @@ describe("what a host path names (`entry`)", () => {
   const ENTRY_KIND = {
     kind: "Telo.Definition",
     metadata: { name: "Store", module: "App" },
-    capability: "Telo.Service",
+    extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
     schema: {
       type: "object",
       properties: {
@@ -284,7 +284,7 @@ describe("what a host path's file holds (`mediaType`)", () => {
   const MEDIA_KIND = {
     kind: "Telo.Definition",
     metadata: { name: "Store", module: "App" },
-    capability: "Telo.Service",
+    extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
     schema: {
       type: "object",
       properties: {
@@ -347,7 +347,7 @@ describe("what a host path's directory holds (`contains`)", () => {
   const SITE_KIND = {
     kind: "Telo.Definition",
     metadata: { name: "Store", module: "App" },
-    capability: "Telo.Service",
+    extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
     schema: {
       type: "object",
       properties: {

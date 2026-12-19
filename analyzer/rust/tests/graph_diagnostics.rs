@@ -66,9 +66,9 @@ fn check(files: &[(&str, &str)], entry: &str) -> Value {
 #[test]
 fn every_refusal_the_analysis_makes_in_node_s_order() {
     let files = [
-        ("/ws/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: Telo }\nimports:\n  Lib: ../lib\n  Two: ../two\ntargets:\n  - invoke: { kind: Self.Greeter, name: greeter }\n---\nkind: Telo.Definition\nmetadata: { name: Own }\ncapability: Telo.Invokable\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Router }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n"),
-        ("/ws/lib/telo.yaml", "kind: Telo.Library\nmetadata: { name: CapLib }\n---\nkind: Telo.Definition\nmetadata: { name: M }\ncapability: Telo.Template\n"),
-        ("/ws/two/telo.yaml", "kind: Telo.Library\nmetadata: { name: CapTwo }\nimports: { Inner: ../lib }\n---\nkind: Telo.Abstract\nmetadata: { name: A }\ncapability: Nope\n"),
+        ("/ws/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: Telo }\nimports:\n  Lib: ../lib\n  Two: ../two\ntargets:\n  - invoke: { kind: Self.Greeter, name: greeter }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\ncontrollers: [pkg:npm/greeter@1.0.0]\n---\nkind: Telo.Definition\nmetadata: { name: Router }\nextends: Telo.Operation\ncontrollers: [pkg:npm/router@1.0.0]\nschema:\n  type: object\n  properties:\n    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n"),
+        ("/ws/lib/telo.yaml", "kind: Telo.Library\nmetadata: { name: CapLib }\n---\nkind: Telo.Definition\nmetadata: { name: M }\nextends: Telo.Template\n"),
+        ("/ws/two/telo.yaml", "kind: Telo.Library\nmetadata: { name: CapTwo }\nimports: { Inner: ../lib }\n---\nkind: Telo.Abstract\nmetadata: { name: A }\n"),
     ];
     let expected: Value = serde_json::from_str(r#"[
  {
@@ -100,9 +100,9 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
  },
  {
   "severity": 1,
-  "code": "CAPABILITY_NOT_DECLARABLE",
+  "code": "EXTENDS_NOT_DECLARABLE",
   "source": "telo-analyzer",
-  "message": "Imported library 'CapLib', reached through import 'Lib': Telo.Definition 'M': 'Telo.Template' cannot be declared as a capability: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+  "message": "Imported library 'CapLib', reached through import 'Lib': Telo.Definition/M: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
   "data": {
    "filePath": "telo.yaml",
    "path": "imports.Lib",
@@ -112,7 +112,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
      "name": "M"
     },
     "filePath": "/ws/lib/telo.yaml",
-    "path": "capability"
+    "path": "extends"
    }
   },
   "located": {
@@ -131,9 +131,9 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
  },
  {
   "severity": 1,
-  "code": "CAPABILITY_UNKNOWN",
+  "code": "KIND_ROLE_MISSING",
   "source": "telo-analyzer",
-  "message": "Imported library 'CapTwo', reached through import 'Two': Telo.Abstract 'A': 'Nope' is not a capability: a lifecycle role is written 'Telo.<Role>'. One of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+  "message": "Imported library 'CapTwo', reached through import 'Two': Telo.Abstract/A: reaches no role — extend one, or make it a named shape",
   "data": {
    "filePath": "telo.yaml",
    "path": "imports.Two",
@@ -143,7 +143,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
      "name": "A"
     },
     "filePath": "/ws/two/telo.yaml",
-    "path": "capability"
+    "path": ""
    }
   },
   "located": {
@@ -199,33 +199,6 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
  },
  {
   "severity": 1,
-  "code": "CAPABILITY_UNKNOWN",
-  "source": "telo-analyzer",
-  "message": "Telo.Definition 'Own': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
-  "data": {
-   "resource": {
-    "kind": "Telo.Definition",
-    "name": "Own"
-   },
-   "filePath": "telo.yaml",
-   "path": "capability"
-  },
-  "located": {
-   "file": "telo.yaml",
-   "range": {
-    "start": {
-     "line": 10,
-     "character": 12
-    },
-    "end": {
-     "line": 10,
-     "character": 26
-    }
-   }
-  }
- },
- {
-  "severity": 1,
   "code": "INVALID_REFERENCE_FORM",
   "source": "telo-analyzer",
   "message": "Self.Router (Telo.Router)/router: object reference '{ kind, name }' at 'handler' is not supported; write it as '!ref greeter'",
@@ -251,11 +224,11 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
    "file": "telo.yaml",
    "range": {
     "start": {
-     "line": 29,
+     "line": 27,
      "character": 9
     },
     "end": {
-     "line": 29,
+     "line": 27,
      "character": 46
     }
    }
@@ -271,7 +244,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
 fn a_name_declared_through_extends_is_not_a_legacy_reference_form() {
     let files = [(
         "/ws/telo.yaml",
-        "kind: Telo.Application\nmetadata: { name: ExtendsApp }\ntargets:\n  - { invoke: { kind: Self.Child, name: child } }\n---\nkind: Telo.Definition\nmetadata: { name: Base }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    name: { type: string }\n---\nkind: Telo.Definition\nmetadata: { name: Child }\nextends: Self.Base\n",
+        "kind: Telo.Application\nmetadata: { name: ExtendsApp }\ntargets:\n  - { invoke: { kind: Self.Child, name: child } }\n---\nkind: Telo.Definition\nmetadata: { name: Base }\nextends: Telo.Operation\ncontrollers: [pkg:npm/base@1.0.0]\nschema:\n  type: object\n  properties:\n    name: { type: string }\n---\nkind: Telo.Definition\nmetadata: { name: Child }\nextends: Self.Base\n",
     )];
     assert_eq!(check(&files, "/ws/telo.yaml"), json!([]));
 }
@@ -281,7 +254,7 @@ fn an_unapplied_library_migration_names_its_library_by_name_when_two_modules_sha
     let files = [
         ("/ws/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\nimports: { A: ../a, B: ../b }\n---\nkind: B.Thing\nmetadata: { name: thing }\nold: x\n"),
         ("/ws/a/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\n"),
-        ("/ws/b/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object, properties: { new: { type: string } } }\n"),
+        ("/ws/b/telo.yaml", "kind: Telo.Library\nmetadata: { name: Shared, version: 1.0.0 }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\nextends: Telo.Operation\nschema: { type: object, properties: { new: { type: string } } }\n"),
     ];
     let loader = ManifestLoader::new(vec![Box::new(MemorySource(
         files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect(),

@@ -61,9 +61,9 @@ expect:
     - code: UNDEFINED_KIND
       message: "No Telo.Definition found for kind 'Ui.PageSurface': module 'Ui' declares no kind 'PageSurface'."
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Panel/compactPopover: reference at 'compact' → 'Ui.Popover' (capability 'Telo.Provider') does not implement 'Ui.ViewportOverlay'"
+      message: "Ui.Panel/compactPopover: reference at 'compact' → 'Ui.Popover' (role 'Telo.Provider') does not implement 'Ui.ViewportOverlay'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.OpenPage/formAsSurface: reference at 'surface' → 'Ui.Form' (capability 'Telo.Provider') does not implement 'Ui.Surface'"
+      message: "Ui.OpenPage/formAsSurface: reference at 'surface' → 'Ui.Form' (role 'Telo.Provider') does not implement 'Ui.Surface'"
     - code: SCHEMA_VIOLATION
       message: "Ui.Form/legacyPresentation: / must NOT have additional properties ('presentation' is not allowed)"
     - code: SCHEMA_VIOLATION
@@ -89,7 +89,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.TabBarNavigation/tooManyTabs: /visible must be <= 5"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.HeaderNavigation/headerAsCompact: reference at 'compact' → 'Ui.HeaderNavigation' (capability 'Telo.Provider') does not implement 'Ui.CompactNavigationPlacement'"
+      message: "Ui.HeaderNavigation/headerAsCompact: reference at 'compact' → 'Ui.HeaderNavigation' (role 'Telo.Provider') does not implement 'Ui.CompactNavigationPlacement'"
     - code: SCHEMA_VIOLATION
       message: "Ui.Navbar/navbarWithoutNavigation: / is missing required property 'navigation'"
     - code: SCHEMA_VIOLATION

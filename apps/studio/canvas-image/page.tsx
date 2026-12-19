@@ -91,7 +91,7 @@ async function canvasProps(manifestPath: string) {
         const answer = await kindSchemas.answer(kind.id);
         const reading: EngineKind = {
           name: kind.name,
-          capability: kind.capability ?? "",
+          role: kind.role ?? "",
           ...(kind.builtin ? { builtin: true as const } : {}),
           ...(answer ? { schema: answer.schema } : {}),
           ...(answer?.newDeclaration ? { newDeclaration: answer.newDeclaration } : {}),
@@ -130,7 +130,7 @@ async function canvasProps(manifestPath: string) {
     resolvedResources: viewData.manifest.resources.map((r) => ({
       kind: r.kind,
       name: r.name,
-      capability: viewData.kinds.get(r.kind)?.capability || undefined,
+      role: viewData.kinds.get(r.kind)?.role || undefined,
       config: r.fields,
     })),
     typeKinds: [],

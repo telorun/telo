@@ -1,0 +1,18 @@
+# A shape is never entered, so a `mount:` on it is refused, however mountable
+# its target.
+kind: Telo.Library
+metadata: { name: RoleShapeMount, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+extends: Telo.Type
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Self.Plate, metadata: { name: plate } }
+mount: !ref plate

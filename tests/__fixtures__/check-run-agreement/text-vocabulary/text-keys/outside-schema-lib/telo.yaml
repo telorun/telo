@@ -15,14 +15,14 @@ keys: { save: Save }
 ---
 kind: Telo.Definition
 metadata: { name: Reporting }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object }
 status: { type: object, x-telo-text-keys: [Self.Translations] }
 observed: {}
 outputType: { type: object, x-telo-text-keys: [Self.Translations] }
 provide: !ref inner
 resources:
-  - { kind: Telo.JsonSchema, metadata: { name: inner }, schema: { type: object } }
+  - { kind: Telo.Value, metadata: { name: inner }, value: {} }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Shape }

@@ -301,6 +301,19 @@ output side is not bound. A resource whose resolved contract refuses `{}` — a
 required input, or any other keyword `{}` fails — is unsatisfiable at a run
 dispatch site, and a checker MUST reject that wiring.
 
+A task — a kind whose role's entry point is `run` — takes no arguments from its
+caller and answers nothing. A call passing it arguments (anything but nothing or
+`{}`) MUST be refused (`REFERENCE_KIND_MISMATCH` statically,
+`ERR_REFERENCE_KIND_MISMATCH` at dispatch), never dropped; the call's answer is
+`null`, and a checker types a binding read from it as `null`.
+
+A bare `targets:` entry — an Application's, a `Telo.Target`'s, a template's, or a
+sequence's own over its `with:` members — names an executable or a service and is
+dispatched through its role's entry point. An operation there is invoked once with
+`{}`, its output discarded and a throw failing the boot; it is a run dispatch site
+in the sense above. A runtime and a checker MUST refuse an entry that is neither
+executable nor a service.
+
 ### 3.3 Argument forwarding
 
 A bound entry point MUST forward **every** argument it receives. The contract
@@ -779,9 +792,9 @@ raised by the runtime for every kind alike, not declared by any kind.
 A kind's `throws:` is the third part of its contract. A `Telo.Abstract` MAY
 declare one, as a literal `codes` list only (`inherit` and `passthrough` need a
 body, which an abstract does not have, so neither key is admitted). A literal
-`codes` list is legal on a kind of every declarable capability — a Service
+`codes` list is legal on a kind of every declarable role — a service
 declares the refusals it answers with, and their display messages (§5.4) — but only a kind
-whose effective capability is dispatchable feeds a throw union or a ceiling.
+whose role is dispatched by `invoke` or `run` feeds a throw union or a ceiling.
 
 - The nearest ancestor along `extends` that declares a literal `codes` list,
   abstract or concrete, is the **ceiling**. A definition whose literal codes
@@ -795,10 +808,10 @@ whose effective capability is dispatchable feeds a throw union or a ceiling.
   own and is looked past, so a literal list above it still bounds everything
   below it. A definition whose own block is one of them is not judged at
   registration.
-- The shape of a `throws:` block, and which declared capabilities may carry
-  `inherit` / `passthrough` and contribute to unions and ceilings (the roster's
-  `throwsAllowed` roles, `Telo.Invocable` and `Telo.Runnable`; any other
-  declared capability may carry a literal `codes` list only), MUST be the same
+- The shape of a `throws:` block, and which roles may carry
+  `inherit` / `passthrough` and contribute to unions and ceilings (the
+  `throwsAllowed` roles, `Telo.Operation` and `Telo.Task`; a
+  kind of any other role may carry a literal `codes` list only), MUST be the same
   rule for a checker and a runtime.
 - A checker resolving what a dispatch MAY throw through a target known only by
   its kind (a library's resource input) MUST read the nearest declared list along
@@ -953,7 +966,7 @@ A conforming runtime:
 
 ## 7. Module functions
 
-A callable resource (capability `Telo.Callable`) is reached from a CEL expression
+A callable resource (a kind whose role is `Telo.Callable`) is reached from a CEL expression
 through a module name — `Self.fn(…)`, `<ModuleName>.fn(…)` or `<Alias>.fn(…)` —
 and never dispatched. This section is what a runtime does with such a call. A
 runtime that evaluates no CEL hosts no functions and is exempt.
@@ -969,7 +982,7 @@ was written with: for a template body, the module that DEFINED the template.
   `<Alias>.<name>` one the import's library lists in `exports.resources`.
 - A name no resource answers to is refused with `ERR_FUNCTION_UNRESOLVED`, a
   declared but unexported one with `ERR_FUNCTION_NOT_EXPORTED`, and a resource
-  whose capability does not resolve to `Telo.Callable` along `extends` with
+  whose `extends:` chain does not reach `Telo.Callable` with
   `ERR_FUNCTION_NOT_CALLABLE`.
 - A callee that exists but has not initialized MUST defer the caller as a pending
   reference does (`ERR_LOCAL_REF_PENDING`, or `ERR_CROSS_MODULE_REF_PENDING`

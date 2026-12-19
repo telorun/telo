@@ -10,7 +10,7 @@ metadata:
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

@@ -15,24 +15,16 @@ metadata:
   name: trailing
   description: Declares a required parameter after an optional one.
 params:
-  - name: tail
-    schema: { type: string }
-    optional: true
-  - name: head
-    schema: { type: string }
-returns:
-  schema: { type: string }
+  - { name: tail, schema: { type: string }, optional: true }
+  - { name: head, schema: { type: string } }
+returns: { schema: { type: string } }
 body: !cel "head"
 ---
 kind: Telo.Function
-metadata:
-  name: bareShape
-  description: Names a parameter's shape as a bare string.
+metadata: { name: bareShape, description: Names a parameter's shape as a bare string. }
 params:
-  - name: amount
-    schema: Money
-returns:
-  schema: { type: string }
+  - { name: amount, schema: Money }
+returns: { schema: { type: string } }
 body: !cel "'x'"
 ---
 kind: Telo.Function
@@ -40,8 +32,7 @@ metadata:
   name: claimed
   description: Claims determinism, which a body function derives instead.
 deterministic: true
-returns:
-  schema: { type: string }
+returns: { schema: { type: string } }
 body: !cel "'x'"
 ---
 # Named after a CEL macro, and LEGAL — kept here as evidence. It was refused
@@ -54,24 +45,18 @@ kind: Telo.Function
 metadata:
   name: filter
   description: Named after a CEL macro, which is an ordinary function name.
-returns:
-  schema: { type: string }
+returns: { schema: { type: string } }
 body: !cel "'x'"
 ---
 kind: Telo.Definition
 metadata:
   name: Native
   description: A native callable kind whose schema leaves room for configuration.
-capability: Telo.Callable
-returns:
-  schema: { type: string }
-schema:
-  type: object
-  additionalProperties: true
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+extends: Telo.Callable
+returns: { schema: { type: string } }
+schema: { type: object, additionalProperties: true }
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 ---
 kind: Self.Native
-metadata:
-  name: nativeClaim
+metadata: { name: nativeClaim }
 deterministic: true

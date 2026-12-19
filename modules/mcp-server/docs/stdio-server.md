@@ -104,7 +104,7 @@ value:
 
 | Aspect             | `Mcp.StdioServer`                      | `Mcp.HttpEndpoint`                       |
 | ------------------ | -------------------------------------- | ---------------------------------------- |
-| Capability         | `Telo.Service` (owns transport + run) | `Telo.Mount` (mounts on `Http.Server`)   |
+| Role               | `Telo.Service` (owns transport + run) | `Telo.Mount` (mounts on `Http.Server`)   |
 | Lifecycle          | Process lives until stdin EOF          | Sessions live until `Http.Server` closes |
 | Sessions           | One implicit, synthetic UUID           | Per-client, header-routed                |
 | SDK Server cardinality | One per process                    | One per session                          |

@@ -4,12 +4,12 @@ import { canDrain } from "./queue-store-contract.js";
 import { WorkerLoop } from "./worker-loop.js";
 
 /**
- * Queue.Drain — a Runnable: `run()` takes a kernel hold, delivers under the
+ * Queue.Drain — a task: `run()` takes a kernel hold, delivers under the
  * worker's rules and returns once the store answers that no message is pending,
  * scheduled or running; a message the handler enqueued meanwhile is delivered
  * first. A cancelled run hands unfinished work back as a worker's shutdown does.
  * Everything `run()` acquires it releases before returning, so it hands back no
- * effect chain (one would not be executed when a step invokes the Runnable).
+ * effect chain (one would not be executed when a step invokes the task).
  */
 class QueueDrain implements ResourceInstance {
   private readonly label: string;

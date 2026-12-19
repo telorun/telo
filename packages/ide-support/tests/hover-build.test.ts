@@ -1,9 +1,9 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { AnalysisRegistry, capabilityDescription } from "@telorun/analyzer";
+import { AnalysisRegistry, roleDescription } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { buildHover } from "../src/hover/build-hover.js";
 
-/** Drives `buildHover` end-to-end: kind values render module/capability/desc,
+/** Drives `buildHover` end-to-end: kind values render module/role/desc,
  *  field keys render the schema field's description, and structural root keys
  *  fall back to built-in docs. */
 
@@ -15,7 +15,7 @@ function buildRegistry(): AnalysisRegistry {
   const sequenceDef: ResourceDefinition = {
     kind: "Telo.Definition",
     metadata: { name: "Sequence", module: "test-module" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       title: "An ordered run of steps.",
@@ -26,11 +26,11 @@ function buildRegistry(): AnalysisRegistry {
           description: "The body to dispatch.",
           // Structured x-telo-ref with a kind LIST — the shape that replaced
           // the anyOf-of-branches spelling.
-          "x-telo-ref": { kind: ["Telo.Invocable", "Telo.Runnable"], use: "call" },
+          "x-telo-ref": { kind: ["Telo.Operation", "Telo.Task"], use: "call" },
         },
         legacy: {
           description: "A slot still on the bare-string form.",
-          "x-telo-ref": "Telo.Invocable",
+          "x-telo-ref": "Telo.Operation",
         },
       },
     },
@@ -58,7 +58,7 @@ describe("buildHover", () => {
     const pos = at(text, "Test.Sequence");
     const hover = buildHover(text, pos.line, pos.character, registry);
     expect(hover?.contents).toContain("Test.Sequence");
-    expect(hover?.contents).toContain("Telo.Runnable");
+    expect(hover?.contents).toContain("Telo.Task");
     expect(hover?.contents).toContain("An ordered run of steps.");
   });
 
@@ -85,18 +85,18 @@ describe("buildHover", () => {
     expect(hover?.contents).toContain("Dependency map");
   });
 
-  it("renders a capability value with its roster entry's description", () => {
-    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "capability: Telo.Service"].join("\n");
+  it("renders a role named by extends with its roster entry's description", () => {
+    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "extends: Telo.Service"].join("\n");
     const pos = at(text, "Telo.Service");
     const hover = buildHover(text, pos.line, pos.character, registry);
-    expect(hover?.contents).toBe(`**Telo.Service**\n\n${capabilityDescription("Telo.Service")}`);
+    expect(hover?.contents).toContain(roleDescription("Telo.Service")!);
   });
 
-  it("does not describe a capability no author may declare as if it were one", () => {
-    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "capability: Telo.Template"].join("\n");
+  it("does not describe a role no author may extend as if it were one", () => {
+    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "extends: Telo.Template"].join("\n");
     const pos = at(text, "Telo.Template");
     const hover = buildHover(text, pos.line, pos.character, registry);
-    expect(hover?.contents ?? "").not.toContain(capabilityDescription("Telo.Template")!);
+    expect(hover?.contents ?? "").not.toContain(roleDescription("Telo.Template")!);
   });
 
   it("renders the reference line for a structured kind-list slot", () => {
@@ -104,15 +104,15 @@ describe("buildHover", () => {
     const pos = at(text, "target");
     const hover = buildHover(text, pos.line, pos.character, registry);
     expect(hover?.contents).toContain("The body to dispatch.");
-    expect(hover?.contents).toContain("Telo.Invocable");
-    expect(hover?.contents).toContain("Telo.Runnable");
+    expect(hover?.contents).toContain("Telo.Operation");
+    expect(hover?.contents).toContain("Telo.Task");
   });
 
   it("renders the reference line for a legacy bare-string slot", () => {
     const text = ["kind: Test.Sequence", "metadata:", "  name: seq", "legacy: !ref x"].join("\n");
     const pos = at(text, "legacy");
     const hover = buildHover(text, pos.line, pos.character, registry);
-    expect(hover?.contents).toContain("Telo.Invocable");
+    expect(hover?.contents).toContain("Telo.Operation");
   });
 
   it("returns undefined off any known symbol", () => {

@@ -31,12 +31,12 @@ ARN), classifies each incoming event by shape, and dispatches it to whichever
 handler matches. Each handler kind carries the matcher, inputs and response
 contract of its own source.
 
-| Kind | Capability | Event source |
+| Kind | Role | Event source |
 | --- | --- | --- |
 | `Lambda.Function` | `Telo.Service` | The function itself — required in every Lambda manifest. |
-| `Lambda.HttpApi` | `Telo.Invocable` | API Gateway HTTP API v2 — routes, request matching, `returns:`/`catches:` rendering, CORS. |
-| `Lambda.Sqs` | `Telo.Invocable` | SQS queue trigger, with the standard `batchItemFailures` partial-batch envelope. |
-| `Lambda.Direct` | `Telo.Invocable` | Synchronous SDK invokes, Step Functions tasks, EventBridge Scheduler — the catch-all. |
+| `Lambda.HttpApi` | `Telo.Operation` | API Gateway HTTP API v2 — routes, request matching, `returns:`/`catches:` rendering, CORS. |
+| `Lambda.Sqs` | `Telo.Operation` | SQS queue trigger, with the standard `batchItemFailures` partial-batch envelope. |
+| `Lambda.Direct` | `Telo.Operation` | Synchronous SDK invokes, Step Functions tasks, EventBridge Scheduler — the catch-all. |
 | `Lambda.Handler` | abstract | The contract every concrete handler kind extends. |
 
 Because dispatch is by event shape, one artifact can serve all three at once —
@@ -52,7 +52,7 @@ handlers:
   - !ref adminTools
 ```
 
-A handler's `handler:` slot takes any `Telo.Invocable` or `Telo.Runnable`, so
+A handler's `handler:` slot takes any `Telo.Executable`, so
 the work itself is ordinary Telo — a `Telo.Sequence`, a `Telo.Value`, a `Crud`
 resource — and is not Lambda-specific.
 

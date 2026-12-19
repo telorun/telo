@@ -15,7 +15,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Announce
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./boom.mjs#boom
 schema:

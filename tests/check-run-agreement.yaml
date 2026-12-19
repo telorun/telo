@@ -56,8 +56,8 @@ targets:
   - !ref statusInheritedByMountAtRuntime
   - !ref templateTargets
   - !ref templateTargetsAtRuntime
-  - !ref templateTargetsCapability
-  - !ref templateTargetsCapabilityAtRuntime
+  - !ref templateDispatchRole
+  - !ref templateDispatchRoleAtRuntime
   - !ref templateInitDefinition
   - !ref templateInitAvoiding
   - !ref templateInitReaching
@@ -286,8 +286,7 @@ targets:
   - !ref callableStepInvoke
   - !ref callableStepInvokeAtRuntime
   - !ref abstractExtendsUnresolved
-  - !ref abstractExtendsWithCapabilityAtRuntime
-  - !ref abstractExtendsInheritingCapabilityAtRuntime
+  - !ref abstractExtendsUnresolvedAtRuntime
   - !ref kindContractRefUnresolved
   - !ref kindContractRefUnresolvedAtRuntime
   - !ref kindContractRefRuns
@@ -311,18 +310,30 @@ targets:
   - !ref celUnderAdditionalPropertiesRuns
   - !ref throwsCeiling
   - !ref throwsCeilingAtRuntime
-  - !ref capabilityRoster
-  - !ref capabilityUnknownAtRuntime
-  - !ref capabilityNotDeclarableAtRuntime
+  - !ref roleRoster
+  - !ref roleNotDeclarableAtRuntime
+  - !ref roleMissingAtRuntime
+  - !ref roleRefusals
+  - !ref roleRefusalsDispatchAtRuntime
+  - !ref roleRefusalsImplementationAtRuntime
+  - !ref roleRefusalsShapeMountAtRuntime
+  - !ref roleRefusalsMountTargetAtRuntime
+  - !ref bootEntryProvider
   - !ref executableService
+  - !ref taskArguments
+  - !ref taskArgumentsAtDispatch
+  - !ref taskScheduled
+  - !ref taskAnswerRead
+  - !ref provideTargetUnanswered
+  - !ref provideTargetUnansweredAtRuntime
   - !ref schemaInPlaceCycle
   - !ref schemaInPlaceCycleAtRuntime
-  - !ref scopedKindDocumentCapability
+  - !ref scopedKindDocumentExtends
   - !ref scopedKindDocumentSchema
   - !ref scopedKindDocumentLibrary
-  - !ref scopedKindDocumentLibraryCapability
+  - !ref scopedKindDocumentLibraryExtends
   - !ref scopedKindDocumentLibrarySchema
-  - !ref capabilityThroughWrap
+  - !ref roleThroughWrap
   - !ref applicationInputUndeclaredInLibrary
   - !ref definitionUnknownField
   - !ref definitionUnknownFieldAtRuntime
@@ -859,6 +870,8 @@ targets:
   - !ref restInputsLiveAtRuntime
   - !ref restInputsInvalid
   - !ref restInputsInvalidAtRuntime
+  - !ref slotRoleTask
+  - !ref slotRoleTaskAtRuntime
   - !ref durationBound
   - !ref durationBoundAtRuntime
   - !ref abstractExtendsChain
@@ -1109,8 +1122,8 @@ expect:
   runFails: "ERR_OBSERVED_STATE_UNDECLARED"
 ---
 # `status:` on a kind whose role is never dispatched — a mount, a sink, a type —
-# is refused, whether it is the kind's own or inherited from a contract stating
-# no capability, and is a templated kind's one refusal whatever its
+# is refused, whether it is the kind's own or inherited from a contract it
+# extends, and is a templated kind's one refusal whatever its
 # `observed:` says. The consumer's check reports the library's finding at its
 # file, and the kernel refuses the definition itself.
 kind: Assert.Manifest
@@ -1126,7 +1139,7 @@ metadata: { name: statusOnMountAtRuntime }
 source: ./__fixtures__/check-run-agreement/observed-state-never-dispatched/mount/telo.yaml
 expect:
   errors:
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Plate: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Plate: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
   runFails: "ERR_OBSERVED_STATE_UNREPORTED"
 ---
 kind: Assert.Manifest
@@ -1142,7 +1155,7 @@ metadata: { name: statusOnTemplatedMountAtRuntime }
 source: ./__fixtures__/check-run-agreement/observed-state-never-dispatched/templated-mount/telo.yaml
 expect:
   errors:
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Plate: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Plate: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
   runFails: "ERR_OBSERVED_STATE_UNREPORTED"
 ---
 kind: Assert.Manifest
@@ -1158,7 +1171,7 @@ metadata: { name: statusOnSinkAtRuntime }
 source: ./__fixtures__/check-run-agreement/observed-state-never-dispatched/sink/telo.yaml
 expect:
   errors:
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Drain: declares observed state ('status:'), but a Telo.Sink is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Drain: declares observed state ('status:'), but a Telo.Sink is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
   runFails: "ERR_OBSERVED_STATE_UNREPORTED"
 ---
 kind: Assert.Manifest
@@ -1174,7 +1187,7 @@ metadata: { name: statusOnTypeAtRuntime }
 source: ./__fixtures__/check-run-agreement/observed-state-never-dispatched/type/telo.yaml
 expect:
   errors:
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Shape: declares observed state ('status:'), but a Telo.Type is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Shape: declares observed state ('status:'), but a Telo.Type is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
   runFails: "ERR_OBSERVED_STATE_UNREPORTED"
 ---
 kind: Assert.Manifest
@@ -1190,7 +1203,7 @@ metadata: { name: statusInheritedByMountAtRuntime }
 source: ./__fixtures__/check-run-agreement/observed-state-never-dispatched/inherited/telo.yaml
 expect:
   errors:
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Plate: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Abstract/Observed: declares observed state ('status:'), but a Telo.Mount is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
   runFails: "ERR_OBSERVED_STATE_UNREPORTED"
 ---
 # A template's `targets:` beside `run:`, and naming no entry. The consumer's
@@ -1214,14 +1227,14 @@ expect:
     - { code: TEMPLATE_TARGET_UNKNOWN, message: "Telo.Definition/Starts: 'targets[0]: !ref frist' names no entry in 'resources:'. Available: first." }
   runFails: "ERR_TEMPLATE_TARGETS_WITH_RUN"
 ---
-# `targets:` on an invocable kind: nothing runs it, so nothing would start them.
+# `targets:` on an operation: nothing runs it, so nothing would start them.
 kind: Assert.Manifest
-metadata: { name: templateTargetsCapability }
-source: ./__fixtures__/check-run-agreement/template-targets-capability/lib/telo.yaml
+metadata: { name: templateDispatchRole }
+source: ./__fixtures__/check-run-agreement/template-dispatch-role/lib/telo.yaml
 expect:
   errors:
-    - code: TEMPLATE_TARGETS_CAPABILITY
-      message: "only valid on a 'Telo.Service' or 'Telo.Runnable' definition"
+    - code: TEMPLATE_DISPATCH_ROLE_MISMATCH
+      message: "Telo.Definition/Answers: 'targets:' is not how a 'Telo.Operation' is dispatched — write 'invoke:', or extend 'Telo.Service' or 'Telo.Task'"
 ---
 # A failed union is reported at the variant its tag selects, inside a named shape
 # the kernel's failure path must hold to decide it as the checker does — never
@@ -1320,12 +1333,12 @@ expect:
   runFails: "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED"
 ---
 kind: Assert.Manifest
-metadata: { name: templateTargetsCapabilityAtRuntime }
-source: ./__fixtures__/check-run-agreement/template-targets-capability/telo.yaml
+metadata: { name: templateDispatchRoleAtRuntime }
+source: ./__fixtures__/check-run-agreement/template-dispatch-role/telo.yaml
 expect:
   errors:
-    - { code: TEMPLATE_TARGETS_CAPABILITY, message: "Telo.Definition/Answers: 'targets:' starts entries when the instance runs, so it is only valid on a 'Telo.Service' or 'Telo.Runnable' definition (found 'Telo.Invocable')." }
-  runFails: "ERR_TEMPLATE_TARGETS_CAPABILITY"
+    - { code: TEMPLATE_DISPATCH_ROLE_MISMATCH, message: "Telo.Definition/Answers: 'targets:' is not how a 'Telo.Operation' is dispatched — write 'invoke:', or extend 'Telo.Service' or 'Telo.Task'" }
+  runFails: "[TEMPLATE_DISPATCH_ROLE_MISMATCH] Imported library 'TemplateDispatchRoleLib', reached through import 'Lib': Telo.Definition/Answers: 'targets:' is not how a 'Telo.Operation' is dispatched"
 ---
 # A library's export list, resolved where it is written rather than in whichever
 # consumer first tries to use it.
@@ -1977,7 +1990,7 @@ metadata: { name: moduleCallNotCallableAtRuntime }
 source: ./__fixtures__/check-run-agreement/module-call-unresolved/telo.yaml
 expect:
   errors:
-    - { code: FUNCTION_NOT_CALLABLE, message: "Run.Sequence/greet: CEL at 'steps[0].value' calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine' — its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step." }
+    - { code: FUNCTION_NOT_CALLABLE, message: "Run.Sequence/greet: CEL at 'steps[0].value' calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine' — its kind extends 'Telo.Operation', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step." }
   runFails: "CEL calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine'"
 ---
 # A call to a function the calling module does not declare…
@@ -1995,7 +2008,7 @@ metadata: { name: moduleCallMissingAtRuntime }
 source: ./__fixtures__/check-run-agreement/module-call-missing/telo.yaml
 expect:
   errors:
-    - { code: FUNCTION_UNRESOLVED, message: "Run.Sequence/flow: CEL at 'steps[0].value' calls 'Self.missing', which names no function this module can reach. A CEL function is a resource declared with capability 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'missing'." }
+    - { code: FUNCTION_UNRESOLVED, message: "Run.Sequence/flow: CEL at 'steps[0].value' calls 'Self.missing', which names no function this module can reach. A CEL function is a resource of a kind extending 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'missing'." }
   runFails: "this module declares no resource named 'missing'"
 ---
 # A call to a function the imported library declares and keeps private…
@@ -2096,7 +2109,7 @@ metadata: { name: callableNativeExtendsRuns }
 source: ./__fixtures__/check-run-agreement/callable-native-extends/telo.yaml
 expect: { runs: true }
 ---
-# A callable kind whose capability is two libraries away, each hop written
+# A callable kind whose role is two libraries away, each hop written
 # through an alias only its own file declares — clean where it is written…
 kind: Assert.Manifest
 metadata: { name: callableCrossModuleChain }
@@ -2254,7 +2267,7 @@ expect:
     - code: CALLABLE_DEFINITION_INVALID
       message: "NotCallable: declares a signature"
     - code: CALLABLE_DEFINITION_INVALID
-      message: "NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable'"
+      message: "NotCallable: declares `deterministic` but its role is 'Telo.Operation'"
     - code: X_TELO_REF_CALLABLE_UNTYPED
       message: "x-telo-ref at 'schema.properties.anyFn' constrains to bare 'Telo.Callable'"
     - code: X_TELO_REF_CALLABLE_UNTYPED
@@ -2282,8 +2295,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2291,10 +2304,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2312,8 +2325,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2321,10 +2334,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2340,8 +2353,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2349,10 +2362,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2368,8 +2381,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2377,10 +2390,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2396,8 +2409,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2405,10 +2418,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2424,8 +2437,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2433,10 +2446,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2452,8 +2465,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2461,15 +2474,15 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'returns.schema.items' names the shape 'AlsoMissing' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
-  runFails: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable'"
+  runFails: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation'"
 ---
 kind: Assert.Manifest
 metadata: { name: callableNotCallableDeterministicAtRuntime }
@@ -2480,8 +2493,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2489,15 +2502,15 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'returns.schema.items' names the shape 'AlsoMissing' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
-  runFails: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable'"
+  runFails: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation'"
 ---
 kind: Assert.Manifest
 metadata: { name: callableAbstractsAtRuntime }
@@ -2508,8 +2521,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2517,10 +2530,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2536,8 +2549,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2545,10 +2558,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2564,8 +2577,8 @@ expect:
     - { code: FUNCTION_TYPE_NAME_FORM, message: "'params[1].schema' names the shape 'Money' as a bare string. A named shape is referenced the one way every reference in Telo is written — `!ref Money` for this module's own `Telo.JsonSchema`, `!ref <Alias>.Money` for an imported one. A bare string here is read as a JSON Schema that constrains nothing." }
     - { code: FUNCTION_OPTIONAL_NOT_TRAILING, message: "Parameter 'amount' is required but follows the optional parameter 'tail'. A call site is positional, so an omitted parameter can only ever be a trailing one — otherwise there is no way to supply 'amount' without also supplying 'tail'. Move every optional parameter to the end of the list." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: `deterministic: \"yes\"` is not a boolean. It is a claim, not a level — anything else reads as \"not deterministic\", which silently falsifies every check that consults it." }
-    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state is one of Telo.Invocable, Telo.Provider, Telo.Runnable, Telo.Service." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose capability is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
+    - { code: OBSERVED_STATE_UNREPORTED, message: "Telo.Definition/Everything: declares observed state ('status:'), but a Telo.Callable is never dispatched by the kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed state extends one of Telo.Operation, Telo.Provider, Telo.Service, Telo.Task." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: holds 'Telo.LogSink' at 'schema.properties.sink', whose role is 'Telo.Sink'. A callable's `call(args)` receives no context — no cancellation, no zone, no trace and nothing to await — so it can do nothing with a held resource. A callable kind's reference slots may name only another callable or a 'Telo.Type' — except a native function's `use: dependency` slot, which receives the referent's configuration as data." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-eval: runtime` at 'schema.properties.late'. A runtime-eval field is expanded per invocation, against the arguments and ambient scope of a dispatch — and a callable is never dispatched, so nothing would ever expand it. A callable's configuration is fixed at `create()`; use `x-telo-eval: compile`." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-provides-zone` at 'schema.properties.zone'. An execution zone rides the ambient invocation context, and `call(args)` receives no context at all — so a zone can neither be established around a call nor be found from inside one. Drop the annotation." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Everything: declares `x-telo-scope` at 'schema.properties.scoped'. A scope's resources are stood up on demand around a dispatch and torn down when it ends; a callable has no dispatch to hang that lifetime on. Declare the resources at module level and hold them by reference." }
@@ -2573,10 +2586,10 @@ expect:
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `deterministic` but supplies no implementation of its own — it declares no `controllers:`. The flag is a promise about native code, so it is the implementer's to make: a child inheriting its controller inherits the claim and may not restate it, and an abstract that wants to REQUIRE determinism declares it as a `Telo.Abstract`. Drop the key." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Child: declares `returns:` but inherits the controller of 'CallableKindsLib.Parent'. A callable has no `inputs:` / `result:` bridge — `call(args)` reaches the inherited instance directly — so there is no mapping that could make the replaced signature true. Give this kind its own `controllers:`, or drop `returns:` to inherit the signature unchanged." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Claimer: claims `deterministic: true` while holding a function at 'schema.properties.signer', whose constraint 'CallableKindsLib.LooseSigner' does not require determinism. Whatever is wired there decides this kind's result, so the claim would be falsified by a non-deterministic referent with nothing reporting it. Require `deterministic: true` on the abstract, or drop the claim." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `capability: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/FromFunction: extends 'Telo.Function', which cannot be specialized. A Telo.Function IS a function — its body and its derived determinism belong to the instance, so there is nothing for a kind to inherit. Write a native function as a `Telo.Definition` with `extends: Telo.Callable` and its own `controllers:`, or declare a `Telo.Function` resource." }
     - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/Templated: declares a template body (`resources:`). A template dispatches a child resource's entry point, which is asynchronous and traced; a callable's `call(args)` is synchronous and receives no context, so there is nothing for a body to dispatch through. Write the function in CEL as a `Telo.Function`, or give this kind its own `controllers:`." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other capability. Declare `capability: Telo.Callable`, or drop the signature." }
-    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its capability resolves to 'Telo.Invocable', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares a signature (`params` / `returns`) but its role is 'Telo.Operation', not 'Telo.Callable'. A signature is the call contract of a function; nothing reads one on any other role. Extend `Telo.Callable`, or drop the signature." }
+    - { code: CALLABLE_DEFINITION_INVALID, message: "Telo.Definition/NotCallable: declares `deterministic` but its role is 'Telo.Operation', not 'Telo.Callable'. The flag states that a CALL's result depends only on its arguments; nothing reads it on a kind that is never called from CEL." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.fn' constrains to bare 'Telo.Callable', which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: X_TELO_REF_CALLABLE_UNTYPED, message: "x-telo-ref at 'schema.properties.function' constrains to 'Telo.Function', a function kind that declares no signature of its own, which accepts any function whatever its signature. Nothing would then check the arguments the holder passes, so a wrongly typed function passes `telo check` and fails at the first call with ERR_INPUT_INVALID. Name a callable abstract that declares the signature this slot needs." }
     - { code: CONTRACT_TYPE_NOT_FOUND, message: "'params[0].schema' names the shape 'NoSuchShape' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name." }
@@ -2783,18 +2796,19 @@ source: ./__fixtures__/check-run-agreement/callable-step-invoke/lib/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "'Self.Sign' (CallableStepInvokeLib.Sign) is a Telo.Callable and cannot be invoked in a step"
+      message: "'Self.Sign' (CallableStepInvokeLib.Sign) extends 'Telo.Callable', not 'Telo.Executable'"
 ---
-# …and by the kernel's dispatch, which finds neither `invoke` nor `run` on the
-# callable's instance. The kind itself registers and its instance is created —
-# a signature and a determinism claim are legal on a callable definition.
+# …and by the kernel's dispatch, which enters a kind only through its role's
+# entry point, and a callable's is `call`. The kind itself registers and its
+# instance is created — a signature and a determinism claim are legal on a
+# callable definition.
 kind: Assert.Manifest
 metadata: { name: callableStepInvokeAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-step-invoke/telo.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "Run.Sequence/flow: step invoke at 'steps[0].invoke' → 'Self.Sign' (CallableStepInvokeLib.Sign) is a Telo.Callable and cannot be invoked in a step — it has no invoke or run method (runtime ERR_RESOURCE_NOT_INVOKABLE)" }
-  runFails: "Resource Self.Sign.sign does not have an invoke or run method"
+    - { code: REFERENCE_KIND_MISMATCH, message: "Run.Sequence/flow: reference at 'steps[0].invoke' → 'Self.Sign' (CallableStepInvokeLib.Sign) extends 'Telo.Callable', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'" }
+  runFails: "Self.Sign (CallableStepInvokeLib.Sign) 'sign' extends 'Telo.Callable', which is entered through call — a call enters a 'Telo.Operation' or a 'Telo.Task'."
 ---
 # Abstracts whose `extends` names no kind — reported where they are written…
 kind: Assert.Manifest
@@ -2808,24 +2822,15 @@ expect:
       message: "Telo.Abstract/Formatter: 'extends' target 'Self.AbsentBase'"
 ---
 # …and never registered by the kernel, which defers each until an ancestor that
-# never loads — whether the abstract states its capability or inherits it.
+# never loads.
 kind: Assert.Manifest
-metadata: { name: abstractExtendsWithCapabilityAtRuntime }
+metadata: { name: abstractExtendsUnresolvedAtRuntime }
 source: ./__fixtures__/check-run-agreement/abstract-extends-unresolved/telo.yaml
 expect:
   errors:
     - { code: EXTENDS_UNKNOWN_TARGET, message: "Telo.Abstract/Pricer: 'extends' target 'Self.MissingBase' (AbstractExtendsLib.MissingBase) is not a registered definition." }
     - { code: EXTENDS_UNKNOWN_TARGET, message: "Telo.Abstract/Formatter: 'extends' target 'Self.AbsentBase' (AbstractExtendsLib.AbsentBase) is not a registered definition." }
   runFails: "Telo.Abstract 'Pricer': 'extends' target 'Self.MissingBase' is not loaded yet"
----
-kind: Assert.Manifest
-metadata: { name: abstractExtendsInheritingCapabilityAtRuntime }
-source: ./__fixtures__/check-run-agreement/abstract-extends-unresolved/telo.yaml
-expect:
-  errors:
-    - { code: EXTENDS_UNKNOWN_TARGET, message: "Telo.Abstract/Pricer: 'extends' target 'Self.MissingBase' (AbstractExtendsLib.MissingBase) is not a registered definition." }
-    - { code: EXTENDS_UNKNOWN_TARGET, message: "Telo.Abstract/Formatter: 'extends' target 'Self.AbsentBase' (AbstractExtendsLib.AbsentBase) is not a registered definition." }
-  runFails: "Telo.Abstract 'Formatter': 'extends' target 'Self.AbsentBase' is not loaded yet"
 ---
 # A kind whose contract names a shape with `!ref` that nothing declares —
 # reported where the kind is written…
@@ -3175,56 +3180,168 @@ expect:
       message: "throws 'ERR_BACKEND_DOWN', which 'ThrowsCeilingLib.Lookup' does not declare"
   runFails: "[THROWS_NOT_SUBSTITUTABLE] Telo.Abstract 'WideLookup': throws 'ERR_BACKEND_DOWN', which 'ThrowsCeilingLib.Lookup' does not declare. An ancestor's throws: is a ceiling — a caller holding this through 'ThrowsCeilingLib.Lookup' is told it can catch ERR_NOT_FOUND, and nothing re-checks a replacing list against it at dispatch. Report the failure under one of those codes, or add the code to 'ThrowsCeilingLib.Lookup'."
 ---
-# A `capability:` outside the closed roster: three values that name no role and
-# two roster entries no author may declare, one on an abstract, each refused at
-# the declaring library. The kernel refuses each at registration
-# (ERR_CAPABILITY_UNKNOWN / ERR_CAPABILITY_NOT_DECLARABLE), so a consumer's check
-# reports a dependency's at the `imports:` entry reaching it, and its run fails
-# naming that cause. The kernel guard's own text is pinned by the vectors in
-# analyzer/capability-conformance/.
+# A kind's role is the root of its `extends:` chain: a constraint or document
+# role no module kind may extend (one on an abstract) and an abstract reaching
+# no role are refused at the declaring library, and by the kernel at
+# registration, so a consumer's check reports a dependency's at the `imports:`
+# entry reaching it and its run fails naming that cause.
 kind: Assert.Manifest
-metadata: { name: capabilityRoster }
-source: ./__fixtures__/check-run-agreement/capability-roster/lib/telo.yaml
+metadata: { name: roleRoster }
+source: ./__fixtures__/check-run-agreement/role-roster/lib/telo.yaml
 expect:
   errors:
-    - code: CAPABILITY_UNKNOWN
-      message: "'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'?"
-    - code: CAPABILITY_UNKNOWN
-      message: "'Invocable' is not a capability: a lifecycle role is written 'Telo.<Role>'. Did you mean 'Telo.Invocable'?"
-    - code: CAPABILITY_UNKNOWN
-      message: "'Telo.LogSink' is a built-in kind, not a lifecycle role. To specialize it, write 'extends: Telo.LogSink'"
-    - code: CAPABILITY_NOT_DECLARABLE
-      message: "Telo.Definition 'Templated': 'Telo.Template' cannot be declared as a capability"
-    - code: CAPABILITY_NOT_DECLARABLE
-      message: "Telo.Definition 'Executable': 'Telo.Executable' cannot be declared as a capability"
-    - code: CAPABILITY_NOT_DECLARABLE
-      message: "Telo.Abstract 'ExecutableContract': 'Telo.Executable' cannot be declared as a capability"
+    - code: EXTENDS_UNKNOWN_TARGET
+      message: "Telo.Definition/Misspelled: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+    - code: EXTENDS_NOT_DECLARABLE
+      message: "Telo.Definition/Templated: 'extends: Telo.Template' names no role a kind declared in a module can be"
+    - code: EXTENDS_NOT_DECLARABLE
+      message: "Telo.Definition/Executable: 'extends: Telo.Executable' names no role a kind declared in a module can be"
+    - code: EXTENDS_NOT_DECLARABLE
+      message: "Telo.Abstract/ExecutableContract: 'extends: Telo.Executable' names no role a kind declared in a module can be"
+    - code: KIND_ROLE_MISSING
+      message: "Telo.Abstract/Roleless: reaches no role — extend one, or make it a named shape"
 ---
 kind: Assert.Manifest
-metadata: { name: capabilityUnknownAtRuntime }
-source: ./__fixtures__/check-run-agreement/capability-roster/telo.yaml
+metadata: { name: roleNotDeclarableAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-roster/telo.yaml
 expect:
   errors:
-    - { code: CAPABILITY_UNKNOWN, message: "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
-  runFails: "[CAPABILITY_UNKNOWN] Imported library 'CapabilityRosterLib', reached through import 'Lib': Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+    - { code: EXTENDS_NOT_DECLARABLE, message: "Telo.Definition/Templated: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type." }
+  runFails: "[EXTENDS_NOT_DECLARABLE] Imported library 'RoleRosterLib', reached through import 'Lib': Telo.Definition/Templated: 'extends: Telo.Template' names no role a kind declared in a module can be"
 ---
 kind: Assert.Manifest
-metadata: { name: capabilityNotDeclarableAtRuntime }
-source: ./__fixtures__/check-run-agreement/capability-roster/telo.yaml
+metadata: { name: roleMissingAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-roster/telo.yaml
 expect:
   errors:
-    - { code: CAPABILITY_NOT_DECLARABLE, message: "Telo.Definition 'Templated': 'Telo.Template' cannot be declared as a capability: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
-  runFails: "[CAPABILITY_NOT_DECLARABLE] Imported library 'CapabilityRosterLib', reached through import 'Lib': Telo.Abstract 'ExecutableContract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+    - { code: KIND_ROLE_MISSING, message: "Telo.Abstract/Roleless: reaches no role — extend one, or make it a named shape" }
+  runFails: "[KIND_ROLE_MISSING] Imported library 'RoleRosterLib', reached through import 'Lib': Telo.Abstract/Roleless: reaches no role — extend one, or make it a named shape"
 ---
-# `extends: Telo.Executable` gives a kind no role: a `capability: Telo.Service`
-# beside it is all the kind is, so an executable slot refuses it.
+# The refusal manifest a library author meets first: an abstract reaching no
+# role, a template body key its provider's role does not dispatch through, and
+# so no implementation. Each finding is pinned where it is written…
+kind: Assert.Manifest
+metadata: { name: roleRefusals }
+source: ./__fixtures__/check-run-agreement/role-refusals/broken/telo.yaml
+expect:
+  errors:
+    - { code: KIND_ROLE_MISSING, message: "Telo.Abstract/Rules: reaches no role — extend one, or make it a named shape" }
+    - { code: TEMPLATE_DISPATCH_ROLE_MISMATCH, message: "Telo.Definition/Settings: 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Operation'" }
+    - { code: KIND_IMPLEMENTATION_MISSING, message: "Telo.Definition/Settings: has no controller, no inherited controller and no 'provide:'" }
+---
+# …a consumer's load refuses a dependency's dispatch key at the `imports:`
+# entry reaching it, and the kernel refuses a missing implementation at
+# registration. An abstract reaching no role refuses a load for every module, so
+# each refusal is pinned through a library holding it alone.
+kind: Assert.Manifest
+metadata: { name: roleRefusalsDispatchAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-refusals/dispatch-consumer/telo.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_DISPATCH_ROLE_MISMATCH, message: "Telo.Definition/Settings: 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Operation'" }
+  runFails: "[TEMPLATE_DISPATCH_ROLE_MISMATCH] Imported library 'RoleDispatch', reached through import 'Dispatch': Telo.Definition/Settings: 'invoke:' is not how a 'Telo.Provider' is dispatched"
+---
+kind: Assert.Manifest
+metadata: { name: roleRefusalsImplementationAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-refusals/unimplemented-consumer/telo.yaml
+expect:
+  errors:
+    - { code: KIND_IMPLEMENTATION_MISSING, message: "Telo.Definition/Settings: has no controller, no inherited controller and no 'provide:'" }
+  runFails: "ERR_KIND_IMPLEMENTATION_MISSING"
+---
+# A shape is never entered, so `mount:` on one is refused: the consumer's load
+# at the `imports:` entry reaching it…
+kind: Assert.Manifest
+metadata: { name: roleRefusalsShapeMountAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-refusals/shape-mount-consumer/telo.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_DISPATCH_ROLE_MISMATCH, message: "Telo.Definition/Shape: 'mount:' is not how a 'Telo.Type' is dispatched — a 'Telo.Type' is never entered, so its kinds write no body key, or extend 'Telo.Mount'" }
+  runFails: "[TEMPLATE_DISPATCH_ROLE_MISMATCH] Imported library 'RoleShapeMount', reached through import 'ShapeMount': Telo.Definition/Shape: 'mount:' is not how a 'Telo.Type' is dispatched"
+---
+# …and a `mount:` target is entered by `mount`, so the kernel refuses an
+# operation there when it registers the definition.
+kind: Assert.Manifest
+metadata: { name: roleRefusalsMountTargetAtRuntime }
+source: ./__fixtures__/check-run-agreement/role-refusals/mount-target-consumer/telo.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Plate: 'mount: !ref one' names an entry whose kind extends 'Telo.Operation', which 'mount:' cannot enter — it enters a kind extending 'Telo.Mount'." }
+  runFails: "ERR_REFERENCE_KIND_MISMATCH"
+---
+# A boot entry naming a provider: a boot list runs an executable or starts a
+# service, and a provider is neither.
+kind: Assert.Manifest
+metadata: { name: bootEntryProvider }
+source: ./__fixtures__/check-run-agreement/role-refusals/boot-provider/telo.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Application/Acme: reference at 'targets[0].invoke' → 'SQLite.Connection' extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'" }
+  runFails: "[REFERENCE_KIND_MISMATCH] Telo.Application/Acme: reference at 'targets[0].invoke' → 'SQLite.Connection' extends 'Telo.Provider', not 'Telo.Executable'"
+---
+# A service at a slot taking `Telo.Executable`: an executable is an operation or
+# a task, and a service is neither.
 kind: Assert.Manifest
 metadata: { name: executableService }
 source: ./__fixtures__/check-run-agreement/executable-service/telo.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) (capability 'Telo.Service') does not implement 'Telo.Executable' — 'Telo.Executable' takes a kind whose capability is 'Telo.Invocable' or 'Telo.Runnable'" }
-  runFails: "[REFERENCE_KIND_MISMATCH] Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) (capability 'Telo.Service') does not implement 'Telo.Executable' — 'Telo.Executable' takes a kind whose capability is 'Telo.Invocable' or 'Telo.Runnable'"
+    - { code: REFERENCE_KIND_MISMATCH, message: "Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) extends 'Telo.Service', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'" }
+  runFails: "[REFERENCE_KIND_MISMATCH] Self.Holder (ExecutableService.Holder)/holder: reference at 'target' → 'Self.Daemon' (ExecutableService.Daemon) extends 'Telo.Service', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
+---
+# A task is entered with no arguments: a call passing some is refused where it
+# is written…
+kind: Assert.Manifest
+metadata: { name: taskArguments }
+source: ./__fixtures__/check-run-agreement/task-calls/arguments.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Sequence/flow: reference at 'steps[0].invoke' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'." }
+  runFails: "[REFERENCE_KIND_MISMATCH] Telo.Sequence/flow: reference at 'steps[0].invoke' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'."
+---
+# …and by the kernel's dispatch, where no load judged the call: a library's own
+# sequence, which only the library's own check reports.
+kind: Assert.Manifest
+metadata: { name: taskArgumentsAtDispatch }
+source: ./__fixtures__/check-run-agreement/task-calls/arguments-in-dependency.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Sequence/flow: reference at 'steps[0].invoke' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'." }
+  runFails: "Jobs.Job (TaskCallsJob.Job) 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments (limit) — a call passing arguments takes a 'Telo.Operation'."
+---
+# A schedule firing a task passes it nothing, so it is accepted.
+kind: Assert.Manifest
+metadata: { name: taskScheduled }
+source: ./__fixtures__/check-run-agreement/task-calls/scheduled.yaml
+expect: { errors: [] }
+---
+# A task answers nothing: a drain's `defer` reading its handler's answer reads
+# a member of null.
+kind: Assert.Manifest
+metadata: { name: taskAnswerRead }
+source: ./__fixtures__/check-run-agreement/task-calls/defer-reads-task.yaml
+expect:
+  errors:
+    - { code: CEL_TYPE_ERROR, message: "Queue.Drain (Queues.Drain)/drain: !cel: null holds no members" }
+  runFails: "[CEL_TYPE_ERROR] Queue.Drain (Queues.Drain)/drain: !cel: null holds no members"
+---
+# A provider answers `provide()` only where its kind declares an `outputType`,
+# so a `provide:` target that declares none is refused at the library…
+kind: Assert.Manifest
+metadata: { name: provideTargetUnanswered }
+source: ./__fixtures__/check-run-agreement/provide-target-unanswered/lib/telo.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Wrapper: 'provide: !ref inner' names a provider whose kind declares no 'outputType', so its 'provide()' answers nothing — declare an 'outputType' on its kind, or provide through an operation." }
+---
+# …and by the kernel when it registers the definition.
+kind: Assert.Manifest
+metadata: { name: provideTargetUnansweredAtRuntime }
+source: ./__fixtures__/check-run-agreement/provide-target-unanswered/telo.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Wrapper: 'provide: !ref inner' names a provider whose kind declares no 'outputType', so its 'provide()' answers nothing — declare an 'outputType' on its kind, or provide through an operation." }
+  runFails: "ERR_REFERENCE_KIND_MISMATCH"
 ---
 # A named shape referring back to itself through in-place keywords alone, which
 # no validator finishes validating against: refused at the declaring library,
@@ -3247,16 +3364,16 @@ expect:
 ---
 # A kind document declared as a `with:` scope member gets no per-resource pass,
 # yet the kernel judges it when the scope opens and creates it. `telo check`
-# runs the roster and the entry schema on it, at the member's own line, and the
+# runs the role checks and the entry schema on it, at the member's own line, and the
 # load's analysis refuses the run before anything starts.
 kind: Assert.Manifest
-metadata: { name: scopedKindDocumentCapability }
+metadata: { name: scopedKindDocumentExtends }
 source: ./__fixtures__/check-run-agreement/scoped-kind-document/telo.yaml
 expect:
   errors:
-    - code: CAPABILITY_UNKNOWN
-      message: "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability"
-  runFails: "[CAPABILITY_UNKNOWN] Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+    - code: EXTENDS_UNKNOWN_TARGET
+      message: "Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+  runFails: "[EXTENDS_UNKNOWN_TARGET] Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 ---
 kind: Assert.Manifest
 metadata: { name: scopedKindDocumentSchema }
@@ -3276,18 +3393,18 @@ metadata: { name: scopedKindDocumentLibrary }
 source: ./__fixtures__/check-run-agreement/scoped-kind-document-library/lib/telo.yaml
 expect:
   errors:
-    - code: CAPABILITY_UNKNOWN
-      message: "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability"
+    - code: EXTENDS_UNKNOWN_TARGET
+      message: "Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
     - code: SCHEMA_VIOLATION
       message: "Telo.Definition/Misnamed: / must NOT have additional properties ('controllrs' is not allowed)"
 ---
 kind: Assert.Manifest
-metadata: { name: scopedKindDocumentLibraryCapability }
+metadata: { name: scopedKindDocumentLibraryExtends }
 source: ./__fixtures__/check-run-agreement/scoped-kind-document-library/telo.yaml
 expect:
   errors:
-    - { code: CAPABILITY_UNKNOWN, message: "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
-  runFails: "[CAPABILITY_UNKNOWN] Imported library 'ScopedKindDocumentLib', reached through import 'Lib': Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+    - { code: EXTENDS_UNKNOWN_TARGET, message: "Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type." }
+  runFails: "[EXTENDS_UNKNOWN_TARGET] Imported library 'ScopedKindDocumentLib', reached through import 'Lib': Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 ---
 kind: Assert.Manifest
 metadata: { name: scopedKindDocumentLibrarySchema }
@@ -3298,17 +3415,16 @@ expect:
   runFails: "[SCHEMA_VIOLATION] Imported library 'ScopedKindDocumentLib', reached through import 'Lib': Telo.Definition/Misnamed: / must NOT have additional properties ('controllrs' is not allowed)"
 ---
 # A dependency's refusal is reported once, by the declaring library's own
-# verdict, however deep: here the capability-roster library sits one import
-# beneath the consumer's `Wrap`, which does not repeat it. The kernel names the
+# verdict, however deep: here the role-roster library sits one import beneath
+# the consumer's `Wrap`, which does not repeat it. The kernel names the
 # consumer's own `imports:` entry through which the library is first reached.
 kind: Assert.Manifest
-metadata: { name: capabilityThroughWrap }
-source: ./__fixtures__/check-run-agreement/capability-roster/through-wrap/telo.yaml
+metadata: { name: roleThroughWrap }
+source: ./__fixtures__/check-run-agreement/role-roster/through-wrap/telo.yaml
 expect:
   errors:
-    - { code: CAPABILITY_UNKNOWN, message: "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
-    - { code: CAPABILITY_NOT_DECLARABLE, message: "Telo.Definition 'Templated': 'Telo.Template' cannot be declared as a capability: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type." }
-  runFails: "[CAPABILITY_UNKNOWN] Imported library 'CapabilityRosterLib', reached through import 'Wrap': Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+    - { code: KIND_ROLE_MISSING, message: "Telo.Abstract/Roleless: reaches no role — extend one, or make it a named shape" }
+  runFails: "[KIND_ROLE_MISSING] Imported library 'RoleRosterLib', reached through import 'Wrap': Telo.Abstract/Roleless: reaches no role — extend one, or make it a named shape"
 ---
 # A key the `Telo.Definition` schema does not declare. `telo check` and the kernel
 # validate a definition against the one built-in schema, so a misspelled
@@ -4735,7 +4851,7 @@ expect:
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
-  runFails: "'target' must be a `!ref` to a resource satisfying `Telo.Invocable`."
+  runFails: "'target' must be a `!ref` to a resource satisfying `Telo.Operation`."
 ---
 # A sibling branch of a discriminated union giving the key a string is not an
 # alternative where the discriminator selects the reference branch: the string
@@ -4758,7 +4874,7 @@ expect:
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
-  runFails: "'inner.target' must be a `!ref` to a resource satisfying `Telo.Invocable`."
+  runFails: "'inner.target' must be a `!ref` to a resource satisfying `Telo.Operation`."
 ---
 # A kind declaring a `name` field is declared inline like any other, at a
 # reference slot and as a step's target: `telo check` is clean and the run
@@ -5223,7 +5339,7 @@ expect:
     - code: UNRESOLVED_REFERENCE
       message: "Shape.ViaSelfShape (RefSlotShape.ViaSelfShape)/missing: reference at 'tree.children[0].children[0].target' → resource 'nosuch' not found"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable'"
+      message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' extends 'Telo.Type', not 'Telo.Operation'"
 ---
 # …and a consumer invoking the resource fails at run.
 kind: Assert.Manifest
@@ -5232,7 +5348,7 @@ source: ./__fixtures__/check-run-agreement/ref-slot-shape/unresolved/telo.yaml
 expect:
   errors:
     - { code: UNRESOLVED_REFERENCE, message: "Shape.ViaSelfShape (RefSlotShape.ViaSelfShape)/missing: reference at 'tree.children[0].children[0].target' → resource 'nosuch' not found" }
-    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' (capability 'Telo.Type') does not implement 'Telo.Invocable' — 'Telo.Invocable' takes a kind whose capability is 'Telo.Invocable'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Shape.ViaAliasShape (RefSlotShape.ViaAliasShape)/wrongKind: reference at 'tree.children[0].target' → 'Telo.JsonSchema' extends 'Telo.Type', not 'Telo.Operation'" }
   runFails: "Resource 'nosuch' not found in module context"
 ---
 # A computed value holding such a slot, in a field the kind evaluates at
@@ -6169,8 +6285,8 @@ expect:
       message: "Need 'Wrapper.HttpServer.dbAccess' field 'url' reads environment variable 'TELO_NEED_WRAPPER__HTTP_SERVER__DB_ACCESS__URL' (derived), which need 'Wrapper.HTTPServer.dbAccess' field 'url' reads too"
   runFails: "ERR_NEED_ENV_NAME_COLLISION"
 ---
-# `observes` is legal only on a kind the kernel can hold to a deadline — a Telo.Provider,
-# Service, Runnable or Invocable with a controller of its own — refused statically at
+# `observes` is legal only on a kind the kernel can hold to a deadline — a provider,
+# service, task or operation with a controller of its own — refused statically at
 # the kind and when the kernel registers it, a dependency's included.
 kind: Assert.Manifest
 metadata: { name: observesOnSink }
@@ -6178,14 +6294,14 @@ source: ./__fixtures__/needs/consume/sink/telo.yaml
 expect:
   errors:
     - code: X_TELO_REF_INVALID_OBSERVES
-      message: "kind capability 'Telo.Sink' has no moment the observation is due"
+      message: "kind role 'Telo.Sink' has no moment the observation is due"
 ---
 kind: Assert.Manifest
 metadata: { name: observesOnSinkAtRuntime }
 source: ./__fixtures__/needs/consume/consumers/sink.yaml
 expect:
   errors:
-    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access' declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead." }
+    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access' declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead." }
   runFails: "ERR_X_TELO_REF_INVALID_OBSERVES"
 ---
 kind: Assert.Manifest
@@ -6229,14 +6345,14 @@ source: ./__fixtures__/needs/consume/abstract-sink/telo.yaml
 expect:
   errors:
     - code: X_TELO_REF_INVALID_OBSERVES
-      message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due"
+      message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due"
 ---
 kind: Assert.Manifest
 metadata: { name: observesInheritedBySinkAtRuntime }
 source: ./__fixtures__/needs/consume/consumers/abstract-sink.yaml
 expect:
   errors:
-    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead." }
+    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead." }
   runFails: "ERR_X_TELO_REF_INVALID_OBSERVES"
 ---
 # `completedWhen` names a boolean sibling of a slot pairing an `inputs:` map —
@@ -8723,23 +8839,18 @@ expect:
       message: "'2024' is an integer-like key of a map the template of TemplateInitLib.Hooks repeats over"
   runFails: "[REPEAT_NUMERIC_KEY] Lib.Hooks (TemplateInitLib.Hooks)/hooks"
 ---
-# An inline `targets:` item of a kind nothing starts, refused at the library…
+# An inline `targets:` item of an operation, which a boot list invokes once, is
+# accepted at the library…
 kind: Assert.Manifest
 metadata: { name: templateInitInlineTarget }
 source: ./__fixtures__/check-run-agreement/template-init/inline-lib/telo.yaml
-expect:
-  errors:
-    - code: TEMPLATE_TARGETS_CAPABILITY
-      message: "'targets[0]' declares a Run.Value, whose capability is 'Telo.Invocable'"
+expect: { errors: [] }
 ---
-# …and when a consumer's import loads it, the consumer's own check silent.
+# …and runs when a consumer starts the kind.
 kind: Assert.Manifest
 metadata: { name: templateInitInlineTargetAtRuntime }
 source: ./__fixtures__/check-run-agreement/template-init/consumer/inline.yaml
-expect:
-  errors:
-    - { code: TEMPLATE_TARGETS_CAPABILITY, message: "Telo.Definition/Inline: 'targets[0]' declares a Run.Value, whose capability is 'Telo.Invocable'; a target is started when the instance runs, so it is a Telo.Service or Telo.Runnable." }
-  runFails: "ERR_TEMPLATE_TARGETS_CAPABILITY"
+expect: { errors: [], runs: true }
 ---
 # A choice reading another resource's published state is decided by nothing before
 # boot: refused at the library, never taken both ways…
@@ -9234,6 +9345,25 @@ expect:
     - { code: X_TELO_REF_INVALID_REST_INPUTS, message: "x-telo-ref at 'schema.properties.source' declares 'restInputs: \"rows\"', which names no source of the target's remaining inputs." }
   runFails: "[ERR_X_TELO_REF_INVALID_REST_INPUTS] RuntimeError: Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'restInputs: \"rows\"'"
 ---
+# A slot admitting a task while declaring what the holder passes it — refused
+# at the kind, a dependency's at the import reaching it, and when the kernel
+# registers it (`kernel/nodejs/tests/slot-role-guard.test.ts`).
+kind: Assert.Manifest
+metadata: { name: slotRoleTask }
+source: ./__fixtures__/check-run-agreement/slot-role/lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_INPUT_TYPE
+      message: "Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'inputType', but its kind admits 'Telo.Task', which is entered with no arguments — name 'Telo.Operation', or a kind extending it, where the holder passes arguments."
+---
+kind: Assert.Manifest
+metadata: { name: slotRoleTaskAtRuntime }
+source: ./__fixtures__/check-run-agreement/slot-role/telo.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_INPUT_TYPE, message: "Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'inputType', but its kind admits 'Telo.Task', which is entered with no arguments — name 'Telo.Operation', or a kind extending it, where the holder passes arguments." }
+  runFails: "[X_TELO_REF_INVALID_INPUT_TYPE] Imported library 'SlotRoleLib', reached through import 'Lib': Telo.Definition 'Caller': x-telo-ref at 'schema.properties.source' declares 'inputType'"
+---
 # A duration outside the bound its slot's type declares: the `x-telo-type`
 # keyword both halves register refuses it.
 kind: Assert.Manifest
@@ -9263,7 +9393,7 @@ expect: { errors: [], runs: true }
 ---
 # A templated kind extending a kind that only extends a controller-bearing kind
 # of a third library: each hop's `extends` alias is its own file's, so the
-# capability the template's `targets:` is judged against is the third library's,
+# role the template's `targets:` is judged against is the third library's,
 # and the kernel reaches the same answer by resolving each hop in its module.
 kind: Assert.Manifest
 metadata: { name: extendsThreeModules }
@@ -9830,8 +9960,8 @@ source: ./__fixtures__/check-run-agreement/value-branch-document-reference-refus
 expect:
   errors:
     - code: INVALID_REFERENCE
-      message: "Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind whose capability is Telo.Invocable; or an inline declaration { kind: <a kind whose capability is Telo.Invocable>, … }."
-  runFails: "[INVALID_REFERENCE] Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind whose capability is Telo.Invocable; or an inline declaration { kind: <a kind whose capability is Telo.Invocable>, … }."
+      message: "Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }."
+  runFails: "[INVALID_REFERENCE] Self.Router (DocumentReferenceRefused.Router)/refused: the value at 'handler' is not one this slot accepts. It takes an object; !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }."
 ---
 # A function's `returns.schema` names, with `!ref`, a resource that is no named
 # shape: refused where it is written…

@@ -12,8 +12,8 @@ import { INJECTED } from "./resource-input.js";
  * halves (the analyzer's passes, the kernel's need-type controller and import
  * controller), on the `resource-input.ts` precedent.
  *
- * A `Telo.NeedType` document registers a kind `<Module>.<Name>` whose
- * capability is `Telo.Provider` and whose controller is the kernel's one
+ * A `Telo.NeedType` document registers a kind `<Module>.<Name>` that
+ * extends `Telo.Provider` and whose controller is the kernel's one
  * need-type controller: a resource of it is a FULFILMENT, and its published
  * reading is exactly its `fields`. The kind is synthesized here
  * ({@link needTypeDefinition}) and read through `kindDeclarationOf`, so the
@@ -104,7 +104,7 @@ export function needTypeDefinition(doc: ResourceManifest): ResourceDefinition {
   return {
     kind: "Telo.Definition",
     metadata: { ...(doc.metadata ?? {}) },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     controllers: [{ runtime: "kernel", entry: NEED_TYPE_CONTROLLER_ENTRY }],
     schema: liftFragmentDefs({
       type: "object",

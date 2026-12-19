@@ -40,7 +40,7 @@ body: !cel "[]"
 ---
 kind: Telo.Definition
 metadata: { name: Send }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -60,7 +60,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 outputType:
@@ -72,7 +72,7 @@ outputType:
 ---
 kind: Telo.Definition
 metadata: { name: Pair }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -87,7 +87,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

@@ -4,7 +4,7 @@
     "name": "NeedType",
     "description": "Declares a type of dependency a module can ask whoever runs it for — a database, a credential, a public address — as the fields a fulfilment hands over, which are required, the parameters a request may state, and whether fulfilments are versioned, carry features, must come from the root or are asked for at most once per module."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {

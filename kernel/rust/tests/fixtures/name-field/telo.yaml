@@ -14,7 +14,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Named
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller
 inputType:

@@ -268,7 +268,7 @@ export class ManifestAnalysis {
    * `registry.x(manifests, …)` factory is the accretion naming it stopped. It
    * shares this analysis's call graph rather than building one of its own.
    *
-   * `deps` is supplied by the registry, which owns capability resolution — this
+   * `deps` is supplied by the registry, which owns role resolution — this
    * class holds the manifests, not the rules for reading a kind.
    */
   moduleGraph(deps: ModuleGraphDeps, options: BuildModuleGraphOptions = {}): ModuleGraph {
@@ -327,7 +327,7 @@ export class ManifestAnalysis {
   }
 
   /**
-   * What the module does, as the `outlineVersion: 2` document: its inputs and
+   * What the module does, as the `outlineVersion: 3` document: its inputs and
    * what reads them, its boot sequence, its entry points with what each can
    * throw and which `catches:` entry renders it, the resources the module
    * reaches and the ones nothing reaches.

@@ -10,5 +10,5 @@ controllers: [pkg:cargo/acme-connection?local_path=./rust]
 ---
 kind: Telo.Definition
 metadata: { name: Ledger }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:cargo/acme-table?local_path=./rust]

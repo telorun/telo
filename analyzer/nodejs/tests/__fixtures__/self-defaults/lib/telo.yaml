@@ -14,7 +14,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Journal }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./journal.mjs#Journal]
 schema:
   type: object
@@ -35,7 +35,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Pool }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./journal.mjs#Pool]
 schema:
   type: object
@@ -52,7 +52,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Whole }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -67,7 +67,7 @@ provide: !ref journal
 ---
 kind: Telo.Definition
 metadata: { name: Listed }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -84,7 +84,7 @@ provide: !ref pool
 ---
 kind: Telo.Definition
 metadata: { name: ViaRef }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -96,7 +96,7 @@ provide: !ref journal
 ---
 kind: Telo.Definition
 metadata: { name: ViaAllOf }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -125,7 +125,7 @@ base:
 ---
 kind: Telo.Definition
 metadata: { name: Outer }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -137,7 +137,7 @@ provide: !ref whole
 ---
 kind: Telo.Definition
 metadata: { name: Looped }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -158,7 +158,7 @@ provide: !ref pool
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./journal.mjs#Echo]
 schema:
   type: object
@@ -171,7 +171,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Strict }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./journal.mjs#Strict]
 schema:
   type: object
@@ -182,7 +182,7 @@ schema:
 # A default beneath a member `additionalProperties` describes.
 kind: Telo.Definition
 metadata: { name: Tables }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false
@@ -198,7 +198,7 @@ invoke: !ref echo
 # field evaluated at creation, as a provider's are.
 kind: Telo.Definition
 metadata: { name: Moded }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -217,7 +217,7 @@ provide: !ref strict
 # there compiled, so neither branch fills.
 kind: Telo.Definition
 metadata: { name: LateModed }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

@@ -51,7 +51,7 @@ describe("views at depth", () => {
     // puts the order nowhere on screen. The list wins the default; the module
     // graph stays behind it.
     const server = ctx({
-      kind: { fullKind: "Http.Server", capability: "Telo.Service" },
+      kind: { fullKind: "Http.Server", role: "Telo.Service" },
       hasEntries: true,
     });
     expect(candidateViews(server).map((v) => v.id)).toEqual(["entries", "form"]);

@@ -430,7 +430,7 @@ pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRe
     let declares_name = |kind: &str| {
         // A kind specializing another may declare `name` through its chain: undecided.
         definition(kind)
-            .filter(|definition| !definition.declares_extends())
+            .filter(|definition| !definition.specializes_a_kind())
             .map(|definition| declares_name_field(definition.schema().unwrap_or(&Value::Null)))
     };
     let mut diagnostics = Vec::new();

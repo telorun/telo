@@ -6,7 +6,7 @@ exports: { kinds: [Form, Derived, Evaluator, Api] }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
 schema:
   type: object
@@ -27,28 +27,27 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Derived }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
-  properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+  properties: { source: { x-telo-ref: { kind: Telo.Operation, use: schema } } }
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---
 kind: Telo.Definition
 metadata: { name: Evaluator }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#evaluator"]
 schema:
   type: object
   properties:
     sources:
       type: object
-      additionalProperties: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+      additionalProperties: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#api"]
 schema:
   type: object

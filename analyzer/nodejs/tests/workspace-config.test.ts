@@ -168,7 +168,7 @@ describe("the telo ecosystem", () => {
     "---",
     "kind: Telo.Definition",
     "metadata: { name: WriteLine }",
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "controllers:",
     "  - pkg:telo/local/js?path=./node/console.mjs&local_path=./node/src/index.ts#WriteLine",
     "  - pkg:cargo/telorun-console?local_path=./rust#write_line",

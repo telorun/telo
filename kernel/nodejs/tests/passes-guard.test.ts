@@ -38,7 +38,7 @@ const knob = (passes: Record<string, unknown>) => ({ "x-telo-ref": { kind: "Pass
 const dial = (passes: Record<string, unknown>) => ({
   kind: "Telo.Definition",
   metadata: { name: "Dial" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     properties: {
@@ -51,7 +51,7 @@ const dial = (passes: Record<string, unknown>) => ({
 const panel = (bin: string) => ({
   kind: "Telo.Definition",
   metadata: { name: "Panel" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     properties: {
@@ -65,7 +65,7 @@ const panel = (bin: string) => ({
 const rack = (pointer: string) => ({
   kind: "Telo.Definition",
   metadata: { name: "Rack" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   inputType: {
     type: "object",
     additionalProperties: false,
@@ -83,7 +83,7 @@ const rack = (pointer: string) => ({
 const wrapped = (passes: Record<string, unknown>, pointer?: string) => ({
   kind: "Telo.Definition",
   metadata: { name: "Wrapped" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   inputType: { kind: "Telo.JsonSchema", schema: { type: "object", additionalProperties: false, properties: { shape: { type: "object" } } } },
   schema: {
     type: "object",
@@ -96,7 +96,7 @@ const wrapped = (passes: Record<string, unknown>, pointer?: string) => ({
 const hub = (pointer: string) => ({
   kind: "Telo.Definition",
   metadata: { name: "Holder" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     properties: {

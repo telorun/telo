@@ -14,7 +14,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { DefinitionLookup } from "./definition-registry.js";
 import { derivedShapeOf } from "./derived-shape.js";
-import { inheritedCapability } from "./extends-resolution.js";
+import { kindRole } from "./extends-resolution.js";
 import { analyzerContractScope, valueSchemaHostOf } from "./invocation-contract.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
@@ -47,7 +47,7 @@ function mayDeriveShape(m: ResourceManifest, scope: DerivedShapeScope): boolean 
   if (typeof m.kind !== "string" || isKindDocument(m)) return false;
   const kinds = declaringModuleScope(ownModule, scope.aliases, scope);
   const definition = scope.defs.resolve(kinds.resolveKind(m.kind) ?? m.kind);
-  return inheritedCapability(definition, (k) => scope.defs.resolve(k)) === "Telo.Type";
+  return kindRole(definition, (k) => scope.defs.resolve(k)) === "Telo.Type";
 }
 
 /** The synthesis a derived shape is folded with, its references crossed

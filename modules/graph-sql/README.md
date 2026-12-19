@@ -12,7 +12,7 @@ A [`graph`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph/) backend over
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphSql.Node` | Provider (extends `Graph.Node`) | A node type over `table:`, identified by the `key:` column. |
 | `GraphSql.Relationship` | Provider (extends `Graph.Relationship`) | A relationship type over `table:`, whose `sourceColumn` / `targetColumn` reference the `source` / `target` node types' tables. |

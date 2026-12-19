@@ -4,5 +4,6 @@ imports: { Inner: ../inner }
 ---
 kind: Telo.Definition
 metadata: { name: Gadget }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-gadget?local_path=./rust#gadget"]
 schema: { type: object }

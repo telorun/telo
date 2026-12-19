@@ -3,13 +3,13 @@ metadata: { name: RefSlots }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
-    target: { x-telo-ref: { kind: Telo.Invocable } }
+    target: { x-telo-ref: { kind: Telo.Operation } }
     either:
       anyOf:
         - { type: string }
-        - { x-telo-ref: { kind: Telo.Runnable } }
-    legacy: { x-telo-ref: Telo.Invocable }
+        - { x-telo-ref: { kind: Telo.Task } }
+    legacy: { x-telo-ref: Telo.Operation }

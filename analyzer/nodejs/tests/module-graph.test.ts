@@ -45,14 +45,14 @@ const refSitesOf = (registry: DefinitionRegistry, resource: ResourceManifest) =>
 const connectionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "sql" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: { file: { type: "string" } } },
 };
 
 const commandDef = {
   kind: "Telo.Definition",
   metadata: { name: "Command", module: "sql" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -64,7 +64,7 @@ const commandDef = {
 const apiDef = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -91,7 +91,7 @@ const apiDef = {
 const serverDef = {
   kind: "Telo.Definition",
   metadata: { name: "Server", module: "http" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: {
@@ -151,7 +151,7 @@ const stepItems = {
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -163,13 +163,13 @@ const sequenceDef = {
 const applicationDef = {
   kind: "Telo.Definition",
   metadata: { name: "Application", module: "Telo" },
-  capability: "Telo.Template",
+  extends: "Telo.Template",
   schema: {
     type: "object",
     properties: {
       targets: {
         type: "array",
-        items: { "x-telo-ref": { kind: ["Telo.Runnable", "Telo.Service"], use: "call" } },
+        items: { "x-telo-ref": { kind: ["Telo.Task", "Telo.Service"], use: "call" } },
       },
     },
   },
@@ -228,8 +228,8 @@ function fixtureWith(
         path,
         isArray,
         refs: kinds,
-        capabilities: kinds.map(
-          (r) => (byKind.get(r) as { capability?: string } | undefined)?.capability ?? r,
+        roles: kinds.map(
+          (r) => (byKind.get(r) as { extends?: string } | undefined)?.extends ?? r,
         ),
         uses: usesOf(entries),
         acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
@@ -396,13 +396,13 @@ describe("ports", () => {
   const acmeConnectionDef = {
     kind: "Telo.Definition",
     metadata: { name: "Connection", module: "acme" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object" },
   };
   const acmeAppDef = {
     kind: "Telo.Definition",
     metadata: { name: "App", module: "acme" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -449,7 +449,7 @@ describe("ports", () => {
     const themeDef = {
       kind: "Telo.Definition",
       metadata: { name: "Theme", module: "acme" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: {
@@ -669,32 +669,32 @@ logging:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    inner: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    inner: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
-    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Telo.Definition
 metadata: { name: Fanout }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
-    handlers: { type: array, items: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+    handlers: { type: array, items: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Acme.Job
 metadata: { name: shared }
@@ -767,8 +767,8 @@ steps:
     expect(second.rows.map((r) => [r.name, r.path, r.targetNode])).toEqual([["inner", "steps[0]", inner[0]!.id]]);
     expect(inner.map((n) => [n.kind, n.ownerSite])).toEqual([["Telo.Sequence", "steps[0].invoke"]]);
     expect(inner[0]!.rows.map((r) => [r.name, r.targetNode])).toEqual([["deepest", deepest[0]!.id]]);
-    expect(deepest.map((n) => [n.kind, n.ownerSite, n.capability])).toEqual([
-      ["Acme.Job", "steps[0].invoke", "Telo.Invocable"],
+    expect(deepest.map((n) => [n.kind, n.ownerSite, n.role])).toEqual([
+      ["Acme.Job", "steps[0].invoke", "Telo.Operation"],
     ]);
   });
 
@@ -921,7 +921,7 @@ describe("where a row's call is written", () => {
     const [row] = graph().root!.rows;
     expect(row.dispatch).toEqual({
       path: "targets[0]",
-      refs: ["Telo.Runnable", "Telo.Service"],
+      refs: ["Telo.Task", "Telo.Service"],
       acceptsInline: false,
     });
   });
@@ -934,7 +934,7 @@ describe("where a row's call is written", () => {
     const writeLine = {
       kind: "Telo.Definition",
       metadata: { name: "WriteLine", module: "console" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: {} },
     };
     const registry = new DefinitionRegistry();
@@ -968,7 +968,7 @@ describe("where a row's call is written", () => {
             path,
             isArray,
             refs: kinds,
-            capabilities: kinds,
+            roles: kinds,
             uses: usesOf(entries),
             acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
           })),
@@ -985,7 +985,7 @@ describe("where a row's call is written", () => {
     );
     const [row] = built.root!.rows;
     expect(row.dispatch?.path).toBe("targets[0]");
-    expect(row.dispatch?.refs).toEqual(["Telo.Runnable", "Telo.Service"]);
+    expect(row.dispatch?.refs).toEqual(["Telo.Executable", "Telo.Service"]);
     // `targets[0].ref` accepts exactly what the bare form does, so it is the
     // same site under a second spelling and is not listed again.
     expect(row.dispatch?.alternatives).toEqual([
@@ -1000,7 +1000,7 @@ describe("what a statement IS", () => {
   const grammarSequence = {
     kind: "Telo.Definition",
     metadata: { name: "Sequence", module: "run" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: withSchemaFragments({
       type: "object",
       properties: {
@@ -1137,7 +1137,7 @@ describe("nodes", () => {
     ]);
     const node = graph.nodeById(resourceId("Unknown.Thing", "mystery"))!;
     expect(node.unknownKind).toBe(true);
-    expect(node.capability).toBeUndefined();
+    expect(node.role).toBeUndefined();
   });
 
   it("reads ownership off the declaration, not off a name pattern", () => {
@@ -1168,7 +1168,7 @@ describe("nodes", () => {
     const writeLineDef = {
       kind: "Telo.Definition",
       metadata: { name: "WriteLine", module: "console" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: {} },
     };
     const graph = fixtureWith(
@@ -1219,7 +1219,7 @@ describe("regions", () => {
   const txDef = {
     kind: "Telo.Definition",
     metadata: { name: "Transaction", module: "sql" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {
@@ -1283,13 +1283,13 @@ describe("data edges", () => {
   const configDef = {
     kind: "Telo.Definition",
     metadata: { name: "Config", module: "cfg" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object", properties: {} },
   };
   const serviceDef = {
     kind: "Telo.Definition",
     metadata: { name: "Listener", module: "net" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: { port: { "x-telo-eval": "compile", type: "integer" } },
@@ -1341,7 +1341,7 @@ describe("the kind plane", () => {
   const webhookDef = {
     kind: "Telo.Definition",
     metadata: { name: "Webhook", module: "notify" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: {} },
     resources: [{ kind: "http.Api", metadata: { name: "post" } }],
     invoke: { kind: "http.Api", name: "post" },
@@ -1355,7 +1355,7 @@ describe("the kind plane", () => {
   const modelAbstract = {
     kind: "Telo.Abstract",
     metadata: { name: "Model", module: "ai" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object", properties: {} },
   };
 
@@ -1393,7 +1393,7 @@ describe("the kind plane", () => {
       name: "Sequence",
       module: "Telo",
       abstract: false,
-      capability: "Telo.Runnable",
+      role: "Telo.Operation",
       instances: [named(graph, "flow").id],
       template: false,
       own: false,
@@ -1401,13 +1401,13 @@ describe("the kind plane", () => {
     });
   });
 
-  it("states a kind's capability as inherited along `extends` when it writes none", async () => {
+  it("states a kind's role as inherited along `extends`", async () => {
     const text = `kind: Telo.Application
 metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Base }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 ---
 kind: Telo.Definition
@@ -1431,7 +1431,7 @@ schema: { type: object }
     const root = manifests.find((m) => m.kind === "Telo.Application")!;
     const options = { root, entryModule: "Acme" };
     const graph = registry.analysisOf(manifests).moduleGraph(registry.moduleGraphDeps(manifests, options), options);
-    expect(graph.kinds.find((k) => k.id === "Acme.Child")?.capability).toBe("Telo.Runnable");
+    expect(graph.kinds.find((k) => k.id === "Acme.Child")?.role).toBe("Telo.Task");
   });
 
   it("resolves lineage to the kind it specializes", () => {
@@ -1475,7 +1475,7 @@ schema: { type: object }
     );
     expect(graph.nodes.filter((n) => !n.root).map((n) => n.name)).toEqual(["slackToken"]);
     const token = graph.kinds.find((k) => k.id === "notify.Token")!;
-    expect(token).toMatchObject({ abstract: false, capability: "Telo.Provider", template: false });
+    expect(token).toMatchObject({ abstract: false, role: "Telo.Provider", template: false });
     expect(token.instances).toEqual([named(graph, "slackToken").id]);
   });
 });
@@ -1705,7 +1705,7 @@ describe("the error contract", () => {
   const raisingDef = {
     kind: "Telo.Definition",
     metadata: { name: "Guard", module: "guard" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     throws: { codes: { ERR_DENIED: {} } },
     schema: { type: "object", properties: {} },
   };
@@ -1714,7 +1714,7 @@ describe("the error contract", () => {
   const routerDef = (marker: Record<string, unknown>) => ({
     kind: "Telo.Definition",
     metadata: { name: "Router", module: "web" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema: {
       type: "object",
       properties: {
@@ -1803,7 +1803,7 @@ describe("what identifies an entry row", () => {
   const nestedMatcherDef = {
     kind: "Telo.Definition",
     metadata: { name: "Router", module: "web" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema: {
       type: "object",
       properties: {
@@ -1889,7 +1889,7 @@ targets:
 ${variable}---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers:
   - pkg:telo/local/js?path=./nodejs/web.mjs&local_path=./nodejs/src/index.ts#Server
 schema:
@@ -1904,11 +1904,11 @@ schema:
           path: { x-telo-topology-role: matcher, x-telo-eval: compile }
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/web.mjs&local_path=./nodejs/src/index.ts#Task
 schema: { type: object, properties: {} }
@@ -1964,7 +1964,7 @@ describe("what labels a trigger outside an entry list", () => {
   const cronDef = {
     kind: "Telo.Definition",
     metadata: { name: "Cron", module: "timer" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -2002,7 +2002,7 @@ describe("what labels a trigger outside an entry list", () => {
   const consumerDef = {
     kind: "Telo.Definition",
     metadata: { name: "Consumer", module: "queue" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -2018,7 +2018,7 @@ describe("what labels a trigger outside an entry list", () => {
   const topicDef = {
     kind: "Telo.Definition",
     metadata: { name: "Topic", module: "queue" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object" },
   };
 
@@ -2054,7 +2054,7 @@ describe("what identifies a mount answering by host", () => {
   const hostServerDef = {
     kind: "Telo.Definition",
     metadata: { name: "HostServer", module: "web" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -2089,7 +2089,7 @@ describe("what identifies a mount answering by host", () => {
   const addressDef = {
     kind: "Telo.Definition",
     metadata: { name: "Address", module: "web" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object" },
   };
 
@@ -2165,7 +2165,7 @@ describe("append site of a list under a nested key", () => {
   const navDef = {
     kind: "Telo.Definition",
     metadata: { name: "Nav", module: "acme" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -2236,7 +2236,7 @@ describe("ordered arrays a box can be added to", () => {
     const dottedDef = {
       kind: "Telo.Definition",
       metadata: { name: "Flow", module: "acme" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: { "my.steps": { "x-telo-topology-role": "steps", type: "array", items: stepItems } },
@@ -2329,14 +2329,14 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nodejs/boot.mjs&local_path=./nodejs/src/index.ts#Job
 schema: { type: object, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/boot.mjs&local_path=./nodejs/src/index.ts#Task
 schema: { type: object, properties: {} }
@@ -2406,7 +2406,7 @@ describe("reading the reference annotation", () => {
   const tableDef = {
     kind: "Telo.Definition",
     metadata: { name: "Table", module: "pg" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: {
       type: "object",
       properties: {
@@ -2430,7 +2430,7 @@ describe("reading the reference annotation", () => {
   const enumDef = {
     kind: "Telo.Definition",
     metadata: { name: "Enum", module: "pg" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object", properties: {} },
   };
 
@@ -2478,7 +2478,7 @@ describe("a scope's members", () => {
   const scopedDef = {
     kind: "Telo.Definition",
     metadata: { name: "Scoped", module: "run" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {
@@ -2490,7 +2490,7 @@ describe("a scope's members", () => {
   const valueDef = {
     kind: "Telo.Definition",
     metadata: { name: "Value", module: "run" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { value: { "x-telo-eval": "runtime" } } },
   };
   const cel = (source: string) => ({ __tagged: true, engine: "cel", source });

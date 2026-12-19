@@ -10,7 +10,7 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AiConversationSql.Store` | Provider | `connection`, `tablePrefix` (default `ai_conversation_`), `createTables` (default `true`). |
 

@@ -89,7 +89,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/mixed-level/telo.yaml",
       "path": "else",
-      "message": "!if/Amount: The 'else:' branch of '!if' declares a resource instance, where the 'then:' branch of '!if' declares a type (a kind whose capability is Telo.Type): one name cannot denote a type in one configuration and a value in another. Declare the two under names of their own."
+      "message": "!if/Amount: The 'else:' branch of '!if' declares a resource instance, where the 'then:' branch of '!if' declares a type (a kind extending Telo.Type): one name cannot denote a type in one configuration and a value in another. Declare the two under names of their own."
     }
   ],
   "tests/__fixtures__/check-run-agreement/configurations/needs/in-branch.yaml": [],
@@ -2068,7 +2068,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/dialect.yaml",
       "path": "connection",
-      "message": "Sql.Query (SQL.Query)/listNotes: reference at 'connection' → 'Run.Value' (capability 'Telo.Invocable') does not implement 'Sql.Connection' (SQL.Connection) (known implementations: SQLite.Connection) (when variables.dialect is memory)",
+      "message": "Sql.Query (SQL.Query)/listNotes: reference at 'connection' → 'Run.Value' (role 'Telo.Operation') does not implement 'Sql.Connection' (SQL.Connection) (known implementations: SQLite.Connection) (when variables.dialect is memory)",
       "configurations": [
         {
           "variables.dialect": "memory"
@@ -3120,7 +3120,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (role 'Telo.Operation') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3132,7 +3132,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (role 'Telo.Operation') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3146,7 +3146,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (role 'Telo.Operation') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3158,7 +3158,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (role 'Telo.Operation') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3919,7 +3919,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-invalid-choice.yaml",
       "path": "target.then",
-      "message": "Self.Holder (ReferenceInvalidChoice.Holder)/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind whose capability is Telo.Runnable; or an inline declaration { kind: <a kind whose capability is Telo.Runnable>, … }. (when variables.flag1 is true)",
+      "message": "Self.Holder (ReferenceInvalidChoice.Holder)/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Executable; or an inline declaration { kind: <a kind extending Telo.Executable>, … }. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3933,7 +3933,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-choice.yaml",
       "path": "targets[1].then",
-      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindChoice: reference at 'targets[1].then' → 'Telo.LogTraceSink' extends 'Telo.Sink', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3958,7 +3958,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-kind-referent-choice.yaml",
       "path": "targets[1]",
-      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
+      "message": "Telo.Application/ReferenceKindReferentChoice: reference at 'targets[1]' → 'Telo.LogTraceSink' extends 'Telo.Sink', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4728,7 +4728,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/rule-callable-choice.yaml",
       "path": "schema.x-telo-resource-rules[0].condition",
-      "message": "Telo.Definition/Store: CEL at 'schema.x-telo-resource-rules[0].condition' calls 'Self.isSized', which names no function this module can reach. A CEL function is a resource declared with capability 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'isSized'. (when variables.flag1 is false)",
+      "message": "Telo.Definition/Store: CEL at 'schema.x-telo-resource-rules[0].condition' calls 'Self.isSized', which names no function this module can reach. A CEL function is a resource of a kind extending 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'isSized'. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4780,7 +4780,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/run-site-contract-choice.yaml",
       "path": "job",
-      "message": "Self.Runner (RunSiteContractChoice.Runner)/runner: 'job' is wired at 'job', which starts it with `run()` — a dispatch whose inputs are its contract applied to `{}` — but its contract refuses `{}`: / is missing required property 'x'. Invoke it from a step instead, or let the contract accept an empty call. (when variables.flag1 is true)",
+      "message": "Self.Runner (RunSiteContractChoice.Runner)/runner: 'job' is wired at 'job', which enters it with no inputs — its contract applied to `{}` — but its contract refuses `{}`: / is missing required property 'x'. Invoke it from an inline invoke step with `inputs:` instead, or let the contract accept an empty call. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5172,11 +5172,11 @@
   ],
   "tests/__fixtures__/configurations/scoped-kind-document-choice.yaml": [
     {
-      "code": "CAPABILITY_UNKNOWN",
+      "code": "EXTENDS_UNKNOWN_TARGET",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/scoped-kind-document-choice.yaml",
-      "path": "then.with[0].capability",
-      "message": "Telo.Definition 'scoped': 'Telo.Nope' is not a capability. Did you mean 'Telo.Type'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type. (when variables.flag1 is true)",
+      "path": "then.with[0].extends",
+      "message": "Telo.Definition 'scoped': 'extends' target 'Telo.Nope' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5511,7 +5511,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-inline-slot-kind-choice.yaml",
       "path": "handler",
-      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is false)",
+      "message": "ShapeInlineSlotKindChoice.Route/route: reference at 'handler' → 'Telo.Value' extends 'Telo.Operation', not 'Telo.Service' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5525,7 +5525,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-inline-slot-nested-choice.yaml",
       "path": "handler.child.target",
-      "message": "ShapeInlineSlotNestedChoice.Route/route: reference at 'handler.child.target' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true and variables.flag2 is true)",
+      "message": "ShapeInlineSlotNestedChoice.Route/route: reference at 'handler.child.target' → 'Telo.Value' extends 'Telo.Operation', not 'Telo.Service' (when variables.flag1 is true and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": true,
@@ -5763,7 +5763,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-way-slot-choice.yaml",
       "path": "s.next.x",
-      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
+      "message": "ShapeWaySlotChoice.Route/route: reference at 's.next.x' → 'Telo.Value' extends 'Telo.Operation', not 'Telo.Service' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5845,7 +5845,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/sink-attachment-reference-choice.yaml",
       "path": "targets[0].then",
-      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Runnable' — 'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'; 'Telo.LogTraceSink' (capability 'Telo.Sink') does not implement 'Telo.Service' — 'Telo.Service' takes a kind whose capability is 'Telo.Service' (when variables.flag1 is true)",
+      "message": "Telo.Application/SinkAttachmentReferenceChoice: reference at 'targets[0].then' → 'Telo.LogTraceSink' extends 'Telo.Sink', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true

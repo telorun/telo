@@ -5,8 +5,9 @@
 //! `X_TELO_REF_INVALID_THROWS_THROUGH`, `X_TELO_REF_INVALID_OUTPUT_TYPE`,
 //! `X_TELO_REF_INVALID_INPUT_TYPE`, `X_TELO_REF_UNKNOWN_KEY`), branches disagreeing on their use
 //! (`X_TELO_REF_USE_CONFLICT`) and a `restInputs` naming no source
-//! (`X_TELO_REF_INVALID_REST_INPUTS`), over a definition's schema, and the walk every slot reader
-//! reports along (`forEachRefSlotNode`). Of `validateRefSlotDeclarations` the argument map's
+//! (`X_TELO_REF_INVALID_REST_INPUTS`), over a definition's schema, a slot admitting a task while
+//! declaring what the holder passes or what it does with the answer (`slotRoleProblems`), and the
+//! walk every slot reader reports along (`forEachRefSlotNode`). Of `validateRefSlotDeclarations` the argument map's
 //! default (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument-map-default.ts`) has no twin here, nor do
 //! `untypedCallableSlotIssues` and the dynamic selector, which read the callable signatures and
 //! the call graph.
@@ -15,7 +16,10 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::ref_slot::{is_holder_input_type, is_ref_use, is_rest_inputs, REF_USES, REST_INPUTS};
+use crate::output_to_slot::OUTPUT_TO_CODE;
+use crate::passes_slot::PASSES_CODE;
+use crate::ref_slot::{is_holder_input_type, is_ref_use, is_rest_inputs, ref_slot_call_keys, ref_slot_kinds, REF_USES, REST_INPUTS};
+use crate::role_roster::{entry_point_of, EntryPoint};
 use crate::schema_error_report::{js_string, json_stringify};
 
 /// One refusal of an annotation: its code, the schema path of the slot, and why.
@@ -254,6 +258,56 @@ pub fn rest_inputs_problems(schema: &Value, at: &str) -> Vec<RefSlotIssue> {
                     judge(branch.get("x-telo-ref"), &format!("{path}.{key}[{i}]"));
                 }
             }
+        }
+    });
+    out
+}
+
+/// What a slot declares about a call against the roles its kinds admit: a slot admitting a role
+/// entered through `run` — with no arguments, answering nothing — declares nothing the holder passes
+/// (`passes`, `restInputs`, `inputType`) and nothing about an answer (`outputType`, `outputTo`). Each
+/// is refused under that key's own code. `roles_of` answers the roles a slot kind admits, or `None`
+/// while it is unresolved; it is asked only of a slot declaring one of those keys.
+pub fn slot_role_problems(schema: &Value, label: &str, roles_of: &dyn Fn(&str) -> Option<Vec<String>>) -> Vec<RefSlotIssue> {
+    let mut out = Vec::new();
+    for_each_ref_slot_node(schema, "schema", &mut |node, path| {
+        let keys = ref_slot_call_keys(node);
+        if !(keys.passes || keys.rest_inputs || keys.input_type || keys.output_type || keys.output_to) {
+            return;
+        }
+        let mut roles: Vec<String> = Vec::new();
+        for kind in ref_slot_kinds(node).unwrap_or_default() {
+            for role in roles_of(&kind).unwrap_or_default() {
+                if !roles.contains(&role) {
+                    roles.push(role);
+                }
+            }
+        }
+        let Some(task) = roles.iter().find(|role| entry_point_of(Some(role)) == Some(EntryPoint::Run)) else { return };
+        let mut refuse = |code: &'static str, key: &str, why: &str| {
+            let does = if key.starts_with("output") { "uses the answer" } else { "passes arguments" };
+            out.push(RefSlotIssue {
+                code,
+                path: path.to_string(),
+                message: format!(
+                    "{label}: x-telo-ref at '{path}' declares '{key}', but its kind admits '{task}', which {why} — name 'Telo.Operation', or a kind extending it, where the holder {does}."
+                ),
+            });
+        };
+        if keys.passes {
+            refuse(PASSES_CODE, "passes", "is entered with no arguments");
+        }
+        if keys.rest_inputs {
+            refuse(REST_INPUTS_CODE, "restInputs", "is entered with no arguments");
+        }
+        if keys.input_type {
+            refuse("X_TELO_REF_INVALID_INPUT_TYPE", "inputType", "is entered with no arguments");
+        }
+        if keys.output_type {
+            refuse("X_TELO_REF_INVALID_OUTPUT_TYPE", "outputType", "answers nothing");
+        }
+        if keys.output_to {
+            refuse(OUTPUT_TO_CODE, "outputTo", "answers nothing");
         }
     });
     out

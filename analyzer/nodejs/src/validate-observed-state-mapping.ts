@@ -2,7 +2,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isEntryOwned } from "./entry-ownership.js";
-import { observedStateOf } from "./capability-roster.js";
+import { observedStateOf } from "./role-roster.js";
 import { importerDefResolver } from "./extends-resolution.js";
 import {
   OBSERVED_MAPPING_FIELD,
@@ -58,7 +58,7 @@ export function validateObservedStateMapping(
       continue;
     }
     // A kind never dispatched starts nothing its mapping could read.
-    if (observedStateOf(facts.capability) === "none") continue;
+    if (observedStateOf(facts.role) === "none") continue;
 
     const observed = (m as Record<string, unknown>)[OBSERVED_MAPPING_FIELD];
     if (observed === undefined || observed === null) continue;
@@ -75,7 +75,7 @@ export function validateObservedStateMapping(
       // A read of a name the body does not declare as a plain entry is the
       // CEL check's (`CEL_UNKNOWN_FIELD`), or a family's, which an expansion decides.
       if (!entries.has(read.name) || reached.has(read.name) || reported.has(read.name)) continue;
-      if (reportsFromInit(registry.effectiveKindOf(entries.get(read.name))?.capability)) continue;
+      if (reportsFromInit(registry.effectiveKindOf(entries.get(read.name))?.role)) continue;
       reported.add(read.name);
       diagnostics.push({
         severity: DiagnosticSeverity.Error,

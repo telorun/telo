@@ -11,7 +11,7 @@ metadata:
     labels. Each row maps to a mark through expressions checked against the declared
     row shape, so a misspelled column is a startup error rather than an empty picture.
     The markup drops into a PDF, an HTML page, an email or a tool result.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "A time axis reads an instant through the value domain (`isCelTimestamp`, `formatTimestamp`), which SDKs before 0.108.0 do not export; the chart dies at creation with a TypeError."
@@ -37,7 +37,7 @@ metadata:
     colour palette, the locale, the font to measure text in, the legend and the label
     formats. Rendered to SVG markup with the dimensions it was drawn at. Extended by
     each chart type, which adds only its own encoding.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -187,7 +187,6 @@ metadata:
     What every chart with axes shares: the horizontal and vertical value accessors and
     their scales, domains, titles and tick formats, the gridlines, and the accessor that
     splits rows into series. Extended by the bar, line, area and scatter charts.
-capability: Telo.Invocable
 extends: Self.Chart
 schema:
   type: object
@@ -292,7 +291,6 @@ metadata:
     Draws each row as a slice sized by its share of the total, with a legend and optional
     labels showing the value or the percentage. Two rows sharing a category is an error:
     a pie draws one slice per category, so it means the rows were not aggregated.
-capability: Telo.Invocable
 extends: Self.Chart
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#PieController]
 throws:
@@ -354,7 +352,6 @@ metadata:
     Draws each row as a slice of a ring sized by its share of the total, leaving the
     centre open. Same encoding as a pie, plus how much of the radius the hole takes. Two
     rows sharing a category is an error, because a ring draws one slice per category.
-capability: Telo.Invocable
 extends: Self.Pie
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#DonutController]
 # Restated rather than inherited: the throws union is not walked along `extends`,
@@ -387,7 +384,6 @@ metadata:
     Draws a bar per row, grouped side by side or stacked where several rows share a
     horizontal position. Takes one row per (position, series) pair — aggregate first, and
     two rows sharing a pair is an error rather than a silent sum.
-capability: Telo.Invocable
 extends: Self.Cartesian
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#BarController]
 throws:
@@ -445,7 +441,6 @@ metadata:
     Draws one line per series through the rows, in horizontal order, optionally marking
     each row with a point. Two rows sharing a (position, series) pair is an error, since a
     line has one value per position.
-capability: Telo.Invocable
 extends: Self.Cartesian
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#LineController]
 throws:
@@ -506,7 +501,6 @@ metadata:
     Draws one filled band per series between the baseline and its values, optionally
     stacked so the bands sum to a total. Two rows sharing a (position, series) pair is an
     error, since a band has one value per position.
-capability: Telo.Invocable
 extends: Self.Cartesian
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#AreaController]
 throws:
@@ -545,7 +539,6 @@ metadata:
     Draws a point per row at its horizontal and vertical values, coloured by series and
     optionally sized by a third value. Repeated coordinates are drawn rather than refused
     — a cloud of points is what this chart is for.
-capability: Telo.Invocable
 extends: Self.Cartesian
 controllers: [pkg:telo/local/js?path=./nodejs/svg-chart.mjs&local_path=./nodejs/src/index.ts#ScatterController]
 throws:

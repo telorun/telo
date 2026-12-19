@@ -31,8 +31,8 @@ interface CreateResourceModalProps {
 /** The chip for the kinds the platform provides, which declare no category of their own. */
 const BUILTIN_CHIP = "\u0000builtin";
 
-function capabilityLabel(capability: string): string {
-  return capability.replace("Telo.", "");
+function roleLabel(role: string): string {
+  return role.replace("Telo.", "");
 }
 
 /** The dialog's content exists only while it is open (and closing), so the
@@ -81,7 +81,7 @@ function CreateResourceContent({
       return;
     }
     setSelectedKind(kind);
-    setName(suggestedResourceName(kind.fullKind, kind.capability, takenNames));
+    setName(suggestedResourceName(kind.fullKind, kind.role, takenNames));
     setNameError(null);
   }
 
@@ -96,7 +96,7 @@ function CreateResourceContent({
     // shape, everything else names a value. The analyzer's own rule decides —
     // the same one the extraction dialog and `telo check` use — so this dialog
     // cannot accept a name the checker then complains about.
-    const level = selectedKind.capability === "Telo.Type" ? "type" : "value";
+    const level = selectedKind.role === "Telo.Type" ? "type" : "value";
     const violation = checkName(trimmedName, level, "resource");
     if (violation) {
       setNameError(nameViolationMessage(violation, level));
@@ -229,9 +229,9 @@ function CreateResourceContent({
                               </span>
                             )}
                           </span>
-                          {kind.capability && (
+                          {kind.role && (
                             <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500 dark:bg-zinc-700 dark:text-zinc-400">
-                              {capabilityLabel(kind.capability)}
+                              {roleLabel(kind.role)}
                             </span>
                           )}
                         </button>
@@ -257,7 +257,7 @@ function CreateResourceContent({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleSubmit();
                   }}
-                  placeholder={suggestedResourceName(selectedKind.fullKind, selectedKind.capability, takenNames)}
+                  placeholder={suggestedResourceName(selectedKind.fullKind, selectedKind.role, takenNames)}
                   className={inputCls}
                 />
                 {/* Answered at the field it is about: a rejected name is a fact
@@ -268,7 +268,7 @@ function CreateResourceContent({
                   <p className="text-xs text-red-500 dark:text-red-400">{nameError}</p>
                 ) : (
                   <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                    {selectedKind.capability === "Telo.Type"
+                    {selectedKind.role === "Telo.Type"
                       ? "Start with a capital letter — like WeatherApi."
                       : "Start with a lowercase letter — like httpServer."}
                   </p>

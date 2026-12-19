@@ -133,7 +133,7 @@ steps:
     invoke: !ref exec
     inputs:
       sql: >-
-        INSERT INTO resource_kinds (module_id, version, name, capability, exported, description, portable, categories)
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description, portable, categories)
         VALUES (9001, '1.0.0', 'Hmac', 'Telo.Callable', FALSE, 'Signs a message under a key.', FALSE,
                 ARRAY['security']),
                (9001, '1.0.0', 'Api', 'Telo.Mount', TRUE, 'Receives parcel deliveries.', FALSE,

@@ -37,7 +37,7 @@ migrations:
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.JsonSchema
 metadata: { name: Item }
@@ -45,7 +45,8 @@ schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 inputType: !ref Item
 schema:
   type: object
@@ -64,7 +65,6 @@ imports: { Store: { source: ../contract/telo.yaml, reexport: true } }
 ---
 kind: Telo.Definition
 metadata: { name: Memory }
-capability: Telo.Provider
 extends: Store.Store
 `;
 
@@ -126,16 +126,16 @@ exports: { kinds: [Backend, Conn, Store, Probe, Put], resources: [sharedStore, j
 ---
 kind: Telo.Abstract
 metadata: { name: Backend }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Conn }
-capability: Telo.Provider
+extends: Telo.Provider
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Store }
-capability: Telo.Provider
 extends: Self.Backend
 schema:
   type: object
@@ -144,7 +144,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties:
@@ -152,12 +153,14 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 outputType: !ref sharedStore
 inputType: !ref job
 schema:
@@ -221,7 +224,7 @@ exports: { kinds: [Model, Ask], resources: [Turn] }
 ---
 kind: Telo.Abstract
 metadata: { name: Model }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.JsonSchema
 metadata: { name: Call }
@@ -236,7 +239,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Ask }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -257,7 +261,6 @@ imports: { Chat: { source: ../contract/telo.yaml, reexport: true } }
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
 extends: Chat.Model
 resources:
   - { kind: Telo.Value, metadata: { name: said }, value: { name: said } }
@@ -265,7 +268,6 @@ invoke: !ref said
 ---
 kind: Telo.Definition
 metadata: { name: Turn }
-capability: Telo.Invocable
 extends: Chat.Model
 resources:
   - { kind: Telo.Value, metadata: { name: turned }, value: { name: turned } }
@@ -312,7 +314,6 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: Memory }
-capability: Telo.Provider
 extends: Store.Store
 `;
   const analyze = async (imports: string) => {

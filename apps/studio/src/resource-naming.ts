@@ -13,24 +13,24 @@ import { moduleDeclarationOptions } from "./components/resource-schema-form/modu
  * Only the first character moves, which is also all the naming check reads: the
  * rest may be an acronym (`SQL`, `AI`) that lowercasing whole would mangle.
  */
-export function resourceNameBase(kind: string, capability: string | undefined): string {
+export function resourceNameBase(kind: string, role: string | undefined): string {
   const kindName = kind.includes(".") ? kind.slice(kind.lastIndexOf(".") + 1) : kind;
-  if (capability === "Telo.Type") return kindName;
+  if (role === "Telo.Type") return kindName;
   return kindName.charAt(0).toLowerCase() + kindName.slice(1);
 }
 
 /**
  * The base name, suffixed `1`, `2`, … until it collides with nothing in `taken`
- * and passes the analyzer's naming check at the level its capability implies.
+ * and passes the analyzer's naming check at the level its role implies.
  */
 export function suggestedResourceName(
   kind: string,
-  capability: string | undefined,
+  role: string | undefined,
   taken: Iterable<string>,
 ): string {
-  const base = resourceNameBase(kind, capability);
+  const base = resourceNameBase(kind, role);
   const used = new Set(taken);
-  const level = capability === "Telo.Type" ? "type" : "value";
+  const level = role === "Telo.Type" ? "type" : "value";
   const free = (name: string) => !used.has(name) && !checkName(name, level, "resource");
   if (free(base)) return base;
   let i = 1;

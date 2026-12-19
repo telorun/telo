@@ -5,7 +5,7 @@ import { instancesOf, moduleInstanceTree, ROOT_INSTANCE, type ModuleInstance } f
 import type { ModuleDocuments } from "./module-documents.js";
 import { writtenAt, type WrittenAt } from "./diagnostic-identity.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedModuleName } from "./kind-spelling.js";
+import { printedModuleName, upgradeClauseAt } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -246,7 +246,9 @@ function edgesByOwner(edges: readonly ImportEdge[]): Map<string, ImportEdge[]> {
  * check reports it at, carried as `data.writtenAt` so that finding covers this
  * one — or `null` for a refusal the import's context makes, which no
  * dependency's own check reports and nothing covers. `module` is the
- * dependency's identity, printed by its name.
+ * dependency's identity, printed by its name. A defect written in an artifact
+ * whose files carried core migrations ends naming their codes and the upgrade
+ * that may replace it (`upgradeClausesOf`).
  */
 export function importAnchoredDiagnostic(
   code: string,
@@ -259,7 +261,7 @@ export function importAnchoredDiagnostic(
     severity: DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `Imported library '${printedModuleName(module)}', reached through import '${via.alias}': ${message}`,
+    message: `Imported library '${printedModuleName(module)}', reached through import '${via.alias}': ${message}${written?.filePath === undefined ? "" : upgradeClauseAt(written.filePath)}`,
     data: {
       filePath: via.filePath,
       path: via.path,

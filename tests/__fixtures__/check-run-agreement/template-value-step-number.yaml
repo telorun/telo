@@ -3,27 +3,18 @@
 # `number` field declares whether the instance writes `3` or `2.5` — as the
 # whole value, as a member of a literal map, and inside a larger expression.
 kind: Telo.Application
-metadata:
-  name: TemplateValueStepNumber
-imports:
-  Run: ../../../modules/run
-  Assert: ../../../modules/assert
+metadata: { name: TemplateValueStepNumber }
+imports: { Run: ../../../modules/run, Assert: ../../../modules/assert }
 targets:
   - !ref verify
 ---
 kind: Telo.Definition
-metadata:
-  name: Scale
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    ratio: { type: number }
-  required: [ratio]
+metadata: { name: Scale }
+extends: Telo.Operation
+schema: { type: object, properties: { ratio: { type: number } }, required: [ratio] }
 resources:
   - kind: Run.Sequence
-    metadata:
-      name: scaling
+    metadata: { name: scaling }
     steps:
       - name: whole
         value: !cel "self.ratio"
@@ -38,13 +29,10 @@ resources:
 invoke: !ref scaling
 ---
 kind: Run.Sequence
-metadata:
-  name: verify
+metadata: { name: verify }
 steps:
-  - name: integral
-    invoke: { kind: Self.Scale, ratio: 3 }
-  - name: fractional
-    invoke: { kind: Self.Scale, ratio: 2.5 }
+  - { name: integral, invoke: { kind: Self.Scale, ratio: 3 } }
+  - { name: fractional, invoke: { kind: Self.Scale, ratio: 2.5 } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

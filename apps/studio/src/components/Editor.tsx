@@ -1623,7 +1623,7 @@ export function Editor() {
   // one dagre pass per lane per expanded container, recursively — off that. Left
   // unmemoized, every keystroke, hover and streamed run-output chunk re-ran the
   // lot, since a fresh `viewData` object defeats every `useMemo` below it.
-  // Each kind's schema and capability as the module's engine reads them, its
+  // Each kind's schema and role as the module's engine reads them, its
   // schemas fetched by digest and held for the workspace.
   const kindSchemaStore = useMemo(
     () =>
@@ -1857,7 +1857,7 @@ export function Editor() {
   }
 
   // A resource name derived from a kind, de-duplicated against existing
-  // resources so a fresh create never collides. The kind's capability decides
+  // resources so a fresh create never collides. The kind's role decides
   // the case, so the lookup runs against the active module's own kind table.
   function uniqueResourceName(
     manifest: { resources: { name: string }[] } | undefined,
@@ -1865,7 +1865,7 @@ export function Editor() {
   ): string {
     return suggestedResourceName(
       kind,
-      viewData?.kinds.get(kind)?.capability,
+      viewData?.kinds.get(kind)?.role,
       (manifest?.resources ?? []).map((r) => r.name),
     );
   }

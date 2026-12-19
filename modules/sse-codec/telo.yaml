@@ -11,7 +11,7 @@ metadata:
     browser's EventSource reads. The usual way to push live updates — model tokens,
     progress, notifications — to a web client over plain HTTP, and the reader that
     parses those frames back into records as they arrive.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports:
   kinds: [Decoder, Encoder]
@@ -60,7 +60,6 @@ metadata:
     with the event name, resume id and reconnection delay it carries. A value that
     is not a frame, or a failure mid-stream, ends the stream with a final error
     event.
-capability: Telo.Invocable
 extends: Codec.Encoder
 controllers: [pkg:telo/local/js?path=./nodejs/sse-codec.mjs&local_path=./nodejs/src/index.ts#EncoderController]
 inputType:
@@ -84,7 +83,6 @@ metadata:
     Parses a byte stream of Server-Sent Events into one record per frame — event name,
     payload text and optional id — emitted as each frame arrives rather than collected
     at the end. Comments and keep-alives are skipped, and multi-line payloads are joined.
-capability: Telo.Invocable
 extends: Codec.Decoder
 controllers: [pkg:telo/local/js?path=./nodejs/sse-codec.mjs&local_path=./nodejs/src/index.ts#DecoderController]
 throws:

@@ -6,16 +6,16 @@ targets: [!ref panel]
 ---
 kind: Telo.Definition
 metadata: { name: Recording }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
-  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: schema } } }
+  properties: { source: { x-telo-ref: { kind: Telo.Operation, use: schema } } }
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [model, fields]
@@ -49,12 +49,12 @@ value: !cel "inputs.n"
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [source, fields]
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
     fields: { type: array, items: { type: string } }
 resources:
   - kind: Self.Form
@@ -62,7 +62,7 @@ resources:
     model: { kind: Self.Recording, source: !cel "self.source" }
     fields: !cel "self.fields"
   - { kind: Telo.Sequence, metadata: { name: main }, steps: [] }
-run: !ref main
+targets: [!ref main]
 ---
 kind: Self.Panel
 metadata: { name: panel }

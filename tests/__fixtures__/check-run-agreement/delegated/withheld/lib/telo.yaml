@@ -9,7 +9,7 @@ libraries: { json: 1 }
 ---
 kind: Telo.Definition
 metadata: { name: Hidden, description: A kind delegating to its own environment. }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
 schema:
   type: object

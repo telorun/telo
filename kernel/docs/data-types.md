@@ -68,7 +68,7 @@ When a module declares an `imports:` entry, the Kernel maps the external module'
 
 ## 4. Enforcing Types on Resources
 
-`Invocable` resources (like `JavaScript.Script` or `Http.Request`) use `inputType` and `outputType` to declare the expected type. The value is either a **name reference** (string) or an **inline type definition**.
+Operations (like `Http.Request`) use `inputType` and `outputType` to declare the expected type. The value is either a **name reference** (string) or an **inline type definition**.
 
 ### Named Reference
 

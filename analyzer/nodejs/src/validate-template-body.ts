@@ -7,8 +7,9 @@ import { nearestName } from "./nearest-name.js";
 import { describeValue, KIND_AS_TEXT, scopeEntryKindProblem, writesNonTextKind } from "./document-kind-refusal.js";
 import { visitManifest } from "./manifest-visitor.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { effectiveContractField, kindRole, type DefResolver } from "./extends-resolution.js";
 import { templateTargetProblems } from "./template-targets.js";
+import { bodyTargetProblem } from "./template-dispatch-role.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { accessorFields, accessorProblems, readsOnlySelf } from "./accessor-binding.js";
 import { kindCelEvalSites } from "./eval-paths.js";
@@ -32,17 +33,11 @@ import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
-/** The four slots a `Telo.Definition` names its dispatch target in.
- *
- *  WHAT THE TARGET'S CAPABILITY IS IS DELIBERATELY NOT CHECKED. The kernel tests
- *  METHOD PRESENCE at dispatch (`entry.instance?.invoke`), so a declared
- *  capability says nothing about whether a dispatch works — the same structural
- *  -versus-nominal split that keeps `use` uncross-constrained against a slot's
- *  target. A check here read `Telo.Sequence`'s `capability: Telo.Runnable` and
- *  rejected a shipping module whose sequence implements `invoke()`
- *  over an inputs/outputs contract and dispatches correctly. Trimming the refused
- *  set would only move that: any controller may expose a method its capability
- *  does not name, and a template body is exactly where that is done on purpose. */
+/** The four slots a `Telo.Definition` names its dispatch target in. Dispatch is
+ *  nominal: the kernel enters a target only through its role's entry point, so
+ *  an `invoke:` target is an operation, a `run:` target a task or a service, a
+ *  `provide:` target a provider or an operation and a `mount:` target a mount
+ *  (`bodyTargetEntryPoints`). */
 const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
 
 /**
@@ -63,8 +58,8 @@ const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
  *    `!ref` is looked up verbatim, so a CEL-named sibling is one nothing can name;
  *  - a dispatch slot is `!ref <entry>` naming an entry
  *    (`TEMPLATE_DISPATCH_UNKNOWN`); the legacy spellings are deprecated rather
- *    than refused, since published artifacts carry them. What the target's
- *    CAPABILITY is stays unchecked — see `DISPATCH_SLOTS`.
+ *    than refused, since published artifacts carry them; the target's role is
+ *    entered through the slot's entry point (`REFERENCE_KIND_MISMATCH`).
  *
  * A reference INSIDE an entry — at a reference slot of the entry's kind, a
  * step's `invoke:`, an expression at or above a slot — is judged by the
@@ -199,6 +194,15 @@ export function validateTemplateBody(
     // every way of deciding the body — never the ones this reading holds.
     const written = (writtenOf?.(m) ?? siblings).filter((name) => !extracted.has(name));
 
+    const resolveDef: DefResolver = importerDefResolver(registry, aliases);
+    const definingScope = moduleAliasScope(meta, aliases, aliasesByModule);
+    const definitionOf = (kind: string): ResourceDefinition | undefined =>
+      registry.resolve(definingScope?.resolveKind(kind) ?? kind) ?? registry.resolve(kind);
+    const roleOf = (kind: string): string | undefined => {
+      const target = definitionOf(kind);
+      return target ? kindRole(target, resolveDef) : undefined;
+    };
+
     // --- dispatch slots ---
     for (const slot of DISPATCH_SLOTS) {
       const value = (m as Record<string, unknown>)[slot];
@@ -214,7 +218,22 @@ export function validateTemplateBody(
         continue;
       }
       const target = localRefName(value);
-      if (siblings.includes(target)) continue;
+      if (siblings.includes(target)) {
+        const entry = entries.find((e) => (e as { metadata?: { name?: unknown } })?.metadata?.name === target) as
+          | { kind?: unknown }
+          | undefined;
+        const kind = typeof entry?.kind === "string" ? entry.kind : undefined;
+        const role = kind ? roleOf(kind) : undefined;
+        const targetDefinition = kind ? definitionOf(kind) : undefined;
+        const problem = bodyTargetProblem(
+          slot,
+          value.source,
+          role,
+          targetDefinition !== undefined && effectiveContractField(targetDefinition, resolveDef, "outputType") != null,
+        );
+        if (problem) report("REFERENCE_KIND_MISMATCH", slot, problem);
+        continue;
+      }
       // A dynamic sibling has already been reported, and might be the one
       // meant — a second diagnostic about the same line would be noise.
       if (anyDynamic) continue;
@@ -231,14 +250,7 @@ export function validateTemplateBody(
     }
 
     // --- targets: the entries a run starts ---
-    const resolveDef: DefResolver = importerDefResolver(registry, aliases);
-    const capability = inheritedCapability(m as ResourceDefinition, resolveDef);
-    const definingScope = moduleAliasScope(meta, aliases, aliasesByModule);
-    const capabilityOf = (kind: string): string | undefined => {
-      const target = registry.resolve(definingScope?.resolveKind(kind) ?? kind) ?? registry.resolve(kind);
-      return target ? inheritedCapability(target, resolveDef) : undefined;
-    };
-    for (const problem of templateTargetProblems(m as Record<string, unknown>, capability, nearestName, capabilityOf, written)) {
+    for (const problem of templateTargetProblems(m as Record<string, unknown>, nearestName, roleOf, written)) {
       report(
         problem.code,
         problem.path,

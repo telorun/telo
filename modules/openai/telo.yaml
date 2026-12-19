@@ -104,7 +104,6 @@ metadata:
     client carries the base URL and the credential — and default request options that
     per-call overrides win over. The portable choice; almost every compatible endpoint
     serves this API and not the responses one.
-capability: Telo.Invocable
 extends: Ai.Model
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#ChatModelController]
 # Ai.Model's whole failure list, restated: a kind with no `throws:` is read as
@@ -256,7 +255,7 @@ schema:
       title: Model ID
       description: OpenAI model identifier passed to the API (e.g. gpt-4o, gpt-4o-mini).
       type: string
-      # Explicit because these kinds are Telo.Invocable. A Telo.Provider's
+      # Explicit because these kinds are Telo.Operation. A Telo.Provider's
       # fields are implicitly compile-eval; that rule stopped applying when the
       # capability changed, and without this `model: !cel "variables.model"` is
       # read as a literal.
@@ -308,7 +307,6 @@ metadata:
     fragment under the call's id. Same model id, request and default options as the
     buffered kind, and the same portability across OpenAI-compatible endpoints; a tool
     call the endpoint leaves unnamed gets a unique generated id.
-capability: Telo.Invocable
 extends: Ai.ModelStream
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#ChatModelStreamController]
 # Ai.Model's whole failure list, restated: a kind with no `throws:` is read as
@@ -460,7 +458,7 @@ schema:
       title: Model ID
       description: OpenAI model identifier passed to the API (e.g. gpt-4o, gpt-4o-mini).
       type: string
-      # Explicit because these kinds are Telo.Invocable. A Telo.Provider's
+      # Explicit because these kinds are Telo.Operation. A Telo.Provider's
       # fields are implicitly compile-eval; that rule stopped applying when the
       # capability changed, and without this `model: !cel "variables.model"` is
       # read as a literal.
@@ -554,7 +552,6 @@ metadata:
     call goes through — whose client carries the base URL and the credential —
     reasoning effort, and default request options that per-call overrides win over.
     Reasoning survives a tool loop, which the completions API cannot do.
-capability: Telo.Invocable
 extends: Ai.Model
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#ResponsesModelController]
 # Ai.Model's whole failure list, restated: a kind with no `throws:` is read as
@@ -706,7 +703,7 @@ schema:
       title: Model ID
       description: OpenAI model identifier passed to the API (e.g. gpt-5-nano, gpt-5.2).
       type: string
-      # Explicit because these kinds are Telo.Invocable. A Telo.Provider's
+      # Explicit because these kinds are Telo.Operation. A Telo.Provider's
       # fields are implicitly compile-eval; that rule stopped applying when the
       # capability changed, and without this `model: !cel "variables.model"` is
       # read as a literal.
@@ -771,7 +768,6 @@ metadata:
     arrives as parts as it is generated, a tool call's arguments included, each
     fragment under the call's id. Same model id, request, reasoning effort and default
     options as the buffered kind.
-capability: Telo.Invocable
 extends: Ai.ModelStream
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#ResponsesModelStreamController]
 # Ai.Model's whole failure list, restated: a kind with no `throws:` is read as
@@ -990,7 +986,6 @@ metadata:
     request every call goes through, and default request options (size, quality,
     count, output format) that per-call overrides win over. Generation, editing,
     inpainting and variations.
-capability: Telo.Provider
 extends: Ai.ImageModel
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#ImageModelController]
 schema:
@@ -1000,6 +995,7 @@ schema:
       title: Model ID
       description: OpenAI image model identifier passed to the API (e.g. gpt-image-1, dall-e-3).
       type: string
+      x-telo-eval: compile
     request:
       title: Request
       description: >-
@@ -1017,6 +1013,7 @@ schema:
         Ai.Image.options and its per-call inputs.options; downstream wins.
       type: object
       additionalProperties: true
+      x-telo-eval: compile
   required: [ model, request ]
   additionalProperties: false
   $defs:
@@ -1043,7 +1040,6 @@ metadata:
     An embedding model served by OpenAI or an OpenAI-compatible endpoint: model id,
     the request every call goes through — whose client carries the base URL and the
     credential — and an optional output dimensionality.
-capability: Telo.Provider
 extends: Embedding.Model
 controllers: [pkg:telo/local/js?path=./nodejs/openai.mjs&local_path=./nodejs/src/index.ts#EmbeddingModelController]
 schema:

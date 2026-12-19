@@ -175,7 +175,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Rating }
-capability: Telo.Type
+extends: Telo.Type
 inputType: { type: object, properties: { shape: { type: object } } }
 schema:
   type: object
@@ -194,7 +194,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Bare }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   x-telo-referrer-rules:

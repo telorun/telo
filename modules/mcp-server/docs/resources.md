@@ -1,5 +1,5 @@
 ---
-description: "Mcp.Resources — passive bundle of resource entries listed via resources/list and resources/templates/list and read via resources/read. Each entry maps a URI or a URI template to any Telo.Invocable handler via CEL adapters."
+description: "Mcp.Resources — passive bundle of resource entries listed via resources/list and resources/templates/list and read via resources/read. Each entry maps a URI or a URI template to any Telo.Operation handler via CEL adapters."
 sidebar_label: Mcp.Resources
 ---
 
@@ -24,7 +24,7 @@ entries:
     name: <label>
     description: <text>                # optional
     mimeType: <type/subtype>           # optional — advertised in the listing
-    handler: <ref to a Telo.Invocable>
+    handler: <ref to a Telo.Operation>
     inputs:                            # CEL: MCP request → handler input
       <handlerField>: !cel "request.params.<var>"
     result:                            # CEL: handler output → ReadResourceResult

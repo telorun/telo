@@ -31,7 +31,7 @@ metadata: { name: Painter }
 const REQUEST = `---
 kind: Telo.Definition
 metadata: { name: Request }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

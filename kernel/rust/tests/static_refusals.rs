@@ -34,12 +34,12 @@ fn a_refusal_prints_the_diagnostics_it_carries() {
         ("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\nimports: { Lib: ../lib }\n"),
         (
             "lib/telo.yaml",
-            "kind: Telo.Library\nmetadata: { name: CapLib }\n---\nkind: Telo.Definition\nmetadata: { name: Misspelled }\ncapability: Telo.Invokable\n",
+            "kind: Telo.Library\nmetadata: { name: CapLib }\n---\nkind: Telo.Definition\nmetadata: { name: Misplaced }\nextends: Telo.Template\n",
         ),
     ]);
     assert!(
         err.to_string().starts_with(
-            "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Imported library 'CapLib'"
+            "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_NOT_DECLARABLE] Imported library 'CapLib'"
         ),
         "{err}"
     );
@@ -100,7 +100,7 @@ fn a_kind_document_holding_an_expression_is_refused_at_registration() {
         ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
         (
             "lib/telo.yaml",
-            "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    a: { default: !interpolate \"p ${{ 1 }}\" }\n",
+            "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\nextends: Telo.Operation\nschema:\n  type: object\n  properties:\n    a: { default: !interpolate \"p ${{ 1 }}\" }\n",
         ),
     ]);
     assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
@@ -167,7 +167,7 @@ fn an_expression_inside_a_nested_declaration_is_refused_with_the_path_through_it
 
 fn inline_input_type_library(default: &str) -> String {
     format!(
-        "kind: Telo.Library\nmetadata: {{ name: Lib }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Thing }}\ncapability: Telo.Invocable\ninputType:\n  kind: Telo.JsonSchema\n  schema:\n    type: object\n    properties:\n      a: {{ type: string, default: {default} }}\n"
+        "kind: Telo.Library\nmetadata: {{ name: Lib }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Thing }}\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-thing?local_path=./unbuilt#Thing]\ninputType:\n  kind: Telo.JsonSchema\n  schema:\n    type: object\n    properties:\n      a: {{ type: string, default: {default} }}\n"
     )
 }
 
@@ -276,7 +276,7 @@ fn string_field_app(value: &str) -> String {
     ))
 }
 
-const THING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    text: { type: string }\n  required: [text]\n  additionalProperties: false\n";
+const THING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-thing?local_path=./unbuilt#Thing]\nschema:\n  type: object\n  properties:\n    text: { type: string }\n  required: [text]\n  additionalProperties: false\n";
 
 #[test]
 fn a_literal_reaches_schema_validation_as_its_text() {
@@ -291,7 +291,7 @@ fn a_literal_reaches_schema_validation_as_its_text() {
 }
 
 fn kind_library(schema: &str) -> String {
-    format!("kind: Telo.Library\nmetadata: {{ name: Lib }}\nexports: {{ kinds: [Thing] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Thing }}\ncapability: Telo.Invocable\nschema: {schema}\n")
+    format!("kind: Telo.Library\nmetadata: {{ name: Lib }}\nexports: {{ kinds: [Thing] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Thing }}\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-thing?local_path=./unbuilt#Thing]\nschema: {schema}\n")
 }
 
 fn thing_app(fields: &str) -> String {
@@ -368,7 +368,7 @@ fn a_library_exporting_one_name_twice_is_refused_at_its_import() {
         ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
         (
             "lib/telo.yaml",
-            "kind: Telo.Library\nmetadata: { name: DupLib }\nexports: { kinds: [Shape, Shape] }\n---\nkind: Telo.Definition\nmetadata: { name: Shape }\ncapability: Telo.Type\n",
+            "kind: Telo.Library\nmetadata: { name: DupLib }\nexports: { kinds: [Shape, Shape] }\n---\nkind: Telo.Definition\nmetadata: { name: Shape }\nextends: Telo.Type\n",
         ),
     ]);
     assert_eq!(err.code, "ERR_EXPORT_KIND_DUPLICATE", "{err}");
@@ -389,9 +389,9 @@ fn a_dependency_kind_passing_from_nowhere_is_refused_at_its_import() {
         (
             "lib/telo.yaml",
             "kind: Telo.Library\nmetadata: { name: PassesLib }\nexports: { kinds: [Field, Form] }\n---\n\
-             kind: Telo.Definition\nmetadata: { name: Field }\ncapability: Telo.Type\n\
+             kind: Telo.Definition\nmetadata: { name: Field }\nextends: Telo.Type\n\
              inputType: { type: object, additionalProperties: false, properties: { model: { type: object } } }\n---\n\
-             kind: Telo.Definition\nmetadata: { name: Form }\ncapability: Telo.Type\n\
+             kind: Telo.Definition\nmetadata: { name: Form }\nextends: Telo.Type\n\
              schema:\n  type: object\n  additionalProperties: false\n  properties:\n\
              \x20   model: { x-telo-ref: { kind: Telo.Type, use: schema } }\n\
              \x20   fields: { type: array, items: { x-telo-ref: { kind: Self.Field, use: call, passes: { model: 2/modle } } } }\n",
@@ -411,13 +411,13 @@ fn a_dependency_kind_passing_from_nowhere_is_refused_at_its_import() {
 #[test]
 fn a_name_two_marked_imports_bring_is_refused_at_the_import() {
     let operation = |module: &str| {
-        format!("kind: Telo.Library\nmetadata: {{ name: {module} }}\nexports: {{ kinds: [Submit] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Submit }}\ncapability: Telo.Invocable\n")
+        format!("kind: Telo.Library\nmetadata: {{ name: {module} }}\nexports: {{ kinds: [Submit] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Submit }}\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-submit?local_path=./unbuilt#Submit]\n")
     };
     let (_dir, err) = load(&[
         ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
         (
             "lib/telo.yaml",
-            "kind: Telo.Library\nmetadata: { name: Relays }\nimports:\n  Jobs: { source: ../jobs, reexport: true }\n  Outbox: { source: ../outbox, reexport: true }\n---\nkind: Telo.Definition\nmetadata: { name: Relay }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    queued: { x-telo-ref: { kind: Jobs.Submit, use: call } }\n    logged: { x-telo-ref: { kind: Outbox.Submit, use: call } }\n",
+            "kind: Telo.Library\nmetadata: { name: Relays }\nimports:\n  Jobs: { source: ../jobs, reexport: true }\n  Outbox: { source: ../outbox, reexport: true }\n---\nkind: Telo.Definition\nmetadata: { name: Relay }\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-relay?local_path=./unbuilt#Relay]\nschema:\n  type: object\n  properties:\n    queued: { x-telo-ref: { kind: Jobs.Submit, use: call } }\n    logged: { x-telo-ref: { kind: Outbox.Submit, use: call } }\n",
         ),
         ("jobs/telo.yaml", &operation("AcmeJobs")),
         ("outbox/telo.yaml", &operation("AcmeOutbox")),
@@ -437,12 +437,12 @@ fn an_instance_a_marked_import_brings_is_a_construct_this_kernel_cannot_read() {
         ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
         (
             "lib/telo.yaml",
-            "kind: Telo.Library\nmetadata: { name: Senders }\nimports: { Store: { source: ../store, reexport: true } }\n---\nkind: Telo.Definition\nmetadata: { name: Sender }\ncapability: Telo.Invocable\ninputType: !ref Store.item\n",
+            "kind: Telo.Library\nmetadata: { name: Senders }\nimports: { Store: { source: ../store, reexport: true } }\n---\nkind: Telo.Definition\nmetadata: { name: Sender }\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-sender?local_path=./unbuilt#Sender]\ninputType: !ref Store.item\n",
         ),
         (
             "store/telo.yaml",
             &format!(
-                "kind: Telo.Library\nmetadata: {{ name: AcmeStore }}\nexports: {{ resources: [item] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Item }}\ncapability: Telo.Invocable\ncontrollers: [pkg:cargo/telorun-console?local_path={}/rust#writeline_controller]\n---\nkind: Self.Item\nmetadata: {{ name: item }}\n",
+                "kind: Telo.Library\nmetadata: {{ name: AcmeStore }}\nexports: {{ resources: [item] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Item }}\nextends: Telo.Operation\ncontrollers: [pkg:cargo/telorun-console?local_path={}/rust#writeline_controller]\n---\nkind: Self.Item\nmetadata: {{ name: item }}\n",
                 console()
             ),
         ),
@@ -486,7 +486,7 @@ fn a_metric_sink_is_refused() {
     assert!(err.message.contains("'Telo.LogMetricSink'"), "{err}");
 }
 
-const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object, properties: { new: { type: string } } }\n";
+const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { kinds: [Thing] }\nmigrations:\n  LIB_OLD_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Thing, match: { type: object, required: [old] }, move: { /old: /new } }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-thing?local_path=./unbuilt#Thing]\nschema: { type: object, properties: { new: { type: string } } }\n";
 
 /// A library migration this kernel does not apply is refused before any resource is created,
 /// where a node may be its candidate.

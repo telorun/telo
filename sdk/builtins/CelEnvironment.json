@@ -4,7 +4,7 @@
     "name": "CelEnvironment",
     "description": "Declares what an evaluator outside the kernel supplies to the expressions handed to it: the versioned function libraries it binds and the values it puts in scope. A field delegated to it is type-checked against exactly that, so an expression calling a function nobody provides is refused before the app runs."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {

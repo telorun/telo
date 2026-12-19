@@ -75,7 +75,7 @@ export interface ChipMenu {
 export interface ChipMenuItem {
   key: string;
   label: string;
-  /** Secondary text, right-aligned and quiet — a kind's capability. */
+  /** Secondary text, right-aligned and quiet — a kind's role. */
   detail?: string;
   /** What the entry is, on a muted second line under its label. */
   description?: string;

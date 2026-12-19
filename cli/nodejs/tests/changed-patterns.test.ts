@@ -142,7 +142,7 @@ describe("telo changed — what a matched file depends on", () => {
       root,
       "tests/own-kind.yaml",
       "kind: Telo.Application\nmetadata:\n  name: T\n---\nkind: Telo.Definition\nmetadata:\n  name: K\n" +
-        "capability: Telo.Invocable\ncontrollers:\n" +
+        "extends: Telo.Operation\ncontrollers:\n" +
         "  - pkg:telo/local/js?path=./__fixtures__/k/k.mjs&local_path=./__fixtures__/k/src/index.ts#K\n",
     );
     write(root, "tests/__fixtures__/k/src/index.ts", "export const K = {};\n");
@@ -174,7 +174,7 @@ describe("telo changed — what a matched file depends on", () => {
       root,
       "modules/store",
       {},
-      "---\nkind: Telo.Definition\nmetadata:\n  name: Put\ncapability: Telo.Invocable\n" +
+      "---\nkind: Telo.Definition\nmetadata:\n  name: Put\nextends: Telo.Operation\n" +
         "controllers:\n  - pkg:telo/local/js?path=./nodejs/store.mjs&local_path=./nodejs/src/index.ts#Put\n",
     );
     write(root, "modules/store/nodejs/src/index.ts", "export const Put = {};\n");

@@ -3,7 +3,7 @@ import { listRequests } from "./declaration-requests.js";
 import { AliasResolver } from "./alias-resolver.js";
 import { KERNEL_BUILTINS } from "./builtins.js";
 import { readCelEnvironment, type CelEnvironmentShape } from "./cel-environment-document.js";
-import { rolesUnder } from "./capability-roster.js";
+import { rolesUnder } from "./role-roster.js";
 import type { BuildModuleGraphOptions, ModuleGraphDeps } from "./module-graph.js";
 import { choiceScopeOf } from "./choice-scope.js";
 import { ManifestAnalysis } from "./manifest-analysis.js";
@@ -71,13 +71,14 @@ export interface RefFieldInfo {
   path: string;
   /** True when the path traverses at least one array. */
   isArray: boolean;
-  /** Accepted `x-telo-ref` constraint strings, canonicalized (e.g. `Telo.Runnable`). */
+  /** Accepted `x-telo-ref` constraint strings, canonicalized (e.g. `Telo.Task`). */
   refs: string[];
-  /** Distinct capabilities the slot may target (`Telo.Runnable`,
-   *  `Telo.Service`, `Telo.Provider`, …) — one per resolvable constraint. The
-   *  first classifies the port (node-capability → edge, ambient → picker); the
+  /** Distinct roles the slot may target (`Telo.Task`, `Telo.Service`,
+   *  `Telo.Provider`, …) — one per resolvable constraint, a constraint reaching
+   *  no role (`Telo.Executable`) expanded to the roles beneath it. The first
+   *  classifies the port (a node role → edge, an ambient role → picker); the
    *  full set validates drag-to-wire endpoints. Empty when none resolve. */
-  capabilities: string[];
+  roles: string[];
 }
 
 /** @internal What a {@link AnalysisRegistry.forModule} view shares with the
@@ -334,6 +335,17 @@ export class AnalysisRegistry {
     return this.defs.moduleNameOf(identity);
   }
 
+  /** Records what an import-anchored refusal of a defect written in each file
+   *  adds, shared by every view. */
+  registerUpgradeClauses(clauses: ReadonlyMap<string, string>): void {
+    this.defs.registerUpgradeClauses(clauses);
+  }
+
+  /** The clause recorded for `file`; empty for any other file. */
+  upgradeClauseAt(file: string): string {
+    return this.defs.upgradeClauseAt(file);
+  }
+
   /** `kinds` is the target's `exports.kinds` gate — only listed kinds resolve, and an
    *  empty list exports nothing. Omit it only for a target declaring no `exports.kinds`
    *  (the legacy permissive default); see `AliasResolver.registerImport`. */
@@ -460,11 +472,11 @@ export class AnalysisRegistry {
 
   /**
    * Returns every reference field a resource's definition declares, with arity
-   * and the capability each slot targets — derived purely from the declared
+   * and the role each slot targets — derived purely from the declared
    * patterns of the kind's reach, so it lists slots even when the manifest
    * leaves them empty. A pattern several branches declare lists once with its
    * kinds unioned; a recursive slot lists at its outermost occurrence. Editor
-   * hosts render these as node ports (drag-to-wire for node-capability
+   * hosts render these as node ports (drag-to-wire for node-role
    * targets, inline picker for ambient targets).
    */
   refFieldsForResource(resource: ResourceManifest): RefFieldInfo[] {
@@ -474,23 +486,18 @@ export class AnalysisRegistry {
       path,
       isArray,
       refs: kinds,
-      capabilities: this.capabilitiesForRefs(kinds),
+      roles: this.rolesForRefs(kinds),
     }));
   }
 
-  /** Base capability an `x-telo-ref` constraint targets. A definition's declared
-   *  `capability` is always one of the base capabilities, so it wins — this
-   *  resolves user-defined abstracts (e.g. `ai.Model`, declared
-   *  `capability: Telo.Invocable`) to the capability instances satisfy, not the
-   *  abstract kind. Builtin abstracts (`Telo.Runnable`) carry no `capability`
-   *  field — there the kind itself *is* the capability. Undefined when
-   *  unresolvable. */
-  capabilityForRef(xTeloRef: string): string | undefined {
+  /** The role an `x-telo-ref` constraint targets: the nearest role along the
+   *  constraint kind's `extends:` chain, the kind itself when it is a role.
+   *  Undefined when unresolvable or when the chain reaches no role
+   *  (`Telo.Executable`). */
+  roleForRef(xTeloRef: string): string | undefined {
     const kind = this.defs.resolveRef(xTeloRef);
     if (!kind) return undefined;
-    const def = this.defs.resolve(kind);
-    if (!def) return undefined;
-    return def.capability ?? kind;
+    return this.defs.effectiveKind(kind)?.role;
   }
 
   /** Resolves the JSON Schema for a kind's `invoke()` inputs, for editor hosts
@@ -594,26 +601,26 @@ export class AnalysisRegistry {
       this.resolveDefinitionIn(kind, (from?.metadata as { module?: string } | undefined)?.module);
   }
 
-  private capabilitiesForRefs(refs: string[]): string[] {
+  private rolesForRefs(refs: string[]): string[] {
     const out: string[] = [];
     for (const ref of refs) {
-      for (const cap of this.leafCapabilitiesForRef(ref)) {
-        if (!out.includes(cap)) out.push(cap);
+      for (const role of this.leafRolesForRef(ref)) {
+        if (!out.includes(role)) out.push(role);
       }
     }
     return out;
   }
 
-  /** Like {@link capabilityForRef}, but a roster entry that is no role —
+  /** Like {@link roleForRef}, but a constraint reaching no role —
    *  `Telo.Executable` — expands to the roles beneath it, read from the roster.
-   *  Classification consumers (the editor's port flavor) match against leaf
-   *  capabilities, so without expansion every `Telo.Executable` slot would fall
-   *  out of both classification sets and silently stop rendering. */
-  private leafCapabilitiesForRef(xTeloRef: string): string[] {
-    const cap = this.capabilityForRef(xTeloRef);
-    if (!cap) return [];
-    const leaves = rolesUnder(cap);
-    return leaves.length > 0 ? [...leaves] : [cap];
+   *  Classification consumers (the editor's port flavor) match against roles,
+   *  so without expansion every `Telo.Executable` slot would fall out of both
+   *  classification sets and silently stop rendering. */
+  private leafRolesForRef(xTeloRef: string): string[] {
+    const role = this.roleForRef(xTeloRef);
+    if (role) return [role];
+    const kind = this.defs.resolveRef(xTeloRef);
+    return kind ? [...rolesUnder(kind)] : [];
   }
 
   /**
@@ -683,7 +690,7 @@ export class AnalysisRegistry {
 
   /**
    * What the projection needs that only this registry knows: how a kind
-   * resolves, what its reference slots are, which capabilities they target, and
+   * resolves, what its reference slots are, which roles they target, and
    * what a resource can raise.
    *
    * The GRAPH itself is built by `ManifestAnalysis.moduleGraph`, which is the
@@ -715,7 +722,7 @@ export class AnalysisRegistry {
             path,
             isArray,
             refs: kinds,
-            capabilities: this.capabilitiesForRefs(kinds),
+            roles: this.rolesForRefs(kinds),
             uses: [...new Set(entries.flatMap((entry) => possibleUses(refSlotOfEntry(entry))))],
             ...(callsCoReferrers ? { callsCoReferrers } : {}),
             acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
@@ -736,7 +743,7 @@ export class AnalysisRegistry {
           const slots = propertySchemas(branch).flatMap(([key, slotSchema]) => {
             const slot = readRefSlot(slotSchema);
             return slot && slot.kinds.length > 0
-              ? [{ key, refs: slot.kinds, capabilities: this.capabilitiesForRefs(slot.kinds), uses: possibleUses(slot) }]
+              ? [{ key, refs: slot.kinds, roles: this.rolesForRefs(slot.kinds), uses: possibleUses(slot) }]
               : [];
           });
           const nameField = readStepSlot(propSchema)?.name;
@@ -787,7 +794,7 @@ export class AnalysisRegistry {
   }
 
   /** What `kind` means along `extends` — its effective schema, status, throws,
-   *  published own fields, display messages and capability — resolved as
+   *  published own fields, display messages and role — resolved as
    *  {@link resolveDefinition} resolves it. The definition itself is as written. */
   effectiveKind(kind: string): EffectiveKind | undefined {
     return this.effectiveKindOf(this.resolveDefinition(kind));
@@ -973,7 +980,7 @@ export class AnalysisRegistry {
   }
 
   /** Returns every user-facing (alias-form) kind that satisfies the given
-   *  `x-telo-ref` constraint string, canonicalized (e.g. `"Telo.Invocable"`, `"sql.Connection"`).
+   *  `x-telo-ref` constraint string, canonicalized (e.g. `"Telo.Operation"`, `"sql.Connection"`).
    *  The set is {@link acceptedKindsForRef}'s, the assignable kinds.
    *  Returns `undefined` when the ref can't be resolved (e.g. unregistered identity),
    *  so callers can fall back to the unfiltered kind list.
@@ -981,8 +988,8 @@ export class AnalysisRegistry {
    *  This is the CREATION question — every "create one here" affordance in the
    *  editor reads it — so an abstract in the accepted set is dropped. The
    *  accepted set is a substitutability answer and legitimately contains
-   *  abstracts (`Telo.Runnable` and `Telo.Invocable` are assignable to
-   *  `Telo.Executable`), which is what offered `kind: Telo.Invocable` as
+   *  abstracts (`Telo.Task` and `Telo.Operation` are assignable to
+   *  `Telo.Executable`), which is what offered `kind: Telo.Operation` as
    *  something to create at every step's `invoke:`. */
   userFacingKindsForRef(xTeloRef: string): string[] | undefined {
     const canonicalKinds = this.acceptedKindsForRef(xTeloRef);

@@ -24,7 +24,7 @@ metadata:
     receivers and status, with Alertmanager's wire shapes and filters. Adds
     acknowledgement under /api/v2/acknowledgements. Every change goes through
     the alerting operations, so its events are announced as for any producer.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -79,7 +79,7 @@ kind: Telo.Definition
 metadata:
   name: Routes
   description: Registers the Alertmanager v2 routes on the server and answers each through the alerting operations.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/alerting-http.mjs&local_path=./nodejs/src/index.ts#Routes]
 schema:
   type: object

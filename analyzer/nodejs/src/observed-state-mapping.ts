@@ -5,11 +5,11 @@ import { accessChains } from "./cel-access-chains.js";
 import { declarationReferences, type ReferencePlace } from "./call-graph.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionLookup } from "./definition-registry.js";
-import { observedStateOf, reportingCapabilities } from "./capability-roster.js";
+import { observedStateOf, reportingRoles } from "./role-roster.js";
 import {
   effectiveStatusSchema,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
+  kindRole,
   resolveParent,
   type DefResolver,
 } from "./extends-resolution.js";
@@ -113,30 +113,30 @@ export function observedStateMappingProblem(
   };
 }
 
-/** What a kind document's observed state is judged against: its effective
- *  capability and `status:` along `extends`, and its parent's. */
+/** What a kind document's observed state is judged against: its role and
+ *  `status:` along `extends`, and its parent's. */
 export interface ObservedStateFacts {
-  readonly capability: string | undefined;
+  readonly role: string | undefined;
   readonly status: Record<string, any> | undefined;
-  readonly parent?: { readonly capability: string | undefined; readonly status: Record<string, any> | undefined };
+  readonly parent?: { readonly role: string | undefined; readonly status: Record<string, any> | undefined };
 }
 
 /** {@link ObservedStateFacts} for `definition`, every hop resolved by `resolve`. */
 export function observedStateFactsOf(definition: ResourceDefinition, resolve: DefResolver): ObservedStateFacts {
   const parent = resolveParent(definition, resolve);
   return {
-    capability: inheritedCapability(definition, resolve),
+    role: kindRole(definition, resolve),
     status: effectiveStatusSchema(definition, resolve),
     ...(parent
-      ? { parent: { capability: inheritedCapability(parent, resolve), status: effectiveStatusSchema(parent, resolve) } }
+      ? { parent: { role: kindRole(parent, resolve), status: effectiveStatusSchema(parent, resolve) } }
       : {}),
   };
 }
 
-/** True when a kind of `capability` declaring `status` is one whose observed
- *  state nothing could ever report. */
-function unreportable(capability: string | undefined, status: unknown): boolean {
-  return status !== undefined && status !== null && observedStateOf(capability) === "none";
+/** True when a kind of `role` declaring `status` is one whose observed state
+ *  nothing could ever report. */
+function unreportable(role: string | undefined, status: unknown): boolean {
+  return status !== undefined && status !== null && observedStateOf(role) === "none";
 }
 
 /**
@@ -151,16 +151,16 @@ export function observedStateProblem(
   facts: ObservedStateFacts,
   label: string,
 ): ObservedStateMappingProblem | undefined {
-  if (unreportable(facts.capability, facts.status)) {
+  if (unreportable(facts.role, facts.status)) {
     const own = (definition as unknown as Record<string, unknown>).status !== undefined;
-    if (!own && facts.parent && unreportable(facts.parent.capability, facts.parent.status)) return undefined;
+    if (!own && facts.parent && unreportable(facts.parent.role, facts.parent.status)) return undefined;
     return {
       code: "OBSERVED_STATE_UNREPORTED",
       path: own ? "status" : "extends",
       message:
-        `${label}: declares observed state ('status:'), but a ${facts.capability} is never dispatched by the ` +
+        `${label}: declares observed state ('status:'), but a ${facts.role} is never dispatched by the ` +
         `kernel, so it never starts and nothing could report it. Drop the block; a kind that reports observed ` +
-        `state is one of ${reportingCapabilities().join(", ")}.`,
+        `state extends one of ${reportingRoles().join(", ")}.`,
     };
   }
   return observedStateMappingProblem(definition, facts.status, label);

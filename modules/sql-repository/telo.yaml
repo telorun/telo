@@ -21,7 +21,7 @@ metadata:
     Fetches rows from a table, filtering on each column given at the call site and
     returning every row when none are. Filter values bind as parameters rather than
     being written into the statement.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]
@@ -74,7 +74,7 @@ metadata:
     Inserts a row into a table, taking the columns from the keys of the object passed
     at the call site so a domain object maps straight to a row. Values bind as
     parameters.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]
@@ -118,7 +118,7 @@ metadata:
   description: >-
     Removes rows from a table matching the filters given at the call site. At least
     one filter is required, so a call can never delete the whole table by omission.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]
@@ -164,7 +164,7 @@ metadata:
     Updates rows in a table, taking the columns to set from the data object given at
     the call site and the rows to touch from its filters. All values bind as
     parameters.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]

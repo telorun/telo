@@ -5,14 +5,14 @@ import { CreateResourceModal } from "./CreateResourceModal";
 
 afterEach(cleanup);
 
-function kind(fullKind: string, capability: string, description?: string): AvailableKind {
+function kind(fullKind: string, role: string, description?: string): AvailableKind {
   const [alias, kindName] = fullKind.split(".");
-  return { fullKind, alias, kindName, capability, schema: {}, categories: [], description };
+  return { fullKind, alias, kindName, role, schema: {}, categories: [], description };
 }
 
 describe("the create-resource dialog", () => {
   const kinds = [
-    kind("Acme.Handler", "Telo.Invocable", "Answers one request"),
+    kind("Acme.Handler", "Telo.Operation", "Answers one request"),
     kind("Acme.Server", "Telo.Service", "Listens for requests"),
   ];
 

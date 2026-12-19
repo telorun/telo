@@ -3,32 +3,22 @@
 # the object decides. The holder's schema judges the object whole: where flag1
 # is false `mode` matches both branches, and `config` is refused.
 kind: Telo.Application
-metadata:
-  name: InlineCutUnextracted
-imports:
-  Run: ../../../modules/run
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+metadata: { name: InlineCutUnextracted }
+imports: { Run: ../../../modules/run }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref holder
 ---
 kind: Telo.Definition
-metadata:
-  name: Plain
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
-schema:
-  type: object
-  properties:
-    mode: { type: string }
+metadata: { name: Plain }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { mode: { type: string } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Holder
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
+metadata: { name: Holder }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
@@ -38,8 +28,7 @@ schema:
         - { properties: { mode: { enum: [b, c] } } }
 ---
 kind: InlineCutUnextracted.Holder
-metadata:
-  name: holder
+metadata: { name: holder }
 config:
   kind: InlineCutUnextracted.Plain
   mode: !if

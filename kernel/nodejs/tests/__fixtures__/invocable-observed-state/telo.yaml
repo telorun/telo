@@ -3,14 +3,14 @@ metadata: { name: InvocableObservedState, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Tally }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#tally]
 schema: { type: object, properties: {} }
 status: { type: object, properties: { runs: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Silent }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#silent]
 schema: { type: object, properties: {} }
 status: { type: object, properties: { runs: { type: integer } } }
@@ -44,12 +44,12 @@ value: !cel "resources.silent.snapshots"
 # never made by the tests, which invoke the resources themselves.
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#caller]
 schema:
   type: object
   properties:
-    calls: { type: array, items: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+    calls: { type: array, items: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Self.Caller
 metadata: { name: edges }

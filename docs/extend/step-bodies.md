@@ -14,7 +14,7 @@ that holds it. Point a step array at the shared grammar:
 kind: Telo.Definition
 metadata:
   name: Transaction
-capability: Telo.Invocable
+extends: Telo.Operation
 # Selects the step canvas in the visual editor. Without it the kind renders as a
 # plain form — the body is still valid, but nobody can see its shape.
 topology: Sequence
@@ -156,7 +156,7 @@ refused. See [Templated definitions](./templated-definitions.md#step-repeats).
 optional `ScopeContext`, the extra CEL variables your kind binds, and the
 `InvokeContext` you were invoked with — forwarding the last one is what makes a
 retry backoff inside the body interruptible. `telo check` puts `inputs` in scope
-only for an Invocable or Runnable composer.
+only for an operation or task composer.
 
 ## One slot, not two
 

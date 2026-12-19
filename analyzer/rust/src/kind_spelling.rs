@@ -45,6 +45,12 @@ pub fn printed_module_name(identity: &str) -> String {
         .unwrap_or_else(|| identity.to_string())
 }
 
+/// What an import-anchored refusal of a defect written in `file` adds, in the running analysis;
+/// empty outside one.
+pub fn upgrade_clause_at(file: &str) -> String {
+    CURRENT.with(|current| current.borrow().as_ref().and_then(|scopes| scopes.upgrade_clauses.get(file).cloned())).unwrap_or_default()
+}
+
 /// A kind written in `scope`, named with its canonical name where they differ.
 pub fn print_written_kind(written: &str, scope: Option<&AliasResolver>) -> String {
     print_kind(&canonical_of(written, scope), scope, Some(written))
@@ -73,6 +79,8 @@ pub struct KindScopes {
     pub root_modules: HashSet<String>,
     /// The registry's name reader: each module identity to the name it carries.
     pub module_names: HashMap<String, String>,
+    /// The registry's upgrade clauses, by file source.
+    pub upgrade_clauses: HashMap<String, String>,
 }
 
 thread_local! {

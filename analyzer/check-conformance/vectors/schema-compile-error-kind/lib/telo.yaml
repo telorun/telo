@@ -11,7 +11,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: LibInvalid }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-libinvalid?local_path=./rust#libinvalid"]
 schema:
   type: object
   required: id

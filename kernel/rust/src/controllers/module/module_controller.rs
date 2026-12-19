@@ -44,12 +44,12 @@ const TEXT_TRANSLATIONS: &str = "Telo.TextTranslations";
 const KEYED_TRANSLATIONS: &str = "Telo.KeyedTranslations";
 /// The built-in document a module declares an evaluation environment with.
 const CEL_ENVIRONMENT: &str = "Telo.CelEnvironment";
-/// The built-in invocable that hands a URL to the host to open.
+/// The built-in operation that hands a URL to the host to open.
 const OPEN_URL: &str = "Telo.OpenUrl";
-/// The built-in invocable that shapes a value with CEL.
+/// The built-in operation that shapes a value with CEL.
 const VALUE: &str = "Telo.Value";
 use crate::controller_registry::Definition;
-use crate::controllers::resource_definition::resource_definition_controller::register_definition;
+use crate::controllers::resource_definition::resource_definition_controller::{refuse_slot_role_problems, register_definition};
 use crate::error::KernelError;
 use crate::evaluation_context::EvaluationContext;
 use crate::sentinel_pass::{compile_sentinels, Owner};
@@ -167,6 +167,14 @@ pub fn load_module(
         resources: EvaluationContext::default(),
         policy,
     });
+
+    for document in documents.iter().skip(1) {
+        if kind_of(document) != Some(DEFINITION) {
+            continue;
+        }
+        let name = name_of(document).unwrap_or_default();
+        refuse_slot_role_problems(document, name, &|kind| context.resolve_kind(kind).ok().map(|definition| definition.role.clone()))?;
+    }
 
     read_reference_forms(&context, &mut documents, role)?;
     let targets = build_ref_targets(&context, &documents)?;

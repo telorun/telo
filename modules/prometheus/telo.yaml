@@ -23,7 +23,7 @@ metadata:
     range queries, series, label names and values, metric metadata and
     exemplars, as GET or form POST, with Prometheus' response envelope and error
     types. PromQL text is parsed and evaluated over a metric source.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/prometheus.mjs&local_path=./nodejs/src/index.ts#QueryApiController]
 schema:
   type: object

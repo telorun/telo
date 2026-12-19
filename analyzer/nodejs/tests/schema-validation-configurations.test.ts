@@ -90,7 +90,7 @@ describe("a schema pattern is RE2", () => {
     new StaticAnalyzer()
       .analyze(
         withSyntheticPositions([
-          { kind: "Telo.Definition", metadata: { name: "Thing", module: "test" }, capability: "Telo.Invocable", schema },
+          { kind: "Telo.Definition", metadata: { name: "Thing", module: "test" }, extends: "Telo.Operation", schema },
         ] as unknown as ResourceManifest[]),
       )
       .filter((diagnostic) => diagnostic.code === "SCHEMA_VIOLATION" || diagnostic.code === "SCHEMA_COMPILE_ERROR")

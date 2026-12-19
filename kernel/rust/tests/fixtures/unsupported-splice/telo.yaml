@@ -3,7 +3,8 @@ metadata: { name: UnsupportedSplice, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Kind }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-kind?local_path=./unbuilt#Kind]
 ---
 kind: Self.Kind
 metadata: { name: spliced }

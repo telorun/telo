@@ -1,22 +1,14 @@
 # A templated kind whose `targets:` names an entry that exists only in some
 # combinations of two unrelated conditions, and one repeating over a map.
 kind: Telo.Library
-metadata:
-  name: TemplateInitLib
-exports:
-  kinds: [Unrelated, Hooks]
-imports:
-  Run: ../../../../../modules/run
+metadata: { name: TemplateInitLib }
+exports: { kinds: [Unrelated, Hooks] }
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Unrelated
-capability: Telo.Runnable
-schema:
-  type: object
-  properties:
-    a: { type: integer }
-    b: { type: integer }
+metadata: { name: Unrelated }
+extends: Telo.Task
+schema: { type: object, properties: { a: { type: integer }, b: { type: integer } } }
 resources:
   - !if
     metadata: { name: other }
@@ -31,15 +23,11 @@ targets:
     then: !ref other
 ---
 kind: Telo.Definition
-metadata:
-  name: Hooks
-capability: Telo.Runnable
+metadata: { name: Hooks }
+extends: Telo.Task
 schema:
   type: object
-  properties:
-    hooks:
-      type: object
-      additionalProperties: { type: object }
+  properties: { hooks: { type: object, additionalProperties: { type: object } } }
 resources:
   - kind: Run.Sequence
     metadata: { name: body }

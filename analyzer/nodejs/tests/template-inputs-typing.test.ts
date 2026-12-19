@@ -30,7 +30,7 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       inputType: {
         type: "object",
         additionalProperties: false,
@@ -50,7 +50,6 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
       extends: "Repo.Find",
       schema: { type: "object", properties: {} },
       invoke: { kind: "Sql.Query", name: "x" },
@@ -66,7 +65,7 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       inputType: {
         type: "object",
         additionalProperties: false,
@@ -88,7 +87,7 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: {} },
       invoke: { kind: "Sql.Query", name: "x" },
       inputs: { sql: { __tagged: true, engine: "cel", source: "inputs.anything" } },
@@ -106,7 +105,7 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Create", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       inputType: {
         type: "object",
         additionalProperties: false,

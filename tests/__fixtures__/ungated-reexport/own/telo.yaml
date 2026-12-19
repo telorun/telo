@@ -3,7 +3,7 @@ metadata: { name: UngatedOwn }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: thing }

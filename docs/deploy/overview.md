@@ -36,7 +36,7 @@ A control plane hosted by your organization under its own domain, with Studio se
 
 On machines you run yourself, **`telo deploy`** does the steps below for you: it checks and packs the application, prepares its cache once, supplies its needs, and rolls it out behind a proxy with certificates. Where a platform of yours already runs containers, the default is **Docker**: hermetic, reproducible, portable across hosts, and the `telorun/node` image already ships the kernel — your Dockerfile only adds the manifest and its pre-installed controller cache.
 
-**Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Invocable` kinds only, and no need types — and is not a production path today.
+**Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Operation` kinds only, and no need types — and is not a production path today.
 
 **Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](/deploy/kubernetes) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](/deploy/production#kubernetes) has the manifest.
 

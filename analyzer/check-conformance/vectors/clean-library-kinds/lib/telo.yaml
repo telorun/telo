@@ -3,4 +3,4 @@ metadata: { name: KindsLib }
 ---
 kind: Telo.Definition
 metadata: { name: Shape }
-capability: Telo.Type
+extends: Telo.Type

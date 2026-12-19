@@ -13,11 +13,12 @@ import { isResolvedReference } from "@telorun/analyzer";
 import type { EvaluationContext } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
 import { recordDispatchExit } from "./failure-trace.js";
+import { entryPointOfInstance } from "./instance-entry-point.js";
 
 /** A boot entry whose ref slot Phase-5 injection already replaced with the live
- *  instance. Distinguished from a structural `{kind, name}` ref by its `run()`. */
-function isRunnableInstance(value: unknown): value is ResourceInstance {
-  return !!value && typeof value === "object" && typeof (value as { run?: unknown }).run === "function";
+ *  instance: one the kernel created, so it carries its role's entry point. */
+function isLiveInstance(value: unknown): value is ResourceInstance {
+  return !!value && typeof value === "object" && entryPointOfInstance(value) !== undefined;
 }
 
 /** Cycle-safe serialization for diagnostics: a live instance may be cyclic. */
@@ -72,8 +73,8 @@ export async function startBootEntries(
   };
   const startImported = async (alias: string, name: string) => {
     const inst = context.resolveImportedInstance(alias, name);
-    if (!inst || typeof inst.run !== "function") {
-      throw new Error(`Boot target '${alias}.${name}' is not a runnable exported instance`);
+    if (!inst) {
+      throw new Error(`Boot target '${alias}.${name}' is not an exported instance`);
     }
     await startResolved(inst, getRefIdentity(inst as object)?.kind ?? "", name);
   };
@@ -92,10 +93,10 @@ export async function startBootEntries(
         await startNamed(target);
         continue;
       }
-      // A bare `!ref` is injected as the live instance, which for a
-      // `Telo.Sequence` exposes both `run()` and `invoke()`: only a structural
-      // `{ invoke: <ref>, inputs }` spec (no `run`) is an inline invoke step.
-      if (!isRunnableInstance(target) && "invoke" in target && target.invoke !== undefined) {
+      // A bare `!ref` is injected as the live instance, which may expose an
+      // `invoke()`: only a structural `{ invoke: <ref>, inputs }` spec is an
+      // inline invoke step.
+      if (!isLiveInstance(target) && "invoke" in target && target.invoke !== undefined) {
         // Spread, so every field the dispatch-site shape carries is forwarded.
         const step: InvokeStep = {
           ...(target as InlineInvokeTarget),
@@ -118,7 +119,7 @@ export async function startBootEntries(
           predicateResult(context.expandWith(target.when, { steps }), `targets[${i}].when`)
         ) {
           const ref = target.ref as unknown;
-          if (isRunnableInstance(ref)) {
+          if (isLiveInstance(ref)) {
             await startInstance(ref, `target[${i}]`);
           } else {
             const r = ref && typeof ref === "object" ? (ref as { name: string; alias?: string }) : undefined;
@@ -130,7 +131,7 @@ export async function startBootEntries(
       }
       // Phase-5 injection resolves a bare `!ref` into the live instance before
       // boot; the structural ref forms remain when injection left them in place.
-      if (isRunnableInstance(target)) {
+      if (isLiveInstance(target)) {
         await startInstance(target, `target[${i}]`);
         continue;
       }

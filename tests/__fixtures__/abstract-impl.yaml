@@ -6,19 +6,16 @@ metadata:
 imports:
   # Pull in the abstract via alias. Any `extends` below resolves through this alias.
   AbstractLib: ./abstract-lib.yaml
-exports:
-  kinds:
-    - Shouter
+exports: { kinds: [Shouter] }
 ---
-# Canonical implementation: explicit lifecycle `capability` + `extends` to the abstract.
+# Canonical implementation: `extends` to the abstract.
 kind: Telo.Definition
-metadata:
-  name: Shouter
-capability: Telo.Invocable
+metadata: { name: Shouter }
 extends: AbstractLib.Greeter
 schema:
   type: object
-  properties:
-    prefix:
-      type: string
+  properties: { prefix: { type: string } }
   additionalProperties: false
+invoke: !ref greeting
+resources:
+  - { kind: Telo.Value, metadata: { name: greeting }, value: !cel "self.prefix" }

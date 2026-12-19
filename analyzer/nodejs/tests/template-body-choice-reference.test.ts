@@ -14,12 +14,12 @@ import type { ManifestSource } from "../src/types.js";
 
 const KINDS = (fallback: string) => `kind: Telo.Definition
 metadata: { name: Inner }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [target]
   properties:
-    target: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
 resources:
   - kind: Telo.Sequence
     metadata: { name: call }
@@ -31,11 +31,11 @@ invoke: !ref call
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    target: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
 resources:
   - kind: Self.Inner
     metadata: { name: inner }
@@ -57,7 +57,7 @@ schema: { type: string }
 ---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 `;
 
@@ -107,6 +107,11 @@ target: !ref Shape
 
   it("holds the body's fallback to the slot's kind at the body entry", async () => {
     const fallback = "kind: Self.Box\nmetadata: { name: fallback }";
-    expect(await findings(CONSUMERS, fallback)).toEqual([["REFERENCE_KIND_MISMATCH", "Wrapper", "resources[0].target.else"]]);
+    // The instance taking the fallback hands it on to the entry's step, which
+    // invokes it: a provider is no executable there either.
+    expect(await findings(CONSUMERS, fallback)).toEqual([
+      ["REFERENCE_KIND_MISMATCH", "Wrapper", "resources[0].target.else"],
+      ["REFERENCE_KIND_MISMATCH", "withoutTarget", ""],
+    ]);
   });
 });

@@ -2,8 +2,8 @@ import { Link } from "react-router";
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { RuntimeBadges } from "@/Badges";
-import { CapabilityLabel } from "@/Capability";
-import { modulePagePath } from "@/module-ref";
+import { RoleLabel } from "@/Role";
+import { implementsContract, modulePagePath } from "@/module-ref";
 import type { KindInfo } from "@/api";
 
 type Entry = KindInfo & { entry?: "kind" | "instance" | "application"; name?: string };
@@ -59,7 +59,7 @@ function KindDetail({ entry }: { entry: Entry }) {
             ready-made <code className="font-mono">{entry.kind}</code>
           </span>
         ) : (
-          <CapabilityLabel kind={entry} />
+          <RoleLabel kind={entry} />
         )}
       </div>
 
@@ -71,7 +71,7 @@ function KindDetail({ entry }: { entry: Entry }) {
         <p className="text-xs leading-relaxed text-muted-foreground">{entry.description}</p>
       )}
 
-      {entry.extends?.kind && (
+      {entry.extends && implementsContract(entry) && (
         <p className="text-xs text-muted-foreground">
           Implements <code className="font-mono text-foreground">{entry.extends.kind}</code>
           {entry.extends.ref && (

@@ -4,7 +4,7 @@
     "name": "Value",
     "description": "Returns a value shaped from its inputs — mapped fields, a built response body, joined text or a constant — with optional named intermediate values. Declares the input and result types it is checked against before it runs and at every call."
   },
-  "capability": "Telo.Invocable",
+  "extends": "Telo.Operation",
   "schema": {
     "type": "object",
     "properties": {

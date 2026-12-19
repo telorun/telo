@@ -27,7 +27,6 @@ metadata:
     a unix socket, or a host over HTTP or HTTPS with an optional path prefix —
     sending a bearer token when one is given. It speaks a small fixed set of
     Engine API requests, so a runner can serve the same endpoint per session.
-capability: Telo.Provider
 extends: Container.Engine
 controllers: [pkg:telo/local/js?path=./nodejs/docker.mjs&local_path=./nodejs/src/index.ts#Engine]
 schema:

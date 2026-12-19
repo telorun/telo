@@ -18,7 +18,6 @@ metadata:
   description: >-
     A titled banner: a heading over a muted caption, placed on a page as one
     section.
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

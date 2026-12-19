@@ -12,7 +12,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Raiser }
-capability: Telo.Invocable
+extends: Telo.Operation
 throws: { codes: { BOOM: { description: Always raised. } } }
 schema: { type: object }
 resources:

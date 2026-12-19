@@ -8,21 +8,16 @@ metadata:
   description: >-
     Fixture library exporting value sources composed from other value sources
     and from callable values.
-imports:
-  Run: ../../../modules/run
-exports:
-  kinds: [Greeting, Shouted, ShoutedWithInputs, Read]
+imports: { Run: ../../../modules/run }
+exports: { kinds: [Greeting, Shouted, ShoutedWithInputs, Read] }
 ---
 kind: Telo.Definition
 metadata:
   name: Greeting
   description: Provides a greeting for the name it is configured with.
-capability: Telo.Provider
-schema:
-  type: object
-  required: [who]
-  properties:
-    who: { type: string }
+extends: Telo.Provider
+schema: { type: object, required: [who], properties: { who: { type: string } } }
+outputType: { type: object, required: [greeting], properties: { greeting: { type: string } } }
 resources:
   - kind: Run.Value
     metadata: { name: text }
@@ -34,12 +29,8 @@ kind: Telo.Definition
 metadata:
   name: Shouted
   description: Provides another greeting source's text in upper case.
-capability: Telo.Provider
-schema:
-  type: object
-  required: [who]
-  properties:
-    who: { type: string }
+extends: Telo.Provider
+schema: { type: object, required: [who], properties: { who: { type: string } } }
 resources:
   - kind: Self.Greeting
     metadata: { name: inner }
@@ -54,31 +45,21 @@ kind: Telo.Definition
 metadata:
   name: ShoutedWithInputs
   description: Passes arguments to a greeting source that accepts none.
-capability: Telo.Provider
-schema:
-  type: object
-  required: [who]
-  properties:
-    who: { type: string }
+extends: Telo.Provider
+schema: { type: object, required: [who], properties: { who: { type: string } } }
 resources:
   - kind: Self.Greeting
     metadata: { name: inner }
     who: !cel "self.who"
 provide: !ref inner
-inputs:
-  loud: true
+inputs: { loud: true }
 ---
 kind: Telo.Definition
-metadata:
-  name: Read
-  description: Returns what the value source it holds provides.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./read.mjs#Read
+metadata: { name: Read, description: Returns what the value source it holds provides. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./read.mjs#Read]
 schema:
   type: object
   required: [source]
   additionalProperties: false
-  properties:
-    source:
-      x-telo-ref: { kind: Telo.Provider, use: call }
+  properties: { source: { x-telo-ref: { kind: Telo.Provider, use: call } } }

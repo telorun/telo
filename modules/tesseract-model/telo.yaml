@@ -33,7 +33,7 @@ metadata:
     A trained model file for the text-recognition engine, located by the absolute
     path of its `.traineddata` file, gzip-compressed or raw. A recognizer that
     references it reads and loads the file; declaring one reads nothing.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [data]

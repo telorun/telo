@@ -12,7 +12,6 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Model
-capability: Telo.Provider
 extends: Embedding.Model
 controllers:
   - pkg:npm/@telorun-test/fake-embedding@0.0.0?local_path=./nodejs#model

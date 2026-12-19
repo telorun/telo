@@ -6,17 +6,17 @@ exports:
 ---
 kind: Telo.Abstract
 metadata: { name: Desk }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Abstract
 metadata: { name: Channel }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Joins by its desk; its rota brings the pager and the calendar, and makes the
 # channels closed variants.
 kind: Telo.Definition
 metadata: { name: Escalator }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -41,26 +41,24 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Pager }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Email }
-capability: Telo.Provider
 extends: Self.Channel
 ---
 kind: Telo.Definition
 metadata: { name: Sms }
-capability: Telo.Provider
 extends: Self.Channel
 ---
 kind: Telo.Definition
 metadata: { name: Calendar }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Joins: the desk slot inside its target shape holds one value.
 kind: Telo.Definition
 metadata: { name: Audit }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { target: { $ref: "telo://Self/Target" } }
@@ -74,7 +72,7 @@ schema:
 # A desk slot inside a list of steps is no single-valued slot.
 kind: Telo.Definition
 metadata: { name: Drill }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { steps: { type: array, items: { $ref: "telo://Self/DrillStep" } } }
@@ -88,4 +86,4 @@ schema:
 # No slot, zone or template reaches it: never brought.
 kind: Telo.Definition
 metadata: { name: Idle }
-capability: Telo.Invocable
+extends: Telo.Operation

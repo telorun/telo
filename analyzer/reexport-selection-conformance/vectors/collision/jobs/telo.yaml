@@ -4,11 +4,11 @@ exports: { kinds: [Lane, Submit, Ledger], resources: [Packet] }
 ---
 kind: Telo.Abstract
 metadata: { name: Lane }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Submit }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Packet
 schema:
   type: object
@@ -16,7 +16,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Ledger }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties: { lane: { x-telo-ref: { kind: Self.Lane, use: dependency } } }

@@ -7,7 +7,7 @@ exports: { kinds: [Part, Box, Page] }
 ---
 kind: Telo.Definition
 metadata: { name: Part }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -26,7 +26,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -59,7 +59,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

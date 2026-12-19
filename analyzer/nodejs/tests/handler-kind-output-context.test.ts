@@ -9,7 +9,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const apiDef = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http-server" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -18,7 +18,7 @@ const apiDef = {
         items: {
           type: "object",
           properties: {
-            handler: { "x-telo-ref": "Telo.Invocable" },
+            handler: { "x-telo-ref": "Telo.Operation" },
             returns: {
               type: "array",
               "x-telo-context": {
@@ -49,7 +49,7 @@ const apiDef = {
 const callbackDef = {
   kind: "Telo.Definition",
   metadata: { name: "Callback", module: "oauth-client" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: {
     type: "object",
     additionalProperties: false,
@@ -106,14 +106,14 @@ describe("x-telo-context-ref-from falls back to the referenced kind", () => {
 const reviewedDef = {
   kind: "Telo.Definition",
   metadata: { name: "Reviewed", module: "review" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
       approver: {
         type: "object",
         properties: {
-          invoke: { "x-telo-ref": "Telo.Invocable" },
+          invoke: { "x-telo-ref": "Telo.Operation" },
           result: {
             type: "object",
             properties: { reason: { type: "string" } },
@@ -152,7 +152,7 @@ describe("x-telo-context-ref-from inside a nested object", () => {
 const rulesDef = {
   kind: "Telo.Definition",
   metadata: { name: "Rules", module: "review" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -161,7 +161,7 @@ const rulesDef = {
         items: {
           type: "object",
           properties: {
-            invoke: { "x-telo-ref": "Telo.Invocable" },
+            invoke: { "x-telo-ref": "Telo.Operation" },
             approver: {
               type: "object",
               properties: {
@@ -210,11 +210,11 @@ describe("x-telo-context-ref-from beneath an array item", () => {
 const deadLetterDef = {
   kind: "Telo.Definition",
   metadata: { name: "DeadLetter", module: "review" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
-      invoke: { "x-telo-ref": "Telo.Invocable" },
+      invoke: { "x-telo-ref": "Telo.Operation" },
       inputs: {
         type: "object",
         additionalProperties: true,

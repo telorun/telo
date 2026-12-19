@@ -25,7 +25,7 @@ const SRC = "/app/telo.yaml";
 const HANDLER_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Handler", module: "Billing" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: { price: { type: "number", "x-telo-eval": "runtime" } },

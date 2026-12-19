@@ -86,6 +86,10 @@ spec:
             - name: EMBEDDER_DIMENSIONS
               value: {{ .Values.embedder.dimensions | int64 | quote }}
             {{- end }}
+            {{- if not (kindIs "invalid" .Values.embedder.batchSize) }}
+            - name: EMBEDDER_BATCH_SIZE
+              value: {{ .Values.embedder.batchSize | int64 | quote }}
+            {{- end }}
             {{- with .Values.embedder.queryPrompt }}
             - name: EMBEDDER_QUERY_PROMPT
               value: {{ . | quote }}

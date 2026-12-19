@@ -5,7 +5,7 @@ One JSON file per built-in document, and one per shared schema fragment under
 every kind a manifest names without an import — `Telo.Application`,
 `Telo.Library`, `Telo.Definition`, `Telo.Abstract`, `Telo.Import`,
 `Telo.NeedType`, `Telo.CelEnvironment`, `Telo.JsonSchema`, `Telo.Function`, `Telo.Sequence`, `Telo.Target`, `Telo.Value`, the sinks,
-the capability abstracts, the kernel-declared need types — plus the fragments a
+the role abstracts, the kernel-declared need types — plus the fragments a
 schema points at with `$ref: "telo://manifest#/$defs/<Name>"`.
 
 The files live **here**, beside the language halves rather than inside either,
@@ -37,34 +37,35 @@ Each file is the built-in **in its authored form**, named `<metadata.name>.json`
 - `metadata.description` is search text, written for a reader who does not yet
   know the kind exists (the root `CLAUDE.md`'s description rules).
 - **No document carries `controllers:`** — the kernel implements every kind here.
-  The Node analyzer marks each `Telo.Definition` whose capability is a declarable
-  role as kernel-implemented when it registers it.
+  The Node analyzer marks each `Telo.Definition` whose role is declarable
+  as kernel-implemented when it registers it.
 - A fragment reference stays a reference (`$ref: "telo://manifest#/$defs/Step"`);
   expanding it is the analyzer's. A definition that `extends` another built-in
   declares only its own fields.
 
-## The capability roster
+## The role roster
 
-A capability names a lifecycle a kernel implements, so the set is closed and no
-module can add one. The **roster** is the `Telo.Abstract` documents carrying
-`declarable`:
+A role names a lifecycle a kernel implements, so the set is closed and no module
+can add one. A kind's role is the nearest role along its `extends:` chain. The
+**roster** is the `Telo.Abstract` documents carrying `declarable`; one that also
+states an `entryPoint` is a **role**, and `Telo.Executable`, the parent of
+`Telo.Operation` and `Telo.Task`, is not.
 
 | key             | meaning |
 | --------------- | ------- |
-| `capability`    | The entry's own name for a **role** (`Telo.Service` declares `capability: Telo.Service`). Absent for an entry that is no role — `Telo.Executable`, a slot constraint. |
-| `declarable`    | An authored `capability:` may name it. `false` for `Telo.Template` (the role of the built-in document kinds) and `Telo.Executable`. |
-| `throwsAllowed` | A kind of this role may declare `throws:` — its dispatch returns to a caller who can catch. |
-| `observedState` | When a resource of this role reports observed state (`status:`), required on every role: `dispatch` — once the kernel has dispatched it (`run()` or `invoke()`); `init` — from `init()` onward; `none` — never, since the kernel never dispatches it, so a kind of the role may not declare `status:`. |
-| `metadata.description` | What the role is. The editor shows it on hover, and `CAPABILITY_NOT_DECLARABLE` quotes it. |
+| `entryPoint`    | The method the kernel enters a kind of the role through: `invoke`, `run`, `start`, `provide`, `call`, `write`, `mount` or `none` (never entered). Absent for an entry that is no role. |
+| `extends`       | The roster entry this one sits under (`Telo.Executable` for `Telo.Operation` and `Telo.Task`). |
+| `declarable`    | A module kind may extend it. `false` for `Telo.Template` (the role of the built-in document kinds) and `Telo.Executable`. |
+| `throwsAllowed` | A kind of this role may declare a derived `throws:` union (`inherit` / `passthrough`): its dispatch returns to a caller who can catch. |
+| `observedState` | When a resource of this role reports observed state (`status:`), required on every role: `dispatch` — once the kernel has dispatched it; `init` — from `init()` onward; `none` — never, since the kernel never dispatches it, so a kind of the role may not declare `status:`. |
+| `metadata.description` | What the role is. The editor shows it on hover, and `EXTENDS_NOT_DECLARABLE` quotes it. |
 
-## Derived lists
+The readers derive every role list from these documents; the renderer checks that
+each `entryPoint` is one of the set above and that every role states
+`observedState`. Code never decides behaviour by a role's name, only by its
+`entryPoint`.
 
-Two lists are written as a marker and derived from the roster, never written out:
-`{ "$roster": "declarable" }` becomes the sorted names of the declarable roles,
-and `{ "$roster": "throwsAllowed" }` the sorted names of the roles whose
-`throwsAllowed` is true. The `Telo.Definition` and `Telo.Abstract` documents use
-them for the `capability:` enum and for the roles a `throws:` block is legal on.
-The renderer refuses an unknown flag; a reader refuses a marker left underived.
+## Derived values
 
 One map is derived from the CEL function catalog: `{ "$catalog": "libraries" }` becomes a
 schema property per library the catalog records, admitting each version that exists. The

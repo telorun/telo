@@ -10,7 +10,7 @@ metadata: { name: Painter }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

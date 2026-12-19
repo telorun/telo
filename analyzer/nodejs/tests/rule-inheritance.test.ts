@@ -22,7 +22,7 @@ const parent = (rules: Record<string, unknown>): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Parent", module: "own", source: "parent.yaml" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     controllers: ["pkg:telo/local/js?path=./x.mjs#Parent"],
     schema: { type: "object", additionalProperties: true, ...rules },
   }) as unknown as ResourceManifest;
@@ -42,7 +42,7 @@ const resource = (fields: Record<string, unknown> = {}): ResourceManifest =>
 const holder: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Holder", module: "own", source: "holder.yaml" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   controllers: ["pkg:telo/local/js?path=./x.mjs#Holder"],
   schema: {
     type: "object",

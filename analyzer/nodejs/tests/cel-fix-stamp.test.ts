@@ -15,7 +15,7 @@ describe("CEL fix stamping", () => {
   const definition = {
     kind: "Telo.Definition",
     metadata: { name: "Thing", module: "mod" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: { label: { type: "string", "x-telo-eval": "runtime" } },

@@ -8,12 +8,12 @@ metadata:
 kind: Telo.Abstract
 metadata:
   name: Service
-capability: Telo.Service
+entryPoint: start
 declarable: true
 
 ---
 kind: Telo.Abstract
 metadata:
   name: Template
-capability: Telo.Template
+entryPoint: none
 declarable: false

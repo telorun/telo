@@ -44,6 +44,7 @@ import { outErrLine, outLine, output } from "../output.js";
 import { fetchManifestHash } from "../manifest-hash.js";
 import { findModuleDoc } from "./manifest-imports.js";
 import { readLibraryReexports, readsImportClosure, type ReexportEntry } from "../library-reexports.js";
+import { readKindRoles, type KindRoleEntry } from "../kind-roles.js";
 import { composeModuleDocument } from "../bill-of-materials/composed-document.js";
 import { SBOM_INCOMPLETE } from "../bill-of-materials/incomplete-records.js";
 import { describeUnattributed, readArtifactBillOfMaterials } from "../bundle/module-bill-of-materials.js";
@@ -436,6 +437,11 @@ export interface ManifestJsonPayload {
    *  as an `Alias.Name` export, each with the module declaring it; `[]` when it
    *  re-exports nothing. Absent for an Application and the built-in vocabulary. */
   reexports?: ReexportEntry[];
+  /** Every kind the module's documents declare — each `Telo.Definition`,
+   *  `Telo.Abstract` and `Telo.NeedType` — by its bare `metadata.name`, with its
+   *  role: the nearest role along its `extends:` chain as `Telo.<Name>`, or
+   *  `null` when the chain reaches none. `[]` when it declares no kind. */
+  kinds: KindRoleEntry[];
 }
 
 /**
@@ -510,6 +516,12 @@ export async function buildManifestJsonPayload(
     reexports = readsImportClosure(moduleDoc) ? await reexportsOf() : [];
     if (!reexports) return undefined;
   }
+  const kinds = await readKindRoles(
+    ref,
+    docs.map((doc) => doc.toJSON()),
+    async () => (await loadCheckedGraph(ref, log))?.graph,
+  );
+  if (!kinds) return undefined;
   return {
     ref,
     cacheKey: local ? null : cacheKeyForRef(ref, text),
@@ -518,6 +530,7 @@ export async function buildManifestJsonPayload(
     runtime: builtins ? null : extractKindRuntimes(docs, log),
     application,
     ...(reexports ? { reexports } : {}),
+    kinds,
   };
 }
 
@@ -597,7 +610,8 @@ interface KindEntry {
    *  name), never a fixed dotted string. */
   name: string;
   module: string;
-  capability: string;
+  /** The nearest role along the kind's `extends:` chain, or `null` for none. */
+  role: string | null;
   abstract: boolean;
   exported: boolean;
   description?: string;
@@ -655,15 +669,16 @@ function extractKindRuntimes(docs: Document[], log: Logger): ModuleRuntimeReport
 }
 
 /** The resource kinds a module defines: each `Telo.Definition` / `Telo.Abstract`
- *  as its suffix, owning module, capability, export status, and description. A
+ *  as its suffix, owning module, role, export status, and description. A
  *  plain inspector — how a downstream consumer (e.g. the discovery hub) composes
  *  these facts into an embedding passage is that consumer's own concern. */
-function extractKinds(docs: Document[]): KindEntry[] {
+function extractKinds(docs: Document[], roles: readonly KindRoleEntry[]): KindEntry[] {
   const moduleDoc = findModuleDoc(docs);
   const moduleName = moduleDoc?.getIn(["metadata", "name"]);
   const prefix = typeof moduleName === "string" ? moduleName : "";
 
   const exported = new Set(toStringArray(moduleDoc?.getIn(["exports", "kinds"])));
+  const roleOf = new Map(roles.map((entry) => [entry.name, entry.role]));
 
   const out: KindEntry[] = [];
   for (const doc of docs) {
@@ -671,12 +686,11 @@ function extractKinds(docs: Document[]): KindEntry[] {
     if (kind !== "Telo.Definition" && kind !== "Telo.Abstract") continue;
     const name = doc.getIn(["metadata", "name"]);
     if (typeof name !== "string") continue;
-    const capability = doc.get("capability");
     const descRaw = doc.getIn(["metadata", "description"]);
     out.push({
       name,
       module: prefix,
-      capability: typeof capability === "string" ? capability : "",
+      role: roleOf.get(name) ?? null,
       abstract: kind === "Telo.Abstract",
       exported: exported.has(name),
       description: typeof descRaw === "string" ? descRaw.trim() : undefined,
@@ -701,7 +715,15 @@ async function runResources(argv: { ref: string; json: boolean }): Promise<void>
 
 async function runKinds(argv: { ref: string; json: boolean }): Promise<void> {
   const log = createLogger(false);
-  const kinds = extractKinds(parseDocs((await loadManifestText(argv.ref, log)).text));
+  const { ref, text } = await loadManifestText(argv.ref, log);
+  const docs = parseDocs(text);
+  const roles = await readKindRoles(
+    ref,
+    docs.map((doc) => doc.toJSON()),
+    async () => (await loadCheckedGraph(ref, log))?.graph,
+  );
+  if (!roles) return;
+  const kinds = extractKinds(docs, roles);
   if (argv.json || output().isJson) {
     output().document(kinds);
     return;
@@ -715,9 +737,9 @@ async function runKinds(argv: { ref: string; json: boolean }): Promise<void> {
   const alias = pascalCase(kinds[0].module) || "Alias";
   outErrLine(log.err.dim(`import as e.g. ${alias}: ${argv.ref} — then write ${alias}.<Kind>`));
   for (const k of kinds) {
-    const cap = k.abstract ? "abstract" : k.capability;
+    const label = k.abstract ? `abstract${k.role ? ` ${k.role}` : ""}` : (k.role ?? "no role");
     const badge = k.exported ? log.ok(" (exported)") : "";
-    outLine(`${k.name}  ${log.dim(cap)}${badge}`);
+    outLine(`${k.name}  ${log.dim(label)}${badge}`);
     if (k.description) outLine(`    ${log.dim(k.description.split("\n")[0])}`);
   }
 }
@@ -914,7 +936,7 @@ export function moduleCommand(yargs: Argv): Argv {
         )
         .command(
           "kinds <ref>",
-          "List the resource kinds a module defines (name, capability, exported)",
+          "List the resource kinds a module defines (name, role, exported)",
           (yy) =>
             yy
               .positional("ref", {

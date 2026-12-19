@@ -22,7 +22,7 @@ const TYPE_FIELD = { "x-telo-ref": { kind: "Telo.Type", use: "schema" } };
 const READER = {
   kind: "Telo.Definition",
   metadata: { name: "Reader", module: "test-fx" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: { contextType: TYPE_FIELD } },
 } as unknown as ResourceDefinition;
 
@@ -41,7 +41,7 @@ const contextInput = (from: unknown) => ({
 const TYPED = {
   kind: "Telo.Definition",
   metadata: { name: "Typed", module: "test-fx" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: { contextType: TYPE_FIELD } },
   inputType: contextInput("contextType"),
 } as unknown as ResourceDefinition;
@@ -50,7 +50,7 @@ const TYPED = {
 const CALLER = {
   kind: "Telo.Definition",
   metadata: { name: "Caller", module: "test-fx" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -66,7 +66,7 @@ const CALLER = {
 const HOST = {
   kind: "Telo.Definition",
   metadata: { name: "Host", module: "test-fx" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -171,7 +171,7 @@ describe("x-telo-value-schema-from inside a contract", () => {
     const misnamed = {
       kind: "Telo.Definition",
       metadata: { name: "MisnamedSlot", module: "App" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: {
@@ -304,7 +304,7 @@ describe("x-telo-value-schema-from inside a contract", () => {
       ({
         kind: "Telo.Definition",
         metadata: { name, module: "App" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: { type: "object", properties: { [field]: CALLER.schema!.properties!.readers } },
         inputType: { __ref: true, kind: "Telo.JsonSchema", name: "CallerInput" },
       }) as unknown as ResourceManifest;
@@ -319,7 +319,7 @@ describe("x-telo-value-schema-from inside a contract", () => {
       ({
         kind: "Telo.Definition",
         metadata: { name: "Named", module: "App" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: { type: "object" },
         inputType: { kind: "Telo.JsonSchema", schema: { type: "object", properties } },
       }) as unknown as ResourceManifest;
@@ -372,14 +372,14 @@ describe("an expression at an argument a reached type declares", () => {
     const operation = {
       kind: "Telo.Definition",
       metadata: { name: "Operation", module: "test-fx" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: { type: "object", properties: { inputModel: TYPE_FIELD } },
       inputType: { type: "object", "x-telo-value-schema-from": "inputModel" },
     } as unknown as ResourceDefinition;
     const grid = {
       kind: "Telo.Definition",
       metadata: { name: "Grid", module: "test-fx" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: {
@@ -422,7 +422,7 @@ describe("an expression at a member only a conjunct's map value declares", () =>
     const plain = {
       kind: "Telo.Definition",
       metadata: { name: "Plain", module: "test-fx" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { inputType: TYPE_FIELD } },
     } as unknown as ResourceDefinition;
     // The value of every member is a definition of the shape's own.
@@ -532,7 +532,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -543,7 +543,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -566,7 +566,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -580,7 +580,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -690,7 +690,7 @@ schema:
   const naming = (name: string, field: string) => `---
 kind: Telo.Definition
 metadata: { name: ${name} }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType: !ref Shared.CallerInput
@@ -759,7 +759,7 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: Producer }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -822,7 +822,7 @@ describe("a contract map keyed by the reached type's properties", () => {
   const scopedKind = {
     kind: "Telo.Definition",
     metadata: { name: "Scoped", module: "test-fx" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { model: TYPE_FIELD } },
     inputType: {
       kind: "Telo.JsonSchema",

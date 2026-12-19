@@ -6,24 +6,16 @@ metadata:
   name: TextSlotAccessorLib
   version: 1.0.0
   description: Fixture kinds whose accessor fields hold text.
-exports:
-  kinds: [Column, Tile]
-  resources: [Caption]
+exports: { kinds: [Column, Tile], resources: [Caption] }
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Caption
-schema:
-  type: object
-  properties:
-    text: { $ref: "telo://manifest#/$defs/Text" }
+metadata: { name: Caption }
+schema: { type: object, properties: { text: { $ref: "telo://manifest#/$defs/Text" } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Column
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Column
+metadata: { name: Column }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Column]
 schema:
   type: object
   properties:
@@ -33,11 +25,9 @@ schema:
       x-telo-context: { type: object, properties: { row: {} } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Tile
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Tile
+metadata: { name: Tile }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Tile]
 schema:
   type: object
   properties:

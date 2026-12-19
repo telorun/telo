@@ -9,7 +9,7 @@ const probeTree = async (node, ctx, out = []) => {
     const injected = isInvocable(node.target);
     const target = injected
       ? node.target
-      : ctx.resolveRef(node.target, isInvocable, () => `'target' of '${node.label}'`, "Telo.Invocable");
+      : ctx.resolveRef(node.target, isInvocable, () => `'target' of '${node.label}'`, "Telo.Operation");
     out.push({ label: node.label, injected, result: await target.invoke({}) });
   }
   for (const child of node.children ?? []) await probeTree(child, ctx, out);

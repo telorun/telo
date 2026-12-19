@@ -51,10 +51,10 @@ describe("the language router", () => {
     expect(harness.engine("0.103.0")!.opened()).toEqual([OWNER, PARTIAL]);
   });
 
-  // Generation 1 listed complete assignments, which read correctly as partial ones.
-  it("routes an owner to a published engine of editor protocol generation 1", async () => {
-    const registry = await fakeRegistry(["0.103.0"], {}, undefined, () => 1);
-    const harness = new RouterHarness({ fetch: registry.fetch, protocols: { "0.103.0": 1 } });
+  // Generation 2 differs in the view model's member names, which the host passes through.
+  it("routes an owner to a published engine of editor protocol generation 2", async () => {
+    const registry = await fakeRegistry(["0.103.0"], {}, undefined, () => 2);
+    const harness = new RouterHarness({ fetch: registry.fetch, protocols: { "0.103.0": 2 } });
     harness.requirements.set(OWNER, requirementsFor(OWNER, [OWNER], [{ module: OWNER, text: ">=0.103.0", min: "0.103.0" }]));
     await harness.initialize();
     await harness.router.markVersions();

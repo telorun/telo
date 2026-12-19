@@ -24,7 +24,7 @@ entries one declaration lists. Three annotations, none of which names a domain:
 kind: Telo.Definition
 metadata:
   name: Extraction
-capability: Telo.Invocable
+extends: Telo.Operation
 x-telo-schema-projection:
   entries: /fields
   key: type

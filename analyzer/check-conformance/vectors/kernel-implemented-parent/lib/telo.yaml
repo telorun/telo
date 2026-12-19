@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: SequenceChildLib }
+---
+kind: Telo.Definition
+metadata: { name: Flow }
+extends: Telo.Sequence
+---
+kind: Telo.Definition
+metadata: { name: Companion }
+extends: Telo.Executable

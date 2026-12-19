@@ -14,7 +14,6 @@ kind: Telo.Definition
 metadata:
   name: Rating
   description: A form field entering a bounded number as a row of stars.
-capability: Telo.Invocable
 extends: Ui.Field
 controllers: [pkg:telo/local/js?path=./rating.mjs#Rating]
 schema:
@@ -41,7 +40,6 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Attachment, description: A form field entering exactly one file. }
-capability: Telo.Invocable
 extends: Ui.Field
 controllers: [pkg:telo/local/js?path=./rating.mjs#Attachment]
 schema:

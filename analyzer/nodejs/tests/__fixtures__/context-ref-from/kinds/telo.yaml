@@ -6,7 +6,7 @@ exports: { kinds: [Sheet, Lookup, Write, Table, Feed, View, Editor] }
 ---
 kind: Telo.Definition
 metadata: { name: Sheet }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -15,7 +15,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Lookup }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -32,7 +32,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Write }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -43,7 +43,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -54,7 +54,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -63,7 +63,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: View }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -74,7 +74,7 @@ schema:
 # `b` reaches; closed and empty where the reached write declares no answer.
 kind: Telo.Definition
 metadata: { name: Editor }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

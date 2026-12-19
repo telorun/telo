@@ -72,7 +72,7 @@ describe("stripCompiledValues", () => {
         targets: {
           type: "array",
           items: {
-            "x-telo-ref": { kind: "Telo.Runnable", use: "call" },
+            "x-telo-ref": { kind: "Telo.Task", use: "call" },
             anyOf: [
               { type: "string" },
               { type: "object", required: ["kind", "name"] },

@@ -3,4 +3,4 @@ metadata: { name: UnresolvedAlias }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: *missing
+extends: *missing

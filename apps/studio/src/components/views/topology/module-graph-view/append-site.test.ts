@@ -10,7 +10,7 @@ const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
 
 const resolver: RefResolver = {
   acceptedKindsForRef: (target) =>
-    target === "Telo.Runnable"
+    target === "Telo.Task"
       ? new Set(["x.Job"])
       : target === "Telo.Executable"
         ? new Set(["x.Job", "x.Handler"])
@@ -25,8 +25,8 @@ const root = node("app", {
   ports: [
     {
       slot: "targets[]",
-      refs: ["Telo.Runnable"],
-      capabilities: [],
+      refs: ["Telo.Task"],
+      roles: [],
       array: true,
       class: "flow",
       slots: [],
@@ -43,7 +43,7 @@ describe("where a dropped resource lands in the Targets list", () => {
 
   it("is a bare entry for what the list starts, an invoke step for what it only calls", () => {
     expect(site.spellings).toEqual([
-      { concretePath: "targets[2]", refs: ["Telo.Runnable"] },
+      { concretePath: "targets[2]", refs: ["Telo.Task"] },
       { concretePath: "targets[2].invoke", refs: ["Telo.Executable"] },
     ]);
     expect(spellingFor(site, { kind: "x.Job" }, resolver)?.concretePath).toBe("targets[2]");
@@ -74,7 +74,7 @@ describe("which lists take a dropped resource", () => {
       {
         slot: "children[].query",
         refs: ["Acme.Query"],
-        capabilities: [],
+        roles: [],
         array: true,
         class: "flow",
         slots: [],
@@ -108,7 +108,7 @@ describe("which lists take a dropped resource", () => {
         {
           slot: "steps[].invoke",
           refs: ["Telo.Executable"],
-          capabilities: [],
+          roles: [],
           array: true,
           class: "flow",
           slots: [],

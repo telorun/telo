@@ -4,7 +4,7 @@
 
 ## What a storage module declares
 
-One kind with `extends: <Alias>.Store`, where `<Alias>` is its import of this module, and `capability: Telo.Provider`. Its schema is its own — a directory, a bucket and credentials, a connection — since the abstract declares none.
+One kind with `extends: <Alias>.Store`, where `<Alias>` is its import of this module, so it is a `Telo.Provider` like the abstract. Its schema is its own — a directory, a bucket and credentials, a connection — since the abstract declares none.
 
 ## How a store is recognised
 

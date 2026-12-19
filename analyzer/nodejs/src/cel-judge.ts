@@ -278,13 +278,12 @@ export class CelJudge {
     // The non-eval-field check applies to resource instances and to the module
     // documents, whose evaluated fields their built-in schema annotates; the
     // other structural kinds (kind documents, `Telo.Import`) carry CEL the
-    // kernel evaluates by other rules. The capability is INHERITED along
-    // `extends` — an inheritance kind writes none of its own.
+    // kernel evaluates by other rules. The role is the nearest along `extends`.
     const effective = w.defs.effectiveKindOf(definition);
-    const capability = effective ? effective.capability : definition?.capability;
+    const role = effective?.role;
     const schema = effective ? effective.schema : definition?.schema;
     this.ruleApplies =
-      !!schema && capability !== undefined && (capability !== "Telo.Template" || isModuleKind(m.kind as string));
+      !!schema && role !== undefined && (role !== "Telo.Template" || isModuleKind(m.kind as string));
     this.ownKind = definition !== undefined && w.rootModules.has(definition.metadata?.module as string);
     // The INHERITANCE-RESOLVED schema, not the kind's own: without `base:`, an
     // `extends` child is authored against merge(parent, own), so a CEL-bearing
@@ -492,7 +491,7 @@ export class CelJudge {
         // A Provider reports from `init()`, which completes before any
         // reader of it is created — so its status exists at startup and
         // needs nothing to start it. An unresolved target is no Provider.
-        if (reportsFromInit(reported?.capability)) continue;
+        if (reportsFromInit(reported?.role)) continue;
 
         if ((evalMode ?? w.bodyEvalModeAt(m as unknown as ResourceManifest, path)) === "compile") {
           diagnostics.push({

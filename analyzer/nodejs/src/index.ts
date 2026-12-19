@@ -422,7 +422,7 @@ export {
   effectiveContractField,
   effectiveStatusSchema,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
+  kindRole,
   isInheritedDelegation,
   mappingFieldFor,
   needsContractMapping,
@@ -438,11 +438,21 @@ export type {
 } from "./extends-resolution.js";
 // A template's `targets:`, read once for `telo check` and the kernel.
 export {
-  capabilityStartsTargets,
   templateTargetProblems,
   templateTargetsOf,
 } from "./template-targets.js";
+// What a definition's role says of its template body and its implementation,
+// read once for `telo check` and the kernel.
+export {
+  bodyTargetProblem,
+  kindImplementationMissing,
+  templateDispatchRoleProblems,
+  writesTemplateBody,
+  type TemplateDispatchRoleProblem,
+} from "./template-dispatch-role.js";
 export { nearestName } from "./nearest-name.js";
+// A derived throw union on a role no caller catches from, read once for `telo check` and the kernel.
+export { nonDispatchThrowsProblem } from "./validate-throws-coverage.js";
 // An ancestor's `throws:` as a ceiling, read once for `telo check` and the kernel.
 export {
   codesOutsideCeiling,
@@ -453,27 +463,39 @@ export {
   type DeclaredDisplayMessageEntry,
 } from "./throws-ceiling.js";
 export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
-// The closed capability roster, read from the built-in entries for `telo check`,
-// the kernel and the editor support alike.
+// The closed role roster, read from the built-in entries for `telo check`, the
+// kernel and the editor support alike.
 export {
+  answersCaller,
+  bodyTargetEntryPoints,
   builtinKindNames,
-  capabilityDescription,
-  capabilityProblem,
-  capabilityRoster,
-  declarableCapabilities,
-  isCapabilityRole,
+  declarableRoles,
+  entryPointOf,
+  extendsNotDeclarableProblem,
+  isDispatched,
+  isRole,
   isRosterEntry,
+  isStartSlot,
+  kindRoleMissingMessage,
   observedStateOf,
-  reportingCapabilities,
+  reportingRoles,
+  roleDescription,
+  roleRoster,
   rolesUnder,
-  throwsAllowedCapabilities,
-} from "./capability-roster.js";
+  slotRoles,
+  startsArgumentFree,
+  takesCallInputs,
+  templateBodyKeysOf,
+  throwsAllowedRoles,
+  TEMPLATE_DISPATCH_KEYS,
+} from "./role-roster.js";
 export type {
-  CapabilityProblem,
-  CapabilityProblemCode,
-  CapabilityRosterEntry,
+  EntryPoint,
   ObservedStateTiming,
-} from "./capability-roster.js";
+  RoleProblem,
+  RoleRosterEntry,
+  TemplateDispatchKey,
+} from "./role-roster.js";
 export type { TemplateTarget, TemplateTargetProblem } from "./template-targets.js";
 // A schema recursing in place, refused by `telo check` and by the kernel's
 // registration guards from one rule.
@@ -522,7 +544,7 @@ export type {
 // with the kernel so its definition-registration refusal and `telo check` cannot
 // drift — the `buildEvalPaths` / `evalPathCovers` precedent.
 export {
-  CALLABLE_CAPABILITY,
+  CALLABLE_ROLE,
   callableBodyField,
   claimsDeterministic,
   parameterSchemaOf,
@@ -616,6 +638,7 @@ export {
   resolveContract,
   resolveContractSchema,
   sensitivePaths,
+  unansweredSchema,
   withLiveValuesSkipped,
 } from "./invocation-contract.js";
 export type {
@@ -660,11 +683,11 @@ export type {
   ResourceChangeKind,
 } from "./manifest-diff.js";
 export {
-  AMBIENT_CAPABILITIES,
+  AMBIENT_ROLES,
   buildModuleGraph,
   contentKey,
   edgeClassOf,
-  isAmbientCapability,
+  isAmbientRole,
   isAmbientHold,
   isOrderedRow,
   isUnwired,
@@ -1243,7 +1266,7 @@ export {
   type ZoneRegion,
 } from "./resolve-zone-containment.js";
 export type { ZoneSlotIssue } from "./validate-zone-slots.js";
-export { REST_INPUTS_CODE, restInputsProblems, validateDynamicSelectors, validateRefSlotDeclarations } from "./validate-ref-slots.js";
+export { REST_INPUTS_CODE, restInputsProblems, slotRoleProblems, validateDynamicSelectors, validateRefSlotDeclarations } from "./validate-ref-slots.js";
 export { restInputsLiveMember, restInputsLiveMessage, restInputsSites } from "./rest-inputs-slot.js";
 export type { RestInputsSite } from "./rest-inputs-slot.js";
 export { producedOutputContract, referenceOutputRefusal } from "./validate-reference-output.js";

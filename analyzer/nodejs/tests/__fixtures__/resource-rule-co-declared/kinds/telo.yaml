@@ -6,7 +6,7 @@ exports: { kinds: [Gauge, Tagged, Renamed, Other] }
 ---
 kind: Telo.Definition
 metadata: { name: Gauge }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
@@ -31,6 +31,6 @@ base: { name: !cel "self.alias" }
 # Judged by no gauge rule, though it holds a name.
 kind: Telo.Definition
 metadata: { name: Other }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema: { type: object, properties: { name: { type: string } } }

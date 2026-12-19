@@ -10,10 +10,8 @@ metadata:
   description: >-
     Fixture library whose provider resource computes a route list holding
     handler references, which cannot carry a reference through CEL.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  resources: [probe]
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [probe] }
 ---
 kind: Telo.Definition
 metadata:
@@ -21,21 +19,18 @@ metadata:
   description: >-
     Holds a handler and a route list, each naming what it dispatches. A
     provider, so every field is evaluated once when the resource is created.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [handler, routes]
   properties:
-    handler:
-      x-telo-ref: { kind: Telo.Invocable, use: call }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
     routes:
       type: array
       items:
         type: object
         required: [handler]
-        properties:
-          handler:
-            x-telo-ref: { kind: Telo.Invocable, use: call }
+        properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Run.Value
     metadata: { name: reading }
@@ -46,19 +41,16 @@ provide: !ref reading
 # leaves no value at the slot at all — the position nothing reported. `handler`
 # beside it is written the one way that works.
 kind: Self.Bus
-metadata:
-  name: bus
+metadata: { name: bus }
 handler: !ref target
 routes: !cel "[{'handler': 'target'}]"
 ---
 kind: Run.Value
-metadata:
-  name: target
+metadata: { name: target }
 value: 1
 ---
 kind: Run.Sequence
-metadata:
-  name: probe
+metadata: { name: probe }
 steps:
   - name: read
     value: !cel "1"

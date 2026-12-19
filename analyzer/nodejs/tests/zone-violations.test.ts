@@ -27,13 +27,12 @@ const stepSlot = (attributes: Record<string, string>) => ({
 const runAbstract = {
   kind: "Telo.Abstract",
   metadata: { name: "Run", module: "Durable" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
 };
 
 const workflowDef = {
   kind: "Telo.Definition",
   metadata: { name: "Workflow", module: "Local" },
-  capability: "Telo.Invocable",
   extends: "Durable.Run",
   schema: {
     type: "object",
@@ -48,7 +47,6 @@ const workflowDef = {
 const unmarkedWorkflowDef = {
   kind: "Telo.Definition",
   metadata: { name: "Bare", module: "Local" },
-  capability: "Telo.Invocable",
   extends: "Durable.Run",
   schema: { type: "object", properties: { steps: stepSlot({}) } },
 };
@@ -56,7 +54,7 @@ const unmarkedWorkflowDef = {
 const leaseDef = {
   kind: "Telo.Definition",
   metadata: { name: "Critical", module: "Lease" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -72,7 +70,7 @@ const leaseDef = {
 const awaitDef = {
   kind: "Telo.Definition",
   metadata: { name: "Await", module: "Durable" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     "x-telo-requires-zone": {
@@ -90,7 +88,7 @@ const awaitDef = {
 const valueDef = {
   kind: "Telo.Definition",
   metadata: { name: "Value", module: "Durable" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     "x-telo-requires-zone": { zone: "Durable.Run", attributes: ["replayed"] },

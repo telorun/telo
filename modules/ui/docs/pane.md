@@ -1,7 +1,7 @@
 # Panes
 
 A pane is a piece of chrome: a navigation bar, a navigation column, an account
-menu, a footer of links. `Ui.Pane` is the abstract `Telo.Invocable` every pane
+menu, a footer of links. `Ui.Pane` is the abstract `Telo.Operation` every pane
 kind extends, and a `pane` node places one:
 
 ```yaml
@@ -121,7 +121,6 @@ nodes delivered per request, `iconAsset` for a glyph's file, and the
 ```yaml
 kind: Telo.Definition
 metadata: { name: Links }
-capability: Telo.Invocable
 extends: Ui.NavigationPane
 controllers: [pkg:telo/local/js?path=./nodejs/help.mjs&local_path=./nodejs/src/index.ts#LinksController]
 schema:

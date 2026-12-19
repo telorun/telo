@@ -114,7 +114,7 @@ function writeVaultApp(root: string): string {
       "---",
       "kind: Telo.Definition",
       "metadata: { name: Page }",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "controllers:",
       "  - pkg:telo/local/js?path=./nodejs/gallery.mjs&local_path=./nodejs/src/index.ts#Page",
       "schema: { type: object }",

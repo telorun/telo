@@ -27,20 +27,20 @@ empty — opts the kind into typed `.status` reads. A kind that declares nothing
 behaves exactly as before.
 
 Only a kind the kernel dispatches may declare it: a `Telo.Service` or
-`Telo.Runnable` (started by its `run()`), a `Telo.Invocable` (started by its
+`Telo.Task` (started by its `run()`), a `Telo.Operation` (started by its
 first invocation) and a `Telo.Provider` (from `init()`). A `Telo.Mount`,
 `Telo.Sink`, `Telo.Type` or `Telo.Callable` is never dispatched, so it never
 starts and nothing could report its observed state: a `status:` on one — its
 own, or inherited from a contract — is `OBSERVED_STATE_UNREPORTED`, and the
 kernel refuses the definition when it registers
-(`ERR_OBSERVED_STATE_UNREPORTED`). When each role reports is the capability
-roster's `observedState` (`dispatch`, `init` or `none`).
+(`ERR_OBSERVED_STATE_UNREPORTED`). When each role reports is the role's
+`observedState` (`dispatch`, `init` or `none`).
 
 ```yaml
 kind: Telo.Definition
 metadata:
   name: RedirectListener
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -103,7 +103,7 @@ Rules the kernel enforces:
   now. A declared field the call omits reads as missing, which is the truth —
   declare a sometimes-absent field with a nullable type and report it as `null`.
 - **Reporting before the resource has started is an error**
-  (`ERR_OBSERVED_STATE_BEFORE_START`) — for every capability but
+  (`ERR_OBSERVED_STATE_BEFORE_START`) — for every role but
   `Telo.Provider`. A resource starts when the kernel first dispatches it: its
   `run()`, or its `invoke()`, so a handler reports from the call it serves.
   Only a provider learns anything in `init()` (see
@@ -167,7 +167,7 @@ fields:
     path: /app
 ```
 
-Every other capability keeps the rules above unchanged.
+Every other role keeps the rules above unchanged.
 
 ## Templated kinds derive it with `observed:`
 
@@ -180,7 +180,7 @@ and `resources`, which there holds the body's own entries only:
 kind: Telo.Definition
 metadata:
   name: Tally
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 status:
   type: object
@@ -244,7 +244,7 @@ Cross-module reads are checked identically: an import's exported instances are
 typed under `resources.<Alias>.<name>.status`, so a typo there fails where it is
 written rather than at runtime.
 
-The first rule reads the access chain and the producer's capability — through
+The first rule reads the access chain and the producer's role — through
 `extends`, so a kind inheriting `Telo.Provider` counts — and a read whose target
 resolves to no declaration is refused, since nothing says it reports at startup.
 

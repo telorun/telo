@@ -42,7 +42,7 @@ metadata: { name: Shop, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers:
   - pkg:telo/local/js?path=./nodejs/shop.mjs&local_path=./nodejs/src/index.ts#Router
 schema:
@@ -54,7 +54,7 @@ schema:
         type: object
         properties:
           handler:
-            x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
           catches:
             type: array
             x-telo-outcome-list: catches
@@ -85,7 +85,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Lookup }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/shop.mjs&local_path=./nodejs/src/index.ts#Lookup
 throws:
@@ -158,7 +158,7 @@ metadata: { name: Kinds, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/kinds.mjs&local_path=./nodejs/src/index.ts#Thing
 schema:

@@ -13,7 +13,7 @@ metadata:
     listed, revoked and rotated with an overlap, or declared as digests.
 requires:
   # A bounded `Telo.Duration` (`exclusiveMinimum: 0s`) is first read in 0.129.0.
-  telo: ">=0.145.0"
+  telo: ">=unreleased"
 imports: { Auth: ../auth }
 exports:
   kinds: [KeySource, Store, DeclaredKeys, Verifier, Issue, List, Revoke, Rotate, Generate]
@@ -71,7 +71,7 @@ metadata:
     Where API keys are looked up by id: one key family under a prefix, with a
     closed vocabulary of scopes its keys may carry. A lookup answers with the
     stored digest, owner, scopes and expiry, or that there is no such key.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [prefix, scopes]
@@ -116,7 +116,6 @@ metadata:
     with its owner, scopes and optional expiry, so the plaintext key never enters
     the application. Keys are withdrawn by removing their entry. Nothing is
     stored, revoked or recorded as used.
-capability: Telo.Provider
 extends: Self.KeySource
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#DeclaredKeysController]
 schema:
@@ -165,7 +164,6 @@ metadata:
     chosen by its prefix, the digest compared in constant time, and revocation
     and expiry judged. Answers with the key's owner and scopes as the caller, or
     a refusal. An unreachable store throws.
-capability: Telo.Invocable
 extends: Auth.Verifier
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#VerifierController]
 throws:
@@ -205,7 +203,7 @@ metadata:
     expiry, storing only its digest. The key is returned once and cannot be read
     again. Refuses scopes outside the store's vocabulary and expiries beyond its
     maximum lifetime.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#IssueController]
 throws:
   codes:
@@ -255,7 +253,7 @@ metadata:
     Lists an owner's API keys, oldest first, one page at a time with an opaque
     cursor and a bounded default page size. Revoked and expired keys are
     included with their state; the secret and its digest are never returned.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#ListController]
 throws:
   codes:
@@ -298,7 +296,7 @@ metadata:
     Revokes an API key by its public id from the moment of the call, so every
     replica refuses it from its next request. Revoking a revoked key succeeds
     and keeps the first revocation; an unknown id is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#RevokeController]
 throws:
   codes:
@@ -342,7 +340,7 @@ metadata:
     label, in one atomic step: the old key keeps working for an overlap and
     then stops, so a holder can switch over without an outage. Returns the
     successor key once. A revoked or unknown key is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#RotateController]
 throws:
   codes:
@@ -400,7 +398,7 @@ metadata:
     Mints an API key for a prefix without any store, returning the key, its
     public id and its digest. Used once to write a declared key into a manifest:
     the digest and id go in the manifest, the key goes to its holder.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/api-key.mjs&local_path=./nodejs/src/index.ts#GenerateController]
 schema: { type: object, additionalProperties: false }
 inputType:

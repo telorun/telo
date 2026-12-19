@@ -3,7 +3,8 @@ metadata: { name: KnownFieldApp }
 ---
 kind: Telo.Definition
 metadata: { name: Choice }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-choice?local_path=./rust#choice"]
 schema:
   type: object
   properties:

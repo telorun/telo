@@ -5,13 +5,13 @@ metadata: { name: SchemaInPlaceCycleSlotLib, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
     handler:
       anyOf:
-        - { x-telo-ref: { kind: Telo.Invocable, use: call } }
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
         - { $ref: "#/$defs/Loop" }
   $defs: { Loop: { type: object, $ref: "#/$defs/Loop" } }
 ---

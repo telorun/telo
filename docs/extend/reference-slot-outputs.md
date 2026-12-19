@@ -34,9 +34,20 @@ verifiers:
 - `from`, optional, is a JSON Pointer into the output naming the value handed
   over (below). Without it, or as `""`, the whole output is.
 
-The target slot may accept any kind — `Telo.Executable` takes every invocable
-and runnable — because whether a target takes the member is judged where both
-ends are known: at each resource that declares them.
+A slot declaring `outputTo`, `inputType`, `outputType`, `passes` or `restInputs`
+takes operations (`Telo.Operation` or a kind extending it): a task takes no
+arguments and answers nothing, so declaring one of these keys on a slot whose
+kind admits a task — `Telo.Executable` included — is refused under that key's
+`X_TELO_REF_INVALID_*` code.
+
+The one spelling that is rewritten instead is a slot writing `kind:
+Telo.Executable`, as a single name, beside one of these keys: it loads as `kind:
+Telo.Operation` with the warning `X_TELO_REF_ADMITS_TASK`, and `telo migrate`
+writes it back.
+
+The target slot may be as open as `Telo.Operation`, which takes every
+operation, because whether a target takes the member is judged where both ends
+are known: at each resource that declares them.
 
 A stream is compared by its item: a source answering
 `{ x-telo-type: { name: Telo.Stream, of: <item> } }` fits a member typed as a
@@ -67,7 +78,7 @@ names that value:
 ```yaml
 source:
   x-telo-ref:
-    kind: Telo.Executable
+    kind: Telo.Operation
     use: call
     outputTo: { slot: /record, member: samples, from: /items }
 ```
@@ -129,7 +140,7 @@ only the rest. `inputType` on `x-telo-ref` declares them:
 ```yaml
 source:
   x-telo-ref:
-    kind: Telo.Executable
+    kind: Telo.Operation
     use: call
     inputs: /inputs
     inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
@@ -233,7 +244,7 @@ sources:
   type: object
   additionalProperties:
     x-telo-ref:
-      kind: Telo.Executable
+      kind: Telo.Operation
       use: call
       inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
       restInputs: data

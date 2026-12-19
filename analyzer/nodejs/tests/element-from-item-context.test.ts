@@ -32,7 +32,7 @@ function gridDef(columnBindings: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Grid", module: "probe" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: {
       type: "object",
       properties: {
@@ -213,7 +213,7 @@ describe("x-telo-context-element-from-item", () => {
     const wrapper = {
       kind: "Telo.Definition",
       metadata: { name: "Wrapper", module: "test" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: { type: "object", properties: { title: { type: "string" } } },
       resources: [
         {

@@ -48,7 +48,7 @@ metadata:
     Posts a JSON payload to a fixed URL and reports the response status. The URL
     and any standing headers belong to the resource; the payload is supplied per
     call. A non-2xx response raises.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

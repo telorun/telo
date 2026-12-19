@@ -1,0 +1,24 @@
+units:
+  cli: Added
+body: >-
+  `telo` reports a kind's role instead of its capability, and `telo describe` shows an
+  inline declaration as `declares <Kind>`.
+
+
+  - Breaking: `telo describe -o json` is `outlineVersion: 3`: its `inline` / `reference`
+  rows are replaced by a row's `declaration` / `declares`, and a kind's `capability` by
+  `role`.
+
+
+  - `telo module manifest --json` adds `kinds: [{ name, role }]`.
+
+
+  - Breaking: `telo module kinds --json` replaces `capability` with `role`, `null` for
+  none.
+
+
+  - `telo search` shows each matched kind's role, read from the hub's `role`.
+
+
+  - `telo migrate` rewrites `capability:`, `Telo.Invocable` and `Telo.Runnable` to the
+  new spellings.

@@ -149,7 +149,7 @@ unwind the frame but MUST NOT discard the instance: re-running construction woul
 repeat effects that construction, not initialization, performed — re-registering
 an import's alias, reloading its module, re-registering a template's children.
 
-**6.1.2 A `Telo.Provider` acquires in `init()`.** Every other capability
+**6.1.2 A `Telo.Provider` acquires in `init()`.** Every other role
 performs its observable I/O in `run()`. A provider has no `run()` — its `init()`
 is where it becomes what it provides — so it MAY acquire external resources there
 (a connection, a container), provided each acquisition is an effect whose inverse

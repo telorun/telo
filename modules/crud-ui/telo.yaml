@@ -44,7 +44,6 @@ metadata:
     and update bodies — the app-relative URL its REST API is mounted at, and
     how each related record is shown. Written once and used by admin screens,
     listings, filter bars and forms.
-capability: Telo.Provider
 extends: UiKit.CollectionSource
 schema:
   type: object
@@ -67,7 +66,6 @@ metadata:
     confirmed delete on every record. Columns, filters and related-record labels
     are derived from the data model, so a property added to it appears without
     an edit.
-capability: Telo.Provider
 extends: UiKit.Composite
 schema:
   type: object

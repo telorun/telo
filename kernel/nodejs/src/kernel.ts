@@ -63,7 +63,8 @@ import {
   readApplicationPorts,
   type ApplicationPortDeclaration,
   type PortTransport,
-  inheritedCapability,
+  kindRole,
+  entryPointOf,
   needGraphFromLoadedGraph,
   observationDeadline,
   needGraphScopeOf,
@@ -156,6 +157,7 @@ import {
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
 import { metricViewProblems, moduleIdentityOfDocument, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
+import { bindEntryPoint, refuseMissingEntryPoint } from "./instance-entry-point.js";
 import { fileURLToPath } from "node:url";
 import { KernelMeter } from "./metrics/kernel-meter.js";
 import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
@@ -278,7 +280,7 @@ import {
   refuseInPlaceCycleDefinition,
   refuseInPlaceCycleInstance,
 } from "./controllers/resource-definition/in-place-cycle-guard.js";
-import { refuseUndeclarableCapability } from "./controllers/resource-definition/kind-document-guard.js";
+import { refuseUndeclarableExtends } from "./controllers/resource-definition/kind-document-guard.js";
 import { decodeResourceLiterals, type LiteralDecodingHost } from "./resource-literal-decoding.js";
 import { bindFunction, functionContextOf } from "./function-binding.js";
 import { refuseNonShapeReferences } from "./refuse-non-shape-references.js";
@@ -1008,7 +1010,7 @@ export class Kernel implements IKernel {
     }
     const openedBy = scopeOpenedByProblems(
       definition,
-      definition.capability ?? inheritedCapability(definition, this.scopedDefResolver()),
+      kindRole(definition, this.scopedDefResolver()),
     );
     if (openedBy.length > 0) {
       throw new RuntimeError(
@@ -2768,10 +2770,8 @@ export class Kernel implements IKernel {
     const attaching = (listed ?? []).filter((entry) => entry.attach);
     if (attaching.length === 0) {
       const closable = instance as { close?: () => Promise<void> };
-      if (
-        this.registry.effectiveKindOf(definition)?.capability === "Telo.Sink" &&
-        typeof closable.close === "function"
-      ) {
+      const role = this.registry.effectiveKindOf(definition)?.role;
+      if (entryPointOf(role) === "write" && typeof closable.close === "function") {
         await ctx
           .effect("unattached sink", async () => ({ result: undefined, inverse: () => closable.close!() }))
           .perform();
@@ -3050,7 +3050,7 @@ export class Kernel implements IKernel {
   }
 
   /**
-   * Run the manifest's `targets` (Telo.Service / Telo.Runnable instances).
+   * Run the manifest's `targets` (services, tasks and operations).
    * Emits Kernel.Starting before, Kernel.Started after.
    *
    * Throws ERR_KERNEL_STATE_INVALID if called before `boot()` completes, after
@@ -3267,7 +3267,7 @@ export class Kernel implements IKernel {
   }
 
   /**
-   * Invoke a Telo.Invocable resource by `<kind>.<name>` (dot-form) or
+   * Invoke a Telo.Operation resource by `<kind>.<name>` (dot-form) or
    * `{ kind, name }`. Resolves through the root module context, so the same
    * dispatch, error path, and event emission that controller-to-controller
    * invokes use apply here too.
@@ -3924,7 +3924,7 @@ export class Kernel implements IKernel {
         if (!canonical) {
           return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${kindModule}' declares or imports.` };
         }
-        if (view.effectiveKind(canonical)?.capability === "Telo.Template") {
+        if (view.effectiveKind(canonical)?.role === "Telo.Template") {
           return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
         }
         return { kind: canonical };
@@ -4068,7 +4068,7 @@ export class Kernel implements IKernel {
     if (!definition || !configSchema) {
       throw new RuntimeError("ERR_FATAL", `${label}: the judged kind '${resource.kind}' has no schema.`);
     }
-    const parentDef = effective?.capability ? this.controllers.getDefinition(effective.capability) : undefined;
+    const parentDef = effective?.role ? this.controllers.getDefinition(effective.role) : undefined;
     const shapes = this.registry.shapeLookup;
     const sites = mergeCelEvalSites(
       parentDef?.schema ? celEvalSites(parentDef.schema, shapes) : NO_CEL_EVAL_SITES,
@@ -4266,9 +4266,9 @@ export class Kernel implements IKernel {
     const kindModule = mappedBy?.writer ?? findEnclosingModule(evalContext) ?? this.rootContext;
     const resolvedKind = this.resolveDeclaredKind(kindModule, kind);
 
-    // A kind document names a lifecycle role the roster holds, or nothing else
-    // about it is worth reading — refused before its schema is.
-    refuseUndeclarableCapability(resource);
+    // A kind document extending a parent no module kind may extend is refused
+    // before its schema is.
+    refuseUndeclarableExtends(resource);
 
     // A callable instance answers for the signature and determinism claim it
     // declares — the rules `telo check` reports, read rather than restated.
@@ -4355,23 +4355,21 @@ export class Kernel implements IKernel {
       );
     }
     // What the kind means along `extends` — the schema an instance is written
-    // against, and the capability whose role schema adds its own eval sites.
+    // against, and the role whose schema adds its own eval sites.
     const effective = this.registry.effectiveKindOf(this.registry.resolveDefinition(resolvedKind));
     const configSchema = effective?.schema as Record<string, unknown> | undefined;
     if (!configSchema?.type) {
       throw new Error(`No schema defined for kind ${kind}`);
     }
 
-    // Resolve eval paths from x-telo-eval annotations in the capability's and the kind's schema
-    const parentDef = effective?.capability
-      ? this.controllers.getDefinition(effective.capability)
-      : undefined;
+    // Resolve eval paths from x-telo-eval annotations in the role's and the kind's schema
+    const parentDef = effective?.role ? this.controllers.getDefinition(effective.role) : undefined;
     // Named shapes are read through the configuration view of the context that
     // declares the kind, the lookup `telo check` reads them through for that
     // configuration, so both halves see the same sites.
     const view = this.analysisViewOf(kindModule, kind);
     const shapes = view.shapeLookup;
-    // Every place the kind evaluates: its capability's and its own sites, and a
+    // Every place the kind evaluates: its role's and its own sites, and a
     // base-form child's own fields, compile-eval without annotation — the rule
     // is the analyzer's, shared so `telo check` and dispatch agree on it.
     // Regions cover what a controller evaluates per call without `x-telo-eval`
@@ -4383,7 +4381,7 @@ export class Kernel implements IKernel {
       implicitEvalSites(definition),
     );
     const sites: CelEvalSites =
-      effective?.capability === "Telo.Template" ? { ...kindSites, regions: [] } : kindSites;
+      effective?.role === "Telo.Template" ? { ...kindSites, regions: [] } : kindSites;
     const { compile, runtime, regions } = sites;
     // Fields whose value is named, never evaluated: kept out of the compile
     // expansion below and handed to the controller as bindings. The regions
@@ -4843,15 +4841,27 @@ export class Kernel implements IKernel {
         ...(originPointer === undefined ? {} : { pointer: originPointer }),
       });
       (ctx as ResourceContextImpl).bindResourceIdentity(handle, resolvedKind, processedResource);
+      // Dispatch is nominal: the instance is entered only through its role's
+      // entry point, which its controller must implement.
+      const role = this.registry.effectiveKindOf(definition)?.role;
+      const entryPoint = entryPointOf(role);
+      if (role !== undefined && entryPoint !== undefined) {
+        refuseMissingEntryPoint(
+          instance,
+          entryPoint,
+          role,
+          resourceLabel,
+          effectiveContractField(definition, this.scopedDefResolver(), "outputType") !== undefined,
+        );
+        bindEntryPoint(instance, entryPoint);
+      }
       // The observations this instance owes the kernel: one per concrete pointer
-      // at an observing slot, due by the deadline its capability has.
+      // at an observing slot, due by the deadline its role's entry point has.
       const observing = observingPointers(this.referenceSitesIn(kindModule, processedResource));
       if (observing.size > 0) {
         const tracker = new NeedObservations(
           `${printKind(resolvedKind, this.kindNames, String(processedResource.kind))} '${(processedResource.metadata?.name as string | undefined) ?? "<unnamed>"}'`,
-          observationDeadline(
-            this.registry.effectiveKindOf(definition)?.capability,
-          ),
+          observationDeadline(this.registry.effectiveKindOf(definition)?.role),
           observing,
         );
         (ctx as ResourceContextImpl).bindNeedObservations(tracker);
@@ -4905,15 +4915,15 @@ export class Kernel implements IKernel {
     // here rather than dereferenced: this used to be a non-null assertion, and it
     // failed as `undefined is not an object (evaluating 'instance.invoke.bind')`
     // against the kernel's own source, naming neither the kind nor the field.
-    // Method presence rather than declared capability, because the kernel
-    // dispatches on the method — a Provider that implements `invoke` is bound
-    // exactly like an Invocable.
-    if (typeof instance.invoke !== "function") {
+    // Read off the role's entry point, which is how the kernel dispatches: a
+    // kind entered any other way is never called with inputs.
+    const runtimeRole = this.registry.effectiveKindOf(definition)?.role;
+    if (entryPointOf(runtimeRole) !== "invoke") {
       throw new RuntimeError(
         "ERR_RUNTIME_EVAL_WITHOUT_INVOKE",
         `Kind ${resolvedKind} declares 'x-telo-eval: runtime' (at ${runtime.join(", ")}), but its resources have no invoke() — ` +
           `runtime evaluation expands a call's inputs, and run() / provide() take none. ` +
-          `Use 'x-telo-eval: compile' for a value resolved once when the resource is created, or give the kind an invocable controller.`,
+          `Use 'x-telo-eval: compile' for a value resolved once when the resource is created, or make the kind a 'Telo.Operation'.`,
       );
     }
 
@@ -4925,7 +4935,8 @@ export class Kernel implements IKernel {
     // Every argument is forwarded: `invoke(inputs, ctx)` carries the
     // InvokeContext (cancellation, tracing) as its second parameter, and a
     // wrapper that declares only `inputs` silently drops it.
-    const originalInvoke = instance.invoke.bind(instance);
+    refuseMissingEntryPoint(instance, "invoke", runtimeRole!, resourceLabel, false);
+    const originalInvoke = instance.invoke!.bind(instance);
     instance.invoke = async (inputs: any, ...rest: unknown[]) => {
       const expanded = evalContext.expandPaths(inputs as Record<string, unknown>, [...runtime]);
       return (originalInvoke as (i: any, ...r: unknown[]) => Promise<unknown>)(expanded, ...rest);

@@ -4,9 +4,10 @@
 //! `../../nodejs/src/definition-registration.ts`, made once per analysed root into a fresh
 //! registry, as every analysis here registers once.
 //!
-//! Each registered definition carries the capability roster's verdict on it, its reference-slot
-//! problems (`validate_ref_slots`) and its scope-slot problems (`SCOPE_SLOT_MISPLACED`,
-//! `SCOPE_OPENED_BY_INVALID`, the capability read against what is registered so far). Node's
+//! Each registered definition carries the role roster's verdict on its `extends:`, its
+//! reference-slot problems (`validate_ref_slots`) and its scope-slot problems
+//! (`SCOPE_SLOT_MISPLACED`, `SCOPE_OPENED_BY_INVALID`, the role read against what is registered so
+//! far). Node's
 //! registration also reads each definition's reference-constraint and zone-slot problems, its
 //! serializable and retry-for annotations and its referrer rules, registers every evaluation
 //! environment, and shares every library's own declarations with the registry; none of those
@@ -23,8 +24,8 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
-use crate::capability_roster::{capability_problem, CapabilityProblem};
-use crate::extends_resolution::inherited_capability_by;
+use crate::extends_resolution::kind_role;
+use crate::role_roster::{extends_not_declarable_problem, RoleProblem};
 use crate::kind_spelling::printed_kind_in;
 use crate::resolve_schema_ref_kinds::with_canonical_annotation_kinds;
 use crate::resolve_schema_type_refs::registered_definition_copy;
@@ -48,7 +49,8 @@ pub struct RegisteredDefinition<'g> {
     pub module: Option<&'g str>,
     /// The file it is written in.
     pub source: &'g str,
-    pub capability: Option<CapabilityProblem>,
+    /// `EXTENDS_NOT_DECLARABLE`: an `extends:` naming a roster entry no module kind may extend.
+    pub extends_role: Option<RoleProblem>,
     /// The `x-telo-ref` annotations' own refusals.
     pub ref_slot_issues: Vec<RefSlotIssue>,
     /// `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
@@ -235,11 +237,10 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
         }
         // Read against what is registered so far, so a parent declared later in the plane is not
         // yet known here.
-        let capability = inherited_capability_by(Some(&declared), &|kind: &str| {
+        let role = kind_role(Some(&declared), &|kind: &str| {
             registry.resolve(kind).or_else(|| registry.resolve(&scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string())))
-        })
-        .map(|capability| capability.text());
-        for problem in scope_opened_by_problems(m, capability.as_deref()) {
+        });
+        for problem in scope_opened_by_problems(m, role.as_deref()) {
             slot_diagnostics.push(at("SCOPE_OPENED_BY_INVALID", format!("{} {}", printed_kind_in(kind, document.module), problem.message), problem.path));
         }
         let canonical_extends = declared.extends().map(|extends| scope.resolve_kind(extends).unwrap_or_else(|| extends.to_string()));
@@ -251,8 +252,9 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
             manifest: m,
             module: document.module,
             source: document.source,
-            // The closed roster: a `capability:` names a lifecycle role a kernel implements.
-            capability: capability_problem(m.get("capability"), m.get("extends").is_some()),
+            // A built-in's own chain is the vocabulary's; a module kind may extend only a
+            // declarable role, or the kernel refuses it at registration.
+            extends_role: if document.module == Some(TELO_BUILTIN_MODULE) { None } else { extends_not_declarable_problem(m.get("extends")) },
             ref_slot_issues: validate_ref_slot_declarations(m),
             slot_diagnostics,
         });
@@ -336,8 +338,8 @@ mod tests {
         let app = json!({ "kind": "Telo.Application", "metadata": { "name": "App" } });
         let lib_import = json!({ "kind": "Telo.Import", "metadata": { "name": "Lib" }, "source": "./lib" });
         let base_import = json!({ "kind": "Telo.Import", "metadata": { "name": "Base" }, "source": "../base" });
-        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "capability": "Telo.Invocable" });
-        let memory = json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "capability": "Telo.Invokable", "extends": "Base.Store" });
+        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "extends": "Telo.Executable" });
+        let memory = json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "extends": "Base.Store" });
         let mut gated = import(&lib_import, "/app/telo.yaml", "App", Some("lib"));
         gated.import.exported_kinds = Some(vec!["Memory".to_string()]);
         let plane = [
@@ -361,18 +363,18 @@ mod tests {
         let found: Vec<(&str, Option<&str>)> = registration
             .definitions
             .iter()
-            .map(|d| (d.manifest["metadata"]["name"].as_str().unwrap(), d.capability.as_ref().map(|c| c.code)))
+            .map(|d| (d.manifest["metadata"]["name"].as_str().unwrap(), d.extends_role.as_ref().map(|c| c.code)))
             .collect();
-        assert_eq!(found, [("Store", None), ("Memory", Some("CAPABILITY_UNKNOWN"))]);
+        assert_eq!(found, [("Store", Some("EXTENDS_NOT_DECLARABLE")), ("Memory", None)]);
     }
 
     #[test]
-    fn registers_a_need_type_as_a_kind_but_judges_no_capability_on_it() {
+    fn registers_a_need_type_as_a_provider_kind_but_judges_no_role_on_it() {
         let app = json!({ "kind": "Telo.Application", "metadata": { "name": "App" } });
         let need = json!({ "kind": "Telo.NeedType", "metadata": { "name": "Access" }, "fields": {} });
         let plane = [stamped(&app, "/app/telo.yaml", None), stamped(&need, "/app/telo.yaml", Some("App"))];
         let registration = register_definitions(&plane, DefinitionRegistry::new());
         assert!(registration.definitions.is_empty());
-        assert_eq!(registration.registry.resolve("App.Access").and_then(|d| d.capability()), Some("Telo.Provider"));
+        assert_eq!(registration.registry.resolve("App.Access").and_then(|d| d.extends()), Some("Telo.Provider"));
     }
 }

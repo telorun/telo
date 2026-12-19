@@ -1,12 +1,7 @@
 kind: Telo.Library
-metadata:
-  name: ProviderTemplateLib
-  version: 1.0.0
-exports:
-  kinds:
-    - TokenProvider
-imports:
-  Run: ../../../../../../modules/run
+metadata: { name: ProviderTemplateLib, version: 1.0.0 }
+exports: { kinds: [TokenProvider] }
+imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -15,17 +10,15 @@ metadata:
     Test fixture: a template-form provider WITH a top-level `result:` mapping,
     which rewrites the child's raw value into a bearer token before `provide()`
     returns it.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [ secret ]
   additionalProperties: true
-  properties:
-    secret: { type: string }
+  properties: { secret: { type: string } }
 resources:
   - kind: Run.Value
-    metadata:
-      name: source
+    metadata: { name: source }
     value:
       raw: !cel "self.secret"
 provide: !ref source

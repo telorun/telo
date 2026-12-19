@@ -12,7 +12,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -269,13 +269,13 @@ describe("`inputs` in a step body's scope", () => {
   const withCapability = (capability: string, name = "Sequence") => ({
     ...sequenceDef,
     metadata: { name, module: "run" },
-    capability,
+    extends: capability,
   });
 
   const scriptDef = {
     kind: "Telo.Definition",
     metadata: { name: "Script", module: "javascript" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     outputType: {
       type: "object",
       properties: { n: { type: "integer" } },
@@ -351,7 +351,7 @@ describe("`inputs` in a step body's scope", () => {
     const template = {
       kind: "Telo.Definition",
       metadata: { name: "Op", module: "lib" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object" },
       resources: [
         readsInputs("run.Daemon", { metadata: { name: "daemon" } }),
@@ -368,7 +368,7 @@ describe("`inputs` in a step body's scope", () => {
 
   it("is out of scope at a compile-eval field of an Invocable kind", () => {
     const def = {
-      ...withCapability("Telo.Invocable"),
+      ...withCapability("Telo.Operation"),
       schema: {
         ...(sequenceDef as any).schema,
         properties: {

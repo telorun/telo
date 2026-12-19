@@ -10,6 +10,7 @@ metadata:
     front matter, API payloads. Multi-document files come back as a list of documents
     in source order, and invalid input fails with the parser's line and column rather
     than silently.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Parse] }
 ---
 # Yaml.Parse — UTF-8 string → parsed YAML documents. Multi-doc-aware
@@ -21,7 +22,7 @@ metadata:
     Parses YAML text into plain data, returning every document in the source in order,
     so multi-document files need no special handling. Invalid input raises with the
     parser's position.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/yaml.mjs&local_path=./nodejs/src/index.ts#Parse]
 throws:
   codes:

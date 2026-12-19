@@ -16,7 +16,7 @@ value: hidden
 ---
 kind: Telo.Definition
 metadata: { name: Holder, description: A kind whose reference slot names a kind the library removed. }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { source: { x-telo-ref: { kind: Lib.Gone, use: dependency } } }

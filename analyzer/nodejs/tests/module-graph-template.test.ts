@@ -32,7 +32,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Job
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/@telorun/fixture@0.1.0#Job
 schema:
@@ -41,7 +41,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Poller
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/@telorun/fixture@0.1.0#Poller
 schema:
@@ -55,7 +55,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: App
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
 resources:
@@ -95,10 +95,10 @@ describe("a template body as a module graph", () => {
     const graph = await templateGraphOf(LIBRARY, "App");
     const id = (name: string) => graph.nodes.find((n) => !n.root && n.name === name)?.id;
 
-    expect(graph.nodes.filter((n) => !n.root).map((n) => [n.name, n.capability])).toEqual([
-      ["job", "Telo.Invocable"],
-      ["poller", "Telo.Runnable"],
-      ["idle", "Telo.Runnable"],
+    expect(graph.nodes.filter((n) => !n.root).map((n) => [n.name, n.role])).toEqual([
+      ["job", "Telo.Operation"],
+      ["poller", "Telo.Task"],
+      ["idle", "Telo.Task"],
     ]);
     expect(
       graph.edges
@@ -132,7 +132,7 @@ metadata: { name: unused }
 kind: Telo.Definition
 metadata:
   name: Outer
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
 resources:
@@ -164,7 +164,7 @@ resources:
 kind: Telo.Definition
 metadata:
   name: Seq
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/@telorun/fixture@0.1.0#Seq
 schema:
@@ -185,7 +185,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Relay
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -226,7 +226,7 @@ run: !ref flow
 kind: Telo.Definition
 metadata:
   name: Chain
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/@telorun/fixture@0.1.0#Chain
 schema:
@@ -244,7 +244,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Deep
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -373,7 +373,7 @@ run: !ref chain
 kind: Telo.Definition
 metadata:
   name: Handler
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
 resources:
@@ -384,7 +384,7 @@ invoke: !ref work
 kind: Telo.Definition
 metadata:
   name: Source
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
 resources:
@@ -413,7 +413,7 @@ resources:
       [work, "flow", "invoke", root.rows[0]!.id, false],
     ]);
 
-    // Unwritten, the slot is still the row its capability dispatches through.
+    // Unwritten, the slot is still the row its role dispatches through.
     const source = await templateGraphOf(text, "Source");
     expect(source.root!.rows).toMatchObject([{ kind: "reference", name: "provide", path: "provide" }]);
     expect(source.root!.rows[0]!.target).toBeUndefined();

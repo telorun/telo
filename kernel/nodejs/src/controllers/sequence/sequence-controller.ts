@@ -88,14 +88,8 @@ class Sequence {
     this.engine.resolveInvokes(this.resource.steps);
   }
 
-  /** A boot run. Its context is the kernel's boot cancellation, forwarded so an
-   *  interrupt ends a run parked in a retry backoff; its inputs are the input
-   *  contract applied to `{}`, absent when the sequence declares none. */
-  async run(invokeCtx?: InvokeContext, inputs?: Record<string, unknown>): Promise<void> {
-    await this.execute({}, { inputs: inputs ?? {} }, invokeCtx, () => undefined);
-  }
-
-  /** The invocation context is forwarded to the step leaf, so a retry backoff
+  /** A sequence is a `Telo.Operation`: a boot entry invokes it once with `{}`.
+   *  The invocation context is forwarded to the step leaf, so a retry backoff
    *  between two attempts is a cancellation point too. */
   async invoke(inputs: Record<string, unknown>, invokeCtx?: InvokeContext): Promise<unknown> {
     const steps: Record<string, unknown> = {};

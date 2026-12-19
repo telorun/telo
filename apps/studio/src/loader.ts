@@ -99,7 +99,7 @@ export {
   isWorkspaceModule,
   moduleOwningFile,
   moduleSubtree,
-  resolveCapability,
+  resolveRole,
 } from "./loader/queries";
 export type { ImportableLibrary } from "./loader/queries";
 export { buildFileTree } from "./loader/file-tree";

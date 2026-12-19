@@ -1,4 +1,4 @@
-import { builtinDocumentSchema, capabilityStartsTargets } from "@telorun/analyzer";
+import { builtinDocumentSchema, entryPointOf, templateBodyKeysOf } from "@telorun/analyzer";
 import { ArrowLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
@@ -275,7 +275,7 @@ export function TemplateCanvas({
                 withCreatedEntries(
                   body,
                   writes,
-                  (kind, taken) => suggestedResourceName(kind, viewData.kinds.get(kind)?.capability, taken),
+                  (kind, taken) => suggestedResourceName(kind, viewData.kinds.get(kind)?.role, taken),
                   (kind) => newDeclarationMembers(viewData.kinds, kind),
                   isRoot,
                 ),
@@ -312,7 +312,7 @@ export function TemplateCanvas({
       innerViewData.manifest.resources.map((resource) => ({
         kind: resource.kind,
         name: resource.name,
-        capability: viewData.kinds.get(resource.kind)?.capability || undefined,
+        role: viewData.kinds.get(resource.kind)?.role || undefined,
         config: resource.fields,
       })),
     [innerViewData, viewData],
@@ -331,7 +331,7 @@ export function TemplateCanvas({
    *  the kind has: its `targets:` when its instance runs, else its dispatch slot. */
   const drawsModuleRoot =
     !!graphRoot?.display &&
-    (!!dispatchRow(template.graph) || capabilityStartsTargets(template.capability));
+    (!!dispatchRow(template.graph) || startsTargets(template.role));
 
   const outerIsEditable = canvas.isEditableModule;
   const isEditableModule = useCallback(
@@ -377,7 +377,7 @@ export function TemplateCanvas({
     onFindModule: undefined,
     onOpenTemplate: undefined,
     bootWritable:
-      editable && capabilityStartsTargets(template.capability),
+      editable && startsTargets(template.role),
     drawsModuleRoot,
   };
 
@@ -422,6 +422,11 @@ function refusing(write: () => void): void {
   }
 }
 
+/** Whether a kind of `role` writes a `targets:` list its instance starts. */
+function startsTargets(role: string | undefined): boolean {
+  return templateBodyKeysOf(entryPointOf(role)).includes("targets");
+}
+
 /** The `Telo.Definition` document's own schema — the template root's. */
 const DEFINITION_SCHEMA = builtinDocumentSchema("Definition");
 
@@ -451,7 +456,7 @@ function templateKind(template: TemplateGraph): AvailableKind {
     fullKind: template.kindId,
     alias: template.module ?? template.name,
     kindName: template.name,
-    capability: template.capability ?? "",
+    role: template.role ?? "",
     schema: (schema && typeof schema === "object" ? schema : {}) as Record<string, unknown>,
     categories: [],
   };

@@ -1,17 +1,12 @@
 # Every refusal a template definition is owed with no consumer.
 kind: Telo.Library
-metadata:
-  name: Refusals
-imports:
-  Http: ../../../../../modules/http-server
-  Run: ../../../../../modules/run
-exports:
-  kinds: [Choices, Repeats]
+metadata: { name: Refusals }
+imports: { Http: ../../../../../modules/http-server, Run: ../../../../../modules/run }
+exports: { kinds: [Choices, Repeats] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Choices
-capability: Telo.Service
+metadata: { name: Choices }
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -25,27 +20,18 @@ resources:
     metadata: { name: server }
     switch: !cel "self.mode"
     cases:
-      a:
-        kind: Http.Server
-        listen: { port: 8080 }
-      c:
-        kind: Http.Server
-        listen: { port: 8081 }
+      a: { kind: Http.Server, listen: { port: 8080 } }
+      c: { kind: Http.Server, listen: { port: 8081 } }
   - !switch
     metadata: { name: other }
     switch: !cel "self.flavour"
-    cases:
-      x:
-        kind: Http.Server
-        listen: { port: 8082 }
+    cases: { x: { kind: Http.Server, listen: { port: 8082 } } }
   - kind: Http.Server
     metadata: { name: third }
     listen:
       port: !switch
         switch: !cel "self.mode"
-        cases:
-          a: 9000
-          b: 9001
+        cases: { a: 9000, b: 9001 }
     mounts:
       - !switch
         switch: !cel "self.mode"
@@ -70,9 +56,8 @@ resources:
 targets: [!ref server]
 ---
 kind: Telo.Definition
-metadata:
-  name: Repeats
-capability: Telo.Mount
+metadata: { name: Repeats }
+extends: Telo.Mount
 schema:
   type: object
   properties:
@@ -83,7 +68,7 @@ schema:
         type: object
         properties:
           path: { type: string }
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
 resources:
   - kind: Http.Api
     metadata: { name: api }
@@ -112,13 +97,10 @@ resources:
           returns: [{ status: 200 }]
       - !for-each
         in: !cel "self.items"
-        emit:
-          kind: Telo.Value
-          metadata: { name: named }
+        emit: { kind: Telo.Value, metadata: { name: named } }
   - kind: Telo.Value
     metadata: { name: bound }
-    bindings:
-      each: 1
+    bindings: { each: 1 }
     value:
       - !for-each
         in: !cel "self.items"

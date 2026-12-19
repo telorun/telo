@@ -12,7 +12,7 @@ then: { kind: Telo.JsonSchema, schema: { type: string } }
 ---
 kind: Telo.Definition
 metadata: { name: Format }
-capability: Telo.Callable
+extends: Telo.Callable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Format]
 deterministic: true
 schema: { type: object, properties: { returns: { type: object } } }

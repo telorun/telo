@@ -17,19 +17,19 @@ const definition = (name: string, fields: Record<string, unknown>) => ({
 });
 
 const raiseDef = definition("Raise", {
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   controllers: ["pkg:npm/raise@1.0.0"],
   throws: { codes: { RAISED: {} } },
   schema: { type: "object", properties: {} },
 });
 const otherDef = definition("Other", {
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   controllers: ["pkg:npm/other@1.0.0"],
   throws: { codes: { OTHER: {} } },
   schema: { type: "object", properties: {} },
 });
 const stepsDef = definition("Steps", {
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   controllers: ["pkg:npm/steps@1.0.0"],
   throws: { inherit: true },
   schema: {

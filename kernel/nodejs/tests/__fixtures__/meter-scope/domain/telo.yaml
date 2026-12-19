@@ -6,6 +6,6 @@ exports: { kinds: [Probe] }
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
 schema: { type: object, additionalProperties: false }

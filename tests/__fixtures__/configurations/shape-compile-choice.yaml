@@ -14,6 +14,6 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema: { type: object, properties: { payload: { $ref: "telo://Self/Payload" } } }

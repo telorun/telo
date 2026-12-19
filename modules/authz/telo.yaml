@@ -13,7 +13,7 @@ metadata:
     without granting beyond what the administrator holds, checks an action inside a
     handler, lists what a caller may do, and refuses a mistyped permission or role
     before the application runs.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth }
 exports:
   kinds: [CelPolicy, Permissions, RoleLookup, DeclaredRoles, RoleStore, CreateRole, GetRole, ListRoles, UpdateRole, DeleteRole, AssignmentLookup, DeclaredAssignments, AssignmentStore, Assign, Unassign, ListAssignments, RbacPolicy, Authorize, GetEffectivePermissions]
@@ -35,7 +35,6 @@ metadata:
     and the scopes a denied caller would need. The first rule whose condition
     holds decides; when none does the action is denied. The caller is null for an
     anonymous request, so reading it needs a guard.
-capability: Telo.Invocable
 extends: Auth.Policy
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#CelPolicyController]
 throws:
@@ -107,7 +106,7 @@ metadata:
     optional description for a role editor. Referenced by the policy that decides
     from them; a mistyped permission in a route or a role is refused before the
     application runs. Published as its reading `permissions`.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#PermissionsController]
 schema:
   type: object
@@ -131,7 +130,7 @@ metadata:
     Answers, for a set of role names, the permissions each name it holds grants,
     and does nothing else. A name it does not hold is absent from the answer,
     never an error.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -141,7 +140,6 @@ metadata:
     role granting a permission the policy's permissions do not declare is refused
     by the check. A role is flat: it grants exactly what it lists, with no
     inheritance and no wildcards.
-capability: Telo.Provider
 extends: Self.RoleLookup
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#DeclaredRolesController]
 schema:
@@ -235,7 +233,6 @@ metadata:
     deleted at run time, with the permission vocabulary every write is checked
     against. Answers the permissions each role it holds grants, like any role
     lookup.
-capability: Telo.Provider
 extends: Self.RoleLookup
 schema:
   type: object
@@ -263,7 +260,7 @@ metadata:
     Refuses a name the store holds, a permission the store's vocabulary lacks and
     any permission the caller named by `by` does not itself hold under the policy;
     a refused call writes nothing. Returns the role.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#CreateRoleController]
 throws:
   codes:
@@ -330,7 +327,7 @@ metadata:
   description: >-
     Reads a stored role by name, with the permissions it grants and who created and
     last changed it. Refuses a name the store does not hold.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#GetRoleController]
 throws:
   codes:
@@ -366,7 +363,7 @@ metadata:
     Lists the stored roles in name order, one page at a time with an opaque cursor
     and a bounded default page size. Only the store's own rows are listed, so a
     stored role a declared one shadows appears though it grants nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#ListRolesController]
 throws:
   codes:
@@ -410,7 +407,7 @@ metadata:
     permission the store's vocabulary lacks and any permission the caller named by
     `by` does not hold under the policy; a refused call writes nothing. Returns the
     role.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#UpdateRoleController]
 throws:
   codes:
@@ -478,7 +475,7 @@ metadata:
     Deletes a stored role by name and answers whether it existed. Assignments of
     the role are left in place: they grant nothing and are still listed, and
     creating the name again restores them.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#DeleteRoleController]
 throws:
   codes:
@@ -517,7 +514,7 @@ metadata:
     Looks up the roles held by a caller, named by its issuer and subject, and
     does nothing else. An assignment names a role by name only, so it knows
     nothing of what the role grants.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -527,7 +524,6 @@ metadata:
     for this application's own callers when no issuer is named. A caller of
     another issuer with the same subject never receives them. A role no role
     lookup of the policy declares is refused by the check.
-capability: Telo.Provider
 extends: Self.AssignmentLookup
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#DeclaredAssignmentsController]
 schema:
@@ -564,7 +560,6 @@ metadata:
     Role assignments kept in a store that can also be granted, revoked and listed
     at run time, for the callers of every issuer at once. Answers the roles held
     by a caller, like any assignment lookup.
-capability: Telo.Provider
 extends: Self.AssignmentLookup
 ---
 kind: Telo.Definition
@@ -575,7 +570,7 @@ metadata:
     grant was new. Refuses a role no role lookup of the policy holds and any
     permission of the role the administrator named by `by` does not hold under the
     policy; a refused call writes nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#AssignController]
 throws:
   codes:
@@ -640,7 +635,7 @@ metadata:
     Revokes a role of a caller named by issuer and subject from the store and
     answers whether the store held the assignment. A declared assignment is not
     the store's and is never removed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#UnassignController]
 throws:
   codes:
@@ -682,7 +677,7 @@ metadata:
     Lists the stored assignments, optionally of one issuer, one caller or one role,
     in issuer, subject and role order, one page at a time with an opaque cursor and
     a bounded default page size. A role that was deleted is still listed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#ListAssignmentsController]
 throws:
   codes:
@@ -730,7 +725,6 @@ metadata:
     subject, never from what a token asserts, and are read on every request, so a
     revocation holds at the next one. A mistyped permission is refused by the
     check; an anonymous request is denied.
-capability: Telo.Invocable
 extends: Auth.Policy
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#RbacPolicyController]
 throws:
@@ -784,7 +778,7 @@ metadata:
     can follow what the handler has read. Returns nothing when allowed; a denial
     throws, carrying the policy's reason and the scopes the caller lacks. A
     failure of the policy itself passes through unchanged.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#AuthorizeController]
 throws:
   inherit: true
@@ -821,7 +815,7 @@ metadata:
     caller's issuer and subject, resolved exactly as the policy decides a
     request. Both lists are in name order. A lookup that cannot be read is an
     error, never an empty answer.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/index.ts#GetEffectivePermissionsController]
 throws:
   codes:

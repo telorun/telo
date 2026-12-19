@@ -2,23 +2,18 @@
 # would have no member.
 kind: Telo.Library
 metadata: { name: FamilyEmitLib }
-imports:
-  Run: ../../../../../modules/run
-exports:
-  kinds: [Tasks]
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Tasks] }
 ---
 kind: Telo.Definition
 metadata: { name: Tasks }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
     jobs:
       type: object
-      additionalProperties:
-        type: object
-        properties:
-          on: { type: boolean }
+      additionalProperties: { type: object, properties: { on: { type: boolean } } }
 resources:
   - !for-each
     metadata: { name: tasks }
@@ -28,8 +23,7 @@ resources:
       then:
         kind: Run.Sequence
         steps:
-          - name: noop
-            value: 1
+          - { name: noop, value: 1 }
 targets:
   - !for-each
     in: !cel "self.jobs"

@@ -23,10 +23,10 @@ const shape = { kind: "Telo.JsonSchema", schema: SAMPLE };
 const derived = (direction: string) => ({
   kind: "Telo.Definition",
   metadata: { name: "Derived", module: "Acme" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
-    properties: { source: { "x-telo-ref": { kind: "Telo.Invocable", use: "schema" } } },
+    properties: { source: { "x-telo-ref": { kind: "Telo.Operation", use: "schema" } } },
     "x-telo-synthesized-schema": { omit: { from: `0/source/${direction}` }, names: ["time"] },
   },
 });
@@ -51,7 +51,7 @@ function synthesized(direction: string, definitions: Record<string, any>[], sour
 const operation = (fields: Record<string, unknown> = {}) => ({
   kind: "Telo.Definition",
   metadata: { name: "Op", module: "Acme" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   ...fields,
 });
 

@@ -10,33 +10,22 @@ metadata:
   description: >-
     Fixture library whose two resources depend on each other, which the kernel
     refuses at boot and this library's own `telo check` reports.
-imports:
-  Run: ../../../../../modules/run
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Link
-capability: Telo.Invocable
+metadata: { name: Link }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    next:
-      x-telo-ref:
-        kind: Self.Link
-        use: dependency
+  properties: { next: { x-telo-ref: { kind: Self.Link, use: dependency } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: ok
+  - { kind: Run.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Self.Link
-metadata:
-  name: first
+metadata: { name: first }
 next: !ref second
 ---
 kind: Self.Link
-metadata:
-  name: second
+metadata: { name: second }
 next: !ref first

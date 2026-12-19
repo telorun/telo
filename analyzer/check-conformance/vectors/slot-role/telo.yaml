@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: SlotRole }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    answer: { x-telo-ref: { kind: Telo.Task, use: call, outputType: { type: object } } }
+    called: { x-telo-ref: { kind: Telo.Operation, use: call, inputType: { type: object, properties: { time: { type: string } } } } }

@@ -25,9 +25,10 @@ context: { type: object, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./probe.mjs#Card
+outputType: { type: object }
 schema:
   type: object
   properties:
@@ -39,7 +40,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 schema:
   type: object
   properties:
@@ -57,7 +59,7 @@ provide: !ref inner
 ---
 kind: Telo.Definition
 metadata: { name: WrapTwice }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

@@ -12,7 +12,7 @@ Keep API keys in a table of the application's own database, so every replica see
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `ApiKeySql.Store` | Provider (abstract) | A durable key store: `connection`, `schema`, `table`, `name`, `retention`, plus `prefix`, `scopes` and `maxLifetime` from `ApiKey.Store`. Implemented by each engine module's `Store`. |
 

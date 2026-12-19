@@ -125,6 +125,43 @@ function withAnnotationKinds(value: unknown, path: string, map: KindMap): unknow
 }
 
 /**
+ * Where every kind the annotations of `value` name is written, as a key path
+ * from `value`'s root with the name found there — the positions
+ * {@link withCanonicalAnnotationKinds} maps, read through the same walk so the
+ * two cannot disagree about where an annotation names a kind.
+ */
+export function annotationKindPositions(value: unknown): { readonly path: (string | number)[]; readonly kind: string }[] {
+  const found: string[] = [];
+  const marker = (index: number) => `${KIND_MARKER}${index}`;
+  const marked = withAnnotationKinds(value, "", (kind, annotation) => {
+    if (annotation === "environment") return undefined;
+    found.push(kind);
+    return marker(found.length - 1);
+  });
+  const out: { path: (string | number)[]; kind: string }[] = [];
+  if (found.length === 0) return out;
+  const walk = (node: unknown, path: (string | number)[]): void => {
+    if (typeof node === "string") {
+      if (node.startsWith(KIND_MARKER)) out.push({ path, kind: found[Number(node.slice(KIND_MARKER.length))]! });
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => walk(item, [...path, i]));
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    const prototype = Object.getPrototypeOf(node);
+    if (prototype !== Object.prototype && prototype !== null) return;
+    for (const [key, child] of Object.entries(node)) walk(child, [...path, key]);
+  };
+  walk(marked, []);
+  return out;
+}
+
+/** A stand-in no written kind can equal, carrying the index of the name it replaced. */
+const KIND_MARKER = "\u0000telo-kind-name:";
+
+/**
  * `definition` with every kind its annotations name — and every evaluation
  * environment an `x-telo-eval` names — canonical, the `<module>.<Name>` key the
  * definition registry is keyed by, resolved in

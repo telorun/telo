@@ -5,22 +5,19 @@ metadata:
   name: LegacyLists
   version: 1.0.0
   description: Fixture library declaring answer lists with the bare element-from-item spelling.
-exports:
-  kinds: [Lists]
+exports: { kinds: [Lists] }
 ---
 kind: Telo.Definition
 metadata:
   name: Lists
   description: Draws lists of rows read from an answer, one column per value.
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Lists
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Lists]
 schema:
   type: object
   additionalProperties: false
   properties:
-    outputModel:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+    outputModel: { x-telo-ref: { kind: Telo.Type, use: schema } }
     lists:
       type: array
       items:
@@ -33,8 +30,7 @@ schema:
             x-telo-eval: accessor
             x-telo-context:
               type: object
-              properties:
-                result: { x-telo-context-from-root: "outputModel" }
+              properties: { result: { x-telo-context-from-root: "outputModel" } }
           columns:
             type: array
             x-telo-context:
@@ -46,5 +42,4 @@ schema:
               type: object
               additionalProperties: false
               required: [value]
-              properties:
-                value: { x-telo-eval: accessor }
+              properties: { value: { x-telo-eval: accessor } }

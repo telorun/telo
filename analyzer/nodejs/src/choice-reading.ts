@@ -2067,7 +2067,7 @@ function isChoiceValue(value: unknown): boolean {
 }
 
 function describeLevel(level: NameLevel): string {
-  return level === "type" ? "type (a kind whose capability is Telo.Type)" : "resource instance";
+  return level === "type" ? "type (a kind extending Telo.Type)" : "resource instance";
 }
 
 /** Every `!if` / `!switch` outside template bodies, outermost first. */

@@ -29,8 +29,8 @@ function viewDataFor(resources: { kind: string; name: string; fields: Record<str
       imports: [],
     },
     kinds: new Map([
-      ["Acme.Api", { fullKind: "Acme.Api", schema: apiSchema, capability: "Telo.Mount" }],
-      ["Acme.Map", { fullKind: "Acme.Map", schema: mapSchema, capability: "Telo.Invocable" }],
+      ["Acme.Api", { fullKind: "Acme.Api", schema: apiSchema, role: "Telo.Mount" }],
+      ["Acme.Map", { fullKind: "Acme.Map", schema: mapSchema, role: "Telo.Operation" }],
     ]),
     importedConfig: new Map(),
     sourceFiles: [],

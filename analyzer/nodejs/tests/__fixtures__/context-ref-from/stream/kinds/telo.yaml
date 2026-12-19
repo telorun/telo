@@ -15,7 +15,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Series }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -26,7 +26,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: WindowedSeries }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -37,7 +37,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: IntegerTimeSeries }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object, required: [time], properties: { time: { type: integer } } }
 outputType: { x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/Sample" } } }
@@ -46,7 +46,7 @@ schema: { type: object, additionalProperties: false }
 # Answers one sample, no collection.
 kind: Telo.Definition
 metadata: { name: Snapshot }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
 outputType: { $ref: "telo://Self/Sample" }
@@ -54,7 +54,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Rule }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -63,7 +63,7 @@ schema:
   properties:
     source:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: call
         inputs: /inputs
         inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
@@ -88,13 +88,13 @@ schema:
 # A member past `*`: the labels of each sample.
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
     check:
       type: boolean
       x-telo-eval: runtime
@@ -106,13 +106,13 @@ schema:
 # `*` over a type that is no collection keeps the node's own keywords.
 kind: Telo.Definition
 metadata: { name: Peek }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
     check:
       type: boolean
       x-telo-eval: runtime
@@ -129,11 +129,11 @@ schema:
 # A value held to the type past the slot: each sample's labels.
 kind: Telo.Definition
 metadata: { name: Baseline }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
     labels: { x-telo-value-schema-from: /source/outputType/*/labels }

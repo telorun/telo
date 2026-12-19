@@ -16,7 +16,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Say
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./say.mjs#say
 schema:

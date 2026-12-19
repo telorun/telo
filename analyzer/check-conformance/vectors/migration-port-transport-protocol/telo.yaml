@@ -14,11 +14,12 @@ endpoints:
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invokable
+extends: Telo.Invokable
 ---
 kind: Telo.Definition
 metadata: { name: Listener }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-listener?local_path=./rust#listener"]
 schema:
   type: object
   properties:

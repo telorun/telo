@@ -50,10 +50,10 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Navigate }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { href: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { url: { type: string } } }

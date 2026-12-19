@@ -66,7 +66,7 @@ controllers:
 
 ## Functions
 
-A callable kind (`capability: Telo.Callable` with `controllers:`) is implemented by the `Function` trait: `Config`, `Args` and `Output` are your own serde types, `create(config, ctx)` builds one instance per resource, and `call(&self, args)` answers one CEL call — synchronously, since a CEL expression has nowhere to wait. `#[function(entry = "…")]` exports it under the entry a PURL's `#fragment` names; the entry defaults to the snake_case of the type.
+A callable kind (`extends: Telo.Callable` with `controllers:`) is implemented by the `Function` trait: `Config`, `Args` and `Output` are your own serde types, `create(config, ctx)` builds one instance per resource, and `call(&self, args)` answers one CEL call — synchronously, since a CEL expression has nowhere to wait. `#[function(entry = "…")]` exports it under the entry a PURL's `#fragment` names; the entry defaults to the snake_case of the type.
 
 ```rust
 use serde::Deserialize;
@@ -130,7 +130,7 @@ Omit it and the entry defaults to the snake_case of the type, *and* the crate's 
 
 The entry means the same thing on both backends. Natively it names the exported C symbol; under napi it becomes the export *namespace*, so the Node loader projects `module.<entry>.create`. That is also what lets one crate carry several controllers under napi, where every bridge would otherwise export a flat `create` / `register`.
 
-The SDK covers `Telo.Invocable` (`invoke`), `Telo.Service` and `Telo.Runnable` (`init` and `run`). `Mount`, `Provider` and `Sink` are not yet in the trait set and are added as controllers need them. The Rust kernel hosts `Telo.Invocable` alone: it refuses every other capability at load, and refuses a controller defining `init` when it creates one, since `abi=telo-3` has no slot to call it through.
+The SDK covers `Telo.Operation` (`invoke`), `Telo.Service` and `Telo.Task` (`init` and `run`). `Mount`, `Provider` and `Sink` are not yet in the trait set and are added as controllers need them. The Rust kernel hosts `Telo.Operation` alone: it refuses every other role at load (`ERR_ROLE_UNSUPPORTED`), and refuses a controller defining `init` when it creates one, since `abi=telo-3` has no slot to call it through.
 
 ## Services and runnables
 
@@ -196,7 +196,7 @@ Under napi the bridge exports `run` as `runWith(ctx, invokeCtx)`, which the Node
 
 ## Errors
 
-Telo distinguishes two kinds of failure from an `Invocable` / `Runnable`:
+Telo distinguishes two kinds of failure from an operation or a task:
 
 - **Operational failures** — anything other than a declared domain error. In the current Rust surface, this is any `ControllerError` whose `code` is not declared in the controller's `Telo.Definition`, plus panics, I/O failures, validator rejections (`ERR_VALIDATION_FAILED`), and serde errors (`ERR_JSON`). These propagate to the kernel's infrastructure layer (HTTP → Fastify 5xx, sequence → bubbles up) and represent bugs or environment failure.
 - **Domain failures** — errors whose `code` is part of the invocable's public contract (e.g. `UNAUTHORIZED`, `EXPIRED`). Route handlers match on the code via `catches:` entries; sequences handle them in `try`/`catch`. The Node.js SDK exposes a dedicated `InvokeError` type for this channel; the Rust SDK uses `ControllerError` with a declared `code` for now, and will gain a structured-error type matching the Node.js shape as the channel solidifies on the Rust side.
@@ -224,7 +224,7 @@ Controllers that return domain errors **must** declare their codes in their `Tel
 ```yaml
 kind: Telo.Definition
 metadata: { name: VerifyToken }
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     UNAUTHORIZED: { description: Missing or invalid token. }

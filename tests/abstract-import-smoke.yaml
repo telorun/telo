@@ -1,19 +1,15 @@
 kind: Telo.Application
-metadata:
-  name: AbstractImportSmokeTest
-  version: 1.0.0
-imports:
-  Assert: ../modules/assert
+metadata: { name: AbstractImportSmokeTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref testAbstractImportClean
   - !ref testAbstractXRefResolution
 ---
-# Asserts that a library declaring a Telo.Abstract plus a canonical `capability +
-# extends` implementation analyzes with zero diagnostics. This is the baseline
+# Asserts that a library declaring a Telo.Abstract plus an implementation
+# extending it analyzes with zero diagnostics. This is the baseline
 # sanity check for library-declared abstracts.
 kind: Assert.Manifest
-metadata:
-  name: testAbstractImportClean
+metadata: { name: testAbstractImportClean }
 source: ./__fixtures__/abstract-lib.yaml
 expect: {}
 ---
@@ -21,7 +17,6 @@ expect: {}
 # at the library-declared abstract, and that the concrete Shouter (which `extends` the
 # abstract) is accepted as a valid reference target.
 kind: Assert.Manifest
-metadata:
-  name: testAbstractXRefResolution
+metadata: { name: testAbstractXRefResolution }
 source: ./__fixtures__/abstract-xref-consumer.yaml
 expect: {}

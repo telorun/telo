@@ -7,7 +7,7 @@ imports:
 targets:
   - !ref testInheritedClient
 ---
-# A PlaceholderClient IS an Http.Client (inherits its controller + capability),
+# A PlaceholderClient IS an Http.Client (inherits its controller and role),
 # constructed from { host } via the definition's base: mapping.
 kind: Ph.PlaceholderClient
 metadata: { name: placeholder }

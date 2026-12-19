@@ -7,7 +7,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const def: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Thing", module: "t" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: { type: "object", properties: { a: {}, b: {} } },
 } as unknown as ResourceManifest;
 

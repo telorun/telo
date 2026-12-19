@@ -16,7 +16,7 @@ metadata: { name: Lib, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Event }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -43,7 +43,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

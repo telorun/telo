@@ -48,26 +48,26 @@ This module requires telo **0.108.0 or newer** (a `restrictions:` entry). Every 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayers.Store` | Provider (abstract) | A graph store that is one named layer: `layer:` plus what `Graph.Store` declares. |
-| `GraphLayers.RetractNode` | Invocable | Withdraw the layer's own statement for a key, so the layer beneath shows again; `GRAPH_NODE_NOT_STATED`. |
-| `GraphLayers.RetractRelationship` | Invocable | The same for a relationship; `GRAPH_RELATIONSHIP_NOT_STATED`. |
+| `GraphLayers.RetractNode` | Operation | Withdraw the layer's own statement for a key, so the layer beneath shows again; `GRAPH_NODE_NOT_STATED`. |
+| `GraphLayers.RetractRelationship` | Operation | The same for a relationship; `GRAPH_RELATIONSHIP_NOT_STATED`. |
 | `GraphLayers.DraftedStore` | Provider (abstract) | A layer edited in drafts and published atomically. Extends `Store`. |
-| `GraphLayers.OpenDraft` | Invocable | Open a draft on a layer, or return the open one. |
-| `GraphLayers.DraftSession` | Invocable | Run a body of steps in which the store's operations read and write one draft; `GRAPH_DRAFT_CLOSED` when the draft is closed under it. |
-| `GraphLayers.Publish` | Invocable | Publish a draft as the layer's next revision; `GRAPH_DRAFT_STALE`, `GRAPH_DRAFT_CONFLICTED`. |
-| `GraphLayers.DiscardDraft` | Invocable | Drop a draft and what it staged. |
-| `GraphLayers.RebaseDraft` | Invocable | Move a draft onto the current revision, merging what agrees and leaving conflicts. |
-| `GraphLayers.ListDrafts` | Invocable | List a layer's open drafts, with whether each is stale. |
-| `GraphLayers.NodeConflicts`, `GraphLayers.RelationshipConflicts` | Invocable | List a draft's undecided conflicts, inside a session. |
-| `GraphLayers.ResolveNodeConflict`, `GraphLayers.ResolveRelationshipConflict` | Invocable | Decide one conflict by side, optionally with values set on top. |
+| `GraphLayers.OpenDraft` | Operation | Open a draft on a layer, or return the open one. |
+| `GraphLayers.DraftSession` | Operation | Run a body of steps in which the store's operations read and write one draft; `GRAPH_DRAFT_CLOSED` when the draft is closed under it. |
+| `GraphLayers.Publish` | Operation | Publish a draft as the layer's next revision; `GRAPH_DRAFT_STALE`, `GRAPH_DRAFT_CONFLICTED`. |
+| `GraphLayers.DiscardDraft` | Operation | Drop a draft and what it staged. |
+| `GraphLayers.RebaseDraft` | Operation | Move a draft onto the current revision, merging what agrees and leaving conflicts. |
+| `GraphLayers.ListDrafts` | Operation | List a layer's open drafts, with whether each is stale. |
+| `GraphLayers.NodeConflicts`, `GraphLayers.RelationshipConflicts` | Operation | List a draft's undecided conflicts, inside a session. |
+| `GraphLayers.ResolveNodeConflict`, `GraphLayers.ResolveRelationshipConflict` | Operation | Decide one conflict by side, optionally with values set on top. |
 | `GraphLayers.RevisionedStore` | Provider (abstract) | A layer that keeps every published revision and is built on pinned revisions of others. Extends `DraftedStore`. |
-| `GraphLayers.ListRevisions` | Invocable | List a layer's published revisions — its own or any layer's in the same tables — newest or oldest first, optionally after a number, each with its label and pins: the layer's change feed. `GRAPH_LAYER_NOT_FOUND`. |
-| `GraphLayers.PinBase` | Invocable | Build a layer on revisions of others, or upgrade it, several pins as one move; `GRAPH_LAYER_NOT_FOUND`, `GRAPH_REVISION_NOT_FOUND`, `GRAPH_BASE_CYCLE`, `GRAPH_BASE_REVISION_CONFLICT`, `GRAPH_BASE_LIMIT`, `GRAPH_DRAFT_CONFLICTED`. |
-| `GraphLayers.UnpinBase` | Invocable | Remove one direct pin; `GRAPH_BASE_NOT_PINNED`, `GRAPH_DRAFT_CONFLICTED`. |
-| `GraphLayers.ListBases` | Invocable | List a layer's direct pins, each with its revision and label. |
-| `GraphLayers.LabelRevision` | Invocable | Give a published revision a permanent label; `GRAPH_REVISION_NOT_FOUND`, `GRAPH_REVISION_LABEL_EXISTS`, `GRAPH_REVISION_LABELLED`. |
+| `GraphLayers.ListRevisions` | Operation | List a layer's published revisions — its own or any layer's in the same tables — newest or oldest first, optionally after a number, each with its label and pins: the layer's change feed. `GRAPH_LAYER_NOT_FOUND`. |
+| `GraphLayers.PinBase` | Operation | Build a layer on revisions of others, or upgrade it, several pins as one move; `GRAPH_LAYER_NOT_FOUND`, `GRAPH_REVISION_NOT_FOUND`, `GRAPH_BASE_CYCLE`, `GRAPH_BASE_REVISION_CONFLICT`, `GRAPH_BASE_LIMIT`, `GRAPH_DRAFT_CONFLICTED`. |
+| `GraphLayers.UnpinBase` | Operation | Remove one direct pin; `GRAPH_BASE_NOT_PINNED`, `GRAPH_DRAFT_CONFLICTED`. |
+| `GraphLayers.ListBases` | Operation | List a layer's direct pins, each with its revision and label. |
+| `GraphLayers.LabelRevision` | Operation | Give a published revision a permanent label; `GRAPH_REVISION_NOT_FOUND`, `GRAPH_REVISION_LABEL_EXISTS`, `GRAPH_REVISION_LABELLED`. |
 
 `GraphLayers.Actor` is the `{ type, id }` shape the drafting operations record who acted with, and `GraphLayers.PinnedBase` the `{ layer, revision, label?, position }` shape every base list is returned in.
 

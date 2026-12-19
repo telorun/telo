@@ -12,7 +12,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Guard }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: {} }
 resources:
   - { kind: Z.Guarded, metadata: { name: inner } }

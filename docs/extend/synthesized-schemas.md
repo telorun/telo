@@ -127,19 +127,19 @@ validates the resource's output against the same schema.
 
 ## A kind whose instances are shapes
 
-Put the annotation on the schema ROOT of a kind whose capability is
+Put the annotation on the schema ROOT of a kind whose role is
 `Telo.Type`, and every declaration of the kind is a named shape: the schema the
 root computes from the declaration, read wherever a `Telo.JsonSchema` would be.
 
 ```yaml
 kind: Telo.Definition
 metadata: { name: Recording }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: schema } }
   # The input of the invocable `source` names, without its `time`.
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---

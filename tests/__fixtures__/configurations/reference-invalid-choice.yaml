@@ -8,11 +8,11 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
-  properties: { target: { x-telo-ref: { kind: Telo.Runnable, use: call } } }
+  properties: { target: { x-telo-ref: { kind: Telo.Executable, use: call } } }
 ---
 kind: Self.Holder
 metadata: { name: main }

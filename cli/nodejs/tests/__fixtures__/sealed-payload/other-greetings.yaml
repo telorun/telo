@@ -8,7 +8,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Greeting
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

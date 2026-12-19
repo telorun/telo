@@ -191,7 +191,7 @@ describe("value-or-reference union slots", () => {
     // shapes a REFERENCE takes, so a bare string there is still the removed
     // string-reference spelling rather than a value.
     const slot = readRefSlot({
-      "x-telo-ref": { kind: ["Telo.Runnable", "Telo.Service"], use: "call" },
+      "x-telo-ref": { kind: ["Telo.Task", "Telo.Service"], use: "call" },
       anyOf: [{ type: "string" }, { type: "object", required: ["kind", "name"] }],
     })!;
     expect(slot.valueBranches).toEqual([]);

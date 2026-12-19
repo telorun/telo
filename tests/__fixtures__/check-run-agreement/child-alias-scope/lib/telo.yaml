@@ -4,35 +4,22 @@
 # to resolve the children in the defining module's scope, or the request's
 # `client:` slot arrives as a raw reference.
 kind: Telo.Library
-metadata:
-  name: ChildAliasScopeLib
-exports:
-  kinds: [Op]
-imports:
-  Http: ../../../../../modules/http-client
+metadata: { name: ChildAliasScopeLib }
+exports: { kinds: [Op] }
+imports: { Http: ../../../../../modules/http-client }
 ---
 kind: Telo.Definition
-metadata:
-  name: Op
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    name: { type: string }
+metadata: { name: Op }
+extends: Telo.Operation
+schema: { type: object, properties: { name: { type: string } } }
 resources:
-  - kind: Http.BearerToken
-    metadata:
-      name: cred
-    token: tok
+  - { kind: Http.BearerToken, metadata: { name: cred }, token: tok }
   - kind: Http.Client
-    metadata:
-      name: client
+    metadata: { name: client }
     baseUrl: !cel "self.name"
     credential: !ref cred
   - kind: Http.Request
-    metadata:
-      name: req
+    metadata: { name: req }
     client: !ref client
 invoke: !ref req
-inputs:
-  url: /x
+inputs: { url: /x }

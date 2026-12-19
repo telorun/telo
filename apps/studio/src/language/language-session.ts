@@ -24,6 +24,7 @@ import { FileChangeType, type CompletionItem, type Diagnostic } from "vscode-lan
 import type { CheckoutFiles } from "../loader/checkout-files";
 import type { CheckoutFileChange } from "../loader/checkout-files-route";
 import type { WorkspaceAdapter } from "../model";
+import { readViewModel } from "./generation-two-model";
 import { documentUri, fileUriToPath, pathToFileUri } from "./file-uri";
 
 const FILE_CHANGE_TYPES: Record<CheckoutFileChange["change"], FileChangeType> = {
@@ -210,10 +211,12 @@ export class LanguageSession {
   /** The module's view model, or `null` when its engine is not analysing it.
    *  `configuration` is the assignment its choices are drawn in. */
   viewModel(modulePath: string, configuration?: Record<string, unknown>): Promise<ViewModel | null> {
-    return this.bridge.sendRequest<ViewModel | null>(TeloMethod.viewModel, {
-      owner: this.ownerOf(modulePath),
-      ...(configuration ? { configuration } : {}),
-    });
+    return this.bridge
+      .sendRequest<ViewModel | null>(TeloMethod.viewModel, {
+        owner: this.ownerOf(modulePath),
+        ...(configuration ? { configuration } : {}),
+      })
+      .then((model) => (model ? readViewModel(model) : model));
   }
 
   /** The values the engine lists for a form field (`telo/knownValues`). */

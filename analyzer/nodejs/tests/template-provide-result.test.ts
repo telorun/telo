@@ -18,7 +18,7 @@ const sessionAbstract: ResourceManifest = {
 const httpRequestKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Request", module: "http-client" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: {
     type: "object",
     additionalProperties: false,
@@ -49,7 +49,6 @@ function makeVaultSession(resultBody: Record<string, unknown>): ResourceManifest
   return {
     kind: "Telo.Definition",
     metadata: { name: "VaultSession", module: "mcp-client" },
-    capability: "Telo.Provider",
     extends: "Mcp.SessionProvider",
     schema: { type: "object", additionalProperties: true },
     resources: [{ kind: "http-client.Request", metadata: { name: "read" } }],
@@ -83,7 +82,6 @@ describe("Telo.Definition: structural validation of top-level `result`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Bad", module: "mcp-client" },
-      capability: "Telo.Provider",
       extends: "Mcp.SessionProvider",
       schema: { type: "object", additionalProperties: true },
       resources: [{ kind: "http-client.Request", metadata: { name: "x" } }],

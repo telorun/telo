@@ -28,7 +28,7 @@ const kind = (name: string, schema: Record<string, unknown>, extra: Record<strin
   ({
     kind: "Telo.Definition",
     metadata: { name, module: "App" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     ...extra,
     schema: { type: "object", ...schema },
   }) as unknown as ResourceManifest;
@@ -99,7 +99,7 @@ describe("a case map's selector default is read off the reach", () => {
   const raise = {
     kind: "Telo.Definition",
     metadata: { name: "Raise", module: "std" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     throws: { codes: { RAISED: {} } },
     schema: { type: "object", properties: {} },
   };
@@ -116,14 +116,14 @@ describe("a case map's selector default is read off the reach", () => {
   const relay = (schema: Record<string, unknown>) => ({
     kind: "Telo.Definition",
     metadata: { name: "Relay", module: "std" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     throws: { inherit: true },
     schema: { type: "object", ...schema },
   });
   const anchor = {
     kind: "Telo.Definition",
     metadata: { name: "Outcomes", module: "std" },
-    capability: "Telo.Type",
+    extends: "Telo.Type",
     schema: { type: "object", $defs: { Holder: holder(true) } },
   };
   const target = { kind: "std.Raise", metadata: { name: "raise" } };

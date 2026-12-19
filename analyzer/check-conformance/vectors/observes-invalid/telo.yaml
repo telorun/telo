@@ -12,19 +12,19 @@ fields: { url: { type: string } }
 ---
 kind: Telo.Abstract
 metadata: { name: Tokens }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
     unknown: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [edition] } }
     empty: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [] } }
-    notANeed: { x-telo-ref: { kind: Telo.Invocable, use: dependency, observes: [version] } }
+    notANeed: { x-telo-ref: { kind: Telo.Operation, use: dependency, observes: [version] } }
     unversioned: { x-telo-ref: { kind: Self.Access, use: dependency, observes: [version, features] } }
     fine: { x-telo-ref: { kind: Self.Versioned, use: dependency, observes: [version] } }
 ---
 kind: Telo.Abstract
 metadata: { name: Recorder }
-capability: Telo.Sink
+extends: Telo.Sink
 schema:
   type: object
   properties:
@@ -37,7 +37,7 @@ controllers: [pkg:telo/local/js?path=./writer.mjs#Writer]
 ---
 kind: Telo.Definition
 metadata: { name: Logger }
-capability: Telo.Sink
+extends: Telo.Sink
 controllers: [pkg:telo/local/js?path=./writer.mjs#Writer]
 schema:
   type: object

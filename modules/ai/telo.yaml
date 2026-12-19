@@ -15,7 +15,7 @@ metadata:
 # An agent's `context` input is typed by `x-telo-value-schema-from` naming a LIST
 # of locations — its tool providers' `contextType`s and its resolver's — which no
 # runtime before 0.122.0 reads: an older one refuses the annotation's list form.
-requires: { telo: ">=0.128.0" }
+requires: { telo: ">=unreleased" }
 imports: { Run: ../run, Stream: ../stream }
 exports:
   kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Agent, AgentStream, ImageModel, Image]
@@ -736,7 +736,7 @@ schema:
         projects it to the subset its endpoint enforces and never validates.
       allOf: [{ $ref: "telo://manifest#/$defs/JsonSchema7" }]
 ---
-# Telo.Invocable, not Telo.Provider: a provider template is reached through the
+# Telo.Operation, not Telo.Provider: a provider template is reached through the
 # parameterless `provide:`, so per-call messages and tools would have no way in.
 # Cancellation rides the InvokeContext, never an input (an AbortSignal is not data).
 #
@@ -752,7 +752,7 @@ metadata:
     A language model called for a complete answer: messages and optional tools go in,
     the finished content, token usage and a finish reason come back. Providers
     implement it for their own endpoint; consumers hold one and call it.
-capability: Telo.Invocable
+extends: Telo.Operation
 # The failure ceiling. Every kind that extends this abstract restates the whole
 # list — a kind with no `throws:` is read as throwing nothing — and may raise no
 # code outside it, so a `catches:` written against the abstract holds for any
@@ -1028,7 +1028,7 @@ metadata:
     answer arrives as parts — text deltas, tool calls and their arguments as they
     are written, a terminal record with usage — as it is generated. A failure rejects
     the call or the iteration rather than yielding an error part.
-capability: Telo.Invocable
+extends: Telo.Operation
 # The failure ceiling, the same list as Ai.Model's — Ai.Buffered is a model that
 # throws whatever its streaming model throws, so a code on one list only would
 # make the other false. Every kind that extends this abstract restates the whole
@@ -1244,7 +1244,7 @@ metadata:
     Generates a buffered text completion from a prompt or a message list, returning
     the completed text with token usage and a finish reason. Takes a default system
     prompt and per-call option overrides.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiTextController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
 # part of this kind's union and a route's `catches:` may name them.
@@ -1360,7 +1360,7 @@ metadata:
     object with usage and the number of attempts. An answer that is not valid JSON or does
     not satisfy the schema is sent back to the model for correction a bounded number of
     times, then refused with the issues found.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiStructuredOutputController]
 # Model failures escape unchanged, so the caller's retry policy is the one layer retrying them.
 throws:
@@ -1502,7 +1502,7 @@ schema:
         schema: { type: object, required: [name], properties: { name: { type: string } } }
 ---
 # Streaming consumer. Drives Ai.Model.stream() and forwards the StreamPart
-# iterable on `result.output` per the streaming-Invocable convention. Encoding
+# iterable on `result.output` per the streaming-operation convention. Encoding
 # (NDJSON / SSE / plain text / raw bytes) is the consumer's responsibility —
 # pipe through a format-codec encoder (Ndjson.Encoder from @telorun/ndjson-codec,
 # PlainText.Encoder from @telorun/plain-text-codec, Octet.Encoder from
@@ -1517,7 +1517,7 @@ metadata:
     completion; encoding the stream is the consumer's job. The call makes the model
     call: what the model refuses it with rejects this call unchanged, and anything
     later rejects the iteration.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiTextStreamController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
 # part of this kind's union and a route's `catches:` may name them.
@@ -1646,9 +1646,9 @@ metadata:
     may request, dispatches a requested call by name, and may say that a call needs
     approval before it runs. Backed by a fixed list or by tools discovered from a
     remote server at runtime.
-capability: Telo.Mount
+extends: Telo.Mount
 ---
-# Ai.Tools — a static list of tools, each wrapping any Telo.Invocable. The built-in
+# Ai.Tools — a static list of tools, each wrapping any Telo.Operation. The built-in
 # Ai.ToolProvider implementation.
 kind: Telo.Definition
 metadata:
@@ -1658,7 +1658,6 @@ metadata:
     JSON Schema of the arguments the model must produce. Optional CEL maps those
     arguments, and typed data from the agent's caller, into the call and shapes its
     result. A tool can require human-in-the-loop approval before it runs.
-capability: Telo.Mount
 extends: Self.ToolProvider
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiToolsController]
 schema:
@@ -1682,10 +1681,9 @@ schema:
           tool:
             title: Tool
             description: |
-              Reference to any Telo.Invocable or Telo.Runnable to expose as a tool.
-              A Run.Sequence (a Runnable with callable inputs/outputs) can wrap a
-              multi-step pipeline as a single tool.
-            x-telo-ref: { kind: Telo.Executable, use: call }
+              Reference to any Telo.Operation to expose as a tool. A Telo.Sequence
+              can wrap a multi-step pipeline as a single tool.
+            x-telo-ref: { kind: Telo.Operation, use: call }
           name:
             title: Name
             description: Tool name the model sees. Defaults to the referenced resource name.
@@ -1820,7 +1818,7 @@ metadata:
     limit is reached. Returns the final text with accumulated usage, each model call,
     each tool result and the messages to persist. Tool calls can wait for
     human-in-the-loop approval, and a paused run resumes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
 # part of this kind's union and a route's `catches:` may name them.
@@ -2407,7 +2405,7 @@ schema:
           prefix: "registry_"
 ---
 # Ai.AgentStream — the streaming tool-use agent. Same loop and config as Ai.Agent,
-# but it forwards the run as a Stream on `result.output` (per the streaming-Invocable
+# but it forwards the run as a Stream on `result.output` (per the streaming-operation
 # convention) instead of a buffered object: the assistant's text streams token-by-token
 # and every tool call surfaces the moment it happens. Pipe `result.output` through
 # Ndjson.Encoder, or through a Stream.Map into Sse.Frame records and Sse.Encoder, in an
@@ -2426,7 +2424,7 @@ metadata:
     call with a stable id and its result, each model call's usage, and the messages to
     persist. Tools run in parallel up to a bound and can wait for human-in-the-loop
     approval. Cancelling the run stops the model and every running tool.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentStreamController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
 # part of this kind's union and a route's `catches:` may name them.
@@ -2992,8 +2990,8 @@ schema:
       type: string
 ---
 # Ai.ImageModel — the abstract image generator every provider implements. Like
-# Ai.Model it is a Telo.Provider: a configured handle (model id, API key, default
-# options), not an operation you invoke directly.
+# Ai.Model it is a configured handle (model id, API key, default options) and a
+# Telo.Operation.
 #
 # Unlike Ai.Model, its call shape is DECLARED here rather than being a documented
 # convention, and the method is `invoke` — the kernel's bound entry point. That is
@@ -3015,7 +3013,7 @@ metadata:
     A configured handle to an image model — credentials, model id and default options
     — that generation operations drive to turn a prompt, and optionally reference
     pictures, into image bytes.
-capability: Telo.Provider
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -3072,7 +3070,7 @@ metadata:
     Generates pictures from a prompt, or reworks pictures you supply, returning the
     encoded bytes with their media type plus why the run ended and what it cost.
     Refused images come back as a short list rather than an error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiImageController]
 throws:
   codes:
@@ -3177,7 +3175,6 @@ metadata:
     part and folds them into a single completed answer with its usage and finish
     reason. For a provider that only streams, and for consumers that want one answer
     rather than a sequence.
-capability: Telo.Invocable
 extends: Self.Model
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiBufferedController]
 # What the streaming model throws is what this throws: the fold catches nothing.

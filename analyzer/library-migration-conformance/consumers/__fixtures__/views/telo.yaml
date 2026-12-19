@@ -43,12 +43,12 @@ schema:
         children: { type: array, items: { $ref: "#" } }
         loading: { type: array, items: { $ref: "#" } }
         failure: { type: array, items: { $ref: "#" } }
-  $defs:
-    Region: { type: array, items: { $ref: "#" } }
+  $defs: { Region: { type: array, items: { $ref: "#" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -58,12 +58,14 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: View }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { content: { $ref: "telo://Self/Node" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -73,7 +75,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Screen }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -82,9 +85,9 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Layout }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    header: { $ref: "telo://Self/Node#/$defs/Region" }
+  properties: { header: { $ref: "telo://Self/Node#/$defs/Region" } }

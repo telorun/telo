@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: AdmitsTaskLib }
+---
+kind: Telo.Definition
+metadata: { name: Caller }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    source: { x-telo-ref: { kind: Telo.Executable, use: call, inputType: { type: object, properties: { time: { type: string } } } } }
+    reader: { x-telo-ref: { kind: Telo.Executable, use: call, outputType: { type: object } } }

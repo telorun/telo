@@ -39,7 +39,7 @@ function kindsWith(newDeclaration?: Record<string, unknown>): Map<string, Availa
         fullKind: "Acme.Menu",
         alias: "Acme",
         kindName: "Menu",
-        capability: "Telo.Runnable",
+        role: "Telo.Task",
         schema: { type: "object" },
         categories: [],
         ...(newDeclaration ? { newDeclaration } : {}),

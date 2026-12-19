@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition.",
+      "message": "Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Abstract",
@@ -15,11 +15,11 @@
       },
       "range": {
         "start": {
-          "line": 21,
+          "line": 18,
           "character": 9
         },
         "end": {
-          "line": 21,
+          "line": 18,
           "character": 21
         }
       }
@@ -39,11 +39,11 @@
       },
       "range": {
         "start": {
-          "line": 7,
+          "line": 6,
           "character": 9
         },
         "end": {
-          "line": 7,
+          "line": 6,
           "character": 21
         }
       }
@@ -63,11 +63,11 @@
       },
       "range": {
         "start": {
-          "line": 17,
+          "line": 14,
           "character": 9
         },
         "end": {
-          "line": 17,
+          "line": 14,
           "character": 20
         }
       }
@@ -87,15 +87,15 @@
       },
       "range": {
         "start": {
-          "line": 12,
+          "line": 10,
           "character": 9
         },
         "end": {
-          "line": 12,
+          "line": 10,
           "character": 19
         }
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Absent: 'extends' target 'Self.Absent2' (ExtendsTargetApp.Absent2) is not a registered definition.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Absent: 'extends' target 'Self.Absent2' (ExtendsTargetApp.Absent2) is not a registered definition.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

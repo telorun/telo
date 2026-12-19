@@ -8,7 +8,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Gate }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { count: { type: boolean, default: false } } }
 status: { type: object, properties: { total: { type: integer } } }
 resources:
@@ -20,7 +20,7 @@ resources:
         if: !cel "self.count"
         then:
           - { name: count, invoke: !ref counter }
-run: !ref body
+targets: [!ref body]
 observed:
   total: !cel "resources.counter.status.runs"
 ---

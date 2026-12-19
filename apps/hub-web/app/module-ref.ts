@@ -27,9 +27,15 @@ export function moduleDisplayName(module: { name?: string; ref: string }): strin
   return module.name?.trim() || moduleLabel(module.ref);
 }
 
-/** `Telo.Invocable` → `Invocable` — the namespace is noise in a dense list. */
-export function shortCapability(capability: string): string {
-  return capability.replace(/^Telo\./, "");
+/** `Telo.Operation` → `Operation` — the namespace is noise in a dense list. */
+export function shortRole(role: string): string {
+  return role.replace(/^Telo\./, "");
+}
+
+/** Whether what a kind extends says more than its role does: a kind extending
+ *  its role itself is already labelled by it. */
+export function implementsContract(kind: { role: string | null; extends?: { kind: string } }): boolean {
+  return !!kind.extends?.kind && kind.role !== `Telo.${kind.extends.kind}`;
 }
 
 /** One segment of a page-bearing ref: the unencoded RFC 3986 path alphabet. */

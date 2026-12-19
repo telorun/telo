@@ -15,7 +15,7 @@ metadata: { name: Acme, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 x-telo-schema-projection: { entries: /fields, key: type }
@@ -43,7 +43,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Take }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -64,7 +64,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

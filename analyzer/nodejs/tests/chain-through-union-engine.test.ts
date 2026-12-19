@@ -45,7 +45,7 @@ metadata: { name: App }
 ${SHAPES}---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: ${JSON.stringify(schema)}
 invoke: !ref read
 resources:

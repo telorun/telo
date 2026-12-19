@@ -85,6 +85,8 @@ export interface CallSite {
   readonly origin: "step" | "slot" | "template";
   /** Concrete path of the argument map. */
   readonly path: string;
+  /** Concrete path of the reference to the target, where one is written. */
+  readonly reference?: string;
   readonly values: Record<string, any>;
   /** The target reference as written, or `{ kind }` for a template's dispatch. */
   readonly invoke: Record<string, any>;
@@ -259,7 +261,7 @@ export function stepCallSiteOf(item: StepItem, manifest: Record<string, any>, ct
     });
   }
   if (!values || typeof values !== "object" || Array.isArray(values)) return undefined;
-  return callSiteAt("step", inputsPath, values, invoke, manifest, ctx, step);
+  return { ...callSiteAt("step", inputsPath, values, invoke, manifest, ctx, step), reference: `${item.path}.${item.invokeField}` };
 }
 
 /** Every step's argument map, found through the step grammar. */

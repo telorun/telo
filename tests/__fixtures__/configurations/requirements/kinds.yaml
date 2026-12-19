@@ -9,7 +9,7 @@ secrets: { xKey: { env: X_KEY, type: string }, yKey: { env: Y_KEY, type: string 
 ---
 kind: Telo.Definition
 metadata: { name: XClient }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, additionalProperties: false, properties: {} }
 resources:
   - kind: Telo.Sequence
@@ -17,11 +17,11 @@ resources:
     steps:
       - name: key
         value: !cel "secrets.xKey"
-run: !ref inner
+targets: [!ref inner]
 ---
 kind: Telo.Definition
 metadata: { name: YClient }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, additionalProperties: false, properties: {} }
 resources:
   - kind: Telo.Sequence
@@ -29,7 +29,7 @@ resources:
     steps:
       - name: key
         value: !cel "secrets.yKey"
-run: !ref inner
+targets: [!ref inner]
 --- !if
 metadata: { name: client }
 if: !cel "variables.provider == 'x'"

@@ -46,7 +46,7 @@ const TEXT = [
   "kind: Telo.Definition",
   "metadata:",
   "  name: Fleet",
-  "capability: Telo.Service",
+  "extends: Telo.Service",
   "schema: { type: object }",
   "resources:",
   "  - !for-each",

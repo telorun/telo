@@ -31,7 +31,7 @@ Versioned knowledge graphs in PostgreSQL: named layers over one set of tables, w
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersRevisionsPostgres.NodeTable` | Provider | A `Postgres.Table` for one node type: `table`, `key`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |
 | `GraphLayersRevisionsPostgres.RelationshipTable` | Provider | A `Postgres.Table` for one relationship type: `table`, `sourceColumn`, `targetColumn`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |

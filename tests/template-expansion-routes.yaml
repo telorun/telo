@@ -18,7 +18,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Receiver }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   required: [hooks]
@@ -28,7 +28,7 @@ schema:
       additionalProperties:
         type: object
         required: [handler]
-        properties: { handler: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+        properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Http.Api
     metadata: { name: api }

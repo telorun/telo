@@ -89,7 +89,7 @@ export function TopologyView({
       viewData.manifest.resources.map((r) => ({
         kind: r.kind,
         name: r.name,
-        capability: viewData.kinds.get(r.kind)?.capability || undefined,
+        role: viewData.kinds.get(r.kind)?.role || undefined,
         config: r.fields,
       })),
     [viewData],
@@ -98,7 +98,7 @@ export function TopologyView({
   const typeKinds = useMemo<TypeKindOption[]>(
     () =>
       [...viewData.kinds.values()]
-        .filter((k) => k.capability === "Telo.Type")
+        .filter((k) => k.role === "Telo.Type")
         .map((k) => ({ kind: k.fullKind, schema: k.schema })),
     [viewData],
   );

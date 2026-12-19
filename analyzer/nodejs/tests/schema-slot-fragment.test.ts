@@ -161,7 +161,7 @@ describe("schema slots through the analysis pass", () => {
   const badSchemaAndStatus = {
     kind: "Telo.Definition",
     metadata: { name: "Thing", module: "test" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { name: { type: "string", minimum: "3" } } },
     status: { type: "object", properties: { port: { type: "integer", minimum: "3" } } },
   };
@@ -179,7 +179,7 @@ describe("schema slots through the analysis pass", () => {
     const other = {
       kind: "Telo.Definition",
       metadata: { name: "Other", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       status: { type: "object", properties: { ready: { type: "boolean", minLength: "x" } } },
     };
     const paths = analyze([badSchemaAndStatus, other])
@@ -206,14 +206,14 @@ describe("a recursive fragment at a nested schema root", () => {
     const definition: Record<string, any> = {
       kind: "Telo.Definition",
       metadata: { name: "Translate" },
-      capability: "Telo.Callable",
+      extends: "Telo.Callable",
       params: [{ name: "text", schema: { $ref: manifestFragmentRef("Text") } }],
       returns: { schema: { $ref: manifestFragmentRef("Message") } },
     };
     const kind: Record<string, any> = {
       kind: "Telo.Definition",
       metadata: { name: "Catalog" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: { $ref: manifestFragmentRef("TextCatalog") },
     };
     expandManifestFragments(definition);

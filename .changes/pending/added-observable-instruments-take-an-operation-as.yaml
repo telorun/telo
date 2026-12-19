@@ -1,0 +1,12 @@
+units:
+  modules/metrics: Added
+body: >-
+  Observable instruments take an operation as what they observe.
+
+
+  - Breaking: an observable instrument's `observe` takes a `Telo.Operation` and refuses
+  a task; point it at an operation.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

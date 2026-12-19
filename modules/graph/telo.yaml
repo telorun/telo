@@ -11,7 +11,7 @@ metadata:
     them by property, and traverse several hops to find connected entities. The
     node and relationship types are declared once, so every call is checked
     against the model before anything runs.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The backend key tail imports the typed-frame generation exports of `@telorun/sdk` (`TYPED_FRAME_GENERATION`, `readsTypedFrameGeneration`), first published in 0.108.0: on 0.107.0 every graph resource fails at controller load. Before 0.105.0 the operation contracts' `x-telo-schema-projection-from` pointers crossing references are left untyped."
@@ -39,7 +39,7 @@ metadata:
     lists every entity type and link type it stores, so writes, lookups and
     multi-hop traversals are checked against one declared model, and a type the
     graph does not hold is refused before anything runs.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [nodes]
@@ -64,7 +64,7 @@ metadata:
     properties and the property that identifies each entity of the type. The key is
     always supplied by whoever writes the entity, never generated, so the same
     entity is addressed the same way everywhere.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [key]
@@ -86,7 +86,7 @@ metadata:
     authored, cites — from a source entity type to a target entity type, which may
     be the same type. At most one link of a type joins an ordered pair, and a link
     may carry properties of its own.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [source, target]
@@ -121,7 +121,7 @@ metadata:
     Adds a new entity to a knowledge graph under the key the caller supplies, with
     its properties, and returns it as stored. Refuses when an entity of that type
     already holds the key, so an existing one is never silently overwritten.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#CreateNode]
 throws:
   codes:
@@ -186,7 +186,7 @@ metadata:
     Writes an entity to a knowledge graph whether or not it exists yet: creates it
     under the caller's key, or updates the properties given on the one already
     there, leaving the rest unchanged. Returns the entity as stored.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#MergeNode]
 throws: { codes: {} }
 inputType:
@@ -248,7 +248,7 @@ metadata:
     Changes properties of an existing entity in a knowledge graph, found by its
     key, leaving the properties not given unchanged, and returns it as stored.
     Refuses when no entity of that type holds the key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#UpdateNode]
 throws:
   codes: { GRAPH_NODE_NOT_FOUND: { description: No node of this type holds the key. } }
@@ -310,7 +310,7 @@ metadata:
     Removes an entity from a knowledge graph by its key, together with every link
     that starts or ends at it, and returns the entity as it was last stored.
     Refuses when no entity of that type holds the key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#DeleteNode]
 throws:
   codes: { GRAPH_NODE_NOT_FOUND: { description: No node of this type holds the key. } }
@@ -367,7 +367,7 @@ metadata:
     Looks up one entity in a knowledge graph by its key and returns it with its
     properties. Refuses when no entity of that type holds the key, so a missing
     entity is an error the caller handles rather than an empty value.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#GetNode]
 throws:
   codes: { GRAPH_NODE_NOT_FOUND: { description: No node of this type holds the key. } }
@@ -426,7 +426,7 @@ metadata:
     read a bounded page at a time through an opaque cursor, each page returning
     the cursor of the next until the listing ends. An empty filter lists every
     entity of the type.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#FindNodes]
 throws:
   codes:
@@ -521,7 +521,7 @@ metadata:
     optionally carrying properties, and returns it as stored. Refuses when the
     pair is already linked by that type, or when either entity does not exist,
     naming which end is missing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#CreateRelationship]
 throws:
   codes:
@@ -598,7 +598,7 @@ metadata:
     yet: creates the relationship, or updates the properties given on the one
     already there. Returns it as stored, and refuses when either entity does not
     exist.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#MergeRelationship]
 throws:
   codes:
@@ -667,7 +667,7 @@ metadata:
     Changes properties of an existing link between two entities in a knowledge
     graph, found by its source and target keys, leaving the properties not given
     unchanged, and returns it as stored. Refuses when no such link exists.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#UpdateRelationship]
 throws:
   codes:
@@ -735,7 +735,7 @@ metadata:
     Removes the link between two entities in a knowledge graph, found by its source
     and target keys, and returns it as it was last stored. The entities themselves
     stay. Refuses when no such link exists.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#DeleteRelationship]
 throws:
   codes:
@@ -799,7 +799,7 @@ metadata:
     given source or to a given target, filtered by their properties and ordered by
     source then target, and read a bounded page at a time through an opaque
     cursor until the listing ends.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#FindRelationships]
 throws:
   codes:
@@ -908,7 +908,7 @@ metadata:
     of times, and returns the distinct entities reached at the end — friends of
     friends, documents citing documents — filtered, ordered by key and read a
     bounded page at a time through an opaque cursor.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph.mjs&local_path=./nodejs/src/index.ts#Traverse]
 throws:
   codes:

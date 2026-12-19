@@ -21,7 +21,7 @@ const apiSchema = {
             type: "object",
             properties: { path: { type: "string" } },
           },
-          handler: { "x-telo-topology-role": "handler", "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
+          handler: { "x-telo-topology-role": "handler", "x-telo-ref": { kind: "Telo.Operation", use: "call" } },
         },
       },
     },

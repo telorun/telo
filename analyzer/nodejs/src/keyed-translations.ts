@@ -116,7 +116,6 @@ export function keyedTranslationsDefinition(doc: ResourceManifest): ResourceDefi
   const definition = {
     kind: "Telo.Definition",
     metadata: { ...(doc.metadata ?? {}) },
-    capability: "Telo.Provider",
     extends: TRANSLATIONS_ABSTRACT,
     controllers: [{ runtime: "kernel", entry: KEYED_TRANSLATIONS_CONTROLLER_ENTRY }],
     schema: {

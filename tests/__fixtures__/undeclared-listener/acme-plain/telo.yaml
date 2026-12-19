@@ -9,7 +9,7 @@ kind: Telo.Definition
 metadata:
   name: Server
   description: Accepts acme connections on the port it is given and answers each call with `ok`.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { port: { type: integer, x-telo-eval: compile } }
@@ -22,7 +22,7 @@ kind: Telo.Definition
 metadata:
   name: Sender
   description: Sends acme mail to the port it is given and answers each call with `ok`.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { port: { type: integer, x-telo-eval: compile } }

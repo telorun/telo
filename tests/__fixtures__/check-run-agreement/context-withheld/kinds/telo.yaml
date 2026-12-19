@@ -8,7 +8,7 @@ exports: { kinds: [Box] }
 ---
 kind: Telo.Definition
 metadata: { name: Box, description: Fixture kind holding a title computed per call. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./box.mjs#Box]
 schema:
   type: object

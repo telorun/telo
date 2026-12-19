@@ -1,14 +1,9 @@
 # A staged asset an assets: pattern claims, pinned and present: it checks clean,
 # and the kernel verifies it before the controller reads it.
 kind: Telo.Library
-metadata:
-  name: PinnedAsset
-  version: 1.0.0
-exports:
-  kinds:
-    - Reader
-assets:
-  - ./assets/
+metadata: { name: PinnedAsset, version: 1.0.0 }
+exports: { kinds: [Reader] }
+assets: [./assets/]
 sources:
   greetings:
     version: 1.0.0
@@ -24,17 +19,13 @@ kind: Telo.Definition
 metadata:
   name: Reader
   description: Returns the text of the library's own staged greeting asset.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./reader.mjs#reader
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./reader.mjs#reader]
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    properties:
-      text: { type: string }
+    properties: { text: { type: string } }
     required: [text]
     additionalProperties: false
-schema:
-  type: object
-  additionalProperties: false
+schema: { type: object, additionalProperties: false }

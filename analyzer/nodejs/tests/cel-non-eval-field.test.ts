@@ -17,7 +17,7 @@ function makeKind(
   return {
     kind: "Telo.Definition",
     metadata: { name: typeName, module: moduleName },
-    capability,
+    extends: capability,
     schema: {
       type: "object",
       properties: { field: fieldSchema },
@@ -107,7 +107,6 @@ describe("CEL in a non-eval field", () => {
     const child = {
       kind: "Telo.Definition",
       metadata: { name: "Child", module: "Test" },
-      capability: "Telo.Service",
       extends: "Test.Base",
       schema: { type: "object", properties: { other: { type: "integer" } } },
     } as unknown as ResourceManifest;
@@ -133,7 +132,6 @@ describe("CEL in a non-eval field", () => {
     const child = {
       kind: "Telo.Definition",
       metadata: { name: "Child", module: "Test" },
-      capability: "Telo.Invocable",
       extends: "Test.Base",
       schema: { type: "object", properties: {} },
     } as unknown as ResourceManifest;
@@ -196,7 +194,7 @@ describe("CEL in a non-eval field", () => {
       const producerKind = {
         kind: "Telo.Definition",
         metadata: { name: "Producer", module: "Test" },
-        capability: "Telo.Service",
+        extends: "Telo.Service",
         schema: { type: "object" },
         status: { type: "object", properties: { ready: { type: "boolean" } } },
       } as unknown as ResourceManifest;

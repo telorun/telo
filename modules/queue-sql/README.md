@@ -14,11 +14,11 @@ Delivery is at-least-once. A handler whose effects live in the same database mak
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `QueueSql.Queue` | Provider (abstract) | A queue in a table: `connection`, `schema`, `table`, `name`, plus the queue module's `messageType`, `maxMessageBytes`, `retention` and an optional `groupBy`. Implemented by each engine module's `Queue`. |
-| `QueueSql.TransactionalEnqueue` | Invocable | `Queue.Enqueue` inside the caller's open transaction on the queue's connection. |
-| `QueueSql.TransactionalEnqueueMany` | Invocable | `Queue.EnqueueMany` (up to 1000 messages, one statement) inside the caller's open transaction. |
+| `QueueSql.TransactionalEnqueue` | Operation | `Queue.Enqueue` inside the caller's open transaction on the queue's connection. |
+| `QueueSql.TransactionalEnqueueMany` | Operation | `Queue.EnqueueMany` (up to 1000 messages, one statement) inside the caller's open transaction. |
 
 `Queue.Enqueue` and `Queue.EnqueueMany` work on these queues too: they join a transaction open on the queue's connection when there is one, and otherwise store the message in a transaction of their own.
 

@@ -7,7 +7,7 @@ ports: { admin: { env: ADMIN_PORT, protocol: acme, exposure: local, default: 0 }
 # defaults to the wildcard.
 kind: Telo.Definition
 metadata: { name: Front }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [port]

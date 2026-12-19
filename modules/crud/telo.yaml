@@ -35,7 +35,6 @@ metadata:
     Refuses, before the app runs and at start, a property with no column, a key
     that is not the primary key, a label the list shape omits, and a relation
     its column's foreign key contradicts.
-capability: Telo.Provider
 extends: DataModel.Collection
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#CollectionController]
 schema:
@@ -217,7 +216,7 @@ metadata:
     answer with the stored record. Read-one and every create, update and replace
     answer carry a strong ETag, and an update, replace or delete naming a stale If-Match is refused
     with 412. Read and delete address one record by key.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -555,7 +554,7 @@ metadata:
     property's present values with counts. Accepts only the declared filter,
     sort, facet and search pairs, and a route can fix property values no client
     can filter by or widen.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#ReaderController]
 throws:
   codes:
@@ -715,7 +714,7 @@ metadata:
     Internal handler behind the read-one route: reads one row by its key in the
     collection's model shape and returns it with its strong validator, or
     nothing when no row has the key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#RecordReaderController]
 inputType:
   kind: Telo.JsonSchema
@@ -747,7 +746,7 @@ metadata:
     record, naming only the columns its shape declares, in one parameterized
     INSERT. Returns the stored record, with its key and every value the table
     filled in, and its strong validator.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#CreatorController]
 inputType:
   kind: Telo.JsonSchema
@@ -787,7 +786,7 @@ metadata:
     is read under its write lock and replaced only while it still has that
     validator. Returns the stored record, its strong validator and the number of
     rows replaced, zero when the id names no row.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#UpdaterController]
 throws:
   codes:
@@ -839,7 +838,7 @@ metadata:
     an If-Match validator, the row is patched only while it still has that
     validator. Returns the stored record, its strong validator and the number of
     rows patched, zero when the id names no row.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#PatcherController]
 throws:
   codes:
@@ -910,7 +909,7 @@ metadata:
     filtered by the item's id. Given an If-Match validator, the row is read
     under its write lock and deleted only while it still has that validator.
     Returns the number of rows deleted.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crud.mjs&local_path=./nodejs/src/index.ts#DeleterController]
 throws:
   codes:

@@ -6,5 +6,4 @@ exports: { kinds: [SqlLedger] }
 ---
 kind: Telo.Definition
 metadata: { name: SqlLedger }
-capability: Telo.Provider
 extends: Shop.Ledger

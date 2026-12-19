@@ -3,5 +3,6 @@ metadata: { name: InnerLib }
 ---
 kind: Telo.Definition
 metadata: { name: Widget }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-widget?local_path=./rust#widget"]
 schema: { type: object }

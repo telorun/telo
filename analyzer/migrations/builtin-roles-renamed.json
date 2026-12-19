@@ -1,0 +1,25 @@
+{
+  "$comment": "Matched at every position a kind is named (`kindName`, read by `kind-name-positions.ts`), the legacy `capability:` included, so this entry sorts before `capability-removed`, which renames that key.",
+  "id": "builtin-roles-renamed",
+  "code": "ROLE_RENAMED",
+  "severity": "warning",
+  "reason": "The roles are named for what a kind is: `Telo.Operation` is called with inputs and answers outputs, `Telo.Task` is one-shot work started and awaited.",
+  "rules": [
+    {
+      "match": { "kindName": true, "inKind": ["*"], "under": ["*"], "value": "Telo.Invocable" },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": { "kindName": true, "inKind": ["*"], "under": ["*"], "value": "Telo.Runnable" },
+      "patch": [{ "op": "set-value", "value": "Telo.Task" }]
+    },
+    {
+      "match": { "kindName": true, "inKind": ["*"], "under": ["*"], "value": "telo#Invocable" },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": { "kindName": true, "inKind": ["*"], "under": ["*"], "value": "telo#Runnable" },
+      "patch": [{ "op": "set-value", "value": "Telo.Task" }]
+    }
+  ]
+}

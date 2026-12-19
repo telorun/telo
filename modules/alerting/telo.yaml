@@ -12,7 +12,7 @@ metadata:
     windows, lets people acknowledge them, escalates the unacknowledged and
     delivers each notification at least once, in order, from any number of
     replicas.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: The dispatcher's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
@@ -126,7 +126,7 @@ metadata:
     An alert manager: takes alerts, lists them and their groups, silences and
     acknowledges them. Implemented here and by alert managers reached over the
     network.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Abstract
 metadata:
@@ -136,7 +136,7 @@ metadata:
     notification log and the delivery queue, in transactions a manager's change
     and its event handlers share, with leases so several replicas never flush a
     group or send a notification twice.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -187,11 +187,11 @@ kind: Telo.Definition
 metadata:
   name: Receiver
   description: >-
-    Delivers alert notifications through any invocable — mail, SMS, chat, a
+    Delivers alert notifications through any operation or task — mail, SMS, chat, a
     webhook — with inputs computed from the notification. One call hands one
     notification to one named integration and returns null; an unknown
     integration is refused and a failing target's error passes through.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Receiver]
 schema:
   type: object
@@ -251,7 +251,7 @@ metadata:
     Escalation for unacknowledged alerts: tells each step's receivers once its
     delay has passed since a group's first notification, then runs the steps
     again a given number of times. Acknowledging or resolving stops it.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#EscalationPolicy]
 schema:
   type: object
@@ -287,7 +287,7 @@ metadata:
     A recurring window, such as business hours or a weekly maintenance slot:
     times of day, weekdays, days of the month, months and years, read in a
     time zone. Routes stay quiet inside a mute window or outside an active one.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#TimeInterval]
 schema:
   type: object
@@ -497,7 +497,7 @@ metadata:
     Posts alerts to a manager: a new label set starts firing, a repeated one
     stays firing and is updated, and one with a past `endsAt` resolves. Answers
     each alert's id and state, in order.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -538,7 +538,7 @@ kind: Telo.Definition
 metadata:
   name: AlertPoster
   description: Posts alerts to a manager and announces each alert that fires or resolves inside the posting transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#AlertPoster]
 schema:
   type: object
@@ -565,7 +565,7 @@ metadata:
   description: >-
     Lists a manager's alerts with their state — active, silenced, inhibited,
     acknowledged or resolved — filtered by label matchers, state and receiver.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListAlerts]
 inputType:
   kind: Telo.JsonSchema
@@ -635,7 +635,7 @@ kind: Telo.Definition
 metadata:
   name: ListAlertGroups
   description: Lists a manager's alert groups — the alerts each route groups together — with their firing alerts, filtered by label matchers and receiver.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListAlertGroups]
 inputType:
   kind: Telo.JsonSchema
@@ -714,7 +714,7 @@ metadata:
     Creates a silence muting every alert its matchers match between `startsAt`
     and `endsAt`, with who made it and why. Answers its id; refuses a silence
     that ends before it starts, ends in the past or would mute every alert.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     SILENCE_INVALID:
@@ -757,7 +757,7 @@ kind: Telo.Definition
 metadata:
   name: SilenceCreator
   description: Creates a silence and announces it inside the creating transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#SilenceCreator]
 throws:
   codes:
@@ -785,7 +785,7 @@ kind: Telo.Definition
 metadata:
   name: ExpireSilence
   description: Ends an active or pending silence now. Raises when no such silence exists or it has already ended.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     SILENCE_NOT_FOUND:
@@ -817,7 +817,7 @@ kind: Telo.Definition
 metadata:
   name: SilenceExpirer
   description: Ends a silence and announces it inside the ending transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#SilenceExpirer]
 throws:
   codes:
@@ -845,7 +845,7 @@ kind: Telo.Definition
 metadata:
   name: ListSilences
   description: "Lists a manager's silences with their state — pending, active or expired — filtered by matchers on the silences' own matchers."
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListSilences]
 inputType:
   kind: Telo.JsonSchema
@@ -895,7 +895,7 @@ metadata:
     on behalf of a person or a system, which stops their escalation and repeat
     notifications until they resolve or are unacknowledged. Answers the alerts
     newly acknowledged.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ALERT_NOT_FOUND:
@@ -940,7 +940,7 @@ kind: Telo.Definition
 metadata:
   name: Acknowledger
   description: Acknowledges alerts and announces each inside the acknowledging transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Acknowledger]
 throws:
   codes:
@@ -968,7 +968,7 @@ metadata:
     Withdraws the acknowledgement of firing alerts — one by id, or every one
     its matchers match — so their escalation and repeat notifications resume.
     Answers the alerts no longer acknowledged.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#Unacknowledge]
 throws:
   codes:
@@ -1010,7 +1010,7 @@ metadata:
     Pages through a manager's notification log, newest first: every
     notification it made, who it went to, its state and how many attempts it
     took, filtered by group and receiver.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#ListNotifications]
 inputType:
   kind: Telo.JsonSchema
@@ -1067,7 +1067,7 @@ metadata:
     notifications at least once, in order per group, receiver and integration, with
     retries and backoff; resolves alerts nobody re-posts, ends silences and
     purges past retention. Any number of replicas share the work.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   additionalProperties: false
@@ -1101,7 +1101,7 @@ kind: Telo.Definition
 metadata:
   name: DispatchLoop
   description: Runs a manager's dispatch passes and announces each change a pass makes inside its transaction.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/alerting.mjs&local_path=./nodejs/src/index.ts#DispatchLoop]
 schema:
   type: object

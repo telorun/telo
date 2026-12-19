@@ -25,7 +25,7 @@ metadata:
     a URL, whose text is the key to compare or deduplicate on. Accepts a URL or its
     text; text that is not a URL fails the call. Pure: the same URL and policy always
     give the same result.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: url

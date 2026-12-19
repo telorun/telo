@@ -12,7 +12,7 @@ schema:
   properties:
     action: !if
       if: !cel "variables.flag1"
-      then: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /inputs, completedWhen: /prompt } }
-      else: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /inputs } }
+      then: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs, completedWhen: /prompt } }
+      else: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs } }
     inputs: { type: object, default: {} }
     prompt: { type: string }

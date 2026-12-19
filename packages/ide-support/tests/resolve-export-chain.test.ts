@@ -22,7 +22,7 @@ exports: { kinds: [Store, Put], resources: [Item] }
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.JsonSchema
 metadata: { name: Item }
@@ -30,7 +30,7 @@ schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Item
 schema:
   type: object
@@ -44,7 +44,7 @@ imports: { Store: { source: ../contract/telo.yaml, reexport: true } }
 ---
 kind: Telo.Definition
 metadata: { name: Memory }
-capability: Telo.Provider
+extends: Telo.Provider
 extends: Store.Store
 `;
 

@@ -3,9 +3,11 @@ import {
   isResolvedReference,
   readRefSlot,
   refSentinelTarget,
+  rolesUnder,
   type RefSlot,
 } from "@telorun/analyzer";
 import { isRefSentinel, makeTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
+import { roleOfCapability } from "../../language/generation-two-model";
 import { isRecord } from "../../lib/utils";
 import type { ResolvedResourceOption } from "./types";
 
@@ -31,10 +33,6 @@ function parseRefTarget(refTarget: string): ParsedRefTarget | null {
   };
 }
 
-function normalizeCapability(capability: string): string {
-  return capability.trim().toLowerCase();
-}
-
 /** A resource offered at a reference slot. */
 export interface RefCandidate {
   kind: string;
@@ -48,7 +46,7 @@ export interface RefCandidate {
 export interface ImportedInstance {
   kind: string;
   name: string;
-  capability?: string;
+  role?: string;
 }
 
 export interface RefResolver {
@@ -167,9 +165,10 @@ export function resolvePendingRefCreate(
  *  by **kind satisfaction** — an abstract ref (e.g. `Mcp.SessionProvider`)
  *  only matches resources whose kind implements that abstract, not every
  *  `Telo.Provider`. Without a registry (or for a ref it can't resolve) it falls
- *  back to the kind/capability heuristic:
+ *  back to the kind/role heuristic:
  *
- *  - **`Telo.X`** — matches any resource whose kind has `capability: Telo.<X>`.
+ *  - **`Telo.X`** — matches any resource whose kind's role is `Telo.<X>` or one
+ *    beneath it (`Telo.Executable` takes an operation and a task).
  *  - **any other kind ref** — matches any resource whose kind ends with `.<symbol>`. */
 export function resolveRefCandidates(
   refTargets: string[],
@@ -196,11 +195,9 @@ export function resolveRefCandidates(
       if (!parsed) continue;
       matches =
         parsed.scope === "telo"
-          ? pool.filter(
-              (resource) =>
-                resource.capability &&
-                normalizeCapability(resource.capability) ===
-                  normalizeCapability(`Telo.${parsed.symbol}`),
+          ? // A published manifest may name a role by its earlier name.
+            pool.filter(
+              (resource) => resource.role && rolesUnder(roleOfCapability(`Telo.${parsed.symbol}`)).includes(resource.role),
             )
           : pool.filter((resource) => resource.kind.endsWith(`.${parsed.symbol}`));
     }

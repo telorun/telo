@@ -13,7 +13,7 @@ sidebar_label: Ai.ImageModel
 kind: Telo.Abstract
 metadata:
   name: ImageModel
-capability: Telo.Provider
+extends: Telo.Operation
 ```
 
 ## The contract is declared, not conventional
@@ -76,7 +76,6 @@ Reference-image work splits differently per backend: whole-image editing, inpain
 ```yaml
 kind: Telo.Definition
 metadata: { name: ImageModel }
-capability: Telo.Provider
 extends: Ai.ImageModel
 schema:
   type: object
@@ -97,8 +96,8 @@ A provider that serves no reference-image modes simply omits `$defs/Intent`.
 
 ## Adding a provider
 
-1. Declare a `Telo.Definition` with `capability: Telo.Provider` and `extends: <Alias>.ImageModel`. Do **not** restate `inputType` / `outputType` — they are inherited, and contracts replace rather than merge.
-2. Add config fields to `schema` (model id, credentials, base URL, default options), plus `$defs/Intent` if you serve reference-image modes.
+1. Declare a `Telo.Definition` with `extends: <Alias>.ImageModel`. Do **not** restate `inputType` / `outputType` — they are inherited, and contracts replace rather than merge.
+2. Add config fields to `schema` (model id, credentials, base URL, default options), plus `$defs/Intent` if you serve reference-image modes. Mark every field an author may compute with `!cel` as `x-telo-eval: compile`: an operation's fields are not evaluated implicitly.
 3. Implement `invoke(input, ctx)` and `snapshot()`.
 4. Export the kind from your library's `exports.kinds`.
 

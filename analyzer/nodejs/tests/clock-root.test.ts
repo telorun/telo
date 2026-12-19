@@ -230,7 +230,7 @@ value: !if
 ---
 kind: Telo.Definition
 metadata: { name: Once }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -280,7 +280,7 @@ value: !cel "{'now': timestamp('2020-01-01T00:00:00Z')}"
 ---
 kind: Telo.Definition
 metadata: { name: Once }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -316,7 +316,7 @@ metadata: { name: Ruled }
 ---
 kind: Telo.Definition
 metadata: { name: Price }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -336,7 +336,7 @@ metadata: { name: Ruled }
 ---
 kind: Telo.Definition
 metadata: { name: Price }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nodejs/price.mjs&local_path=./nodejs/src/index.ts#Price
 schema:

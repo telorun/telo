@@ -5,7 +5,7 @@
  * `<ModuleName>.<name>` name one the declaring module declares, `<Alias>.<name>`
  * one its import lists in `exports.resources`, and `Telo.<name>` nothing — no
  * built-in module declares a function resource. The resource must be a callable
- * (its capability resolves to `Telo.Callable` along `extends`). These are the
+ * (its kind's role along `extends` is `Telo.Callable`). These are the
  * kernel's binding rules (`kernel/nodejs/src/kernel.ts` `resolveModuleFunction`),
  * restated as a static question over the flattened manifest set, so `telo check`
  * refuses exactly what boot refuses.
@@ -60,7 +60,7 @@ import {
   controllerBearingAncestor,
   type DefResolver,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
+  kindRole,
 } from "./extends-resolution.js";
 import { isForwardedExport, isForwardedShape } from "./forwarded-declaration.js";
 import { compileBodyProgram, FunctionBodyEvaluators, type BodyProgram } from "./function-body-evaluator.js";
@@ -116,7 +116,7 @@ export type FunctionResolution =
       readonly manifest: ResourceManifest;
       /** The resource's kind, canonical — as the kernel names it. */
       readonly kind: string;
-      readonly capability: string | undefined;
+      readonly role: string | undefined;
     }
   /** Not decidable from this manifest set — nothing is claimed. */
   | { readonly status: "unknown" };
@@ -539,7 +539,7 @@ export class ModuleFunctionIndex {
         status: "not-callable",
         manifest: target,
         kind: `${definition.metadata?.module}.${definition.metadata?.name}`,
-        capability: inheritedCapability(definition, this.resolveDef),
+        role: kindRole(definition, this.resolveDef),
       };
     } else {
       derivationObserver?.("signature", String(each.declaration.metadata?.name), each.index);

@@ -11,7 +11,7 @@ Scheduled rules kept in the application's own database. This is the shared half 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertRulesSql.Store` | abstract | The contract an engine's `Store` implements: `connection`, `schema`, the `groups` table and the `state` table. |
 

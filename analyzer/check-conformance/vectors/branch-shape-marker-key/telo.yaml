@@ -3,5 +3,5 @@ metadata: { name: MarkerKey }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: !if { if: true, then: { type: object }, __expand: x }

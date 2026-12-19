@@ -5,7 +5,7 @@
 
 /** The protocol generation this package describes. Additions within a
  *  generation are negotiated by capability; an incompatible change bumps it. */
-export const TELO_EDITOR_PROTOCOL = 2;
+export const TELO_EDITOR_PROTOCOL = 3;
 
 /** What an engine advertises under `ServerCapabilities.experimental`. */
 export interface TeloExperimentalCapabilities {
@@ -443,8 +443,8 @@ export interface TemplateGraphData {
   kindId: string;
   name: string;
   module?: string;
-  /** The kind's capability, inherited along `extends`. */
-  capability?: string;
+  /** The kind's role: the nearest one along `extends`. */
+  role?: string;
   /** The definition document as analysed; `metadata.source` is a document URI. */
   definition: Record<string, unknown>;
   graph: ModuleGraphData;
@@ -485,7 +485,7 @@ export interface GraphNodeData {
   id: string;
   kind: string;
   name: string;
-  capability?: string;
+  role?: string;
   canonicalKind?: string;
   unknownKind?: boolean;
   ownership: NodeOwnership;
@@ -527,7 +527,8 @@ export interface GraphNodeData {
 export interface GraphPortData {
   slot: string;
   refs: string[];
-  capabilities: string[];
+  /** The roles a resource filling the slot may have. */
+  roles: string[];
   array: boolean;
   class: EdgeClass;
   /** `targetNode` of a slot holding a declaration (`inline`) is the `inline`
@@ -652,8 +653,8 @@ export interface GraphKindData {
   name: string;
   module?: string;
   abstract: boolean;
-  /** Its own, else the nearest along `extends` (an older engine: its own only). */
-  capability?: string;
+  /** The nearest role along `extends`, the kind's own first. */
+  role?: string;
   extendsId?: string;
   extendsName?: string;
   instances: string[];

@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::kind_spelling::printed_module_name;
+use crate::kind_spelling::{printed_module_name, upgrade_clause_at};
 use crate::loaded_types::LoadedGraph;
 use crate::module_identity::module_identity_of;
 use crate::types::{AnalysisDiagnostic, DiagnosticData, WrittenAt};
@@ -68,7 +68,8 @@ pub fn import_reach(graph: &LoadedGraph) -> ImportReach {
 /// A dependency's refusal, reported at the entry's import reaching it. `written` is where the
 /// defect is written in the dependency — the place its own check reports it at — or `None` for
 /// a refusal the import's context makes. `module` is the dependency's identity, printed by its
-/// name.
+/// name. A defect written in an artifact whose files carried core migrations ends naming their
+/// codes and the upgrade that may replace it (`upgrade_clause`).
 pub fn import_anchored_diagnostic(
     code: &str,
     module: &str,
@@ -78,7 +79,12 @@ pub fn import_anchored_diagnostic(
 ) -> AnalysisDiagnostic {
     AnalysisDiagnostic::error(
         code,
-        format!("Imported library '{}', reached through import '{}': {message}", printed_module_name(module), via.alias),
+        format!(
+            "Imported library '{}', reached through import '{}': {message}{}",
+            printed_module_name(module),
+            via.alias,
+            written.as_ref().and_then(|at| at.file_path.as_deref()).map(upgrade_clause_at).unwrap_or_default()
+        ),
         DiagnosticData {
             file_path: Some(via.file_path.clone()),
             path: Some(via.path.clone()),

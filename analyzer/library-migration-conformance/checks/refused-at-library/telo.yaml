@@ -57,15 +57,15 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Navigate }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { href: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Data }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { url: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: CollectionSource }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, additionalProperties: false, properties: { collection: { type: string } } }

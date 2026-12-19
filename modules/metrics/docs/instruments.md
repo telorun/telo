@@ -71,7 +71,7 @@ The latest value per attribute set.
 ## Observable instruments
 
 `ObservableCounter`, `ObservableUpDownCounter` and `ObservableGauge` name an
-`observe` invocable: any resource answering `{ measurements }`, so a `Telo.Sequence`
+`observe` operation: any `Telo.Operation` answering `{ measurements }` (a task is refused), so a `Telo.Sequence`
 over a SQL query can report a queue depth. The runtime calls it with no inputs once
 per collection, and `measurements` is `[{ attributes, value }]`, one entry per
 attribute set. An observable counter and up-down counter report their total, an

@@ -53,7 +53,7 @@ next: !ref tail
 kind: Telo.Definition
 metadata:
   name: Pipeline
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
 resources:
@@ -83,7 +83,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Source
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   properties:
@@ -101,7 +101,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Count
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType:
   type: object
   required: [count]
@@ -113,7 +113,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Task
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -124,7 +124,7 @@ schema:
       x-telo-ref: { kind: Self.Task, use: call }
     source:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: call
         outputType:
           type: object
@@ -133,7 +133,7 @@ schema:
             count: { type: integer }
     sink:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: call
         outputType:
           type: object

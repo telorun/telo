@@ -40,12 +40,12 @@ const workspace = () =>
   graphOf(
     [
       node("app", { root: true, ownership: "root" }),
-      node("chatLoop", { capability: "Telo.Runnable" }),
-      node("chatDb", { capability: "Telo.Provider" }),
-      node("Rows", { capability: "Telo.Type" }),
-      node("writeLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+      node("chatLoop", { role: "Telo.Task" }),
+      node("chatDb", { role: "Telo.Provider" }),
+      node("Rows", { role: "Telo.Type" }),
+      node("writeLine", { role: "Telo.Operation", external: true, module: "console" }),
       node("registryTools", {
-        capability: "Telo.Provider",
+        role: "Telo.Provider",
         external: true,
         module: "ai-mcp",
       }),
@@ -87,9 +87,9 @@ describe("what the drawer files where", () => {
 
   it("never lists an owned declaration — it is drawn inside its owner", () => {
     const graph = graphOf([
-      node("owner", { capability: "Telo.Runnable", external: true, module: "lib" }),
+      node("owner", { role: "Telo.Task", external: true, module: "lib" }),
       node("child", {
-        capability: "Telo.Invocable",
+        role: "Telo.Operation",
         external: true,
         module: "lib",
         ownership: "inline",
@@ -143,7 +143,7 @@ describe("when the kind plane is the whole content", () => {
 
   it("is false as soon as the module declares an instance", () => {
     const graph = graphOf(
-      [node("app", { root: true, ownership: "root" }), node("seq", { capability: "Telo.Runnable" })],
+      [node("app", { root: true, ownership: "root" }), node("seq", { role: "Telo.Task" })],
       [kind("lib.Webhook", true)],
     );
     expect(kindPlaneIsSoleContent(graph, ids(graph))).toBe(false);
@@ -155,7 +155,7 @@ describe("when the kind plane is the whole content", () => {
     const graph = graphOf(
       [
         node("app", { root: true, ownership: "root" }),
-        node("writeLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+        node("writeLine", { role: "Telo.Operation", external: true, module: "console" }),
       ],
       [kind("app.Own", true)],
     );

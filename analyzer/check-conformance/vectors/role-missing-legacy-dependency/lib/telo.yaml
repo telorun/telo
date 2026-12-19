@@ -1,0 +1,20 @@
+kind: Telo.Library
+metadata: { name: LegacyLib }
+---
+kind: Telo.Abstract
+metadata: { name: Consumer }
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Worker }
+capability: Telo.Service
+extends: Self.Consumer
+controllers: [pkg:telo/local/js?path=./worker.mjs]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Drain }
+capability: Telo.Runnable
+extends: Self.Consumer
+controllers: [pkg:telo/local/js?path=./drain.mjs]
+schema: { type: object }

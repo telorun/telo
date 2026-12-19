@@ -4,7 +4,7 @@
     "name": "Sequence",
     "description": "An ordered list of steps behind a typed contract: call other resources, branch on conditions and switches, loop, catch and raise errors, and shape values, then return declared outputs. Runs at startup or is called as a handler, and can stand up resources that live only while it runs."
   },
-  "capability": "Telo.Runnable",
+  "extends": "Telo.Operation",
   "topology": "Sequence",
   "throws": {
     "inherit": true
@@ -32,7 +32,7 @@
           "description": "A resource of `with:` to start before the steps, written as a `!ref`.",
           "x-telo-ref": {
             "kind": [
-              "Telo.Runnable",
+              "Telo.Executable",
               "Telo.Service"
             ],
             "use": "call"

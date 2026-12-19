@@ -11,7 +11,7 @@ metadata:
     against configured keys, supports secret rotation, rejects signatures that
     are too old or have expired, and answers with the sending service or a
     refusal. Replays are left to the receiver's idempotency.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: { source: ../auth, reexport: true } }
 exports: { kinds: [Verifier] }
 ---
@@ -25,7 +25,6 @@ metadata:
     request never chooses one. A signature older than the allowed age, or past
     its expiry, is refused. Answers with the service the matching key belongs to,
     or a refusal naming why. Any other kind of credential is a contract error.
-capability: Telo.Invocable
 extends: Auth.Verifier
 controllers: [pkg:telo/local/js?path=./nodejs/auth-signature.mjs&local_path=./nodejs/src/index.ts#VerifierController]
 schema:

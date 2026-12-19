@@ -19,7 +19,8 @@ schema: { type: object, properties: { amount: { $ref: "telo://Self/Amount" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
@@ -27,7 +28,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Prices }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties: { fields: { type: object, additionalProperties: { type: string } } }
@@ -43,7 +44,7 @@ run: !ref table
 ---
 kind: Telo.Definition
 metadata: { name: Counts }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties: { fields: { type: object, additionalProperties: { type: string } } }

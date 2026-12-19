@@ -35,7 +35,7 @@ extends: Telo.Sequence
 ---
 kind: Telo.Definition
 metadata: { name: Counter }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/none@0.0.0]
 schema: { type: object, additionalProperties: false }
 status:
@@ -110,7 +110,7 @@ steps:
     await expectInvariant(
       `kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [jobs]

@@ -8,11 +8,8 @@ metadata:
     Test fixture: an operation served at one URL that validates the posted
     record against a named input shape and answers with a fixed record
     declared against a named output shape.
-imports:
-  Http: ../../../../http-server
-  Run: ../../../../run
-exports:
-  kinds: [Operation]
+imports: { Http: ../../../../http-server, Run: ../../../../run }
+exports: { kinds: [Operation] }
 ---
 kind: Telo.Definition
 metadata:
@@ -20,18 +17,15 @@ metadata:
   description: >-
     Serves POST at its mount path: a body the input shape refuses is answered
     with the request-validation envelope, any other with the fixed answer.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
   required: [input, output, answer]
   properties:
-    input:
-      x-telo-ref: { kind: Telo.Type, use: schema }
-    output:
-      x-telo-ref: { kind: Telo.Type, use: schema }
-    answer:
-      type: object
+    input: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    output: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    answer: { type: object }
 mount: !ref api
 resources:
   - kind: Run.Value

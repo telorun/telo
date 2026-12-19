@@ -9,9 +9,8 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use crate::capability_roster::{is_roster_entry, roles_under};
 use crate::declared_reach::declared_reach;
-use crate::extends_resolution::{effective_author_schema, inherited_capability_by, DefResolver};
+use crate::extends_resolution::{effective_author_schema, DefResolver};
 use crate::kind_declaration::Definition;
 use crate::kind_spelling::{print_kind_in, quote_kind_in};
 use crate::ref_slot::ref_slot_kinds;
@@ -33,18 +32,13 @@ pub fn canonical_kind_of(definition: &Definition) -> String {
     definition.key()
 }
 
-/// Whether `kind` is `ancestor` or is accepted where it is required — by the role it plays for
-/// a roster entry, else along `extends` — the acceptance every reference slot applies.
+/// Whether `kind` is `ancestor` or has it on its `extends` chain — the acceptance every reference
+/// slot applies, roles included, so a child of a co-referrer kind is a co-referrer.
 pub fn kind_is_a<'r, 'd>(kind: &str, ancestor: &str, resolve: &DefResolver<'_, 'r, 'd>) -> bool {
     if kind == ancestor {
         return true;
     }
-    let definition = resolve(kind);
-    if is_roster_entry(ancestor) {
-        return inherited_capability_by(definition, resolve)
-            .is_some_and(|capability| roles_under(ancestor).iter().any(|role| capability.is(role)));
-    }
-    let Some(definition) = definition else { return false };
+    let Some(definition) = resolve(kind) else { return false };
     let mut seen = HashSet::new();
     let mut current = definition.extends().map(str::to_string);
     while let Some(written) = current.filter(|written| seen.insert(written.clone())) {

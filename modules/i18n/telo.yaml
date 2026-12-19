@@ -26,7 +26,6 @@ metadata:
   deprecated:
     reason: Translations are a built-in kind listed in the application's translations block.
     replacedBy: Telo.TextTranslations
-capability: Telo.Provider
 extends: Telo.Translations
 controllers: [pkg:telo/local/js?path=./nodejs/i18n.mjs&local_path=./nodejs/src/index.ts#Catalog]
 schema: { $ref: "telo://manifest#/$defs/TextCatalog" }
@@ -40,7 +39,7 @@ metadata:
     numbers are written by the language's rules, and plural cases are chosen for
     the counts given. A text no translation covers is formatted as written, in
     its own language.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 controllers: [pkg:telo/local/js?path=./nodejs/i18n.mjs&local_path=./nodejs/src/index.ts#Translator]
 params:

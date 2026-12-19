@@ -18,7 +18,7 @@ const cel = (source: string) => ({ __tagged: true, engine: "cel", source });
 const outcomesKind = {
   kind: "Telo.Definition",
   metadata: { name: "Outcomes", module: "http" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     $defs: {
@@ -38,7 +38,7 @@ const outcomesKind = {
 const apiKind = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     required: ["routes", "title"],
@@ -80,7 +80,7 @@ const apiKind = {
 const greeterKind = {
   kind: "Telo.Definition",
   metadata: { name: "Greeter", module: "app" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: {
     type: "object",
     additionalProperties: false,
@@ -92,7 +92,7 @@ const greeterKind = {
 const shapeKind = {
   kind: "Telo.Definition",
   metadata: { name: "Shape", module: "app" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -102,7 +102,7 @@ function routesKind(workflows: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Routes", module: "Lib" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema: { type: "object", required: ["workflows"], properties: { workflows } },
     resources: [
       { kind: "http.Api", metadata: { name: "api" }, title: "Routes", routes: cel("self.workflows") },

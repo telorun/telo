@@ -45,7 +45,7 @@ describe("resource rules — coDeclared", () => {
     const definition = {
       kind: "Telo.Definition",
       metadata: { name: "Gauge", module: "Acme" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         "x-telo-resource-rules": [

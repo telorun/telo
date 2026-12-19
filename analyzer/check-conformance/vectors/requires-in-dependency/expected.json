@@ -2,9 +2,9 @@
   "diagnostics": [
     {
       "severity": 1,
-      "code": "CAPABILITY_UNKNOWN",
+      "code": "EXTENDS_NOT_DECLARABLE",
       "source": "telo-analyzer",
-      "message": "Imported library 'GatedLib', reached through import 'Lib': Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "message": "Imported library 'GatedLib', reached through import 'Lib': Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "filePath": "telo.yaml",
         "path": "imports.Lib",
@@ -14,7 +14,7 @@
             "name": "Greeter"
           },
           "filePath": "lib/telo.yaml",
-          "path": "capability"
+          "path": "extends"
         }
       },
       "range": {
@@ -53,5 +53,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Imported library 'GatedLib', reached through import 'Lib': Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.\n  [MODULE_REQUIRES_NEWER_RUNTIME] GatedLib requires telo '>=999.0.0'; this runtime reports <running-surface>. Upgrade telo."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_NOT_DECLARABLE] Imported library 'GatedLib', reached through import 'Lib': Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.\n  [MODULE_REQUIRES_NEWER_RUNTIME] GatedLib requires telo '>=999.0.0'; this runtime reports <running-surface>. Upgrade telo."
 }

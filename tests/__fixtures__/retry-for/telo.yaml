@@ -9,25 +9,21 @@ metadata:
   description: >-
     Fixture kinds: a worker re-attempting its handler under a retry policy it
     holds, and a handler whose one declared failure carries a wait.
-requires:
-  telo: ">=0.122.0"
-imports:
-  Run: ../../../modules/run
+requires: { telo: ">=0.122.0" }
+imports: { Run: ../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
   name: Worker
   description: Runs its handler, re-attempting it under its own retry policy.
-capability: Telo.Service
-controllers:
-  - pkg:telo/local/js?path=./retry-for.mjs#Worker
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./retry-for.mjs#Worker]
 schema:
   type: object
   additionalProperties: false
   required: [invoke, retry]
   properties:
-    invoke:
-      x-telo-ref: { kind: Telo.Executable, use: trigger.inbound }
+    invoke: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound } }
     retry:
       $ref: telo://manifest#/$defs/RetryPolicy
       x-telo-retry-for:
@@ -35,10 +31,7 @@ schema:
         codes:
           ERR_WORKER_TIMEOUT:
             description: An attempt overran the worker's deadline.
-            data:
-              type: object
-              properties:
-                overranMs: { type: integer }
+            data: { type: object, properties: { overranMs: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata:
@@ -49,18 +42,12 @@ throws:
   codes:
     ERR_RATE_LIMITED:
       description: Asked to come back later.
-      data:
-        type: object
-        properties:
-          waitMs: { type: integer }
+      data: { type: object, properties: { waitMs: { type: integer } } }
 ---
 kind: Self.Limited
 metadata: { name: limited }
 steps:
-  - name: refuse
-    throw:
-      code: ERR_RATE_LIMITED
-      data: { waitMs: 5 }
+  - { name: refuse, throw: { code: ERR_RATE_LIMITED, data: { waitMs: 5 } } }
 ---
 kind: Self.Worker
 metadata: { name: worker }

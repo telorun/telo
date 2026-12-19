@@ -54,7 +54,6 @@ metadata:
     need with the usual TLS modes and pool sizing, and shared by every operation
     that references it. At start-up it reports the server's version and available
     extensions, so a need asking for more refuses to start.
-capability: Telo.Provider
 extends: Sql.Connection
 controllers: [pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#ConnectionController]
 schema:
@@ -136,7 +135,6 @@ metadata:
     value alters the type in place; removing one is recorded and left standing,
     because PostgreSQL cannot drop an enum label without rewriting every table
     that stores it.
-capability: Telo.Provider
 extends: Sql.Enum
 controllers: [pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#EnumController]
 schema:
@@ -186,7 +184,6 @@ metadata:
     type vocabulary, named indexes, named foreign keys. Reconciled by the Schema
     resource that lists it: absent tables and columns are created, widening changes
     are applied, and a removal is recorded rather than executed.
-capability: Telo.Provider
 extends: Sql.Table
 controllers: [pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#TableController]
 x-telo-schema-projection:
@@ -594,7 +591,6 @@ metadata:
     after the reconciliation pass, and records what has been removed instead of
     dropping it. A removal is reclaimed only once the declared number of released
     versions and the declared time have passed.
-capability: Telo.Runnable
 extends: Sql.Schema
 controllers: [pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#SchemaController]
 schema:

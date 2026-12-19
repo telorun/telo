@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: AdmitsTask }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Companion }
+extends: Telo.Invokable
+schema: { type: object }

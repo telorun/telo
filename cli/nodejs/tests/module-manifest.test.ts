@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUILTIN_VOCABULARY_ARCHIVE } from "@telorun/analyzer";
 import { loadAnalyzedGraph } from "../src/analyzed-graph.js";
 import { analysedRequirements, buildManifestJsonPayload } from "../src/commands/module.js";
 import { createLogger } from "../src/logger.js";
@@ -25,7 +26,7 @@ const KIND_MANIFEST = `${MANIFEST}---
 kind: Telo.Definition
 metadata:
   name: WriteLine
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/writeline.mjs
   - pkg:cargo/telorun-console?local_path=./rust#writeline_controller
@@ -33,7 +34,7 @@ controllers:
 kind: Telo.Definition
 metadata:
   name: WriteStream
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/writestream.mjs
 `;
@@ -124,7 +125,7 @@ describe("buildManifestJsonPayload", () => {
     };
     write(
       "base",
-      "kind: Telo.Library\nmetadata: { name: AcmeBase, version: 1.0.0 }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object }\n",
+      "kind: Telo.Library\nmetadata: { name: AcmeBase, version: 1.0.0 }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\nextends: Telo.Operation\nschema: { type: object }\n",
     );
     write(
       "hop",
@@ -207,6 +208,58 @@ describe("buildManifestJsonPayload", () => {
     stderr.mockRestore();
   });
 
+  it("reports each kind's role, read along its extends chain into the modules it imports", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-module-manifest-"));
+    temporary.push(dir);
+    const write = (name: string, text: string) => {
+      fs.mkdirSync(path.join(dir, name), { recursive: true });
+      fs.writeFileSync(path.join(dir, name, "telo.yaml"), text);
+    };
+    write(
+      "base",
+      "kind: Telo.Library\nmetadata: { name: AcmeBase, version: 1.0.0 }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Abstract\nmetadata: { name: Thing }\nextends: Telo.Task\n",
+    );
+    write(
+      "lib",
+      [
+        "kind: Telo.Library\nmetadata: { name: AcmeLib, version: 1.0.0 }\nimports: { Base: ../base }\n",
+        // A legacy spelling, read as its migrated form.
+        "kind: Telo.Definition\nmetadata: { name: Greet }\ncapability: Telo.Invocable\ncontrollers: [pkg:telo/local/js?path=./greet.mjs]\nschema: { type: object }\n",
+        "kind: Telo.Definition\nmetadata: { name: Loud }\nextends: Self.Greet\nschema: { type: object }\n",
+        "kind: Telo.Definition\nmetadata: { name: Job }\nextends: Base.Thing\ncontrollers: [pkg:telo/local/js?path=./job.mjs]\nschema: { type: object }\n",
+        "kind: Telo.Abstract\nmetadata: { name: Rules }\nschema: { type: object }\n",
+        "kind: Telo.NeedType\nmetadata: { name: Access }\nfields: { url: { type: string } }\n",
+      ].join("---\n"),
+    );
+
+    const payload = await libraryPayload(path.join(dir, "lib", "telo.yaml"));
+
+    expect(payload!.kinds).toEqual([
+      { name: "Greet", role: "Telo.Operation" },
+      { name: "Loud", role: "Telo.Operation" },
+      { name: "Job", role: "Telo.Task" },
+      { name: "Rules", role: null },
+      { name: "Access", role: "Telo.Provider" },
+    ]);
+  });
+
+  it("reads the built-in vocabulary's roles from the archive alone", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-module-manifest-"));
+    temporary.push(dir);
+    const file = path.join(dir, "telo.yaml");
+    fs.writeFileSync(file, BUILTIN_VOCABULARY_ARCHIVE);
+
+    const payload = await buildManifestJsonPayload(file, BUILTIN_VOCABULARY_ARCHIVE, log, NOT_ANALYSED);
+    const roleOf = (name: string) => payload!.kinds.find((entry) => entry.name === name)?.role;
+
+    expect([roleOf("Operation"), roleOf("Value"), roleOf("Executable"), roleOf("Definition")]).toEqual([
+      "Telo.Operation",
+      "Telo.Operation",
+      null,
+      "Telo.Template",
+    ]);
+  });
+
   it("reports no runtime reach and no application for the built-in vocabulary", async () => {
     // Every kind there is implemented by the runtime itself, so no PURL names a
     // host — read as kinds, each would report as portable.
@@ -219,7 +272,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: JsonSchema
-capability: Telo.Type
+extends: Telo.Type
 `;
     stubFetch(() => ({ ok: true, body: archive }));
 
@@ -250,7 +303,7 @@ capability: Telo.Type
 kind: Telo.Definition
 metadata:
   name: Open
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/telorun-console?local_path=./rust#open
 ---

@@ -51,4 +51,4 @@ metadata:
     insert when absent, and replace or delete only if that version still
     matches. A conditional write that loses the race returns null rather than
     failing.
-capability: Telo.Provider
+extends: Telo.Provider

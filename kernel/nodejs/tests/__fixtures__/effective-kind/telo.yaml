@@ -6,7 +6,7 @@ metadata:
 ---
 kind: Telo.Definition
 metadata: { name: Reporter }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/reporter.mjs#reporter]
 schema:
   type: object
@@ -34,7 +34,7 @@ metadata: { name: fixed }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/reporter.mjs#echo]
 x-telo-schema-projection: { entries: /fields, key: type }
 outputType: { type: object, properties: { values: { x-telo-schema-projection-from: "" } } }

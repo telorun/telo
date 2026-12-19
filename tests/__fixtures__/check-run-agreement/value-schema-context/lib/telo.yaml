@@ -10,75 +10,50 @@ metadata:
   description: >-
     Fixture library whose kind types caller data from the type its referenced
     readers declare, called once without the data they require.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  resources: [callWithoutTurn]
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [callWithoutTurn] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Reader
-capability: Telo.Invocable
+metadata: { name: Reader }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    contextType:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+  properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { read: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { read: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     properties:
-      context:
-        type: object
-        default: {}
-        x-telo-value-schema-from: /readers/*/contextType
+      context: { type: object, default: {}, x-telo-value-schema-from: /readers/*/contextType }
 schema:
   type: object
   properties:
-    readers:
-      type: array
-      items:
-        x-telo-ref: { kind: Self.Reader, use: dependency }
+    readers: { type: array, items: { x-telo-ref: { kind: Self.Reader, use: dependency } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Self.Reader
-metadata:
-  name: turnReader
+metadata: { name: turnReader }
 contextType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [turnId]
-    properties:
-      turnId: { type: string }
+  schema: { type: object, required: [turnId], properties: { turnId: { type: string } } }
 ---
 kind: Self.Caller
-metadata:
-  name: caller
+metadata: { name: caller }
 readers:
   - !ref turnReader
 ---
 kind: Run.Sequence
-metadata:
-  name: callWithoutTurn
+metadata: { name: callWithoutTurn }
 steps:
   - name: call
     invoke: !ref caller

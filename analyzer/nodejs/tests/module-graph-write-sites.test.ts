@@ -20,12 +20,12 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Menu }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   additionalProperties: false
@@ -45,14 +45,14 @@ schema:
                 required: [type, page]
                 properties:
                   type: { const: page }
-                  page: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+                  page: { x-telo-ref: { kind: Telo.Task, use: schema } }
                   text: { type: string }
               - type: object
                 additionalProperties: false
                 required: [type, target, content]
                 properties:
                   type: { const: node }
-                  target: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+                  target: { x-telo-ref: { kind: Telo.Task, use: schema } }
                   content: { type: array, items: { type: string } }
     links:
       type: array
@@ -64,7 +64,7 @@ schema:
             properties:
               type: { const: link }
               text: { type: string }
-              to: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+              to: { x-telo-ref: { kind: Telo.Task, use: schema } }
           - type: object
             additionalProperties: false
             required: [type]
@@ -77,7 +77,7 @@ schema:
         additionalProperties: false
         required: [handler, parts]
         properties:
-          handler: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+          handler: { x-telo-ref: { kind: Telo.Task, use: schema } }
           parts: { type: array, minItems: 1, items: { type: string } }
     lifecycle:
       type: object
@@ -92,7 +92,7 @@ schema:
             additionalProperties: false
             required: [run, retries, policy]
             properties:
-              run: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+              run: { x-telo-ref: { kind: Telo.Task, use: schema } }
               retries: { type: integer, default: 3 }
               policy:
                 type: object
@@ -100,7 +100,7 @@ schema:
                 required: [mode]
                 properties:
                   mode: { enum: [strict] }
-    theme.accent: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+    theme.accent: { x-telo-ref: { kind: Telo.Task, use: schema } }
     checks:
       type: array
       x-telo-topology-role: entries
@@ -110,14 +110,14 @@ schema:
         required: [level]
         properties:
           level: { const: warn }
-          run: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+          run: { x-telo-ref: { kind: Telo.Task, use: schema } }
     trigger:
       type: object
       additionalProperties: false
       required: [mode, run]
       properties:
         mode: { const: auto }
-        run: { x-telo-ref: { kind: Telo.Runnable, use: schema } }
+        run: { x-telo-ref: { kind: Telo.Task, use: schema } }
 ---
 kind: Acme.Job
 metadata: { name: job }
@@ -399,7 +399,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -424,7 +424,7 @@ schema:
         additionalProperties: false
         required: [run]
         properties:
-          run: { x-telo-ref: { kind: Telo.Runnable, use: call } }
+          run: { x-telo-ref: { kind: Telo.Task, use: call } }
 ---
 kind: Acme.Flow
 metadata: { name: flow }

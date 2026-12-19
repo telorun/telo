@@ -70,7 +70,7 @@ mod tests {
 
     fn at(file: &str, path: &str, written: Option<WrittenAt>) -> AnalysisDiagnostic {
         AnalysisDiagnostic::error(
-            "CAPABILITY_UNKNOWN",
+            "EXTENDS_NOT_DECLARABLE",
             format!("at {file}"),
             DiagnosticData {
                 resource: Some(DiagnosticResource { kind: "Telo.Definition".into(), name: "Greeter".into() }),
@@ -84,10 +84,10 @@ mod tests {
 
     #[test]
     fn a_re_report_and_the_finding_it_re_reports_are_one_defect_of_two_identities() {
-        let own = at("/lib/telo.yaml", "capability", None);
+        let own = at("/lib/telo.yaml", "extends", None);
         let written = WrittenAt::of(own.data.as_ref().unwrap());
         let re_report = AnalysisDiagnostic::error(
-            "CAPABILITY_UNKNOWN",
+            "EXTENDS_NOT_DECLARABLE",
             "Imported library 'Lib', reached through import 'Lib': at /lib/telo.yaml",
             DiagnosticData {
                 file_path: Some("/app/telo.yaml".into()),

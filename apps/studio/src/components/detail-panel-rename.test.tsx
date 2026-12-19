@@ -20,7 +20,7 @@ const viewData = {
   kinds: new Map([
     [
       "Acme.Server",
-      { fullKind: "Acme.Server", schema: { type: "object", properties: {} }, capability: "Telo.Service" },
+      { fullKind: "Acme.Server", schema: { type: "object", properties: {} }, role: "Telo.Service" },
     ],
   ]),
   importedConfig: new Map(),

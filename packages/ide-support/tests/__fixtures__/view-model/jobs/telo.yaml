@@ -4,19 +4,19 @@ exports: { kinds: [Task, Source, Count] }
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: { type: object, required: [value], properties: { value: { type: string } } }
 schema: { type: object, properties: { value: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Count }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: { type: object, required: [count], properties: { count: { type: integer } } }
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -25,7 +25,7 @@ schema:
     followup: { $ref: "telo://Self/Followup" }
     source:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: call
         outputType: { type: object, required: [count], properties: { count: { type: integer } } }
 ---

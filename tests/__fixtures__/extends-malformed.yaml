@@ -6,6 +6,5 @@ imports: { AbstractLib: ./abstract-lib.yaml }
 # resolved via the file's Telo.Import declarations.
 kind: Telo.Definition
 metadata: { name: BrokenImpl }
-capability: Telo.Invocable
 extends: "std/abstract-lib#Greeter"
 schema: { type: object, properties: {} }

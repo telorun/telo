@@ -4,7 +4,7 @@ metadata: { name: Notes }
 ---
 kind: Telo.Definition
 metadata: { name: Note }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./note.mjs#Note]
 schema: { type: object, properties: { text: { type: string } } }
 ---

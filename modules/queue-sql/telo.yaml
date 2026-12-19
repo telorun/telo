@@ -94,7 +94,6 @@ metadata:
     message is stored if and only if the transaction's other writes commit — the
     transactional outbox pattern. Returns the message id and whether it was
     stored; a repeated id with the same message stores nothing.
-capability: Telo.Invocable
 extends: Queues.Enqueue
 controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#TransactionalEnqueue]
 schema:
@@ -122,7 +121,6 @@ metadata:
     refused outside one, so they are stored if and only if that transaction
     commits — the transactional outbox pattern. Returns each message's id and
     whether it was stored, in input order.
-capability: Telo.Invocable
 extends: Queues.EnqueueMany
 controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#TransactionalEnqueueMany]
 schema:

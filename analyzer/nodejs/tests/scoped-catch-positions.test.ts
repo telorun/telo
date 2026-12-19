@@ -20,7 +20,7 @@ const app: ResourceManifest = {
 const handlerDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   throws: { codes: { NOT_FOUND: {} } },
   schema: { type: "object", properties: { code: { type: "string" } } },
 } as unknown as ResourceManifest;
@@ -29,7 +29,7 @@ const handlerDef: ResourceManifest = {
 const apiDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "std" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -67,7 +67,7 @@ const apiDef: ResourceManifest = {
 const seqDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "std" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {

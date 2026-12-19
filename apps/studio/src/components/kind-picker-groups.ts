@@ -1,3 +1,4 @@
+import { entryPointOf } from "@telorun/analyzer";
 import type { AvailableKind } from "../model";
 
 export interface KindGroup {
@@ -7,11 +8,13 @@ export interface KindGroup {
 }
 
 /** Entry points first, then by name — the order every list of creatable kinds
- *  uses. A capability that starts on its own (a service, a runnable) is what an
+ *  uses. A kind that is started on its own (a service, a task) is what an
  *  author reaches for first; the rest are things those use. */
 export function compareKinds(a: AvailableKind, b: AvailableKind): number {
-  const rank = (kind: AvailableKind) =>
-    kind.capability === "Telo.Service" || kind.capability === "Telo.Runnable" ? 0 : 1;
+  const rank = (kind: AvailableKind) => {
+    const entryPoint = entryPointOf(kind.role);
+    return entryPoint === "start" || entryPoint === "run" ? 0 : 1;
+  };
   return rank(a) - rank(b) || a.kindName.localeCompare(b.kindName);
 }
 

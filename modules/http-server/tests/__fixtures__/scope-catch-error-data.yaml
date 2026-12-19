@@ -11,7 +11,6 @@ imports:
 # under test is the DECLARATION the analyzer reads, not the throwing.
 kind: Telo.Definition
 metadata: { name: Locking }
-capability: Telo.Invocable
 extends: Run.Value
 base:
   value: !cel "self.value"

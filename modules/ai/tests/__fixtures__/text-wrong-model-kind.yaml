@@ -10,7 +10,7 @@ imports:
   AiEcho: ./ai-echo.yaml
   JS: ../../../javascript
 ---
-# JavaScript.Script is Telo.Invocable but does NOT extend Ai.Model.
+# JavaScript.Script is Telo.Operation but does NOT extend Ai.Model.
 # Referencing it from Ai.Text.model is a REFERENCE_KIND_MISMATCH.
 kind: JS.Script
 metadata:

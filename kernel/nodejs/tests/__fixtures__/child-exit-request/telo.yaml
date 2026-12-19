@@ -5,7 +5,7 @@ targets: [!ref leave]
 ---
 kind: Telo.Definition
 metadata: { name: Leave }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/leave.mjs#leave]
 schema: { type: object, additionalProperties: false }
 ---

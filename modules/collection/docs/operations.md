@@ -1,6 +1,6 @@
 # Collection operations
 
-Beyond [`GroupBy`](group-by.md) and [`Fold`](fold.md), the module covers five more reshaping operations that native CEL cannot express. All are `Telo.Invocable`: invoke them from a `Run.Sequence` step or a boot target. All read `collection` (CEL or literal) that must resolve to an array, and none perform I/O.
+Beyond [`GroupBy`](group-by.md) and [`Fold`](fold.md), the module covers five more reshaping operations that native CEL cannot express. All are `Telo.Operation`: invoke them from a `Run.Sequence` step or a boot target. All read `collection` (CEL or literal) that must resolve to an array, and none perform I/O.
 
 ## `Collection.Summarize`
 

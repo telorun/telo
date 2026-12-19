@@ -13,7 +13,7 @@ What it cannot do — history, drafts, a pinned view of a base — is listed in 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersCurrentPostgres.NodeTable` | Provider | A `Postgres.Table` for one node type: `table`, `key`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |
 | `GraphLayersCurrentPostgres.RelationshipTable` | Provider | A `Postgres.Table` for one relationship type: `table`, `sourceColumn`, `targetColumn`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |

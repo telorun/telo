@@ -8,53 +8,40 @@ metadata:
   description: >-
     Fixture library with a kind declaring a name field, a kind invoking what its
     reference slot holds, and a template forwarding a reference into its body.
-exports:
-  kinds:
-    - Named
-    - Holder
-    - Forward
+exports: { kinds: [Named, Holder, Forward] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Named
-  description: Answers with the name it was declared with.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Named
+metadata: { name: Named, description: Answers with the name it was declared with. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Named]
 schema:
   type: object
   additionalProperties: false
   required: [name]
-  properties:
-    name: { type: string }
+  properties: { name: { type: string } }
 ---
 kind: Telo.Definition
 metadata:
   name: Holder
   description: Invokes the resource its target slot holds and answers with its result.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Holder
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object
   additionalProperties: false
   required: [target]
-  properties:
-    target:
-      x-telo-ref: { kind: Self.Named, use: call }
+  properties: { target: { x-telo-ref: { kind: Self.Named, use: call } } }
 ---
 kind: Telo.Definition
 metadata:
   name: Forward
   description: Hands the resource its target slot holds to a body entry and invokes that entry.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false
   required: [target]
-  properties:
-    target:
-      x-telo-ref: { kind: Self.Named, use: call }
+  properties: { target: { x-telo-ref: { kind: Self.Named, use: call } } }
 resources:
   - kind: Self.Holder
     metadata: { name: hold }

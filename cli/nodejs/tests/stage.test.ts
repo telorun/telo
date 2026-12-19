@@ -85,7 +85,7 @@ function manifest(options: {
     "kind: Telo.Definition",
     "metadata:",
     "  name: Thing",
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "",
   ].join("\n");
 }

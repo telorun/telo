@@ -6,7 +6,7 @@ metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -25,7 +25,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Broken }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

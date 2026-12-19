@@ -7,7 +7,7 @@ sidebar_label: Ai.Agent
 
 > Examples assume aliases `Ai` (this module), `OpenAI` (`openai`), `Http` (`http-client`), and `Js` (`javascript`). Substitute if you import under different names.
 
-`Ai.Agent` is a `Telo.Invocable` that runs a **tool-use loop** over any `Ai.Model`: it calls the model with a set of tools, executes whatever tools the model requests, replays the results, and repeats until the model produces a final answer (or a step cap is hit). The loop lives in the controller — not the provider — so it is provider-agnostic and every model call is observable in the returned `steps`, and every settled tool call in `toolResults`.
+`Ai.Agent` is a `Telo.Operation` that runs a **tool-use loop** over any `Ai.Model`: it calls the model with a set of tools, executes whatever tools the model requests, replays the results, and repeats until the model produces a final answer (or a step cap is hit). The loop lives in the controller — not the provider — so it is provider-agnostic and every model call is observable in the returned `steps`, and every settled tool call in `toolResults`.
 
 Tools come from one field, `toolProviders`: a list of references to any [`Ai.ToolProvider`](./ai-tool-provider.md). Both a static list ([`Ai.Tools`](./ai-tool-provider.md#aitools)) and runtime MCP discovery (`AiMcp.ToolProvider`, from `@telorun/ai-mcp`) are providers — the agent treats them uniformly.
 
@@ -211,7 +211,7 @@ A gate that cannot be evaluated — its expression throws — is a failure of th
 
 | Field    | Purpose |
 | -------- | ------- |
-| `invoke` | Any invocable or runnable — a `!ref` or an inline declaration. Called once per gated call. |
+| `invoke` | Any operation or task — a `!ref` or an inline declaration. Called once per gated call. |
 | `inputs` | CEL mapping into its input. Two bindings: `toolCall` — `{ id, name, arguments }`, `name` as the model saw it (prefix applied) — and `tool` — `{ name, description, parameters }`, `description` an empty string when the tool declares none. Checked against the target's `inputType` (`CONTRACT_INPUTS_MISMATCH`). |
 | `result` | CEL mapping from its output, bound as `result` and typed by its `outputType`, to `{ decision, reason? }`. `decision` is `approve`, `reject` or `defer`. |
 

@@ -9,8 +9,9 @@ context: { type: object, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
+outputType: { type: object }
 schema:
   type: object
   properties:
@@ -22,7 +23,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -41,5 +42,4 @@ provide: !ref inner
 kind: Self.Wrap
 metadata: { name: subject }
 text: "Hello {$who}"
-values:
-  who: { value: Ann }
+values: { who: { value: Ann } }

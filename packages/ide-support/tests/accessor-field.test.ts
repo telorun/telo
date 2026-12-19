@@ -21,7 +21,7 @@ const APP: ResourceManifest = {
 const COLUMN: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Column", module: "test-app" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {
@@ -84,7 +84,7 @@ describe("a delegated field", () => {
     r.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Cell", module: "test-app" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: { value: { ...(COLUMN.schema as any).properties.value, "x-telo-eval": { mode: "delegated", environment: "Test.Painter" } } },

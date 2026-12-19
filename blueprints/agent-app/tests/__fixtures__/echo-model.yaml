@@ -16,7 +16,6 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Model
-capability: Telo.Invocable
 extends: Ai.Model
 schema:
   type: object

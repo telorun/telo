@@ -13,7 +13,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const seqDef = {
   kind: "Telo.Definition",
   metadata: { name: "Seq", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -34,7 +34,7 @@ const seqDef = {
 const serverDef = {
   kind: "Telo.Definition",
   metadata: { name: "Server", module: "demo" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: { type: "object", required: ["port"], properties: { port: { type: "integer" } } },
 } as unknown as ResourceManifest;
 

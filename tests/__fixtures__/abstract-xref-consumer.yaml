@@ -7,7 +7,7 @@ imports: { AbstractLib: ./abstract-lib.yaml, AbstractImpl: ./abstract-impl.yaml 
 # Greeter (e.g. AbstractImpl.Shouter) as a valid reference.
 kind: Telo.Definition
 metadata: { name: GreeterUser }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -17,6 +17,9 @@ schema:
       x-telo-ref: AbstractLib.Greeter
   required: [ greeter ]
   additionalProperties: false
+targets: [!ref idle]
+resources:
+  - { kind: Telo.Value, metadata: { name: idle }, value: {} }
 ---
 # An actual consumer resource using the ref. AbstractImpl.Shouter extends AbstractLib.Greeter,
 # so the analyzer accepts it for the greeter field.

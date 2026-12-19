@@ -4,7 +4,7 @@
     "name": "OpenUrl",
     "description": "Hands a web address to the machine running the application so it can be opened in a browser: a freshly started server's start page, a sign-in consent page. The call returns at once with no result, never waits for or fails on a browser, and the address is always written to the log."
   },
-  "capability": "Telo.Invocable",
+  "extends": "Telo.Operation",
   "inputType": {
     "kind": "Telo.JsonSchema",
     "schema": {

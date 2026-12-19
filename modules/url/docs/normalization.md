@@ -1,6 +1,6 @@
 # Normalization
 
-`Url.Normalize` is a function kind (`capability: Telo.Callable`): declare an instance with a policy and call it from CEL as `Url.<instance>(url)`, or `Self.<instance>(url)` within the declaring module. `Url.normalize` is the exported default instance. A function cannot be an invocable, so it is reached from CEL only.
+`Url.Normalize` is a function kind (`extends: Telo.Callable`): declare an instance with a policy and call it from CEL as `Url.<instance>(url)`, or `Self.<instance>(url)` within the declaring module. `Url.normalize` is the exported default instance. A function cannot be an operation, so it is reached from CEL only.
 
 The argument is a `Telo.Url` or text that reads as one; the result is a `Telo.Url`, and its text — `string(result)` — is the key to compare or deduplicate on.
 

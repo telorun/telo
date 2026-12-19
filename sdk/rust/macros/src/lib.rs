@@ -139,7 +139,7 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
     // `abi=telo-3` has no `init` slot, so a controller defining one is refused at
     // creation there rather than created with its `init` silently skipped. It has
     // no `run` slot either; the Rust kernel refuses every kind that is not
-    // `Telo.Invocable` before creating it.
+    // `Telo.Operation` before creating it.
     let native_init_present = has_init;
     let default_entry_export = default_entry_fn.map(|name| {
         quote! {

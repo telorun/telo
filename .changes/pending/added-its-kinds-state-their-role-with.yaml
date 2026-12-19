@@ -1,0 +1,14 @@
+units:
+  modules/codec: Added
+  modules/config: Added
+  modules/conversation: Added
+  modules/data-model: Added
+  modules/i18n: Added
+  modules/kv-store-memory: Added
+  modules/kv-store-redis: Added
+  modules/kv-store: Added
+  modules/secret-scan: Added
+  modules/tesseract-model: Added
+  modules/text-diff: Added
+  modules/url: Added
+body: Its kinds state their role with `extends:` instead of `capability:`.

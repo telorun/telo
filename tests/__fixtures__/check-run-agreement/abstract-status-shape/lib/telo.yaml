@@ -3,16 +3,10 @@
 # abstract against the one built-in `Telo.Abstract` schema, which holds
 # `status:` to JSON Schema.
 kind: Telo.Library
-metadata:
-  name: AbstractStatusShapeLib
-exports:
-  kinds: [Listener]
+metadata: { name: AbstractStatusShapeLib }
+exports: { kinds: [Listener] }
 ---
 kind: Telo.Abstract
-metadata:
-  name: Listener
-capability: Telo.Service
-status:
-  type: object
-  properties:
-    port: { type: integer, minimum: low }
+metadata: { name: Listener }
+extends: Telo.Service
+status: { type: object, properties: { port: { type: integer, minimum: low } } }

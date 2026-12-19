@@ -6,16 +6,14 @@ metadata:
   name: EvaluatedTextKinds
   version: 1.0.0
   description: Fixture kinds holding texts their controller evaluates when invoked, and a text whose values are named per row.
-exports:
-  kinds: [Notice, Row]
+exports: { kinds: [Notice, Row] }
 ---
 kind: Telo.Definition
 metadata:
   name: Notice
   description: Returns its title and banner, each evaluated when it is invoked.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Notice
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Notice]
 schema:
   type: object
   additionalProperties: false
@@ -23,20 +21,15 @@ schema:
     title: { $ref: "telo://manifest#/$defs/Text", x-telo-eval: runtime }
     banner:
       type: object
-      x-telo-context:
-        type: object
-        properties:
-          who: { type: string }
-      properties:
-        heading: { $ref: "telo://manifest#/$defs/Text" }
+      x-telo-context: { type: object, properties: { who: { type: string } } }
+      properties: { heading: { $ref: "telo://manifest#/$defs/Text" } }
 ---
 kind: Telo.Definition
 metadata:
   name: Row
   description: Provides a label whose values are named against each row its consumer resolves.
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Row
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Row]
 schema:
   type: object
   additionalProperties: false
@@ -50,8 +43,5 @@ schema:
         properties:
           row:
             type: object
-            properties:
-              name: { type: string }
-              count: { type: integer }
-      additionalProperties:
-        x-telo-eval: accessor
+            properties: { name: { type: string }, count: { type: integer } }
+      additionalProperties: { x-telo-eval: accessor }

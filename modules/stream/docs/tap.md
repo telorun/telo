@@ -27,7 +27,7 @@ printed, logged, counted, recorded — while a later stage still consumes the sa
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `invoke` | reference | The handler each value is handed to — any invocable or runnable, a `!ref` or an inline declaration. **Required.** |
+| `invoke` | reference | The handler each value is handed to — any operation or task, a `!ref` or an inline declaration. **Required.** |
 | `inputs` | map, CEL leaves | The handler's arguments, evaluated once per dispatched value. `telo check` holds them to the handler's own `inputType`, so a misspelled argument is an error before it runs. Omitted, the handler is called with no arguments. |
 | `when` | CEL → boolean | Whether to dispatch for this value. `false` skips the dispatch and never the delivery. Omitted, every value is dispatched. |
 

@@ -1,0 +1,171 @@
+kind: Telo.Application
+metadata:
+  name: HubSeedPatternsTest
+  version: 1.0.0
+  description: |
+    A seed entry holding `*` registers every directory holding a `telo.yaml`
+    that it matches below the working directory, which is the repository root:
+    `*` stays within one path segment, `**` spans any depth, and `tests`
+    directories are not descended into. A pattern matching nothing is refused.
+
+    NEEDS A LIVE POSTGRES — a database `pnpm run test:e2e:hub` supplies from its
+    own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME, never a
+    developer's database. Run only by the hub's own suite through that command.
+imports:
+  Run: ../../../../modules/run
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../modules/shell
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStorePgvector: ../../../../modules/vector-store-pgvector
+  Timer: ../../../../modules/timer
+  RateLimit: ../../../../modules/rate-limit
+  CacheMemory: ../../../../modules/cache-memory
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Ingest:
+    source: ../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables: { ingestRev: 6 }
+  Registry:
+    source: ../../hub-registry.yaml
+    resources:
+      connection: !ref db
+      rateLimit: !ref registerRateLimit
+      shellHost: !ref localShell
+      scheduleIngest: !ref Ingest.scheduleIngest
+    variables: { ingestRev: 6, allowLocalRefs: true }
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef:
+  kind: S3.Bucket
+  bucketName: unused
+  endpoint: http://127.0.0.1:1
+  forcePathStyle: true
+  accessKeyId: unused
+  secretAccessKey: unused
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model:
+  kind: OpenAI.EmbeddingModel
+  model: unused
+  request:
+    kind: HttpClient.Request
+    client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:1 }
+---
+kind: VectorStorePgvector.Store
+metadata: { name: vectorIndex }
+connection: !ref db
+dimensions: 3
+metric: cosine
+table: resource_vectors
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE ref LIKE '%/__fixtures__/seed-tree/%' }
+  - name: oneSegment
+    invoke: !ref Registry.registerSeeds
+    inputs: { refs: [./apps/hub/tests/integration/__fixtures__/seed-tree/*] }
+  - name: afterOneSegment
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT ref, transport FROM modules
+        WHERE ref LIKE '%/__fixtures__/seed-tree/%' ORDER BY ref
+  - name: anyDepth
+    invoke: !ref Registry.registerSeeds
+    inputs: { refs: [./apps/hub/tests/integration/__fixtures__/seed-tree/**] }
+  - name: afterAnyDepth
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT ref, transport FROM modules
+        WHERE ref LIKE '%/__fixtures__/seed-tree/%' ORDER BY ref
+  - name: unmatched
+    try:
+      - name: registerUnmatched
+        invoke: !ref Registry.registerSeeds
+        inputs: { refs: [./apps/hub/tests/integration/__fixtures__/seed-tree/none*] }
+    catch:
+      - name: unmatchedCode
+        value: !cel "error.code"
+  - name: assert
+    inputs:
+      actual:
+        oneSegment: !cel "steps.afterOneSegment.result.rows"
+        anyDepth: !cel "steps.afterAnyDepth.result.rows"
+        unmatched: !cel "steps.unmatchedCode.result"
+      expected:
+        oneSegment:
+          - { ref: ./apps/hub/tests/integration/__fixtures__/seed-tree/a, transport: local }
+        anyDepth:
+          - { ref: ./apps/hub/tests/integration/__fixtures__/seed-tree/a, transport: local }
+          - { ref: ./apps/hub/tests/integration/__fixtures__/seed-tree/group/b, transport: local }
+        unmatched: ERR_SEED_PATTERN_UNMATCHED
+    invoke: { kind: Assert.Equals }
+---
+# Named rather than inline: a library's resource input takes only a `!ref`.
+kind: RateLimit.Guard
+metadata: { name: registerRateLimit }
+store: { kind: CacheMemory.Store }
+limit: 100
+window: 1m

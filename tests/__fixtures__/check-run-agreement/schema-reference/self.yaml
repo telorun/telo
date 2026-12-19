@@ -1,25 +1,17 @@
 # A resource whose `use: schema` slot names itself: a declaration read, so the
 # kernel neither injects nor waits for the target, and it boots.
 kind: Telo.Application
-metadata:
-  name: SchemaReferenceSelf
-  version: 1.0.0
-imports:
-  Run: ../../../../modules/run
+metadata: { name: SchemaReferenceSelf, version: 1.0.0 }
+imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Node
-capability: Telo.Invocable
+metadata: { name: Node }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    parent:
-      x-telo-ref: { kind: Self.Node, use: schema }
+  properties: { parent: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata: { name: body }
-    value: ok
+  - { kind: Run.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Self.Node

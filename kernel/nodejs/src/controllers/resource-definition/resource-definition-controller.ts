@@ -11,12 +11,12 @@ import {
   controllerBearingAncestor,
   effectiveAuthorSchema,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
   nearestName,
   templateTargetProblems,
   slotKindResolverOf,
   valueSchemaFromProblems,
   type DefResolver,
+  type KindSpelling,
   type NamedShapeLookup,
 } from "@telorun/analyzer";
 import type { ModuleArtifact } from "../../bundle/module-artifact.js";
@@ -26,6 +26,7 @@ import type { ArchiveReader } from "../../bundle/source-staging.js";
 import type { BundlePreparations } from "../../controller-loaders/bundle-preparations.js";
 import { ControllerLoader } from "../../controller-loader.js";
 import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guard.js";
+import { refuseBodyTargetRoles, refuseRoleProblems } from "./role-guard.js";
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseUnreportableObservedState } from "./observed-state-guard.js";
@@ -33,6 +34,7 @@ import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
 import { refuseInvalidOutputTo } from "./output-to-guard.js";
 import { refuseInvalidPasses, type PassesGuardHost } from "./passes-guard.js";
 import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
+import { refuseSlotRoleProblems } from "./slot-role-guard.js";
 import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
 import { createTemplateController, type TemplateHost } from "./resource-template-controller.js";
@@ -51,7 +53,6 @@ type ResourceDefinitionResource = RuntimeResource & {
   };
   schema: Record<string, any>;
   status?: Record<string, any>;
-  capability?: string;
   extends?: string;
   base?: Record<string, any>;
   controllers?: Array<string>;
@@ -92,7 +93,7 @@ class ResourceDefinition implements ResourceInstance {
 
     // Parent not loaded yet — defer rather than silently merging nothing, which
     // would cache a schema missing every inherited field. Answered BEFORE the
-    // callable guard: a capability reached through `extends` reads as absent
+    // callable guard: a role reached through `extends` reads as absent
     // until the ancestor is loaded, and a guard that ran then would report a
     // correct callable as having declared a signature on a non-callable kind.
     if (this.resource.extends && !resolveDef(this.resource.extends)) {
@@ -164,6 +165,7 @@ class ResourceDefinition implements ResourceInstance {
     refuseInvalidCompletedWhen(this.resource, ownSchema, ctx);
     refuseInvalidOutputTo(this.resource, ownSchema, ctx);
     refuseInvalidPasses(this.resource as ResourceDefinitionManifest, effectiveSchema, resolveDef, ctx as unknown as PassesGuardHost);
+    refuseSlotRoleProblems(this.resource as ResourceDefinitionManifest, ownSchema, resolveDef);
     refuseInvalidRestInputs(this.resource, ownSchema);
     refuseInvalidZoneAnnotations(this.resource as unknown as ResourceManifest, effectiveSchema);
     refuseInvalidCallsCoReferrers(
@@ -193,6 +195,8 @@ class ResourceDefinition implements ResourceInstance {
       );
     }
 
+    // What the kind's role says of its body and its implementation.
+    refuseRoleProblems(this.resource as ResourceDefinitionManifest, resolveDef, ctx.moduleContext as unknown as KindSpelling);
     refuseUnreportableObservedState(this.resource as ResourceDefinitionManifest, resolveDef);
 
     // Inherited-controller delegation: a definition that `extends` a concrete
@@ -218,24 +222,18 @@ class ResourceDefinition implements ResourceInstance {
     }
 
     if (!this.resource.controllers?.length) {
-      if (this.resource.capability === "Telo.Provider" && this.resource.provide == null) {
-        throw new Error(
-          `Telo.Definition '${this.resource.metadata.name}': 'capability: Telo.Provider' requires either 'controllers:' (TS-backed) or 'provide:' (template-backed).`,
-        );
-      }
       // `telo check`'s twin (`validate-template-body`), through the same reader,
       // so a malformed `targets:` in a dependency — which the entry-scoped check
       // never reports — fails at registration rather than at the first run.
       const [targetProblem] = templateTargetProblems(
         this.resource as unknown as Record<string, unknown>,
-        inheritedCapability(this.resource as ResourceDefinitionManifest, resolveDef),
         nearestName,
         (kind) => {
           const host = ctx as unknown as {
             resolveDefinitionIn(kind: string, module: string | undefined): ResourceDefinitionManifest | undefined;
-            effectiveKindOf(definition: ResourceDefinitionManifest | undefined): { capability?: string } | undefined;
+            effectiveKindOf(definition: ResourceDefinitionManifest | undefined): { role?: string } | undefined;
           };
-          return host.effectiveKindOf(host.resolveDefinitionIn(kind, this.resource.metadata.module))?.capability;
+          return host.effectiveKindOf(host.resolveDefinitionIn(kind, this.resource.metadata.module))?.role;
         },
       );
       if (targetProblem) {
@@ -244,6 +242,7 @@ class ResourceDefinition implements ResourceInstance {
           `Telo.Definition '${this.resource.metadata.name}': ${targetProblem.message}`,
         );
       }
+      refuseBodyTargetRoles(this.resource as ResourceDefinitionManifest, resolveDef);
       // Each instance's child scope is spawned from the context that declares
       // its kind as the instance spelled it, so the template's internal kind
       // aliases / `!ref`s resolve against the defining library's imports — and
@@ -385,7 +384,7 @@ export function register(ctx: ControllerContext): void {
 
 export async function create(resource: any, ctx: ResourceContext): Promise<ResourceDefinition> {
   // Validated against the built-in `Telo.Definition` entry where every resource
-  // is created — the capability roster first, then the schema.
+  // is created — the role roster first, then the schema.
   const definition = resource as unknown as ResourceDefinitionResource;
   return new ResourceDefinition(definition);
 }

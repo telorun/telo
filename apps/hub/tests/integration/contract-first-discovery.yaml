@@ -206,35 +206,35 @@ steps:
     inputs:
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, abstract, exported, description,
+          (module_id, version, name, role, abstract, exported, description,
            categories, category_labels, extends_kind, extends_ref, runtimes, portable,
            deprecated_reason, replaced_by_kind, replaced_by_ref)
         VALUES (9801, '1.0.0', 'LogSink', 'Telo.Sink', TRUE, TRUE, 'A cfdlog destination for log records.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9801, '1.0.0', 'TraceSink', 'Telo.Sink', TRUE, TRUE, 'A destination for finished spans.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9801, '1.0.0', 'ConsoleSink', 'Telo.Sink', FALSE, TRUE, 'Writes cfdlog records to the terminal.', DEFAULT, DEFAULT, 'LogSink', 'oci://cfd.test/p/telo', DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9801, '1.0.0', 'LogTraceSink', 'Telo.Sink', FALSE, TRUE, 'Writes spans as log records.', DEFAULT, DEFAULT, 'TraceSink', 'oci://cfd.test/p/telo', DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9801, '1.0.0', 'Provider', '', TRUE, TRUE, 'A source of configuration and values.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9801, '1.0.0', 'Application', '', FALSE, TRUE, 'A runnable entry point.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'Provider', 'Telo.Provider', TRUE, TRUE, 'A source of configuration and values.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9801, '1.0.0', 'Application', NULL, FALSE, TRUE, 'A runnable entry point.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9803, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv cfdredis backend keeping records in Redis.', ARRAY['caching']::text[], ARRAY['Caching']::text[], 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9804, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv backend keeping records in a SQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
                (9805, '1.0.0', 'Cached', 'Telo.Provider', FALSE, TRUE, 'A cfdkv store with a read cache.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store-redis', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9807, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'An old cfdkv backend.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9815, '1.0.0', 'Store', 'Telo.Provider', FALSE, TRUE, 'A cfdkv cfdredis backend run elsewhere.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/kv-store', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9808, '1.0.0', 'Store', '', TRUE, TRUE, 'A cfdkey contract for storing API keys.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
-               (9808, '1.0.0', 'KeySource', '', TRUE, TRUE, 'A cfdkey contract for where keys come from.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
-               (9808, '1.0.0', 'Issue', 'Telo.Invocable', FALSE, TRUE, 'Issues a cfdkey API key.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'Store', NULL, TRUE, TRUE, 'A cfdkey contract for storing API keys.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'KeySource', NULL, TRUE, TRUE, 'A cfdkey contract for where keys come from.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9808, '1.0.0', 'Issue', 'Telo.Operation', FALSE, TRUE, 'Issues a cfdkey API key.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
                (9808, '1.0.0', 'DeclaredKeys', 'Telo.Provider', FALSE, TRUE, 'Keys declared in the manifest, a cfdkey source.', DEFAULT, DEFAULT, 'KeySource', 'oci://cfd.test/p/api-key', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9809, '1.0.0', 'Store', '', TRUE, TRUE, 'A cfdkey store in a SQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
-               (9810, '1.0.0', 'Store', '', FALSE, TRUE, 'A cfdkey store in a PostgreSQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9810, '1.0.0', 'Table', '', FALSE, TRUE, 'A cfdkey table on an untracked kind.', DEFAULT, DEFAULT, 'Table', 'oci://cfd.test/p/untracked-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9809, '1.0.0', 'Store', NULL, TRUE, TRUE, 'A cfdkey store in a SQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key', DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9810, '1.0.0', 'Store', NULL, FALSE, TRUE, 'A cfdkey store in a PostgreSQL table.', DEFAULT, DEFAULT, 'Store', 'oci://cfd.test/p/api-key-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9810, '1.0.0', 'Table', NULL, FALSE, TRUE, 'A cfdkey table on an untracked kind.', DEFAULT, DEFAULT, 'Table', 'oci://cfd.test/p/untracked-sql', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9810, '1.0.0', 'Source', 'Telo.Provider', FALSE, TRUE, 'A cfdkey source reading keys from PostgreSQL.', DEFAULT, DEFAULT, 'KeySource', 'oci://cfd.test/p/api-key', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9811, '1.0.0', 'Model', 'Telo.Invocable', TRUE, TRUE, 'A cfdai language model called for a complete answer.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
-               (9811, '1.0.0', 'Buffered', 'Telo.Invocable', FALSE, TRUE, 'A cfdai buffered model.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9812, '1.0.0', 'ChatModel', 'Telo.Invocable', FALSE, TRUE, 'A cfdai chat model over the completions API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9812, '1.0.0', 'ResponsesModel', 'Telo.Invocable', FALSE, TRUE, 'A cfdai chat model over the responses API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9812, '1.0.0', 'Model', '', FALSE, TRUE, 'Deprecated alias of ChatModel.', DEFAULT, DEFAULT, 'ChatModel', 'oci://cfd.test/p/openai', ARRAY['nodejs']::text[], FALSE, 'Renamed to ChatModel.', 'ChatModel', 'oci://cfd.test/p/openai'),
-               (9812, '1.0.0', 'Client', 'Telo.Invocable', FALSE, TRUE, 'A cfdai client extending a concrete kind.', DEFAULT, DEFAULT, 'Client', 'oci://cfd.test/p/http-client', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
-               (9813, '1.0.0', 'Client', 'Telo.Invocable', FALSE, TRUE, 'A cfdhttp client.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9811, '1.0.0', 'Model', 'Telo.Operation', TRUE, TRUE, 'A cfdai language model called for a complete answer.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
+               (9811, '1.0.0', 'Buffered', 'Telo.Operation', FALSE, TRUE, 'A cfdai buffered model.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'ChatModel', 'Telo.Operation', FALSE, TRUE, 'A cfdai chat model over the completions API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'ResponsesModel', 'Telo.Operation', FALSE, TRUE, 'A cfdai chat model over the responses API.', DEFAULT, DEFAULT, 'Model', 'oci://cfd.test/p/ai', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9812, '1.0.0', 'Model', NULL, FALSE, TRUE, 'Deprecated alias of ChatModel.', DEFAULT, DEFAULT, 'ChatModel', 'oci://cfd.test/p/openai', ARRAY['nodejs']::text[], FALSE, 'Renamed to ChatModel.', 'ChatModel', 'oci://cfd.test/p/openai'),
+               (9812, '1.0.0', 'Client', 'Telo.Operation', FALSE, TRUE, 'A cfdai client extending a concrete kind.', DEFAULT, DEFAULT, 'Client', 'oci://cfd.test/p/http-client', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9813, '1.0.0', 'Client', 'Telo.Operation', FALSE, TRUE, 'A cfdhttp client.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9814, '1.0.0', 'Sink', 'Telo.Sink', FALSE, TRUE, 'Ships cfdlog records to a collector.', DEFAULT, DEFAULT, 'LogSink', 'oci://cfd.test/p/telo', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9814, '1.0.0', 'TraceSink', 'Telo.Sink', FALSE, TRUE, 'Ships spans to a collector.', DEFAULT, DEFAULT, 'TraceSink', 'oci://cfd.test/p/telo', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT),
                (9816, '1.0.0', 'Contract', 'Telo.Provider', TRUE, TRUE, 'A contract of the rank probe.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
@@ -272,7 +272,7 @@ steps:
     inputs:
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, abstract, exported, description,
+          (module_id, version, name, role, abstract, exported, description,
            categories, category_labels, extends_kind, extends_ref, runtimes, portable,
            deprecated_reason, replaced_by_kind, replaced_by_ref)
         VALUES (9821, '1.0.0', 'Contract', 'Telo.Provider', TRUE, TRUE, 'A cfddep contract.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT),
@@ -316,7 +316,7 @@ steps:
     inputs:
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, abstract, exported, description,
+          (module_id, version, name, role, abstract, exported, description,
            categories, category_labels, extends_kind, extends_ref, runtimes, portable,
            deprecated_reason, replaced_by_kind, replaced_by_ref)
         VALUES (9802, '1.0.0', 'Store', 'Telo.Provider', TRUE, TRUE, 'A cfdkv durable key/value store contract.', ARRAY['data']::text[], ARRAY['Data']::text[], DEFAULT, DEFAULT, DEFAULT, TRUE, DEFAULT, DEFAULT, DEFAULT)
@@ -438,7 +438,7 @@ steps:
         sinksOnNodeBackend: [{ name: Sink, ref: "oci://cfd.test/p/otlp", runtimes: [nodejs] }]
         sinksOnRust: ["Telo.ConsoleSink extends p/telo:LogSink []", "Telo.LogSink []"]
         sinksOnRustAbstract: [false]
-        contractHitKeys: [capability, description, instances, matchedImplementations, name]
+        contractHitKeys: [description, instances, matchedImplementations, name, role]
         rankFolded: [RankContract, RankOther]
         rankFlat: [RankBackend, RankOther]
     invoke: { kind: Assert.Equals }
@@ -568,7 +568,7 @@ steps:
           - ref: oci://cfd.test/p/api-key-postgres
             version: 1.0.0
             kind: Store
-            capability: ""
+            role: null
             description: A cfdkey store in a PostgreSQL table.
             categories: []
             runtimes: [nodejs]
@@ -576,7 +576,7 @@ steps:
           - ref: oci://cfd.test/p/api-key-postgres
             version: 1.0.0
             kind: Store
-            capability: ""
+            role: null
             description: A cfdkey store in a PostgreSQL table.
             categories: []
             runtimes: [nodejs]
@@ -595,7 +595,7 @@ steps:
         http: ["oci://cfd.test/p/openai:Client"]
         keySource: ["oci://cfd.test/p/api-key:DeclaredKeys", "oci://cfd.test/p/api-key-postgres:Source"]
         kvPortable: [false]
-        routeKeys: [capability, categories, description, kind, ref, version]
+        routeKeys: [categories, description, kind, ref, role, version]
         routeRows: ["oci://cfd.test/other/redis-ext:Store", "oci://cfd.test/p/kv-store-cached:Cached", "oci://cfd.test/p/kv-store-old:Store", "oci://cfd.test/p/kv-store-redis:Store", "oci://cfd.test/p/kv-store-sql:Store"]
         toolRows: ["oci://cfd.test/other/redis-ext:Store", "oci://cfd.test/p/kv-store-cached:Cached", "oci://cfd.test/p/kv-store-old:Store", "oci://cfd.test/p/kv-store-redis:Store", "oci://cfd.test/p/kv-store-sql:Store"]
     invoke: { kind: Assert.Equals }

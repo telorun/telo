@@ -13,7 +13,7 @@ metadata:
     delayed delivery and dead-lettering, so work survives crashes and restarts.
     Delivery is at-least-once; messages can be deduplicated, looked up,
     cancelled and requeued by id, and handled in order per group.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
@@ -39,7 +39,7 @@ metadata:
     stored before the call returns and survives restarts; it is claimed by one
     consumer at a time under a renewable lease, delivered at least once, never
     before its visibility time, and kept dead after its retries run out.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [messageType]
@@ -149,7 +149,7 @@ metadata:
     stored; on an addressable queue already holding the same message under that
     id nothing is stored. A message over the size limit or an id reused for a
     different message is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Enqueue]
 throws:
   codes:
@@ -227,7 +227,7 @@ metadata:
     storage, returning each message's id and whether it was stored, in input
     order. Not atomic across the batch: a refusal names the item, and retrying
     with the same ids stores nothing twice on an addressable queue.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#EnqueueMany]
 throws:
   codes:
@@ -360,7 +360,7 @@ schema:
 # Queue.Consumer — the delivery rules `Queue.Worker` and `Queue.Drain` share:
 # claim, lease, run a handler per attempt, retry, dead-letter, defer. Every
 # delivery outcome is decided here, once for every backend.
-kind: Telo.Abstract
+kind: Telo.JsonSchema
 metadata:
   name: Consumer
   description: >-
@@ -545,9 +545,9 @@ metadata:
     with exponential backoff or a wait the failure names, and dead-letters a
     message whose retries run out after an optional dead-letter handler ran.
     Stops claiming on shutdown and hands unfinished work back.
-capability: Telo.Service
-extends: Self.Consumer
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Worker]
+schema: { $ref: "telo://Self/Consumer" }
 ---
 # Queue.Drain — consumes a queue until nothing is left, then returns.
 kind: Telo.Definition
@@ -559,9 +559,9 @@ metadata:
     scheduled for later or running, on any replica. Messages the handler enqueues
     meanwhile are processed too. Reports how many messages completed, were
     deferred, retried and dead-lettered.
-capability: Telo.Runnable
-extends: Self.Consumer
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Drain]
+schema: { $ref: "telo://Self/Consumer" }
 status:
   type: object
   properties:
@@ -578,7 +578,7 @@ metadata:
     scheduled for later, running and dead — and how long the oldest pending one
     has waited, for monitoring backlog and alerting on stuck work. Says whether
     the counts are exact or estimated.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Stats]
 throws:
   codes:
@@ -631,7 +631,7 @@ metadata:
     count, when it was enqueued, becomes visible or settled, its last error and
     the message itself. An unknown id is an ordinary answer, state `unknown`,
     so a job's progress can be polled with no error handling.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Status]
 throws:
   codes:
@@ -705,7 +705,7 @@ metadata:
     pending, running, completed, dead or cancelled — oldest first, a page at a
     time through an opaque cursor, so an operator can browse dead messages or a
     backlog without loading them all.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#List]
 throws:
   codes:
@@ -783,7 +783,7 @@ metadata:
     again: a scheduled, pending or dead message at once, a running one when its
     handler's lease is next renewed, which cancels the handler. A completed,
     cancelled or unknown message is reported as not cancelled.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Cancel]
 throws:
   codes:
@@ -842,7 +842,7 @@ metadata:
     Brings a dead message on an addressable queue back for delivery by id, with
     its attempts reset and its place in its group kept — after fixing whatever
     made it fail. Any other message is reported as not requeued.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Requeue]
 throws:
   codes:

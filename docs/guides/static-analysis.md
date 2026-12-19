@@ -28,7 +28,7 @@ The analyzer resolves every import, walks the resource graph, and verifies:
 
 | Category | Examples |
 | --- | --- |
-| **Kinds** | The kind exists; the module actually exports it; `extends` targets resolve; capability rules hold. |
+| **Kinds** | The kind exists; the module actually exports it; `extends` targets resolve and reach a role. |
 | **References** | Every `!ref` resolves, and the resource it names is a kind that slot accepts. |
 | **Schemas** | Each resource matches its kind's JSON Schema — kind schemas are closed, so a misspelled field is an error, not silently ignored config. |
 | **CEL** | Every expression parses, every property exists on the value at that path, nullable values are guarded, and expressions only appear in fields that are actually evaluated. |

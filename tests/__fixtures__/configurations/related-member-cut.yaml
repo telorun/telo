@@ -7,7 +7,7 @@ variables: { flag: { env: FLAG, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Target }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

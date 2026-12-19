@@ -35,7 +35,7 @@ messageType: !ref CacheEvent
 
 ## Kinds
 
-| Kind | Capability | What it is |
+| Kind | Role | What it is |
 |---|---|---|
 | `BroadcastPostgres.Channel` | Provider | A broadcast channel on a `Postgres.Connection`: `connection`, plus the abstract's `name`, `messageType` and `maxBytes` (at most 7999) |
 

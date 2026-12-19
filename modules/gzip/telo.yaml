@@ -10,7 +10,7 @@ metadata:
     bytes out, and back again. Both directions stay streaming, so a gzipped payload
     can be piped straight into another decoder — an archive extractor, a text
     decoder — without buffering the whole thing.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---
@@ -21,7 +21,6 @@ metadata:
   description: >-
     Compresses a byte stream with gzip as it flows, so a payload can be shrunk on its
     way to the wire without being buffered whole.
-capability: Telo.Invocable
 extends: Codec.Encoder
 controllers: [pkg:telo/local/js?path=./nodejs/gzip.mjs&local_path=./nodejs/src/index.ts#EncoderController]
 schema: { type: object, additionalProperties: false }
@@ -37,7 +36,6 @@ metadata:
   description: >-
     Decompresses a gzip byte stream. The output stays a stream so it pipes straight
     into a downstream decoder instead of being buffered whole.
-capability: Telo.Invocable
 extends: Codec.Decoder
 controllers: [pkg:telo/local/js?path=./nodejs/gzip.mjs&local_path=./nodejs/src/index.ts#DecoderController]
 outputType:

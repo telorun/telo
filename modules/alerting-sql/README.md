@@ -11,7 +11,7 @@ An alert manager's state kept in the application's own database. This is the sha
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertingSql.Store` | abstract | The contract an engine's `Store` implements: `connection`, `schema`, the four tables and the `deliveries` queue table, plus `retention`. |
 

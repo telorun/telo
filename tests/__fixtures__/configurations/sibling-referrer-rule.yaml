@@ -9,7 +9,7 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Target }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -22,7 +22,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -30,7 +31,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Pair }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object, properties: { open: { type: boolean } } }
 resources:
   - kind: Self.Target

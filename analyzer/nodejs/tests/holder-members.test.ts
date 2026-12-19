@@ -59,20 +59,20 @@ schema: { type: string, format: date-time }
 ---
 kind: Telo.Definition
 metadata: { name: Target }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: ${target}
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Sampler }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs, inputType: ${inputType} } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs, inputType: ${inputType} } }
     inputs: { type: object, default: {} }
 ---
 kind: App.Sampler

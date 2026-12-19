@@ -35,7 +35,8 @@ ports: { http: { env: PORT, default: 8080, protocol: http } }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, description: Composes one greeting. }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/hello-fixture-greeter@1.0.0]
 schema: { type: object }
 ---
 kind: Telo.NeedType

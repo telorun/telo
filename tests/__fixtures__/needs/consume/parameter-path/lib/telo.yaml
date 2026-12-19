@@ -21,7 +21,7 @@ parameters:
 ---
 kind: Telo.Definition
 metadata: { name: Labeler, description: Opens the printer need and publishes the logo parameter it was handed. }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./labeler.mjs#Labeler]
 schema:
   type: object

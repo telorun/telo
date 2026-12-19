@@ -60,7 +60,7 @@ describe("a module input a configuration decides", () => {
       "---",
       "kind: Telo.Definition",
       "metadata: { name: Mode }",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "schema: { type: object, properties: { mode: { type: string, enum: [x] } } }",
       "resources:",
       '  - { kind: Telo.Value, metadata: { name: main }, value: !cel "self.mode" }',

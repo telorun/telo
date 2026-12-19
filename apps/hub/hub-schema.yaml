@@ -1132,6 +1132,70 @@ migrations:
         CREATE INDEX version_ingest_failed_inflight_idx
         ON version_ingest (module_id, version)
         WHERE claimed_at IS NOT NULL AND completed_at IS NULL AND last_error <> ''
+  # A kind's role, as `telo module manifest --json` reports it in `kinds`; NULL
+  # where its `extends:` chain reaches none. The rows written before are
+  # re-spelled until the revision that reads `kinds` re-ingests them.
+  #
+  # A role is a kind of the built-in vocabulary, and its own role is itself: the
+  # search view adds no role's words to the kinds that extend it, which the
+  # words of every operation would otherwise all carry.
+  "20261219090000_RenameKindCapabilityToRole":
+    statements:
+      - DROP VIEW search_entries
+      - ALTER TABLE resource_kinds RENAME COLUMN capability TO role
+      - ALTER TABLE resource_kinds ALTER COLUMN role DROP DEFAULT, ALTER COLUMN role DROP NOT NULL
+      - |
+        UPDATE resource_kinds SET role = CASE role
+          WHEN '' THEN NULL
+          WHEN 'Telo.Invocable' THEN 'Telo.Operation'
+          WHEN 'Telo.Runnable' THEN 'Telo.Task'
+          ELSE role
+        END
+      - |
+        CREATE VIEW search_entries AS
+        SELECT 'k:' || rk.id AS id, 'kind' AS entry, rk.module_id, rk.version,
+               rk.name, rk.name AS kind, m.ref AS kind_ref,
+               rk.role, rk.description, rk.categories, rk.category_labels,
+               rk.extends_kind, rk.extends_ref, rk.runtimes, rk.languages, rk.portable,
+               rk.deprecated_reason, rk.replaced_by_kind, rk.replaced_by_ref,
+               rk.search || COALESCE(ck.search, ''::tsvector) AS search
+        FROM resource_kinds rk
+        JOIN modules m ON m.id = rk.module_id
+        LEFT JOIN modules cm ON rk.extends_ref <> '' AND cm.ref = rk.extends_ref
+        LEFT JOIN resource_kinds ck
+          ON ck.module_id = cm.id AND ck.version = cm.latest_version AND ck.name = rk.extends_kind
+          AND ck.role IS DISTINCT FROM 'Telo.' || ck.name
+        WHERE rk.exported
+        UNION ALL
+        SELECT 'i:' || mr.id, 'instance', mr.module_id, mr.version,
+               mr.name, mr.kind, mr.kind_ref,
+               ok.role, mr.description,
+               CASE WHEN mr.kind_is_own AND ok.id IS NOT NULL THEN ok.categories ELSE mv.categories END,
+               CASE WHEN mr.kind_is_own AND ok.id IS NOT NULL THEN ok.category_labels ELSE mv.category_labels END,
+               '', '', COALESCE(ok.runtimes, '{}'), COALESCE(ok.languages, '{}'),
+               COALESCE(ok.portable, TRUE),
+               '', '', '',
+               to_tsvector('english', mr.name || ' ' || mr.kind || ' ' || mr.description)
+        FROM module_resources mr
+        JOIN module_versions mv ON mv.module_id = mr.module_id AND mv.version = mr.version
+        LEFT JOIN modules om ON NOT mr.kind_is_own AND mr.kind_ref <> '' AND om.ref = mr.kind_ref
+        LEFT JOIN resource_kinds ok
+          ON ok.name = mr.kind
+         AND ((mr.kind_is_own AND ok.module_id = mr.module_id AND ok.version = mr.version)
+              OR (NOT mr.kind_is_own AND ok.module_id = om.id AND ok.version = om.latest_version))
+        WHERE mr.kind <> ''
+        UNION ALL
+        SELECT 'a:' || mv.module_id || ':' || mv.version, 'application', mv.module_id, mv.version,
+               mv.module_name, 'Application', '',
+               NULL::text, mv.description, mv.categories, mv.category_labels,
+               '', '', '{}', '{}', FALSE,
+               mv.deprecated_reason, '', mv.replaced_by,
+               to_tsvector('english', mv.module_name || ' ' || mv.description || ' ' ||
+                 COALESCE((SELECT string_agg(i.name || ' ' || i.env || ' ' || i.description, ' ')
+                           FROM application_inputs i
+                           WHERE i.module_id = mv.module_id AND i.version = mv.version), ''))
+        FROM module_versions mv
+        WHERE mv.root_kind = 'Application'
 ---
 # CLAIM — the single statement that decides a version is due and mints the
 # identity of the attempt that will ingest it.

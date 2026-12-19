@@ -18,6 +18,7 @@ use serde_json::{Map, Value};
 use telo_templating::{interpolation_shape, is_tagged_sentinel, InterpolationShape};
 use telorun_cel::{re2_pattern, Re2Flags, Re2Program};
 
+use crate::kind_name_positions::kind_name_positions;
 use crate::schema_region::is_in_schema_region;
 
 use super::types::{MigrationEntryError, MigrationPath, PathSegment};
@@ -70,8 +71,13 @@ pub struct MatchAncestor {
 /// A rule's `match` block.
 #[derive(Debug, Clone)]
 pub struct MigrationMatch {
-    /// The mapping key this rule rewrites. Exactly one of `key` / `scalar` / `entry_of`.
+    /// The mapping key this rule rewrites. Exactly one of `key` / `scalar` / `entry_of` /
+    /// `kind_name`.
     pub key: Option<String>,
+    /// Every place the document names a KIND (`kind_name_positions`, the one reader of them). It
+    /// selects by what a string IS rather than by its key, which is how a rename of a kind reaches
+    /// every spelling of it. Takes a value test and nothing else.
+    pub kind_name: bool,
     /// Each entry of the mapping at this top-level key, whatever its key is named.
     pub entry_of: Option<String>,
     /// An untagged string scalar whose text has this shape.
@@ -101,10 +107,11 @@ pub struct MatchEntry {
 }
 
 /// The keys a `match` block may hold, in the order a refusal lists them.
-pub const MATCH_KEYS: [&str; 15] = [
+pub const MATCH_KEYS: [&str; 16] = [
     "key",
     "scalar",
     "entryOf",
+    "kindName",
     "inKind",
     "under",
     "value",
@@ -161,8 +168,21 @@ pub fn read_migration_match(
     let has = |key: &str| raw.contains_key(key);
     let by_key = has("key");
     let by_entry = has("entryOf");
-    if ["key", "scalar", "entryOf"].iter().filter(|key| has(key)).count() != 1 {
-        return refuse("'match' takes exactly one of 'key', 'scalar' or 'entryOf'".into());
+    let by_kind_name = has("kindName");
+    if ["key", "scalar", "entryOf", "kindName"].iter().filter(|key| has(key)).count() != 1 {
+        return refuse("'match' takes exactly one of 'key', 'scalar', 'entryOf' or 'kindName'".into());
+    }
+    if by_kind_name {
+        if raw.get("kindName") != Some(&Value::Bool(true)) {
+            return refuse("'match.kindName' must be true".into());
+        }
+        // A kind name is selected by the reader of where kinds are written; a sibling, an
+        // ancestor or a schema region would be a second selector.
+        for key in ["withSibling", "withoutKey", "withEntry", "ancestor", "inSchema"] {
+            if has(key) {
+                return refuse(format!("'match.{key}' does not apply to a 'kindName' rule"));
+            }
+        }
     }
     if by_key && non_empty_string(raw.get("key")).is_none() {
         return refuse("'match.key' must be a non-empty string".into());
@@ -180,7 +200,7 @@ pub fn read_migration_match(
         if !raw.get("under").and_then(Value::as_array).is_some_and(|under| under.iter().any(|root| root.as_str() == Some(entry_of))) {
             return refuse("'match.entryOf' must be one of 'match.under'".into());
         }
-    } else if !by_key {
+    } else if !by_key && !by_kind_name {
         scalar = match raw.get("scalar").and_then(Value::as_str) {
             Some("lone-hole") => Some(ScalarShape::LoneHole),
             Some("interpolated") => Some(ScalarShape::Interpolated),
@@ -268,6 +288,7 @@ pub fn read_migration_match(
     let [value_pattern, value_not_pattern] = patterns;
     Ok(MigrationMatch {
         key: by_key.then(|| key.to_string()),
+        kind_name: by_kind_name,
         entry_of: raw.get("entryOf").and_then(Value::as_str).map(str::to_string),
         scalar,
         in_kind,
@@ -396,6 +417,8 @@ pub struct MatchIndex<'d> {
     pub entries: HashMap<String, Vec<MatchSite<'d>>>,
     /// Every string holding `${{` — collected only when some `scalar` rule applies.
     pub scalars: Vec<MatchSite<'d>>,
+    /// Every place a kind is named — collected only when some `kind_name` rule applies.
+    pub kind_names: Vec<MatchSite<'d>>,
 }
 
 struct IndexWalk<'k, 'd> {
@@ -450,14 +473,24 @@ pub fn build_match_index<'d>(
     roots: &HashSet<String>,
     scalars: bool,
     entry_roots: &HashSet<String>,
+    kind_names: bool,
 ) -> MatchIndex<'d> {
     let mut walk = IndexWalk {
         keys,
         scalars,
         stack: Vec::new(),
-        index: MatchIndex { by_key: HashMap::new(), entries: HashMap::new(), scalars: Vec::new() },
+        index: MatchIndex { by_key: HashMap::new(), entries: HashMap::new(), scalars: Vec::new(), kind_names: Vec::new() },
     };
     let Some(map) = document.as_object() else { return walk.index };
+    if kind_names {
+        walk.index.kind_names = kind_name_positions(document)
+            .into_iter()
+            .filter_map(|position| {
+                let (value, parent) = site_at(document, &position.path)?;
+                Some(MatchSite { path: position.path, value, parent })
+            })
+            .collect();
+    }
     // An entry sits one level below its top-level key, so it costs no walk.
     for root in entry_roots {
         let Some(entries) = map.get(root).filter(|value| !is_tagged_sentinel(value)).and_then(Value::as_object) else { continue };
@@ -483,6 +516,23 @@ pub fn build_match_index<'d>(
     walk.index
 }
 
+/// The value at `path` in `document`, with the container holding it.
+fn site_at<'d>(document: &'d Value, path: &[PathSegment]) -> Option<(&'d Value, SiteParent<'d>)> {
+    let (last, above) = path.split_last()?;
+    let mut parent = document;
+    for segment in above {
+        parent = match segment {
+            PathSegment::Key(key) => parent.get(key)?,
+            PathSegment::Index(index) => parent.get(*index)?,
+        };
+    }
+    match (last, parent) {
+        (PathSegment::Key(key), Value::Object(map)) => Some((map.get(key)?, SiteParent::Mapping(map))),
+        (PathSegment::Index(index), Value::Array(items)) => Some((items.get(*index)?, SiteParent::Sequence)),
+        _ => None,
+    }
+}
+
 /// The rules that may match a document of `kind`, with the key and root sets their shared
 /// index needs, and whether a `scalar` rule is among them.
 pub struct ApplicableRules<'r, T> {
@@ -491,6 +541,8 @@ pub struct ApplicableRules<'r, T> {
     pub roots: HashSet<String>,
     pub scalars: bool,
     pub entry_roots: HashSet<String>,
+    /// Whether a `kind_name` rule is among them.
+    pub kind_names: bool,
 }
 
 pub fn applicable_rules<'r, T>(
@@ -504,6 +556,7 @@ pub fn applicable_rules<'r, T>(
         roots: HashSet::new(),
         scalars: false,
         entry_roots: HashSet::new(),
+        kind_names: false,
     };
     let Some(kind) = kind else { return out };
     for rule in rules {
@@ -514,6 +567,10 @@ pub fn applicable_rules<'r, T>(
         out.rules.push(rule);
         if let Some(root) = &matcher.entry_of {
             out.entry_roots.insert(root.clone());
+            continue;
+        }
+        if matcher.kind_name {
+            out.kind_names = true;
             continue;
         }
         match &matcher.key {
@@ -629,6 +686,7 @@ pub fn select_matches(index: &MatchIndex, document: &Value, matcher: &MigrationM
             Some(sites) => sites.as_slice(),
             None => return Vec::new(),
         },
+        (None, None) if matcher.kind_name => index.kind_names.as_slice(),
         (None, None) => index.scalars.as_slice(),
     };
     let any_root = matcher.under.iter().any(|root| root == MATCH_ANY);
@@ -703,7 +761,7 @@ pub fn find_matches(document: &Value, matcher: &MigrationMatch) -> Vec<Migration
     let keys: HashSet<String> = matcher.key.iter().cloned().collect();
     let entry_roots: HashSet<String> = matcher.entry_of.iter().cloned().collect();
     let roots: HashSet<String> = if matcher.entry_of.is_some() { HashSet::new() } else { matcher.under.iter().cloned().collect() };
-    let index = build_match_index(document, &keys, &roots, matcher.scalar.is_some(), &entry_roots);
+    let index = build_match_index(document, &keys, &roots, matcher.scalar.is_some(), &entry_roots, matcher.kind_name);
     select_matches(&index, document, matcher)
 }
 
@@ -721,9 +779,9 @@ mod tests {
     #[test]
     fn matches_a_value_pattern_as_re2_does_against_the_whole_value() {
         let rows: [(&str, &str, bool); 8] = [
-            ("Telo\\..*", "Telo.Invocable", true),
-            ("Telo\\..*", "Telo.Invocable\rx", true),
-            ("Telo\\..*", "Telo.Invocable\nx", false),
+            ("Telo\\..*", "Telo.Operation", true),
+            ("Telo\\..*", "Telo.Operation\rx", true),
+            ("Telo\\..*", "Telo.Operation\nx", false),
             ("Telo\\..*", "Lib.Telo.X", false),
             ("[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*", "Lib.Store", true),
             ("[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*", "Lib.Store.x", false),
@@ -748,7 +806,7 @@ mod tests {
             read(json!({ "entryOf": "ports", "inKind": ["Telo.Application"], "under": ["variables"] })),
             Err("r: 'match.entryOf' must be one of 'match.under'".into())
         );
-        assert_eq!(read(scope(json!({ "key": "protocol" }))), Err("r: 'match' takes exactly one of 'key', 'scalar' or 'entryOf'".into()));
+        assert_eq!(read(scope(json!({ "key": "protocol" }))), Err("r: 'match' takes exactly one of 'key', 'scalar', 'entryOf' or 'kindName'".into()));
         assert_eq!(read(scope(json!({ "value": 1 }))), Err("r: 'match.value' does not apply to an 'entryOf' rule".into()));
         assert_eq!(
             read(json!({ "entryOf": "ports", "inKind": ["*"], "under": ["ports"] })),

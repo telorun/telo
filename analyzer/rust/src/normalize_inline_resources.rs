@@ -23,7 +23,7 @@ use crate::alias_resolver::AliasResolver;
 use crate::assemble_analyzed_set::UnreadHolder;
 use crate::definition_reference_reach::{DefinitionReferenceReach, ReachUnread, Site, ValueAtSlot};
 use crate::definition_registry::DefinitionRegistry;
-use crate::extends_resolution::{controller_bearing_ancestor, has_own_controller_or_template};
+use crate::extends_resolution::{bears_controller, controller_bearing_ancestor};
 use crate::kind_declaration::Definition;
 use crate::metadata_stamps::written_metadata_stamps;
 use crate::module_alias_scope::definition_in_scope;
@@ -239,7 +239,7 @@ fn step_targets(
 ) -> Result<(), ReachUnread> {
     let Some(schema) = scope.reach.effective_schema(definition)? else { return Ok(()) };
     let resolve = |kind: &str| definition_in_scope(scope.defs, kind, definition.module().or(module), scope.aliases, scope.aliases_by_module);
-    let runner = if has_own_controller_or_template(definition.document()) {
+    let runner = if bears_controller(definition) {
         definition
     } else {
         controller_bearing_ancestor(definition.extends(), &resolve).unwrap_or(definition)

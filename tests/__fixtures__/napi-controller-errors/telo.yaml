@@ -7,7 +7,7 @@ exports: { kinds: [Probe] }
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/napi-controller-errors?local_path=../../../kernel/nodejs/tests/napi-controller-errors]
 throws: { codes: { ERR_FIXTURE: { description: The input set `fail` to true. } } }
 inputType:

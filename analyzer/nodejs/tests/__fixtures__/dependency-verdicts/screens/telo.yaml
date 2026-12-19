@@ -5,7 +5,7 @@ metadata: { name: Screens }
 ---
 kind: Telo.Definition
 metadata: { name: Widget }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./widget.mjs#Widget]
 schema: { type: object, properties: { size: { type: integer } } }
 ---

@@ -8,7 +8,6 @@ exports: { kinds: [Admin] }
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

@@ -45,7 +45,7 @@ metadata:
     a rollback forgets it, a commit keeps it for the retention window, and a key
     older than that reads as absent. Expired keys are removed in the background
     in small batches.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [connection, schema, table, name, retention]
@@ -92,7 +92,7 @@ metadata:
     redelivery after commit skips the work and a rolled-back attempt runs again.
     Returns whether the work ran, and its result when it did; a key reused with a
     different fingerprint is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/idempotency-sql.mjs&local_path=./nodejs/src/index.ts#Once]
 throws:
   # Whatever the body throws passes through unchanged and rolls the caller's

@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import { bindEntryPoint } from "../src/instance-entry-point.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(here, "__fixtures__/trace-context/telo.yaml");
@@ -56,6 +57,7 @@ describe("trace context — root scope on a trace's root span", () => {
         return {};
       },
     };
+    bindEntryPoint(outer, "invoke");
     rootContext.resourceInstances.set("Outer", {
       resource: { kind: "Test.Outer", metadata: { name: "Outer" } },
       instance: outer,

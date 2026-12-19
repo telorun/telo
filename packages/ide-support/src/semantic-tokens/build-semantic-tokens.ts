@@ -1,6 +1,6 @@
 import {
   buildLineOffsets,
-  declarableCapabilities,
+  declarableRoles,
   offsetToPosition,
   parseToAst,
   type AnalysisRegistry,
@@ -15,7 +15,7 @@ import { celSegmentTokens } from "../cel/tokens.js";
 import { docIdentity } from "../doc-identity.js";
 import { scalarString } from "../completions/resolve-node.js";
 
-const CAPABILITIES = new Set<string>(declarableCapabilities());
+const ROLES = new Set<string>(declarableRoles());
 
 /** Append one key segment to a concrete path (`routes[0]` + `handler`). */
 function joinKey(concrete: string, key: string): string {
@@ -23,7 +23,7 @@ function joinKey(concrete: string, key: string): string {
 }
 
 /** Registry-aware semantic tokens: a `kind:` value that resolves to a known
- *  definition is a `type`; a `capability:` value is an `interface`; a `!ref`
+ *  definition is a `type`; an `extends:` naming a role is an `interface`; a `!ref`
  *  target is a `variable`. Ref targets are colored here rather than in the
  *  grammar because a `!ref` after a `key:` is tokenized by the bundled YAML
  *  grammar before a Telo pattern can claim it — the AST sees it unambiguously.
@@ -48,7 +48,7 @@ export function buildSemanticTokens(
   const emitRange = (range: [number, number], type: SemanticToken["type"]): void => {
     const start = offsetToPosition(range[0], lineOffsets);
     const end = offsetToPosition(range[1], lineOffsets);
-    // Kind / capability values and CEL identifiers never span lines; a clamped
+    // Kind / role values and CEL identifiers never span lines; a clamped
     // single-line token.
     if (start.line !== end.line) return;
     tokens.push({
@@ -90,7 +90,7 @@ export function buildSemanticTokens(
           const value = scalarString(pair.value);
           if (key === "kind" && value && registry?.resolveDefinition(value)) {
             emit(pair.value, "type");
-          } else if (key === "capability" && value && CAPABILITIES.has(value)) {
+          } else if (key === "extends" && value && ROLES.has(value)) {
             emit(pair.value, "interface");
           }
           if (pair.value) walk(pair.value, key != null ? joinKey(concrete, key) : concrete);

@@ -46,7 +46,7 @@ describe("the module-declaration rule", () => {
 
   it("refuses documents with no module document at the first one's kind", async () => {
     const graph = await graphOf({
-      "/ws/telo.yaml": "kind: Telo.Definition\nmetadata: { name: Orphan }\ncapability: Telo.Type\n",
+      "/ws/telo.yaml": "kind: Telo.Definition\nmetadata: { name: Orphan }\nextends: Telo.Type\n",
     });
     expect(graph.parseDiagnostics).toEqual([
       expect.objectContaining({ code: "MODULE_DECLARATION_MISSING", range: at(0, 6, 15) }),
@@ -103,7 +103,7 @@ describe("the module-declaration rule", () => {
   it("refuses an imported target with no module document at its file as well as the import", async () => {
     const graph = await graphOf({
       "/ws/telo.yaml": "kind: Telo.Application\nmetadata: { name: App }\nimports: { Lib: ./lib }\n",
-      "/ws/lib/telo.yaml": "kind: Telo.Definition\nmetadata: { name: Orphan }\ncapability: Telo.Type\n",
+      "/ws/lib/telo.yaml": "kind: Telo.Definition\nmetadata: { name: Orphan }\nextends: Telo.Type\n",
     });
     expect(graph.parseDiagnostics.map((d) => [d.code, (d.data as { filePath: string }).filePath])).toEqual([
       ["MODULE_DECLARATION_MISSING", "/ws/lib/telo.yaml"],

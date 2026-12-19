@@ -1,8 +1,7 @@
 //! `extends:` on the entry's own kind documents. Mirrors `../../nodejs/src/validate-extends.ts`:
 //! `BASE_WITH_TEMPLATE_BODY`, `EXTENDS_MALFORMED` and `EXTENDS_UNKNOWN_TARGET` (for a
 //! `Telo.Abstract` too, since the kernel never registers one naming nothing), and for a
-//! `Telo.Definition` naming a registered target `EXTENDS_CAPABILITY_MISMATCH` and
-//! `EXTENDS_CLOSED_PARENT_ADDS_FIELD`. `extends` is read as written and resolved through the
+//! `Telo.Definition` naming a registered target `EXTENDS_CLOSED_PARENT_ADDS_FIELD`. `extends` is read as written and resolved through the
 //! entry's alias table; a dependency's kind documents are its own check's.
 
 use std::collections::HashSet;
@@ -10,14 +9,13 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use crate::alias_resolver::AliasResolver;
-use crate::capability_roster::is_capability_role;
 use crate::definition_registry::DefinitionRegistry;
 use crate::entry_ownership::is_entry_owned;
 use crate::extends_resolution::{
-    controller_bearing_ancestor, effective_author_closure, has_own_controller_or_template, inherited_capability_by,
-    is_inherited_delegation, CapabilityReading, DefResolver,
+    controller_bearing_ancestor, effective_author_closure, has_own_controller_or_template, is_inherited_delegation, DefResolver,
 };
 use crate::kind_declaration::Definition;
+use crate::role_roster::declarable_roles;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::kind_spelling::{printed_kind_in, quote_kind, quote_kind_in, quote_written_kind};
 
@@ -120,30 +118,17 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
             ));
             continue;
         };
-        let Some(target) = registry.resolve(&canonical) else {
+        if registry.resolve(&canonical).is_none() {
+            let roles = if prefix == TELO_BUILTIN_ALIAS { format!(" Extend one of: {}.", declarable_roles().join(", ")) } else { String::new() };
             out.push(AnalysisDiagnostic::error(
                 "EXTENDS_UNKNOWN_TARGET",
-                format!("{label}: 'extends' target {} is not a registered definition.", quote_kind(&canonical, None, Some(written))),
+                format!("{label}: 'extends' target {} is not a registered definition.{roles}", quote_kind(&canonical, None, Some(written))),
                 at("extends".into()),
             ));
             continue;
-        };
+        }
         if !is_definition {
             continue;
-        }
-        // Only a roster role is compared: any other value is the roster's one finding.
-        let own_role = m.get("capability").and_then(Value::as_str).filter(|capability| is_capability_role(capability));
-        if let (Some(own), Some(CapabilityReading::Named(ancestor))) = (own_role, inherited_capability_by(Some(target), resolve_def)) {
-            if own != ancestor {
-                out.push(AnalysisDiagnostic::error(
-                    "EXTENDS_CAPABILITY_MISMATCH",
-                    format!(
-                        "{label}: declares 'capability: {own}' but extends {} whose inherited capability is '{ancestor}'. Capability is inherited and immutable — omit 'capability' or restate it identically.",
-                        quote_written_kind(written, Some(aliases))
-                    ),
-                    at("capability".into()),
-                ));
-            }
         }
         // A merge-form child forwards its whole config as its controller-bearing ancestor's,
         // so a field that ancestor's closed schema lacks is refused when the resource is made.

@@ -8,7 +8,7 @@ metadata:
     announcing call and its transaction. A library declares an event as a typed
     payload and emits it; any module handles it with a filter and a target. A
     failing handler fails the call, so a rollback undoes every reaction.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.132.0" }
     reason: "Declared by hand; measurement cannot confirm that an older runtime runs this module."
@@ -29,7 +29,7 @@ metadata:
     Announces an event with its payload as the call's inputs, held to the
     event's schema. Runs every handler of the event in order inside this call and
     returns an empty object; a handler failure fails the call.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/domain-events.mjs&local_path=./nodejs/src/index.ts#Emit]
 throws:
   codes:
@@ -66,7 +66,7 @@ metadata:
     Reacts to one event: when its condition holds, calls its target with inputs
     computed from the payload. Runs inside the announcing call, so its writes
     share that call's transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/domain-events.mjs&local_path=./nodejs/src/index.ts#Handler]
 inputType:
   kind: Telo.JsonSchema

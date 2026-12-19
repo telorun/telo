@@ -12,7 +12,7 @@ export const Holder = {
   async create(resource, ctx) {
     return {
       invoke: async () =>
-        ctx.resolveRef(resource.target, isInvocable, () => "'target'", "Telo.Invocable").invoke({}),
+        ctx.resolveRef(resource.target, isInvocable, () => "'target'", "Telo.Operation").invoke({}),
     };
   },
 };

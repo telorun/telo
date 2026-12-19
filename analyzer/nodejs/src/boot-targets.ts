@@ -2,8 +2,8 @@
  * The start walk: what a run starts, and the boot graph beside it. The boot
  * graph is the root `targets:` in order, and every `Telo.Target` they reach,
  * transitively and across imports, read from the target's start slots — the
- * reference slots whose every accepted kind is a startable (`Telo.Runnable`,
- * `Telo.Service`) and whose use transfers control.
+ * reference slots whose accepted kinds make a boot list (`isStartSlot`: every
+ * holder entered with no call arguments) and whose use transfers control.
  *
  * One walk, lifted over the union and degenerate over one configuration. The
  * entry's side — its root `targets:` items, the declarations a name reaches in
@@ -18,9 +18,10 @@
  * both of its edges reach the target) from three roots: every root `targets:`
  * item, an inline invoke step's target included; every injected declaration
  * and, in a library's own analysis, every exported resource; and the target of
- * every such edge whose source — a step's owner — is neither a `Telo.Service`
- * nor a `Telo.Runnable`, in every module instance the walk reads. A started
- * service or runnable (a `Telo.Target` among them) has every one of its edges
+ * every such edge whose source — a step's owner — is neither started nor run
+ * (its role's entry point is neither `start` nor `run`), in every module
+ * instance the walk reads. A started service or task (a `Telo.Target` among
+ * them) has every one of its edges
  * followed, and a started consumer of a templated kind the views of the entries
  * its body dispatches. A declaration the walk places in no module instance — a
  * scope member, an extracted inline declaration, a body entry's view — is
@@ -54,7 +55,8 @@ import {
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { BOOLEAN_LOGIC, type LoopLogic } from "./dependency-graph.js";
-import { inheritedCapability } from "./extends-resolution.js";
+import { kindRole } from "./extends-resolution.js";
+import { entryPointOf, isStartSlot } from "./role-roster.js";
 import { parseExportEntry } from "./flatten-for-analyzer.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
@@ -79,7 +81,6 @@ type Keys = readonly (string | number)[];
 const SOURCE = "telo-analyzer";
 /** The built-in kind whose run starts its start slots' targets in order. */
 const TARGET_KIND = "Telo.Target";
-const STARTABLE_KINDS = new Set(["Telo.Runnable", "Telo.Service"]);
 /** Re-export hops followed before giving up on a name. */
 const MAX_EXPORT_HOPS = 32;
 
@@ -225,17 +226,21 @@ function isDeclaration(m: ResourceManifest): boolean {
   );
 }
 
-/** What reads a declaration's effective capability. */
+/** What reads a declaration's role. */
 type CapabilityScope = Pick<BootScope, "defs" | "aliases" | "aliasesByModule">;
 
-/** Whether `m`'s effective capability, read along `extends`, is
- *  `Telo.Service` or `Telo.Runnable`: what it holds acts only while it runs.
- *  An unresolvable capability is neither. */
+/** Whether `m`'s role, read along `extends`, is entered by `run` or `start`:
+ *  what it holds acts only while it runs. An unresolvable role is neither. */
 function isStartable(m: ResourceManifest, scope: CapabilityScope): boolean {
   if (typeof m.kind !== "string") return false;
   const definition = definitionInScope(scope.defs, m.kind, m.metadata as { module?: unknown } | undefined, scope.aliases, scope.aliasesByModule);
-  const capability = inheritedCapability(definition as ResourceDefinition | undefined, (kind) => scope.defs.resolve(kind));
-  return capability !== undefined && STARTABLE_KINDS.has(capability);
+  const entryPoint = entryPointOf(kindRole(definition as ResourceDefinition | undefined, (kind) => scope.defs.resolve(kind)));
+  return entryPoint === "run" || entryPoint === "start";
+}
+
+/** The role a canonical slot kind reaches, along `extends`. */
+function slotKindRole(defs: DefinitionRegistry): (kind: string) => string | undefined {
+  return (kind) => defs.effectiveKind(kind)?.role;
 }
 
 /** {@link isStartable}, read once per manifest. */
@@ -292,16 +297,17 @@ function controlEdge(edge: Pick<CallGraphEdge, "moduleCall" | "use">): boolean {
 }
 
 /** The entry a control-transferring edge is, by name: a start slot when it is
- *  a `call` at a place whose every accepted kind is a startable, else a call.
+ *  a `call` at a place whose accepted kinds make a boot list, else a call.
  *  `step` where the entry is written as a step (`{ ref, when }`, an inline
  *  invoke step). */
 function entryOf(
   edge: EntryEdge,
   accepted: ReadonlyMap<string, readonly string[]>,
   step: boolean,
+  roleOf: (kind: string) => string | undefined,
 ): { name: string; alias?: string; call?: true; step?: true } {
   const kinds = accepted.get(edge.path) ?? [];
-  const start = edge.use.includes("call") && kinds.length > 0 && kinds.every((k) => STARTABLE_KINDS.has(k));
+  const start = edge.use.includes("call") && isStartSlot(kinds, roleOf);
   const alias = edge.alias;
   const name = alias !== undefined ? edge.toName.slice(alias.length + 1) : edge.toName.replace(/^Self\./, "");
   return {
@@ -359,7 +365,7 @@ function writtenEntries(
         continue;
       }
       if (edge.coReferrer || edge.scoped) continue;
-      const entry = entryOf(edge, accepted, graph.nodes.get(edge.from)?.type === "step");
+      const entry = entryOf(edge, accepted, graph.nodes.get(edge.from)?.type === "step", slotKindRole(scope.defs));
       // An edge of a declaration it holds is a call of that one's own.
       if (from !== id) out.push({ ...entry, call: true, guarded: false, path: edge.path });
       else out.push({ ...entry, guarded: !entry.call && guardedAt(m, edge.path), path: edge.path });
@@ -816,7 +822,7 @@ export function readBootTargets(input: BootTargetsInput, ownerOf: (id: string) =
           if (edge.to !== undefined) out.push({ name: edge.toName, guarded: false, call: true, ...(step ? { step: true } : {}), nodes: [{ to: edge.to, held: true }], held: true, frame });
           continue;
         }
-        const entry = entryOf(edge, accepted, step);
+        const entry = entryOf(edge, accepted, step, slotKindRole(input.defs));
         out.push({ ...entry, guarded: !entry.call && guardedAt(m, edge.path), held: true, frame });
       }
       return out;
@@ -953,7 +959,7 @@ export function liftedBootGraphs(inputs: LiftedBootInputs): BootGraphs {
         }
         const { reading } = edge;
         if (!reading) throw new Error(`internal: the start edge '${edge.edge.path}' of '${m.metadata?.name}' is read by no view.`);
-        const entry = entryOf(edge.edge, placesOf(reading), step);
+        const entry = entryOf(edge.edge, placesOf(reading), step, slotKindRole(inputs.defs));
         out.push({ ...entry, guarded: !entry.call && guardedAt(reading, edge.edge.path), held: world.at(edge), frame });
       }
       return out;

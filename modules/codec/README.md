@@ -1,6 +1,6 @@
 # Codec
 
-The `Encoder` and `Decoder` abstracts — `Invocable` contracts that every concrete stream codec implements. Format-specific codec modules (`plain-text-codec`, `ndjson-codec`, `octet-codec`, `sse-codec`) extend these so downstream consumers can write transport-neutral pipelines.
+The `Encoder` and `Decoder` abstracts — operation contracts that every concrete stream codec implements. Format-specific codec modules (`plain-text-codec`, `ndjson-codec`, `octet-codec`, `sse-codec`) extend these so downstream consumers can write transport-neutral pipelines.
 
 ## Why use this
 

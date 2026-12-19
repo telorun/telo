@@ -43,7 +43,7 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: Users }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -63,7 +63,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Login }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:

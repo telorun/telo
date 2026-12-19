@@ -3,6 +3,8 @@
 # `<teloCommand> module manifest <ref>@<version> --json`, it answers with what is
 # recorded for that ref. Modules the hub must refuse:
 #
+# - `oci://example.test/stale-kinds@1.0.0`: a library as a CLI that predates the
+#   `kinds` member reports it.
 # - `oci://example.test/stale-app@1.0.0`: a Telo.Application as a CLI that
 #   predates the `application` field reports it — everything else
 #   `telo module manifest --json` reports, and no contract.
@@ -111,6 +113,17 @@ steps:
               type: string
               default: hello
         integrity: sha256-VhS4Qh8GkpaS4kW0l3PhD1Zz1yJ0jH8dG0Ybq1c2b2E
+        kinds: []
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+      oci://example.test/stale-kinds@1.0.0:
+        ref: oci://example.test/stale-kinds@1.0.0
+        cacheKey: oci/example.test/stale-kinds/1.0.0/telo.yaml
+        manifest: |
+          kind: Telo.Library
+          metadata:
+            name: StaleKinds
+            version: 1.0.0
+        integrity: sha256-Wq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/definition-root@1.0.0:
         ref: oci://example.test/definition-root@1.0.0
@@ -128,6 +141,7 @@ steps:
             name: DefinitionRoot
             version: 1.0.0
         integrity: sha256-2mcx3BNE8y0FfpWZw3YkM8Vh2cHgqS0b1Zk6nHnAq0Q
+        kinds: [{ name: Greeter, role: Telo.Operation }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/definition-first@1.0.0:
         ref: oci://example.test/definition-first@1.0.0
@@ -145,12 +159,39 @@ steps:
             name: DefinitionFirst
             version: 1.0.0
         integrity: sha256-QYx3n0Jm0p4Y0z4mJmQy6m7l3oK0kQqg5W5m7q8r9s0
+        kinds: [{ name: Greeter, role: Telo.Operation }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/telo@0.119.0:
         ref: oci://example.test/telo@0.119.0
         cacheKey: oci/example.test/telo/0.119.0/telo.yaml
         manifest: !include-text builtins-0.119.0.yaml
         integrity: sha256-5d2nyy2aZq4WmKk6Rk2kC0Jd1C3rdZQbKkn2tYmD2Yc
+        kinds:
+          - { name: Abstract, role: Telo.Template }
+          - { name: Application, role: Telo.Template }
+          - { name: Callable, role: Telo.Callable }
+          - { name: ConsoleSink, role: Telo.Sink }
+          - { name: Definition, role: Telo.Template }
+          - { name: Executable, role: null }
+          - { name: FileSink, role: Telo.Sink }
+          - { name: Function, role: Telo.Callable }
+          - { name: Import, role: Telo.Template }
+          - { name: Invocable, role: null }
+          - { name: JsonSchema, role: Telo.Type }
+          - { name: Library, role: Telo.Template }
+          - { name: LogSink, role: Telo.Sink }
+          - { name: LogTraceSink, role: Telo.Sink }
+          - { name: Mount, role: Telo.Mount }
+          - { name: NeedType, role: Telo.Template }
+          - { name: Provider, role: Telo.Provider }
+          - { name: PublicHostPattern, role: Telo.Provider }
+          - { name: PublicUrl, role: Telo.Provider }
+          - { name: Runnable, role: null }
+          - { name: Service, role: Telo.Service }
+          - { name: Sink, role: Telo.Sink }
+          - { name: Template, role: Telo.Template }
+          - { name: TraceSink, role: Telo.Sink }
+          - { name: Type, role: Telo.Type }
         runtime: null
         application: null
       oci://example.test/telo@0.118.0:
@@ -160,6 +201,7 @@ steps:
         integrity: sha256-mXJ0R3o0bXOJjFQd8m1nE3xZ2y6dJp9w8YkUuQ8xX0E
         # As a CLI that predates the archive reports it: a runtime block, read
         # off documents that name no controllers.
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         application: null
       oci://example.test/not-telo@0.119.0:
@@ -167,6 +209,32 @@ steps:
         cacheKey: oci/example.test/not-telo/0.119.0/telo.yaml
         manifest: !include-text builtins-0.119.0.yaml
         integrity: sha256-5d2nyy2aZq4WmKk6Rk2kC0Jd1C3rdZQbKkn2tYmD2Yc
+        kinds:
+          - { name: Abstract, role: Telo.Template }
+          - { name: Application, role: Telo.Template }
+          - { name: Callable, role: Telo.Callable }
+          - { name: ConsoleSink, role: Telo.Sink }
+          - { name: Definition, role: Telo.Template }
+          - { name: Executable, role: null }
+          - { name: FileSink, role: Telo.Sink }
+          - { name: Function, role: Telo.Callable }
+          - { name: Import, role: Telo.Template }
+          - { name: Invocable, role: null }
+          - { name: JsonSchema, role: Telo.Type }
+          - { name: Library, role: Telo.Template }
+          - { name: LogSink, role: Telo.Sink }
+          - { name: LogTraceSink, role: Telo.Sink }
+          - { name: Mount, role: Telo.Mount }
+          - { name: NeedType, role: Telo.Template }
+          - { name: Provider, role: Telo.Provider }
+          - { name: PublicHostPattern, role: Telo.Provider }
+          - { name: PublicUrl, role: Telo.Provider }
+          - { name: Runnable, role: null }
+          - { name: Service, role: Telo.Service }
+          - { name: Sink, role: Telo.Sink }
+          - { name: Template, role: Telo.Template }
+          - { name: TraceSink, role: Telo.Sink }
+          - { name: Type, role: Telo.Type }
         runtime: null
         application: null
       oci://example.test/vocab-user@1.0.0:
@@ -174,6 +242,11 @@ steps:
         cacheKey: oci/example.test/vocab-user/1.0.0/telo.yaml
         manifest: !include-text vocab-user.yaml
         integrity: sha256-Vd6YqJ8n5m2cQf0bQ1oH0j3m2d4oKq5fX9yW8a7cB6E
+        kinds:
+          - { name: Steps, role: Telo.Operation }
+          - { name: Sink, role: Telo.Sink }
+          - { name: Access, role: Telo.Provider }
+          - { name: Shaped, role: Telo.Operation }
         runtime:
           runtimes: { nodejs: full }
           languages: [javascript]
@@ -188,12 +261,14 @@ steps:
         cacheKey: oci/example.test/web/1.0.0/telo.yaml
         manifest: !include-text web-1.0.0.yaml
         integrity: sha256-Hc2nT7yU4oB9eR1wL6kZ3mX8vP5aJ0dGfS2qN7iKtE4
+        kinds: [{ name: Server, role: Telo.Service }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/web@1.1.0:
         ref: oci://example.test/web@1.1.0
         cacheKey: oci/example.test/web/1.1.0/telo.yaml
         manifest: !include-text web-1.1.0.yaml
         integrity: sha256-q8Vd1kR3mZ7wT2pXc5LbN9fH4jE6sA0uYgK1oQ3iWzM
+        kinds: [{ name: Server, role: Telo.Service }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/legacy@1.0.0:
         ref: oci://example.test/legacy@1.0.0
@@ -204,6 +279,7 @@ steps:
             name: Legacy
             version: 1.0.0
         integrity: sha256-Z3aQs8Q0qiXMrxwC8RFylKFbxqMv4BE1d1wJ_akPtb8
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/flaky@1.0.0:
         ref: oci://example.test/flaky@1.0.0
@@ -214,6 +290,7 @@ steps:
             name: Flaky
             version: 1.0.0
         integrity: sha256-Oe9EoyfCRvkdfKQnb7evzSq7uyUIvhEv4Ra9Xuzz2WY
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/embeds@1.0.0:
         ref: oci://example.test/embeds@1.0.0
@@ -225,6 +302,7 @@ steps:
             version: 1.0.0
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-Vq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/shop@1.0.0:
         ref: oci://example.test/shop@1.0.0
@@ -238,6 +316,7 @@ steps:
             Web: oci://example.test/web@1.0.0#sha256-Hc2nT7yU4oB9eR1wL6kZ3mX8vP5aJ0dGfS2qN7iKtE4
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-2mcx3BNE8y0FfpWZw3YkM8Vh2cHgqS0b1Zk6nHnAq0Q
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/oldshop@1.0.0:
         ref: oci://example.test/oldshop@1.0.0
@@ -251,6 +330,7 @@ steps:
             Legacy: oci://example.test/legacy@1.0.0#sha256-Z3aQs8Q0qiXMrxwC8RFylKFbxqMv4BE1d1wJ_akPtb8
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-5d2nyy2aZq4WmKk6Rk2kC0Jd1C3rdZQbKkn2tYmD2Yc
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/sqlshop@1.0.0:
         ref: oci://example.test/sqlshop@1.0.0
@@ -264,6 +344,7 @@ steps:
             Embeds: oci://example.test/embeds@1.0.0#sha256-Vq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-VhS4Qh8GkpaS4kW0l3PhD1Zz1yJ0jH8dG0Ybq1c2b2E
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/nestshop@1.0.0:
         ref: oci://example.test/nestshop@1.0.0
@@ -277,6 +358,7 @@ steps:
             Chat: ./chat#sha256-Cq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-Nq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/nestlegacy@1.0.0:
         ref: oci://example.test/nestlegacy@1.0.0
@@ -290,12 +372,16 @@ steps:
             Old: ./old#sha256-Oq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-Lq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
+        kinds: []
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
       oci://example.test/queue@0.6.0:
         ref: oci://example.test/queue@0.6.0
         cacheKey: oci/example.test/queue/0.6.0/telo.yaml
         manifest: !include-text reexport-queue-0.6.0.yaml
         integrity: sha256-Rxqueue060aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds:
+          - { name: Queue, role: Telo.Provider }
+          - { name: Enqueue, role: Telo.Operation }
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports: []
       oci://example.test/queue-sql@0.6.0:
@@ -303,6 +389,7 @@ steps:
         cacheKey: oci/example.test/queue-sql/0.6.0/telo.yaml
         manifest: !include-text reexport-queue-sql-0.6.0.yaml
         integrity: sha256-Rxqueuesql060aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds: [{ name: TransactionalEnqueue, role: Telo.Operation }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports: []
       oci://example.test/queue-pg@0.7.0:
@@ -310,6 +397,7 @@ steps:
         cacheKey: oci/example.test/queue-pg/0.7.0/telo.yaml
         manifest: !include-text reexport-queue-pg-0.7.0.yaml
         integrity: sha256-Rxqueuepg070aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds: [{ name: Queue, role: Telo.Provider }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports:
           - { name: Enqueue, list: kinds, owner: { ref: "oci://example.test/queue", name: Queues, version: 0.6.0 } }
@@ -320,6 +408,7 @@ steps:
         cacheKey: oci/example.test/durable/1.0.0/telo.yaml
         manifest: !include-text reexport-durable-1.0.0.yaml
         integrity: sha256-Rxdurable100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds: [{ name: Sleep, role: Telo.Operation }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports: []
       oci://example.test/durable-local@1.0.0:
@@ -327,6 +416,7 @@ steps:
         cacheKey: oci/example.test/durable-local/1.0.0/telo.yaml
         manifest: !include-text reexport-durable-local-1.0.0.yaml
         integrity: sha256-Rxdurablelocal100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds: [{ name: Workflow, role: Telo.Task }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports:
           - { name: Sleep, list: kinds, owner: { ref: "oci://example.test/durable", name: Durable, version: 1.0.0 } }
@@ -335,6 +425,7 @@ steps:
         cacheKey: oci/example.test/journal/1.0.0/telo.yaml
         manifest: !include-text reexport-journal-1.0.0.yaml
         integrity: sha256-Rxjournal100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        kinds: [{ name: Journal, role: Telo.Provider }]
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
         reexports:
           - { name: Sleep, list: kinds, owner: { ref: "oci://example.test/durable", name: Durable, version: 1.0.0 } }

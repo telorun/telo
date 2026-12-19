@@ -12,7 +12,7 @@ steps:
 ---
 kind: Telo.Definition
 metadata: { name: Op }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: true, metadata: { name: entry } }

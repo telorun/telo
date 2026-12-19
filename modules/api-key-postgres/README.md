@@ -12,7 +12,7 @@ Keep API keys in a PostgreSQL table beside the application's own data, so every 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `ApiKeyPostgres.Table` | Provider | A `PostgreSQL.Table` holding the keys: `table` (the physical name). Every column and index is internal. |
 | `ApiKeyPostgres.Store` | Provider | One named store: `connection` (a `PostgreSQL.Connection`), `schema` (a `PostgreSQL.Schema`), `table` (a `Table`), `name`, `retention`, `prefix`, `scopes`, `maxLifetime`. |

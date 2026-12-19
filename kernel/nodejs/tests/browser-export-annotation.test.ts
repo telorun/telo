@@ -9,7 +9,7 @@ describe("a kind whose x-telo-browser-export is malformed", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Component", module: "Ui" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: {

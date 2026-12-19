@@ -1,28 +1,28 @@
 {
   "diagnostics": [
     {
+      "severity": 1,
       "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Router': its schema comes back to where it started without descending into the value — '$defs/Loop' of schema refers to schema at '$defs/Loop' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema",
         "resource": {
           "kind": "Telo.Definition",
           "name": "Router"
-        }
-      },
-      "message": "Telo.Definition 'Router': its schema comes back to where it started without descending into the value — '$defs/Loop' of schema refers to schema at '$defs/Loop' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
-      "range": {
-        "end": {
-          "character": 0,
-          "line": 14
         },
-        "start": {
-          "character": 2,
-          "line": 7
-        }
+        "filePath": "telo.yaml",
+        "path": "schema"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 2
+        },
+        "end": {
+          "line": 15,
+          "character": 0
+        }
+      }
     }
   ],
   "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Router': its schema comes back to where it started without descending into the value — '$defs/Loop' of schema refers to schema at '$defs/Loop' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'."

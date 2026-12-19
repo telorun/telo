@@ -5,7 +5,7 @@ metadata: { name: PassesGuard }
 ---
 kind: Telo.Definition
 metadata: { name: Bin }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -18,7 +18,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -26,7 +26,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   type: object
   additionalProperties: false
@@ -35,7 +35,7 @@ schema: { type: object, additionalProperties: false, properties: { property: { t
 ---
 kind: Telo.Definition
 metadata: { name: WrappedKnob }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   kind: Telo.JsonSchema
   schema: { type: object, additionalProperties: false, properties: { shape: { type: object } } }
@@ -43,11 +43,10 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Hub }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: ExtraHub }
 extends: Self.Hub
-capability: Telo.Type
 schema: { type: object, properties: { extra: { type: string } } }

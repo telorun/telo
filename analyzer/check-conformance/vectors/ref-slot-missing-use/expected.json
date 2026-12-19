@@ -1,52 +1,52 @@
 {
   "diagnostics": [
     {
+      "severity": 1,
       "code": "X_TELO_REF_MISSING_USE",
+      "source": "telo-analyzer",
+      "message": "x-telo-ref at 'schema.properties.either.anyOf[1]' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.either.anyOf[1]",
         "resource": {
           "kind": "Telo.Definition",
           "name": "Holder"
-        }
-      },
-      "message": "x-telo-ref at 'schema.properties.either.anyOf[1]' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it.",
-      "range": {
-        "end": {
-          "character": 49,
-          "line": 13
         },
-        "start": {
-          "character": 10,
-          "line": 13
-        }
+        "filePath": "telo.yaml",
+        "path": "schema.properties.either.anyOf[1]"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 10
+        },
+        "end": {
+          "line": 13,
+          "character": 45
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "X_TELO_REF_MISSING_USE",
+      "source": "telo-analyzer",
+      "message": "x-telo-ref at 'schema.properties.target' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.target",
         "resource": {
           "kind": "Telo.Definition",
           "name": "Holder"
-        }
-      },
-      "message": "x-telo-ref at 'schema.properties.target' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it.",
-      "range": {
-        "end": {
-          "character": 52,
-          "line": 9
         },
-        "start": {
-          "character": 12,
-          "line": 9
-        }
+        "filePath": "telo.yaml",
+        "path": "schema.properties.target"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 12
+        },
+        "end": {
+          "line": 9,
+          "character": 52
+        }
+      }
     }
   ],
   "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_MISSING_USE] x-telo-ref at 'schema.properties.target' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it.\n  [X_TELO_REF_MISSING_USE] x-telo-ref at 'schema.properties.either.anyOf[1]' declares no 'use'. The structured form must say what the declaring resource does with the target — one of: schema, dependency, call, detached, trigger.inbound, trigger.consumer — or a '{ by, cases }' map when a sibling config field selects the mode. Only the legacy bare-string spelling ('x-telo-ref: <Kind>') may omit it."

@@ -4,6 +4,6 @@ exports: { kinds: [Task] }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./task.mjs#task]
 schema: { type: object, properties: { label: { type: string } } }

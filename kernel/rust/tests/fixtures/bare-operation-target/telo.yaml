@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: BareOperationTarget
+  version: 1.0.0
+  description: |
+    A bare `targets:` entry naming an operation: it is invoked once with `{}`,
+    so the operation's own contract refuses the input it requires.
+imports:
+  Console: ../../../../../modules/console
+targets:
+  - !ref Console.writeLine

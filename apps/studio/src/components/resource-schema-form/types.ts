@@ -36,7 +36,7 @@ export interface CelFieldTarget {
 export interface ResolvedResourceOption {
   kind: string;
   name: string;
-  capability?: string;
+  role?: string;
   /** The resource's own configuration, when the host holds it — what an
    *  instance-level output contract (its `outputType:`, its `outputs:` map) is
    *  read from when a slot constrains what its target returns. */

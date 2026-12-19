@@ -21,7 +21,7 @@ value: ok
 ---
 kind: Telo.Definition
 metadata: { name: Wrapped }
-capability: Telo.Invocable
+extends: Telo.Operation
 resources:
   - { kind: H.Pin, metadata: { name: me }, target: !ref reader }
   - { kind: H.Pin, metadata: { name: inner }, target: !ref me }

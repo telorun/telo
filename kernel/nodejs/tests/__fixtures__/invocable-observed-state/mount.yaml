@@ -3,7 +3,7 @@ metadata: { name: MountObservedState, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Plate }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#plate]
 schema: { type: object, properties: {} }
 ---

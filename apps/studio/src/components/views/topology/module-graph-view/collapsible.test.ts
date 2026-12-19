@@ -11,7 +11,7 @@ import {
 const port = (slot: string, over: Partial<GraphPort> = {}): GraphPort => ({
   slot,
   refs: ["telo.Executable"],
-  capabilities: ["Telo.Invocable"],
+  roles: ["Telo.Operation"],
   array: false,
   class: "flow",
   slots: [{ path: slot }],
@@ -255,7 +255,7 @@ describe("which branches earn a collapse control", () => {
     const picked = (slots: GraphPort["slots"]) =>
       node("n", {
         ports: [
-          port("connection", { class: "holds", capabilities: ["Telo.Provider"], slots }),
+          port("connection", { class: "holds", roles: ["Telo.Provider"], slots }),
         ],
       });
     expect(isCollapsible(propOf(picked([{ path: "connection" }])))).toBe(false);

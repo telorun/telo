@@ -1,4 +1,11 @@
-import { INVOKE_STEP_FRAGMENT, manifestFragmentOf, readRefSlot, topologyRoleOf } from "@telorun/analyzer";
+import {
+  INVOKE_STEP_FRAGMENT,
+  entryPointOf,
+  manifestFragmentOf,
+  readRefSlot,
+  takesCallInputs,
+  topologyRoleOf,
+} from "@telorun/analyzer";
 import { isRecord } from "../lib/utils";
 import { resolveRef } from "../schema-utils";
 import { isCanvasDrawn, markCanvasDrawn } from "./resource-schema-form/canvas-drawn";
@@ -33,10 +40,10 @@ interface LayoutInput {
   scope: "entry" | "resource";
   /** What an entry is called ("Step", "Mount"); a generic word without one. */
   entryWord?: string;
-  /** The resource's capability, inherited along `extends`. */
-  capability?: string;
-  /** The capability of what a call value names, where it resolves. */
-  calleeCapability?: (value: unknown) => string | undefined;
+  /** The resource's role, inherited along `extends`. */
+  role?: string;
+  /** The role of what a call value names, where it resolves. */
+  calleeRole?: (value: unknown) => string | undefined;
   /** The canvas draws the slots and lists; without it nothing is left to it. */
   canvasDraws: boolean;
 }
@@ -117,7 +124,7 @@ export function detailLayout(input: LayoutInput): DetailLayout {
   const rest = (taken: readonly string[]) => names.filter((name) => !taken.includes(name));
 
   if (scope === "resource") {
-    const invocable = input.capability === "Telo.Invocable" || input.capability === "Telo.Runnable";
+    const invocable = takesCallInputs(entryPointOf(input.role));
     const contract = invocable ? take(CONTRACT_FIELDS) : [];
     return {
       schema,
@@ -128,7 +135,7 @@ export function detailLayout(input: LayoutInput): DetailLayout {
     };
   }
 
-  // A call is a slot used as `call`; its target's capability says what it takes.
+  // A call is a slot used as `call`; its target's role says what it takes.
   const slotOf = (name: string) => {
     const prop = resolved.get(name);
     return isRecord(prop) ? readRefSlot(prop) : undefined;
@@ -137,12 +144,12 @@ export function detailLayout(input: LayoutInput): DetailLayout {
   const callSlot = callName ? slotOf(callName) : undefined;
   const call: string[] = [];
   if (callName && callSlot) {
-    const calleeCapability = input.calleeCapability?.(values[callName]);
+    const calleeRole = input.calleeRole?.(values[callName]);
     const argumentMap = callSlot.inputs?.match(/^\/([^/]+)$/)?.[1];
     const named =
       argumentMap ?? names.find((name) => topologyRoleOf(resolved.get(name)) === "inputs");
-    // A runnable is run with no arguments, so it has no map to draw.
-    if (named && calleeCapability !== "Telo.Runnable") call.push(named);
+    // What is entered by `run()` takes no arguments, so it has no map to draw.
+    if (named && entryPointOf(calleeRole) !== "run") call.push(named);
     const options =
       manifestFragmentOf(input.schema) === INVOKE_STEP_FRAGMENT
         ? names.filter((name) => name === "retry" || name === "timeout")

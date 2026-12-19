@@ -13,7 +13,7 @@ type Monaco = Parameters<OnMount>[1];
  * (`namespace`, `property`, `function`) instead.
  *
  * Otherwise: colors keyed by the ide-support token types (`type` = resource
- * kind, `interface` = capability, `variable` = `!ref` target). Monaco maps a
+ * kind, `interface` = a role, `variable` = `!ref` target). Monaco maps a
  * semantic token type to a theme rule whose `token` equals the type name, so
  * these paint the tokens the engine emits (ide-support's `buildSemanticTokens`).
  * Colors mirror the VS Code Dark+/Light+ conventions used by the extension's

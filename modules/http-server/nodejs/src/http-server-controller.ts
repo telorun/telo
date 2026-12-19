@@ -29,6 +29,7 @@ import {
   severityForLevel,
   type CancellationSource,
   type Invocable,
+  resolveInvocableDispatcher,
   type SpanOutcome,
   type KindRef,
   type LevelName,
@@ -1135,19 +1136,17 @@ class HttpServer implements ResourceInstance {
         // `Stream<Uint8Array>` — see http-api-controller.
         this.app.addContentTypeParser(contentType, this.streamedBody);
       } else if (parser) {
+        const parse = resolveInvocableDispatcher(
+          parser,
+          this.ctx,
+          () => `Http.Server "${this.resource.metadata.name}": the '${contentType}' content type parser`,
+        );
         this.app.addContentTypeParser(
           contentType,
           { parseAs: "string" },
           async (request, body, done) => {
             try {
-              // The bound entry point forwards every argument, so the request's
-              // context rides in as the InvokeContext. (This path still calls
-              // the instance directly rather than going through
-              // `invokeResolved`, so the parse opens no span of its own.)
-              done(
-                null,
-                await parser.invoke({ body }, this.requestScope.forRequest(request).context),
-              );
+              done(null, await parse({ body }, this.requestScope.forRequest(request).context));
             } catch (err) {
               done(err as Error, undefined);
             }

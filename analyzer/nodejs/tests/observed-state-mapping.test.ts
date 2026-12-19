@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { capabilityRoster } from "../src/capability-roster.js";
+import { roleRoster } from "../src/role-roster.js";
 import { collectFilePositions } from "../src/diagnostic-location.js";
 import { flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
@@ -43,7 +43,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Counter }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./counter.mjs#Counter
 schema: { type: object, properties: {} }
@@ -54,7 +54,7 @@ status:
 ---
 kind: Telo.Definition
 metadata: { name: Tally }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 status:
   type: object
@@ -100,13 +100,13 @@ describe("a templated kind's observed: mapping", () => {
 });
 
 describe("status: on a kind whose role is never dispatched", () => {
-  /** A controller-backed kind of `capability` declaring `status:`. */
-  const kind = (capability: string) => `kind: Telo.Application
+  /** A controller-backed kind of `role` declaring `status:`. */
+  const kind = (role: string) => `kind: Telo.Application
 metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: ${capability}
+extends: ${role}
 controllers:
   - pkg:telo/local/js?path=./thing.mjs#Thing
 schema: { type: object, properties: {} }
@@ -117,7 +117,7 @@ status:
 `;
 
   it("refuses every role whose observedState is none, and accepts every other", async () => {
-    for (const role of capabilityRoster().filter((e) => e.role && e.declarable)) {
+    for (const role of roleRoster().filter((e) => e.role && e.declarable)) {
       const found = (await check(kind(role.name))).filter((line) => line.startsWith("OBSERVED_STATE_"));
       expect(found.map((line) => line.split(":")[0]), role.name).toEqual(
         role.observedState === "none" ? ["OBSERVED_STATE_UNREPORTED status"] : [],
@@ -126,10 +126,13 @@ status:
   });
 
   it("is a templated kind's one refusal, whatever its observed: says", async () => {
-    const text = tally(`observed: { total: !cel "resources.counter.status.runs" }`, "mount: !ref counter").replace(
-      "metadata: { name: Tally }\ncapability: Telo.Runnable",
-      "metadata: { name: Tally }\ncapability: Telo.Mount",
-    );
+    const text = tally(`observed: { total: !cel "resources.counter.status.runs" }`, "mount: !ref plate")
+      .replace("metadata: { name: Tally }\nextends: Telo.Task", "metadata: { name: Tally }\nextends: Telo.Mount")
+      .replace(
+        "  - { kind: Self.Counter, metadata: { name: idle } }\n",
+        "  - { kind: Self.Counter, metadata: { name: idle } }\n  - { kind: Self.Plate, metadata: { name: plate } }\n",
+      )
+      .concat("---\nkind: Telo.Definition\nmetadata: { name: Plate }\nextends: Telo.Mount\ncontrollers: [pkg:telo/local/js?path=./plate.mjs#Plate]\n");
     expect((await check(text)).map((line) => line.split(":")[0])).toEqual(["OBSERVED_STATE_UNREPORTED status"]);
   });
 });

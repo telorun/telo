@@ -28,7 +28,6 @@ metadata:
     date, reaching the first 100, and a cursor while more remain. Sends country as
     the user's location and recency as a start date; denied access, rate limits,
     exhausted credits and failures are distinct errors.
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

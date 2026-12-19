@@ -24,7 +24,7 @@ describe("applying a quick fix repairs the manifest", () => {
   const definition = {
     kind: "Telo.Definition",
     metadata: { name: "Thing", module: "mod" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {
@@ -162,7 +162,7 @@ describe("applying a tagged quick fix repairs the manifest", () => {
   const definition = {
     kind: "Telo.Definition",
     metadata: { name: "Dispatcher", module: "mod" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: { handler: { "x-telo-ref": { kind: "mod.Target", use: "dependency" } } },
@@ -171,7 +171,7 @@ describe("applying a tagged quick fix repairs the manifest", () => {
   const targetDefinition = {
     kind: "Telo.Definition",
     metadata: { name: "Target", module: "mod" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: { type: "object" },
   };
   const target = { kind: "mod.Target", metadata: { name: "onMessage", source: "telo.yaml" } };

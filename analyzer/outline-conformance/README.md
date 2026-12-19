@@ -1,6 +1,6 @@
 # Outline conformance vectors
 
-What an analyzer answers when asked what a module does — the `outlineVersion: 2` document `telo describe -o json` prints — frozen as data: every analyzer that builds an outline reads these vectors and produces each expected document exactly.
+What an analyzer answers when asked what a module does — the `outlineVersion: 3` document `telo describe -o json` prints — frozen as data: every analyzer that builds an outline reads these vectors and produces each expected document exactly.
 
 ## Format
 

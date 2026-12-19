@@ -12,7 +12,7 @@ exports: { kinds: [Gate] }
 ---
 kind: Telo.Definition
 metadata: { name: Gate, description: Holds a condition a browser decides. }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./gate.mjs#Gate]
 schema:
   type: object

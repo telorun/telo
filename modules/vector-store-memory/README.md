@@ -11,7 +11,7 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `VectorStoreMemory.Store` | Provider | In-process vector index; satisfies `VectorStore.Store`. |
 

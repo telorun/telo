@@ -16,7 +16,6 @@ kind: Telo.Definition
 metadata:
   name: ThreeTabs
   description: A bottom tab bar showing three tabs, its groups in a bottom sheet.
-capability: Telo.Provider
 extends: Ui.CompactNavigationPlacement
 schema:
   type: object

@@ -3,4 +3,4 @@ metadata: { name: MixedLib }
 ---
 kind: Telo.Abstract
 metadata: { name: Contract }
-capability: Telo.Executable
+extends: Telo.Executable

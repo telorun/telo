@@ -18,7 +18,7 @@ constraints against the real thing: the server's version, the extensions it has.
 kind: Telo.Definition
 metadata:
   name: Connection
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nodejs/postgres.mjs&local_path=./nodejs/src/index.ts#Connection
 schema:
@@ -48,8 +48,8 @@ else. It is refused (`X_TELO_REF_INVALID_OBSERVES`, and
 - it names anything but `version` / `features`;
 - the slot's kind is not a need type, or its need type does not declare the
   constraint (`version: semver`, a `features:` list);
-- the kind's capability has no moment the report is due — only `Telo.Provider`,
-  `Telo.Service`, `Telo.Runnable` and `Telo.Invocable` observe, because the
+- the kind's role has no moment the report is due — only `Telo.Provider`,
+  `Telo.Service`, `Telo.Task` and `Telo.Operation` observe, because the
   kernel holds each to the return of one entry point (below);
 - the kind's instances are served by the kernel's template controller, which has
   no code to make the report.
@@ -115,12 +115,12 @@ that is not semver (`X.Y.Z`, optionally `-prerelease`).
 
 **It is due by the end of startup**, whether or not the need states a constraint:
 
-| Capability | Due when |
+| Role | Due when |
 | --- | --- |
 | `Telo.Provider` | `init()` returns |
 | `Telo.Service` | `run()` returns |
-| `Telo.Runnable` | the first `run()` returns |
-| `Telo.Invocable` | the first `invoke()` returns |
+| `Telo.Task` | the first `run()` returns |
+| `Telo.Operation` | the first `invoke()` returns |
 
 An observing slot not reported by then fails that entry point with
 `ERR_NEED_OBSERVATION_INVALID`. A fulfilment the consumer cannot reach — a

@@ -1,0 +1,13 @@
+# A step passing arguments to a task, which is entered with none.
+kind: Telo.Application
+metadata: { name: TaskArguments }
+imports: { Jobs: ./job.yaml }
+targets: [!ref flow]
+---
+kind: Jobs.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - { name: run, invoke: !ref job, inputs: { limit: 1 } }

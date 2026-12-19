@@ -16,7 +16,6 @@ kind: Telo.Definition
 metadata:
   name: Links
   description: Draws a heading over a column of help links and pages, delivered per request.
-capability: Telo.Invocable
 extends: Ui.NavigationPane
 controllers: [pkg:telo/local/js?path=./help.mjs#Links]
 schema:
@@ -34,7 +33,6 @@ kind: Telo.Definition
 metadata:
   name: Counter
   description: Answers a text saying how many times it was invoked, and whether with a request.
-capability: Telo.Invocable
 extends: Ui.Pane
 controllers: [pkg:telo/local/js?path=./help.mjs#Counter]
 schema: { type: object, additionalProperties: false }

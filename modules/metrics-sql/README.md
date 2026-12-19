@@ -12,7 +12,7 @@ Time-series metrics kept in two tables of the application's own database. This i
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `MetricsSql.Store` | abstract | The contract an engine's `Store` implements: `connection`, `schema`, `series` and `points` tables, plus the settings of `Metrics.Store`. |
 | `MetricsSql.Maintenance` | Service | Rolls up and purges one store on an interval (`store`), announcing every purge batch as `PointsPurged` inside its transaction. |

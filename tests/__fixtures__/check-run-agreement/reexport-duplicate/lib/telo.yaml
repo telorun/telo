@@ -9,7 +9,6 @@ exports: { kinds: [MemoryLane, MemoryDiary] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryLane }
-capability: Telo.Invocable
 extends: Jobs.Lane
 schema: { type: object }
 resources:
@@ -18,7 +17,6 @@ invoke: !ref kept
 ---
 kind: Telo.Definition
 metadata: { name: MemoryDiary }
-capability: Telo.Invocable
 extends: Outbox.Diary
 schema: { type: object }
 resources:

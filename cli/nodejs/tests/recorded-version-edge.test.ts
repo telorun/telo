@@ -33,7 +33,7 @@ function controllerModule(name: string, source: string): void {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Store",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "controllers:",
       `  - pkg:telo/local/js?path=./nodejs/${name.toLowerCase()}.mjs&local_path=./nodejs/src/index.ts#Store`,
       "schema: { type: object }",

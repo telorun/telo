@@ -2,25 +2,17 @@
 # refuses: a key an abstract cannot carry, even set to false, and a code that is
 # not an upper-case identifier and has no description.
 kind: Telo.Library
-metadata:
-  name: ThrowsShapeLib
-exports:
-  kinds: [NotLiteral, BadCode]
+metadata: { name: ThrowsShapeLib }
+exports: { kinds: [NotLiteral, BadCode] }
 ---
 kind: Telo.Abstract
-metadata:
-  name: NotLiteral
-capability: Telo.Invocable
+metadata: { name: NotLiteral }
+extends: Telo.Operation
 throws:
   inherit: false
-  codes:
-    ERR_NOT_FOUND:
-      description: Nothing matched the key.
+  codes: { ERR_NOT_FOUND: { description: Nothing matched the key. } }
 ---
 kind: Telo.Abstract
-metadata:
-  name: BadCode
-capability: Telo.Invocable
-throws:
-  codes:
-    lowercase_code: {}
+metadata: { name: BadCode }
+extends: Telo.Operation
+throws: { codes: { lowercase_code: {} } }

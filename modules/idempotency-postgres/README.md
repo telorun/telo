@@ -11,7 +11,7 @@ Record idempotency keys in a PostgreSQL table beside the work they guard, so a r
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdempotencyPostgres.Table` | Provider | A `Postgres.Table` holding ledger keys: `table` (the physical name). Every column and index is internal. |
 | `IdempotencyPostgres.Ledger` | Service | One named ledger: `connection` (a `Postgres.Connection`), `schema` (a `Postgres.Schema`), `table` (a `Table`), `name`, `retention`. |

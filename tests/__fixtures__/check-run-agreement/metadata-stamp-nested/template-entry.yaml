@@ -6,7 +6,7 @@ targets: [!ref job]
 ---
 kind: Telo.Definition
 metadata: { name: Answer }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Telo.Value, metadata: { name: body, module: Elsewhere } }

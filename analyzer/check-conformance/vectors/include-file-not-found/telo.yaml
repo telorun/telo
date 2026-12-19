@@ -3,7 +3,8 @@ metadata: { name: IncludeApp }
 ---
 kind: Telo.Definition
 metadata: { name: Prompt }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-prompt?local_path=./rust#prompt"]
 schema: { type: object, properties: { text: { type: string } } }
 ---
 kind: Self.Prompt

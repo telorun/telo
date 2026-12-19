@@ -2,28 +2,28 @@
   "diagnostics": [
     {
       "severity": 1,
-      "code": "CAPABILITY_UNKNOWN",
+      "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "message": "Telo.Definition/Unrun: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
           "name": "Unrun"
         },
         "filePath": "telo.yaml",
-        "path": "capability"
+        "path": "extends"
       },
       "range": {
         "start": {
-          "line": 26,
-          "character": 12
+          "line": 27,
+          "character": 9
         },
         "end": {
-          "line": 26,
-          "character": 26
+          "line": 27,
+          "character": 23
         }
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Unrun: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

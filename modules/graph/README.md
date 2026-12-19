@@ -11,23 +11,23 @@ A knowledge graph for Telo: typed entities (nodes) and typed, directed links bet
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `Graph.Store` | Provider (abstract) | A graph: the node types (`nodes:`) and relationship types (`relationships:`) it holds. |
 | `Graph.Node` | Provider (abstract) | A node type: `key:` names its identifying property. |
 | `Graph.Relationship` | Provider (abstract) | A relationship type: `source:` / `target:` node types (may be the same type). |
-| `Graph.CreateNode` | Invocable | Create a node; `GRAPH_NODE_EXISTS` when its key is taken. |
-| `Graph.MergeNode` | Invocable | Create or update a node, setting only the properties given. |
-| `Graph.UpdateNode` | Invocable | Update a node's properties; `GRAPH_NODE_NOT_FOUND`. |
-| `Graph.DeleteNode` | Invocable | Delete a node and every relationship touching it; `GRAPH_NODE_NOT_FOUND`. |
-| `Graph.GetNode` | Invocable | Read a node by key; `GRAPH_NODE_NOT_FOUND`. |
-| `Graph.FindNodes` | Invocable | List nodes matching a filter, by key, a page at a time by cursor; `GRAPH_CURSOR_INVALID`. |
-| `Graph.CreateRelationship` | Invocable | Link two nodes; `GRAPH_RELATIONSHIP_EXISTS`, `GRAPH_NODE_NOT_FOUND` (with `data.endpoint`). |
-| `Graph.MergeRelationship` | Invocable | Create or update a link; `GRAPH_NODE_NOT_FOUND`. |
-| `Graph.UpdateRelationship` | Invocable | Update a link's properties; `GRAPH_RELATIONSHIP_NOT_FOUND`. |
-| `Graph.DeleteRelationship` | Invocable | Delete a link; `GRAPH_RELATIONSHIP_NOT_FOUND`. |
-| `Graph.FindRelationships` | Invocable | List links, optionally from a source / to a target, filtered, a page at a time by cursor; `GRAPH_CURSOR_INVALID`. |
-| `Graph.Traverse` | Invocable | The distinct nodes reached from a start node over a chain of hops, a page at a time by cursor; `GRAPH_NODE_NOT_FOUND`, `GRAPH_CURSOR_INVALID`. |
+| `Graph.CreateNode` | Operation | Create a node; `GRAPH_NODE_EXISTS` when its key is taken. |
+| `Graph.MergeNode` | Operation | Create or update a node, setting only the properties given. |
+| `Graph.UpdateNode` | Operation | Update a node's properties; `GRAPH_NODE_NOT_FOUND`. |
+| `Graph.DeleteNode` | Operation | Delete a node and every relationship touching it; `GRAPH_NODE_NOT_FOUND`. |
+| `Graph.GetNode` | Operation | Read a node by key; `GRAPH_NODE_NOT_FOUND`. |
+| `Graph.FindNodes` | Operation | List nodes matching a filter, by key, a page at a time by cursor; `GRAPH_CURSOR_INVALID`. |
+| `Graph.CreateRelationship` | Operation | Link two nodes; `GRAPH_RELATIONSHIP_EXISTS`, `GRAPH_NODE_NOT_FOUND` (with `data.endpoint`). |
+| `Graph.MergeRelationship` | Operation | Create or update a link; `GRAPH_NODE_NOT_FOUND`. |
+| `Graph.UpdateRelationship` | Operation | Update a link's properties; `GRAPH_RELATIONSHIP_NOT_FOUND`. |
+| `Graph.DeleteRelationship` | Operation | Delete a link; `GRAPH_RELATIONSHIP_NOT_FOUND`. |
+| `Graph.FindRelationships` | Operation | List links, optionally from a source / to a target, filtered, a page at a time by cursor; `GRAPH_CURSOR_INVALID`. |
+| `Graph.Traverse` | Operation | The distinct nodes reached from a start node over a chain of hops, a page at a time by cursor; `GRAPH_NODE_NOT_FOUND`, `GRAPH_CURSOR_INVALID`. |
 
 ## Example
 

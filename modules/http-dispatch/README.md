@@ -31,7 +31,7 @@ transport. Its only instantiable kinds are the cookie declarations.
   `description` and `examples`. It is distinct from the matcher's top-level
   `query`, `body` and `headers`, which describe the matcher itself.
 
-Both are `capability: Telo.Type`: they are never instantiated. Every field
+Both extend `Telo.Type`: they are never instantiated. Every field
 holding JSON Schema is typed `$ref: telo://manifest#/$defs/JsonSchema7`, so what
 a transport writes there is judged as JSON Schema before the app runs — a
 pattern RE2 cannot read is refused at the pattern.

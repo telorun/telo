@@ -4,7 +4,7 @@ ports: { http: { env: PORT, protocol: http } }
 ---
 kind: Telo.Definition
 metadata: { name: Server, description: Reads its port as a plain integer and answers each call with `ok`. }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { port: { type: integer, x-telo-eval: compile } }

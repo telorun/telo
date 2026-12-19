@@ -10,7 +10,7 @@ metadata:
     past the cursor it last read, and a writer raises that version after committing
     a change. Any number of waiters share a topic and all wake together, and running
     out of time is a normal result, so a request re-reads its data and waits again.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The wait controller reads a duration through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -26,7 +26,7 @@ metadata:
     Holds the latest version of every topic and the callers waiting for it to move.
     A waiter is released when the version passes its cursor, its deadline arrives or
     its call is cancelled, and raising a version wakes every waiter below it.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -59,7 +59,7 @@ metadata:
     it already has. Takes the topic, the last version the caller read and how long to
     wait, capped per resource. Returns whether the version changed and the version now
     known; running out of time is a normal result, never an error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/watch.mjs&local_path=./nodejs/src/index.ts#Wait]
 inputType:
   kind: Telo.JsonSchema
@@ -140,7 +140,7 @@ metadata:
     Versions only move forward: publishing one at or below the version already known
     changes nothing, so publishing out of order is harmless. Call it after the change
     the version describes is committed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/watch.mjs&local_path=./nodejs/src/index.ts#Publish]
 inputType:
   kind: Telo.JsonSchema

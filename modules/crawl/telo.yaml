@@ -121,7 +121,7 @@ metadata:
     robots.txt and per-host delays shared by every replica, links are followed
     within scope and depth, and each page is handed to a handler; a failure is
     retried, then dead-lettered.
-capability: Telo.Runnable
+extends: Telo.Operation
 throws: { inherit: true }
 schema:
   type: object
@@ -477,7 +477,6 @@ resources:
         inputs: { op: counts, run: !cel "inputs.run" }
     outputs: !cel "steps.counts.result.counts"
 invoke: !ref crawl
-run: !ref crawl
 inputs:
   run: !cel "inputs.run"
 ---
@@ -491,7 +490,7 @@ metadata:
     Works one crawl frontier entry: checks robots.txt, waits for the host's turn,
     fetches the page or sitemap, follows its links and runs the page handler; also
     seeds a run and reads its counts.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Visit]
 throws:
   inherit: true
@@ -708,7 +707,7 @@ metadata:
     them with each report. Running it marks the crawler started so reports are
     accepted; a report whose counts sum below the one before it, in the same run,
     is dropped.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Progress]
 schema: { type: object, additionalProperties: false, properties: {} }
 status:

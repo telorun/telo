@@ -29,7 +29,7 @@ const fieldsOf = (map: Record<string, unknown>) => ({
 const form = {
   kind: "Telo.Definition",
   metadata: { name: "Form", module: "fx" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   "x-telo-schema-projection": { entries: "/fields", key: "type" },
   schema: fieldsOf({ text: { type: "string" }, count: { type: "integer" } }),
 };

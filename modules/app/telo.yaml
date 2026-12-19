@@ -37,7 +37,6 @@ metadata:
     secrets, ports and needs are supplied by name and validated against its own declarations.
     Its ports are reported once it has loaded; the application stays up while a child
     runs, and once a child exits its exit code is reported and it stops holding.
-capability: Telo.Service
 # A running child is something you can hold a conversation with, and that
 # vocabulary belongs to every program reachable as text — a shell session, a
 # remote host — not to applications. Extending the abstract is what lets one

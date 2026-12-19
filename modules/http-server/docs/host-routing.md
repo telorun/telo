@@ -244,7 +244,7 @@ for those needs.
 
 In every example the routers (`siteApi`, `adminApi`, `tenantApi`, `healthApi`,
 `statusApi`) are `Http.Api` resources declared elsewhere in the module, and
-`adminAuth` an invocable checking a credential. A router is never named like a
+`adminAuth` an operation checking a credential. A router is never named like a
 need: a need shares the module's one namespace with its resources
 (`DUPLICATE_RESOURCE_NAME`). The host's values are written for a host whose
 domain is `shop.example`.

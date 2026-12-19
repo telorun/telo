@@ -12,7 +12,8 @@ needs:
 ---
 kind: Telo.Definition
 metadata: { name: Site }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-site?local_path=./rust#site"]
 schema:
   type: object
   properties:

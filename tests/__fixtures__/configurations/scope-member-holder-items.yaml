@@ -4,32 +4,22 @@
 # `spec` is an object; where flag1 is false `mode` matches both branches, and
 # the holder refuses `spec`.
 kind: Telo.Application
-metadata:
-  name: ScopeMemberHolderItems
-imports:
-  Run: ../../../modules/run
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+metadata: { name: ScopeMemberHolderItems }
+imports: { Run: ../../../modules/run }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref holder
 ---
 kind: Telo.Definition
-metadata:
-  name: Plain
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
-schema:
-  type: object
-  properties:
-    spec: { type: object }
+metadata: { name: Plain }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { spec: { type: object } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Holder
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
+metadata: { name: Holder }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
@@ -42,14 +32,10 @@ schema:
             oneOf:
               - { properties: { mode: { enum: [a, c] } } }
               - { properties: { mode: { enum: [b, c] } } }
-    uses:
-      type: array
-      items:
-        x-telo-ref: { kind: Telo.Runnable, use: call }
+    uses: { type: array, items: { x-telo-ref: { kind: Telo.Task, use: call } } }
 ---
 kind: ScopeMemberHolderItems.Holder
-metadata:
-  name: holder
+metadata: { name: holder }
 members:
   - kind: ScopeMemberHolderItems.Plain
     metadata: { name: member }

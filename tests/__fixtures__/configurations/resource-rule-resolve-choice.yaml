@@ -2,35 +2,24 @@
 # it names that a choice decides: the rule holds only where the member is
 # written.
 kind: Telo.Application
-metadata:
-  name: ResourceRuleResolveChoice
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+metadata: { name: ResourceRuleResolveChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref store
 ---
 kind: Telo.Definition
-metadata:
-  name: Table
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
-schema:
-  type: object
-  properties:
-    size: { type: integer }
+metadata: { name: Table }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { size: { type: integer } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Store
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
+metadata: { name: Store }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
-  properties:
-    table:
-      x-telo-ref: { kind: Self.Table, use: dependency }
+  properties: { table: { x-telo-ref: { kind: Self.Table, use: dependency } } }
   x-telo-resource-rules:
     - resolve: ["/table"]
       condition: !cel "self.table.?size.orValue(0) > 0"
@@ -38,13 +27,11 @@ schema:
       message: The table the store names has no size.
 ---
 kind: Self.Table
-metadata:
-  name: table
+metadata: { name: table }
 size: !if
   if: !cel "variables.flag1"
   then: 5
 ---
 kind: Self.Store
-metadata:
-  name: store
+metadata: { name: store }
 table: !ref table

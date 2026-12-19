@@ -24,6 +24,8 @@ pub struct CallSite<'v> {
     pub values: &'v Value,
     /// The target as written: a `!ref`, or an inline declaration.
     pub invoke: &'v Value,
+    /// Where the target is written: the reference slot, or the step's `invoke`.
+    pub reference: Vec<PathSegment>,
 }
 
 /// Every argument map `manifest` writes through a reference slot's `inputs:` pointer, its kind's
@@ -39,7 +41,7 @@ pub fn slot_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<
             let mut inputs_path = enclosing(&path);
             inputs_path.extend(pointer.iter().cloned().map(PathSegment::Key));
             if let Some(values) = argument_map(navigate(manifest, &inputs_path)) {
-                out.push(CallSite { inputs_path, values, invoke });
+                out.push(CallSite { inputs_path, values, invoke, reference: path });
             }
         }
     }
@@ -69,7 +71,9 @@ pub fn step_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<
             if let Some(values) = argument_map(step.get(&inputs_field)) {
                 let mut inputs_path = path.to_vec();
                 inputs_path.push(PathSegment::Key(inputs_field.clone()));
-                out.push(CallSite { inputs_path, values, invoke });
+                let mut reference = path.to_vec();
+                reference.push(PathSegment::Key(invoke_field.clone()));
+                out.push(CallSite { inputs_path, values, invoke, reference });
             }
         });
     }

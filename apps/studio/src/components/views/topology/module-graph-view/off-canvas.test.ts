@@ -43,9 +43,9 @@ describe("what leaves the canvas", () => {
     const graph = graphOf(
       [
         node("app", { root: true, ownership: "root" }),
-        node("query", { capability: "Telo.Invocable" }),
-        node("chatDb", { capability: "Telo.Provider" }),
-        node("Rows", { capability: "Telo.Type" }),
+        node("query", { role: "Telo.Operation" }),
+        node("chatDb", { role: "Telo.Provider" }),
+        node("Rows", { role: "Telo.Type" }),
       ],
       // The hold and the type reference are the edges the canvas never draws.
       [edge("query", "chatDb", { class: "holds", use: ["dependency"] })],
@@ -57,9 +57,9 @@ describe("what leaves the canvas", () => {
   });
 
   it("KEEPS a provider control transfers to — the line has to point at something", () => {
-    // `Ai.Model` declares `capability: Telo.Provider` and is genuinely called.
+    // `Ai.Model` declares `extends: Telo.Provider` and is genuinely called.
     const graph = graphOf(
-      [node("agent", { capability: "Telo.Invocable" }), node("model", { capability: "Telo.Provider" })],
+      [node("agent", { role: "Telo.Operation" }), node("model", { role: "Telo.Provider" })],
       [],
     );
     const off = offCanvasNodes(graph, [edge("agent", "model")]);
@@ -70,16 +70,16 @@ describe("what leaves the canvas", () => {
   it("keeps a resource that is neither held nor a shape, however little reaches it", () => {
     // An unwired declaration stays on the canvas: hiding it would make a
     // collapse elsewhere silently remove something nobody linked to it.
-    const graph = graphOf([node("orphan", { capability: "Telo.Runnable" })], []);
+    const graph = graphOf([node("orphan", { role: "Telo.Task" })], []);
     expect(offCanvasNodes(graph, []).ids.size).toBe(0);
   });
 
   it("never takes an owned declaration — it has nowhere else to be", () => {
     const graph = graphOf(
       [
-        node("owner", { capability: "Telo.Runnable" }),
-        node("inline", { capability: "Telo.Provider", ownership: "inline", owner: "owner" }),
-        node("scoped", { capability: "Telo.Provider", ownership: "scoped", owner: "owner" }),
+        node("owner", { role: "Telo.Task" }),
+        node("inline", { role: "Telo.Provider", ownership: "inline", owner: "owner" }),
+        node("scoped", { role: "Telo.Provider", ownership: "scoped", owner: "owner" }),
       ],
       [],
     );
@@ -93,7 +93,7 @@ describe("what leaves the canvas", () => {
     const graph = graphOf(
       [
         node("app", { root: true, ownership: "root" }),
-        node("writeLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+        node("writeLine", { role: "Telo.Operation", external: true, module: "console" }),
       ],
       [],
     );
@@ -106,8 +106,8 @@ describe("what leaves the canvas", () => {
     const graph = graphOf(
       [
         node("app", { root: true, ownership: "root" }),
-        node("writeLine", { capability: "Telo.Invocable", external: true, module: "console" }),
-        node("readLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+        node("writeLine", { role: "Telo.Operation", external: true, module: "console" }),
+        node("readLine", { role: "Telo.Operation", external: true, module: "console" }),
       ],
       [],
     );
@@ -120,9 +120,9 @@ describe("what leaves the canvas", () => {
   it("never takes an imported declaration owned by another box", () => {
     const graph = graphOf(
       [
-        node("owner", { capability: "Telo.Runnable", external: true, module: "lib" }),
+        node("owner", { role: "Telo.Task", external: true, module: "lib" }),
         node("child", {
-          capability: "Telo.Invocable",
+          role: "Telo.Operation",
           external: true,
           module: "lib",
           ownership: "inline",
@@ -134,7 +134,7 @@ describe("what leaves the canvas", () => {
     expect(offCanvasNodes(graph, []).imported.map((n) => n.id)).toEqual(["owner"]);
   });
 
-  it("says nothing about a node whose capability did not resolve", () => {
+  it("says nothing about a node whose role did not resolve", () => {
     const graph = graphOf([node("mystery", { unknownKind: true })], []);
     expect(offCanvasNodes(graph, []).ids.size).toBe(0);
   });
@@ -144,10 +144,10 @@ describe("what a drawer selection rings", () => {
   it("names every box that reaches it, through the edge the canvas does not draw", () => {
     const graph = graphOf(
       [
-        node("read", { capability: "Telo.Invocable" }),
-        node("write", { capability: "Telo.Invocable" }),
-        node("idle", { capability: "Telo.Invocable" }),
-        node("chatDb", { capability: "Telo.Provider" }),
+        node("read", { role: "Telo.Operation" }),
+        node("write", { role: "Telo.Operation" }),
+        node("idle", { role: "Telo.Operation" }),
+        node("chatDb", { role: "Telo.Provider" }),
       ],
       [
         edge("read", "chatDb", { class: "holds", use: ["dependency"] }),

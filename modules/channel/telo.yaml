@@ -11,7 +11,7 @@ metadata:
     the input when the exchange is over. Waiting for a marker that never arrives
     fails with what arrived instead, so a stuck exchange reports why rather than
     hanging.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: A read's timeout runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-read.
@@ -25,7 +25,7 @@ metadata:
     A running program reachable as a stream of text in both directions — a child
     application, a shell session, a remote host. What it prints can be read up to a
     marker and answered, and its input can be closed so it reads end of input.
-capability: Telo.Service
+extends: Telo.Service
 ---
 # Channel.SendLine — write one line.
 kind: Telo.Definition
@@ -35,7 +35,7 @@ metadata:
     Writes a line to the program on the other end of the channel, appending the
     newline that ends it. Fails if the input side has been closed or the program
     has already exited, rather than discarding what was written.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/channel.mjs&local_path=./nodejs/src/index.ts#SendLine]
 throws:
   codes:
@@ -77,7 +77,7 @@ metadata:
     everything up to and including it; the rest stays for the next read. A marker
     that does not arrive within the timeout fails with the text that arrived
     instead, and a program exiting mid-read fails with its exit code.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/channel.mjs&local_path=./nodejs/src/index.ts#ReadUntil]
 throws:
   codes:
@@ -150,7 +150,7 @@ metadata:
     own. A kind rather than part of shutting the program down, because a program
     that exits cleanly once its input ends is exactly what a caller wants to
     observe. Doing it twice is not an error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/channel.mjs&local_path=./nodejs/src/index.ts#End]
 schema:
   type: object

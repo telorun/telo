@@ -233,7 +233,7 @@ its module's name and description, then RRF-fused. A hit carries `entry`
 (`kind` | `instance`), `name` (what an importer writes after its alias:
 `Bucket`, `pol`, `hmacSha256`), `kind` (the kind it is or instantiates) and
 `kindRef` (that kind's owning module); a module hit's `matchedKinds` carries the
-same four. An instance takes its runtime reach and capability from its kind's
+same four. An instance takes its runtime reach and role from its kind's
 row (portable when there is none, e.g. a `Telo.Function`), and its categories
 from its own kind when its module declares that kind, else from its module.
 A re-exported instance is its declaring module's entry, not a second one.
@@ -255,7 +255,7 @@ search's vector arm returns fewer entries. Likewise an application's module deci
 a category's label only when applications are asked for.
 
 An application hit is the module itself: `entry: "application"`, `name` its
-`metadata.name`, `kind: "Application"`, `kindRef: ""`, `capability: ""`,
+`metadata.name`, `kind: "Application"`, `kindRef: ""`, `role: ""`,
 `runtime: null`, the `module` object, and its contract as `application`:
 
 ```text
@@ -359,6 +359,15 @@ CLI reports no `reexports` fails that version's ingest with
 `INGEST_REEXPORTS_MISSING` in `last_error`; an import the CLI cannot read fails
 it with the CLI's own error. Ingest revision 14 re-reads every version.
 
+**A kind's role is read, never derived.** Ingest takes the `kinds` member of
+`telo module manifest --json` (`{ name, role }`, one per `Telo.Definition`,
+`Telo.Abstract` and `Telo.NeedType`; `role` is `Telo.<Name>`, or `null` where the
+`extends:` chain reaches none) and stores it as `resource_kinds.role`, which
+every route and MCP tool carries as `role`. A payload with no `kinds` fails that
+version's ingest with `INGEST_KINDS_MISSING` in `last_error`. Ingest revision 15
+re-reads every version. A role's own description adds nothing to the search text
+of the kinds that extend it.
+
 - `get_kinds` on a backend's ref answers a kind it re-exports under the
   backend's header and import line, the definition read from the owner at the
   version the backend pins, after
@@ -391,7 +400,7 @@ A category outside the declared vocabulary is a bad argument — HTTP 400,
 JSON-RPC `-32602` — carrying the real slugs. A recognized one that selects
 nothing *for that query* re-runs the search without it and reports
 `categoryFilterDropped: true`, because too narrow a filter is not an absent
-capability. And every HTTP response carries the `categories` facet, so one search
+role. And every HTTP response carries the `categories` facet, so one search
 teaches the whole vocabulary instead of leaving a caller to guess the next slug;
 the `search_resources` tool leaves it to `list_categories`.
 
@@ -546,7 +555,7 @@ an organisation.
 ### Export lists carry full detail
 
 On a `/search/modules` hit, `exportedKinds` describes **every** exported kind —
-capability, description, `extends`, runtime, deprecation — not just the ones
+role, description, `extends`, runtime, deprecation — not just the ones
 that matched. `matchedKinds` stays a separate list because only it carries a
 relevance score.
 
@@ -632,7 +641,7 @@ unchecked. Never read an empty list beside `advisoriesComplete: false` as clean.
 ### `GET /module`
 
 Everything a module page renders, in one call: the module's metadata, every
-exported kind with its own capability, contract, runtime and deprecation, the
+exported kind with its own role, contract, runtime and deprecation, the
 exported singleton instances, the tracked version list, and `application` — an
 application's declared contract in the shape above, `null` for a library.
 `version` selects a tracked version and defaults to the latest. For an
@@ -761,16 +770,17 @@ modules than it did.
 | `EMBEDDER_API_KEY` | Key of an embeddings API that asks for one, sent as `Authorization: Bearer <key>` (default empty: no header is sent, which is what a self-hosted server takes) |
 | `EMBEDDER_MODEL` | Model id sent with every embeddings request (default `embeddinggemma-300m`) |
 | `EMBEDDER_DIMENSIONS` | Length of the vectors that model returns, fixed into the `resource_vectors` table when it is created (default `768`) |
+| `EMBEDDER_BATCH_SIZE` | The most inputs one embeddings request carries (default `32`, the default limit of the self-hosted server). A module with more entries is embedded in several requests |
 | `EMBEDDER_QUERY_PROMPT` / `EMBEDDER_PASSAGE_PROMPT` | What a search query / an indexed text is wrapped in before it is embedded, `{text}` standing for the text (defaults: embeddinggemma's `task: search result \| query: {text}` and `title: none \| text: {text}`). Set both to `{text}` for a model that takes raw text |
 | `MANIFEST_BUCKET_NAME` / `MANIFEST_BUCKET_ENDPOINT` | S3-compatible manifest cache (R2 / MinIO / RustFS) |
 | `MANIFEST_BUCKET_ACCESS_KEY_ID` / `MANIFEST_BUCKET_SECRET_ACCESS_KEY` | Bucket credentials |
 | `MANIFEST_BUCKET_FORCE_PATH_STYLE` | `true` for MinIO/RustFS (default `false`) |
-| `SEED_REFS` | JSON array of module refs registered idempotently on boot (the curated seed; publishers also self-register via `POST /register`) |
-| `ALLOW_LOCAL_REFS` | `true` lets `SEED_REFS` name a `./`-relative module directory read from the hub's own disk (default `false`; set by the compose stack) |
+| `SEED_REFS` | JSON array of module refs, and with `ALLOW_LOCAL_REFS` of [local patterns](#local-transport--development-only), registered idempotently on boot (the curated seed; publishers also self-register via `POST /register`) |
+| `ALLOW_LOCAL_REFS` | `true` lets `SEED_REFS` name a `./`-relative module directory, or a pattern over such directories, read from the hub's own disk (default `false`; set by the compose stack) |
 | `TRACK_CRON` | When the reconcile pass and the advisory pass run, as a 5-field cron in UTC (default `0 * * * *`, hourly) |
 | `TRACK_ENABLED` | `false` disables the periodic reconcile (tests drive `Ingest.scheduleDueVersions` directly) |
 | `BUILTINS_REF` | Where the built-in vocabulary is published, one version per telo release (default `oci://ghcr.io/telorun/telo`). Registered on every boot before `SEED_REFS`, and the only ref a `Telo.Builtins` root is indexed or registered at |
-| `INGEST_REV` | Revision of the ingest pipeline (default `13`; 13 reads each port's application protocol, transport and exposure). Raising it makes every tracked version due exactly once — the whole-registry re-ingest control, deployed alongside a change to what ingest extracts |
+| `INGEST_REV` | Revision of the ingest pipeline (default `15`; 15 records each kind's role). Raising it makes every tracked version due exactly once — the whole-registry re-ingest control, deployed alongside a change to what ingest extracts |
 | `TELO_COMMAND` | The command the origin reads run, as a JSON array: a program and its leading arguments (default `["telo"]`). It must be the same telo generation as the hub, since ingest reads that CLI's `module manifest --json` contract — including how it reports a `Telo.Builtins` root |
 | `REGISTER_RATE_LIMIT` | Max `POST /register` calls per client IP per window (default `5`) |
 | `REGISTER_RATE_WINDOW` | Sliding window for that limit (default `10m`) |
@@ -870,8 +880,10 @@ Modules enter the index two ways:
 
 - **Curated seed** — the `SEED_REFS` JSON array, registered idempotently on boot.
   An entry must be an `oci://` or `https://` ref, or — with `ALLOW_LOCAL_REFS` —
-  a local path; anything else stops the boot with `ERR_INVALID_MODULE_REF`, and a
-  local path without the flag with `ERR_LOCAL_REF_DISABLED`.
+  a local path or pattern; anything else stops the boot with
+  `ERR_INVALID_MODULE_REF`, a local path or pattern without the flag with
+  `ERR_LOCAL_REF_DISABLED`, and a pattern matching no module with
+  `ERR_SEED_PATTERN_UNMATCHED`.
 - **Self-service `POST /register`** — open to anyone, so it is layered:
   1. **Per-IP rate limit** (`RateLimit.Guard`, default 5 per 10m) — exceeded
      requests get a `429` with `Retry-After`. Rejected refs still consume budget,
@@ -1015,13 +1027,22 @@ read, so the newest telo the hub knows is always a final.
 
 A seed entry of the form `./modules/tesseract` names a module directory on the
 hub's own disk, relative to its working directory. The compose stack mounts the
-repository there and seeds a few of its modules this way, so an unpublished
+repository there and seeds its modules this way, so an unpublished
 module is indexed as it is in the checkout. It exists only behind
 `ALLOW_LOCAL_REFS`, only through the seed — `POST /register` refuses it whatever
 the flag says, since reading an anonymous caller's path off disk is exactly what
 its shape gate prevents — and only as `./` followed by segments of letters,
 digits, `.`, `_` and `-` that do not start with `.`, so it cannot leave the
 working directory.
+
+A seed entry holding `*` is a **pattern**: `./modules/**` registers every
+directory below `modules/` that holds a `telo.yaml`, each under its own `./` ref.
+`*` stays within one path segment and `**` spans any depth; there is no
+exclusion syntax. `node_modules`, `.git`, `.telo`, `tests`, `__fixtures__` and
+dot-directories below the pattern's literal prefix are not matched. The hub
+expands patterns at each boot, so a module added to the checkout is picked up by
+a restart. A pattern under a directory that does not exist stops the boot with
+the listing's own error.
 
 Like a `url` ref it has one version, the one the directory declares, and no pin.
 Its manifest is cached under `local/<path>/<version>/telo.yaml`, a key no
@@ -1053,7 +1074,7 @@ until the attempt in flight records its own, so `/register/status` reports
 **A failure is recorded against the pipeline that produced it.** A terminal
 failure — the origin refused the read (`INGEST_MANIFEST_FAILED`,
 `INGEST_SBOM_FAILED`), or a gate refused the version (`INGEST_ROOT_KIND_UNSUPPORTED`,
-`INGEST_CONTRACT_MISSING`, `INGEST_REEXPORTS_MISSING`) — sets `failed_rev` to the
+`INGEST_CONTRACT_MISSING`, `INGEST_REEXPORTS_MISSING`, `INGEST_KINDS_MISSING`) — sets `failed_rev` to the
 running `INGEST_REV` and `failed_hub_version` to the hub's own version (the
 `hubVersion` variable, bound by the composition root to its `module.version`).
 The version is due again exactly once when either differs from the running
@@ -1134,7 +1155,7 @@ so the recorded refusal, as it is.
 ## Limitations & follow-ups
 
 - **Schema-derived passage enrichment is a follow-up.** The embedded passage is
-  composed from the kind name, capability, and curated descriptions; pulling
+  composed from the kind name, role, and curated descriptions; pulling
   `title`/`description` strings out of each kind's `schema`/`inputType`/
   `outputType` (graceful degradation for thin descriptions) is not yet wired.
 

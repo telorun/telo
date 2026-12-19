@@ -229,7 +229,7 @@ describe("containment", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Thing",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "schema:",
       "  properties:",
       "    reached:",
@@ -868,7 +868,7 @@ describe("the core entry set", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Thing",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "schema:",
       "  type: object",
       "  properties:",
@@ -891,12 +891,12 @@ describe("the core entry set", () => {
 
   it("drops the stale scalar type a reference slot used to pin", () => {
     const text = definition(
-      ["    handler:", "      type: string", "      x-telo-ref: Telo.Invocable"].join("\n"),
+      ["    handler:", "      type: string", "      x-telo-ref: Telo.Operation"].join("\n"),
     );
     const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
 
     expect((file.manifests[0] as any).schema.properties.handler).toEqual({
-      "x-telo-ref": "Telo.Invocable",
+      "x-telo-ref": "Telo.Operation",
     });
     const diagnostic = file.migrations.diagnostics[0]!;
     expect(diagnostic.code).toBe("X_TELO_REF_SCALAR_TYPE");
@@ -932,7 +932,7 @@ describe("the core entry set", () => {
     // `object` was never the plain-string encoding, so it is a deliberate
     // constraint and not this entry's business.
     const text = definition(
-      ["    handler:", "      type: object", "      x-telo-ref: Telo.Invocable"].join("\n"),
+      ["    handler:", "      type: object", "      x-telo-ref: Telo.Operation"].join("\n"),
     );
     const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
     expect(file.migrations.rewrites).toHaveLength(0);
@@ -947,14 +947,14 @@ describe("the core entry set", () => {
         "      type: object",
         "      default:",
         "        type: string",
-        "        x-telo-ref: Telo.Invocable",
+        "        x-telo-ref: Telo.Operation",
       ].join("\n"),
     );
     const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
     expect(file.migrations.rewrites).toHaveLength(0);
     expect((file.manifests[0] as any).schema.properties.config.default).toEqual({
       type: "string",
-      "x-telo-ref": "Telo.Invocable",
+      "x-telo-ref": "Telo.Operation",
     });
   });
 
@@ -967,75 +967,173 @@ describe("the core entry set", () => {
     // scalar `type` and the ordinary validator rejects the reference object
     // that reaches it.
     const text = definition(
-      ["    handler:", "      type: string", "      x-telo-ref: Telo.Invocable"].join("\n"),
+      ["    handler:", "      type: string", "      x-telo-ref: Telo.Operation"].join("\n"),
     );
     const raw = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text);
     expect((raw.manifests[0] as any).schema.properties.handler.type).toBe("string");
 
     const slot = (raw.manifests[0] as any).schema.properties.handler;
-    const issues = finishedIssues(validateAgainstSchema({ kind: "Telo.Invocable", name: "h" }, slot));
+    const issues = finishedIssues(validateAgainstSchema({ kind: "Telo.Operation", name: "h" }, slot));
     expect(issues.length).toBeGreaterThan(0);
 
     // …and with the migration, the same value validates.
     const migrated = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
     const migratedSlot = (migrated.manifests[0] as any).schema.properties.handler;
-    expect(finishedIssues(validateAgainstSchema({ kind: "Telo.Invocable", name: "h" }, migratedSlot))).toEqual([]);
+    expect(finishedIssues(validateAgainstSchema({ kind: "Telo.Operation", name: "h" }, migratedSlot))).toEqual([]);
   });
 
   it("is idempotent — the migrated spelling matches nothing", () => {
-    const text = definition(["    handler:", "      x-telo-ref: Telo.Invocable"].join("\n"));
+    const text = definition(["    handler:", "      x-telo-ref: Telo.Operation"].join("\n"));
     const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
     expect(file.migrations.rewrites).toHaveLength(0);
   });
 });
 
-describe("capability-as-extends", () => {
+describe("ref-slot-admits-task", () => {
+  const document = (lines: string[]) =>
+    ["kind: Telo.Abstract", "metadata:", "  name: Holder", "schema:", "  type: object", "  properties:", ...lines].join("\n") + "\n";
+
+  it("reads a task-admitting slot that passes arguments or reads an answer as an operation slot", () => {
+    const text = document([
+      "    passed: { x-telo-ref: { kind: Telo.Executable, use: call, passes: { at: inputs } } }",
+      "    rest: { x-telo-ref: { kind: Telo.Executable, use: call, restInputs: data } }",
+      "    given: { x-telo-ref: { kind: Telo.Executable, use: call, inputType: { type: object }, outputType: { type: object } } }",
+      "    read: { x-telo-ref: { kind: Telo.Executable, use: call, outputType: { type: object } } }",
+      "    piped: { x-telo-ref: { kind: Telo.Executable, use: call, outputTo: { slot: /read, member: value } } }",
+    ]);
+    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
+    const slots = (file.manifests[0] as any).schema.properties;
+
+    const names = ["passed", "rest", "given", "read", "piped"];
+    expect(names.map((name) => slots[name]["x-telo-ref"].kind)).toEqual(names.map(() => "Telo.Operation"));
+    expect(file.migrations.diagnostics.map((d) => [d.code, d.severity, (d.data as any).path])).toEqual(
+      names.map((name) => ["X_TELO_REF_ADMITS_TASK", DiagnosticSeverity.Warning, `schema.properties.${name}.x-telo-ref.kind`]),
+    );
+    // A slot two rules match is one edit of the file, nothing left unwritten.
+    const written = migrateFileText({
+      source: "/ws/telo.yaml",
+      text,
+      documents: parseAllDocuments(text),
+      manifests: parseAllDocuments(text).map((d) => d.toJSON()),
+    })!;
+    expect(written.text).toBe(text.replaceAll("Telo.Executable", "Telo.Operation"));
+    expect(written.unwritable).toEqual([]);
+  });
+
+  it("leaves a slot that declares neither, a list of kinds, and data", () => {
+    const text = document([
+      "    plain: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }",
+      "    listed: { x-telo-ref: { kind: [Telo.Executable], use: call, inputType: { type: object } } }",
+      "    config:",
+      "      type: object",
+      "      default: { kind: Telo.Executable, inputType: {} }",
+      "      examples: [{ kind: Telo.Executable, outputType: {} }]",
+      "      enum: [{ kind: Telo.Executable, passes: {} }]",
+      "      const: { kind: Telo.Executable, outputTo: {} }",
+    ]);
+    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
+    expect(file.migrations.rewrites).toEqual([]);
+  });
+});
+
+describe("capability-removed and builtin-roles-renamed", () => {
   const kindDoc = (lines: string[]) =>
     ["kind: Telo.Definition", "metadata:", "  name: Legacy", ...lines].join("\n") + "\n";
+  const findings = (text: string) =>
+    parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).migrations.diagnostics.map((d) => [
+      d.code,
+      d.severity,
+      (d.data as any).path,
+    ]);
 
-  it("moves a module's kind out of capability: into extends:", () => {
-    const text = kindDoc(["capability: AbstractLib.Greeter", "schema:", "  type: object"]);
-    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
-    const doc = file.manifests[0] as any;
-    expect(doc.extends).toBe("AbstractLib.Greeter");
+  it("renames capability: to extends: where no extends: is written", () => {
+    const text = kindDoc(["capability: Telo.Service", "schema:", "  type: object"]);
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.extends).toBe("Telo.Service");
     expect(doc.capability).toBeUndefined();
-    const diagnostic = file.migrations.diagnostics[0]!;
-    expect(diagnostic.code).toBe("CAPABILITY_SHADOWS_EXTENDS");
-    expect(diagnostic.severity).toBe(DiagnosticSeverity.Warning);
-    expect((diagnostic.data as any).path).toBe("capability");
+    expect(findings(text)).toEqual([["CAPABILITY_REMOVED", DiagnosticSeverity.Warning, "capability"]]);
   });
 
-  it("leaves every Telo-prefixed value — a role, or a typo of one — to the roster", () => {
-    for (const value of ["Telo.Invocable", "Telo.Invokable", "Telo.LogSink", "Invocable"]) {
-      const file = parseLoadedFile(
-        "/ws/telo.yaml",
-        "/ws/telo.yaml",
-        kindDoc([`capability: ${value}`]),
-        { migrate: true },
-      );
-      expect(file.migrations.rewrites).toHaveLength(0);
-      expect((file.manifests[0] as any).capability).toBe(value);
-    }
+  it("deletes capability: beside an extends:, which it could only restate", () => {
+    const text = kindDoc(["capability: Telo.Service", "extends: Self.Base"]);
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.extends).toBe("Self.Base");
+    expect(doc.capability).toBeUndefined();
+    expect(findings(text)).toEqual([["CAPABILITY_REMOVED", DiagnosticSeverity.Warning, "capability"]]);
   });
 
-  it("refuses to move it onto a declared extends:", () => {
-    const text = kindDoc(["capability: AbstractLib.Greeter", "extends: Self.Base"]);
-    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
-    expect(file.migrations.rewrites).toHaveLength(0);
-    expect((file.manifests[0] as any).capability).toBe("AbstractLib.Greeter");
+  it("renames a removed role wherever a kind is named, after moving capability:", () => {
+    const text = kindDoc([
+      "capability: Telo.Invocable",
+      "schema:",
+      "  type: object",
+      "  properties:",
+      "    task: { x-telo-ref: { kind: Telo.Runnable, use: call } }",
+    ]);
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.extends).toBe("Telo.Operation");
+    expect(doc.schema.properties.task["x-telo-ref"].kind).toBe("Telo.Task");
+    expect(findings(text)).toEqual([
+      ["ROLE_RENAMED", DiagnosticSeverity.Warning, "capability"],
+      ["ROLE_RENAMED", DiagnosticSeverity.Warning, "schema.properties.task.x-telo-ref.kind"],
+      ["CAPABILITY_REMOVED", DiagnosticSeverity.Warning, "capability"],
+    ]);
   });
 
-  it("rewrites the key in the file", () => {
-    const text = kindDoc(["capability: AbstractLib.Greeter  # legacy", "schema:", "  type: object"]);
+  it("renames a removed role in a library's resources: and needs: entries", () => {
+    const text = [
+      "kind: Telo.Library",
+      "metadata: { name: Lib }",
+      "resources:",
+      "  job: { kind: Telo.Runnable }",
+    ].join("\n") + "\n";
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.resources.job.kind).toBe("Telo.Task");
+    expect(findings(text)).toEqual([["ROLE_RENAMED", DiagnosticSeverity.Warning, "resources.job.kind"]]);
+  });
+
+  it("renames a removed role written in the deprecated identity form", () => {
+    const text = kindDoc([
+      "extends: Telo.Operation",
+      "schema:",
+      "  type: object",
+      "  properties:",
+      '    call: { x-telo-ref: "telo#Invocable" }',
+      '    boot: { x-telo-ref: "telo#Runnable" }',
+    ]);
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.schema.properties.call["x-telo-ref"]).toBe("Telo.Operation");
+    expect(doc.schema.properties.boot["x-telo-ref"]).toBe("Telo.Task");
+  });
+
+  it("leaves a value that only resembles a removed role alone", () => {
+    const text = kindDoc(["extends: Telo.Invokable", "description: Telo.Invocable"]);
+    expect(findings(text)).toEqual([]);
+  });
+
+  it("leaves an annotation-shaped value outside every schema region alone", () => {
+    const text = [
+      "kind: Telo.Value",
+      "metadata: { name: legacy }",
+      "value:",
+      "  legacySchema:",
+      "    properties:",
+      "      handler: { x-telo-ref: { kind: Telo.Invocable } }",
+    ].join("\n") + "\n";
+    const doc = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any;
+    expect(doc.value.legacySchema.properties.handler["x-telo-ref"].kind).toBe("Telo.Invocable");
+    expect(findings(text)).toEqual([]);
+  });
+
+  it("rewrites both in the file", () => {
+    const text = kindDoc(["capability: Telo.Invocable  # legacy", "schema:", "  type: object"]);
     const migrated = migrateFileText({
       source: "/ws/telo.yaml",
       text,
       documents: parseAllDocuments(text, { customTags: defaultCustomTags() }),
       manifests: parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text).manifests,
     });
-    expect(migrated!.text).toBe(
-      kindDoc(["extends: AbstractLib.Greeter  # legacy", "schema:", "  type: object"]),
-    );
+    expect(migrated!.text).toBe(kindDoc(["extends: Telo.Operation  # legacy", "schema:", "  type: object"]));
   });
 });
 
@@ -1045,7 +1143,7 @@ describe("element-from-item-relative-pointer", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Lists",
-      "capability: Telo.Provider",
+      "extends: Telo.Provider",
       "schema:",
       "  type: object",
       "  properties:",
@@ -1110,7 +1208,7 @@ describe("nullable-when-matches", () => {
     [
       "kind: Telo.Definition",
       "metadata: { name: Server }",
-      "capability: Telo.Provider",
+      "extends: Telo.Provider",
       "schema:",
       "  type: object",
       "  properties:",
@@ -1412,9 +1510,9 @@ describe("entry files", () => {
     // The rows `analyzer/rust/src/migrations/match.rs` holds too, so both halves
     // read one pattern alike: RE2's `.` stops only at `\n`.
     const rows: Array<[string, string, boolean]> = [
-      ["Telo\\..*", "Telo.Invocable", true],
-      ["Telo\\..*", "Telo.Invocable\rx", true],
-      ["Telo\\..*", "Telo.Invocable\nx", false],
+      ["Telo\\..*", "Telo.Operation", true],
+      ["Telo\\..*", "Telo.Operation\rx", true],
+      ["Telo\\..*", "Telo.Operation\nx", false],
       ["Telo\\..*", "Lib.Telo.X", false],
       ["[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*", "Lib.Store", true],
       ["[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*", "Lib.Store.x", false],
@@ -1523,7 +1621,7 @@ describe("caught-member-marks", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Api",
-      "capability: Telo.Mount",
+      "extends: Telo.Mount",
       "schema:",
       "  type: object",
       "  properties:",
@@ -1591,7 +1689,7 @@ describe("caught-member-marks", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Server",
-      "capability: Telo.Service",
+      "extends: Telo.Service",
       "schema:",
       '  type: "object"',
       "  properties:",
@@ -1765,11 +1863,24 @@ describe("the entryOf selector and a list withoutKey", () => {
     expect(() => read({ entryOf: "ports", inKind: ["Telo.Application"], under: ["variables"] })).toThrow(
       /'match.entryOf' must be one of 'match.under'/,
     );
-    expect(() => read({ entryOf: "ports", key: "protocol", ...scope })).toThrow(/exactly one of 'key', 'scalar' or 'entryOf'/);
+    expect(() => read({ entryOf: "ports", key: "protocol", ...scope })).toThrow(/exactly one of 'key', 'scalar', 'entryOf' or 'kindName'/);
     expect(() => read({ entryOf: "ports", ...scope, value: 1 })).toThrow(/'match.value' does not apply to an 'entryOf' rule/);
     expect(() => read({ entryOf: "ports", inKind: ["*"], under: ["ports"] })).toThrow(/may not reach '\*'/);
     expect(() => read({ entryOf: "ports", ...scope, withoutKey: [] })).toThrow(/'match.withoutKey' must be/);
     expect(() => read({ entryOf: "ports", ...scope, withoutKey: ["a", ""] })).toThrow(/'match.withoutKey' must be/);
+  });
+
+  it("refuses at entry-read a kindName selector that is not true or carries a second selector", () => {
+    const kindName = (match: Record<string, unknown>) =>
+      parseMigrationEntry("test.json", {
+        id: "test-entry",
+        code: "TEST_ENTRY",
+        severity: "warning",
+        reason: "r",
+        rules: [{ match: { inKind: ["*"], under: ["*"], ...match }, patch: [{ op: "set-value", value: "Telo.Task" }] }],
+      });
+    expect(() => kindName({ kindName: "yes" })).toThrow(/'match.kindName' must be true/);
+    expect(() => kindName({ kindName: true, withSibling: "extends" })).toThrow(/'match.withSibling' does not apply to a 'kindName' rule/);
   });
 
   it("rewrites each legacy port entry in the file and leaves the current spelling alone", () => {

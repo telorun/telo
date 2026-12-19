@@ -14,7 +14,7 @@ import { handleId } from "./graph-nodes";
 const port = (over: Partial<GraphPort> = {}): GraphPort => ({
   slot: "mounts[].mount",
   refs: ["telo.Mount"],
-  capabilities: ["Telo.Mount"],
+  roles: ["Telo.Mount"],
   array: true,
   class: "holds",
   slots: [{ path: "mounts[0].mount", target: "api" }],
@@ -100,7 +100,7 @@ describe("a row-owned port answers through its rows", () => {
     ports: [
       port({
         slot: "targets[]",
-        refs: ["Telo.Runnable", "Telo.Service"],
+        refs: ["Telo.Task", "Telo.Service"],
         slots: [{ path: "targets[0]" }],
         addPath: "targets[1]",
         rowOwned: true,
@@ -117,7 +117,7 @@ describe("a row-owned port answers through its rows", () => {
         depth: 0,
         dispatch: {
           path: "targets[0]",
-          refs: ["Telo.Runnable", "Telo.Service"],
+          refs: ["Telo.Task", "Telo.Service"],
           alternatives: [{ path: "targets[0].invoke", refs: ["Telo.Executable"] }],
         },
       },
@@ -307,14 +307,14 @@ describe("what a slot may be pointed at", () => {
       source: nodes[0],
       anchor: "targets[0]",
       spellings: [
-        { concretePath: "targets[0]", refs: ["Telo.Runnable"] },
+        { concretePath: "targets[0]", refs: ["Telo.Task"] },
         { concretePath: "targets[0].invoke", refs: ["Telo.Executable"] },
       ],
     };
     const byRef = {
       resolveKind: (kind: string) => kind,
       acceptedKindsForRef: (ref: string) =>
-        ref === "Telo.Runnable" ? new Set(["run.Sequence"]) : new Set(["console.WriteLine"]),
+        ref === "Telo.Task" ? new Set(["run.Sequence"]) : new Set(["console.WriteLine"]),
     };
     expect(referenceableTargets(site, nodes, byRef).map(referenceName)).toEqual([
       "Console.writeLine",
@@ -322,7 +322,7 @@ describe("what a slot may be pointed at", () => {
     expect(spellingFor(site, { kind: "console.WriteLine" }, byRef)?.concretePath).toBe(
       "targets[0].invoke",
     );
-    expect(siteRefs(site)).toEqual(["Telo.Runnable", "Telo.Executable"]);
+    expect(siteRefs(site)).toEqual(["Telo.Task", "Telo.Executable"]);
   });
 
   it("keeps the slot's own constraint, so the dialog and the drag agree", () => {

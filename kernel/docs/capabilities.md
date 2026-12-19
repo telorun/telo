@@ -1,65 +1,49 @@
 ---
-description: "Five lifecycle capabilities (Runnable, Service, Invocable, Mount, Provider) assigned per resource definition, mutually exclusive"
+description: "The closed set of built-in roles a kind reaches through extends — Operation, Task, Service, Provider, Mount, Sink, Type, Callable, Template — and the one method the kernel dispatches for each"
+sidebar_label: Roles
 ---
 
-# Capabilities
+# Roles
 
-A `capability` declaration on `Telo.Definition` assigns a single **lifecycle role** to instances of that kind. The kernel uses this role to determine when and how to interact with instances during the init loop, run phase, and shutdown.
+`extends: X` on a `Telo.Definition` or `Telo.Abstract` means "this kind is an X", everywhere X is accepted, transitively. Every kind reaches exactly one built-in **role** along that chain. The role says how the kernel interacts with instances during the init loop, the run phase and shutdown, and it cannot change further down the chain.
 
 ```yaml
 kind: Telo.Definition
-metadata: { name: Client, module: Http }
-capability: Provider
+metadata: { name: Client }
+extends: Telo.Provider
 ```
 
-Capabilities are **mutually exclusive**. A definition declares exactly one. Each capability corresponds to a distinct execution contract and lifecycle phase — a resource cannot simultaneously be in the init phase (`Provider`) and the run phase (`Runnable`), nor can a single controller implementation correctly satisfy two contracts. When a domain concept requires both, split it into two definitions (e.g. `Http.Client` as `Provider`, `Http.Request` as `Invocable`).
+A kind whose chain reaches no role is `KIND_ROLE_MISSING`. A concrete kind with no controller, inherited controller or template body is `KIND_IMPLEMENTATION_MISSING`. When a domain concept needs two roles — a server that is also called — it is two kinds: the service, and an operation holding it.
 
 ---
 
-## Built-in Capabilities
+## The roles
 
-### `Runnable`
+Each role declares an `entryPoint`: the one method the kernel dispatches.
 
-The resource runs a bounded or indefinite process. The kernel calls `run()` after initialization completes. The process may terminate naturally.
+| Role              | `entryPoint` | What it is                                                                  |
+| ----------------- | ------------ | --------------------------------------------------------------------------- |
+| `Telo.Operation`  | `invoke`     | Called with inputs, answers outputs under its contract.                     |
+| `Telo.Task`       | `run`        | One-shot work, started and awaited; returns what undoes it.                 |
+| `Telo.Service`    | `start`      | Long-lived; started at boot or by a target, never called.                   |
+| `Telo.Provider`   | `provide`    | A configuration or value source; fields evaluated at creation.              |
+| `Telo.Mount`      | `mount`      | Mounted into a service at a declared prefix or path.                         |
+| `Telo.Sink`       | `write`      | A record stream the runtime writes to.                                      |
+| `Telo.Type`       | `none`       | A pure shape, never instantiated.                                           |
+| `Telo.Callable`   | `call`       | A function reached from CEL.                                                |
+| `Telo.Template`   | `none`       | The built-in documents (`Telo.Application`, `Telo.Library`, `Telo.Definition`, …). |
 
-**Lifecycle phase:** Run  
-**Controller interface:**
+`Telo.Executable` is the parent of `Telo.Operation` and `Telo.Task`: a slot naming it takes anything a flow can run. A module kind cannot extend `Telo.Executable` or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
 
-```ts
-interface Runnable {
-  run(): Promise<void>;
-}
-```
-
-**Kernel behavior:** Calls `run()` once after all providers in the module have initialized. A natural return (resolved promise) is treated as a normal exit. A rejected promise is treated as a fault.
-
-**Typical use:** pipelines, background workers, one-shot jobs.
-
----
-
-### `Service`
-
-Like `Runnable`, but the kernel expects the instance to run indefinitely. An early return is treated as a fault and may trigger a restart or shutdown depending on kernel policy.
-
-**Lifecycle phase:** Run (long-lived)  
-**Controller interface:**
-
-```ts
-interface Service {
-  run(): Promise<void>;
-}
-```
-
-**Typical use:** HTTP servers, message queue consumers, persistent listeners.
+Dispatch is nominal: the kernel enters a kind only through its role's entry point, and a method a controller exposes beyond it is never called. A controller that lacks the method its role's entry point names is refused when the instance is created (`ERR_CONTROLLER_ENTRY_POINT_MISSING`); a mount is reached by its holder, and a role entered through `none` requires nothing.
 
 ---
 
-### `Invocable`
+## Controller interfaces
 
-The resource can be called on demand with typed inputs and returns typed outputs. Any topology step, route handler, or explicit `invoke` call uses this contract.
+The SDK's interfaces are named after the method a controller implements, which several roles share.
 
-**Lifecycle phase:** On-demand (per-call)  
-**Controller interface:**
+### `Telo.Operation`
 
 ```ts
 interface Invocable<TInput, TOutput> {
@@ -67,39 +51,41 @@ interface Invocable<TInput, TOutput> {
 }
 ```
 
-**Definition-level contract:** Declares `inputs` and `outputs` as JSON Schema. The kernel validates arguments against `inputs` before calling and validates the return value against `outputs` before returning it to the caller.
+The kernel expands call-site `inputs`, applies the call's retry policy, validates them against `inputType` and validates the result against `outputType`. Any step, route handler or explicit call uses this contract. See [invocable.md](capabilities/invocable.md) for the invocation layer.
 
-**Kernel behavior:** CEL expansion of call-site `inputs` against the current evaluation context, optional retry policy, and `<Kind>.<Name>.Invoked` event emission after success.
+**Typical use:** request handlers, database queries, function-like steps, LLM calls.
 
-See [invocable.md](capabilities/invocable.md) for the full invocation layer specification.
-
-**Typical use:** HTTP request handlers, database query operations, function calls, LLM actions.
-
----
-
-### `Mount`
-
-The resource can be attached to a `Service` instance at a declared path or prefix. The `Service` delegates matching traffic to the mounted resource.
-
-**Lifecycle phase:** Attach (during init, before `Service` starts)  
-**Controller interface:**
+### `Telo.Task`
 
 ```ts
-interface Mount {
-  mount(server: TServer, prefix: string): Promise<void>;
+interface Runnable {
+  run(): Promise<void>;
 }
 ```
 
-**Typical use:** HTTP route groups (mounted onto an HTTP server), middleware layers.
+The kernel calls `run()` when a boot entry or a step reaches the task, and awaits it. A rejected promise is a fault.
 
----
+**Typical use:** migrations, one-shot jobs, test suites.
 
-### `Provider`
+### `Telo.Service`
 
-The resource initializes during the kernel's init loop and makes a value or connection available for other resources to reference. All CEL expressions that reference a `Provider` output are fully expanded at compile time.
+```ts
+interface Service {
+  run(): Promise<void>;
+}
+```
 
-**Lifecycle phase:** Init  
-**Controller interface:**
+Started at boot or by a target and kept running; a service holds the kernel while it is armed. It is never called.
+
+**Typical use:** HTTP servers, message queue consumers, persistent listeners.
+
+### `Telo.Mount`
+
+Attached to the service holding it at a declared prefix or path: the service registers it while it starts, and the kernel never enters it. A templated mount (`mount:`) forwards that registration to the entry its `mount:` names, which must be a mount.
+
+**Typical use:** route groups, middleware layers.
+
+### `Telo.Provider`
 
 ```ts
 interface Provider {
@@ -107,12 +93,12 @@ interface Provider {
 }
 ```
 
-**Kernel behavior:** Called during the multi-pass init loop before `Runnable` and `Service` resources are started. Compile-time CEL expansion is applied to all fields (`**` path) — this is required because provider outputs must be resolved before controllers that depend on them are initialized.
+Initialized during the multi-pass init loop, before tasks and services start. Compile-time CEL expansion applies to every field, because a provider's outputs must be resolved before the controllers that depend on them are initialized.
 
-**Typical use:** database connection pools, configuration stores, secrets managers, shared clients.
+**Typical use:** connection pools, configuration stores, secret managers, shared clients.
 
 ---
 
-### `Template`
+## What a bare target accepts
 
-A meta-capability reserved for system-level kernel kinds: `Telo.Application`, `Telo.Library`, `Telo.Definition`, `Telo.Import`, `Telo.Abstract`. Not for use in application modules.
+A bare `targets:` entry — an Application's, a `Telo.Target`'s, a template's, a sequence's own over its `with:` members — takes an executable or a service. An operation listed there is invoked once with `{}`, its output discarded, and a throw fails the boot. An operation whose required inputs `{}` cannot satisfy is `CONTRACT_INPUTS_AT_RUN_SITE`; write an inline invoke step with `inputs:` instead.

@@ -11,7 +11,7 @@ metadata:
     replace it when privileges change, and log a user out of one device or every
     device. Sessions expire when idle and at an absolute deadline, can outlive
     the browser, and are capped per user.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "A resource rule's `coReferrers:` is first bound in 0.130.0; an older analyzer evaluates the name rule unbound and reports it as a defect in this module."
@@ -53,7 +53,7 @@ metadata:
     deadline; a remembered session has its own, longer pair. A user may hold a
     bounded number of sessions at once, and all of them can be ended in one
     write.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#SessionsController]
 schema:
   type: object
@@ -123,7 +123,6 @@ metadata:
     ended and expired sessions, and slides the idle deadline. Answers with the
     signed-in user as the caller, including how and when they signed in, or a
     refusal naming why.
-capability: Telo.Invocable
 extends: Auth.Verifier
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#VerifierController]
 throws:
@@ -148,7 +147,7 @@ metadata:
     expiry a cookie should carry for a remembered session, and the older
     sessions it ended to stay within the per-user cap. Never reuses an
     identifier, so a session cannot be fixed by an attacker.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#StartController]
 throws:
   codes:
@@ -196,7 +195,7 @@ metadata:
     the old token stops working at once and the new token is returned once. The
     absolute deadline is kept, so rotating never extends a login. A session the
     user does not hold is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#RotateController]
 throws:
   codes:
@@ -242,7 +241,7 @@ metadata:
     Ends one session of a user, so its token is refused from the next request on
     every replica. Answers that nothing was ended when the user holds no such
     session, which includes a session belonging to someone else.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#EndController]
 throws:
   codes:
@@ -282,7 +281,7 @@ metadata:
     Logs a user out everywhere: ends every session of the user, or every one
     but the session making the request, in one atomic write. Every copy of
     every ended token is refused from the next request on every replica.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#EndAllController]
 throws:
   codes:
@@ -323,7 +322,7 @@ metadata:
     last used, how the user signed in and the client that started it, so the
     user can recognise a session and end it. The set is bounded by the
     per-user cap and returned whole.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/session.mjs&local_path=./nodejs/src/index.ts#ListController]
 throws:
   codes:

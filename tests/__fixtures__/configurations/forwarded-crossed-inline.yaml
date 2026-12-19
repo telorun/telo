@@ -7,13 +7,13 @@ variables: { wide: { env: WIDE, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -23,7 +23,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -34,7 +34,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -43,7 +44,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false

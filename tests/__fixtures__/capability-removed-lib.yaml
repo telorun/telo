@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: CapabilityRemovedLib, version: 1.0.0 }
+exports: { kinds: [Greeter] }
+---
+# A contract whose implementations must each carry a greeting.
+kind: Telo.Abstract
+metadata: { name: Greeter }
+extends: Telo.Operation
+schema:
+  type: object
+  properties: { greeting: { type: string } }
+  required: [greeting]

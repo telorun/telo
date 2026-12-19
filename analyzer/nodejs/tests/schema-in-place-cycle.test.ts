@@ -34,7 +34,7 @@ const TAIL =
 /** A kind whose `s` holds a value of the named shape `S1`, and a resource giving one. */
 const HOLDER = `kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:telo/local/js?path=./x.mjs"]
 schema:
   type: object
@@ -95,7 +95,7 @@ ${HOLDER}`),
       await check(
         app(`kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:telo/local/js?path=./x.mjs"]
 schema: { anyOf: [{ $ref: "#" }] }
 ---
@@ -124,7 +124,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:telo/local/js?path=./x.mjs"]
 schema:
   type: object
@@ -170,7 +170,7 @@ metadata: { name: main }
 with:
   - kind: Telo.Definition
     metadata: { name: Inner }
-    capability: Telo.Provider
+    extends: Telo.Provider
     controllers: ["pkg:telo/local/js?path=./x.mjs"]
     schema: { oneOf: [{ $ref: "#" }] }
 steps: []

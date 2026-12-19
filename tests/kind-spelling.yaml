@@ -12,7 +12,7 @@ source: ./__fixtures__/kind-spelling/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Ledger' (AcmeEngine.Ledger) (capability 'Telo.Provider') does not implement 'AcmeStore.Connection' (known implementations: Eng.Connection (AcmeEngine.Connection))"
+      message: "Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Ledger' (AcmeEngine.Ledger) (role 'Telo.Provider') does not implement 'AcmeStore.Connection' (known implementations: Eng.Connection (AcmeEngine.Connection))"
     - code: ZONE_REQUIREMENT_UNSATISFIED
       message: "the inline Eng.Submit (AcmeStore.Submit) requires a Eng.Transaction (AcmeStore.Transaction) zone on Eng.Connection (AcmeEngine.Connection) 'db', and the path the inline Eng.Submit (AcmeStore.Submit) → place → Orders.targets[0] reaches the application's boot targets, which nothing encloses. the message would be stored apart from the data."
   runFails: "[REFERENCE_KIND_MISMATCH] Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Ledger' (AcmeEngine.Ledger)"

@@ -25,7 +25,7 @@ metadata: { name: AcmeDispatch }
 ---
 kind: Telo.Definition
 metadata: { name: Outcomes }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   $defs:
     Catches:
@@ -55,7 +55,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Cookie }
-capability: Telo.Provider
+extends: Telo.Provider
 `;
 
 const server = `
@@ -72,7 +72,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:
@@ -86,7 +86,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Engine }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   $defs:

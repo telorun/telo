@@ -4,12 +4,11 @@
 # the later's elsewhere.
 kind: Telo.Application
 metadata: { name: ReferrerRuleSettlingChoice }
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -22,7 +21,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

@@ -2,6 +2,7 @@ import { localRefName } from "./ref-sentinel-target.js";
 import { isExpansionSentinel, isRefSentinel } from "@telorun/templating";
 import { isResolvedReference } from "./resolved-reference.js";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
+import { entryPointOf, isDispatched } from "./role-roster.js";
 
 /**
  * A templated `Telo.Definition`'s `targets:` — the entries its instance STARTS,
@@ -16,7 +17,7 @@ import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
  * emitting either. The expanded body is what is read: an inline target is
  * hoisted into `resources:` under its generated identity
  * (`hoistInlineTargets`, `template-expansion.ts`) and its item becomes the
- * reference to it, judged here by its kind's capability. Read on the written
+ * reference to it, judged here by its kind's role. Read on the written
  * definition, a construct is left to the expansion that decides it.
  *
  * One reader, shared by `telo check` and the kernel, so the two refuse the same
@@ -38,19 +39,11 @@ export interface TemplateTargetProblem {
     | "TEMPLATE_TARGETS_INVALID"
     | "TEMPLATE_TARGET_UNKNOWN"
     | "TEMPLATE_TARGETS_WITH_RUN"
-    | "TEMPLATE_TARGETS_CAPABILITY";
+    | "REFERENCE_KIND_MISMATCH";
   path: string;
   message: string;
   /** The nearest entry name, for `TEMPLATE_TARGET_UNKNOWN`. */
   suggestion?: string;
-}
-
-const STARTABLE = new Set(["Telo.Service", "Telo.Runnable"]);
-
-/** True when a definition of this capability may declare `targets:` — its
- *  instance runs, so there is a moment to start them. */
-export function capabilityStartsTargets(capability: string | undefined): boolean {
-  return capability !== undefined && STARTABLE.has(capability);
 }
 
 /** The entries a definition's expanded `targets:` starts, in order: each
@@ -68,20 +61,19 @@ export function templateTargetsOf(definition: Record<string, unknown>): Template
 }
 
 /**
- * Everything wrong with a definition's `targets:`. `capability` is the
- * INHERITED one — an `extends` child writes none of its own. `nearest` picks a
- * suggestion for an unknown entry name; the caller owns the distance rule.
+ * Everything wrong with a definition's `targets:` beside the role that may write
+ * it (`templateDispatchRoleProblems`). `nearest` picks a suggestion for an
+ * unknown entry name; the caller owns the distance rule.
  *
  * A definition whose entries are named by CEL (the deprecated form) skips the
  * name check: nothing can decide what such an entry is called.
  */
 export function templateTargetProblems(
   definition: Record<string, unknown>,
-  capability: string | undefined,
   nearest?: (name: string, candidates: string[]) => string | undefined,
-  /** The capability of an inline target's kind, read in the defining module's
-   *  scope; absent, an inline target's kind is not judged. */
-  capabilityOf?: (kind: string) => string | undefined,
+  /** The role of an inline target's kind, read in the defining module's scope;
+   *  absent, an inline target's kind is not judged. */
+  roleOf?: (kind: string) => string | undefined,
   /** The entries the body declares as written, which a message lists and a
    *  suggestion names; by default the entries it holds. */
   written?: readonly string[],
@@ -95,19 +87,9 @@ export function templateTargetProblems(
       path: "targets",
       message:
         "'targets:' must be a list of what to start: '!ref <entry>' naming a 'resources:' entry, or an " +
-        "inline declaration of a Telo.Service or Telo.Runnable kind.",
+        "inline declaration of a service, a task or an operation.",
     });
     return problems;
-  }
-
-  if (!capabilityStartsTargets(capability)) {
-    problems.push({
-      code: "TEMPLATE_TARGETS_CAPABILITY",
-      path: "targets",
-      message:
-        `'targets:' starts entries when the instance runs, so it is only valid on a ` +
-        `'Telo.Service' or 'Telo.Runnable' definition (found '${capability ?? "<unset>"}').`,
-    });
   }
 
   if (definition.run !== undefined && definition.run !== null) {
@@ -142,14 +124,14 @@ export function templateTargetProblems(
     if (isExpansionSentinel(item)) return;
     if (isResolvedReference(item) || isInlineTarget(item)) {
       const kind = (item as { kind: string }).kind;
-      const found = capabilityOf?.(kind);
-      if (found !== undefined && !STARTABLE.has(found)) {
+      const found = roleOf?.(kind);
+      if (found !== undefined && !isDispatched(entryPointOf(found))) {
         problems.push({
-          code: "TEMPLATE_TARGETS_CAPABILITY",
+          code: "REFERENCE_KIND_MISMATCH",
           path,
           message:
-            `'${path}' declares a ${printWrittenKind(kind, kindScopeOf(definition))}, whose capability is '${found}'; a target is started when the ` +
-            `instance runs, so it is a Telo.Service or Telo.Runnable.`,
+            `'${path}' declares a ${printWrittenKind(kind, kindScopeOf(definition))}, which extends '${found}', not ` +
+            `'Telo.Executable' or 'Telo.Service' — a target is entered when the instance runs.`,
         });
       }
       return;
@@ -160,7 +142,7 @@ export function templateTargetProblems(
         path,
         message:
           `'${path}' must be '!ref <entry>', naming a 'resources:' entry to start, or an inline ` +
-          `declaration of a Telo.Service or Telo.Runnable kind.`,
+          `declaration of a service, a task or an operation.`,
       });
       return;
     }

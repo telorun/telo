@@ -17,9 +17,9 @@
  *
  * Two annotation shapes are accepted during the migration:
  *
- *   x-telo-ref: Telo.Invocable                  # bare string, no declared use
+ *   x-telo-ref: Telo.Operation                  # bare string, no declared use
  *   x-telo-ref:                                 # structured
- *     kind: [Telo.Invocable, Telo.Runnable]
+ *     kind: [Telo.Operation, Telo.Task]
  *     use: call
  *     inputs: /inputs
  *     inputType: { … }                          # optional: the arguments the holder passes itself

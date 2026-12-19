@@ -5,7 +5,6 @@ exports: { kinds: [Endpoint, ReadSpec] }
 ---
 kind: Telo.Definition
 metadata: { name: Endpoint }
-capability: Telo.Provider
 extends: Conversation.Conversation
 schema:
   type: object
@@ -25,7 +24,7 @@ provide: !ref spec
 # Reads what a conversation offers through the abstract's slot.
 kind: Telo.Definition
 metadata: { name: ReadSpec }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType:
   kind: Telo.JsonSchema
   schema:

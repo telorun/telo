@@ -11,7 +11,7 @@ metadata:
     returns each component's published security advisories from the OSV database, with
     severity, aliases and fixes, and says which components it could not judge, so an
     empty list is never mistaken for a clean bill of health.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: "A query left to its default endpoint is refused at start by every earlier runtime, which fills an endpoint default without decoding it into a URL."
@@ -26,7 +26,7 @@ metadata:
     with its advisories and whether it was checked, by package type or by a revision of a
     repository the database records; an unchecked one is not clean. Fails with
     ADVISORY_LOOKUP_FAILED when the database gives no answer after retries.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/osv.mjs&local_path=./nodejs/src/index.ts#Query]
 throws:
   codes:

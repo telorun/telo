@@ -10,7 +10,7 @@ value: 1
 ---
 kind: Telo.Definition
 metadata: { name: Measure }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: !ref thing
 resources:
   - { kind: Telo.Value, metadata: { name: inner }, value: 1 }

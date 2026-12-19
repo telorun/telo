@@ -1,18 +1,12 @@
 kind: Telo.Application
-metadata:
-  name: NativeFunctionAsyncCallApp
-  version: 1.0.0
+metadata: { name: NativeFunctionAsyncCallApp, version: 1.0.0 }
 ---
 kind: Telo.Definition
-metadata:
-  name: AsyncCall
-capability: Telo.Callable
+metadata: { name: AsyncCall }
+extends: Telo.Callable
 schema: { type: object }
-returns:
-  schema: { type: string }
-controllers:
-  - pkg:telo/local/js?path=./functions.mjs#AsyncCall
+returns: { schema: { type: string } }
+controllers: [pkg:telo/local/js?path=./functions.mjs#AsyncCall]
 ---
 kind: Self.AsyncCall
-metadata:
-  name: broken
+metadata: { name: broken }

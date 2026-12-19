@@ -55,7 +55,7 @@ kind: Telo.Abstract
 metadata:
   name: Signer
   description: Signs a message under a key and returns the signature as text.
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: key
     schema: { type: string }
@@ -68,7 +68,6 @@ kind: Telo.Definition
 metadata:
   name: Hmac
   description: Signs a message with HMAC under a key, using the configured digest algorithm.
-capability: Telo.Callable
 extends: Self.Signer
 deterministic: true
 schema:
@@ -93,7 +92,7 @@ kind: Telo.Definition
 metadata:
   name: SecureEquals
   description: Compares two strings in constant time.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: a
@@ -128,7 +127,7 @@ kind: Telo.Definition
 metadata:
   name: WebhookVerifier
   description: Accepts a webhook only when its signature matches the payload under the shared key.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [signer]
@@ -207,7 +206,7 @@ describe("resolving a signature", () => {
     const abstract = {
       kind: "Telo.Abstract",
       metadata: { name: "Pricer", module: "Billing" },
-      capability: "Telo.Callable",
+      extends: "Telo.Callable",
       params: [{ name: "value", schema: { type: "integer" } }],
       returns: { schema: { type: "string" } },
     };
@@ -250,14 +249,14 @@ describe("a signature's named shapes", () => {
       {
         kind: "Telo.Abstract",
         metadata: meta("Pricer"),
-        capability: "Telo.Callable",
+        extends: "Telo.Callable",
         params: [{ name: "value", schema: sentinel("Money") }],
         returns: { schema: { type: "array", items: sentinel("Money") } },
       },
       {
         kind: "Telo.Definition",
         metadata: meta("Native"),
-        capability: "Telo.Callable",
+        extends: "Telo.Callable",
         params: [{ name: "items", schema: { type: "array", items: sentinel("Money") } }],
         returns: { schema: sentinel("Money") },
         // Outside the signature a kind document keeps its references as written.
@@ -326,7 +325,7 @@ describe("a signature's references and names", () => {
 kind: Telo.Abstract
 metadata:
   name: Pricer
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: value
     schema: !ref Nope
@@ -388,7 +387,7 @@ describe("an instance of a native function kind", () => {
 kind: Telo.Definition
 metadata:
   name: Hmac
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: message
@@ -431,6 +430,7 @@ describe("a slot holding a function", () => {
 kind: Telo.Abstract
 metadata:
   name: Holder
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -546,7 +546,7 @@ schema: { type: string }
 kind: Telo.Abstract
 metadata:
   name: Pricer
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: value

@@ -16,7 +16,7 @@ describe("fail-loud validation", () => {
     const brokenDef = {
       kind: "Telo.Definition",
       metadata: { name: "Broken", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { x: { $ref: "#/$defs/DoesNotExist" } },
@@ -37,7 +37,7 @@ describe("fail-loud validation", () => {
     const brokenDef = {
       kind: "Telo.Definition",
       metadata: { name: "Broken", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { x: { $ref: "#/$defs/DoesNotExist" } } },
     };
     const a = { kind: "test.Broken", metadata: { name: "a" }, x: 1 };
@@ -52,7 +52,7 @@ describe("fail-loud validation", () => {
     const goodDef = {
       kind: "Telo.Definition",
       metadata: { name: "Good", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { label: { type: "string" } }, additionalProperties: false },
     };
 
@@ -63,7 +63,7 @@ describe("fail-loud validation", () => {
     const def = {
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { label: { type: "string" } }, additionalProperties: false },
     };
     const res = {
@@ -82,7 +82,7 @@ describe("fail-loud validation", () => {
     const def = {
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { label: { type: "string" } }, additionalProperties: false },
     };
     const res = {

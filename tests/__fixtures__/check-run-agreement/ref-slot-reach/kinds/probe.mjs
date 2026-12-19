@@ -5,7 +5,7 @@
 const isInvocable = (candidate) => typeof candidate?.invoke === "function";
 const probe = async (value, ctx, describe) => {
   const injected = isInvocable(value);
-  const target = injected ? value : ctx.resolveRef(value, isInvocable, describe, "Telo.Invocable");
+  const target = injected ? value : ctx.resolveRef(value, isInvocable, describe, "Telo.Operation");
   return { injected, result: await target.invoke({}) };
 };
 

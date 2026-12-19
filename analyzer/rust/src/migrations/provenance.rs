@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn maps_a_diagnostic_on_a_renamed_node_back_onto_the_authors_path() {
-        let text = "kind: Telo.Application\nmetadata: { name: App }\n---\nkind: Telo.Definition\nmetadata: { name: Body }\ncapability: Telo.Type\nschema:\n  properties:\n    body: { x-telo-stream: true }\n";
+        let text = "kind: Telo.Application\nmetadata: { name: App }\n---\nkind: Telo.Definition\nmetadata: { name: Body }\nextends: Telo.Type\nschema:\n  properties:\n    body: { x-telo-stream: true }\n";
         let graph = load_graph(&ManifestLoader::new(vec![Box::new(OneFile(text))]), "/ws/telo.yaml").expect("loads");
         let at = |path: &str, resource: bool| {
             AnalysisDiagnostic::error(

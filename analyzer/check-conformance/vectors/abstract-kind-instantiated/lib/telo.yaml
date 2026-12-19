@@ -3,4 +3,4 @@ metadata: { name: StoreLib }
 ---
 kind: Telo.Abstract
 metadata: { name: Cache }
-capability: Telo.Invocable
+extends: Telo.Operation

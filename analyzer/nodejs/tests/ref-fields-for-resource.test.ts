@@ -6,23 +6,23 @@ const def = (d: Partial<ResourceDefinition> & { metadata: { name: string; module
   d as unknown as ResourceDefinition;
 
 describe("AnalysisRegistry.refFieldsForResource", () => {
-  it("resolves a user-defined abstract's ref to its declared base capability", () => {
+  it("resolves a user-defined abstract's ref to the role it extends", () => {
     const reg = new AnalysisRegistry();
     reg.registerModuleIdentity("std", "ai");
-    // `Ai.Model` is an abstract that instances satisfy as `Telo.Invocable`.
+    // `Ai.Model` is an abstract that instances satisfy as `Telo.Operation`.
     reg.registerDefinition(
-      def({ kind: "Telo.Abstract", metadata: { name: "Model", module: "ai" }, capability: "Telo.Invocable" }),
+      def({ kind: "Telo.Abstract", metadata: { name: "Model", module: "ai" }, extends: "Telo.Operation" }),
     );
     reg.registerDefinition(
       def({
         kind: "Telo.Definition",
         metadata: { name: "Agent", module: "ai" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
           properties: {
             model: { "x-telo-ref": "std/ai#Model" },
-            fallback: { "x-telo-ref": "telo#Runnable" },
+            fallback: { "x-telo-ref": "telo#Task" },
           },
         },
       }),
@@ -34,22 +34,22 @@ describe("AnalysisRegistry.refFieldsForResource", () => {
     } as unknown as ResourceManifest);
 
     const byPath = new Map(fields.map((f) => [f.path, f]));
-    // The abstract ref resolves to the capability instances satisfy — not the
+    // The abstract ref resolves to the role instances satisfy — not the
     // abstract kind "Ai.Model" — so the editor classifies it as a node port.
-    expect(byPath.get("model")?.capabilities).toEqual(["Telo.Invocable"]);
-    // Builtin abstracts still resolve: the kind itself is the capability.
-    expect(byPath.get("fallback")?.capabilities).toEqual(["Telo.Runnable"]);
+    expect(byPath.get("model")?.roles).toEqual(["Telo.Operation"]);
+    // A built-in role resolves to itself.
+    expect(byPath.get("fallback")?.roles).toEqual(["Telo.Task"]);
   });
 
-  it("expands a capability group (Telo.Executable) to its leaf capabilities", () => {
+  it("expands Telo.Executable to the roles under it", () => {
     // Without expansion the editor's port classifier — which matches leaf
-    // capabilities — would drop every `Telo.Executable` slot from the canvas.
+    // roles — would drop every `Telo.Executable` slot from the canvas.
     const reg = new AnalysisRegistry();
     reg.registerDefinition(
       def({
         kind: "Telo.Definition",
         metadata: { name: "Wrapper", module: "test" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
           properties: {
@@ -62,7 +62,7 @@ describe("AnalysisRegistry.refFieldsForResource", () => {
       kind: "test.Wrapper",
       metadata: { name: "w" },
     } as unknown as ResourceManifest);
-    expect(fields[0]?.capabilities?.slice().sort()).toEqual(["Telo.Invocable", "Telo.Runnable"]);
+    expect(fields[0]?.roles?.slice().sort()).toEqual(["Telo.Operation", "Telo.Task"]);
   });
 });
 
@@ -73,7 +73,7 @@ describe("AnalysisRegistry.inputTypeForKind", () => {
       def({
         kind: "Telo.Definition",
         metadata: { name: "Echo", module: "echo" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         inputType: {
           kind: "Type.JsonSchema",
           schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
@@ -93,7 +93,7 @@ describe("AnalysisRegistry.inputTypeForKind", () => {
       def({
         kind: "Telo.Abstract",
         metadata: { name: "Model", module: "ai" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         inputType: { type: "object", properties: { messages: { type: "array" } } },
       }),
     );
@@ -101,7 +101,6 @@ describe("AnalysisRegistry.inputTypeForKind", () => {
       def({
         kind: "Telo.Definition",
         metadata: { name: "OpenAi", module: "ai-openai" },
-        capability: "Telo.Invocable",
         // Concrete model inherits its input contract from the abstract.
         extends: "ai.Model",
       }),
@@ -115,7 +114,7 @@ describe("AnalysisRegistry.inputTypeForKind", () => {
   it("returns undefined when no input contract is declared", () => {
     const reg = new AnalysisRegistry();
     reg.registerDefinition(
-      def({ kind: "Telo.Definition", metadata: { name: "Bare", module: "m" }, capability: "Telo.Invocable" }),
+      def({ kind: "Telo.Definition", metadata: { name: "Bare", module: "m" }, extends: "Telo.Operation" }),
     );
     expect(reg.inputTypeForKind("m.Bare")).toBeUndefined();
   });

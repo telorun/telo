@@ -4,8 +4,8 @@ exports: { kinds: [Shown] }
 ---
 kind: Telo.Abstract
 metadata: { name: Shown }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Abstract
 metadata: { name: Hidden }
-capability: Telo.Invocable
+extends: Telo.Operation

@@ -16,7 +16,7 @@ metadata:
     exposing every workflow as its own endpoint with a generated OpenAPI
     document.
   categories: [Transport]
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.128.0" }
     reason: "Forwarding each workflow's handler reference through `self.workflows` fails at boot on a kernel before 0.128.0, which cannot name an already-injected instance."
@@ -33,7 +33,7 @@ metadata:
     Serves a list of workflows over HTTP, one endpoint each. A workflow names its
     request path and method, maps the request onto its handler's inputs, runs
     its steps, and renders the result as the response.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [port, workflows]
@@ -81,7 +81,7 @@ schema:
             default: {}
           handler:
             title: Workflow
-            description: The steps the workflow runs — a Telo.Sequence, a durable workflow, or any invocable.
+            description: The steps the workflow runs — a Telo.Sequence, a durable workflow, or any operation or task.
             x-telo-topology-role: handler
             x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
           returns:

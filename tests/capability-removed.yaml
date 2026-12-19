@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: CapabilityRemovedTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref testCapabilityRemoved
+  - !ref testCapabilityRemovedRequired
+  - !ref testCapabilityRemovedBesideExtends
+---
+# `capability:` is a legacy spelling of `extends:`: the `capability-removed`
+# migration renames it at load, warns CAPABILITY_REMOVED, and the manifest loads
+# and runs as written.
+kind: Assert.Manifest
+metadata: { name: testCapabilityRemoved }
+source: ./__fixtures__/capability-removed.yaml
+expect:
+  errors: []
+  warnings:
+    - code: CAPABILITY_REMOVED
+      message: "`capability: AbstractLib.Greeter` is now written `extends: AbstractLib.Greeter`"
+  runs: true
+---
+# Renamed, the kind is the abstract's child: what the abstract requires is
+# required of each resource of it.
+kind: Assert.Manifest
+metadata: { name: testCapabilityRemovedRequired }
+source: ./__fixtures__/capability-removed-required.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "is missing required property 'greeting'" }
+  warnings:
+    - { code: CAPABILITY_REMOVED }
+---
+# Beside a declared `extends:` it could only restate the parent, so it is
+# deleted with the same warning.
+kind: Assert.Manifest
+metadata: { name: testCapabilityRemovedBesideExtends }
+source: ./__fixtures__/capability-removed-beside-extends.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: CAPABILITY_REMOVED }
+  runs: true

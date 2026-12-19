@@ -149,7 +149,8 @@ export interface InlineInvokeTarget {
 }
 
 /** A single Application `targets` entry. The kernel boot runner dispatches by
- *  shape: a bare string or resolved `{ kind, name }` runs a Runnable/Service;
+ *  shape: a bare string or resolved `{ kind, name }` enters a task, a service or
+ *  an operation (invoked once with `{}`) through its role's entry point;
  *  `{ ref, when? }` is a guarded run (ref a bare name or a resolved `!ref`);
  *  `{ invoke, ... }` is an inline invoke step executed via `executeInvokeStep`. */
 export type BootTarget =
@@ -855,29 +856,23 @@ async function dispatch(
         })
       : ownCtx;
 
-  if (raw && typeof (raw as Invocable).invoke === "function") {
+  const identity = raw && typeof raw === "object" ? getRefIdentity(raw) : undefined;
+  if (identity) {
     // A pre-injected live instance (a `!ref` resolved at Phase 5). Route it
     // through the traced chokepoint using the identity the kernel stamped at
-    // injection, so the call is instrumented exactly like a by-name dispatch.
-    // A truly anonymous instance (no stamp) falls back to a direct call.
-    const identity = getRefIdentity(raw as object);
-    if (identity) {
-      result = await ctx.invokeResolved(
-        identity.kind,
-        identity.name,
-        raw as ResourceInstance,
-        inputs,
-        dispatchCtx,
-      );
-    } else {
-      try {
-        result = await (raw as Invocable).invoke(inputs, ownCtx);
-      } catch (err) {
-        // No dispatch exit saw this call, so a pointer into its inputs would be
-        // read by an outer exit against that exit's own inputs.
-        strandInputPointer(err);
-        throw err;
-      }
+    // creation, so the call is instrumented exactly like a by-name dispatch and
+    // the kernel enters it through its role's entry point.
+    result = await ctx.invokeResolved(identity.kind, identity.name, raw as ResourceInstance, inputs, dispatchCtx);
+  } else if (raw && typeof (raw as Invocable).invoke === "function") {
+    // A truly anonymous instance — one a step assembled in code holds — is
+    // called directly.
+    try {
+      result = await (raw as Invocable).invoke(inputs, ownCtx);
+    } catch (err) {
+      // No dispatch exit saw this call, so a pointer into its inputs would be
+      // read by an outer exit against that exit's own inputs.
+      strandInputPointer(err);
+      throw err;
     }
   } else {
     const ref = referenceIn(raw);

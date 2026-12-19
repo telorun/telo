@@ -13,7 +13,7 @@ export interface KindSchemaSource {
 export interface EngineKind {
   /** The kind's own name, without its module. */
   name: string;
-  capability: string;
+  role: string;
   schema?: JsonSchema;
   newDeclaration?: Record<string, unknown>;
   /** A kind of the built-in vocabulary a module may declare. */
@@ -106,7 +106,7 @@ export class KindSchemaStore {
       const held = kind.schemaDigest ? this.held.get(kind.schemaDigest) : undefined;
       out.set(kind.id, {
         name: kind.name,
-        capability: kind.capability ?? "",
+        role: kind.role ?? "",
         ...(kind.builtin ? { builtin: true as const } : {}),
         ...held,
       });
@@ -119,7 +119,7 @@ export class KindSchemaStore {
     return (model.moduleGraph?.kinds ?? [])
       .map((kind) => {
         const held = kind.schemaDigest && this.held.has(kind.schemaDigest) ? kind.schemaDigest : "";
-        return `${kind.id}\u0000${kind.capability ?? ""}\u0000${held}`;
+        return `${kind.id}\u0000${kind.role ?? ""}\u0000${held}`;
       })
       .join("\u0001");
   }

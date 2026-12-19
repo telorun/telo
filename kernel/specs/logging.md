@@ -575,7 +575,7 @@ They live under `Telo.*` rather than a new `Log.*` root because `Telo.*` is
 currently the only globally-resolvable namespace, and introducing a second one is
 a larger precedent than three kinds warrant. The cost, accepted deliberately, is
 that `Telo.*` now holds a few concrete resource kinds alongside its structural
-and capability kinds.
+and role kinds.
 
 Logging MUST function with **no** debug consumer attached and with tracing off.
 A sink MUST NOT depend on the event bus, which short-circuits to zero cost when

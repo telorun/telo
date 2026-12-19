@@ -9,7 +9,7 @@ describe("a kind whose x-telo-path-params-for is misplaced", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Link", module: "Ui" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: {

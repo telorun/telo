@@ -76,10 +76,10 @@ describe("buildResolvedProperties — resolved config for the debug stream", () 
     const schema = { type: "object", examples: [{ ref: { kind: "X.Y", name: "z" } }] };
     expect(
       buildResolvedProperties(
-        { kind: "Telo.Definition", metadata: { name: "d" }, schema, capability: "Telo.Service" } as any,
+        { kind: "Telo.Definition", metadata: { name: "d" }, schema, extends: "Telo.Service" } as any,
         new Set(),
       ),
-    ).toEqual({ capability: "Telo.Service" });
+    ).toEqual({ extends: "Telo.Service" });
     // An ordinary kind's `schema` field is ordinary config — walked, not skipped.
     const props = buildResolvedProperties(
       { kind: "Codec.Json", metadata: { name: "c" }, schema } as any,

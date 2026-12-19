@@ -7,11 +7,18 @@ exports: { kinds: [Plate] }
 ---
 kind: Telo.Definition
 metadata: { name: Plate }
-capability: Telo.Mount
+extends: Telo.Mount
 schema: { type: object, properties: {} }
 status: { type: object, properties: { total: { type: integer } } }
 resources:
   - { kind: Kinds.Counter, metadata: { name: counter } }
-mount: !ref counter
+  - { kind: Self.Surface, metadata: { name: surface } }
+mount: !ref surface
 observed:
   total: !cel "resources.counter.status.runs"
+---
+kind: Telo.Definition
+metadata: { name: Surface }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./surface.mjs#Surface]
+schema: { type: object, properties: {} }

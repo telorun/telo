@@ -3,7 +3,8 @@ metadata: { name: MemberShapeApp }
 ---
 kind: Telo.Definition
 metadata: { name: Priced }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-priced?local_path=./rust#priced"]
 schema:
   type: object
   properties:

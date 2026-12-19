@@ -22,7 +22,7 @@ const definition = (name: string, schema: Record<string, unknown>, extra: Record
   ({
     kind: "Telo.Definition",
     metadata: { name, module: "fx" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema,
     ...extra,
   }) as unknown as ResourceDefinition;
@@ -36,7 +36,7 @@ const NAMED = definition("Named", {
 const OPEN = definition("Open", { type: "object" });
 const HOLDER = definition("Holder", {
   type: "object",
-  properties: { target: { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } } },
+  properties: { target: { "x-telo-ref": { kind: "Telo.Operation", use: "call" } } },
 });
 
 function analyze(target: unknown, declared: ResourceManifest[] = []): { code: string; message: string }[] {

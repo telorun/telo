@@ -14,7 +14,7 @@ import type { ManifestSource } from "../src/types.js";
 
 const KINDS = (outputTo = "{ slot: /verifier, member: presentation }") => `kind: Telo.Definition
 metadata: { name: Verifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -27,7 +27,7 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: TokenSource }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType:
   type: [object, "null"]
@@ -37,7 +37,7 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: BasicSource }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType:
   type: [object, "null"]
@@ -47,7 +47,7 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -145,21 +145,21 @@ entries:
     const body = (token: string) => `---
 kind: Telo.Definition
 metadata: { name: StreamVerifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object, properties: { presentation: ${member(tokenItem("string"))} } }
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: StreamSource }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType: ${streamOf(tokenItem(token))}
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: StreamServer }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -183,21 +183,21 @@ from: { kind: App.StreamSource }
     const body = (outputTo: string) => `---
 kind: Telo.Definition
 metadata: { name: Sink }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object, required: [time, items], properties: { time: { type: string }, items: { type: array } } }
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType: { type: array }
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Recorder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -219,7 +219,7 @@ record: { kind: App.Sink }
     const body = (token: string) => `---
 kind: Telo.Definition
 metadata: { name: LocalVerifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -229,14 +229,14 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: LocalSource }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType: ${tokenItem(token)}
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: LocalServer }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -258,14 +258,14 @@ from: { kind: App.LocalSource }
     const body = (from: string) => `---
 kind: Telo.Definition
 metadata: { name: EnvelopeVerifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object, required: [presentation], properties: { presentation: ${tokenItem("string")} } }
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: EnvelopeSource }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType:
   type: object
@@ -278,7 +278,7 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: EnvelopeServer }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

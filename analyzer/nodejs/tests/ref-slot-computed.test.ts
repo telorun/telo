@@ -22,7 +22,7 @@ const app: ResourceManifest = {
 const handlerKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Handler", module: "bus" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object" },
 } as unknown as ResourceManifest;
 
@@ -37,7 +37,7 @@ const busKind = (capability: string, extra: Record<string, unknown> = {}): Resou
   ({
     kind: "Telo.Definition",
     metadata: { name: "Bus", module: "bus" },
-    capability,
+    extends: capability,
     schema: {
       type: "object",
       properties: {
@@ -95,7 +95,7 @@ describe("an expression at or above a resource's reference slot", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Bus", module: "bus" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
           properties: {
@@ -113,7 +113,7 @@ describe("an expression at or above a resource's reference slot", () => {
   });
 
   it("leaves a slot the kind does NOT evaluate to the reference rule", () => {
-    const diags = analyze(busKind("Telo.Invocable"), bus({ handler: cel("'target'") }));
+    const diags = analyze(busKind("Telo.Operation"), bus({ handler: cel("'target'") }));
     expect(codes(diags, "REF_SLOT_COMPUTED")).toEqual([]);
     expect(codes(diags, "INVALID_REFERENCE")).toHaveLength(1);
   });

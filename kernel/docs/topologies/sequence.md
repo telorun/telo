@@ -31,7 +31,7 @@ Calls an invocable or runnable resource. Outputs are available to subsequent ste
 | Field    | Required | Description                                                                          |
 | -------- | -------- | ------------------------------------------------------------------------------------ |
 | `name`   | yes      | Unique step name; used to reference outputs in later steps                           |
-| `invoke` | yes      | Invocable or runnable reference (kind + resource name)                               |
+| `invoke` | yes      | Operation or task reference (kind + resource name)                               |
 | `inputs` | no       | CEL expressions producing argument values — expanded by kernel (see invocable.md §3) |
 | `retry`  | no       | Retry policy applied by kernel on failure (see invocable.md §3)                      |
 
@@ -239,7 +239,7 @@ Activates the step tree canvas: a vertically stacked, hierarchical list. The can
 ```yaml
 kind: Telo.Definition
 metadata: { name: Sequence, module: Run }
-capability: Telo.Runnable
+extends: Telo.Task
 topology: Sequence
 controllers:
   - pkg:telo/local/js?path=./nodejs/sequence.mjs&local_path=./nodejs/src/sequence.ts
@@ -254,7 +254,7 @@ schema:
         - properties:
             invoke:
               x-telo-topology-role: invoke
-              x-telo-ref: Telo.Invocable
+              x-telo-ref: Telo.Operation
             inputs:
               x-telo-topology-role: inputs
               type: object

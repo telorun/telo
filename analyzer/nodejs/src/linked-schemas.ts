@@ -36,7 +36,7 @@ import { parseExportEntry } from "./export-entries.js";
 import {
   authorSchemaChain,
   effectiveAuthorSchema,
-  inheritedCapability,
+  kindRole,
   resolveParent,
   type DefResolver,
 } from "./extends-resolution.js";
@@ -458,7 +458,7 @@ export class SchemaLinker {
     if (!isSchema((declaration as Schema).schema)) return false;
     const canonical = this.scopeOf(module).resolveKind(String(declaration.kind));
     const kind = canonical === undefined ? undefined : this.kindNamed(canonical);
-    return inheritedCapability(kind, this.resolveKind) === "Telo.Type";
+    return kindRole(kind, this.resolveKind) === "Telo.Type";
   }
 
   /** Resolves a kind in the module declaring the definition that names it. */

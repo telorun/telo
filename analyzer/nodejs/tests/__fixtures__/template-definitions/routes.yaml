@@ -1,17 +1,13 @@
 # The routes example: two routes per hook, interleaved per hook, and a nested
 # loop over each table's operations — checked with no consumer.
 kind: Telo.Library
-metadata:
-  name: Hooks
-imports:
-  Http: ../../../../../modules/http-server
-exports:
-  kinds: [Receiver]
+metadata: { name: Hooks }
+imports: { Http: ../../../../../modules/http-server }
+exports: { kinds: [Receiver] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Receiver
-capability: Telo.Mount
+metadata: { name: Receiver }
+extends: Telo.Mount
 schema:
   type: object
   required: [hooks, tables]
@@ -22,8 +18,8 @@ schema:
         type: object
         required: [handler, status]
         properties:
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
-          status: { x-telo-ref: { kind: [Telo.Invocable, Telo.Mount], use: call } }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+          status: { x-telo-ref: { kind: [Telo.Operation, Telo.Mount], use: call } }
           secret: { type: string }
     tables:
       type: object
@@ -36,11 +32,10 @@ schema:
               type: object
               properties:
                 name: { type: string }
-                handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+                handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
 resources:
   - kind: Http.Api
-    metadata:
-      name: api
+    metadata: { name: api }
     routes:
       - !for-each
         in: !cel "self.hooks"
@@ -54,13 +49,13 @@ resources:
               secret: !cel "hook.value.secret"
             handler: !cel "hook.value.handler"
             returns:
-              - status: 202
+              - { status: 202 }
           - request:
               path: !interpolate "/hooks/${{ hook.key }}"
               method: GET
             handler: !cel "hook.value.status"
             returns:
-              - status: 200
+              - { status: 200 }
       - !for-each
         in: !cel "self.tables"
         as: table
@@ -74,5 +69,5 @@ resources:
                 method: POST
               handler: !cel "op.value.handler"
               returns:
-                - status: 200
+                - { status: 200 }
 mount: !ref api

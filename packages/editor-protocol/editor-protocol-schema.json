@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://telo.run/schemas/editor-protocol.json",
-  "title": "Telo editor protocol, generation 2",
+  "title": "Telo editor protocol, generation 3",
   "description": "The messages an editor host and a telo language-server engine exchange beyond LSP itself. Each request — host-served (engine to host) or engine-served (host to engine) — has a `<Name>Params` and a `<Name>Result` definition; `RequirementsParams` and `ViewModelChangedParams` are the engine-to-host `telo/requirements` and `telo/viewModelChanged` notifications; `TeloDiagnosticData` is what an engine puts in `Diagnostic.data`; `ExperimentalCapabilities` is what an engine advertises under `ServerCapabilities.experimental`. `x-telo-methods` maps each method name to its definitions. Objects are open and enumerations list the values known to this generation: a receiver ignores a member it does not know and reads an unknown enumeration value as its least-capable value (README.md, Generations). See README.md for the handshake and the generation rule.",
   "x-telo-methods": {
     "telo/read": {
@@ -933,9 +933,9 @@
         "module": {
           "type": "string"
         },
-        "capability": {
+        "role": {
           "type": "string",
-          "description": "The kind's capability, inherited along `extends`."
+          "description": "The kind's role: the nearest one along `extends`."
         },
         "definition": {
           "type": "object",
@@ -1047,7 +1047,7 @@
         "name": {
           "type": "string"
         },
-        "capability": {
+        "role": {
           "type": "string"
         },
         "canonicalKind": {
@@ -1241,7 +1241,7 @@
       "required": [
         "slot",
         "refs",
-        "capabilities",
+        "roles",
         "array",
         "class",
         "slots"
@@ -1257,11 +1257,12 @@
             "type": "string"
           }
         },
-        "capabilities": {
+        "roles": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "The roles a resource filling the slot may have."
         },
         "array": {
           "type": "boolean"
@@ -1756,9 +1757,9 @@
         "abstract": {
           "type": "boolean"
         },
-        "capability": {
+        "role": {
           "type": "string",
-          "description": "Its own, else the nearest along `extends` (an older engine: its own only)."
+          "description": "The nearest role along `extends`, the kind's own first."
         },
         "extendsId": {
           "type": "string"

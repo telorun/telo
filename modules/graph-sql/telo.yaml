@@ -30,7 +30,6 @@ metadata:
     each row is an entity, one column holds the identifying key, and every other
     column is a property. The key column must be a primary key, or unique and never
     null, and never generated.
-capability: Telo.Provider
 extends: Graph.Node
 controllers: [pkg:telo/local/js?path=./nodejs/graph-sql.mjs&local_path=./nodejs/src/index.ts#Node]
 x-telo-schema-projection-from: /table
@@ -85,7 +84,6 @@ metadata:
     two columns hold the source and target entities' keys as cascading foreign
     keys, a unique index allows one link per ordered pair, and every other column
     is a property of the link.
-capability: Telo.Provider
 extends: Graph.Relationship
 controllers: [pkg:telo/local/js?path=./nodejs/graph-sql.mjs&local_path=./nodejs/src/index.ts#Relationship]
 x-telo-schema-projection-from: { from: /table, omit: [/sourceColumn, /targetColumn] }
@@ -185,7 +183,6 @@ metadata:
     lists the entity and link types it holds and the declarative schema that
     creates their tables. It never changes the schema itself; writes join an open
     transaction, and multi-hop traversals run as one query.
-capability: Telo.Provider
 extends: Graph.Store
 controllers: [pkg:telo/local/js?path=./nodejs/graph-sql.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

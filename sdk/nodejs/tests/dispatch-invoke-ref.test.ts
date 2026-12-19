@@ -61,6 +61,7 @@ describe("resolveInvocableDispatcher", () => {
   it("resolves a raw reference to a run-only target", async () => {
     let runs = 0;
     const probe = { run: async () => void runs++ } as unknown as ResourceInstance;
+    stampRefIdentity(probe, "Assert.Events", "probe");
     const { ctx, dispatched } = host({ probe });
 
     const dispatch = resolveInvocableDispatcher(kindRef("Assert.Events", "probe"), ctx, describeOwner);
@@ -70,14 +71,13 @@ describe("resolveInvocableDispatcher", () => {
     expect(dispatched.map((d) => [d.kind, d.name])).toEqual([["Assert.Events", "probe"]]);
   });
 
-  it("starts an anonymous run-only instance with run(), passing the context", async () => {
-    const seen: unknown[] = [];
-    const anonymous = { run: async (c?: InvokeContext) => void seen.push(c) } as unknown as ResourceInstance;
+  it("refuses an anonymous instance with no invoke(), which only the kernel could enter", () => {
+    const anonymous = { run: async () => undefined } as unknown as ResourceInstance;
     const { ctx, dispatched } = host();
 
-    await resolveInvocableDispatcher(anonymous, ctx, describeOwner)({ ignored: true }, invokeCtx);
-
-    expect(seen).toEqual([invokeCtx]);
+    expect(() => resolveInvocableDispatcher(anonymous, ctx, describeOwner)).toThrowError(
+      "Resource must have 'kind' property.",
+    );
     expect(dispatched).toEqual([]);
   });
 
@@ -90,18 +90,6 @@ describe("resolveInvocableDispatcher", () => {
     await resolveInvocableDispatcher(handler, ctx, describeOwner)({ output: "x" }, invokeCtx);
 
     expect(received).toEqual([{ output: "x" }]);
-  });
-
-  it("refuses an injected instance that can be neither invoked nor run, naming the owner and slot", () => {
-    const store = { get: async () => undefined } as unknown as ResourceInstance;
-    stampRefIdentity(store, "Cache.MemoryStore", "store");
-    const { ctx, normalized } = host();
-
-    expect(() => resolveInvocableDispatcher(store, ctx, describeOwner)).toThrowError(
-      `Stream.Tap "printed": 'invoke' references 'store' (Cache.MemoryStore), which has neither ` +
-        `invoke() nor run() and cannot be dispatched. Reference an invocable or runnable resource.`,
-    );
-    expect(normalized).toEqual([]);
   });
 
   it("refuses a reference that resolves to something that is not executable", () => {

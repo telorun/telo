@@ -13,7 +13,7 @@ metadata: { name: Painter }
 kind: Telo.Definition
 metadata:
   name: Form
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -35,7 +35,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Field
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -61,7 +61,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Options
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -183,7 +183,7 @@ fields:
   it("refuses the annotation off a list", async () => {
     const found = await cycles(`kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:

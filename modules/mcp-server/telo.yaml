@@ -10,7 +10,7 @@ metadata:
     existing resources as callable tools, readable resources and fetchable prompts,
     then serve them either over standard input and output for a locally spawned
     server, or over HTTP with optional per-session state.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "The endpoint imports `errorValueOf` from the SDK for its error event, so a 0.129.0 runtime fails to load the controller; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -28,7 +28,7 @@ metadata:
     A bundle of tools an MCP server advertises to clients: each entry names a tool,
     declares the arguments a model must supply, and points at the resource that runs
     when the tool is called.
-capability: Telo.Type
+extends: Telo.Type
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-server.mjs&local_path=./nodejs/src/index.ts#ToolsController]
 schema:
   type: "object"
@@ -61,9 +61,8 @@ schema:
             type: "object"
           handler:
             title: Handler
-            description: Resource that implements the tool's behaviour — Invocable or Runnable. Receives the result of `inputs:` and returns a value rendered by `result:`.
+            description: Resource that implements the tool's behaviour — an operation or a task. Receives the result of `inputs:` and returns a value rendered by `result:`.
             x-telo-topology-role: handler
-            # Accept either capability so dual-mode kinds like Run.Sequence fit.
             x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
           inputs:
             title: Inputs
@@ -185,7 +184,7 @@ metadata:
   description: >-
     A bundle of readable resources an MCP server advertises: each entry names a URI a
     client can list and read, and points at the resource that produces its contents.
-capability: Telo.Type
+extends: Telo.Type
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-server.mjs&local_path=./nodejs/src/index.ts#ResourcesController]
 schema:
   type: "object"
@@ -225,7 +224,7 @@ schema:
             type: "string"
           handler:
             title: Handler
-            description: Resource that produces contents on read — Invocable or Runnable.
+            description: Resource that produces contents on read — an operation or a task.
             x-telo-topology-role: handler
             x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
           inputs:
@@ -333,7 +332,7 @@ metadata:
     A bundle of prompts an MCP server offers: each entry names a prompt a client can
     list and fetch with arguments, and points at the resource that renders its
     messages.
-capability: Telo.Type
+extends: Telo.Type
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-server.mjs&local_path=./nodejs/src/index.ts#PromptsController]
 schema:
   type: "object"
@@ -371,7 +370,7 @@ schema:
               required: ["name"]
           handler:
             title: Handler
-            description: Resource that produces the prompt message array on get — Invocable or Runnable.
+            description: Resource that produces the prompt message array on get — an operation or a task.
             x-telo-topology-role: handler
             x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
           inputs:
@@ -480,7 +479,7 @@ metadata:
     Serves the application's tools, resources and prompts to an MCP client over
     standard input and output — the shape a desktop client or editor expects when it
     launches a server as a child process.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-server.mjs&local_path=./nodejs/src/index.ts#StdioServerController]
 schema:
   type: "object"
@@ -564,7 +563,7 @@ metadata:
     Serves the application's tools, resources and prompts to MCP clients over HTTP,
     mounted alongside the rest of an application's routes, with optional per-session
     state for stateful clients.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-server.mjs&local_path=./nodejs/src/index.ts#HttpEndpointController]
 schema:
   type: "object"

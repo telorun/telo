@@ -5,7 +5,7 @@ exports: { kinds: [Knob, Dial] }
 ---
 kind: Telo.Definition
 metadata: { name: Knob, description: A knob entering one property of the shape it is called with. }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   type: object
   additionalProperties: false
@@ -14,7 +14,7 @@ schema: { type: object, additionalProperties: false, properties: { property: { t
 ---
 kind: Telo.Definition
 metadata: { name: Dial, description: A dial over a shape, passing it to each knob. }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false

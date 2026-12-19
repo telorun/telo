@@ -8,16 +8,14 @@ metadata:
   name: NodeTreeKinds
   version: 1.0.0
   description: Fixture kinds holding a condition over a named row value and a map of tag templates evaluated per call.
-exports:
-  kinds: [Probe, Tags]
+exports: { kinds: [Probe, Tags] }
 ---
 kind: Telo.Definition
 metadata:
   name: Probe
   description: Provides the condition it holds — the accessor naming a row value, the schema matched against it and a label.
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   additionalProperties: false
@@ -33,25 +31,20 @@ schema:
             x-telo-context-eval: runtime
             type: object
             additionalProperties: false
-            properties:
-              ip: { type: string }
+            properties: { ip: { type: string } }
           row:
             x-telo-context-eval: accessor
             type: object
             additionalProperties: false
-            properties:
-              amount: { type: integer }
-      properties:
-        at: { x-telo-eval: accessor }
-        label: { type: string }
+            properties: { amount: { type: integer } }
+      properties: { at: { x-telo-eval: accessor }, label: { type: string } }
 ---
 kind: Telo.Definition
 metadata:
   name: Tags
   description: Returns its tag templates, each evaluated against the tag when it is invoked.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Tags
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Tags]
 schema:
   type: object
   additionalProperties: false
@@ -68,5 +61,4 @@ schema:
             tag:
               type: object
               additionalProperties: false
-              properties:
-                code: { type: string }
+              properties: { code: { type: string } }

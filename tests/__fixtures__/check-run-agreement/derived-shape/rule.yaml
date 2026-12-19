@@ -5,16 +5,16 @@ metadata: { name: DerivedShapeRule }
 ---
 kind: Telo.Definition
 metadata: { name: Recording }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
-  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: schema } } }
+  properties: { source: { x-telo-ref: { kind: Telo.Operation, use: schema } } }
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [model, fields]

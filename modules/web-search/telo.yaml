@@ -11,7 +11,7 @@ metadata:
     date, plus an opaque cursor for the next page. Shared failure codes cover bad
     input, denied access, rate limits, exhausted quota and engine failures, so
     callers never depend on one provider.
-requires: { telo: ">=0.96.0" }
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Engine]
   resources: [Query, Results, sealCursor, openCursor, resolveHint, freshnessStart, windowRequest, windowSlice, readPublishedAt]
@@ -31,7 +31,7 @@ metadata:
     cursor while more results are reachable. Language, country and recency are
     hints applied where possible. Bad input, denied access,
     rate limits, exhausted quota and failures are distinct errors.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_INVALID_INPUT:

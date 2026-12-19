@@ -4,15 +4,12 @@
 # through `$ref: telo://Self/Result`, so what the controller receives follows
 # the configuration the process runs in.
 kind: Telo.Application
-metadata:
-  name: ShapeAccessorAgreement
-  version: 1.0.0
+metadata: { name: ShapeAccessorAgreement, version: 1.0.0 }
 variables:
   mode: { env: MODE, type: string, enum: [evaluated, named], default: evaluated }
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Result
+metadata: { name: Result }
 schema:
   type: object
   required: [at]
@@ -23,20 +20,16 @@ schema:
       else: { type: string, x-telo-eval: compile }
 ---
 kind: Telo.Definition
-metadata:
-  name: Probe
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
+metadata: { name: Probe }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   additionalProperties: false
   required: [result]
-  properties:
-    result: { $ref: "telo://Self/Result" }
+  properties: { result: { $ref: "telo://Self/Result" } }
 ---
 kind: Self.Probe
-metadata:
-  name: probe
+metadata: { name: probe }
 result:
   at: !cel "variables.mode"

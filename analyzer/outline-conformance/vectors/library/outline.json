@@ -1,5 +1,5 @@
 {
-  "outlineVersion": 2,
+  "outlineVersion": 3,
   "module": {
     "name": "Payments",
     "kind": "Telo.Library",
@@ -82,7 +82,7 @@
       "kind": "Self.Charge",
       "canonicalKind": "Payments.Charge",
       "module": "Payments",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": [
         {
@@ -115,7 +115,7 @@
       "canonicalKind": "Payments.Journal",
       "module": "Payments",
       "injected": true,
-      "capability": "Telo.Provider",
+      "role": "Telo.Provider",
       "rows": [],
       "edges": [],
       "throws": {
@@ -130,7 +130,7 @@
       "canonicalKind": "Payments.Bank",
       "module": "Payments",
       "injected": true,
-      "capability": "Telo.Provider",
+      "role": "Telo.Provider",
       "rows": [],
       "edges": [],
       "throws": {

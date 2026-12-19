@@ -16,7 +16,7 @@ metadata:
     Fetches a page, reads its import map, and reports for each entry how it is
     addressed and served and which names it exports, and for the page's
     renderer script the bare specifiers it and its chunks import.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./probe.mjs#ImportMap
 inputType:
@@ -37,7 +37,7 @@ kind: Telo.Definition
 metadata:
   name: Diagnostics
   description: Checks a manifest and returns the code of every diagnostic it produced.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./probe.mjs#Diagnostics
 schema:

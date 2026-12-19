@@ -31,7 +31,7 @@ Versioned knowledge graphs in SQLite: named layers over one set of tables, where
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersRevisionsSqlite.NodeTable` | Provider | A `SQLite.Table` for one node type: `table`, `key`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |
 | `GraphLayersRevisionsSqlite.RelationshipTable` | Provider | A `SQLite.Table` for one relationship type: `table`, `sourceColumn`, `targetColumn`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |

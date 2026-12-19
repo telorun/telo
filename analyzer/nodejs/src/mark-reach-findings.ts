@@ -34,7 +34,7 @@ import {
   markedNodes,
   namedShapeResolver,
   writtenNodeIndex,
-  type KindCapability,
+  type KindRoleReader,
   type WrittenAt,
 } from "./contract-mark-reach.js";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
@@ -81,7 +81,7 @@ export interface MarkReachInputs {
   readonly rootModules: ReadonlySet<string>;
   /** Each lifted definition's body units. */
   readonly bodyUnits: ReadonlyMap<ResourceManifest, readonly TemplateBodyUnit[]>;
-  readonly capabilityOf: KindCapability;
+  readonly kindRoleOf: KindRoleReader;
   readonly isNamedShape: (m: ResourceManifest) => boolean;
   /** The branches no configuration takes, each read once. */
   readonly deadBranches: readonly DeadBranchRun[];
@@ -256,7 +256,7 @@ interface Reading {
 type ReadPart = DeclarationPart | RegionPart;
 
 export function markReachFindings(inputs: MarkReachInputs): PassTable {
-  const { union, parts, names, universe, rootModules, capabilityOf, isNamedShape } = inputs;
+  const { union, parts, names, universe, rootModules, kindRoleOf, isNamedShape } = inputs;
   const { space } = union;
   const views = new Map(union.views.map((view, i) => [view as ConditionedDeclaration, i]));
   const units: Unit[] = [];
@@ -499,7 +499,7 @@ export function markReachFindings(inputs: MarkReachInputs): PassTable {
     const resolveRef = namedShapeResolver(requests);
     const out: { diagnostic: AnalysisDiagnostic; family: "sensitive" | "span"; id: string; unreached: boolean; key?: string; order: Order }[] = [];
     const needFields = sensitiveNeedFields(part.manifests);
-    const ctx = { rootModules, capabilityOf, needFields, exported };
+    const ctx = { rootModules, kindRoleOf, needFields, exported };
     const indexed = (annotation: string) => {
       const counters = new Map<ResourceManifest, number>();
       return [...markedNodes(part.manifests, annotation)].filter(([, written]) => inUnit(unit, part, written.manifest, written.path, witness)).map(([node, written]) => {
@@ -532,7 +532,7 @@ export function markReachFindings(inputs: MarkReachInputs): PassTable {
           order: orderOf(unit, part, written.manifest, [index, issue++]),
         }),
       );
-      spanMarkIssues(node, written, capabilityOf, exported, resolveRef, report);
+      spanMarkIssues(node, written, kindRoleOf, exported, resolveRef, report);
     }
     let condition = TRUE;
     for (const name of looked) condition = space.and(condition, world.nameClass(name));

@@ -8,8 +8,8 @@ description: Add new resource kinds to Telo — declare a Telo.Definition, imple
 
 Everything Telo runs is a resource of some *kind* — `Http.Server`, `Telo.Sequence`, `Console.WriteLine`. A module adds new kinds to the runtime. Each kind has two halves:
 
-1. **Declaration** — one `Telo.Definition` document per kind in the module's `telo.yaml`. It registers the kind, names its [capability](/reference/kernel/capabilities), points at a controller, and declares the typed input/output schemas.
-2. **Implementation** — a *controller* package (Node.js, Rust, …) that exports a `create()` function returning an instance which implements the capability's method.
+1. **Declaration** — one `Telo.Definition` document per kind in the module's `telo.yaml`. It registers the kind, names its [role](/reference/kernel/capabilities), points at a controller, and declares the typed input/output schemas.
+2. **Implementation** — a *controller* package (Node.js, Rust, …) that exports a `create()` function returning an instance which implements the role's entry point.
 
 The kernel binds them: when a resource of your kind is initialized, it loads the controller named by the definition's PURL and calls `create()` to get the live instance.
 
@@ -116,7 +116,7 @@ Add a `Telo.Definition` document for the new kind:
 kind: Telo.Definition
 metadata:
   name: WriteLine
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/console.mjs&local_path=./nodejs/src/index.ts#WritelineController
 inputType:
@@ -134,7 +134,7 @@ schema:
   additionalProperties: false
 ```
 
-- **`capability`** — the lifecycle role the kernel will drive (`Telo.Invocable` here). See the [capability list](/reference/kernel/capabilities).
+- **`extends`** — what the kind is. Its chain ends in the role the kernel drives (`Telo.Operation` here). See the [roles](/reference/kernel/capabilities).
 - **`controllers`** — a [Package URL](/reference/kernel/controllers) locating the implementation. `pkg:telo/local/js` means the controller **ships inside the module's own artifact** as a bundle: `path=` is the built `.mjs` a published module carries, and `local_path=` is the TypeScript source it was built from, which the kernel builds on demand while the module is a working copy (Step 3). List one PURL per format or platform to ship a polyglot kind.
 
   A module is **one bundle**, and `#WritelineController` names the export inside it that this kind's controller is. Every kind of a module therefore points at the same `path=` / `local_path=` and differs only in its fragment. That is what keeps a module's shared state one module scope: two bundles compiled from one source file are two scopes, and anything the module keeps beside its instances — a registry, a `WeakMap` — silently becomes two of them.
@@ -185,12 +185,12 @@ export async function create(
 
 > **State shared across one application.** One process may run several kernels — a child manifest started through `ctx.runtime.run` or `App.Instance` is a kernel of its own in the same process unless it asks for `isolation: process`, and a host embedding the kernel may build more than one, each loading the same controller bundle — so a module-level variable is shared by every application in the process. In-process state that every resource of one application must share (a registry, an in-memory channel) is keyed by `ctx.kernelInstanceId`: an opaque string naming the kernel that owns the resource, unique in the process, kept for the kernel's whole life (a reload keeps it) and never reused.
 
-The instance implements the method that matches the declared capability:
+The instance implements the method the kind's role is entered by:
 
-| Capability | Implement | For |
+| Role | Implement | For |
 |---|---|---|
-| `Telo.Invocable` | `invoke(inputs, ctx?)` | request handlers, queries |
-| `Telo.Runnable` | `run(ctx?)` | one-shot tasks, pipelines |
+| `Telo.Operation` | `invoke(inputs, ctx?)` | request handlers, queries |
+| `Telo.Task` | `run(ctx?)` | one-shot tasks, pipelines |
 | `Telo.Provider` | `init?()` + `provide()` | config / secret / value sources |
 | `Telo.Service` | `init()` + `run()` | long-lived servers, pools |
 | `Telo.Mount` | mounted into a Service | HTTP APIs, middleware |
@@ -400,6 +400,6 @@ To make the module discoverable, register its ref with the [hub](https://hub.tel
 ## See also
 
 - [Resource Definition](/reference/kernel/resource-definition) — every `Telo.Definition` field and `x-telo-*` annotation.
-- [Capabilities](/reference/kernel/capabilities) — the lifecycle roles a kind can take.
+- [Roles](/reference/kernel/capabilities) — the lifecycle roles a kind can take.
 - [Controllers](/reference/kernel/controllers) — PURL format, `local_path`, entry resolution, and the loader contract.
 - [Node.js SDK](/extend/sdk/nodejs) · [Rust SDK](/extend/sdk/rust) — the per-language authoring surface.

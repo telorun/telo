@@ -7,13 +7,13 @@ schema: { type: object, additionalProperties: false, properties: { shape: { type
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Type
+extends: Telo.Type
 inputType: !ref KnobInputs
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Type
+extends: Telo.Type
 inputType: !ref KnobInputs
 schema:
   type: object

@@ -10,7 +10,7 @@ const applicationSchema = {
     targets: {
       type: "array",
       items: {
-        "x-telo-ref": { kind: ["Telo.Runnable", "Telo.Service"], use: "call" },
+        "x-telo-ref": { kind: ["Telo.Task", "Telo.Service"], use: "call" },
         anyOf: [
           { type: "string" },
           {

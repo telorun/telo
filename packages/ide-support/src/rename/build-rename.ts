@@ -148,7 +148,7 @@ export function buildRename(
 
 type SymbolOrRefusal = RenameSymbol | { reason: string };
 
-/** Steps and config keys are values; a resource is whatever its capability makes
+/** Steps and config keys are values; a resource is whatever its role makes
  *  it — a named shape's name is a type. */
 function nameLevelOf(symbol: RenameSymbol, mod: LoadedModule, analysis: ManifestAnalysis | undefined): NameLevel {
   if (symbol.kind !== "resource" || !analysis) return "value";

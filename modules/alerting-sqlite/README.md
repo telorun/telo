@@ -10,7 +10,7 @@ An alert manager kept in the SQLite database beside the application's own data: 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertingSqlite.AlertTable` | Provider | A `SQLite.Table` holding alerts: `table`. Every column and index is internal. |
 | `AlertingSqlite.AlertGroupTable` | Provider | A `SQLite.Table` holding alert groups and their leases: `table`. |

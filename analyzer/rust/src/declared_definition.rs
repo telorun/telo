@@ -228,10 +228,10 @@ mod tests {
 
     fn definitions() -> Vec<(Value, &'static str)> {
         vec![
-            (json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "capability": "Telo.Invocable" }), "kv"),
-            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "capability": "Telo.Invocable" }), "kv"),
-            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Private" }, "capability": "Telo.Invocable" }), "kv"),
-            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Lru" }, "capability": "Telo.Invocable" }), "cache"),
+            (json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "extends": "Telo.Operation" }), "kv"),
+            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "extends": "Telo.Operation" }), "kv"),
+            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Private" }, "extends": "Telo.Operation" }), "kv"),
+            (json!({ "kind": "Telo.Definition", "metadata": { "name": "Lru" }, "extends": "Telo.Operation" }), "cache"),
         ]
     }
 

@@ -46,7 +46,7 @@ function controllerModule(extra: string[] = []): string {
     "kind: Telo.Definition",
     "metadata:",
     "  name: Store",
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "controllers:",
     "  - pkg:telo/local/js?path=./nodejs/vault.mjs&local_path=./nodejs/src/index.ts#Store",
     "schema: { type: object }",

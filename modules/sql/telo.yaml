@@ -10,7 +10,7 @@ metadata:
     parameters bound safely, build a SELECT from structured parts instead of raw text,
     group writes into an all-or-nothing transaction, and apply versioned schema
     migrations at start-up.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind. Before 0.82.1 `x-telo-referrer-rules` `peers:` is ignored and its rules are reported as defects."
@@ -33,7 +33,7 @@ metadata:
     and write through it rather than invoked itself. Each engine supplies its own,
     fixing the native parameter-binding style so statements written against it stay
     engine-neutral.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -43,7 +43,7 @@ metadata:
     interpolated into the statement are bound as parameters rather than spliced into
     the text, so queries stay injection-safe, and the query can join an open
     transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sql.mjs&local_path=./nodejs/src/index.ts#SqlQueryController]
 schema:
   type: object
@@ -102,7 +102,7 @@ metadata:
     many rows it affected, without reading rows back. Interpolated values bind as
     parameters instead of being spliced into the text, and the statement can join an
     open transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sql.mjs&local_path=./nodejs/src/index.ts#SqlCommandController]
 schema:
   type: object
@@ -163,7 +163,7 @@ metadata:
     Wraps a body of work in a database transaction: opens one, runs the work, then
     commits on success or rolls back if it fails. Queries and statements join it by
     reference, so a group of writes becomes all-or-nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sql.mjs&local_path=./nodejs/src/index.ts#SqlTransactionController]
 # A throw from the body rolls the transaction back and propagates unchanged, so
 # what the transaction can throw is what its body can.
@@ -180,9 +180,9 @@ schema:
       title: Steps
       description: Resource executed inside the transaction.
       x-telo-ref:
-        # Telo.Executable, not Telo.Invocable: a Run.Sequence body is the whole
-        # point, and the direct-statement shape the narrower constraint allowed
-        # is an init-order cycle against the statement's own `transaction:` ref.
+        # Anything a flow can run; the body is usually a Telo.Sequence, since a
+        # statement named directly is an init-order cycle against its own
+        # `transaction:` ref.
         kind: Telo.Executable
         use: call
         inputs: /inputs
@@ -217,7 +217,7 @@ metadata:
     columns, filters, grouping, ordering, distinct, limit and offset. Filter values
     and paging come from the call's inputs and bind as parameters, so the query stays
     visually editable and injection-safe.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sql.mjs&local_path=./nodejs/src/index.ts#SqlSelectionController]
 schema:
   type: object
@@ -335,7 +335,7 @@ metadata:
     projects the same enum into the row contract either way.
 # A reconciled schema object like `Table`, not a `Telo.Type`: nothing here is a
 # shape the type system resolves.
-capability: Telo.Provider
+extends: Telo.Provider
 # The structural half the shared reconciler reads; each engine restates it in its
 # own vocabulary.
 schema:
@@ -403,7 +403,7 @@ metadata:
     what the table IS rather than as the steps that built it. Each engine supplies
     its own, in its own full type vocabulary, and projects the row shape to JSON
     Schema so consumers can type the rows they read.
-capability: Telo.Provider
+extends: Telo.Provider
 # The structural half every engine restates in its own vocabulary, declared here
 # so the cross-field rules below, which the shared reconciler enforces at boot for
 # every backend, are stated once rather than per engine.
@@ -616,7 +616,7 @@ metadata:
     removed only once it is provably safe: a dropped object is held until a stated
     number of released versions and a stated time have passed, and is reported with
     its remaining budget until then.
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:

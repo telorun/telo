@@ -52,7 +52,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Sender }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object

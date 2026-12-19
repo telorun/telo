@@ -23,7 +23,7 @@ schema: !if
 ---
 kind: Telo.Abstract
 metadata: { name: Format }
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: input
     schema:
@@ -35,7 +35,6 @@ returns: { schema: { type: string } }
 kind: Telo.Definition
 metadata: { name: Plain }
 extends: Self.Format
-capability: Telo.Callable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Plain]
 deterministic: true
 params:

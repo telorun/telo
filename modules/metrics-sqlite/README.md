@@ -10,7 +10,7 @@ Application metrics kept in the SQLite database beside the application's own dat
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `MetricsSQLite.SeriesTable` | Provider | A `SQLite.Table` holding series identities: `table`. Every column and index is internal. |
 | `MetricsSQLite.PointTable` | Provider | A `SQLite.Table` holding points of every tier: `table`. |

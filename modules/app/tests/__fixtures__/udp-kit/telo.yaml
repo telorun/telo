@@ -9,7 +9,7 @@ exports: { kinds: [Echo, Exchange] }
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/udp-kit.mjs#echo]
 schema:
   type: object
@@ -24,7 +24,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Exchange }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/udp-kit.mjs#exchange]
 schema: { type: object, additionalProperties: false }
 inputType:

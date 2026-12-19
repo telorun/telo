@@ -3,5 +3,5 @@ metadata: { name: StampLib }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, module: Elsewhere }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }

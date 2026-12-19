@@ -4,18 +4,18 @@ metadata: { name: PassesSubkind }
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Type
+extends: Telo.Type
 inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -26,5 +26,4 @@ schema:
 kind: Telo.Definition
 metadata: { name: WideFeed }
 extends: Self.Feed
-capability: Telo.Type
 schema: { type: object, properties: { bin: { type: string } } }

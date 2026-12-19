@@ -20,10 +20,10 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
-| `RateLimit.Guard` | Invocable | Sliding-window check for a `key`; returns a verdict. |
-| `RateLimit.Budget` | Invocable | Windowed **weighted** spend budget; two-phase reserve/settle. |
+| `RateLimit.Guard` | Operation | Sliding-window check for a `key`; returns a verdict. |
+| `RateLimit.Budget` | Operation | Windowed **weighted** spend budget; two-phase reserve/settle. |
 
 ## `RateLimit.Budget` — weighted spend
 

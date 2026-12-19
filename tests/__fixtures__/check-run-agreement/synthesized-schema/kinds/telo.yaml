@@ -5,7 +5,7 @@ exports: { kinds: [Table, Query], resources: [Expression] }
 ---
 kind: Telo.Definition
 metadata: { name: Table, description: A table whose columns are a named shape. }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Inert]
 schema:
   type: object
@@ -33,7 +33,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Query, description: A query grouping a table's columns. }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Inert]
 schema:
   type: object

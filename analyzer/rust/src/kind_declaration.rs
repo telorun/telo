@@ -7,7 +7,7 @@
 //! `Telo.KeyedTranslations` the `Telo.Translations` kind its keys are translated by; Node
 //! synthesizes each one's schema from the document, which is not ported (owed to the need-type
 //! and translations slices). A synthesized [`Definition`] here therefore carries the kind's
-//! identity, capability, parent and controller marker, and no schema: a reader asking for one
+//! identity, parent and controller marker, and no schema: a reader asking for one
 //! gets none and judges nothing, never a schema that is not the kind's.
 
 use serde_json::Value;
@@ -15,13 +15,14 @@ use serde_json::Value;
 use crate::cel_environment_document::is_cel_environment_doc;
 use crate::keyed_translations::{is_keyed_translations_doc, TRANSLATIONS_ABSTRACT};
 use crate::need_type::is_need_type_doc;
+use crate::role_roster::is_roster_entry;
 
 /// The document kinds that are their own definition.
 pub const DEFINITION_KIND: &str = "Telo.Definition";
 pub const ABSTRACT_KIND: &str = "Telo.Abstract";
 
-/// The capability every synthesized kind plays.
-const SYNTHESIZED_CAPABILITY: &str = "Telo.Provider";
+/// The role a need type's synthesized kind extends.
+const NEED_TYPE_PARENT: &str = "Telo.Provider";
 
 /// Which document a synthesized definition is derived from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,14 +100,6 @@ impl<'d> Definition<'d> {
         }
     }
 
-    /// The `capability:` it declares as text; a synthesized kind plays `Telo.Provider`.
-    pub fn capability(&self) -> Option<&str> {
-        match self.synthesized {
-            Some(_) => Some(SYNTHESIZED_CAPABILITY),
-            None => self.document.get("capability").and_then(Value::as_str),
-        }
-    }
-
     /// The kind it specializes: canonical where registration resolved it, else as written.
     pub fn extends(&self) -> Option<&str> {
         if let Some(canonical) = &self.canonical_extends {
@@ -114,7 +107,7 @@ impl<'d> Definition<'d> {
         }
         match self.synthesized {
             Some(Synthesized::KeyedTranslations) => Some(TRANSLATIONS_ABSTRACT),
-            Some(Synthesized::NeedType) => None,
+            Some(Synthesized::NeedType) => Some(NEED_TYPE_PARENT),
             None => self.document.get("extends").and_then(Value::as_str),
         }
     }
@@ -122,10 +115,16 @@ impl<'d> Definition<'d> {
     /// Whether the document declares `extends:` at all, whatever its value.
     pub fn declares_extends(&self) -> bool {
         match self.synthesized {
-            Some(Synthesized::KeyedTranslations) => true,
-            Some(Synthesized::NeedType) => false,
+            Some(_) => true,
             None => self.document.get("extends").is_some(),
         }
+    }
+
+    /// Whether it specializes a kind whose schema it folds: it declares `extends:`, naming
+    /// anything but a roster entry — a role, or `Telo.Executable`, says what the kind IS and
+    /// folds no schema into it.
+    pub fn specializes_a_kind(&self) -> bool {
+        self.declares_extends() && !self.extends().is_some_and(is_roster_entry)
     }
 
     /// The author schema it declares; none for a synthesized kind, whose schema is not derived
@@ -183,9 +182,10 @@ mod tests {
 
     #[test]
     fn a_kind_document_is_its_own_definition() {
-        let doc = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "capability": "Telo.Invocable" });
+        let doc = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "extends": "Telo.Operation" });
         let definition = kind_declaration_of(&doc).expect("declares a kind").declared_in(Some("kv"), Some("/kv/telo.yaml"));
-        assert_eq!((definition.kind(), definition.key(), definition.capability()), ("Telo.Abstract", "kv.Store".to_string(), Some("Telo.Invocable")));
+        assert_eq!((definition.kind(), definition.key(), definition.extends()), ("Telo.Abstract", "kv.Store".to_string(), Some("Telo.Operation")));
+        assert!(!definition.specializes_a_kind());
         assert_eq!(definition.source(), Some("/kv/telo.yaml"));
         assert!(definition.synthesized().is_none() && !definition.is_kernel_implemented());
     }
@@ -194,9 +194,9 @@ mod tests {
     fn a_need_type_declares_a_provider_served_by_the_kernel() {
         let doc = json!({ "kind": "Telo.NeedType", "metadata": { "name": "Access" }, "fields": { "url": { "type": "string" } } });
         let definition = kind_declaration_of(&doc).expect("declares a kind");
-        assert_eq!((definition.kind(), definition.capability()), ("Telo.Definition", Some("Telo.Provider")));
+        assert_eq!((definition.kind(), definition.extends()), ("Telo.Definition", Some("Telo.Provider")));
         assert_eq!(definition.synthesized(), Some(Synthesized::NeedType));
-        assert!(definition.is_kernel_implemented() && definition.schema().is_none() && definition.extends().is_none());
+        assert!(definition.is_kernel_implemented() && definition.schema().is_none());
     }
 
     #[test]
@@ -204,7 +204,7 @@ mod tests {
         let doc = json!({ "kind": "Telo.KeyedTranslations", "metadata": { "name": "Texts" }, "keys": {} });
         let definition = kind_declaration_of(&doc).expect("declares a kind");
         assert_eq!(definition.extends(), Some("Telo.Translations"));
-        assert!(definition.declares_extends());
+        assert!(definition.declares_extends() && definition.specializes_a_kind());
     }
 
     #[test]

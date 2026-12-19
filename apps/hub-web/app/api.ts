@@ -187,7 +187,8 @@ export interface KindInfo {
   ref?: string;
   /** Declared by another module and passed through this one's `exports.kinds`. */
   reexported?: boolean;
-  capability: string;
+  /** `Telo.<Name>`; null where the kind reaches no role. */
+  role: string | null;
   abstract?: boolean;
   description: string;
   extends?: { kind: string; ref: string };
@@ -526,7 +527,8 @@ export interface Implementation {
   ref: string;
   version: string;
   kind: string;
-  capability: string;
+  /** `Telo.<Name>`; null where the kind reaches no role. */
+  role: string | null;
   description: string;
 }
 

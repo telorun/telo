@@ -1,5 +1,5 @@
 ---
-description: "Yaml.Parse — Telo.Invocable that parses a UTF-8 YAML string into the JS values declared by each document. Multi-doc-aware."
+description: "Yaml.Parse — Telo.Operation that parses a UTF-8 YAML string into the JS values declared by each document. Multi-doc-aware."
 sidebar_label: Yaml.Parse
 ---
 

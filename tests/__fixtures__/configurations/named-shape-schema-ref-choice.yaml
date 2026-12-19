@@ -11,6 +11,6 @@ then: { kind: Telo.JsonSchema, schema: { type: object } }
 ---
 kind: Telo.Definition
 metadata: { name: Handler }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Handler]
 schema: { type: object, properties: { payload: { $ref: "telo://Self/Payload" } } }

@@ -19,7 +19,7 @@ const TYPE_FIELD = { "x-telo-ref": { kind: "Telo.Type", use: "schema" } };
 const COLLECTION = {
   kind: "Telo.Definition",
   metadata: { name: "Collection", module: "test-fx" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: { model: TYPE_FIELD, key: { type: "string", default: "id" } },
@@ -32,7 +32,7 @@ const KEYED = { from: "/collection/model", member: "/key" };
 const EDITOR = {
   kind: "Telo.Definition",
   metadata: { name: "Editor", module: "test-fx" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {
@@ -46,7 +46,7 @@ const EDITOR = {
 const MERGER = {
   kind: "Telo.Definition",
   metadata: { name: "Merger", module: "test-fx" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {

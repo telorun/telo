@@ -28,6 +28,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import {
   analyzerContractScope,
   resolveContract,
+  unansweredSchema,
   type ContractScope,
 } from "./invocation-contract.js";
 import type { ReachSite } from "./reach-sites.js";
@@ -52,6 +53,7 @@ export function producedOutputContract(
   defs: DefinitionLookup,
 ): Record<string, any> | undefined {
   return (
+    unansweredSchema(definition, scope.resolveDefinition) ??
     resolveContract("outputType", target, definition, scope)?.schema ??
     valueDerivedContract(
       target,

@@ -12,7 +12,7 @@ describe("Telo.Definition template bodies: tagged-CEL parity", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         required: ["table"],
@@ -39,7 +39,7 @@ describe("Telo.Definition template bodies: tagged-CEL parity", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         required: ["table"],
@@ -66,7 +66,7 @@ describe("Telo.Definition template bodies: tagged-CEL parity", () => {
     const taggedDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "T", module: "m" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { table: { type: "string" } } },
       resources: [{ kind: "X", metadata: { name: "body" }, a: makeTaggedSentinel("cel", "self.tabel") }],
       run: makeTaggedSentinel("ref", "body"),
@@ -75,7 +75,7 @@ describe("Telo.Definition template bodies: tagged-CEL parity", () => {
     const untaggedDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "U", module: "m" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { table: { type: "string" } } },
       resources: [
         { kind: "X", metadata: { name: "body" }, a: makeTaggedSentinel("interpolate", "t ${{ self.tabel }}") },

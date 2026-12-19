@@ -12,7 +12,7 @@ exports: { kinds: [Client], resources: [client] }
 ---
 kind: Telo.Definition
 metadata: { name: Client }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 inputType: { type: object, properties: { output: { type: ${type} } }, required: [output] }
 resources:

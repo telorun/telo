@@ -11,7 +11,7 @@ metadata:
     addresses with last-modified time, change frequency and priority. Resolves
     relative links, tells whether each lies within the sitemap's own scope,
     reports a damaged entry without losing the rest, and refuses oversized files.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl` and `isUrlValue`, which an older runtime lacks, so the controller fails to load."
@@ -79,7 +79,7 @@ metadata:
     or a plain-text list, and a stream of its entries in order, each address
     absolute and marked in or out of scope. Fails when the content is not a sitemap
     or exceeds 50,000 entries or 50 MiB uncompressed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sitemap.mjs&local_path=./nodejs/src/index.ts#Parse]
 throws:
   codes:

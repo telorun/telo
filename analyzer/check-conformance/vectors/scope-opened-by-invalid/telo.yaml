@@ -3,7 +3,7 @@ metadata: { name: OpenedBy }
 ---
 kind: Telo.Definition
 metadata: { name: Shape }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
@@ -12,7 +12,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Malformed }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

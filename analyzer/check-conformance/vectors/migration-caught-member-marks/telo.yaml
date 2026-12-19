@@ -3,7 +3,7 @@ metadata: { name: CaughtApp }
 ---
 kind: Telo.Definition
 metadata: { name: Guarded }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

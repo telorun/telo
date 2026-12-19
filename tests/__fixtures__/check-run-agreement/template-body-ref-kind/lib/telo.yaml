@@ -7,7 +7,7 @@ exports: { kinds: [Wrapper] }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Telo.Value, metadata: { name: value }, value: thing }
@@ -15,7 +15,7 @@ invoke: !ref value
 ---
 kind: Telo.Definition
 metadata: { name: User }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Telo.Value, metadata: { name: value }, value: user }
@@ -23,7 +23,7 @@ invoke: !ref value
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { src: { x-telo-ref: { kind: Self.Thing, use: call } } }
@@ -37,7 +37,7 @@ metadata: { name: owner }
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Self.User, metadata: { name: user } }

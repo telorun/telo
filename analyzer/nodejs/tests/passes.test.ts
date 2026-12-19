@@ -45,7 +45,7 @@ schema: ${RACK_INPUTS}
 ---
 kind: Telo.Definition
 metadata: { name: Bin }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -60,7 +60,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -70,14 +70,14 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:${contract(v.contract, "KnobInputs", KNOB_INPUTS)}
 schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Rack }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:${contract(v.contract, "RackInputs", RACK_INPUTS)}
 schema:
@@ -94,7 +94,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -106,7 +106,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

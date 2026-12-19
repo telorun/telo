@@ -18,7 +18,7 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: Cell }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   x-telo-context:
@@ -36,7 +36,7 @@ schema: { type: object, properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Read }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
   type: object

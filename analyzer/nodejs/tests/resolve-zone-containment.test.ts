@@ -9,7 +9,7 @@ import { containmentIndex, findZoneRegions } from "../src/resolve-zone-containme
 const transactionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Transaction", module: "sql" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -29,14 +29,14 @@ const transactionDef = {
 const connectionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "sql" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: {} },
 };
 
 const echoDef = {
   kind: "Telo.Definition",
   metadata: { name: "Echo", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: {} },
 };
 
@@ -46,7 +46,7 @@ const echoDef = {
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -77,7 +77,7 @@ const sequenceDef = {
 const workflowDef = {
   kind: "Telo.Definition",
   metadata: { name: "Workflow", module: "durableLocal" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     $defs: {
@@ -106,7 +106,7 @@ const workflowDef = {
 const detachDef = {
   kind: "Telo.Definition",
   metadata: { name: "Detach", module: "run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {

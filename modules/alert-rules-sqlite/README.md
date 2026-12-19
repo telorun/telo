@@ -10,7 +10,7 @@ Scheduled alerting and recording rules kept in the SQLite database beside the ap
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertRulesSqlite.GroupTable` | Provider | A `SQLite.Table` holding rule groups, their leases and saved versions: `table`. Every column and index is internal. |
 | `AlertRulesSqlite.StateTable` | Provider | A `SQLite.Table` holding each series' pending and firing state: `table`. |

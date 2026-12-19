@@ -16,7 +16,7 @@ metadata:
     Serves a list of rows held in memory as a paginated, sortable, filterable
     collection with item routes, refusing a record that lacks a required
     property with the request-validation envelope.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./collection.mjs#Collection]
 schema:
   type: object

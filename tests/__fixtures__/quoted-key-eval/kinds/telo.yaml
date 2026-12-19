@@ -9,7 +9,7 @@ kind: Telo.Definition
 metadata:
   name: Echo
   description: Returns its dotted field, evaluated when it is invoked, and its nested field as written.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./echo.mjs#Echo]
 schema:
   type: object

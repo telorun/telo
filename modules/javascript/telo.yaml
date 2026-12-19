@@ -10,6 +10,7 @@ metadata:
     value becomes the result, with optional typed inputs and outputs. An escape hatch
     for one-off glue and for reaching runtime APIs nothing else exposes — prefer a
     declarative resource wherever one exists.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Script] }
 ---
 kind: "Telo.Definition"
@@ -30,7 +31,7 @@ metadata:
       Inline JavaScript is opaque to every guarantee the runtime rests on — it
       cannot be type-checked and it cannot be rendered in a visual editor. Move
       the logic into a resource kind.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/javascript.mjs&local_path=./nodejs/src/index.ts#Script]
 schema:
   type: "object"

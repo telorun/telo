@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: The authoring agent states what a kind is with `extends:` and no longer writes
+  `capability:`, `Telo.Invocable` or `Telo.Runnable`.

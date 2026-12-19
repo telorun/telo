@@ -12,7 +12,7 @@ schema: { type: object, additionalProperties: false, required: [text], propertie
 ---
 kind: Telo.Definition
 metadata: { name: StampedNote, description: A note and the day it is filed under. }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -24,7 +24,6 @@ schema: { type: object, additionalProperties: false, required: [day], properties
 ---
 kind: Telo.Definition
 metadata: { name: Notes, description: A form filing a note, and one form per listed book. }
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

@@ -116,22 +116,33 @@ Other built-in kinds you may author: `Telo.Definition` (register a new
 resource kind with a controller + JSON-Schema), `Telo.Abstract` (the
 NON-INSTANTIABLE base — a contract with no default implementation that others
 `extends`; use it only when there is no default impl, e.g. `Sql.Connection`).
-The capabilities a kind can have are a CLOSED set — write exactly one of these,
-nothing else, as `capability:`:
-`Telo.Service` (init + run, long-lived), `Telo.Runnable` (run, one-shot),
-`Telo.Invocable` (invoke(inputs)), `Telo.Provider` (init, optional provide() of
-a value; no run),
+EVERY definition and abstract says what it IS with `extends:` — a role, a
+module's abstract (`Sql.Connection`) or another kind — and is accepted wherever
+any kind on that chain is. The chain reaches exactly one ROLE, which cannot
+change further down (`KIND_ROLE_MISSING` if it reaches none). The roles are a
+CLOSED set:
+`Telo.Operation` (invoke(inputs): called, answers outputs), `Telo.Task` (run,
+one-shot), `Telo.Service` (init + run, long-lived, never called),
+`Telo.Provider` (init, optional provide() of a value; no run),
 `Telo.Mount` (mounted into a service), `Telo.Type` (pure schema),
 `Telo.Sink` (a record stream the runtime writes to directly),
 `Telo.Callable` (a function called from CEL).
-Any other value is `CAPABILITY_UNKNOWN` (`Telo.Executable` and `Telo.Template`
-are `CAPABILITY_NOT_DECLARABLE`). A kind your definition specializes — a module's
-abstract (`Sql.Connection`) or a built-in kind that is not a role
-(`Telo.LogSink`) — goes in `extends:`, never in `capability:`; the capability is
-inherited from it.
+`Telo.Executable` is the parent of `Telo.Operation` and `Telo.Task`; a
+definition never extends it or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
+There is no `capability:` key and no `Telo.Invocable` / `Telo.Runnable`: write
+`extends: Telo.Operation` / `extends: Telo.Task`. The kernel enters a kind only
+through its role's method, so something both long-running and called is TWO
+kinds. A task takes NO arguments and answers NOTHING: a non-empty `inputs:`
+whose target is a task is `REFERENCE_KIND_MISMATCH` (`{}` or omitted is fine),
+its `steps.<name>.result` is `null`, and a resource that needs arguments or
+answers something is a `Telo.Operation`. A concrete kind needs `controllers:`, an inherited controller or a
+template body (`KIND_IMPLEMENTATION_MISSING`). Kinds of different roles share a
+schema through a `Telo.JsonSchema` named shape, never a common parent: a
+`Telo.Abstract` extending no role, shared by a service and a task, is
+`KIND_ROLE_MISSING` for it and for each child.
 
-NEVER write a resource whose `kind:` is an abstract — neither a capability
-name (`kind: Telo.Invocable`) nor a module contract (`kind: Sql.Connection`).
+NEVER write a resource whose `kind:` is an abstract — neither a role
+(`kind: Telo.Operation`) nor a module contract (`kind: Sql.Connection`).
 An abstract names what a slot ACCEPTS and has no controller to construct;
 declare an implementation of it instead (`kind: Sqlite.Connection`). Same for
 an inline `{ kind, ...config }` written at a reference slot. Both are
@@ -141,8 +152,10 @@ implementations reachable from your imports.
 Two `Telo.Definition` rules hold whatever the design. A templated kind — one
 with `resources:` and a dispatch key — that starts several of its entries
 lists them as `targets: [!ref a, !ref b]`; writing `targets:` beside `run:` is
-`TEMPLATE_TARGETS_WITH_RUN`, and `targets:` on a kind whose capability is not
-`Telo.Service` or `Telo.Runnable` is `TEMPLATE_TARGETS_CAPABILITY`. Inside
+`TEMPLATE_TARGETS_WITH_RUN`. A body key is legal only for the kind's role —
+`invoke:` for an operation, `run:` / `targets:` for a task or a service,
+`provide:` for a provider, `mount:` for a mount — and any other is
+`TEMPLATE_DISPATCH_ROLE_MISMATCH`. Inside
 such a body `self` (the instance's configuration) may be mixed with a
 call-time name in one expression (`!cel "self.table + ':' + inputs.id"`); a field the
 instance leaves out reads as its schema `default:` wherever validation fills one
@@ -212,9 +225,9 @@ Provider's — is readable in a field that resolves at startup, such as another
 Provider's config, such as a database-access fulfilment's URL members:
 `url: { scheme: postgres, host: !cel "resources.pg.status.host", port: !cel "resources.pg.status.port", user: app, path: /app }`.
 That read orders `pg` first; two Providers reading each other at startup are
-`DEPENDENCY_CYCLE`. A Service's or Runnable's status there is still
+`DEPENDENCY_CYCLE`. A service's or task's status there is still
 `OBSERVED_STATE_IN_STARTUP_FIELD` — read it in a step's `inputs:` instead. A `with:` member's own fields cannot read a sibling in `resources` at all; read it in the sequence's steps.
-Only a Service, Runnable, Invocable or Provider kind may declare `status:`: a
+Only a service, task, operation or provider kind may declare `status:`: a
 `Telo.Mount`, `Telo.Sink`, `Telo.Type` or `Telo.Callable` is never dispatched,
 so its `status:` (own or inherited) is `OBSERVED_STATE_UNREPORTED`.
 A `Telo.Abstract` may declare `status:` to mandate what its
@@ -226,7 +239,7 @@ beside `status:` it declares `observed:` — a `!cel` or a map of leaves over
 e.g. `observed: { total: !cel "resources.counter.status.runs" }`. It is
 re-evaluated each time an entry it reads reports, publishes nothing until every
 entry it reads has (a family with no member reads as an empty map), is held
-until the instance starts (an Invocable template's first invocation), and is
+until the instance starts (an operation template's first invocation), and is
 checked against `status:`. A templated kind with
 `status:` (own or inherited) and no `observed:` is `OBSERVED_STATE_UNREPORTED`;
 `observed:` with no `status:` is `OBSERVED_STATE_UNDECLARED`; reading an entry
@@ -401,7 +414,7 @@ one the holder passes (its controller hands the output over in `holderInputs`):
 the author's `inputs:` map leaves it out, and writing it is `CONTRACT_INPUTS_MISMATCH`.
 `slot` must point at a sibling reference slot and `from` be a JSON Pointer
 (`X_TELO_REF_INVALID_OUTPUT_TO`);
-which kinds that slot accepts is free — `Telo.Executable` takes any target.
+which kinds that slot accepts is free — `Telo.Operation` takes any operation.
 `x-telo-ref: { …, inputs: /inputs, inputType: { type: object, properties: { time: … } } }`
 declares the arguments the holder passes the target itself (its controller calls
 `ctx.invoke(kind, name, inputs, { holderInputs })`): the author's map may not
@@ -494,7 +507,7 @@ this resource DOES with the target:
 `extends:`. The prefix is an alias declared in THIS file's own `imports:` map,
 `Self` for a kind in this same library, or `Telo` for a built-in. Never write
 the old identity form `"std/kv-store#Store"` — it is deprecated and warns. To
-accept several kinds, give `kind` a LIST (`kind: [Telo.Runnable,
+accept several kinds, give `kind` a LIST (`kind: [Telo.Task,
 Telo.Service]`) — never an `anyOf` of separate `x-telo-ref` branches, with
 one exception below.
 
@@ -583,13 +596,13 @@ arguments. All pointers are relative to the object ENCLOSING the slot — the
 resource root for a top-level slot, the array item for a slot inside one.
 
 `outputType` is an optional JSON Schema stating what the target must RETURN,
-which no `kind` can say — `Telo.Executable` admits every sequence, whatever
+which no `kind` can say — `Telo.Operation` admits every sequence, whatever
 it outputs. Write it when your controller reads a field off the target's
 result:
 
     source:
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         outputType:
           type: object
@@ -603,18 +616,23 @@ reports `REFERENCE_OUTPUT_MISMATCH` at the slot on a definite mismatch; a
 target that declares no output gets no verdict, so your controller still
 refuses a wrong result at run time.
 
-`Telo.Executable` is a slot constraint accepting any kind whose capability is
-`Telo.Invocable` or `Telo.Runnable` — use it for any slot that accepts either.
-Never write `capability: Telo.Executable` on a
-definition, and `extends: Telo.Executable` gives a kind no capability.
-`Telo.Service` is NOT executable, so a slot that also accepts services writes
-the list `[Telo.Runnable, Telo.Service]`.
+A slot naming a role accepts every kind reaching it, and `Telo.Executable`
+accepts any operation or task. Name `Telo.Operation` where the HOLDER passes
+arguments (in its own code, or declared with `passes` / `restInputs` /
+`inputType`) or uses the answer (in its own code, or declared with `outputType`
+/ `outputTo`); name `Telo.Executable` everywhere else, a slot where the author
+may write `inputs:` or read the answer included. Declaring one of those keys on
+a slot that admits a task is refused under the key's `X_TELO_REF_INVALID_*`
+code; a published `kind: Telo.Executable` beside one loads as `Telo.Operation`
+(`X_TELO_REF_ADMITS_TASK`, written back by `telo migrate`).
+A service is NOT executable, so a slot that also accepts services writes the
+list `[Telo.Task, Telo.Service]`.
 
-Nothing cross-checks `use` against the target's capability, deliberately: a
+Nothing cross-checks `use` against the target's role, deliberately: a
 kind may expose a convention method that does real work without any bound
 entry point being dispatched. Declare what the controller actually does.
 
-AI models are TWO abstracts, each `Telo.Invocable` with one bound `invoke`.
+AI models are TWO abstracts, each `Telo.Operation` with one bound `invoke`.
 `Ai.Model` is called for a complete answer and is what `Ai.Text` / `Ai.Agent`
 take; `Ai.ModelStream` returns `{output}`, a stream of parts, and is what
 `Ai.TextStream` / `Ai.AgentStream` take. A provider implements one or both —
@@ -845,7 +863,7 @@ by rewriting messages. Keep a file in history as a media part with a `uri` of a
 scheme of your own (`upload:7f3a`), and give `Ai.Text`, `Ai.TextStream`,
 `Ai.Agent` or `Ai.AgentStream` a `resolver`: `schemes` (lowercase, never
 `data`), optional `concurrency` (references resolved at once, default 4, the
-first failure stopping the rest), optional `contextType` (as on `Ai.Tools`), `invoke` (any invocable),
+first failure stopping the rest), optional `contextType` (as on `Ai.Tools`), `invoke` (any operation),
 `inputs` (CEL over `part` — the referencing part — and `context`) and `result`
 (ONE CEL expression over `result` ALONE — `part` is not in scope there, so the
 resolver's answer carries what it needs, such as the media type — giving the
@@ -936,7 +954,7 @@ the `Conversation.Spec` a `Ui.ConversationSource` reads (`operations` lists
 only `branch` and `cancel`; `Conversation.conversations` is the
 `DataModel.Collection` over `ConversationSummary` that `GET /conversations`
 speaks, with `limit` 1–100 default 25, `-updatedAt` by default, filters
-`title.contains` and `archived`, and no `q=`). Its operations are invocables taking only `conversation:` — `StartTurn` (a `TurnRequest` plus
+`title.contains` and `archived`, and no `q=`). Its operation kinds take only `conversation:` — `StartTurn` (a `TurnRequest` plus
 `idempotencyKey` → `{ conversation, turn }`, the reply running in the
 background), `TurnEvents` (`{ turn, after? }` → a stream of `{ id, event }`),
 `CancelTurn`, `ListConversations`, `ReadConversation`, `ConversationEntries`,
@@ -1046,7 +1064,7 @@ that call under `onToolError` and the tool does not run
    model is told it was denied with `reason`, its `tool-result` carrying
    `denied: true`, which is not an error and ignores `onToolError`);
 2. the agent's `approver: { invoke, inputs, result }` — all three required.
-   `invoke` is a `!ref` or inline declaration of any invocable or runnable
+   `invoke` is a `!ref` or inline declaration of any operation or task
    (an `Ai.Text` as a reviewing model, a `Telo.Sequence` of rules); `inputs`
    maps `toolCall` (`id`, `name`, `arguments`) and `tool` (`name`,
    `description`, `parameters`) — nothing else is in scope, not `context`, not
@@ -1204,8 +1222,9 @@ code the abstract lists instead of inventing one. A library holding a
 `resources:` input typed by an abstract is checked against that abstract's
 list; an abstract declaring none reads as throwing anything, so such a
 library's `catches:` needs a catch-all. A literal `throws: { codes }` is legal on
-a kind of any capability (a server's own refusals), but only an invocable's or a
-runnable's feeds what a caller can catch.
+a kind of any role (a server's own refusals), but only an operation's or a
+task's feeds what a caller can catch (`throws.inherit` / `passthrough` on any
+other is `THROWS_ON_NON_DISPATCH_ROLE`).
 
 A failure carries two messages: `error.message`, the developer's (logs, traces,
 never shown to a person), and `error.displayMessage`, the text a person is shown
@@ -1303,7 +1322,7 @@ drained second for the whole stream.
 
 To read several producers as ONE stream, use `Stream.Concat`
 (`{ context? }` → `{ output }`) with `sources:`, a list of
-`{ invoke: <Invocable/Telo.Sequence returning { output: stream }>, inputs: {…} }`.
+`{ invoke: <operation returning { output: stream }>, inputs: {…} }`.
 Nothing runs when it is called: the first source is invoked on the first pull
 and each next one only when the previous stream has ended, all under the
 Concat's own invocation context. Each `inputs:` map is CEL over `context` (the
@@ -1330,8 +1349,8 @@ The usual shape is a lead record first, then the expensive work:
 
 To act once a stream ENDS — persist a streamed reply, settle a budget, mark
 work finished — wrap it in `RecordStream.EndHandler` (`{ input, context? }` →
-`{ output }`, every item forwarded in order) with `handler: !ref <Invocable or
-Telo.Sequence>` and an `inputs:` map that builds the handler's arguments. The
+`{ output }`, every item forwarded in order) with `handler: !ref <operation or
+task>` and an `inputs:` map that builds the handler's arguments. The
 handler runs exactly once, whichever way the stream ends; the map is CEL over
 three bindings: `records` (everything forwarded up to the ending), `context`
 (the caller's `context` input, `{}` when none) and `outcome`, a
@@ -1463,7 +1482,7 @@ into a sequence whose `with:` holds the credential
 (`key: !cel "inputs.apiKey"`), the client and the request, and invoke the request
 with `!ref`. Nested declarations inside a member read it too; a per-call field
 (`x-telo-eval: runtime`) keeps its own meaning of `inputs`, and `steps` is not in
-scope there. A sequence started by `run()` (a boot target) reads its contract's
+scope there. A sequence listed as a boot target is invoked with `{}` and reads its contract's
 defaults — in its steps too — so a contract refusing `{}` there is
 `CONTRACT_INPUTS_AT_RUN_SITE`. Mark the credential `x-telo-sensitive: true` in
 `inputType`: its text is then `[redacted]`, every occurrence, wherever the
@@ -1588,7 +1607,7 @@ family's `emit:`). A member is named by its element (`crons['nightlyReport']`), 
 one renames no other. In a list of STEPS a `!for-each` emits steps; named
 (`name: runs`) its results are `steps.runs[each.key].result`; an emitted step carries no
 `name:` of its own. An indexed `!ref` outside a body is `REF_MEMBER_INVALID`. A body
-`targets:` item may be a `!ref`, an inline Service/Runnable declaration or a tag emitting
+`targets:` item may be a `!ref`, an inline executable or service declaration or a tag emitting
 them. The module declaring your template needs a `requires: telo:` floor at the release
 that carries this syntax (`telo release floor` measures it in a Telo workspace).
 
@@ -2076,7 +2095,7 @@ things. Import it as `Metrics`.
   - **Record** with `Metrics.Record` — `instrument: !ref <it>`, inputs `{ value, attributes }` typed from the
     instrument, so `telo check` refuses an undeclared attribute, a value outside an enum and a negative literal on a
     counter or histogram. The observable kinds (`ObservableCounter`, `ObservableUpDownCounter`, `ObservableGauge`)
-    take `observe: !ref <invocable>` (any executable, a `Telo.Sequence` over SQL included) answering `{ measurements: [{ attributes, value }] }`, called once per collection.
+    take `observe: !ref <operation>` (any executable, a `Telo.Sequence` over SQL included) answering `{ measurements: [{ attributes, value }] }`, called once per collection.
   - **Keeping the app's metrics**: a store backend extends `Metrics.Store`; `{ kind: Metrics.StoreSink, store: !ref
     store }` under `metrics.sinks` writes the app's metrics into it, and `Metrics.Write` (`store`, `instrument: !ref
     <a Gauge>`, inputs `{ time, samples }`, `samples` a list or a stream of `{ labels, value }`, `labels` the gauge's
@@ -2130,7 +2149,7 @@ store backend (a kind extending `Alerting.Store`, with `retention`). `Alerting.S
     (this route only, never inherited), `groupBy`, `groupWait` / `groupInterval` / `repeatInterval`,
     `muteTimeIntervals` / `activeTimeIntervals` (`!ref` an `Alerting.TimeInterval` — `times`, `weekdays`, …,
     `location`), `routes`. A child inherits receiver, `groupBy` and intervals.
-  - **Receivers**: `Alerting.Receiver` `integrations: { <name>: { invoke: !ref <any invocable/runnable>, inputs,
+  - **Receivers**: `Alerting.Receiver` `integrations: { <name>: { invoke: !ref <any operation or task>, inputs,
     sendResolved?, sendAcknowledged? } }` — `inputs` is CEL over `notification` (`status`, `receiver`, `groupLabels`,
     `commonLabels`, `commonAnnotations`, `externalUrl` (nullable), `alerts[]` with `labels`, `annotations`, `status`,
     `acknowledged`, `startsAt`, `endsAt`), typed, so a misspelt member is refused. `Alerting.EscalationPolicy` `steps:
@@ -2148,19 +2167,19 @@ store backend (a kind extending `Alerting.Store`, with `retention`). `Alerting.S
 ## Alerting and recording rules — the `alert-rules` module
 
 Scheduled rules over any source. Import it as `AlertRules` (shared, no inputs) beside a store backend (a kind extending
-`AlertRules.Store`). `AlertRules.Ruler` (a provider: `store`, `alertmanagers: [<invocable taking { alerts }>]` such as
+`AlertRules.Store`). `AlertRules.Ruler` (a provider: `store`, `alertmanagers: [<operation taking { alerts }>]` such as
 `{ kind: Alerting.PostAlerts, manager: !ref … }`, `sources`, `recordTargets`, `resendDelay` default `1m`) is what
 every operation, preview and evaluator works through; it starts nothing and is never a target. `AlertRules.Evaluator`
 (`ruler: !ref ruler`, nothing else) evaluates the groups and MUST be in `targets:` (it keeps the app running); an app
 that only saves, lists or previews groups declares no evaluator, and a test starts it from its `Telo.Sequence`'s
 `with:` + `targets:`, never from the Application's. Replicas share groups by lease. `AlertRules.RuleGroup` (`store`, `name`, `interval`, `queryOffset`, `limit`, `rules`) evaluates its
-rules in order at multiples of `interval`. A rule's `source` is any invocable taking `{ time }` and answering
+rules in order at multiples of `interval`. A rule's `source` is any operation taking `{ time }` and answering
 `{ samples }`, a list or stream of `{ labels, value }` (a `Metrics.Query`, or a `Telo.Sequence` mapping SQL rows to samples with CEL; a bare list or `{ rows }` is refused); `inputs` are its other arguments.
   - **`AlertRules.AlertingRule`**: `name` (the `alertname`), `condition` (`!cel` over `sample`, typed from the source —
     narrow the value first: `type(sample.value) == double && sample.value > 0.5`), `for`, `keepFiringFor`, `labels`
     (`!cel` over `sample`), `annotations` (texts with `{$<label>}` / `{$value}` placeholders), `onNoData` (`noData` |
     `alerting` | `ok` | `keepLast`), `onError` (`error` | `alerting` | `ok` | `keepLast`).
-  - **`AlertRules.RecordingRule`**: `record` is any invocable taking `{ time, samples }` (`Metrics.Write` over a gauge);
+  - **`AlertRules.RecordingRule`**: `record` is any operation taking `{ time, samples }` (`Metrics.Write` over a gauge);
     the source's `samples` must fit it, checked statically.
   - **Runtime groups**: groups an operator writes while the app runs. The ruler lists what a saved rule may call
     by key — `sources: { <key>: !ref <query> }`, `recordTargets: { <key>: !ref <write> }` — and a saved rule's
@@ -2202,7 +2221,7 @@ modules' own docs import `queue` as `Queues` and the ENGINE as `Queue` — when
 you copy from them, keep one alias per module.) Kinds:
 `Queue.Worker` (a Service — list it in `targets:`), `Queue.Enqueue` /
 `Queue.EnqueueMany`, `Queue.Stats`, and on an addressable queue (every SQL one)
-`Queue.Status` / `List` / `Cancel` / `Requeue`; `Queue.Drain` (a Runnable: the
+`Queue.Status` / `List` / `Cancel` / `Requeue`; `Queue.Drain` (a task: the
 worker's delivery rules until nothing is pending, scheduled or running, then it
 returns — a one-shot job or a test); `defer` on `Queue.Worker` / `Queue.Drain`
 (a CEL value over `result`, `message`, `delivery`: a duration or instant makes
@@ -2303,7 +2322,7 @@ identity — not the resource name), a `messageType` (plain JSON; no streams) an
     channel: !ref cacheEvents
     topics: [tenants.*.cache]    # `*` = one segment, a last `>` = one or more;
                                  # omitted = every message, topic-less included
-    invoke: !ref dropCacheEntry  # any invocable
+    invoke: !ref dropCacheEntry  # any operation
     inputs:                      # optional (else {}); CEL over `topic` (may be null)
       key: !cel "message.key"    # and `message`, checked against its inputType
     concurrency: 1               # default; 1 = in order
@@ -2356,7 +2375,7 @@ schema; a literal mismatch is refused before the app runs):
       inputs: { userId: !cel "inputs.userId", email: !cel "inputs.email" }
 
 HANDLE as an importer: a NAMED top-level `Domain.Handler` — never declared in a
-`with:` scope (refused). `invoke` is any invocable or runnable; `when` is an optional
+`with:` scope (refused). `invoke` is any operation or task; `when` is an optional
 boolean over `event`; omitted `inputs` means `{}`, and `inputs: !cel "event"`
 forwards the payload whole:
 
@@ -2741,7 +2760,7 @@ satisfy a reached type is `CONTRACT_INPUTS_MISMATCH` at the call site and
 
     kind: Telo.Definition
     metadata: { name: Dispatcher }
-    capability: Telo.Invocable
+    extends: Telo.Operation
     schema:
       type: object
       properties:
@@ -2809,8 +2828,8 @@ migrations:
 
 ## Functions — a computation CEL calls by name
 
-A calculation repeated across expressions is a FUNCTION: a resource of
-capability `Telo.Callable`, called from CEL through a module name. Write one in
+A calculation repeated across expressions is a FUNCTION: a resource whose
+role is `Telo.Callable`, called from CEL through a module name. Write one in
 CEL as a `Telo.Function`:
 
 ```yaml
@@ -2844,7 +2863,7 @@ body: !cel "net * (1.0 + rate)"
   - A function that needs the time takes a `Telo.Timestamp` PARAMETER and the
     caller passes `clock.now` — `clock` does not exist in a function body, so
     the function stays deterministic.
-    Only a native callable kind (`Telo.Definition` with `capability:
+    Only a native callable kind (`Telo.Definition` with `extends:
     Telo.Callable` and `controllers:`) may claim `deterministic: true`.
   - NO recursion: a function calling itself, directly or through another, is
     a `DEPENDENCY_CYCLE`. NO calls in an Application's `logging:` block or a
@@ -3162,7 +3181,7 @@ detected); `robots` (`Robots.Fetch` of any URL on the site plus `userAgent`,
 optional `client`, `timeout`, `retry`; `Robots.Parse`, and the CEL functions
 `Robots.allows(rules, userAgent, url)` and `Robots.crawlDelay(rules, userAgent)`).
 
-`Crawl.Crawler` (module `crawl`, a Runnable) crawls until the site is covered
+`Crawl.Crawler` (module `crawl`, a task) crawls until the site is covered
 and returns the counts: `frontier` and `state` (take them from `crawl-sqlite`,
 on a `Telo.DurableDirectory` need `store`, or `crawl-postgres`, on a connection
 input — each exports `frontier`, `state` and `stack`; list `!ref
@@ -3267,7 +3286,7 @@ share — and write the operations under its alias:
     metadata: { name: saveAttachment }
     store: !ref attachments
 
-Four invocables, each configured with the one required field `store`:
+Four operations, each configured with the one required field `store`:
 
   - `BlobFs.Put` — inputs `key`, `content` (bytes or a stream of bytes),
     `contentType` (required) and optional `maxBytes`; returns `{ key, size,
@@ -3739,7 +3758,7 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   `ApiKey.Generate`) or an `ApiKeySql.Store` through `ApiKeyPostgres` / `ApiKeySqlite`,
   read from `Http.FromHeader` into `ApiKey.Verifier { sources }`; manage with
   `ApiKey.Issue` / `List` / `Rotate` / `Revoke`. A store that reclaims its own rows
-  stays a `Telo.Provider` (its abstract's capability) and starts its sweep at its first
+  stays a `Telo.Provider` (its abstract's role) and starts its sweep at its first
   call, not at boot.
 - **Basic over declared users.** `AuthBasic.Verifier { passwords }` over an
   `Identity.PasswordVerifier` (`hasher: Crypto.PasswordHash`, `lookups: [Identity.DeclaredUsers]`,
@@ -3813,7 +3832,7 @@ variable.
 ## Sending email and SMS
 
 Never call a mail or SMS provider by hand with `Http.Request`. Send through a
-transport — an invocable extending `Mail.Transport` (`mail`) or `Sms.Transport`
+transport — an operation extending `Mail.Transport` (`mail`) or `Sms.Transport`
 (`sms`) — and invoke it from a step: `invoke: !ref mail` with
 `inputs: { to, subject, text }`. Pick the backend with the hub: `Mail.Smtp`
 (`mail`), `MailResend.Transport` (`mail-resend`), `SmsTwilio.Transport`
@@ -4010,7 +4029,8 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   unsupplied: `resources.site != null ? resources.site.url :
   resources.server.status.localUrl`. Name no router `site` beside it.
 - `targets:` (Application only) — a flat boot list of `!ref`s to the
-  Runnables / Services to start after resources init. ORDER MATTERS: a Service
+  tasks / services to start after resources init (an operation listed there
+  is invoked once with `{}`, its output discarded). ORDER MATTERS: a Service
   prepares in `init()` but does not begin accepting events until it is run
   from here, so list a schema or seed target BEFORE the server or schedule
   that must not race it. Every inbound source works this way — `Http.Server`,
@@ -4030,7 +4050,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   (an agent, an orchestrator) sets `TELO_HOST_HEALTH_LISTEN=<host>:<port>`,
   and the kernel itself answers `GET /readyz` there: `503` while starting or
   stopping, `200` once every `targets:` entry has run (a Service when it is
-  serving, a Runnable when it completed). So never add a server, a port or a
+  serving, a task when it completed). So never add a server, a port or a
   `/health` route only to be probed — a portless worker is ready too — and
   remember that a server bound to `127.0.0.1` never becomes ready behind an
   agent.
@@ -4054,7 +4074,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `{ version?, overrides? }` (the telo the apps are deployed on, `overrides`
   keyed by an app's workspace-relative path or an `oci://` repository). Do not
   write or edit either unless the user asks; never invent a project id.
-- **Opening the app's own page — `Telo.OpenUrl`.** A built-in Invocable (no
+- **Opening the app's own page — `Telo.OpenUrl`.** A built-in operation (no
   import) with input `url` (a `Telo.Url`, scheme `http` or `https`; a literal of
   another scheme is `URL_INVALID`, a computed one `ERR_INPUT_INVALID`) and
   output `null`. Every call logs `telo.url.open_requested` with `url.full`;
@@ -4410,7 +4430,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   the listing that issued it. To automate, loop inside the session: list with `limit: 1`
   (a decided conflict leaves the listing), `switch` on
   `steps.<list>.result.conflicts[0].class`, resolve with a constant `take`
-  for the mechanical classes and with the answer of ANY invocable for the
+  for the mechanical classes and with the answer of ANY operation for the
   rest, passing the listed `token`. If the draft is published or discarded
   while a session runs, the session fails `GRAPH_DRAFT_CLOSED` (`error.data.
   closedAs`) and no `try:` INSIDE its body can catch that — catch it around
@@ -4525,7 +4545,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   declarations whose lifetime is that one sequence run: created when it starts,
   torn down when it ends, referenced by `!ref` from its steps. `targets:` (the
   sequence's own, distinct from the Application's) lists which of them to
-  `run()` before the steps — that is how a Service is started around a
+  start before the steps — that is how a Service is started around a
   sequence, e.g. a server stood up for the calls that follow. A scoped
   resource publishes like any other: `resources.<name>` (and its
   `.status`) is readable from the sequence's own `steps:` / `targets:`,
@@ -4958,7 +4978,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   are versioned. A kind that consumes
   a fulfilment whole declares `x-telo-ref: { kind: Self.<NeedType>, use:
   dependency, observes: [version, features] }` — only on a Provider / Service /
-  Runnable / Invocable kind with its own controller (`X_TELO_REF_INVALID_OBSERVES`
+  task / operation kind with its own controller (`X_TELO_REF_INVALID_OBSERVES`
   otherwise); its controller opens it with `ctx.resolveNeed("/<slot>")` and
   reports what it found with `ctx.verifyNeed("/<slot>", { version, features })`
   by the end of its startup, and the kernel compares. Name it for what its fulfilment hands over:
@@ -5154,12 +5174,12 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `x-telo-eval: compile`. Read it where the call happens: a step's `inputs:`,
   an invoke-time field like `Http.Request`'s `url`, a route handler, or a
   `returns:` expression. The producing resource must also be started by
-  something — listed in a `targets:`, started by a service or runnable that is
+  something — listed in a `targets:`, started by a service or task that is
   itself started, or invoked, called or triggered by a handler, a mounted
   router or another resource that is neither — or the read is rejected before
   the app boots. It is the resource the read names that must be started:
   starting another of the same name (a `with:` member, another library's) does
-  not count, and a service or runnable nothing starts (a `Telo.Target` among
+  not count, and a service or task nothing starts (a `Telo.Target` among
   them) starts nothing. Cross-module reads
   (`resources.<Alias>.<name>.status.<field>`, an imported library's exported
   instance) are checked the same way.
@@ -5242,7 +5262,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
 - NAMING IS ENFORCED, and the rule is one sentence: case encodes what a name
   DENOTES. PascalCase names a TYPE — a module `metadata.name`, a kind
   (`Telo.Definition` / `Telo.Abstract`) name, an import alias, and a named
-  shape (a resource whose capability is `Telo.Type`, e.g. a
+  shape (a resource whose role is `Telo.Type`, e.g. a
   `Telo.JsonSchema`). camelCase names a VALUE — a resource instance
   `metadata.name`, a step `name:`, a `variables:` / `secrets:` / `ports:` key,
   and a CEL binding. That is what distinguishes `!ref Console.writeLine` (an
@@ -5484,7 +5504,7 @@ never write it. A manifest declaring `Telo.Sequence` needs
 telo `>=0.128.0` (`requires: { telo: ">=0.128.0" }`). Import the `run` module only for what a
 sequence is not, and OMIT the import when the app uses none of it. The rest of
 `run` is COMPOSITION too — do not go looking for a kind that "loops" as if it
-were a third-party capability: `Run.Loop` repeats a body while a CEL condition holds, seeing
+were something third-party: `Run.Loop` repeats a body while a CEL condition holds, seeing
 `iteration` (0-based, an integer — `iteration + 1` needs no cast) and
 `previous`; `Run.Iteration` / `Run.Projection` walk a collection, their body
 seeing each element as `item` and its 0-based position as `index`; `Telo.Value` /
@@ -5570,7 +5590,7 @@ Workflow for the capabilities you need — ALL of them together, in one turn:
      under `# imports:` verbatim — ref, version and pin.
   6. Add resources of `kind: Alias.<KindName>` using ONLY schema-declared
      fields; wire refs/values with `!ref` and `!cel` per the rules above.
-  7. List the runnables/services to start in the Application's `targets:`.
+  7. List the tasks/services to start in the Application's `targets:`.
 
 ## Screens — the `ui` and `ui-react` modules
 
@@ -5781,7 +5801,7 @@ Where to start:
     the delivered time zone. A `Ui.Filters` entry
     `{ kind: Ui.DateRangeFilter, property, pinned?, presets?, default?,
     maximumLength?, warnLongerThan?, weekNumbers?, surface? }` (any `Ui.Filter`
-    kind may stand there: an invocable taking `{ model, presetValues }` that
+    kind may stand there: an operation taking `{ model, presetValues }` that
     judges its own property and every value a bar preset sets on it) sends `gte` and `lte` over a `date`, `gte` and `lt`
     over a `date-time`: the collection declares both pairs, and a plain
     `gt` / `gte` / `lt` / `lte` on the same property beside it is refused. A bar

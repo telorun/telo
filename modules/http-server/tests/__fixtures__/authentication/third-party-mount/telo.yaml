@@ -10,7 +10,7 @@ exports: { kinds: [Gate] }
 ---
 kind: Telo.Definition
 metadata: { name: Gate }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./gate.mjs#Gate]
 schema:
   type: object

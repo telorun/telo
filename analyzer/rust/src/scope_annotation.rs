@@ -7,6 +7,8 @@
 
 use serde_json::Value;
 
+use crate::role_roster::{entry_point_of, is_dispatched, role_roster};
+
 use crate::schema_error_report::json_stringify;
 
 /// What one `x-telo-scope` value declares.
@@ -19,9 +21,6 @@ pub struct ScopeAnnotation {
 }
 
 const OBJECT_KEYS: [&str; 2] = ["regions", "openedBy"];
-
-/// The capabilities whose instances have an entry point that opens a scope from a call.
-const DISPATCHING_CAPABILITIES: [&str; 3] = ["Telo.Invocable", "Telo.Runnable", "Telo.Service"];
 
 fn text_items(items: &[Value]) -> Vec<String> {
     items.iter().filter_map(Value::as_str).map(str::to_string).collect()
@@ -64,19 +63,24 @@ pub fn scope_annotation_problem(value: &Value) -> Option<String> {
     }
 }
 
-/// Why a kind of `capability` cannot declare a scope opened by dispatch, when it cannot: only a
-/// kind with `invoke()` or `run()` is dispatched. A capability not yet known is not judged.
-pub fn opened_by_capability_problem(value: &Value, capability: Option<&str>) -> Option<String> {
+/// Why a kind of role `role` cannot declare a scope opened by dispatch, when it cannot: only a kind
+/// whose role is entered by `invoke`, `run` or `start` is dispatched. A role not yet known (an
+/// ancestor not resolved) is not judged.
+pub fn opened_by_role_problem(value: &Value, role: Option<&str>) -> Option<String> {
     let object = value.as_object()?;
     if object.get("openedBy").and_then(Value::as_str) != Some("dispatch") {
         return None;
     }
-    let capability = capability?;
-    if DISPATCHING_CAPABILITIES.contains(&capability) {
+    let role = role?;
+    if is_dispatched(entry_point_of(Some(role))) {
         return None;
     }
+    let mut dispatched: Vec<&str> =
+        role_roster().iter().filter(|entry| entry.declarable && is_dispatched(entry.entry_point)).map(|entry| entry.name.as_str()).collect();
+    dispatched.sort();
     Some(format!(
-        "`openedBy: dispatch` needs a kind whose instances are dispatched — Telo.Invocable, Telo.Runnable or Telo.Service — but its capability is {capability}"
+        "`openedBy: dispatch` needs a kind whose instances are dispatched — one extending {} — but its role is {role}, which the kernel never enters through a dispatch",
+        dispatched.join(", ")
     ))
 }
 

@@ -47,7 +47,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -64,7 +64,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Producer }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 outputType:
@@ -113,7 +113,7 @@ describe("a named shape nested in a contract", () => {
     const { diagnostics } = await analyze(`---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Self.Flow
@@ -149,7 +149,7 @@ schema:
         `---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Self.Flow
@@ -225,7 +225,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -288,7 +288,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:

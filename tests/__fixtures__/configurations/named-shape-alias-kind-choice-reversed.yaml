@@ -6,11 +6,11 @@ variables: { flag1: { env: FLAG_1, type: boolean, enum: [true, false], default: 
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Abstract
 metadata: { name: Journal }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.JsonSchema
 metadata: { name: Target }
@@ -24,7 +24,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Handler]
 schema: { type: object, properties: { target: { $ref: "telo://Self/Target" } } }
 ---

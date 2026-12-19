@@ -373,7 +373,7 @@ export class ZoneContext {
   /**
    * Acceptance for one requirement: the required kind, or any kind the
    * analyzer's one acceptance rule finds assignable to it (`isAssignable`) — a
-   * role by capability, any other kind by `extends:` — so `telo check` and the
+   * kind by its `extends:` chain — so `telo check` and the
    * kernel accept the same entry kinds. Cached per entry kind, so a repeated
    * dispatch through the same shape costs one map lookup.
    */

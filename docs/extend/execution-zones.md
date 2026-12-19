@@ -35,7 +35,7 @@ silently unenforced constraint.
 kind: Telo.Definition
 metadata:
   name: Transaction
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   properties:
     connection:
@@ -48,7 +48,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Command
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   properties:
     transaction:
@@ -436,7 +436,7 @@ An outbox that must be written inside a batch. Uncorrelated, the simpler shape:
 kind: Telo.Definition
 metadata:
   name: Batch
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   properties:
     steps:
@@ -446,7 +446,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Enqueue
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   properties:
     batch:

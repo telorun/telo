@@ -12,7 +12,7 @@ metadata:
     password. One verifier checks a user name and password against them in order
     without the plaintext password entering the application, upgrades weak hashes
     and gives an unknown user the cost of a wrong password.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth, Crypto: ../crypto }
 exports:
   kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]
@@ -53,7 +53,7 @@ metadata:
     Finds a user by its normalized identifier and answers its subject, password
     hash (or none), whether it is disabled and its claims, or that there is no such
     user. Does nothing else.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Abstract
 metadata:
@@ -63,7 +63,6 @@ metadata:
     deleted at run time, with the password hash set, removed or replaced only
     while it is still the one that was verified. Answers lookups like any user
     lookup.
-capability: Telo.Provider
 extends: Self.UserLookup
 ---
 kind: Telo.Definition
@@ -74,7 +73,6 @@ metadata:
     password hash and optional subject and claims. An identifier must already be in
     normal form. A user is never disabled and its hash is never upgraded:
     removing the entry revokes it.
-capability: Telo.Provider
 extends: Self.UserLookup
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#DeclaredUsersController]
 schema:
@@ -121,7 +119,6 @@ metadata:
     Users kept in memory, signed up, listed, changed and deleted at run time. They
     live in one running process and are lost at exit, and each replica holds its own,
     so it fits development, tests and single-instance applications.
-capability: Telo.Provider
 extends: Self.UserStore
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#MemoryUserStoreController]
 schema: { type: object, additionalProperties: false }
@@ -135,7 +132,6 @@ metadata:
     caller or a refusal saying the identifier is unknown, the password wrong or the
     user disabled. Every attempt costs one hash verification. A lookup that cannot
     be read fails the check.
-capability: Telo.Invocable
 extends: Auth.PasswordVerifier
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#PasswordVerifierController]
 throws:
@@ -168,7 +164,7 @@ metadata:
     claims, minting its subject. The identifier is stored in normal form. Refuses
     an identifier the store already holds; a refused call writes nothing. Returns
     the user, never its hash.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#CreateUserController]
 throws:
   codes:
@@ -209,7 +205,7 @@ metadata:
   description: >-
     Reads a stored user by its subject, without its password hash. Refuses a
     subject the store does not hold.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#GetUserController]
 throws:
   codes:
@@ -244,7 +240,7 @@ metadata:
   description: >-
     Lists the stored users in identifier order, one page at a time with an opaque
     cursor and a bounded default page size, without their password hashes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#ListUsersController]
 throws:
   codes:
@@ -286,7 +282,7 @@ metadata:
     replaced whole and disabling sets the time once. A rename takes the normal form
     and keeps the subject. Ends nothing already issued: sessions, API keys and tokens
     stay valid; only future password logins are affected.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#UpdateUserController]
 throws:
   codes:
@@ -327,7 +323,7 @@ metadata:
     Refuses a subject the store does not hold. Ends nothing already issued:
     sessions, API keys and tokens stay valid; only future password logins use the new
     password.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#SetPasswordController]
 throws:
   codes:
@@ -368,7 +364,7 @@ metadata:
     Deletes a stored user by its subject and answers whether one was deleted. Its
     subject is never reused. Ends nothing already issued: sessions, API keys and
     tokens stay valid; only future password logins are refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#DeleteUserController]
 throws:
   codes:

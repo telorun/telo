@@ -1,30 +1,6 @@
 {
   "diagnostics": [
     {
-      "severity": 1,
-      "code": "CAPABILITY_UNKNOWN",
-      "source": "telo-analyzer",
-      "message": "Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
-      "data": {
-        "resource": {
-          "kind": "Telo.Definition",
-          "name": "Greeter"
-        },
-        "filePath": "telo.yaml",
-        "path": "capability"
-      },
-      "range": {
-        "start": {
-          "line": 16,
-          "character": 12
-        },
-        "end": {
-          "line": 16,
-          "character": 26
-        }
-      }
-    },
-    {
       "severity": 2,
       "code": "DEPRECATED_PORT_TRANSPORT_PROTOCOL",
       "source": "telo-analyzer",
@@ -90,7 +66,31 @@
           "character": 35
         }
       }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Greeter: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Greeter"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 9
+        },
+        "end": {
+          "line": 16,
+          "character": 23
+        }
+      }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Greeter: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

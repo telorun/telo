@@ -11,7 +11,7 @@ metadata:
     argon2id, bcrypt, scrypt or PBKDF2 (pepper support, upgrade of weaker stored
     hashes on login, verification of imported hashes), constant-time comparison
     and HKDF key derivation.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.84.0" }
     reason: "0.84.0 is the first release honouring `x-telo-sensitive` on contract properties; an older runtime ignores it and puts passwords and keys on the debug wire."
@@ -31,7 +31,7 @@ metadata:
     Generates cryptographically secure random bytes encoded as hex, base64url or
     base64: session ids, API keys, CSRF tokens, nonces. The value is sensitive and
     kept out of logs and traces.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#RandomController]
 schema: { type: object, additionalProperties: false }
 inputType:
@@ -69,7 +69,7 @@ metadata:
     Computes the SHA-256, SHA-384 or SHA-512 digest of a string (its UTF-8 bytes)
     or of bytes, written as hex, base64url or base64. For fingerprints and
     checksums, not for passwords.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#DigestController]
 schema: { type: object, additionalProperties: false }
 inputType:
@@ -102,7 +102,7 @@ metadata:
     Signs text or bytes with a secret key (HMAC-SHA-2), or verifies a signature in
     constant time. A signature that does not decode in the stated encoding is
     reported as not valid rather than failing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#HmacController]
 schema: { type: object, additionalProperties: false }
 inputType:
@@ -162,7 +162,7 @@ metadata:
     successful verification reports whether the stored hash is weaker than the
     configured one, so it can be re-hashed at login. An optional pepper is mixed
     in before hashing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#PasswordHashController]
 throws:
   codes:
@@ -265,7 +265,7 @@ metadata:
     Compares two secrets (tokens, signatures, API keys) in constant time, so the
     comparison does not leak how much of them matched or their lengths. CEL's ==
     is not constant-time.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#CompareController]
 schema: { type: object, additionalProperties: false }
 inputType:
@@ -302,7 +302,7 @@ metadata:
     Derives one or more independent keys from a master secret with HKDF (RFC
     5869): give each purpose its own salt and info and get a key of the requested
     length, as hex, base64url or base64.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/crypto.mjs&local_path=./nodejs/src/index.ts#DeriveKeyController]
 schema: { type: object, additionalProperties: false }
 inputType:

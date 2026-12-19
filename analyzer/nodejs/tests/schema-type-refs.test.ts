@@ -69,7 +69,7 @@ describe("resolveSchemaTypeRefs", () => {
 describe("resolveSchemaTypeRefs — references to a named shape", () => {
   const defs = {
     resolve: (kind: string) =>
-      kind === "Telo.JsonSchema" ? { capability: "Telo.Type" } : kind === "Std.Store" ? { capability: "Telo.Provider" } : undefined,
+      kind === "Telo.JsonSchema" ? { extends: "Telo.Type" } : kind === "Std.Store" ? { extends: "Telo.Provider" } : undefined,
   };
 
   it("stamps the id of the module that wrote it beside each, at any field", () => {
@@ -82,7 +82,7 @@ describe("resolveSchemaTypeRefs — references to a named shape", () => {
       relations: { tag: { model: resolvedReference("library.JsonSchema", "Tag", "Lib"), store: resolvedReference("Std.Store", "db") } },
     } as unknown as ResourceManifest;
     resolveSchemaTypeRefs([m], undefined, new Map([["app", aliases]]), {
-      resolve: (kind) => (kind === "library.JsonSchema" ? { capability: "Telo.Type" } : defs.resolve(kind)),
+      resolve: (kind) => (kind === "library.JsonSchema" ? { extends: "Telo.Type" } : defs.resolve(kind)),
     });
     const value = m as any;
     expect(value.model).toEqual({ ...resolvedReference("Telo.JsonSchema", "Item"), $ref: canonicalTypeSchemaId("app", "Item") });

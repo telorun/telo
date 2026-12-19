@@ -4,11 +4,11 @@ exports: { kinds: [Connection, Transaction, Query, Submit] }
 ---
 kind: Telo.Abstract
 metadata: { name: Connection }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Transaction }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-transaction?local_path=./rust]
 schema:
   type: object
@@ -21,7 +21,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-query?local_path=./rust]
 schema:
   type: object
@@ -29,7 +29,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Submit }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-enqueue?local_path=./rust]
 schema:
   type: object

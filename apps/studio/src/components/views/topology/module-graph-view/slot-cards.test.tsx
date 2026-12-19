@@ -30,7 +30,7 @@ const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
 const port = (slot: string, over: Partial<GraphPort> = {}): GraphPort => ({
   slot,
   refs: ["Acme.Callable"],
-  capabilities: [],
+  roles: [],
   array: false,
   class: "flow",
   slots: [{ path: slot }],
@@ -332,7 +332,7 @@ describe("a slot holding a reference or nothing", () => {
         variantLabel: "invoke",
         dispatch: {
           path: `targets[${index}]`,
-          refs: ["Telo.Runnable"],
+          refs: ["Telo.Task"],
           acceptsInline: false,
           alternatives: [{ path: `targets[${index}].invoke`, refs: ["Telo.Executable"], acceptsInline: false }],
         },

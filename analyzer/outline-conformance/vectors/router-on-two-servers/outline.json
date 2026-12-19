@@ -1,5 +1,5 @@
 {
-  "outlineVersion": 2,
+  "outlineVersion": 3,
   "module": {
     "name": "Doors",
     "kind": "Telo.Application",
@@ -86,7 +86,7 @@
       "name": "publicDoor",
       "kind": "Doors.Server",
       "module": "Doors",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [
         {
           "id": "Doors\u0000Doors.Server\u0000publicDoor#entry:mounts/x2jshm",
@@ -117,7 +117,7 @@
       "name": "routes",
       "kind": "Doors.Router",
       "module": "Doors",
-      "capability": "Telo.Mount",
+      "role": "Telo.Mount",
       "rows": [
         {
           "id": "Doors\u0000Doors.Router\u0000routes#entry:routes/s5g00g",
@@ -148,7 +148,7 @@
       "name": "work",
       "kind": "Doors.Task",
       "module": "Doors",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": [],
       "throws": {
@@ -163,7 +163,7 @@
       "name": "internalDoor",
       "kind": "Doors.Server",
       "module": "Doors",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [
         {
           "id": "Doors\u0000Doors.Server\u0000internalDoor#entry:mounts/x2jshm",

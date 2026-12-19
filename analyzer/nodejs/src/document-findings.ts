@@ -55,7 +55,7 @@ import { validateMetricViews } from "./validate-metric-views.js";
 import { validateControllerSelectorDocuments, validateModuleDocumentArtifact } from "./validate-module-artifact.js";
 import { validateKindDocumentMetadata, validateModuleDocumentMetadata } from "./validate-module-metadata.js";
 import { validateNativeEntries } from "./validate-native-entries.js";
-import { validateProviderCoherence } from "./validate-provider-coherence.js";
+import { validateKindImplementation } from "./validate-kind-implementation.js";
 import { validateObservedStateMapping } from "./validate-observed-state-mapping.js";
 import { validateTemplateBodyReferenceForms } from "./validate-reference-forms.js";
 import { validateRequires, type ValidateRequiresOptions } from "./validate-requires.js";
@@ -97,7 +97,7 @@ export const KIND_STAGES: readonly KindStage[] = [
   { name: "schemaInPlaceCycle", read: (kinds, scope) => schemaInPlaceCycleFindings(kinds, scope) },
   { name: "extends", run: (kinds, { defs, aliases, rootModules }) => validateExtends([...kinds], defs, aliases, rootModules) },
   { name: "baseMapping", run: (kinds, { defs, aliases, rootModules }) => validateBaseMapping([...kinds], defs, aliases, rootModules) },
-  { name: "providerCoherence", run: (kinds, { defs, aliases, rootModules }) => validateProviderCoherence([...kinds], defs, aliases, rootModules) },
+  { name: "kindImplementation", run: (kinds, { defs, aliases, rootModules }) => validateKindImplementation([...kinds], defs, aliases, rootModules) },
   {
     name: "observedStateMapping",
     run: (kinds, { defs, aliases, aliasesByModule, rootModules }) =>

@@ -9,7 +9,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Wrapped }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { more: { type: array } } }
 resources:
   - kind: Telo.Sequence
@@ -29,7 +29,7 @@ resources:
       steps:
         - name: wrong
           value: !cel "1 + 'a'"
-run: !ref sequence
+targets: [!ref sequence]
 ---
 kind: TemplateBodyInputAgreement.Wrapped
 metadata: { name: wrapped }

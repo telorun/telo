@@ -1,0 +1,23 @@
+# A drain whose handler is a task, which answers nothing, so a defer reading
+# the handler's answer reads a member of null.
+kind: Telo.Application
+metadata: { name: TaskDeferRead }
+imports:
+  Jobs: ./job.yaml
+  Queue: ../../../../modules/queue
+  Fixture: ../../../../modules/queue/tests/__fixtures__/kinds
+---
+kind: Fixture.PlainQueue
+metadata: { name: pages }
+messageType: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+kind: Jobs.Job
+metadata: { name: job }
+---
+kind: Queue.Drain
+metadata: { name: drain }
+queue: !ref pages
+timeout: 1m
+invoke: !ref job
+retry: { attempts: 0 }
+defer: !cel "result.retryAfter"

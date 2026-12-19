@@ -48,7 +48,7 @@ x-telo-ref:
   inputs: /inputs            # optional: JSON Pointer to this call's arguments
 ```
 
-`kind` is an **alias-qualified kind** — the same grammar `kind:`, `extends:` and `capability:` use: an alias from this file's `imports:` map, `Self.<Kind>` for a kind in this same library, or `Telo.<Kind>` for a built-in. Give it a **list** for a slot that accepts several (`kind: [Telo.Runnable, Telo.Service]`).
+`kind` is an **alias-qualified kind** — the same grammar `kind:` and `extends:` use: an alias from this file's `imports:` map, `Self.<Kind>` for a kind in this same library, or `Telo.<Kind>` for a built-in, roles included. Give it a **list** for a slot that accepts several (`kind: [Telo.Task, Telo.Service]`).
 
 The **bare string form** (`x-telo-ref: KvStore.Store`) is still accepted and declares no `use`. Every analysis that asks "does control reach this target?" reads such a slot conservatively — as if control does — which is what the walkers this replaced already assumed.
 
@@ -88,7 +88,7 @@ A case map and a set answer different questions and do not substitute for each o
 
 **Pointers are relative to the object enclosing the slot** — the resource root for a resource-level slot, the array item for a slot inside one, so a route's `handler` can name its siblings. Nothing can address across an array boundary.
 
-**`use` is never cross-checked against the target's capability.** `Ai.Model` declares `capability: Telo.Provider` and no schema at all, exposing its entry points as an ai-module convention, and its slot is genuinely `use: call`. The kernel tests method presence at dispatch; a static test can only read a declared capability. Capability says nothing about whether a slot transfers control.
+**`use` never decides which targets a slot accepts.** Acceptance is `kind:` alone — a candidate is accepted when a named kind is on its `extends:` chain — while `use` states how control moves, and `call` includes a call made while the holder is being created. The target's role says nothing about whether a slot transfers control.
 
 **One grammar for every kind reference.** A definition schema is authored by a module author, and the alias it names is the author's own — declared in the same file's `imports:` map, resolved in the declaring module's scope, never the consumer's. So the constraint is pinned to a specific module *version* (the one the import source resolves to) and stays correct no matter what alias the consumer picks for the same library. The prefix is an ordinary import alias, so `Self` reaches the declaring library's own kinds and `Telo` reaches the built-ins.
 
@@ -96,7 +96,7 @@ A case map and a set answer different questions and do not substitute for each o
 
 ```text
 KvStore.Store   →  alias "KvStore" → module "KeyValueStore" →  registry key "KeyValueStore.Store"
-Telo.Invocable  →  alias "Telo"    → module "Telo"          →  registry key "Telo.Invocable"
+Telo.Operation  →  alias "Telo"    → module "Telo"          →  registry key "Telo.Operation"
 ```
 
 A ref naming an alias the declaring file never imported does not resolve, and the constraint is skipped rather than enforced — the same lenient behaviour as any other partial-context lookup.
@@ -174,7 +174,7 @@ handler:
     use: trigger.inbound
 ```
 
-Phase 3 validates that the reference's resolved kind satisfies at least one entry.
+Phase 3 validates that at least one entry is on the `extends:` chain of the reference's resolved kind.
 
 **Why a list and not `anyOf`.** An `anyOf` puts each `x-telo-ref` in its own branch, so once the annotation is structured, a branch could carry a *different* `use` than its neighbour — a disagreement with no meaning, since which kinds are acceptable is a property of the target while `use` is a fact about the slot. One slot, one `use`, several acceptable kinds. The analyzer always unioned those branches into a single list internally, so the list simply makes the surface match the model that was already underneath.
 
@@ -182,11 +182,22 @@ The older `anyOf` spelling still resolves for already-published modules; its bra
 
 ### `Telo.Executable`
 
-`Telo.Executable` is a built-in slot constraint over the roles `Telo.Invocable` and `Telo.Runnable`: "control can be transferred to this". A slot accepts any kind whose capability is one of them. A slot that accepts either writes `kind: Telo.Executable` rather than listing both.
+`Telo.Executable` is the built-in parent of the roles `Telo.Operation` and `Telo.Task`: "control can be transferred to this". A slot that accepts either writes `kind: Telo.Executable` rather than listing both.
 
-It is a **slot constraint, never a lifecycle role** — `capability: Telo.Executable` is rejected, because it names no entry point a controller could implement. And it never gates `use`: a slot may declare `use: call` against any kind at all, which is what keeps a Provider exposing conventional entry points (`Ai.Model`) expressible.
+Which of the three to name follows what the **holder** does with the target:
 
-**`Telo.Service` is deliberately outside it.** A service's `run()` is a lifecycle start the kernel dispatches differently — with no ambient scope, so inbound work roots its own trace — and a step's `invoke:` must keep rejecting it. Slots that genuinely accept both, like boot targets, stay lists: `kind: [Telo.Runnable, Telo.Service]`.
+- Name `Telo.Operation` where the holder itself passes arguments (built by its controller, or declared on the slot with `passes`, `restInputs` or `inputType`) or uses the answer (in its controller — caching it, handing it to a model, parsing with it, reading a member — or declared with `outputType` or `outputTo`).
+- Name `Telo.Executable` everywhere else, including a slot where the author *may* write arguments at the slot's `inputs:` pointer or read the answer in an expression. Returning the answer unchanged, or storing it opaquely, is not using it.
+
+A task takes no arguments and answers nothing, and `telo check` holds a manifest to that where the slot admits one:
+
+- a non-empty `inputs:`, on a slot or a step, whose target is a task is `REFERENCE_KIND_MISMATCH` at the reference (`{}` or no `inputs:` is accepted);
+- a task's answer is typed `null` wherever a binding reads it (`steps.<step>.result`, `x-telo-context-ref-from: <slot>/outputType`), so reading a member of it is a type error;
+- a slot whose kind admits a task and declares `passes`, `restInputs`, `inputType`, `outputType` or `outputTo` is refused at the kind, under that key's `X_TELO_REF_INVALID_*` code.
+
+A module kind cannot extend it (`EXTENDS_NOT_DECLARABLE`), because it names no entry point a controller could implement. It never gates `use`: a slot may declare `use: call` against any kind at all.
+
+**`Telo.Service` is deliberately outside it.** A service's `run()` is a lifecycle start the kernel dispatches differently — with no ambient scope, so inbound work roots its own trace — and a step's `invoke:` must keep rejecting it. Slots that genuinely accept both, like boot targets, stay lists: `kind: [Telo.Task, Telo.Service]`.
 
 ---
 
@@ -301,7 +312,7 @@ kind: Telo.Abstract
 metadata:
   name: Connection
   module: SQL
-capability: Telo.Provider
+extends: Telo.Provider
 # a Telo.Abstract never declares controllers — it cannot be instantiated
 ```
 
@@ -356,7 +367,7 @@ Names must satisfy `^[a-zA-Z_][a-zA-Z0-9_]*$`.
 
 Resources in Telo have one of two lifetimes. Most resources are **singleton-scoped**: initialized once at kernel boot and torn down when the kernel stops. But some resources are **execution-scoped**: they exist only for the duration of a single operation, initialized when the operation starts and torn down when it ends. Each invocation of the operation gets a fresh set.
 
-The canonical use case is `Telo.Runnable`: start an HTTP server inside the scope, run test steps against it, and have the server torn down automatically when the job completes — without keeping the process alive. The pattern is not exclusive to runnables; any resource kind can declare a scoped field under any name it chooses.
+The canonical use case is `Telo.Task`: start an HTTP server inside the scope, run test steps against it, and have the server torn down automatically when the job completes — without keeping the process alive. The pattern is not exclusive to tasks; any resource kind can declare a scoped field under any name it chooses.
 
 ### Declaring a scoped field with `x-telo-scope`
 
@@ -367,11 +378,12 @@ A definition author marks a field as an execution scope using the `x-telo-scope`
 **JSON Pointer visibility is a prefix match.** A ref slot is considered "within the scope" if its field path, expressed as a JSON Pointer, starts with the declared pointer. For example, `x-telo-scope: /steps` covers `/steps/0/invoke`, `/steps/1/handler`, and any deeper path under `/steps`. Both the analyzer (deciding which refs check the scope when resolving names) and Phase 5 (deciding which ref slots to skip at boot) use this same prefix rule. The field value is an array of resource manifests, including `Telo.Import` entries:
 
 ```yaml
-# Telo.Runnable definition schema
+# Telo.Task definition schema
 kind: Telo.Definition
 metadata:
-  name: Runnable
+  name: Job
   module: Kernel
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -383,7 +395,7 @@ schema:
         type: object
         properties:
           invoke:
-            x-telo-ref: Telo.Invocable
+            x-telo-ref: Telo.Operation
 ```
 
 ### Example
@@ -440,7 +452,7 @@ async invoke(inputs) {
 }
 ```
 
-`Injected<T>` transforms `x-telo-scope` fields from `ResourceManifest[]` to `ScopeHandle`, the same way it transforms `x-telo-ref` fields from `{kind, name}` to live instances. This pattern is not specific to `Telo.Runnable` or `run()` — any resource kind that declares an `x-telo-scope` field receives a `ScopeHandle` and manages it as it sees fit.
+`Injected<T>` transforms `x-telo-scope` fields from `ResourceManifest[]` to `ScopeHandle`, the same way it transforms `x-telo-ref` fields from `{kind, name}` to live instances. This pattern is not specific to `Telo.Task` or `run()` — any resource kind that declares an `x-telo-scope` field receives a `ScopeHandle` and manages it as it sees fit.
 
 ### Lifetime
 
@@ -488,7 +500,7 @@ Both read ONE traversal of a kind's schema (the reach, §9 Phase 1), which recor
 `DefinitionRegistry` is extended in two ways:
 
 1. `referenceSites(resource, aliases?, aliasesByModule?)` returns a resource's concrete sites, its kind resolved in the alias scope of the module that declared it and its static `x-telo-schema-from` slots expanded; `declaredReachOf` returns the patterns. The reach is memoized per kind and owner scope, the site list per resource object.
-2. Three queries over the registered kinds, answered from the `extends:` index and the closed roster, never from a capability edge: `subtypes(kind)` returns the definitions that transitively extend the kind through `extends:` (equivalent to `instanceof` in OOP); `rolePlayers(role)` returns the definitions whose role is among the roles under the given role; `assignableKinds(constraint)` returns the set a slot accepts — the role players for a role constraint, the subtypes for an abstract or concrete one. Used by the slot checks and the editor dropdown.
+2. Three queries over the registered kinds, answered from the `extends:` index: `subtypes(kind)` returns the definitions that transitively extend the kind through `extends:` (equivalent to `instanceof` in OOP), a role included; `assignableKinds(constraint)` returns the set a slot accepts, which is that set for every kind the constraint names. Used by the slot checks and the editor dropdown.
 
 ### `@telorun/sdk` — `KindRef<T>`, `Ref()`, `ScopeRef`, and `Scope()`
 
@@ -524,14 +536,14 @@ Raw TypeScript interface — author is responsible for keeping the exported `sch
 
 ```typescript
 interface MyConfig {
-  invoke: KindRef<Invocable>;    // x-telo-ref: Telo.Invocable
+  invoke: KindRef<Invocable>;    // x-telo-ref: Telo.Operation
   server: KindRef<HttpServer>;   // x-telo-ref: Http.Server
   with:   ScopeRef;              // x-telo-scope: /steps
   port:   number;
 }
 
 async function create(config: Injected<MyConfig>, ctx: ResourceContext) {
-  await config.invoke.invoke(payload); // Invocable
+  await config.invoke.invoke(payload); // an operation
   config.server.listen();              // HttpServer
   await config.with.run(async (scope) => { ... }); // ScopeHandle
 }
@@ -557,14 +569,14 @@ import { Type, Static } from "@sinclair/typebox";
 import { Ref, Scope, KindRef, ScopeRef, Injected } from "@telorun/sdk";
 
 const MyConfig = Type.Object({
-  invoke: Ref<Invocable>(Telo.Invocable),
+  invoke: Ref<Invocable>(Telo.Operation),
   server: Ref<HttpServer>(Http.Server),
   with:   Scope("/steps"),
   port:   Type.Integer(),
 });
 
 async function create(config: Injected<Static<typeof MyConfig>>, ctx: ResourceContext) {
-  await config.invoke.invoke(payload); // Invocable
+  await config.invoke.invoke(payload); // an operation
   config.server.listen();              // HttpServer
   await config.with.run(async (scope) => { ... }); // ScopeHandle
 }
@@ -607,7 +619,7 @@ The declared patterns of a few kinds:
 ```text
 fieldPath       → { refs,                                                              isArray }
 ───────────────────────────────────────────────────────────────────────────────────────────────
-invoke          → { refs: [Telo.Invocable],                                        false   }
+invoke          → { refs: [Telo.Operation],                                        false   }
 middlewares[]   → { refs: [Http.Middleware],                              true    }
 mounts[].mount  → { refs: ["Telo.Service"],                                          true    }
 server          → { refs: [Http.Server],                                  false   }
@@ -692,10 +704,10 @@ The visual editor lists a kind's reference slots from the declared patterns of t
 ```text
 field path              → { refs }
 ──────────────────────────────────────────────────────────────────────────────────────
-notFoundHandler.invoke  → { refs: [Telo.Invocable]                                        }
+notFoundHandler.invoke  → { refs: [Telo.Operation]                                        }
 mounts[].mount          → { refs: ["Telo.Service"]                                          }
 middlewares[]           → { refs: [Http.Middleware]                              }
-steps[].invoke          → { refs: [Telo.Invocable]                                        }
+steps[].invoke          → { refs: [Telo.Operation]                                        }
 handler                 → { refs: [Http.Middleware, Js.Script]     }
 ```
 

@@ -7,7 +7,7 @@ exports: { kinds: [Deck] }
 ---
 kind: Telo.Definition
 metadata: { name: Deck }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

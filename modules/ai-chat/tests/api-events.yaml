@@ -39,7 +39,6 @@ targets: [!ref test]
 # A model that writes one delta, then stays unfinished far longer than a slow host can stall the test, so the turn is still live when its record is removed.
 kind: Telo.Definition
 metadata: { name: PausingModel }
-capability: Telo.Invocable
 extends: Ai.ModelStream
 schema: { type: object, additionalProperties: false }
 resources:

@@ -2741,7 +2741,7 @@ export function ModuleGraphView({
             if (!next) setExtracting(null);
           }}
           kind={extracting.kind}
-          capability={viewData.kinds.get(extracting.kind)?.capability}
+          role={viewData.kinds.get(extracting.kind)?.role}
           // An exported name may not be one the export list reserves.
           taken={[
             ...declaredNames(viewData.manifest),

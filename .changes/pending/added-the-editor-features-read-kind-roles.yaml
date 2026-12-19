@@ -1,0 +1,30 @@
+units:
+  packages/ide-support: Added
+body: >-
+  The editor features read kind roles, answer inherited kind schemas, carry display on
+  templated roots and colour a form field's CEL.
+
+
+  - Breaking: view-model kinds, nodes and ports carry `role` / `roles` instead of
+  `capability` / `capabilities`.
+
+
+  - `extends:` on a kind declaration completes the declarable roles, and `capability:`
+  completion and hover are gone.
+
+
+  - KindSchemas answers each kind's inherited, self-contained schema with a content
+  digest; view-model graph kinds carry their inherited `role`.
+
+
+  - A templated kind's module graph root carries display (the definition's kind and
+  name), and an operation or provider kind's root is its invoke: / provide: slot as one
+  row.
+
+
+  - `celFieldSemanticTokens` returns the semantic tokens of one tagged scalar's text, so
+  a form field's CEL is coloured by the builder the source view uses.
+
+
+  - A kind: completion on a declaration holding only kind and metadata also inserts the
+  kind's required constants, lists and objects, and KindSchemas answers newDeclaration.

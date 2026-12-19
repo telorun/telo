@@ -1,7 +1,7 @@
 # Ui.Page
 
 One page of an application: its address, its optional title and its nodes. A
-`Telo.Invocable`: a renderer's application lists it, routes the page's path to
+`Telo.Operation`: a renderer's application lists it, routes the page's path to
 it, and invokes it once per request with the request; the page answers with
 its nodes as delivered for that request. A page draws its own nodes and
 nothing else: the chrome around it — a header, a sidebar, a footer — is the

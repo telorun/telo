@@ -45,7 +45,7 @@ const probe = (inputType: string): string => `---
 kind: Telo.Definition
 metadata:
   name: Probe
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
 ${inputType}`;
 
@@ -56,7 +56,7 @@ describe("a mark no contract reaches", () => {
 kind: Telo.Definition
 metadata:
   name: Kind
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

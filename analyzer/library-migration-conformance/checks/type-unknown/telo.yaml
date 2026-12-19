@@ -42,10 +42,12 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { url: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: View }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { content: { $ref: "telo://Self/Node" } } }

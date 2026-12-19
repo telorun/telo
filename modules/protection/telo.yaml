@@ -11,7 +11,7 @@ metadata:
     is spent the identifier is refused as throttled without the password being
     checked at all. Successful sign-ins cost nothing, so a legitimate user is
     never locked out by their own logins.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth, RateLimit: ../rate-limit }
 exports: { kinds: [PasswordThrottle] }
 ---
@@ -24,7 +24,6 @@ metadata:
     attempt reserves one unit of a budget keyed by a digest of the identifier's normal form;
     a success gives it back. When the budget is spent the identifier is refused as
     throttled and the wrapped checker is not called.
-capability: Telo.Invocable
 extends: Auth.PasswordVerifier
 controllers: [pkg:telo/local/js?path=./nodejs/protection.mjs&local_path=./nodejs/src/index.ts#PasswordThrottleController]
 schema:

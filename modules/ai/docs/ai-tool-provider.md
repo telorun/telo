@@ -1,5 +1,5 @@
 ---
-description: "Ai.ToolProvider: the abstract every agent tool source implements (listTools + callTool, optionally toolRequiresApproval), and Ai.Tools, the built-in static-list provider wrapping any Telo.Invocable, with typed caller context for its tools and a per-tool approval gate."
+description: "Ai.ToolProvider: the abstract every agent tool source implements (listTools + callTool, optionally toolRequiresApproval), and Ai.Tools, the built-in static-list provider wrapping any Telo.Operation, with typed caller context for its tools and a per-tool approval gate."
 sidebar_label: Ai.ToolProvider
 ---
 
@@ -9,7 +9,7 @@ sidebar_label: Ai.ToolProvider
 
 ## `Ai.ToolProvider`
 
-`Ai.ToolProvider` is a `Telo.Abstract` (`capability: Telo.Mount`) — the single contract every source of agent tools implements. An [`Ai.Agent`](./ai-agent.md) *mounts* providers the same way an `Http.Server` mounts `Http.Api`s, then drives them through two runtime-instance methods:
+`Ai.ToolProvider` is a `Telo.Abstract` (`extends: Telo.Mount`) — the single contract every source of agent tools implements. An [`Ai.Agent`](./ai-agent.md) *mounts* providers the same way an `Http.Server` mounts `Http.Api`s, then drives them through two runtime-instance methods:
 
 ```ts
 interface AiToolProviderInstance {
@@ -46,11 +46,11 @@ A value is a content part **exactly when it satisfies [`Ai.ContentPart`](./ai-mo
 
 **`tools` is a reserved key.** A provider declaration holding a top-level `tools` list states its complete, static tool list in `Ai.Tools`' entry shape (`name`, else the `tool` resource's name; `parameters`). `telo check` reads such a provider's tools to judge an agent's [`textTools`](./ai-agent.md#text-tools) — a tool no provider declares — so a provider of another shape must not declare a `tools` key. Arguments are judged against the advertised parameters when the agent first lists its tools, as is every provider without a `tools` key.
 
-Implementing one: declare `capability: Telo.Mount, extends: Ai.ToolProvider` (use `Self.ToolProvider` from inside `@telorun/ai` itself) and return an instance exposing `listTools`/`callTool`. Two ship today — `Ai.Tools` (below) and [`AiMcp.ToolProvider`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-mcp/).
+Implementing one: declare `extends: Ai.ToolProvider` (use `Self.ToolProvider` from inside `@telorun/ai` itself) and return an instance exposing `listTools`/`callTool`. Two ship today — `Ai.Tools` (below) and [`AiMcp.ToolProvider`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-mcp/).
 
 ## `Ai.Tools`
 
-`Ai.Tools` is the built-in provider: a **static list** of tools, each wrapping any `Telo.Invocable` **or** `Telo.Runnable`. A `Run.Sequence` (a Runnable with callable inputs/outputs) can wrap a multi-step pipeline — fetch → render → annotate → return an image — as one tool the model calls.
+`Ai.Tools` is the built-in provider: a **static list** of tools, each wrapping a `Telo.Operation`. A task answers nothing, so it cannot be a tool. A `Run.Sequence` (an operation with its own inputs and outputs) can wrap a multi-step pipeline — fetch → render → annotate → return an image — as one tool the model calls.
 
 ```yaml
 kind: Js.Script
@@ -82,7 +82,7 @@ tools:
 
 | Field         | Type                   | Required | Purpose                                                                          |
 | ------------- | ---------------------- | -------- | -------------------------------------------------------------------------------- |
-| `tool`        | ref (`Telo.Invocable` \| `Telo.Runnable`) | yes | Any invocable or runnable — `Js.Script`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Run.Sequence` pipeline, … |
+| `tool`        | ref (`Telo.Operation`) | yes | Any operation — `Js.Script`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Run.Sequence` pipeline, … |
 | `name`        | string                 | no       | Tool name the model sees. Defaults to the referenced resource name.              |
 | `description` | string                 | no       | What the tool does (the model reads this).                                       |
 | `parameters`  | JSON Schema            | yes      | The schema the model produces arguments against.                                 |

@@ -27,7 +27,8 @@ import { CONTEXT_REF_FROM, crossesSlotFrom, refFromPaths } from "./context-ref-f
 import { CONTEXT_WITHHELD, withheldOnly, withheldReason } from "./context-withheld.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { ELEMENT_FROM_ITEM } from "./element-from-item.js";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { kindRole, type DefResolver } from "./extends-resolution.js";
+import { answersCaller, entryPointOf } from "./role-roster.js";
 import { kindDeclarationOf } from "./kind-declaration.js";
 import { referenceLookup, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
@@ -218,7 +219,7 @@ interface KindIndex {
 
 const kindIndexes = new WeakMap<object, { documents: readonly unknown[]; index: KindIndex }>();
 
-/** The kind documents in scope by name, and each one's inherited capability,
+/** The kind documents in scope by name, and each one's role,
  *  memoized per request object and asked lazily. */
 function kindIndexOf(declarations: DeclarationRequests): KindIndex {
   const documents = declarations.kindDocuments();
@@ -259,7 +260,7 @@ function kindIndexOf(declarations: DeclarationRequests): KindIndex {
     byName,
     isType: (definition) => {
       let known = types.get(definition);
-      if (known === undefined) types.set(definition, (known = inheritedCapability(definition, resolve) === "Telo.Type"));
+      if (known === undefined) types.set(definition, (known = kindRole(definition, resolve) === "Telo.Type"));
       return known;
     },
   };
@@ -268,11 +269,11 @@ function kindIndexOf(declarations: DeclarationRequests): KindIndex {
 }
 
 /**
- * Whether a kind is a data shape: a kind of that name whose capability, its own
+ * Whether a kind is a data shape: a kind of that name whose role, its own
  * or inherited along `extends`, is `Telo.Type` — the kernel built-ins plus every
  * definition in scope.
  *
- * Derived from the capability, never from the kind's spelling: which kinds are
+ * Derived from the role, never from the kind's spelling: which kinds are
  * data shapes is a topology fact the analyzer must read off `Telo.Definition`
  * docs, not guess from a name.
  *
@@ -1151,14 +1152,14 @@ function typeFieldReading(
   };
 }
 
-/** Whether `declaration` is a named shape: its kind's capability, inherited
+/** Whether `declaration` is a named shape: its kind's role, read
  *  along `extends`, is `Telo.Type`. */
 function namesType(declaration: Record<string, any>, host: ValueSchemaHost): boolean {
   if (typeof declaration.kind !== "string") return false;
   const resolve: DefResolver = (kind, from) =>
     host.scope.resolveDefinition(kind, from as Record<string, any> | undefined) as ResourceDefinition | undefined;
   const definition = resolve(declaration.kind, declaration as ResourceDefinition);
-  return inheritedCapability(definition, resolve) === "Telo.Type";
+  return kindRole(definition, resolve) === "Telo.Type";
 }
 
 /** The declaration the first slot's reference names, read where the expression
@@ -1218,6 +1219,12 @@ function refFromType(
       ? (resolveContractValueSchemas(schema, refManifest, referenceHost) as Record<string, any>)
       : schema;
   let held = false;
+  // A role that answers nothing is read as answering `null`.
+  if (defs && segments[0] === "outputType") {
+    const resolve = (kind: string) => defs.resolve(kind) as ResourceDefinition | undefined;
+    const role = kindRole(resolve(aliases?.resolveKind(String(ref.kind)) ?? String(ref.kind)), resolve);
+    if (role !== undefined && !answersCaller(entryPointOf(role))) return { schema: { type: "null" }, held: true };
+  }
   // A path landing on a synthesizing node reads the schema it computes.
   const synthesized = refManifest && referenceHost ? synthesisOf(referenceHost).schemaAt(refManifest, segments) : undefined;
   if (synthesized) return { schema: synthesized, held: true };

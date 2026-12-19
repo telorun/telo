@@ -1,6 +1,6 @@
 //! Walking a definition's `extends` chain. A PARTIAL twin of
-//! `../../nodejs/src/extends-resolution.ts`: the parent, the ancestor chain, the inherited
-//! capability, the controller-bearing ancestor and delegation, each over the registry or over
+//! `../../nodejs/src/extends-resolution.ts`: the parent, the ancestor chain, the kind's role,
+//! the controller-bearing ancestor and delegation, each over the registry or over
 //! a resolver (`DefResolver`) reading a kind as written; the author-facing schema fold
 //! (`effectiveAuthorSchema`, the root-context, rule and text-keys joins included), the chain it
 //! folds (`authorSchemaChain`) and what a closed parent decides ([`effective_author_closure`]);
@@ -22,32 +22,10 @@ use crate::root_context_inheritance::with_joined_root_context;
 use crate::rule_inheritance::{join_inherited_rules, RULE_ANNOTATIONS};
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Definition;
+use crate::role_roster::{is_role, is_roster_entry};
 
 /// Resolves a kind — canonical, or alias form in the caller's scope — to its definition.
 pub type DefResolver<'a, 'r, 'd> = dyn Fn(&str) -> Option<&'r Definition<'d>> + 'a;
-
-/// A capability as Node's truthiness reads it: text, or a truthy value of another type, which
-/// names no role.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CapabilityReading<'d> {
-    Named(&'d str),
-    /// The value as written.
-    NotText(&'d Value),
-}
-
-impl CapabilityReading<'_> {
-    pub fn is(&self, capability: &str) -> bool {
-        matches!(self, CapabilityReading::Named(named) if *named == capability)
-    }
-
-    /// The capability as a template literal prints it.
-    pub fn text(&self) -> String {
-        match self {
-            CapabilityReading::Named(named) => named.to_string(),
-            CapabilityReading::NotText(value) => crate::schema_error_report::js_string(value),
-        }
-    }
-}
 
 /// The definition `definition` directly extends — its `extends` canonical, as registration
 /// holds it — or `None` when it extends nothing or the target is not registered.
@@ -91,13 +69,26 @@ pub fn has_own_controller_or_template(document: &Value) -> bool {
     controllers || ["invoke", "run", "targets", "provide", "mount", "resources"].iter().any(|key| truthy(document.get(*key)))
 }
 
-/// The nearest concrete ancestor providing a controller (its own `controllers:` or a template
-/// body) of a definition whose `extends` is `extends` as written — the definition an inherited
-/// child delegates to.
+/// Whether a definition provides a controller: its document carries one or a template body, or
+/// the kernel implements it — Node's built-in and synthesized kinds carry a
+/// `controllers: [{ runtime: kernel, … }]` entry the document here does not.
+pub fn bears_controller(definition: &Definition) -> bool {
+    definition.is_kernel_implemented() || has_own_controller_or_template(definition.document())
+}
+
+/// Whether the controller a definition provides is code rather than the kernel's template
+/// controller: a `controllers:` entry, or the kernel's own implementation.
+pub fn bears_controller_code(definition: &Definition) -> bool {
+    definition.is_kernel_implemented()
+        || definition.document().get("controllers").and_then(Value::as_array).is_some_and(|controllers| !controllers.is_empty())
+}
+
+/// The nearest concrete ancestor providing a controller ([`bears_controller`]) of a definition
+/// whose `extends` is `extends` as written — the definition an inherited child delegates to.
 pub fn controller_bearing_ancestor<'r, 'd>(extends: Option<&str>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<&'r Definition<'d>> {
     ancestors_from(extends, resolve)
         .into_iter()
-        .find(|ancestor| ancestor.kind() != "Telo.Abstract" && has_own_controller_or_template(ancestor.document()))
+        .find(|ancestor| ancestor.kind() != "Telo.Abstract" && bears_controller(ancestor))
 }
 
 /// Whether a definition document inherits its controller by delegation: it declares
@@ -120,7 +111,7 @@ pub fn effective_author_closure(definition: &Definition, resolve: &DefResolver) 
     let mut current = definition;
     // The fold stops at a `base:` child: what lies above it is internal.
     while !truthy(current.document().get("base")) {
-        let Some(parent) = current.extends().filter(|extends| !extends.is_empty()).and_then(resolve) else { break };
+        let Some(parent) = current.extends().filter(|extends| !extends.is_empty() && !is_roster_entry(extends)).and_then(resolve) else { break };
         if !seen.insert(parent.key()) {
             break;
         }
@@ -154,6 +145,13 @@ fn parent_by<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 
     definition.extends().filter(|extends| !extends.is_empty()).and_then(resolve)
 }
 
+/// The parent whose author schema folds into `definition`'s: none where it extends a roster entry
+/// (a role, or `Telo.Executable`) — what a kind IS, never a schema it extends. A role's own schema
+/// reaches a kind through its eval sites alone.
+fn folding_parent<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<&'r Definition<'d>> {
+    parent_by(definition, resolve).filter(|parent| !is_roster_entry(&parent.key()))
+}
+
 /// The author-facing schema of a definition, each definition's own schema read through
 /// `schema_of` (the copy the registry holds):
 /// - with `base:` → its own schema (the parent's fields are internal, set through `base:`);
@@ -173,7 +171,7 @@ pub fn effective_author_schema<'r, 'd>(
         seen: &mut HashSet<String>,
     ) -> Value {
         let own = schema_of(definition).filter(|schema| !schema.is_null()).unwrap_or_else(|| Value::Object(Map::new()));
-        let parent = parent_by(definition, resolve);
+        let parent = folding_parent(definition, resolve);
         let Some(parent) = parent.filter(|_| !seen.contains(&definition.key())) else { return own };
         if truthy(definition.document().get("base")) {
             return own;
@@ -206,7 +204,7 @@ pub fn author_schema_chain<'r, 'd>(definition: &'r Definition<'d>, resolve: &Def
     let mut seen = HashSet::from([definition.key()]);
     let mut current = definition;
     while !truthy(current.document().get("base")) {
-        let Some(parent) = parent_by(current, resolve) else { break };
+        let Some(parent) = folding_parent(current, resolve) else { break };
         if !seen.insert(parent.key()) {
             break;
         }
@@ -224,7 +222,7 @@ pub fn author_schema_chain<'r, 'd>(definition: &'r Definition<'d>, resolve: &Def
 pub fn effective_status_schema<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<Value> {
     fn fold<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>, seen: &mut HashSet<String>) -> Option<Value> {
         let own = if definition.synthesized().is_some() { None } else { definition.document().get("status").cloned() };
-        let Some(parent) = parent_by(definition, resolve).filter(|_| !seen.contains(&definition.key())) else { return own };
+        let Some(parent) = folding_parent(definition, resolve).filter(|_| !seen.contains(&definition.key())) else { return own };
         seen.insert(definition.key());
         let parent_status = fold(parent, resolve, seen);
         if truthy(definition.document().get("base")) {
@@ -284,29 +282,29 @@ pub fn effective_contract_field<'d>(definition: &Definition<'d>, resolve: &DefRe
     declared(definition).or_else(|| ancestors_from(definition.extends(), resolve).into_iter().find_map(declared))
 }
 
-/// The capability a definition declares, as Node's truthiness reads it.
-fn own_capability<'d>(definition: &Definition<'d>) -> Option<CapabilityReading<'d>> {
-    if definition.synthesized().is_some() {
-        return definition.capability().map(|_| CapabilityReading::Named("Telo.Provider"));
+/// The ROLE of a kind: the nearest role along its `extends:` chain, self first. None when the
+/// chain reaches none — a missing parent, or a chain that ends without one (`KIND_ROLE_MISSING`).
+/// A parent named by a role is that role even where the resolver does not hold the built-in.
+pub fn kind_role<'r, 'd>(definition: Option<&Definition<'d>>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<String> {
+    let mut seen = HashSet::new();
+    let mut at = Some(definition?.clone());
+    while let Some(current) = at.filter(|current| seen.insert(current.key())) {
+        let key = current.key();
+        if is_role(&key) {
+            return Some(key);
+        }
+        let parent = current.extends().filter(|extends| !extends.is_empty());
+        if let Some(parent) = parent.filter(|parent| is_role(parent)) {
+            return Some(parent.to_string());
+        }
+        at = parent.and_then(resolve).cloned();
     }
-    match definition.document().get("capability")? {
-        Value::String(text) if text.is_empty() => None,
-        Value::String(text) => Some(CapabilityReading::Named(text)),
-        Value::Null | Value::Bool(false) => None,
-        Value::Number(number) if number.as_f64().is_some_and(|n| n == 0.0) => None,
-        other => Some(CapabilityReading::NotText(other)),
-    }
+    None
 }
 
-/// The effective capability: the nearest self-or-ancestor declaring one.
-pub fn inherited_capability<'d>(definition: Option<&Definition<'d>>, defs: &DefinitionRegistry<'d>) -> Option<CapabilityReading<'d>> {
-    inherited_capability_by(definition, &|kind| defs.resolve(kind))
-}
-
-/// [`inherited_capability`], each hop read through `resolve`.
-pub fn inherited_capability_by<'r, 'd>(definition: Option<&Definition<'d>>, resolve: &DefResolver<'_, 'r, 'd>) -> Option<CapabilityReading<'d>> {
-    let definition = definition?;
-    own_capability(definition).or_else(|| ancestors_from(definition.extends(), resolve).into_iter().find_map(own_capability))
+/// [`kind_role`] over the registry.
+pub fn role_of<'d>(definition: Option<&Definition<'d>>, defs: &DefinitionRegistry<'d>) -> Option<String> {
+    kind_role(definition, &|kind| defs.resolve(kind))
 }
 
 #[cfg(test)]
@@ -316,21 +314,23 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn inherits_the_nearest_declared_capability() {
+    fn reads_the_nearest_role_along_extends() {
         let shape = json!({ "kind": "Telo.Definition", "metadata": { "name": "Shape" }, "extends": "Telo.JsonSchema" });
         let narrower = json!({ "kind": "Telo.Definition", "metadata": { "name": "Narrow" }, "extends": "m.Shape" });
         let looped = json!({ "kind": "Telo.Definition", "metadata": { "name": "Loop" }, "extends": "m.Loop" });
-        let odd = json!({ "kind": "Telo.Definition", "metadata": { "name": "Odd" }, "capability": { "x": 1 }, "extends": "Telo.JsonSchema" });
+        let orphan = json!({ "kind": "Telo.Definition", "metadata": { "name": "Orphan" }, "extends": "Missing.Base" });
         let mut defs = DefinitionRegistry::new();
-        for doc in [&shape, &narrower, &looped, &odd] {
+        for doc in [&shape, &narrower, &looped, &orphan] {
             defs.register(kind_declaration_of(doc).unwrap().declared_in(Some("m"), None));
         }
         let narrow = defs.resolve("m.Narrow").unwrap();
         let chain: Vec<String> = ancestor_chain(narrow, &defs).iter().map(|d| d.key()).collect();
-        assert_eq!(chain, ["m.Shape", "Telo.JsonSchema"]);
-        assert!(inherited_capability(Some(narrow), &defs).is_some_and(|c| c.is("Telo.Type")));
-        assert_eq!(inherited_capability(defs.resolve("m.Loop"), &defs), None);
-        assert_eq!(inherited_capability(defs.resolve("m.Odd"), &defs), Some(CapabilityReading::NotText(&json!({ "x": 1 }))));
-        assert_eq!(inherited_capability(None, &defs), None);
+        assert_eq!(chain, ["m.Shape", "Telo.JsonSchema", "Telo.Type"]);
+        assert_eq!(role_of(Some(narrow), &defs).as_deref(), Some("Telo.Type"));
+        assert_eq!(role_of(defs.resolve("Telo.Operation"), &defs).as_deref(), Some("Telo.Operation"));
+        assert_eq!(role_of(defs.resolve("Telo.Executable"), &defs), None);
+        assert_eq!(role_of(defs.resolve("m.Loop"), &defs), None);
+        assert_eq!(role_of(defs.resolve("m.Orphan"), &defs), None);
+        assert_eq!(role_of(None, &defs), None);
     }
 }

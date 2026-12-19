@@ -13,25 +13,23 @@ schema: { type: object, properties: { b: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Lister }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./lister.mjs#Lister]
 schema:
   type: object
   additionalProperties: false
   required: [model, layout]
   properties:
-    model:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
     layout:
       x-telo-ref: { kind: Self.Layout, use: call }
       x-telo-context:
         type: object
-        properties:
-          row: { x-telo-context-from-root: model, x-telo-context-eval: accessor }
+        properties: { row: { x-telo-context-from-root: model, x-telo-context-eval: accessor } }
 ---
 kind: Telo.Definition
 metadata: { name: Layout }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./layout.mjs#Layout]
 schema:
   type: object

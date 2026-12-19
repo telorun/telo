@@ -36,7 +36,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Body
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/none@0.0.0
 schema:

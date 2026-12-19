@@ -1,6 +1,6 @@
 //! The kind-document stages. Mirrors `KIND_STAGES` / `kindDocumentFindings` of
 //! `../../nodejs/src/document-findings.ts` over the stages this analyzer has, in Node's
-//! order: `schemaCompile`, `schemaInPlaceCycle`, `extends`, `providerCoherence`, `kindAnnotations`
+//! order: `schemaCompile`, `schemaInPlaceCycle`, `extends`, `kindImplementation`, `kindAnnotations`
 //! (its co-referrer, sibling-annotation and `passes` findings). A kind document never varies, so
 //! each stage runs once. Node's other stages — `kindHostPathDefaults`, `controllerSelectors`, `baseMapping`,
 //! `bodyReferenceForms`, `kindMetadata`, `kindContracts`, `callableKinds` — have no twin here,
@@ -23,7 +23,7 @@ use crate::schema_compile_findings::schema_compile_findings;
 use crate::schema_in_place_cycle_findings::schema_in_place_cycle_findings;
 use crate::types::AnalysisDiagnostic;
 use crate::validate_extends::{validate_extends, KindDocument};
-use crate::validate_provider_coherence::validate_provider_coherence;
+use crate::validate_kind_implementation::validate_kind_implementation;
 
 /// What the kind stages read.
 pub struct KindDocumentScope<'s, 'g, 'd> {
@@ -44,7 +44,7 @@ pub fn kind_document_findings(graph: &LoadedGraph, kinds: &[KindDocument], plane
     let mut found = schema_compile_findings(plane, scope);
     found.extend(schema_in_place_cycle_findings(graph, plane, scope));
     found.extend(validate_extends(kinds, scope.defs, scope.aliases, scope.root_modules));
-    found.extend(validate_provider_coherence(kinds, scope.defs, scope.aliases, scope.root_modules));
+    found.extend(validate_kind_implementation(kinds, scope.defs, scope.aliases, scope.root_modules));
     found.extend(kind_annotation_findings(graph, kinds, scope));
     found
 }

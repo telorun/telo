@@ -6,7 +6,7 @@ exports: { kinds: [Bad] }
 ---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

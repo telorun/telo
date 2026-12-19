@@ -10,6 +10,7 @@ metadata:
     written into markup, a document's font table and a stylesheet, plus the face
     bytes a renderer embeds or serves. Measure how wide a run of text will be at a
     given size, so a caption, a legend or a column lands where it was laid out.
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Family, Measure]
   # The entry point a dependent module's controller bundle resolves
@@ -52,7 +53,7 @@ metadata:
     referenced by everything that embeds, serves or measures it, so the name a layout
     was computed against is the name that renders. A family with no face bytes is a
     valid declaration of a typeface supplied elsewhere.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/font.mjs&local_path=./nodejs/src/index.ts#FamilyController]
 schema:
   type: object
@@ -103,7 +104,7 @@ metadata:
     that decide line height. Measured from the face's own metrics when the family
     declares its bytes, and estimated from average character widths when it does not;
     the result says which it was.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/font.mjs&local_path=./nodejs/src/index.ts#MeasureController]
 throws:
   codes:

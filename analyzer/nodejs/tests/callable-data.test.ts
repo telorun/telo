@@ -47,7 +47,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Node
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -66,7 +66,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Read
-capability: Telo.Callable
+extends: Telo.Callable
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -113,7 +113,7 @@ source: !ref a
 kind: Telo.Definition
 metadata:
   name: Pick
-capability: Telo.Callable
+extends: Telo.Callable
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -138,7 +138,7 @@ source: !ref a
       [
         "CALLABLE_DEFINITION_INVALID",
         "schema.properties.source",
-        expect.stringContaining("Pick: holds 'App.Node' at 'schema.properties.source', whose capability is 'Telo.Provider'"),
+        expect.stringContaining("Pick: holds 'App.Node' at 'schema.properties.source', whose role is 'Telo.Provider'"),
       ],
       ["CALLABLE_REFERENCE_NOT_DATA", "source", `Self.Pick (App.Pick)/held: ${CYCLE}`],
     ]);
@@ -152,7 +152,7 @@ describe("a native function declared in a `with:` scope", () => {
 kind: Telo.Definition
 metadata:
   name: Late
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -163,7 +163,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Box
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -176,7 +176,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: ReadLate
-capability: Telo.Callable
+extends: Telo.Callable
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -219,7 +219,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Node
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema: { type: object }
@@ -227,7 +227,7 @@ schema: { type: object }
 kind: Telo.Abstract
 metadata:
   name: Holder
-capability: Telo.Callable
+extends: Telo.Callable
 schema:
   type: object
   properties:
@@ -263,7 +263,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Late
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -276,7 +276,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Plain
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema: { type: object }
@@ -284,7 +284,7 @@ schema: { type: object }
 kind: Telo.Definition
 metadata:
   name: Read
-capability: Telo.Callable
+extends: Telo.Callable
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -304,7 +304,7 @@ describe("a native function in a template body", () => {
 kind: Telo.Definition
 metadata:
   name: Wrap
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -338,7 +338,7 @@ resources:
 kind: Telo.Definition
 metadata:
   name: Wrap
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -373,7 +373,7 @@ describe("a native function in a scope a template body entry declares", () => {
 kind: Telo.Definition
 metadata:
   name: Box
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -386,7 +386,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Region
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -400,7 +400,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Wrap
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 invoke: !ref deferred
 resources:

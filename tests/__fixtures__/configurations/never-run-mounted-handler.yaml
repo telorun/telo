@@ -9,13 +9,15 @@ targets: [!ref server, !ref reader]
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 status: { type: object, properties: { done: { type: boolean } } }
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
@@ -23,7 +25,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
@@ -35,7 +38,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Listener }
-capability: Telo.Service
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties: { handler: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound } } }

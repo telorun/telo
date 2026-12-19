@@ -32,7 +32,6 @@ file: !cel "variables.dbFile"
 ---
 kind: Telo.Definition
 metadata: { name: CountingModel }
-capability: Telo.Invocable
 extends: Ai.ModelStream
 schema:
   type: object

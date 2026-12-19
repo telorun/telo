@@ -6,11 +6,11 @@ native:
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/napi?path=./native/linux/addon.node&os=linux&arch=amd64#Thing]
 ---
 kind: Telo.Definition
 metadata: { name: Blob }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { data: { type: string } } }
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs#Blob]

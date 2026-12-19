@@ -11,7 +11,7 @@ content: { type: text, text: TOPLEVEL }
 ---
 kind: Telo.Definition
 metadata: { name: Wrapped }
-capability: Telo.Invocable
+extends: Telo.Operation
 resources:
   - { kind: V.View, metadata: { name: me }, content: { type: text, text: SCOPED } }
   - { kind: V.Page, metadata: { name: pg }, path: /, children: [{ type: composite, ref: !ref me }] }

@@ -32,7 +32,6 @@ metadata:
     from every replica at once. One row per user; a create, rename, disable or password
     change is one statement, so racing replicas answer the way a serial order would.
     Nothing is cached.
-capability: Telo.Provider
 extends: Identity.UserStore
 schema:
   type: object

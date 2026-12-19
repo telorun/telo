@@ -5,13 +5,13 @@ import { buildHover } from "../src/hover/build-hover.js";
 
 const DEFINITION = `kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:
     handler:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         |
   x-telo-referrer-rules:
     - referrer: Telo.Service
@@ -45,7 +45,7 @@ describe("completion inside an annotation's own mapping", () => {
 });
 
 describe("hover on an annotation's own keys", () => {
-  const text = DEFINITION.replace(/ *\|\n/g, "").replace("kind: Telo.Invocable", "kind: Telo.Invocable\n        passes: {}").replace("      condition", "      resolveInputs: []\n      condition");
+  const text = DEFINITION.replace(/ *\|\n/g, "").replace("kind: Telo.Operation", "kind: Telo.Operation\n        passes: {}").replace("      condition", "      resolveInputs: []\n      condition");
   it("shows the description of `passes` and `resolveInputs`", () => {
     for (const [needle, expected] of [["passes", "input members"], ["resolveInputs", "JSON Pointers"]] as const) {
       const idx = text.indexOf(needle) + 2;

@@ -35,7 +35,8 @@ pub struct Definition {
     pub name: String,
     /// Canonical `<module>.<Name>` — how the kind is keyed and printed.
     pub kind: String,
-    pub capability: Option<String>,
+    /// The role its `extends:` names.
+    pub role: String,
     /// The whole `Telo.Definition` document; the invocation contract and the
     /// author-facing schema are read from it.
     pub manifest: Value,
@@ -60,7 +61,7 @@ impl Definition {
     pub fn new(
         module: String,
         name: String,
-        capability: Option<String>,
+        role: String,
         manifest: Value,
         controllers: Vec<String>,
         source: String,
@@ -71,7 +72,7 @@ impl Definition {
             module,
             name,
             kind,
-            capability,
+            role,
             manifest,
             controllers,
             source,

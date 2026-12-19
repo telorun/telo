@@ -20,7 +20,7 @@ const userApp: ResourceManifest = {
 const handlerImplDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -36,7 +36,7 @@ const handlerImplDef: ResourceManifest = {
 const apiDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "std" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {

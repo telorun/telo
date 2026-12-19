@@ -19,7 +19,7 @@
  *
  * `throws:` is deliberately NOT reported here. A callable declaring one is
  * already refused in both halves by the mechanism that owns the question —
- * `THROWS_ON_NON_DISPATCH_CAPABILITY` statically, the kernel's per-capability
+ * `THROWS_ON_NON_DISPATCH_ROLE` statically, the kernel's per-role
  * schema branch at registration — and a second diagnostic on the same line would
  * say the same thing less precisely.
  *
@@ -35,7 +35,7 @@ import { isRefSourceSpelling } from "./ref-sentinel-target.js";
 import { refSentinelsIn } from "./contract-shapes.js";
 import { signatureShapeNotFoundMessage } from "./named-shape-references.js";
 import {
-  CALLABLE_CAPABILITY,
+  CALLABLE_ROLE,
   FUNCTION_KIND,
   instanceDeclaresSignature,
   isCallableKind,
@@ -51,7 +51,7 @@ import {
   type DefResolver,
   effectiveAuthorSchema,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
+  kindRole,
   isInheritedDelegation,
   resolveParent,
 } from "./extends-resolution.js";
@@ -84,7 +84,7 @@ export interface CallableKindIssue {
  *  reach nothing through them, since `call()` gets no context to reach with. A
  *  native function's data slot (`callable-data-slot.ts`) is the exception: it
  *  names any kind but a need type, and receives the referent's configuration. */
-const TYPE_CAPABILITY = "Telo.Type";
+const TYPE_ROLE = "Telo.Type";
 
 /** Zone annotations a callable kind may not carry: a zone is established around
  *  a BODY the kernel dispatches, and a callable has none. */
@@ -289,11 +289,11 @@ export function callableKindIssues(
   if (schema) issues.push(...untypedCallableSlotIssues(schema, "schema", def, resolve));
 
   const parent = resolveParent(def, resolve);
-  // An `extends` naming nothing leaves an UNDECLARED capability unknowable here,
-  // and the broken `extends` is what the author must fix; judging the kind as not
-  // callable would stack a second, wrong diagnostic on the typo. A capability the
-  // document states itself needs nothing from the chain.
-  if (typeof doc.extends === "string" && !parent && doc.capability === undefined) {
+  // An `extends` naming nothing leaves the role unknowable here, and the broken
+  // `extends` is what the author must fix; judging the kind as not callable
+  // would stack a second, wrong diagnostic on the typo. A role named directly
+  // needs nothing from the chain.
+  if (typeof doc.extends === "string" && !parent && kindRole(def, resolve) === undefined) {
     return [...issues, ...declaredSignatureIssues(doc, judgesShapeRefs)];
   }
 
@@ -308,10 +308,10 @@ export function callableKindIssues(
         code: "CALLABLE_DEFINITION_INVALID",
         path: doc.params !== undefined ? "params" : "returns",
         message:
-          `${label(definition)}: declares a signature (\`params\` / \`returns\`) but its capability ` +
-          `resolves to '${inheritedCapability(def, resolve) ?? "<none>"}', not '${CALLABLE_CAPABILITY}'. ` +
-          `A signature is the call contract of a function; nothing reads one on any other capability. ` +
-          `Declare \`capability: ${CALLABLE_CAPABILITY}\`, or drop the signature.`,
+          `${label(definition)}: declares a signature (\`params\` / \`returns\`) but its role ` +
+          `is '${kindRole(def, resolve) ?? "<none>"}', not '${CALLABLE_ROLE}'. ` +
+          `A signature is the call contract of a function; nothing reads one on any other role. ` +
+          `Extend \`${CALLABLE_ROLE}\`, or drop the signature.`,
       });
     }
     if (readDeterministic(doc) !== undefined) {
@@ -319,8 +319,8 @@ export function callableKindIssues(
         code: "CALLABLE_DEFINITION_INVALID",
         path: "deterministic",
         message:
-          `${label(definition)}: declares \`deterministic\` but its capability resolves to ` +
-          `'${inheritedCapability(def, resolve) ?? "<none>"}', not '${CALLABLE_CAPABILITY}'. ` +
+          `${label(definition)}: declares \`deterministic\` but its role is ` +
+          `'${kindRole(def, resolve) ?? "<none>"}', not '${CALLABLE_ROLE}'. ` +
           `The flag states that a CALL's result depends only on its arguments; nothing reads it ` +
           `on a kind that is never called from CEL.`,
       });
@@ -344,7 +344,7 @@ export function callableKindIssues(
         `${label(definition)}: extends '${FUNCTION_KIND}', which cannot be specialized. A ` +
         `${FUNCTION_KIND} IS a function — its body and its derived determinism belong to the ` +
         `instance, so there is nothing for a kind to inherit. Write a native function as a ` +
-        `\`Telo.Definition\` with \`capability: ${CALLABLE_CAPABILITY}\` and its own \`controllers:\`, ` +
+        `\`Telo.Definition\` with \`extends: ${CALLABLE_ROLE}\` and its own \`controllers:\`, ` +
         `or declare a \`${FUNCTION_KIND}\` resource.`,
     });
   }
@@ -390,20 +390,20 @@ function inheritedDataSlotIssues(
   forEachSchemaNode(effectiveAuthorSchema(def, resolve), "schema", (_record, path, slot) => {
     if (!slot || own.has(path) || !isDataSlot(slot)) return;
     for (const kind of slot.kinds) {
-      if (kind === CALLABLE_CAPABILITY) continue;
+      if (kind === CALLABLE_ROLE) continue;
       const target = resolve(kind, def);
       if (!target) continue;
-      const capability = constraintCapability(kind, target, resolve);
-      if (capability === CALLABLE_CAPABILITY || capability === TYPE_CAPABILITY) continue;
+      const role = constraintRole(kind, target, resolve);
+      if (role === CALLABLE_ROLE || role === TYPE_ROLE) continue;
       issues.push({
         code: "CALLABLE_DEFINITION_INVALID",
         path,
         message:
-          `${label(definition)}: inherits '${path}', which holds ${quoteKindFor(definition, kind)} (capability ` +
-          `'${capability}') as data. Only a native function receives a dependency's configuration ` +
+          `${label(definition)}: inherits '${path}', which holds ${quoteKindFor(definition, kind)} (role ` +
+          `'${role}') as data. Only a native function receives a dependency's configuration ` +
           `at creation; this kind computes its result from a body, which is evaluated over its ` +
           `arguments and receives nothing a referent holds. Redeclare the slot naming another ` +
-          `callable or a '${TYPE_CAPABILITY}', or extend a kind without it.`,
+          `callable or a '${TYPE_ROLE}', or extend a kind without it.`,
       });
     }
   });
@@ -686,7 +686,7 @@ function collectNodeIssues(
   if (slot) {
     const dataSlot = native && isDataSlot(slot);
     for (const kind of slot.kinds) {
-      if (kind === CALLABLE_CAPABILITY) continue; // X_TELO_REF_CALLABLE_UNTYPED owns it.
+      if (kind === CALLABLE_ROLE) continue; // X_TELO_REF_CALLABLE_UNTYPED owns it.
       const target = resolve(kind, definition as unknown as ResourceDefinition);
       // A constraint that resolves to nothing says nothing: `X_TELO_REF_UNRESOLVED`
       // is what reports it, and guessing here would refuse a correct slot.
@@ -708,17 +708,17 @@ function collectNodeIssues(
         }
         continue;
       }
-      const capability = constraintCapability(kind, target, resolve);
-      if (capability === CALLABLE_CAPABILITY || capability === TYPE_CAPABILITY) continue;
+      const role = constraintRole(kind, target, resolve);
+      if (role === CALLABLE_ROLE || role === TYPE_ROLE) continue;
       issues.push({
         code: "CALLABLE_DEFINITION_INVALID",
         path,
         message:
-          `${label(definition)}: holds ${quoteKindFor(definition, kind)} at '${path}', whose capability is ` +
-          `'${capability}'. A callable's \`call(args)\` receives no context — no cancellation, no ` +
+          `${label(definition)}: holds ${quoteKindFor(definition, kind)} at '${path}', whose role is ` +
+          `'${role}'. A callable's \`call(args)\` receives no context — no cancellation, no ` +
           `zone, no trace and nothing to await — so it can do nothing with a held resource. A ` +
           `callable kind's reference slots may name only another callable or a ` +
-          `'${TYPE_CAPABILITY}' — except a native function's \`use: dependency\` slot, which ` +
+          `'${TYPE_ROLE}' — except a native function's \`use: dependency\` slot, which ` +
           `receives the referent's configuration as data.`,
       });
     }
@@ -726,16 +726,15 @@ function collectNodeIssues(
 }
 
 /**
- * The capability a slot constraint names. A kind whose chain declares none IS a
- * capability abstract — `Telo.Type`, `Telo.Callable`, `Telo.Executable` — so the
- * constraint names that capability itself: the reading `isRunOnlySlot` takes.
+ * The role a slot constraint reaches; a constraint reaching none
+ * (`Telo.Executable`) names itself.
  */
-function constraintCapability(
+function constraintRole(
   kind: string,
   target: ResourceDefinition,
   resolve: DefResolver,
 ): string {
-  return inheritedCapability(target, resolve) ?? kind;
+  return kindRole(target, resolve) ?? kind;
 }
 
 /**
@@ -810,9 +809,9 @@ function callableSlotKinds(
     // A bare `Telo.Callable` constraint is `X_TELO_REF_CALLABLE_UNTYPED`'s; it
     // is left out here so one wrong slot is not reported twice.
     const callableKinds = slot.kinds.filter((kind) => {
-      if (kind === CALLABLE_CAPABILITY) return false;
+      if (kind === CALLABLE_ROLE) return false;
       const target = resolve(kind, from);
-      return !!target && constraintCapability(kind, target, resolve) === CALLABLE_CAPABILITY;
+      return !!target && constraintRole(kind, target, resolve) === CALLABLE_ROLE;
     });
     if (callableKinds.length > 0) out.push([at, callableKinds]);
   });

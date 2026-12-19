@@ -10,7 +10,7 @@ metadata:
     entry is fresh for its TTL, then stale for a grace period, then gone. Read or
     write entries directly, or wrap an expensive call in a read-through cache that
     serves the cached value and refreshes in the background or on demand.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
@@ -41,7 +41,7 @@ metadata:
     freshness: an entry reports fresh until its TTL elapses, stale through an
     optional grace window, then missing. Entries may be discarded early under memory
     pressure.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -49,7 +49,7 @@ metadata:
   description: >-
     Reads a cached key and reports the outcome as a miss, a fresh hit or a stale hit,
     along with the stored value and how long ago it was written.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/cache.mjs&local_path=./nodejs/src/index.ts#LookupController]
 inputType:
   kind: Telo.JsonSchema
@@ -91,7 +91,7 @@ metadata:
   description: >-
     Writes a value into the cache under a key, setting how long it stays fresh and how
     long it may still be served as stale afterwards.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/cache.mjs&local_path=./nodejs/src/index.ts#EntryController]
 inputType:
   kind: Telo.JsonSchema
@@ -137,7 +137,7 @@ metadata:
     is fresh, and on a stale hit either refreshes in the background, reloads before
     returning, or treats it as a miss. Falls back to the stale value when the refresh
     fails.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/cache.mjs&local_path=./nodejs/src/index.ts#ViewController]
 inputType:
   kind: Telo.JsonSchema
@@ -180,10 +180,10 @@ schema:
       x-telo-ref: { kind: Self.Store, use: dependency }
     invoke:
       title: Invoke
-      description: The wrapped source of truth — an invocable or runnable resource — called on miss / revalidation.
+      description: The wrapped source of truth — an operation — called on miss / revalidation.
       type: object
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         # Which dispatches actually happen is decided by `revalidate:` —
         # `background` adds the detached refresh; under `sync`/`off` the
         # controller only ever calls inline. An unconditional [call, detached]

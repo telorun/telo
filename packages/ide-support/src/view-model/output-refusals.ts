@@ -74,6 +74,7 @@ export function declaredOutputSlots(
 export function outputCandidates(manifests: readonly (ResourceManifest | null)[]): { kind: string; name: string }[] {
   return manifests.flatMap((m) => {
     if (!m || typeof m.kind !== "string" || isModuleKind(m.kind) || m.kind === "Telo.Import") return [];
+    if (kindDeclarationOf(m)) return [];
     const name = m.metadata?.name;
     return typeof name === "string" ? [{ kind: m.kind, name }] : [];
   });

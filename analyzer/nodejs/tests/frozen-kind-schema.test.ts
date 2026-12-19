@@ -14,7 +14,7 @@ const manifests = withSyntheticPositions([
   {
     kind: "Telo.Definition",
     metadata: { name: "Greeter", module: "App" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {

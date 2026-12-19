@@ -7,7 +7,7 @@ sidebar_label: Ai.TextStream
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Ai`. Kind references (`Ai.TextStream`, `Ai.Model`, …) follow that alias.
 
-`Ai.TextStream` is a `Telo.Invocable` that drives `Ai.Model.stream(...)` and exposes the resulting `StreamPart` sequence on `result.output` as a `Stream<StreamPart>`. It is the streaming counterpart of [Ai.Text](./ai-text.md): same `model` reference, same `system`/`options` semantics, different output shape.
+`Ai.TextStream` is a `Telo.Operation` that drives `Ai.Model.stream(...)` and exposes the resulting `StreamPart` sequence on `result.output` as a `Stream<StreamPart>`. It is the streaming counterpart of [Ai.Text](./ai-text.md): same `model` reference, same `system`/`options` semantics, different output shape.
 
 `Ai.TextStream` is a thin configured wrapper — it validates inputs, prepends a system prompt, merges options, and forwards the model's iterable. Encoding (NDJSON / SSE / plain text / raw bytes) is the consumer's responsibility: pipe `result.output` through a format-codec encoder kind (`Ndjson.Encoder`, `Sse.Encoder`, `PlainText.Encoder`, `Octet.Encoder`) to turn `StreamPart` records into bytes, or drain the stream in a step with `Stream.Collect` and read the parts in CEL.
 
@@ -199,7 +199,7 @@ When the consumer stops iterating (drops the iterator, the HTTP client disconnec
 
 ## Pairing with `Http.Api`
 
-The HTTP-server integration (single source-Invocable + format-codec response, with `Accept`-based negotiation) is documented in the http-server module. The current minimum: handlers that return `{ output: Stream<...> }` paired with a format encoder.
+The HTTP-server integration (single source operation + format-codec response, with `Accept`-based negotiation) is documented in the http-server module. The current minimum: handlers that return `{ output: Stream<...> }` paired with a format encoder.
 
 ## What's NOT here
 

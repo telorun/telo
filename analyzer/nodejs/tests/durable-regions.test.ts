@@ -27,7 +27,7 @@ const stepSlot = (attributes: Record<string, string>) => ({
 const workflowDef = {
   kind: "Telo.Definition",
   metadata: { name: "Workflow", module: "Local" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -39,7 +39,7 @@ const workflowDef = {
 const idempotentDef = {
   kind: "Telo.Definition",
   metadata: { name: "Idempotent", module: "Durable" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -52,7 +52,7 @@ const idempotentDef = {
 const detachDef = {
   kind: "Telo.Definition",
   metadata: { name: "Detach", module: "Run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: { type: "object" },
   schema: {
     type: "object",
@@ -63,7 +63,7 @@ const detachDef = {
 const scriptDef = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "JS" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: { type: "object" },
   schema: { type: "object", properties: {} },
 };
@@ -73,7 +73,7 @@ const scriptDef = {
 const streamerDef = {
   kind: "Telo.Definition",
   metadata: { name: "Streamer", module: "JS" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: { "x-telo-type": { name: "Telo.Stream", of: { type: "string" } } },
   schema: { type: "object", properties: {} },
 };
@@ -88,7 +88,7 @@ function registryOf(...defs: unknown[]): DefinitionRegistry {
 const untypedDef = {
   kind: "Telo.Definition",
   metadata: { name: "Untyped", module: "JS" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: {} },
 };
 
@@ -96,7 +96,7 @@ const untypedDef = {
 const openDef = {
   kind: "Telo.Definition",
   metadata: { name: "Open", module: "JS" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: { outputType: { type: "object" } } },
 };
 
@@ -104,7 +104,7 @@ const openDef = {
 const valueDerivedDef = {
   kind: "Telo.Definition",
   metadata: { name: "Derived", module: "JS" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -336,7 +336,7 @@ describe("DURABLE_CONTRACT_REQUIRED", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Typed", module: "JS" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         outputType: { type: "object", additionalProperties: true },
         schema: { type: "object", properties: {} },
       },

@@ -3,7 +3,7 @@ metadata: { name: TypesApp }
 ---
 kind: Telo.Definition
 metadata: { name: Listener }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties: { port: { type: integer, x-telo-type: TcpPort }, body: { x-telo-stream: true } }

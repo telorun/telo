@@ -38,7 +38,7 @@ function contractChain(k: number, kinds: number): string {
     "---",
     "kind: Telo.Abstract",
     "metadata: { name: Step }",
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "outputType:",
     "  type: object",
     "  required: [v, w]",
@@ -52,7 +52,6 @@ function contractChain(k: number, kinds: number): string {
       "kind: Telo.Definition",
       `metadata: { name: Impl${j} }`,
       "extends: Self.Step",
-      "capability: Telo.Invocable",
       `controllers: [pkg:telo/local/js?path=./probe.mjs#Impl${j}]`,
       `outputType: { type: object, required: [v, w], properties: { v: { $ref: "telo://Self/T1" }, w: { $ref: "telo://Self/T1" } } }`,
     );

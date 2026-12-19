@@ -86,7 +86,7 @@ function twoModuleGraph(storeExports: StoreExports = LISTED_EXPORTS) {
     "kind: Telo.Definition",
     "metadata:",
     "  name: Thing",
-    "capability: Telo.Service",
+    "extends: Telo.Service",
     "---",
     "kind: Sql.Connection",
     "metadata:",
@@ -103,7 +103,7 @@ function twoModuleGraph(storeExports: StoreExports = LISTED_EXPORTS) {
       metadata: { name: "store" },
       ...(storeExports.value ? { exports: storeExports.value } : {}),
     },
-    { kind: "Telo.Definition", metadata: { name: "Thing" }, capability: "Telo.Service" },
+    { kind: "Telo.Definition", metadata: { name: "Thing" }, extends: "Telo.Service" },
     { kind: "Sql.Connection", metadata: { name: "conn" } },
   ]);
   const graph = {
@@ -383,7 +383,7 @@ describe("buildDefinition", () => {
       "kind: Telo.Definition",
       "metadata:",
       "  name: Thing",
-      "capability: Telo.Service",
+      "extends: Telo.Service",
     ].join("\n");
 
     const appFile = loadedFile(appSrc, appText, [
@@ -400,7 +400,7 @@ describe("buildDefinition", () => {
     ]);
     const innerFile = loadedFile(innerSrc, innerText, [
       { kind: "Telo.Library", metadata: { name: "inner" } },
-      { kind: "Telo.Definition", metadata: { name: "Thing" }, capability: "Telo.Service" },
+      { kind: "Telo.Definition", metadata: { name: "Thing" }, extends: "Telo.Service" },
     ]);
     const edge = (targetSource: string, targetModule: string) => ({
       targetSource,

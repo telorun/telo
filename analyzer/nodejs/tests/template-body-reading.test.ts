@@ -138,7 +138,7 @@ const NESTED = [
   "---",
   "kind: Telo.Definition",
   "metadata: { name: Nested }",
-  "capability: Telo.Runnable",
+  "extends: Telo.Task",
   "schema:",
   "  type: object",
   "  properties:",
@@ -239,7 +239,7 @@ describe("a generated body holding every construct, nested", () => {
 /** Entry K under `!if self.fK`, holding a type error and a reference to entry
  *  K−1. */
 function structuralRow(k: number): string {
-  const lines = [...header, "---", "kind: Telo.Definition", "metadata: { name: Row }", "capability: Telo.Invocable",
+  const lines = [...header, "---", "kind: Telo.Definition", "metadata: { name: Row }", "extends: Telo.Operation",
     "schema:", "  type: object", "  properties:"];
   for (let i = 0; i < k; i++) lines.push(`    f${i}: { type: boolean }`);
   lines.push("resources:");

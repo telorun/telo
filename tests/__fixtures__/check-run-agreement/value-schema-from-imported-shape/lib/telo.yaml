@@ -9,14 +9,11 @@ metadata:
   description: >-
     Fixture library whose kind names an imported input shape that types a node
     from a location the kind's own schema does not declare.
-imports:
-  Shapes: ../shapes
-  Run: ../../../../../modules/run
+imports: { Shapes: ../shapes, Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 inputType: !ref Shapes.MisplacedInput
 schema:
   type: object
@@ -25,12 +22,7 @@ schema:
       type: array
       items:
         type: object
-        properties:
-          contextType:
-            x-telo-ref: { kind: Telo.Type, use: schema }
+        properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

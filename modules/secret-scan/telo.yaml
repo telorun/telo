@@ -10,6 +10,7 @@ metadata:
     private keys and other high-entropy secrets, detected by known token prefixes,
     literal markers and Shannon entropy. Reports the rule, line and column of each
     finding and never the matched text, so the result is safe to log or show.
+requires: { telo: ">=0.119.0" }
 exports: { kinds: [Detector], resources: [credentialFindings] }
 ---
 kind: Telo.Definition
@@ -20,7 +21,7 @@ metadata:
     finding — the rule's name and the 1-based line and column where the match
     starts — never the matched text. An empty list means nothing matched. Rules are
     token prefixes with a length window, literal markers, and entropy thresholds.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - { name: text, schema: { type: string } }

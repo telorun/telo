@@ -10,11 +10,11 @@ exports: { kinds: [Store, Put] }
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -28,7 +28,7 @@ exports: { kinds: [MemoryStore] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryStore }
-capability: Telo.Provider
+extends: Telo.Provider
 extends: Store.Store
 `;
 
@@ -56,7 +56,7 @@ describe("a backend's re-exports in the palette", () => {
     const put = kinds.get("Memory.Put")!;
 
     expect(put.alias).toBe("Memory");
-    expect(put.capability).toBe("Telo.Invocable");
+    expect(put.role).toBe("Telo.Operation");
     expect((put.schema as { properties: Record<string, Record<string, unknown>> }).properties.store["x-telo-ref"]).toEqual({
       kind: "AcmeStore.Store",
       use: "dependency",

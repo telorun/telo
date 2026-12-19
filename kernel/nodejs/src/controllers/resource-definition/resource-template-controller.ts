@@ -41,6 +41,7 @@ import {
 } from "@telorun/sdk";
 import { refSentinelTarget } from "@telorun/sdk";
 import { expansionBody, expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
+import { entryPointOfInstance } from "../../instance-entry-point.js";
 import { celSelfView } from "../../evaluation-context.js";
 import {
   provenanceAlong,
@@ -224,7 +225,6 @@ function describeAvailableTargets(
 export function createTemplateController(definition: {
   metadata?: { name?: string; module?: string };
   schema: Record<string, any>;
-  capability?: string;
   resources?: any[];
   invoke?: unknown;
   inputs?: Record<string, any>;
@@ -351,7 +351,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       const observedReads = definition.observed != null ? observedEntryReads(definition.observed) : [];
       const observedNames = new Set(observedReads.map((read) => read.name));
       const observesFromInit = reportsFromInit(
-        refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.capability,
+        refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.role,
       );
       let observing = false;
       const publishObserved = async (): Promise<void> => {
@@ -389,13 +389,13 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         return entry;
       };
 
-      const capabilityError = (entry: any, target: string, role: string, expected: string): Error => {
+      const roleError = (entry: any, target: string, slot: string, expected: string): Error => {
         const targetKind = (entry?.resource?.kind ?? "<unknown-kind>") as string;
-        const targetCap = refPositions.effectiveKindOf(definingContext.getDefinition?.(targetKind))?.capability;
-        const actualCap = typeof targetCap === "string" ? targetCap : "<unknown>";
-        return new Error(
-          `Template '${resource.metadata.name}': '${role}:' target '${targetKind}/${target}' ` +
-            `has capability '${actualCap}', not ${expected}. Update '${role}:' to name a ` +
+        const targetRole = refPositions.effectiveKindOf(definingContext.getDefinition?.(targetKind))?.role;
+        return new RuntimeError(
+          "ERR_REFERENCE_KIND_MISMATCH",
+          `Template '${resource.metadata.name}': '${slot}:' target '${targetKind}/${target}' ` +
+            `extends '${targetRole ?? "<no role>"}', not ${expected}. Update '${slot}:' to name a ` +
             `${expected} kind, or change the target's kind in 'resources:'.`,
         );
       };
@@ -601,7 +601,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
        * kind is written in the DEFINING library's alias scope, so it is
        * resolved there — the consumer has never heard of the alias.
        *
-       * The kind's EFFECTIVE schema, merged with the capability abstract's,
+       * The kind's EFFECTIVE schema, merged with its role's,
        * exactly as the analyzer half reads it (`effectiveSchemaOf` in
        * `cel-scope.ts`). A nested kind that inherits a CEL region from an
        * `extends` parent — or gets one implicitly from `Telo.Provider` — would
@@ -621,14 +621,14 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           return UNKNOWN_NESTED_KIND;
         }
         const effective = refPositions.effectiveKindOf(def);
-        const capability = effective?.capability;
+        const role = effective?.role;
         const schema = effective?.schema as Record<string, any>;
         const reading: NestedKindReading = {
           schema,
           sites: mergeCelEvalSites(
               celEvalSites(schema, shapes),
               celEvalSites(
-                (capability ? resolveDef(capability)?.schema : undefined) as
+                (role ? resolveDef(role)?.schema : undefined) as
                   | Record<string, any>
                   | undefined,
                 shapes,
@@ -717,8 +717,8 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           invoke: async (inputs: any, invokeCtx?: InvokeContext) => {
             const invokeTarget = requireTarget(invokeTargetName(), "invoke");
             const entry = dispatchEntry(invokeTarget, "invoke");
-            if (!entry.instance?.invoke) {
-              throw capabilityError(entry, invokeTarget, "invoke", "Telo.Invocable");
+            if (entryPointOfInstance(entry.instance) !== "invoke") {
+              throw roleError(entry, invokeTarget, "invoke", "'Telo.Operation'");
             }
             await startObserving();
             const invokeInputs =
@@ -736,8 +736,9 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           run: async (invokeCtx?: InvokeContext) => {
             const runTarget = requireTarget(runTargetName(), "run");
             const entry = dispatchEntry(runTarget, "run");
-            if (!entry.instance?.run) {
-              throw capabilityError(entry, runTarget, "run", "Telo.Runnable");
+            const entryPoint = entryPointOfInstance(entry.instance);
+            if (entryPoint !== "run" && entryPoint !== "start") {
+              throw roleError(entry, runTarget, "run", "'Telo.Task' or 'Telo.Service'");
             }
             await startObserving();
             await childContext.run(runTarget, invokeCtx);
@@ -764,28 +765,27 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           provide: async () => {
             const provideTarget = requireTarget(provideTargetName(), "provide");
             const entry = dispatchEntry(provideTarget, "provide");
-            const target = entry.instance as
-              | { invoke?: (inputs: unknown) => unknown; provide?: () => unknown }
-              | undefined;
+            const entryPoint = entryPointOfInstance(entry.instance);
             let raw: unknown;
-            if (target?.invoke) {
+            if (entryPoint === "invoke") {
               const provideInputs: any =
                 body.inputs != null ? expand(body.inputs, { self: celSelfView(declaredSelf()) }) : {};
               raw = await childContext.invoke(entry.resource.kind as string, provideTarget, provideInputs);
-            } else if (target?.provide) {
+            } else if (entryPoint === "provide") {
               // `provide()` is parameterless, so there is nowhere for `inputs:` to go.
               if (body.inputs != null) {
-                throw new Error(
+                throw new RuntimeError(
+                  "ERR_REFERENCE_KIND_MISMATCH",
                   `Template '${resource.metadata.name}': 'provide:' target ` +
                     `'${entry?.resource?.kind ?? "<unknown-kind>"}/${provideTarget}' is a ` +
-                    `Telo.Provider, not a Telo.Invocable, and 'inputs:' is passed to a ` +
-                    `Telo.Invocable target only. Remove 'inputs:', or change the target's kind ` +
-                    `in 'resources:' to a Telo.Invocable one.`,
+                    `Telo.Provider, not a Telo.Operation, and 'inputs:' is passed to a ` +
+                    `Telo.Operation target only. Remove 'inputs:', or change the target's kind ` +
+                    `in 'resources:' to an operation.`,
                 );
               }
-              raw = await target.provide();
+              raw = await (entry.instance as { provide: () => Promise<unknown> }).provide();
             } else {
-              throw capabilityError(entry, provideTarget, "provide", "Telo.Invocable or Telo.Provider");
+              throw roleError(entry, provideTarget, "provide", "'Telo.Operation' or 'Telo.Provider'");
             }
             if (body.result == null) return raw;
             return expand(body.result, { self: celSelfView(declaredSelf()), result: raw });
@@ -800,9 +800,18 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           register: (...args: unknown[]) => {
             const mountTarget = requireTarget(mountTargetName(), "mount");
             const entry = dispatchEntry(mountTarget, "mount");
+            if (entryPointOfInstance(entry.instance) !== "mount") {
+              throw roleError(entry, mountTarget, "mount", "'Telo.Mount'");
+            }
             const mountable = entry.instance as { register?: (...args: unknown[]) => unknown };
             if (typeof mountable.register !== "function") {
-              throw capabilityError(entry, mountTarget, "mount", "Telo.Mount");
+              throw new RuntimeError(
+                "ERR_REFERENCE_KIND_MISMATCH",
+                `Template '${resource.metadata.name}': 'mount:' target ` +
+                  `'${entry?.resource?.kind ?? "<unknown-kind>"}/${mountTarget}' has no register(), which the ` +
+                  `transport holding '${resource.metadata.name}' calls to mount it. Implement register() in the ` +
+                  `target's controller, or change the target's kind in 'resources:'.`,
+              );
             }
             return mountable.register(...args);
           },

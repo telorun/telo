@@ -1,0 +1,13 @@
+units:
+  apps/hub: Added
+body: >-
+  The hub's API, MCP tools and database call a kind's role `role`, replacing
+  `capability`.
+
+
+  - Breaking: read `role` instead of `capability` in every response; it is `null` where
+  a kind reaches no role.
+
+
+  - Every tracked version is re-read, and one whose origin `telo` reports no `kinds`
+  fails ingest with INGEST_KINDS_MISSING.

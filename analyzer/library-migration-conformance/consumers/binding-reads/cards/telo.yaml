@@ -20,7 +20,8 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -30,5 +31,6 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Label }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { title: { type: string } } }

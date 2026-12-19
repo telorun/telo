@@ -15,7 +15,7 @@ const codes = (...names: string[]) => Object.fromEntries(names.map((n) => [n, { 
 const lookup = (throws: unknown = { codes: codes("ERR_NOT_FOUND") }) => ({
   kind: "Telo.Abstract",
   metadata: { name: "Lookup", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   ...(throws === null ? {} : { throws }),
 });
 
@@ -69,16 +69,20 @@ describe("throws: on a Telo.Abstract", () => {
     expect(found.length).toBeGreaterThan(0);
   });
 
-  it("accepts a list on a capability with no caller to catch it — the failures it answers with", () => {
-    const docs = [{ ...lookup(), capability: "Telo.Service" }];
-    expect(diagnosticsOf(docs, "THROWS_ON_NON_DISPATCH_CAPABILITY")).toEqual([]);
+  it("accepts a list on a role with no caller to catch it — the failures it answers with", () => {
+    const docs = [{ ...lookup(), extends: "Telo.Service" }];
+    expect(diagnosticsOf(docs, "THROWS_ON_NON_DISPATCH_ROLE")).toEqual([]);
     expect(diagnosticsOf(docs, "SCHEMA_VIOLATION")).toEqual([]);
   });
 
-  it("leaves a capability outside the roster to the roster's one diagnostic", () => {
-    const docs = [{ ...lookup(), capability: "Acme.Custom" }];
-    expect(diagnosticsOf(docs, "THROWS_ON_NON_DISPATCH_CAPABILITY")).toEqual([]);
-    expect(diagnosticsOf(docs, "CAPABILITY_UNKNOWN")).toHaveLength(1);
+  it("leaves a kind whose parent does not resolve unjudged", () => {
+    const docs = [{ ...lookup(), extends: "Acme.Custom" }];
+    expect(diagnosticsOf(docs, "THROWS_ON_NON_DISPATCH_ROLE")).toEqual([]);
+  });
+
+  it("refuses a derived union on a role with no dispatch to derive it from", () => {
+    const docs = [{ ...store({ inherit: true }), extends: "Telo.Mount" }];
+    expect(diagnosticsOf(docs, "THROWS_ON_NON_DISPATCH_ROLE")).toHaveLength(1);
   });
 });
 

@@ -14,7 +14,6 @@ exports:
 kind: Telo.Definition
 metadata:
   name: StubClient
-capability: Telo.Invocable
 extends: Mcp.Client
 controllers:
   - pkg:telo/local/js?path=../../nodejs/stub-mcp-client-controller.mjs&local_path=../../nodejs/src/stub-mcp-client-controller.ts

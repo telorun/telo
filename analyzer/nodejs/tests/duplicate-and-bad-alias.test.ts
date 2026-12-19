@@ -33,14 +33,14 @@ const library: ResourceManifest = {
 const scriptDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "lib", namespace: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: { code: { type: "string" } } },
 } as unknown as ResourceManifest;
 
 const dispatcherDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Dispatcher", module: "lib", namespace: "std" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -220,7 +220,7 @@ describe("duplicate metadata.name across kinds", () => {
   });
 });
 
-// An abstract target like `Telo.Invocable` mirrors `Http.Api.routes[].handler`
+// An abstract target like `Telo.Operation` mirrors `Http.Api.routes[].handler`
 // in the real http-server module. The bug from `hello-api.yaml` hit this
 // branch — checkKind's abstract-target path is the one that needs the fix.
 const invocableAbstract: ResourceManifest = {
@@ -232,7 +232,7 @@ const invocableAbstract: ResourceManifest = {
 const abstractDispatcherDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "AbstractDispatcher", module: "lib", namespace: "std" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -241,13 +241,13 @@ const abstractDispatcherDef: ResourceManifest = {
   },
 } as unknown as ResourceManifest;
 
-// `scriptDef` already has `capability: "Telo.Invocable"`. Give it a second
-// `capability: "Lib.RouteHandler"` route by registering a parallel definition
+// `scriptDef` already has `extends: "Telo.Operation"`. Give it a second
+// `extends: "Lib.RouteHandler"` route by registering a parallel definition
 // that explicitly extends the new abstract.
 const scriptImplDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "HandlerScript", module: "lib", namespace: "std" },
-  capability: "lib.RouteHandler",
+  extends: "lib.RouteHandler",
   schema: { type: "object", properties: { code: { type: "string" } } },
 } as unknown as ResourceManifest;
 
@@ -380,7 +380,7 @@ describe("names that share the kernel's one namespace", () => {
     const localDef = {
       kind: "Telo.Definition",
       metadata: { name: "Job", module: "TestApp" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object" },
     } as unknown as ResourceManifest;
     const collidingResource = {
@@ -432,7 +432,7 @@ describe("names that share the kernel's one namespace", () => {
     const libDef = {
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "SomeLib" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object" },
     } as unknown as ResourceManifest;
     const libImport = {

@@ -47,7 +47,7 @@ import {
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
-import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKindFor, quoteWrittenKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
+import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, quoteKindFor, quoteWrittenKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
 import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
 import {
   buildCelEnvironment,
@@ -63,7 +63,7 @@ import {
   type DefResolver,
   ancestorChain,
   effectiveContractField,
-  inheritedCapability,
+  kindRole,
   inheritedRequiredFields,
   resolveParent,
 } from "./extends-resolution.js";
@@ -145,8 +145,6 @@ import {
   collectErrorContextScopes,
   manifestRootForResolver,
 } from "./cel-scope.js";
-import { isExecutableCapability } from "./executable-capability.js";
-import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
 
 // The structural walks and the CEL scope rule moved out of this file — the
 // first so both halves can reach them, the second so the IDE can ask what a
@@ -488,11 +486,14 @@ import {
 import { outputToIssuesAt, outputToTargetKeys, referenceOutputIssuesAt } from "./validate-reference-output.js";
 import { HOLDER_MEMBER_UNDECLARED, undeclaredHolderMemberIssuesAt } from "./holder-members.js";
 import { nestedInlineAnchors, validateNestedInline } from "./validate-nested-inline.js";
-import { validateProviderCoherence } from "./validate-provider-coherence.js";
+import { validateKindImplementation } from "./validate-kind-implementation.js";
+import { kindRoleMissingMessage } from "./role-roster.js";
+import { templateDispatchRoleProblems } from "./template-dispatch-role.js";
 import {
   computedReferencePaths,
   isExportTarget,
   kindSatisfies,
+  roleSlotMismatch,
   loadedModulesOf,
   referenceSiteDiagnostics,
   referentKindErrors,
@@ -1444,7 +1445,7 @@ interface TemplateVariantsView {
 /** What one configuration's analysis found. */
 /** The kind-document stages the registration loop's findings are, each judged once. */
 const KIND_LOOP_STAGES: readonly DocumentStage[] = [
-  "kindCapability",
+  "kindRole",
   "kindRefSlots",
   "kindSlotAnnotations",
   "kindZoneSlots",
@@ -1940,7 +1941,7 @@ function refConstraintDiagnostic(
         `x-telo-ref '${issue.ref}' at '${issue.path}' uses the deprecated ` +
         `'<namespace>/<module>#<Kind>' form. Write the target as an alias-qualified kind ` +
         `instead — '<Alias>.<Kind>' for a module declared in this file's 'imports:' map, ` +
-        `'Self.<Kind>' for a kind in this library, or 'Telo.<Kind>' for a built-in capability.`,
+        `'Self.<Kind>' for a kind in this library, or 'Telo.<Kind>' for a built-in kind.`,
       data,
     };
   }
@@ -1976,7 +1977,7 @@ function refConstraintDiagnostic(
     message:
       `x-telo-ref '${issue.ref}' at '${issue.path}' names no kind. The prefix must be an ` +
       `import alias declared in this file's 'imports:' map, 'Self' for a kind in this ` +
-      `library, or 'Telo' for a built-in capability. An unresolvable constraint would ` +
+      `library, or 'Telo' for a built-in kind. An unresolvable constraint would ` +
       `leave the slot accepting any resource. Known aliases: ` +
       `${issue.knownAliases?.join(", ") || "(none)"}.`,
     data,
@@ -2002,12 +2003,10 @@ function refSlotIssueDiagnostic(issue: RefSlotIssue): AnalysisDiagnostic {
 /**
  * A schema finding on a `Telo.Definition` / `Telo.Abstract` document that a
  * dedicated check reports instead, so each mistake is one diagnostic: the
- * `capability:` enum (the roster's `CAPABILITY_UNKNOWN` /
- * `CAPABILITY_NOT_DECLARABLE`), the `extends:` pattern (`EXTENDS_MALFORMED`) and
- * rule 8's `throws:` refusal (`THROWS_ON_NON_DISPATCH_CAPABILITY`).
+ * `extends:` pattern (`EXTENDS_MALFORMED`) and the `throws:` refusals.
  */
 function kindDocumentFindingReportedElsewhere(issue: SchemaIssue): boolean {
-  if (issue.path === "capability" || issue.path === "extends") return true;
+  if (issue.path === "extends") return true;
   if (/^throws\.(inherit|passthrough)$/.test(issue.path) && issue.keyword === "false schema") return true;
   return issue.path === "" && issue.keyword === "if";
 }
@@ -2468,7 +2467,7 @@ function namedShapeScope(m: ResourceManifest, world: OwnCheckWorld): AliasResolv
   if (!ownModule || !m.metadata?.name || typeof m.schema !== "object" || m.schema === null) return undefined;
   const scope = declaringModuleScope(ownModule, world.aliases, { aliasesByModule: world.aliasesByModule, rootModules: world.rootModules });
   const canonicalKind = scope.resolveKind(m.kind as string) ?? (m.kind as string);
-  return inheritedCapability(world.defs.resolve(canonicalKind), (k) => world.defs.resolve(k)) === "Telo.Type" ? scope : undefined;
+  return kindRole(world.defs.resolve(canonicalKind), (k) => world.defs.resolve(k)) === "Telo.Type" ? scope : undefined;
 }
 
 /** What the application-input check reads of a world. */
@@ -2497,6 +2496,7 @@ function registryKindScopes(registry: AnalysisRegistry, manifests: readonly Reso
       manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m)).filter((m): m is string => m !== undefined),
     ),
     moduleNameOf: (identity) => registry.moduleNameOf(identity),
+    upgradeClauseAt: (file) => registry.upgradeClauseAt(file),
   };
 }
 
@@ -2616,7 +2616,7 @@ const TEMPLATE_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition"]);
  *  its `result:` is mapped onto. */
 const TEMPLATE_TARGET_READS: Readonly<Record<string, readonly (readonly string[])[]>> = {
   inputs: [["invoke"], ["provide"], ["resources"]],
-  result: [["invoke"], ["provide"], ["outputType"], ["extends"], ["capability"]],
+  result: [["invoke"], ["provide"], ["outputType"], ["extends"]],
 };
 
 /** The definition the manifest walk resolves a named declaration's kind to,
@@ -2755,7 +2755,7 @@ function definitionEvalSites(
   scope: Pick<RelationReaderScope, "defs" | "aliases">,
 ): CelEvalSites | undefined {
   // Only a runtime resource instance's kind says where its values are
-  // evaluated; the capability is inherited along `extends`.
+  // evaluated; the role is read along `extends`.
   return governedCelEvalSites(definition, scope.defs, scope.defs.shapeLookup);
 }
 
@@ -4732,7 +4732,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
           // No map is written: judged as the default its property declares.
           site = reached && omittedSlotCallSite(reached, manifest as Record<string, any>, ctx);
         } else if (values && typeof values === "object" && !Array.isArray(values)) {
-          site = callSiteAt("slot", pathText(inputsKeys), values as Record<string, any>, value as Record<string, any>, manifest as Record<string, any>, ctx);
+          site = { ...callSiteAt("slot", pathText(inputsKeys), values as Record<string, any>, value as Record<string, any>, manifest as Record<string, any>, ctx), reference: path };
           const holderInputs = reached && slotHolderInputs(reached);
           if (holderInputs) site = { ...site, holder: holderInputs };
         }
@@ -7317,49 +7317,8 @@ function ruleIssueDiagnostic(issue: ResourceRuleIssue | ReferrerRuleIssue): Anal
   };
 }
 
-/**
- * Is this kind acceptable in a slot that transfers control?
- *
- * The executable side is a POSITIVE test against the `Telo.Executable`
- * hierarchy: a capability the roster places under `Telo.Executable` is
- * executable, so a future executable role opts in with its roster entry — no
- * name list here to keep in step. This replaced
- * `NON_INVOKABLE_CAPABILITIES`, a maintained set of capabilities the analyzer
- * believed could never be invoked, which was unsound in the direction that
- * rejects working manifests: it listed `Telo.Provider`, and a model kind is a
- * Provider the agent controller invokes directly — the divergence being
- * structural versus nominal, since the kernel tests method presence at dispatch
- * while any static test can only read a declared capability.
- *
- * Outside the hierarchy nothing is guessed: `Telo.Provider` (entry points by
- * convention) and `Telo.Service` (some services are invocable) pass, an unknown
- * capability passes (rejecting it would be the wrong polarity for third-party
- * extensions), and only the kernel-owned capabilities whose CONTRACT has no
- * entry point — `Telo.Type`, `Telo.Mount`, `Telo.Template`, `Telo.Sink` (a sink
- * is written to through a direct contract on the controller instance, never
- * dispatched) — are rejected. That last set is the capabilities' own
- * definition, not a belief about controllers.
- */
-function isExecutableKind(kind: string, defs: DefinitionLookup, aliases: AliasResolver): boolean {
-  const capability = defs.effectiveKind(aliases.resolveKind(kind) ?? kind)?.capability;
-  if (!capability) return true;
-  if (isExecutableCapability(capability)) return true;
-  return !NO_ENTRY_POINT_CAPABILITIES.has(capability);
-}
-
-/** Kernel-owned capabilities whose contract declares no entry point. */
-const NO_ENTRY_POINT_CAPABILITIES = new Set([
-  "Telo.Mount",
-  "Telo.Type",
-  "Telo.Template",
-  "Telo.Sink",
-  // A callable's `call(args)` is synchronous and receives no context, so it is
-  // deliberately outside `Telo.Executable`: a step's `invoke:` must refuse it,
-  // and the kernel's own dispatch finds neither `invoke` nor `run` on the
-  // instance (ERR_RESOURCE_NOT_INVOKABLE). A function is reached from inside a
-  // CEL expression through its module name, never as a step.
-  "Telo.Callable",
-]);
+/** What a step's `invoke:` takes: the shared step grammar's slot kind. */
+const STEP_INVOKE_KIND = "Telo.Executable";
 
 /**
  * Where a step's `invoke:` is written in `holder` — step `invoke` references
@@ -7375,10 +7334,8 @@ const NO_ENTRY_POINT_CAPABILITIES = new Set([
  *     *kind* instead of an exported instance (`!ref Acme.Stream`) — is a still-a-
  *     sentinel after Phase 2.5 resolution → `UNRESOLVED_REFERENCE` (runtime
  *     `ERR_RESOURCE_NOT_FOUND`).
- *   - Invokability: a resolved instance whose kind fails `isExecutableKind` —
- *     outside the `Telo.Executable` hierarchy AND declaring a capability whose
- *     contract has no entry point → `REFERENCE_KIND_MISMATCH` (runtime
- *     `ERR_RESOURCE_NOT_INVOKABLE`).
+ *   - Invokability: a resolved instance whose kind's `extends:` chain does not
+ *     reach `Telo.Executable` → `REFERENCE_KIND_MISMATCH`, naming its role.
  *
  * Generic and topology-driven — it walks steps via the same step-slot
  * / `x-telo-topology-role` annotations `buildStepContextSchema` uses (through the
@@ -7459,21 +7416,25 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
     return found("UNRESOLVED_REFERENCE", `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → resource '${localName}' not found`);
   }
   // Resolved `{kind, name}` (or an inline `{kind, …}` definition) — the
-  // instance exists. Mirror the kernel's ERR_RESOURCE_NOT_INVOKABLE, which
-  // fires when the instance has neither an `invoke` nor a `run` method
-  // (evaluation-context.ts). That is a per-instance property, so the static
-  // test only rejects a kind whose declared capability names no entry point.
+  // instance exists, and is held to the step slot's kind by the one acceptance
+  // rule every reference slot reads.
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   const shape = stepInvokeShapeProblem(value);
   if (shape) {
     return found("INVALID_REFERENCE", `${printedKindOf(holder)}/${resource.name}: the step invoke at '${path}' ${shape}`);
   }
   const kind = (value as Record<string, unknown>).kind;
-  if (typeof kind !== "string" || isExecutableKind(kind, defs, aliases)) return [];
-  const capability = defs.effectiveKind(aliases.resolveKind(kind) ?? kind)?.capability;
+  if (typeof kind !== "string") return [];
+  const resolved = aliases.resolveKind(kind) ?? kind;
+  if (kindSatisfies(resolved, STEP_INVOKE_KIND, defs)) return [];
+  // A place the reference reach also holds (a boot entry's `invoke:`) is held
+  // to its slot's kind there, once.
+  if (defs.referenceSites(holder, aliases, door.aliasesByModule).some((site) => site.path === path)) return [];
+  const scope = kindScopeOf(holder);
   return found(
     "REFERENCE_KIND_MISMATCH",
-    `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → ${quoteWrittenKind(kind, kindScopeOf(holder))} is a ${capability} and cannot be invoked in a step — it has no invoke or run method (runtime ERR_RESOURCE_NOT_INVOKABLE)`,
+    `${printedKindOf(holder)}/${resource.name}: reference at '${path}' → ` +
+      roleSlotMismatch(quoteWrittenKind(kind, scope), defs.effectiveKind(resolved)?.role, [STEP_INVOKE_KIND], (k) => quoteKind(k, scope)),
   );
 }
 
@@ -7893,6 +7854,7 @@ export class StaticAnalyzer {
       aliasesByModule: registered.aliasesByModule!,
       rootModules: registration.rootModules as Set<string>,
       moduleNameOf: (identity: string) => registration.registry.moduleNameOf(identity),
+      upgradeClauseAt: (file: string) => registration.registry.upgradeClauseAt(file),
     };
     try {
       const found = withKindScopes(scopes, () => this.analyzeFindings(manifests, options, registration, zoneExportCache));
@@ -8107,7 +8069,7 @@ export class StaticAnalyzer {
     // The named shapes no configuration varies are the shared registry's; the
     // others are withheld — a key reaches one only through its door.
     const scopeDefs = scopeRegistry._context().definitions!;
-    const isNamedShape = (m: ResourceManifest): boolean => inheritedCapability(definitionOf(m, m), (k) => scopeDefs.resolve(k)) === "Telo.Type";
+    const isNamedShape = (m: ResourceManifest): boolean => kindRole(definitionOf(m, m), (k) => scopeDefs.resolve(k)) === "Telo.Type";
     // A warm boot (`skipValidation`) judges nothing, but promotes the same
     // shapes a cold one does: classified over the union all the same.
     const shapeUnion =
@@ -8760,9 +8722,9 @@ export class StaticAnalyzer {
                 universe,
                 rootModules,
                 bodyUnits,
-                capabilityOf: (m) =>
+                kindRoleOf: (m) =>
                   typeof m.kind === "string"
-                    ? inheritedCapability(definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule), resolveMarkDef)
+                    ? kindRole(definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule), resolveMarkDef)
                     : undefined,
                 isNamedShape,
                 deadBranches: choices.unreachable,
@@ -12240,7 +12202,7 @@ export class StaticAnalyzer {
 
   /**
    * What registering the kind documents finds in them — a definition's
-   * capability, its slot and zone annotations, its rule declarations, the
+   * role, its slot and zone annotations, its rule declarations, the
    * `x-telo-type` slots and schema derivations it writes — judged once: no
    * configuration varies a kind document, and these read the registration and
    * the kind documents alone, with the named shapes the registry holds.
@@ -12262,28 +12224,31 @@ export class StaticAnalyzer {
     const rootModules = new Set(registration.rootModules);
     const moduleCallNames = moduleCallNamesByModule(manifests as ResourceManifest[]);
     const reach = importReach(manifests as ResourceManifest[], rootModules);
-    /** A `capability:` the roster refuses, at the declaration for the entry's
-     *  own modules and at the entry's `imports:` entry reaching a dependency's. */
-    const capabilityDiagnostic = (
+    /** What a kind's role refuses — an `extends:` naming a roster entry no
+     *  module kind may extend, a chain reaching no role — at the declaration for
+     *  the entry's own modules and at the entry's `imports:` entry reaching a
+     *  dependency's, since the kernel refuses either at registration. */
+    const roleDiagnostic = (
       m: ResourceManifest,
       declaringModule: string | undefined,
-      issue: CapabilityProblem,
+      code: string,
+      message: string,
+      path: string,
     ): AnalysisDiagnostic => {
-      const label = `${printedKindOf(m)} '${m.metadata?.name as string}'`;
       const written: AnalysisDiagnostic = {
         severity: DiagnosticSeverity.Error,
-        code: issue.code,
+        code,
         source: SOURCE,
-        message: `${label}: ${issue.message}`,
+        message: `${printedKindOf(m)}/${m.metadata?.name as string}: ${message}`,
         data: {
           resource: { kind: m.kind, name: m.metadata?.name as string },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
-          path: "capability",
+          path,
         },
       };
       const via = declaringModule ? reach.of(declaringModule) : undefined;
       return declaringModule && via
-        ? importAnchoredDiagnostic(issue.code, declaringModule, via, written.message, writtenPlaceOf(written))
+        ? importAnchoredDiagnostic(code, declaringModule, via, written.message, writtenPlaceOf(written))
         : written;
     };
     const refConstraintIssues: RefConstraintIssue[] = [];
@@ -12301,10 +12266,25 @@ export class StaticAnalyzer {
     const ownRuleDeclarers = ownRuleDeclarersOf(registration);
     for (const registered of registration.definitions) {
       const { manifest: m, module: ownModule } = registered;
-      // A refused capability is reported for a dependency's definition too —
+      // A refused role is reported for a dependency's definition too —
       // anchored at the `imports:` entry reaching it — since the manifest
       // importing it cannot start.
-      if (registered.capability) kindOut("kindDocuments", capabilityDiagnostic(m, ownModule, registered.capability));
+      if (registered.extendsRole) {
+        kindOut("kindDocuments", roleDiagnostic(m, ownModule, registered.extendsRole.code, registered.extendsRole.message, "extends"));
+      } else if (ownModule !== "Telo") {
+        const kind = ownModule ? `${ownModule}.${String(m.metadata?.name)}` : String(m.metadata?.name);
+        const end = defs.roleMissingEnd(kind);
+        if (end !== undefined) {
+          const parent = defs.resolve(kind)?.extends;
+          const written = end === parent && typeof m.extends === "string" ? m.extends : undefined;
+          const quoted = end === kind ? undefined : quoteKind(end, kindScopeOf(m), written);
+          kindOut("kindDocuments", roleDiagnostic(m, ownModule, "KIND_ROLE_MISSING", kindRoleMissingMessage(quoted), ""));
+        } else if (m.kind === "Telo.Definition" && (isEntryOwned(m, rootModules) || (ownModule !== undefined && reach.of(ownModule)))) {
+          for (const problem of templateDispatchRoleProblems(m as unknown as Record<string, unknown>, defs.effectiveKind(kind)?.role)) {
+            kindOut("kindDocuments", roleDiagnostic(m, ownModule, problem.code, problem.message, problem.path));
+          }
+        }
+      }
       // The rest only for definitions the author can edit: a published
       // dependency's is not the consumer's to fix.
       if (!isEntryOwned(m, rootModules)) continue;
@@ -12458,7 +12438,7 @@ export class StaticAnalyzer {
     }
 
     // `observes` on a reference slot, judged once every kind is registered: the
-    // slot's need type and the kind's own capability may be declared anywhere.
+    // slot's need type and the kind's role may be declared anywhere.
     // The slot on the kind's own schema; its holder on the merged one, as the
     // kernel judges it — a slot an abstract declares binds each implementation.
     const resolveDef = importerDefResolver(defs, aliases);
@@ -12674,15 +12654,14 @@ export class StaticAnalyzer {
     const moduleCallNames = moduleCallNamesByModule(manifests);
 
     // Register definitions from Telo.Definition AND Telo.Abstract resources.
-    // Abstracts declare contracts that implementations target via `extends` (canonical)
-    // or `capability: <AbstractKind>` (legacy). Until they're registered, validateReferences
+    // Abstracts declare contracts that implementations target via `extends`. Until
+    // they're registered, validateReferences
     // can't resolve x-telo-ref entries pointing at library-declared abstracts — so abstracts
     // must go through register() too, not just the kernel builtins in the constructor.
     //
-    // Normalize alias-prefixed `capability` and `extends` to canonical form using the
-    // declaring scope's resolver, so `extendedBy` is keyed by canonical kind regardless
-    // of alias choices. `capability` covers the legacy implements-this-abstract overload;
-    // `extends` is the canonical first-class form.
+    // Normalize alias-prefixed `extends` to canonical form using the declaring
+    // scope's resolver, so `extendedBy` is keyed by canonical kind regardless of
+    // alias choices.
     const shapeConstraintIssues: RefConstraintIssue[] = [];
     const shapeSlotIssues: RefSlotIssue[] = [];
     // One place a rule report becomes a diagnostic. The pass decided WHAT and
@@ -12743,7 +12722,7 @@ export class StaticAnalyzer {
       );
     }
 
-    /** A named shape: a resource whose kind's capability is `Telo.Type`. A
+    /** A named shape: a resource whose kind's role is `Telo.Type`. A
      *  re-exported copy is none: the shape is its owner's declaration. */
     const namedShapeOf = (
       m: ResourceManifest,
@@ -12754,7 +12733,7 @@ export class StaticAnalyzer {
       }
       const scope = declaringModuleScope(ownModule, aliases, { aliasesByModule, rootModules });
       const canonicalKind = scope.resolveKind(m.kind as string) ?? (m.kind as string);
-      if (inheritedCapability(defs.resolve(canonicalKind), (k) => defs.resolve(k)) !== "Telo.Type") return undefined;
+      if (kindRole(defs.resolve(canonicalKind), (k) => defs.resolve(k)) !== "Telo.Type") return undefined;
       return { ownModule, typeName: m.metadata.name as string, scope };
     };
 
@@ -13406,17 +13385,17 @@ export class StaticAnalyzer {
     // A mark no contract reaches is inert; for a security control above all,
     // inert-and-silent is the failure worth reporting.
     const resolveMarkDef: DefResolver = importerDefResolver(defs, aliases);
-    const capabilityOf = (m: ResourceManifest): string | undefined =>
+    const kindRoleOf = (m: ResourceManifest): string | undefined =>
       typeof m.kind === "string"
-        ? inheritedCapability(
+        ? kindRole(
             definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule),
             resolveMarkDef,
           )
         : undefined;
     reportConditionedPass("markReach");
     for (const issue of [
-      ...validateSensitiveSlots(judgedOf(allManifests as ResourceManifest[]), rootModules, capabilityOf),
-      ...validateSpanAttributes(judgedOf(allManifests as ResourceManifest[]), rootModules, capabilityOf),
+      ...validateSensitiveSlots(judgedOf(allManifests as ResourceManifest[]), rootModules, kindRoleOf),
+      ...validateSpanAttributes(judgedOf(allManifests as ResourceManifest[]), rootModules, kindRoleOf),
     ]) {
       pushIn("markReach", {
         severity: DiagnosticSeverity.Error,
@@ -14228,7 +14207,7 @@ export class StaticAnalyzer {
       pushIn("observedStateDeclarations", ...observedStateRequiredDiagnostics(allManifests));
     }
 
-    // Validate `extends` fields and flag legacy `capability: <UserAbstract>` overload.
+    // Validate `extends` fields.
     if (!judging) {
       reportDocumentStage("extends");
       pushIn("kindDocuments", ...validateExtends(allManifests, defs, aliases, rootModules));
@@ -14247,8 +14226,8 @@ export class StaticAnalyzer {
 
     // Validate provider coherence rules for `provide:` template-target definitions.
     if (!judging) {
-      reportDocumentStage("providerCoherence");
-      pushIn("kindDocuments", ...validateProviderCoherence(allManifests, defs, aliases, rootModules));
+      reportDocumentStage("kindImplementation");
+      pushIn("kindDocuments", ...validateKindImplementation(allManifests, defs, aliases, rootModules));
       reportDocumentStage("observedStateMapping");
       pushIn("kindDocuments", ...validateObservedStateMapping(allManifests, defs, aliases, aliasesByModule, rootModules));
     }
@@ -14458,7 +14437,7 @@ export class StaticAnalyzer {
     for (const m of allManifests) relationGroupFindings("scopedNameReach", m as ResourceManifest);
 
     // A kind document declared as a scope member, which no per-resource pass
-    // reaches: its capability and its document, as the kernel judges them when
+    // reaches: its role and its document, as the kernel judges them when
     // the scope creates it.
     if (!judging) {
       reportDocumentStage("libraryScopedKindDocuments");

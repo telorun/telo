@@ -195,7 +195,7 @@ route declared, sets `TELO_HOST_HEALTH_LISTEN=0.0.0.0:8081` and polls
 The same image runs both shapes — the difference is what the manifest declares.
 
 - A `Telo.Application` whose `targets:` are `Telo.Service` resources keeps the process alive (HTTP servers, workers, schedulers). The orchestrator's restart policy (compose, Kubernetes, ECS) handles failover.
-- A manifest whose `targets:` are `Telo.Runnable` resources runs to completion and exits. Good for batch jobs, migrations, CI tasks, scheduled cron units.
+- A manifest whose `targets:` are `Telo.Task` resources runs to completion and exits. Good for batch jobs, migrations, CI tasks, scheduled cron units.
 
 ## Building and pushing
 

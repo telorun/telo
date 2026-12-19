@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Greet }
-extends: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { who: { type: string, x-telo-eval: compile } } }
 invoke: !ref greeting
 resources:
@@ -16,7 +16,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { target: { x-telo-ref: { kind: Telo.Executable, use: schema } } }

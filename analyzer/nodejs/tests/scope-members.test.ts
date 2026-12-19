@@ -64,7 +64,7 @@ variables:
 kind: Telo.Definition
 metadata:
   name: Host
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -86,7 +86,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Target
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -101,7 +101,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Other
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -195,7 +195,7 @@ steps:
 kind: Telo.Definition
 metadata:
   name: Answer
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -207,7 +207,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Caller
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/none@0.0.0
 schema:

@@ -58,7 +58,7 @@ const REFUSED = `throws:
 const kinds = (routeRaises = "[ERR_REFUSED]", fieldRaises = "[ERR_REFUSED]") => `---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#Server]
 ${REFUSED}
 schema:
@@ -76,7 +76,7 @@ ${catchList(6, '{ slot: "", raises: [ERR_REFUSED] }')}
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./x.mjs#Router]
 ${REFUSED}
 schema:
@@ -89,14 +89,14 @@ ${catchList(6, '""')}
       items:
         type: object
         properties:
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound } }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: trigger.inbound } }
           guarded: { type: object, x-telo-raises: ${fieldRaises} }
           catches:
 ${catchList(12, `{ slot: handler, raises: ${routeRaises} }`)}
 ---
 kind: Telo.Definition
 metadata: { name: Endpoint }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./x.mjs#Endpoint]
 throws:
   codes:
@@ -111,14 +111,14 @@ schema:
       items:
         type: object
         properties:
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound } }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: trigger.inbound } }
           guarded: { type: object, x-telo-raises: [ERR_ENDPOINT_REFUSED] }
           catches:
 ${catchList(12, "{ slot: handler, raises: [ERR_ENDPOINT_REFUSED] }")}
 ---
 kind: Telo.Definition
 metadata: { name: Lookup }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#Lookup]
 throws:
   codes:

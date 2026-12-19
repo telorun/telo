@@ -32,8 +32,8 @@ function application(rows: GraphRow[], extra: GraphNode[] = [], boxes = true): M
     ports: [
       {
         slot: "targets[]",
-        refs: ["Telo.Runnable", "Telo.Service"],
-        capabilities: [],
+        refs: ["Telo.Task", "Telo.Service"],
+        roles: [],
         array: true,
         class: "flow",
         slots: [],
@@ -104,7 +104,7 @@ function structuredModelOf(title?: string): StructuredModel {
     userFacingKindsForRef: () => [],
     inputTypeForKind: () => undefined,
     acceptedKindsForRef: (target: string) =>
-      target === "Telo.Runnable"
+      target === "Telo.Task"
         ? new Set(["x.Job"])
         : target === "Telo.Service"
           ? new Set(["x.Server"])
@@ -242,7 +242,7 @@ describe("an Application's Targets node", () => {
       graph.root!.ports.push({
         slot: `${field}[]`,
         refs: ["Telo.Sink"],
-        capabilities: [],
+        roles: [],
         array: true,
         class: "holds",
         slots: [{ path: `${field}[0]`, target, targetNode: target }],

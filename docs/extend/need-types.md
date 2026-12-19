@@ -49,7 +49,7 @@ need type has no `extends`.
 
 ## What the kind is
 
-A resource of the kind is a **fulfilment**. Its capability is `Telo.Provider`, so
+A resource of the kind is a **fulfilment**. Its role is `Telo.Provider`, so
 every field is evaluated at startup and readable at startup, it takes part in
 the init order, and no `targets:` entry accepts it. It is served by the kernel's
 one need-type controller, so a need type ships no controller of its own, and its

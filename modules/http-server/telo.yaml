@@ -14,7 +14,7 @@ metadata:
     and static files with SPA fallback.
 requires:
   # Measured floor; what raised it is in docs/design-notes.md.
-  telo: ">=0.145.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.133.0" }
     reason: "The server reports `status.localUrl` from `run()`, which an older kernel refuses when a templated kind's `run:` starts the server, so that start fails."
@@ -76,7 +76,7 @@ metadata:
     CORS, per-mount authentication and authorization, request guards, a generated
     OpenAPI document and custom content-type parsers. Request bodies are bounded in
     bytes: a larger one is answered 413.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#HttpServerController]
 # Refusals the server answers itself, which no `catches:` list sees; each is a
 # problem whose `detail` is the code's display message.
@@ -489,7 +489,7 @@ schema:
           guard:
             title: Guard
             description: >-
-              An invocable run for every request matching a route of this mount, after
+              An operation or task run for every request matching a route of this mount, after
               authentication and authorization and before the body is parsed; a throw refuses the
               request through `guard.catches`, then the server's. See docs/mount-guard.md.
             type: object
@@ -722,19 +722,16 @@ schema:
             x-telo-topology-role: matcher
           parser:
             title: Parser
-            description: Invocable or runnable parser resource for this content type.
+            description: Operation parsing request bodies of this content type.
             x-telo-topology-role: handler
-            # Accept either capability: a controller may implement `invoke()`
-            # (typical) or `run()` (e.g. a Run.Sequence dispatching to a parser
-            # pipeline). The kernel calls whichever method exists.
-            x-telo-ref: { kind: Telo.Executable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
             oneOf:
               - title: Parser Reference
-                description: String reference to an invocable parser.
+                description: String reference to a parser operation.
                 type: "string"
               - type: "object"
                 title: Parser Object
-                description: Object reference to an invocable parser.
+                description: Object reference to a parser operation.
                 properties:
                   kind: { title: Kind, description: Kind of the parser resource., type: "string" }
                 required: [ "kind" ]
@@ -826,9 +823,8 @@ schema:
       properties:
         invoke:
           title: Invoke
-          description: Resource invoked (or run) to generate not-found response data.
-          # Accept either capability so dual-mode kinds like Run.Sequence fit.
-          x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
+          description: Operation generating the not-found response data.
+          x-telo-ref: { kind: Telo.Operation, use: trigger.inbound, inputs: /inputs }
         inputs:
           title: Inputs
           type: "object"
@@ -1082,7 +1078,7 @@ kind: "Telo.Definition"
 metadata:
   name: "Api"
   description: Mountable router whose routes match requests, map inputs via CEL to a handler, and render conditional typed responses.
-capability: Telo.Mount
+extends: Telo.Mount
 topology: Router
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#HttpApiController]
 # The server's access refusals, which reach this router's catch lists. Restated
@@ -1341,10 +1337,8 @@ schema:
                     principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false } }
           handler:
             title: Handler
-            description: Route handler — Invocable or Runnable.
+            description: Route handler — an operation or a task.
             x-telo-topology-role: handler
-            # Either capability: a Runnable whose controller also implements
-            # `invoke()` is a consumer here.
             x-telo-ref:
               kind: Telo.Executable
               use: trigger.inbound
@@ -1563,7 +1557,7 @@ metadata:
     Browsable API documentation as a mountable router: renders the OpenAPI
     document the server collects from its routes as an interactive reference
     page, and serves the document itself as JSON and YAML under the same prefix.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#HttpReferenceController]
 schema:
   type: "object"
@@ -1605,7 +1599,7 @@ kind: "Telo.Definition"
 metadata:
   name: "Static"
   description: Serves a directory of static files as a mountable router, with SPA fallback and Cache-Control options.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#HttpStaticController]
 schema:
   type: "object"
@@ -1797,7 +1791,7 @@ metadata:
     query, a cookie, the client certificate — and answers with the presentation,
     or null when the request carries none there. A credential that is present but
     unreadable is refused as malformed, never read as absent.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref CredentialRequest
 outputType:
   kind: Telo.JsonSchema
@@ -1815,7 +1809,6 @@ metadata:
     matched case-insensitively — `Bearer`, `DPoP`. A header under another scheme
     is no credential for this source; a listed scheme with no readable token is
     refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromAuthorizationController]
 outputType:
@@ -1840,7 +1833,6 @@ metadata:
   description: >-
     Reads a user identifier and password from an `Authorization: Basic` header.
     Credentials that do not decode are refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromBasicController]
 outputType:
@@ -1854,7 +1846,6 @@ metadata:
   description: >-
     Reads a token from a named request header, such as an API key in
     `X-Api-Key`. An empty or repeated header is refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromHeaderController]
 outputType:
@@ -1878,7 +1869,6 @@ metadata:
   description: >-
     Reads a token from a named query parameter. An empty or repeated parameter
     is refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromQueryController]
 outputType:
@@ -1903,7 +1893,6 @@ metadata:
     Reads a token from a declared cookie, such as a session identifier. Because
     a browser sends the cookie on its own, a request authenticated through it
     that changes state must come from this site or a trusted origin.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromCookieController]
 outputType:
@@ -1943,7 +1932,6 @@ metadata:
   description: >-
     Presents the TLS client certificate the listener received, or a trusted
     proxy forwarded, for a verifier to judge.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromClientCertificateController]
 outputType:
@@ -1967,7 +1955,6 @@ metadata:
     Reads the identity a trusted reverse proxy or gateway authenticated and
     forwarded in a header. Declared only on a mount of a server that trusts the
     proxy in front of it, since any client could send the header otherwise.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromForwardedIdentityController]
 outputType:
@@ -2010,7 +1997,6 @@ metadata:
     presents the signed bytes for a verifier to check. Covering `content-digest`
     also authenticates the body, whose digest is checked. A signature that cannot
     be read or covers less is refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromMessageSignatureController]
 outputType:
@@ -2056,7 +2042,6 @@ metadata:
     the signed bytes assembled from literal text, header values and the body.
     Presents them for a verifier to check. A signature header that cannot be
     read is refused as malformed.
-capability: Telo.Invocable
 extends: Self.CredentialSource
 controllers: [pkg:telo/local/js?path=./nodejs/http-server.mjs&local_path=./nodejs/src/index.ts#FromBodySignatureController]
 outputType:

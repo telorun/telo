@@ -12,7 +12,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Mine }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { price: { $ref: "telo://Direct/Price" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: !cel "self.price.amount" }

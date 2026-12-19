@@ -20,7 +20,7 @@ function modulePage(version, ref = REF) {
       integrity: "",
       description: `Makes widgets. ${HOSTILE}`,
     },
-    kinds: [{ kind: "Gadget", capability: "Telo.Invocable", description: "" }],
+    kinds: [{ kind: "Gadget", role: "Telo.Operation", description: "" }],
     exportedResources: [],
     versions: ["1.0.0", "0.9.0"],
   };
@@ -195,10 +195,10 @@ describe("module page", () => {
       sendJson(res, 200, {
         ...modulePage("1.0.0"),
         kinds: [
-          { kind: "Local", capability: "Telo.Invocable", description: "", reexported: true, ref: "./modules/x" },
+          { kind: "Local", role: "Telo.Operation", description: "", reexported: true, ref: "./modules/x" },
           {
             kind: "Base",
-            capability: "Telo.Invocable",
+            role: "Telo.Operation",
             description: "",
             reexported: true,
             ref: "oci://example.com/acme/base",
@@ -275,8 +275,8 @@ function answerCatalogue(req, res, url) {
         {
           module: { ref: REF, version: "1.0.0", name: "Widget", description: "Makes widgets." },
           score: 0,
-          matchedKinds: [{ entry: "kind", name: "Gadget", kind: "Gadget", capability: "Telo.Invocable", description: "", score: 0 }],
-          exportedKinds: [{ kind: "Gadget", capability: "Telo.Invocable", description: "" }],
+          matchedKinds: [{ entry: "kind", name: "Gadget", kind: "Gadget", role: "Telo.Operation", description: "", score: 0 }],
+          exportedKinds: [{ kind: "Gadget", role: "Telo.Operation", description: "" }],
           exportedResources: [],
         },
       ],
@@ -405,7 +405,7 @@ describe("catalogue", () => {
           "---",
           "kind: Telo.Definition",
           "metadata: { name: Gadget }",
-          "capability: Telo.Invocable",
+          "extends: Telo.Operation",
           "schema:",
           "  type: object",
           "  required: [size]",
@@ -471,7 +471,7 @@ describe("catalogue", () => {
       if (url.pathname === "/module") {
         return sendJson(res, 200, {
           ...modulePage("1.0.0"),
-          kinds: [{ kind: "Socket", capability: "Telo.Provider", abstract: true, description: "" }],
+          kinds: [{ kind: "Socket", role: "Telo.Provider", abstract: true, description: "" }],
           dependents: 1,
         });
       }
@@ -483,7 +483,7 @@ describe("catalogue", () => {
       if (url.pathname === "/implementations") {
         return sendJson(res, 200, {
           implementations: [
-            { ref: "oci://example.com/acme/plug", version: "1.0.0", kind: "Socket", capability: "", description: "" },
+            { ref: "oci://example.com/acme/plug", version: "1.0.0", kind: "Socket", role: null, description: "" },
           ],
         });
       }

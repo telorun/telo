@@ -394,7 +394,7 @@ create(resource, ctx) → instance | null   — called once per resource; requir
 The loader validates the loaded module against this contract and throws if neither
 `create` nor `register` is exported.
 
-A controller for a **callable kind** (`capability: Telo.Callable`) receives a function
+A controller for a **callable kind** (`extends: Telo.Callable`) receives a function
 context — `resolveControllerFile`, `resolveNativeFile`, `log`, `effect` — and its instance
 carries a synchronous `call(args)`, which the kernel binds to the kind's signature
 (`kernel/specs/invocation-contract.md` §7.4). A Rust function built with the SDK's

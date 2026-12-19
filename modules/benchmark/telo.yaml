@@ -11,7 +11,7 @@ metadata:
     programs it starts, or drives weighted load against resources inside the
     running app. Results carry their spread across rounds, errors are grouped
     with samples, and thresholds fail the run in CI.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.136.0" }
     reason: Comparison reads a Telo program's boot time from its startup span, which kernels before this release do not write.
@@ -25,7 +25,7 @@ metadata:
     set concurrency, for a duration or a request count, and reports latency
     percentiles and errors grouped by code and message with a sample. A CEL check
     marks a bad result as an error; a breached threshold exits non-zero.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/benchmark.mjs&local_path=./nodejs/src/index.ts#Suite]
 schema:
   type: object
@@ -123,7 +123,7 @@ metadata:
     at a fixed rate, CPU per request and resident memory, with load generator and
     programs pinned to separate cores. Prints a table, writes a JSON record with
     medians and spread, and fails on breached thresholds.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/benchmark.mjs&local_path=./nodejs/src/index.ts#Comparison]
 schema:
   type: object

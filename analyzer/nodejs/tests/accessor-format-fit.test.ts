@@ -24,7 +24,7 @@ metadata: { name: Fmt, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Show }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -119,7 +119,7 @@ describe("format-aware accessor slot fit", () => {
     const diagnostics = await analyze(`---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

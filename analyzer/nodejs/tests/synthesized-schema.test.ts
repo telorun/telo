@@ -200,7 +200,7 @@ describe("x-telo-synthesized-schema", () => {
   it("walks a value nested in a recursive union with the same layers at every depth", () => {
     const schema = {
       type: "object",
-      properties: { tree: { anyOf: [{ "x-telo-ref": { kind: "Telo.Invocable", use: "call" } }, { $ref: "#/$defs/N" }] } },
+      properties: { tree: { anyOf: [{ "x-telo-ref": { kind: "Telo.Operation", use: "call" } }, { $ref: "#/$defs/N" }] } },
       $defs: { N: { anyOf: [{ const: 0, "x-acme-leaf": true }, { type: "array", items: { $ref: "#/$defs/N" } }] } },
     };
     const synthesis = new SchemaSynthesis({ ...host, kindSchemaOf: () => schema });

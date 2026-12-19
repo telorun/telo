@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge, CategoryBadges, DeprecationNotice, RuntimeBadges, VersionBadge } from "@/Badges";
-import { capabilityOf, CapabilityLabel } from "@/Capability";
+import { roleOf, RoleLabel } from "@/Role";
 import { useHubOrigins } from "@/hub-origins";
 import { catalogPath, NO_FILTERS } from "@/catalog-filters";
 import { importAlias, ImportSnippet, pinnedSource } from "@/ImportSnippet";
@@ -42,7 +42,7 @@ import {
 } from "@/api";
 import { ModuleAvatar } from "@/ModuleAvatar";
 import { ModuleLink } from "@/ModuleLink";
-import { moduleDisplayName, moduleLabel } from "@/module-ref";
+import { implementsContract, moduleDisplayName, moduleLabel } from "@/module-ref";
 import { requirementSentence } from "@/requirement-sentence";
 
 /** A module's own page, reachable by URL.
@@ -377,11 +377,11 @@ function Crumb() {
 }
 
 /** A module's kinds by what they are: contracts first — the kinds others
- *  implement — then each capability in the order its first kind appears. */
+ *  implement — then each role in the order its first kind appears. */
 function groupKinds(kinds: KindInfo[]) {
-  const groups = new Map<string, { title: string; icon: ReturnType<typeof capabilityOf>["icon"]; kinds: KindInfo[] }>();
+  const groups = new Map<string, { title: string; icon: ReturnType<typeof roleOf>["icon"]; kinds: KindInfo[] }>();
   for (const kind of [...kinds.filter((k) => k.abstract), ...kinds.filter((k) => !k.abstract)]) {
-    const { plural, icon } = capabilityOf(kind);
+    const { plural, icon } = roleOf(kind);
     const group = groups.get(plural) ?? { title: plural, icon, kinds: [] };
     group.kinds.push(kind);
     groups.set(plural, group);
@@ -412,7 +412,7 @@ function KindCard({
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <h3 className="font-mono text-sm font-semibold">{kind.kind}</h3>
-        <CapabilityLabel kind={kind} />
+        <RoleLabel kind={kind} />
         <RuntimeBadges runtime={kind.runtime} />
         {kind.deprecated?.reason && <Badge tone="danger">Deprecated</Badge>}
         <a
@@ -465,7 +465,7 @@ function KindCard({
 
       {/* The contract a kind implements is the axis that groups backends across
           module boundaries, so it links to the contract's own entry. */}
-      {kind.extends?.kind && (
+      {kind.extends && implementsContract(kind) && (
         <p className="text-xs text-muted-foreground">
           Implements{" "}
           {kind.extends.ref ? (

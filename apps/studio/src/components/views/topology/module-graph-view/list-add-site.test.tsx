@@ -23,7 +23,7 @@ function graph(): ModuleGraph {
         {
           slot: "steps[].invoke",
           refs: ["Acme.Callable"],
-          capabilities: [],
+          roles: [],
           array: true,
           class: "flow",
           slots: [],

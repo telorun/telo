@@ -1,0 +1,12 @@
+units:
+  modules/openai: Added
+body: >-
+  `ImageModel` is a `Telo.Operation`, as its `Ai.ImageModel` contract now is.
+
+
+  - Breaking: `ImageModel` is no longer a provider, so a slot naming `Telo.Provider`
+  refuses it.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

@@ -7,11 +7,8 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Parent }
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    tree: { type: object, $ref: "#" }
+extends: Telo.Operation
+schema: { type: object, properties: { tree: { type: object, $ref: "#" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
 invoke: !ref answer
@@ -20,8 +17,7 @@ kind: Telo.Definition
 metadata: { name: Child }
 extends: Self.Parent
 schema: { type: object }
-base:
-  tree: { tree: 5 }
+base: { tree: { tree: 5 } }
 ---
 kind: Self.Child
 metadata: { name: child }

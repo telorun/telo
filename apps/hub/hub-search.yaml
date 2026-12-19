@@ -544,7 +544,7 @@ steps:
         GROUP BY id
       ),
       entries AS (
-      SELECT e.id, e.entry, e.name, e.kind, e.kind_ref, e.capability, e.description,
+      SELECT e.id, e.entry, e.name, e.kind, e.kind_ref, e.role, e.description,
              e.extends_kind, e.extends_ref,
              e.runtimes, e.languages, e.portable,
              e.deprecated_reason, e.replaced_by_kind, e.replaced_by_ref,
@@ -676,7 +676,7 @@ outputs:
   # folded into it; empty for every other hit.
   #
   # An application hit (`entry: application`) is the module itself: `name` its
-  # `metadata.name`, `kind` "Application", no owning kind, no capability, no
+  # `metadata.name`, `kind` "Application", no owning kind, no role (`null`), no
   # indexed runtime reach (`runtime: null`), and its declared contract as
   # `application`. It never folds as a sibling.
   #
@@ -686,7 +686,7 @@ outputs:
     steps.rows.result.map(r,
       r.entry == 'application'
         ? {'entry': r.entry, 'name': r.name, 'kind': 'Application', 'kindRef': '',
-           'capability': '', 'description': r.description, 'categories': r.categories,
+           'role': null, 'description': r.description, 'categories': r.categories,
            'extends': {'kind': r.extends_kind, 'ref': r.extends_ref}, 'runtime': null,
            'deprecated': {'reason': r.deprecated_reason,
                           'replacedBy': {'kind': r.replaced_by_kind, 'ref': r.replaced_by_ref}},
@@ -699,7 +699,7 @@ outputs:
                       'categories': r.module_categories},
            'application': r.application, 'score': r.score}
         : {'entry': r.entry, 'name': r.name, 'kind': r.kind, 'kindRef': r.kind_ref,
-           'capability': r.capability, 'description': r.description, 'categories': r.categories,
+           'role': r.role, 'description': r.description, 'categories': r.categories,
            'extends': {'kind': r.extends_kind, 'ref': r.extends_ref},
            'runtime': {'runtimes': r.runtimes, 'languages': r.languages, 'portable': r.portable},
            'deprecated': {'reason': r.deprecated_reason,
@@ -731,7 +731,7 @@ outputs:
            'entry': r.entry == 'kind' ? '' : r.entry,
            'kind': r.entry == 'instance' ? r.kind : '',
            'kindRef': r.entry == 'instance' && r.kind_ref != r.ref ? r.kind_ref : '',
-           'capability': r.capability,
+           'role': r.role,
            'description': r.entry == 'application' ? '' : r.description,
            'extends': r.extends_kind == '' ? dyn(null)
              : dyn({'kind': r.extends_kind, 'ref': r.extends_ref}),
@@ -902,7 +902,7 @@ steps:
       ),
       hits AS (
         SELECT e.module_id, e.version, e.entry, e.name, e.kind, e.kind_ref,
-               e.capability, e.description,
+               e.role, e.description,
                e.extends_kind, e.extends_ref,
                e.runtimes AS kind_runtimes, e.languages AS kind_languages,
                e.portable AS kind_portable, e.deprecated_reason AS kind_deprecated_reason,
@@ -965,7 +965,7 @@ steps:
                 instantiates. */
              json_agg(json_build_object('entry', h.entry, 'name', h.name,
                                         'kind', h.kind, 'kindRef', h.kind_ref,
-                                        'capability', h.capability,
+                                        'role', h.role,
                                         'description', h.description, 'score', h.score,
                                         'extends', json_build_object('kind', h.extends_kind,
                                                                      'ref', h.extends_ref),
@@ -985,7 +985,7 @@ steps:
                 second request. The matched subset keeps its own list because
                 only that one carries a relevance score. */
              (SELECT COALESCE(json_agg(json_build_object(
-                       'kind', rk2.name, 'capability', rk2.capability,
+                       'kind', rk2.name, 'role', rk2.role,
                        'abstract', rk2.abstract, 'description', rk2.description,
                        'extends', json_build_object('kind', rk2.extends_kind,
                                                     'ref', rk2.extends_ref),

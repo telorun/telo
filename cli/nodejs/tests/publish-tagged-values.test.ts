@@ -359,7 +359,7 @@ describe("ModulePayloadBuilder — document separators", () => {
   it("separates documents with one marker, partials and the layer index included", async () => {
     const manifestPath = path.join(workdir, "telo.yaml");
     const definition = (name: string) =>
-      ["kind: Telo.Definition", "metadata:", `  name: ${name}`, "capability: Telo.Type", ""].join("\n");
+      ["kind: Telo.Definition", "metadata:", `  name: ${name}`, "extends: Telo.Type", ""].join("\n");
     const shape = (name: string) =>
       ["kind: Telo.JsonSchema", "metadata:", `  name: ${name}`, "schema: { type: object }", ""].join("\n");
     fs.writeFileSync(

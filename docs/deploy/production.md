@@ -26,7 +26,7 @@ probe and configure from outside.
 A hold is what a long-lived resource takes to keep the app up. `Http.Server`
 acquires one when it starts listening and releases it on teardown, which is why
 an application whose target is a server stays up until it is signalled, while
-one whose targets are all `Telo.Runnable` runs to completion and exits on its
+one whose targets are all `Telo.Task` runs to completion and exits on its
 own. Nothing needs to be configured for either shape — it follows from what the
 manifest declares.
 
@@ -98,7 +98,7 @@ the root kernel listens there before it loads anything, answering `GET` and
 
 - `503` while the application is starting, with a body naming `starting`;
 - `200` once its boot `targets:` have run — a `Telo.Service` target when it is
-  serving (its `run()` has returned), a `Telo.Runnable` when it has completed —
+  serving (its `run()` has returned), a `Telo.Task` when it has completed —
   so an application with no port, a worker, is truthfully ready;
 - `503` again from the moment shutdown begins until the kernel has stopped, so a
   drain is never routed to.

@@ -1,0 +1,128 @@
+{
+  "diagnostics": [
+    {
+      "code": "CAPABILITY_REMOVED",
+      "data": {
+        "filePath": "telo.yaml",
+        "migration": {
+          "id": "capability-removed",
+          "legacyPath": "capability",
+          "migratedPath": "extends"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Mine"
+        }
+      },
+      "message": "`capability: Lib.Store` is now written `extends: Lib.Store`.\nA kind's role is the root of its `extends:` chain, so `capability:` either named the kind's parent or restated the role its parent gives it; where the parent reaches no role, give it one, or make it a named shape the kinds' schemas reference when their roles differ.\nno quick fix (renames a key) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 21,
+          "line": 6
+        },
+        "start": {
+          "character": 12,
+          "line": 6
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "CAPABILITY_REMOVED",
+      "data": {
+        "filePath": "telo.yaml",
+        "migration": {
+          "id": "capability-removed",
+          "legacyPath": "capability",
+          "migratedPath": "extends"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Renamed"
+        }
+      },
+      "message": "`capability: Telo.Operation` is now written `extends: Telo.Operation`.\nA kind's role is the root of its `extends:` chain, so `capability:` either named the kind's parent or restated the role its parent gives it; where the parent reaches no role, give it one, or make it a named shape the kinds' schemas reference when their roles differ.\nno quick fix (renames a key) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 26,
+          "line": 10
+        },
+        "start": {
+          "character": 12,
+          "line": 10
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "extends",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Broken"
+        }
+      },
+      "message": "Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "range": {
+        "end": {
+          "character": 23,
+          "line": 14
+        },
+        "start": {
+          "character": 9,
+          "line": 14
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "ROLE_RENAMED",
+      "data": {
+        "filePath": "telo.yaml",
+        "fix": {
+          "replacement": "Telo.Operation"
+        },
+        "migration": {
+          "id": "builtin-roles-renamed",
+          "legacyPath": "capability",
+          "migratedPath": "capability"
+        },
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Renamed"
+        }
+      },
+      "message": "`capability: Telo.Invocable` is now written `capability: Telo.Operation`.\nThe roles are named for what a kind is: `Telo.Operation` is called with inputs and answers outputs, `Telo.Task` is one-shot work started and awaited.\nRun `telo migrate` to apply it.",
+      "range": {
+        "end": {
+          "character": 26,
+          "line": 10
+        },
+        "start": {
+          "character": 12,
+          "line": 10
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+}

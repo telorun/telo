@@ -89,7 +89,6 @@ metadata:
   description: >-
     A rule store in two PostgreSQL tables on the same connection as the application's data. Changes and
     the handlers they announce share one transaction, and replicas lease groups under fenced leases.
-capability: Telo.Provider
 extends: AlertRulesSql.Store
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
 # Narrows the storage slots to this engine's own kinds.

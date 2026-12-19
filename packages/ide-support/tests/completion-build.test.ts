@@ -1,5 +1,5 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { AnalysisRegistry, capabilityDescription, declarableCapabilities } from "@telorun/analyzer";
+import { AnalysisRegistry, declarableRoles, roleDescription } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { buildCompletions } from "../src/completions/build.js";
@@ -14,7 +14,7 @@ import type { IdeEnvironmentAdapter } from "../src/types.js";
 function buildRegistry(): AnalysisRegistry {
   const registry = new AnalysisRegistry();
   // Identity for `telo` prefix is auto-seeded in the analyzer's
-  // DefinitionRegistry constructor. Telo.Invocable is also a built-in
+  // DefinitionRegistry constructor. Telo.Operation is also a built-in
   // abstract — no need to redeclare it here.
   registry.registerModuleIdentity("std", "test-module");
   // A real import is gated by the target's `exports.kinds`, so list what this
@@ -24,7 +24,7 @@ function buildRegistry(): AnalysisRegistry {
   const stepDef: ResourceDefinition = {
     kind: "Telo.Definition",
     metadata: { name: "Step", module: "test-module" },
-    extends: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object" },
   } as unknown as ResourceDefinition;
 
@@ -34,7 +34,7 @@ function buildRegistry(): AnalysisRegistry {
   const sequenceDef: ResourceDefinition = {
     kind: "Telo.Definition",
     metadata: { name: "Sequence", module: "test-module" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {
@@ -45,7 +45,7 @@ function buildRegistry(): AnalysisRegistry {
             properties: {
               name: { type: "string" },
               invoke: {
-                "x-telo-ref": "telo#Invocable",
+                "x-telo-ref": "Telo.Operation",
                 anyOf: [
                   { type: "string" },
                   {
@@ -70,12 +70,12 @@ function buildRegistry(): AnalysisRegistry {
   return registry;
 }
 
-describe("buildCompletions — a capability value", () => {
-  it("offers exactly the declarable roles, each with its roster description", async () => {
-    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "capability: "].join("\n");
-    const items = await buildCompletions(text, 3, "capability: ".length, buildRegistry());
-    expect(items.map((item) => item.label)).toEqual([...declarableCapabilities()]);
-    for (const item of items) expect(item.documentation).toBe(capabilityDescription(item.label));
+describe("buildCompletions — the parent a kind declaration names", () => {
+  it("offers exactly the declarable roles at extends, each with its roster description", async () => {
+    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "extends: "].join("\n");
+    const items = await buildCompletions(text, 3, "extends: ".length, buildRegistry());
+    expect(items.map((item) => item.label)).toEqual([...declarableRoles()]);
+    for (const item of items) expect(item.documentation).toBe(roleDescription(item.label));
   });
 });
 
@@ -116,11 +116,11 @@ describe("buildCompletions — ref-filtered kind suggestions", () => {
     const results = await buildCompletions(text, line, character, registry);
     const labels = results.map((r) => r.label);
 
-    // Step extends Telo.Invocable → satisfies telo#Invocable. Surface it.
+    // Step extends Telo.Operation → satisfies Telo.Operation. Surface it.
     expect(labels).toContain("Test.Step");
-    // Test.Sequence is a Runnable, not Invocable; must not leak through.
+    // Test.Sequence is a task, not an operation; must not leak through.
     expect(labels).not.toContain("Test.Sequence");
-    // Root kinds are not Invocables either.
+    // Root kinds are not operations either.
     expect(labels).not.toContain("Telo.Application");
   });
 
@@ -147,7 +147,7 @@ describe("buildCompletions — a slot that constrains its target's output", () =
       ({
         kind: "Telo.Definition",
         metadata: { name, module: "join-module" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         outputType: { kind: "Telo.JsonSchema", schema: output },
         schema: { type: "object" },
       }) as unknown as ResourceDefinition;
@@ -169,13 +169,13 @@ describe("buildCompletions — a slot that constrains its target's output", () =
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Joiner", module: "join-module" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: {
           source: {
             "x-telo-ref": {
-              kind: "Telo.Invocable",
+              kind: "Telo.Operation",
               use: "trigger.consumer",
               outputType: {
                 type: "object",
@@ -303,7 +303,7 @@ describe("buildCompletions — cursor on the `kind:` line itself", () => {
     domainRegistry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Widget", module: "test-module" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: { domain: { type: "string" } },
@@ -466,7 +466,7 @@ describe("buildCompletions — deeply nested list-item paths", () => {
   registry.registerDefinition({
     kind: "Telo.Definition",
     metadata: { name: "Api", module: "test-module" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema: {
       type: "object",
       properties: {
@@ -538,7 +538,7 @@ describe("buildCompletions — inline resource prop keys", () => {
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Resource", module: "test-module" },
-      capability: "Telo.Mount",
+      extends: "Telo.Mount",
       schema: {
         type: "object",
         properties: {
@@ -552,7 +552,7 @@ describe("buildCompletions — inline resource prop keys", () => {
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Api", module: "test-module" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: {
@@ -709,19 +709,19 @@ describe("buildCompletions — a new declaration's kind", () => {
     registry.registerModuleIdentity("std", "test-module");
     registry.registerImport("Test", "test-module", ["Menu", "Holder"]);
     const slot = {
-      "x-telo-ref": "telo#Runnable",
+      "x-telo-ref": "Telo.Task",
       anyOf: [{ type: "string" }, { type: "object", properties: { kind: { type: "string" } } }],
     };
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Holder", module: "test-module" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: { type: "object", properties: { handler: slot, handlers: { type: "array", items: slot } } },
     } as unknown as ResourceDefinition);
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Menu", module: "test-module" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         required: ["title", "items"],

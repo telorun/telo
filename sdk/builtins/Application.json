@@ -4,7 +4,7 @@
     "name": "Application",
     "description": "A runnable entry point: the module a runtime starts. Declares its imports, the variables, secrets, ports and needs it reads from its host and command line, its boot sequence, logging, tracing and metrics destinations, the translations of its texts, and the runtime range it is verified against."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {
@@ -30,7 +30,7 @@
         "items": {
           "x-telo-ref": {
             "kind": [
-              "Telo.Runnable",
+              "Telo.Executable",
               "Telo.Service"
             ],
             "use": "call"
@@ -67,7 +67,7 @@
                 "ref": {
                   "x-telo-ref": {
                     "kind": [
-                      "Telo.Runnable",
+                      "Telo.Executable",
                       "Telo.Service"
                     ],
                     "use": "call"

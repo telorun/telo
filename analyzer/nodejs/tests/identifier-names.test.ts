@@ -10,7 +10,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "Run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -29,12 +29,12 @@ const sequenceDef = {
   },
 } as unknown as ResourceManifest;
 
-/** A named shape: `capability: Telo.Type`, so its name denotes a type even
+/** A named shape: `extends: Telo.Type`, so its name denotes a type even
  *  though it is declared as a resource. */
 const jsonSchemaDef = {
   kind: "Telo.Definition",
   metadata: { name: "Shape", module: "Run" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: { type: "object", properties: { schema: { type: "object" } } },
 } as unknown as ResourceManifest;
 
@@ -158,7 +158,7 @@ describe("validateIdentifierNames", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "widget", module: "namesApp" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: { type: "object" },
       } as unknown as ResourceManifest,
       {

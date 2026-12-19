@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::declared_reach::misplaced_scope_slots;
 use crate::reference_reach::join_key;
-use crate::scope_annotation::{opened_by_capability_problem, scope_annotation_problem};
+use crate::scope_annotation::{opened_by_role_problem, scope_annotation_problem};
 use crate::schema_error_report::js_string;
 
 /// A scope annotation a definition cannot honour.
@@ -46,22 +46,22 @@ pub fn scope_slot_problems(definition: &Value) -> Vec<ScopeSlotProblem> {
 }
 
 /// Every `x-telo-scope` a definition's own `schema:` writes in the object form that the kind
-/// cannot honour: a malformed object, or `openedBy: dispatch` on a kind whose `capability` (its
-/// own or inherited) has no `invoke()` or `run()`.
-pub fn scope_opened_by_problems(definition: &Value, capability: Option<&str>) -> Vec<ScopeSlotProblem> {
+/// cannot honour: a malformed object, or `openedBy: dispatch` on a kind whose role (the nearest
+/// along `extends`) the kernel never enters through a dispatch.
+pub fn scope_opened_by_problems(definition: &Value, role: Option<&str>) -> Vec<ScopeSlotProblem> {
     let Some(schema) = definition.get("schema").filter(|schema| schema.is_object()) else { return Vec::new() };
     let name = quoted_name(definition);
     let mut out = Vec::new();
-    fn scan(value: &Value, at: &str, name: &str, capability: Option<&str>, out: &mut Vec<ScopeSlotProblem>) {
+    fn scan(value: &Value, at: &str, name: &str, role: Option<&str>, out: &mut Vec<ScopeSlotProblem>) {
         match value {
             Value::Array(items) => {
                 for (i, item) in items.iter().enumerate() {
-                    scan(item, &format!("{at}[{i}]"), name, capability, out);
+                    scan(item, &format!("{at}[{i}]"), name, role, out);
                 }
             }
             Value::Object(node) => {
                 if let Some(annotation) = node.get("x-telo-scope") {
-                    let reason = scope_annotation_problem(annotation).or_else(|| opened_by_capability_problem(annotation, capability));
+                    let reason = scope_annotation_problem(annotation).or_else(|| opened_by_role_problem(annotation, role));
                     if let Some(reason) = reason {
                         let path = format!("{at}.x-telo-scope");
                         out.push(ScopeSlotProblem {
@@ -72,13 +72,13 @@ pub fn scope_opened_by_problems(definition: &Value, capability: Option<&str>) ->
                 }
                 for (key, child) in node {
                     if key != "x-telo-scope" {
-                        scan(child, &join_key(at, key), name, capability, out);
+                        scan(child, &join_key(at, key), name, role, out);
                     }
                 }
             }
             _ => {}
         }
     }
-    scan(schema, "schema", &name, capability, &mut out);
+    scan(schema, "schema", &name, role, &mut out);
     out
 }

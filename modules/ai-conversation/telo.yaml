@@ -11,7 +11,7 @@ metadata:
     back a page at a time. Editing or regenerating a message keeps the old
     branch as a sibling, a turn-id fence stops a superseded run from writing,
     and uploaded files belong to the conversation that first sends them.
-requires: { telo: ">=0.128.0" }
+requires: { telo: ">=unreleased" }
 imports: { Ai: ../ai }
 exports:
   kinds: [Store, Create, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments]
@@ -36,7 +36,7 @@ metadata:
     holds. Writes are guarded: a rename or an admission is conditional on the
     header version, an append on the turn that is current, a tool-call approval
     is decided once, and a file is bound to one conversation at most.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.JsonSchema
 metadata: { name: Header }
@@ -130,7 +130,7 @@ metadata:
   name: Create
   description: >-
     Starts a conversation with an optional title and returns its header: version 1, not archived, no turn admitted yet. The id is minted unless the caller supplies one, and a supplied id that already exists answers that conversation's header unchanged, so a retried create makes one conversation.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Create]
 throws:
   codes:
@@ -164,7 +164,7 @@ metadata:
   name: Read
   description: >-
     Returns one conversation's header, so a caller can learn its current version and the latest admitted turn. An unknown id is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Read]
 throws:
   codes:
@@ -197,7 +197,7 @@ metadata:
   name: List
   description: >-
     Pages through conversations ordered by last activity, newest first unless ascending is asked for, optionally filtered by a text found in the title (case-insensitive) and by whether they are archived. Without an archived filter both are listed. Returns the rows, the number of matches and the cursor of the next page.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#List]
 throws:
   codes:
@@ -243,7 +243,7 @@ metadata:
   name: Entries
   description: >-
     Reads one branch of a conversation's transcript from its leaf toward the root, newest first, a page at a time. The branch runs through a chosen entry and then down by the most recently appended child to a leaf; without one it is the latest branch. Each row carries its place among its siblings and the approvals of its tool calls.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Entries]
 throws:
   codes:
@@ -295,7 +295,7 @@ metadata:
   name: Append
   description: >-
     Adds a message under a parent entry (null for a new root) on behalf of a turn, binding the files it carries to the conversation, and returns the stored entry with its sequence, depth and place among its siblings. Refused when another turn is current, the parent has an undecided tool-call approval or a file is not the conversation's to bind; not conditional on the header version, so a rename never breaks a running turn.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Append]
 throws:
   codes:
@@ -350,7 +350,7 @@ metadata:
   name: Update
   description: >-
     Renames or archives a conversation, conditional on the header version, and returns the new header. Of two changes at one version exactly one succeeds.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Update]
 throws:
   codes:
@@ -393,7 +393,7 @@ metadata:
   name: Admit
   description: >-
     Admits a turn on a conversation, superseding the previous one, and binds the files its message carries, all at once and conditional on the header version. Returns the new header. Refused, with nothing changed, when another change landed first or a file is unknown, expired, deleted or held by another conversation.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Admit]
 throws:
   codes:
@@ -444,7 +444,7 @@ metadata:
   name: Delete
   description: >-
     Deletes a conversation with all its entries and approvals, and releases its files at once, so none is readable afterwards; an expiry pass removes them. An unknown id is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Delete]
 throws:
   codes:
@@ -483,7 +483,7 @@ metadata:
   name: RecordApproval
   description: >-
     Records the approval a gated tool call waits for, and later its decision. With no decision it records the request (repeating it changes nothing); with one it decides, once: a second decision is a conflict. Fenced by the header's current turn as Append is. Returns the approval record.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#RecordApproval]
 throws:
   codes:
@@ -535,7 +535,7 @@ metadata:
   name: RegisterAttachment
   description: >-
     Registers a file before its bytes are stored and returns its record: pending, belonging to no conversation until the first admitted turn naming it binds it, or bound at once to the conversation of a running turn, refused when another turn is current. The id is minted unless the caller supplies one.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#RegisterAttachment]
 throws:
   codes:
@@ -584,7 +584,7 @@ metadata:
   name: ReadAttachment
   description: >-
     Returns a file's record: the conversation holding it, null while it is pending, and its name. An unknown or released file is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#ReadAttachment]
 throws:
   codes:
@@ -618,7 +618,7 @@ metadata:
   name: ExpireAttachments
   description: >-
     Releases pending files registered before a cutoff, then returns a batch of released files — expired ones and those of deleted conversations — whose bytes the caller removes before forgetting them. Racing an admission, a pending file is either bound or released, never both.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#ExpireAttachments]
 throws:
   codes:
@@ -656,7 +656,7 @@ metadata:
   name: ForgetAttachments
   description: >-
     Deletes the records of released files once their bytes are gone. A file that is not released is left as it is.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#ForgetAttachments]
 throws:
   codes:

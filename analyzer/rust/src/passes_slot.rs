@@ -326,7 +326,7 @@ metadata: {{ name: App }}
 ---
 kind: Telo.Definition
 metadata: {{ name: Bin }}
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -340,7 +340,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: {{ name: Feed }}
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -349,7 +349,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: {{ name: Knob }}
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   type: object
   additionalProperties: false
@@ -359,7 +359,7 @@ schema: {{ type: object, additionalProperties: false, properties: {{ property: {
 ---
 kind: Telo.Definition
 metadata: {{ name: Rack }}
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   type: object
   additionalProperties: false
@@ -388,7 +388,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: {{ name: Panel }}
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -399,7 +399,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: {{ name: Dial }}
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false

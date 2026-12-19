@@ -10,7 +10,7 @@ metadata:
     with no engine to deploy: progress is recorded to a store you choose, and a poller
     picks up runs the process died in the middle of. Records what each step returned and
     every decision the body reached, so a resume takes the same branches it took before.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -32,10 +32,9 @@ metadata:
     step returned and every decision the body reached, and on a restart replays those
     records instead of re-running the work. Takes a caller-chosen run id, so submitting
     the same operation twice attaches to the live run rather than starting a second one.
-capability: Telo.Invocable
 extends: Durable.Run
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#workflow]
-# No `status:` block: an Invocable cannot report observed state, so a run's
+# No `status:` block: an operation cannot report observed state, so a run's
 # observations ride the run record (`Result`). The output is a start
 # acknowledgement, declared closed so nothing reads an outcome off it.
 outputType:
@@ -144,7 +143,7 @@ metadata:
     per decision, reads a run's records back in order, replaces a long run's records with
     one baseline in a single atomic write, and finds runs that stopped mid-flight so a
     poller can continue them. First writer wins at a given key.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Recovery and wake, not scheduling: a start executes in the process that
 # received it (README, "The resumer is recovery, not scheduling").
@@ -156,7 +155,7 @@ metadata:
     recorded run into a recovered one after the process holding it died. Claims each run
     before continuing it, so several pollers against one store do not both take the same
     one.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#resumer]
 schema:
   type: object
@@ -183,7 +182,7 @@ metadata:
     approval, a webhook body, a human decision. Reports whether a token matched anything,
     so a token that is stale or already used is an ordinary answer rather than a failure.
     The waiting work continues on whichever process picks it up next.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#deliver]
 throws:
   codes:
@@ -236,7 +235,7 @@ metadata:
     Reports what a piece of durable work is doing right now — running, waiting, finished,
     called off — and, when it is waiting, what for. An id that was never started, or has
     been purged, reads as unknown rather than failing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#status]
 inputType:
   type: object
@@ -280,7 +279,7 @@ metadata:
     Reads what a finished piece of durable work produced, or the error it ended with. Can
     wait a stated length of time for work still in progress, so a caller that wants the
     outcome can ask for it without the work itself having to block anyone.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#result]
 # Open: `run:` may be CEL over the call's own inputs (also on `Status`, `Cancel`).
 inputType:
@@ -356,7 +355,7 @@ metadata:
     stopped rather than that it failed. Work already finished is left alone. Work
     executing right now stops at its next wait or restart rather than being interrupted
     mid-step.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#cancel]
 inputType:
   type: object
@@ -398,7 +397,7 @@ metadata:
     and runs it. Stores the values it should start with, since there is no caller at the
     moment it begins. Reusing an id that is already taken schedules nothing, so submitting
     the same request twice queues one piece of work.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#schedule]
 inputType: { type: object, additionalProperties: true }
 outputType:
@@ -460,7 +459,7 @@ metadata:
     Forces held work to continue against the code that is deployed now, for work that was
     held because the code changed underneath it. Writes a record of the override, so work
     that continued against different code than it started with can be identified later.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable-local.mjs&local_path=./nodejs/src/index.ts#resume]
 inputType:
   type: object

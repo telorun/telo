@@ -1,15 +1,14 @@
 /**
- * Kind ancestry: two relations kept apart, and the one acceptance rule over
- * them. SUBTYPING is the `extends:` chain and nothing else; ROLE is a kind's
- * effective capability, its own or the nearest along `extends:`. Which roles a
- * slot naming a roster entry accepts is the roster's (`rolesUnder`), never an
- * edge here. Also the effective kind — what a kind means once its `extends`
- * chain is folded. `DefinitionRegistry` delegates to it.
+ * Kind ancestry: the `extends:` chain, and the one acceptance rule over it. A
+ * kind is accepted wherever a kind on its chain is named; roles are kinds, so a
+ * slot naming a role accepts what extends it like any other. A kind's ROLE is
+ * the nearest role along that chain. Also the effective kind — what a kind
+ * means once its `extends` chain is folded. `DefinitionRegistry` delegates to it.
  */
 import type { ResourceDefinition } from "@telorun/sdk";
 import { frozenSchemaCopy } from "./frozen-kind-schema.js";
-import { isCapabilityRole, isRosterEntry, rolesUnder } from "./capability-roster.js";
-import { authorSchemaChain, effectiveAuthorSchema, effectiveStatusSchema, inheritedCapability, publishedOwnFields, type DefResolver } from "./extends-resolution.js";
+import { isRole } from "./role-roster.js";
+import { authorSchemaChain, effectiveAuthorSchema, effectiveStatusSchema, kindRole, publishedOwnFields, type DefResolver } from "./extends-resolution.js";
 import { kindProjectionDeclarer } from "./schema-projection.js";
 import { declaredDisplayMessageEntries, effectiveThrows, type DeclaredDisplayMessageEntry, type ThrowsBlock } from "./throws-ceiling.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
@@ -30,8 +29,9 @@ export interface EffectiveKind {
   readonly publishedOwnFields: readonly string[];
   /** Per code, the display message the nearest declaration gives it. */
   readonly displayMessages: Readonly<Record<string, DeclaredDisplayMessageEntry>>;
-  /** The capability, the kind's own or the nearest along `extends`. */
-  readonly capability: string | undefined;
+  /** The role: the nearest role along `extends`, self first; undefined when
+   *  the chain reaches none. */
+  readonly role: string | undefined;
   /** The definition declaring the kind's projection (`x-telo-schema-projection`
    *  or `-from`), nearest along merge-form `extends`; undefined for none. */
   readonly projectionDeclarer: ResourceDefinition | undefined;
@@ -40,14 +40,14 @@ export interface EffectiveKind {
 export class DefinitionAncestry {
   /** Subtype index: parent kind → direct child kinds, `extends:` edges only. */
   private readonly extendedBy = new Map<string, string[]>();
-  /** Role → the kinds whose own `capability:` declares it. */
-  private readonly declaredBy = new Map<string, string[]>();
   /** Each kind's {@link EffectiveKind}, until a registration. */
   private readonly effectiveKinds = new Map<string, EffectiveKind>();
-  /** Each roster entry's role players, until a registration. */
-  private readonly players = new Map<string, readonly string[]>();
   /** Each constraint's assignable kinds, until a registration. */
   private readonly assignable = new Map<string, ReadonlySet<string>>();
+  /** Named shape id → the kinds whose own schema root is `$ref` to it. */
+  private readonly rootShapeKinds = new Map<string, string[]>();
+  /** The shared named shape registered under an id, once registered. */
+  private shapeOf: (id: string) => Record<string, any> | undefined = () => undefined;
 
   constructor(private readonly kinds: DefinitionKindMap) {}
 
@@ -55,20 +55,31 @@ export class DefinitionAncestry {
    *  what each is built from. */
   clearDerivedAnswers(): void {
     this.effectiveKinds.clear();
-    this.players.clear();
     this.assignable.clear();
   }
 
   /** Indexes what a definition adds: the `extends:` edge to its parent, and the
-   *  role its own `capability:` declares. */
+   *  named shape its schema root is a `$ref` to. */
   indexDefinition(definition: ResourceDefinition, key: string): void {
     // `extends` arrives canonical: the analyzer resolves the alias before
     // registering (`registerDefinition`). One it could not resolve stays as
     // written and is reported by `validateExtends`.
     if (definition.extends) addEdge(this.extendedBy, definition.extends, key);
-    if (typeof definition.capability === "string" && isCapabilityRole(definition.capability)) {
-      addEdge(this.declaredBy, definition.capability, key);
-    }
+    const root = rootShapeRef(definition.schema);
+    if (root) addEdge(this.rootShapeKinds, root, key);
+  }
+
+  /** Where a kind's schema root names a named shape, the shape is read: once
+   *  registered, `shapeOf` answers it. */
+  readShapesFrom(shapeOf: (id: string) => Record<string, any> | undefined): void {
+    this.shapeOf = shapeOf;
+  }
+
+  /** The kinds whose effective schema reads the shape `id` — each written with
+   *  its root `$ref` to it, and every kind extending one. */
+  kindsReadingShape(id: string): string[] {
+    const roots = this.rootShapeKinds.get(id) ?? [];
+    return [...new Set(roots.flatMap((key) => [key, ...this.descendantKeys(key)]))];
   }
 
   /** The keys of every kind extending `key`, to any depth — its subtypes. */
@@ -104,7 +115,7 @@ export class DefinitionAncestry {
     if (!def) return undefined;
     const resolve: DefResolver = (k) => this.kinds.defs.get(k);
     const declaresSchema = authorSchemaChain(def, resolve).some((d) => d.schema !== undefined);
-    const schema = declaresSchema ? effectiveAuthorSchema(def, resolve) : undefined;
+    const schema = declaresSchema ? this.withRootShape(effectiveAuthorSchema(def, resolve)) : undefined;
     const effective: EffectiveKind = {
       // Frozen as the kind's own schema is.
       schema: schema && frozenSchemaCopy(schema),
@@ -112,11 +123,29 @@ export class DefinitionAncestry {
       throws: effectiveThrows(def, resolve),
       publishedOwnFields: publishedOwnFields(def, resolve),
       displayMessages: declaredDisplayMessageEntries(def, resolve),
-      capability: inheritedCapability(def, resolve),
+      role: kindRole(def, resolve),
       projectionDeclarer: kindProjectionDeclarer(def, (k) => this.kinds.defs.get(k)),
     };
     this.effectiveKinds.set(kind, effective);
     return effective;
+  }
+
+  /**
+   * A schema whose root is a `$ref` to a named shape, read as the shape written
+   * in place — its properties, annotations and rules the kind's own, so a
+   * kind's author fields (`kind`, `metadata`) join them and every reader of the
+   * kind's schema sees what the shape declares. The root's other keys stay
+   * beside it. Any other schema as it is.
+   */
+  private withRootShape(schema: Record<string, any>): Record<string, any> {
+    const id = rootShapeRef(schema);
+    const shape = id ? this.shapeOf(id) : undefined;
+    if (!shape) return schema;
+    const folded: Record<string, any> = { ...shape };
+    delete folded.$id;
+    delete folded.$schema;
+    for (const [key, value] of Object.entries(schema)) if (key !== "$ref") folded[key] = value;
+    return folded;
   }
 
   /** {@link effectiveKind} for a definition, by the kind it is registered
@@ -158,35 +187,26 @@ export class DefinitionAncestry {
     return true;
   }
 
+  /** Where `kind`'s `extends:` chain ends when it is whole — every hop
+   *  registered, no cycle — and reaches no role: `KIND_ROLE_MISSING`, the
+   *  kind declaring no `extends:` (`kind` itself when it declares none).
+   *  Undefined otherwise; a missing hop or a cycle is its own finding, so it is
+   *  never this one too. */
+  roleMissingEnd(kind: string): string | undefined {
+    const seen = new Set<string>();
+    for (let current = kind; ; ) {
+      if (seen.has(current)) return undefined;
+      seen.add(current);
+      const def = this.kinds.defs.get(current);
+      if (!def || isRole(current)) return undefined;
+      if (typeof def.extends !== "string" || def.extends.length === 0) return current;
+      current = def.extends;
+    }
+  }
+
   /** Every registered kind extending `kind`, to any depth — nominal subtyping. */
   subtypes(kind: string): ResourceDefinition[] {
     return this.definitionsOf(this.descendantKeys(kind));
-  }
-
-  /** The kinds whose role is among the roles under roster entry `entry`: each
-   *  kind declaring one of them, and its subtypes that inherit it. Empty for a
-   *  name outside the roster. */
-  rolePlayers(entry: string): ResourceDefinition[] {
-    return this.definitionsOf(this.rolePlayerKeys(entry));
-  }
-
-  private rolePlayerKeys(entry: string): readonly string[] {
-    const cached = this.players.get(entry);
-    if (cached) return cached;
-    const roles = rolesUnder(entry);
-    const out = new Set<string>();
-    for (const role of roles) {
-      for (const declarer of this.declaredBy.get(role) ?? []) {
-        for (const kind of [declarer, ...this.descendantKeys(declarer)]) {
-          // A subtype restating another role plays that one.
-          const capability = inheritedCapability(this.kinds.defs.get(kind), (k) => this.kinds.defs.get(k));
-          if (capability !== undefined && roles.includes(capability)) out.add(kind);
-        }
-      }
-    }
-    const players = [...out];
-    this.players.set(entry, players);
-    return players;
   }
 
   /** Every registered kind assignable to `constraint` ({@link isAssignable}
@@ -198,15 +218,9 @@ export class DefinitionAncestry {
   private assignableKeys(constraint: string): ReadonlySet<string> {
     const cached = this.assignable.get(constraint);
     if (cached) return cached;
-    let out: Set<string>;
-    if (isRosterEntry(constraint)) {
-      out = new Set(this.rolePlayerKeys(constraint));
-      out.delete(constraint);
-    } else {
-      out = new Set(this.descendantKeys(constraint));
-      const target = this.kinds.defs.get(constraint);
-      if (target && target.kind !== "Telo.Abstract") out.add(constraint);
-    }
+    const out = new Set(this.descendantKeys(constraint));
+    const target = this.kinds.defs.get(constraint);
+    if (target && target.kind !== "Telo.Abstract") out.add(constraint);
     this.assignable.set(constraint, out);
     return out;
   }
@@ -215,18 +229,14 @@ export class DefinitionAncestry {
    * THE acceptance rule: is `candidate` (canonical) accepted where `constraint`
    * (canonical) is required? Every reader asking it reads this.
    *
-   * - A roster entry (a role, or `Telo.Executable`): the candidate's role is
-   *   among the roles under it, and the candidate is not the entry itself.
-   * - An ordinary abstract: the abstract is on the candidate's `extends:` chain;
-   *   its own capability plays no part.
-   * - A concrete kind: the candidate is it, or it is on the candidate's chain.
+   * The constraint is on the candidate's `extends:` chain, or the candidate is
+   * the constraint itself and that is concrete. Roles are kinds on the chain
+   * like any other.
    *
    * `isDeclaration` — the candidate is a library's `resources:` stand-in, which
    * satisfies an abstract slot by identity. Lenient where the analysis cannot
    * decide: a constraint or a candidate the registry never saw is accepted, and
-   * so is a candidate whose `extends:` chain is unresolved — at a roster entry
-   * only while no capability was found on its resolved part, since a declared
-   * capability is a verdict even with a missing parent.
+   * so is a candidate whose `extends:` chain is unresolved.
    */
   isAssignable(candidate: string, constraint: string, isDeclaration = false): boolean {
     const target = this.kinds.defs.get(constraint);
@@ -234,8 +244,7 @@ export class DefinitionAncestry {
     if (candidate === constraint) return target.kind !== "Telo.Abstract" || isDeclaration;
     if (this.assignableKeys(constraint).has(candidate)) return true;
     if (!this.kinds.defs.has(candidate)) return true;
-    if (this.ancestryResolved(candidate)) return false;
-    return !isRosterEntry(constraint) || this.effectiveKind(candidate)?.capability === undefined;
+    return !this.ancestryResolved(candidate);
   }
 
   private definitionsOf(keys: Iterable<string>): ResourceDefinition[] {
@@ -255,4 +264,12 @@ function addEdge(index: Map<string, string[]>, from: string, to: string): void {
   } else {
     index.set(from, [to]);
   }
+}
+
+/** The named shape a schema's root is a `$ref` to, written canonical
+ *  (`telo:<Module>/<Type>`), or undefined. */
+function rootShapeRef(schema: unknown): string | undefined {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return undefined;
+  const ref = (schema as { $ref?: unknown }).$ref;
+  return typeof ref === "string" && ref.startsWith("telo:") && !ref.includes("#") ? ref : undefined;
 }

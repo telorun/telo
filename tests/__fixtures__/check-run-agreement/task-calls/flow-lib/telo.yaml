@@ -1,0 +1,15 @@
+# A library whose own sequence passes arguments to a task. Its own check
+# refuses the call; a consumer's load does not judge the library, so the
+# kernel refuses the call at dispatch.
+kind: Telo.Library
+metadata: { name: TaskCallsFlow }
+imports: { Jobs: ../job.yaml }
+exports: { resources: [flow] }
+---
+kind: Jobs.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - { name: run, invoke: !ref job, inputs: { limit: 1 } }

@@ -4,7 +4,7 @@ exports: { kinds: [Reader, Panel] }
 ---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -17,7 +17,7 @@ schema:
 # and `own` the holder's own map — at a list item and at a nested object.
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

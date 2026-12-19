@@ -4,11 +4,11 @@ exports: { kinds: [Connection, Query, Legacy] }
 ---
 kind: Telo.Abstract
 metadata: { name: Connection }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/store-query?local_path=./rust]
 schema:
   type: object
@@ -16,7 +16,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Legacy, deprecated: { reason: "Superseded.", replacedBy: Self.Query } }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/store-legacy?local_path=./rust]
 schema:
   type: object

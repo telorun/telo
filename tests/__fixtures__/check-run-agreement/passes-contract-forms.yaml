@@ -10,13 +10,13 @@ schema: { type: object, additionalProperties: false, properties: { bin: { type: 
 ---
 kind: Telo.Definition
 metadata: { name: InlineKnob }
-capability: Telo.Type
+extends: Telo.Type
 inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: InlineDial }
-capability: Telo.Type
+extends: Telo.Type
 inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
 schema:
   type: object
@@ -26,7 +26,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: WrappedKnob }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   kind: Telo.JsonSchema
   schema: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
@@ -34,7 +34,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: WrappedDial }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   kind: Telo.JsonSchema
   schema: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
@@ -46,13 +46,13 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: NamedKnob }
-capability: Telo.Type
+extends: Telo.Type
 inputType: !ref NamedInputs
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: NamedDial }
-capability: Telo.Type
+extends: Telo.Type
 inputType: !ref NamedInputs
 schema:
   type: object

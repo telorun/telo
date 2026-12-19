@@ -39,7 +39,7 @@ carrier it meets.
 **In scope** — one section per class of transfer:
 
 - `4. Session` — establishing a pairing and scoping every later message to one kernel instance.
-- `5. Lifecycle` — the capability entry points that build, start and tear an instance down, and the revertible effects they return.
+- `5. Lifecycle` — the lifecycle entry points that build, start and tear an instance down, and the revertible effects they return.
 - `6. Invocation` — dispatch in both directions, and the per-call concerns that ride with it: cancellation, zones, spans, synchronous calls.
 - `7. Resolution & schema` — turning what a manifest says into what a controller can use: references, schemas, and compiled values.
 - `8. Channels` — flow-controlled byte streams, which is how anything too large or too long-lived to be one payload crosses.
@@ -134,10 +134,10 @@ which is this protocol's value encoding). The authoring guide is
 
 ### 1.1 What a message is
 
-A **message** is one operation of the controller contract: either a capability
+A **message** is one operation of the controller contract: either a lifecycle
 entry point the kernel calls on a controller, or an operation a controller may
 ask of the kernel while inside one. The set is the closure of that contract over
-the capability vocabulary — `Telo.Service`, `Telo.Runnable`, `Telo.Invocable`,
+the built-in roles — `Telo.Service`, `Telo.Task`, `Telo.Operation`,
 `Telo.Provider`, `Telo.Mount`, `Telo.Sink`, `Telo.Callable` — and the operations
 the normative specifications in §0.4 already define, plus the host-provided
 facilities a controller reads.
@@ -208,7 +208,7 @@ is `sdk/controller-protocol/vectors/carrier-equivalence.json` (§11).
   **flow-controlled channels** (§8), never as one payload.
 - **A resolved reference** is live in the same realm where both ends of the
   reference are bound in one realm; otherwise it is a **proxy** exposing exactly
-  the target kind's capability entry points and nothing else (§7.1).
+  the target kind's role entry points and nothing else (§7.1).
 - **Errors** cross as structured codes (§10). **Suspension and cancellation are
   distinct signals**, not errors: `ERR_DURABLE_SUSPENDED` and
   `ERR_INVOKE_CANCELLED` are re-raised by anything that catches, on both ends.
@@ -626,7 +626,7 @@ kernel instance in a process.
 
 ## 5. Lifecycle
 
-This section carries the capability entry points that build, start and tear an
+This section carries the lifecycle entry points that build, start and tear an
 instance down, and the revertible effects they return. What the lifecycle MEANS —
 that `init()` allocates and `run()` performs the observable I/O (a
 `Telo.Provider`, having no `run()`, acquires in `init()`), that frames open per
@@ -639,6 +639,34 @@ lifecycle entry and unwind LIFO — is `kernel/specs/revertible-effects.md`'s.
 **requires**. The second is what §0.2's refusal is decided on. Selecting the
 candidate and fetching its bytes happen before this message and are not part of
 the protocol.
+
+**Dispatch is nominal.** Each built-in role declares an `entryPoint` — `invoke`
+(`Telo.Operation`), `run` (`Telo.Task`), `start` (`Telo.Service`), `provide`
+(`Telo.Provider`), `call` (`Telo.Callable`), `write` (`Telo.Sink`), `mount`
+(`Telo.Mount`) or `none` (`Telo.Type`, `Telo.Template`, never entered) — and the
+kernel enters a kind only
+through that of the role its `extends:` chain reaches. A method a controller
+exposes beyond it MUST NOT be called. A controller that does not implement its
+role's entry point MUST be refused at creation with
+`ERR_CONTROLLER_ENTRY_POINT_MISSING`. A kernel that does not host a role MUST
+refuse it with `ERR_ROLE_UNSUPPORTED`.
+
+| `entryPoint` | method | required at creation | takes caller arguments | answers |
+|---|---|---|---|---|
+| `invoke` | `invoke(inputs)` | yes | yes | yes |
+| `run` | `run()` | yes | no — its input contract applied to `{}` | no |
+| `start` | `run()`, started at most once per kernel by a boot entry | yes | no | no |
+| `provide` | `provide()` | only when the kind declares an `outputType` (nearest along `extends`) | no | yes |
+| `call` | `call(args)` | yes | yes | yes |
+| `write` | `write(record)` | yes | the record | no |
+| `mount` | none: the service holding it registers it | no | — | no |
+| `none` | — | no | — | — |
+
+A call (a step, a slot's dispatch) enters an operation through `invoke` and a
+task through `run`; a call passing arguments to a task MUST be refused with
+`ERR_REFERENCE_KIND_MISMATCH`, never dropped, and a task answers its caller
+`null`. A boot entry runs a task, starts a service, and invokes an operation once
+with `{}`, discarding its answer.
 
 `Controller.Create` builds one instance. Its request carries the resource's own
 manifest document as a typed frame, the handle the kernel minted for the
@@ -680,7 +708,7 @@ a fresh `Controller.Create`.
 - `Controller.Snapshot` reads **configured** state — what the resource was
   declared with, as the kernel republishes it. Observed state is pushed instead
   (§5.5).
-- `Controller.Run` starts a `Telo.Service` or runs a `Telo.Runnable`. It carries
+- `Controller.Run` starts a `Telo.Service` or runs a `Telo.Task`. It carries
   an invocation context, so a boot run cancelled by a signal reaches the
   controller's own cancellation token, and — exactly when the instance has an
   input contract — `inputs`: that contract applied to the empty call, defaults
@@ -712,7 +740,7 @@ is one of exactly two synchronous `kernel-to-controller` messages, the other
 being `Callable.Call` (§6.7); a runtime that treats either as fire-and-return
 breaks the other end's contract — here the kernel returns from teardown before
 the records are durable, there §3.4's reader deadlocks. Synchronous flush is a
-sink capability, not a runtime guarantee: a kernel MUST NOT block on a sink that
+sink property, not a runtime guarantee: a kernel MUST NOT block on a sink that
 cannot be drained synchronously — on a single-threaded runtime that is a deadlock
 rather than durability.
 
@@ -763,8 +791,8 @@ declaring none is refused with `ERR_OBSERVED_STATE_UNDECLARED` whenever it
 reports — and is illegal before the resource has started. A resource starts
 when the kernel first dispatches it — `Controller.Run`, or `Controller.Invoke`,
 sent only after the start is recorded — except a `Telo.Provider`, which reports
-from `Controller.Init` onward (the capability roster's `observedState`: `dispatch`
-or `init`; a role whose `observedState` is `none` — `Telo.Mount`, `Telo.Sink`,
+from `Controller.Init` onward (the role's `observedState`: `dispatch` or `init`;
+a role whose `observedState` is `none` — `Telo.Mount`, `Telo.Sink`,
 `Telo.Type`, `Telo.Callable` — may not declare `status:`). A report made during
 `Controller.Init` is published when `init` returns and discarded with the
 attempt when it fails or defers, so a provider's reading is readable wherever a
@@ -778,7 +806,7 @@ logger and the aggregate error instead.
 
 ### 6.1 The two directions
 
-`Controller.Invoke` is the kernel calling a `Telo.Invocable`'s entry point. By the
+`Controller.Invoke` is the kernel calling a `Telo.Operation`'s entry point. By the
 time it is sent, inputs have been validated against the resolved `inputType`; the
 result is validated against `outputType` on the way back. Neither validation is
 the controller's, and a controller MUST NOT assume it can skip its own checks
@@ -787,7 +815,7 @@ because of them — a kind that declares no contract is validated against nothin
 `Dispatch.Invoke` is a controller asking the kernel to dispatch by name;
 `Dispatch.InvokeResolved` does the same at an instance the caller already
 resolved, so the invocation keeps the target's identity for tracing and error
-wrapping. `Dispatch.Run` runs a `Telo.Runnable` or starts a `Telo.Service` by
+wrapping. `Dispatch.Run` runs a `Telo.Task` or starts a `Telo.Service` by
 name.
 
 **Every dispatch crosses back to the kernel.** A controller holding a live
@@ -931,7 +959,7 @@ The response reports whether the instance is **local** and lists the entry point
 reachable through it. Where the target's controller is bound in the same carrier
 instance and the same realm, a runtime MAY hand over the live object; otherwise
 the handle is a **proxy** exposing exactly those entry points and nothing else. A
-proxy MUST NOT expose a controller's own methods beyond its kind's capability
+proxy MUST NOT expose a controller's own methods beyond its kind's role
 entry points: a controller reaching into another's private surface is a coupling
 the realm boundary is there to prevent, and one that would work in process and
 fail across it.
@@ -1131,9 +1159,9 @@ features the need type does not list are ignored.
 **The observation is due by the end of the consumer's startup**, whether or not
 the need states a constraint: when `Controller.Init` answers for a
 `Telo.Provider`, when `Controller.Run` answers for a `Telo.Service`, when the
-first `Controller.Run` answers for a `Telo.Runnable` and the first
-`Controller.Invoke` for a `Telo.Invocable`. A slot on a kind of any other
-capability cannot declare `observes`. An observing slot not reported by then is
+first `Controller.Run` answers for a `Telo.Task` and the first
+`Controller.Invoke` for a `Telo.Operation`. A slot on a kind of any other
+role cannot declare `observes`. An observing slot not reported by then is
 `ERR_NEED_OBSERVATION_INVALID`.
 
 The kernel stays the authority that redacts: every sensitive fulfilment value
@@ -1690,6 +1718,8 @@ codes cross unchanged and are not listed here.
 | `ERR_OBSERVED_STATE_BEFORE_START` | observed state was reported before the kernel dispatched the resource (its `run()` or `invoke()`), by a resource that is not a `Telo.Provider` | `Status.Set` |
 | `ERR_OBSERVED_STATE_UNDECLARED` | observed state named a field the kind's `status:` does not declare | `Status.Set` |
 | `ERR_OBSERVED_STATE_INVALID` | observed state did not satisfy the kind's `status:` | `Status.Set` |
+| `ERR_CONTROLLER_ENTRY_POINT_MISSING` | a controller does not implement its kind's role entry point | `Controller.Create` |
+| `ERR_ROLE_UNSUPPORTED` | the kernel does not host the kind's role | `Controller.Bind` |
 | `ERR_RESOURCE_NOT_INVOKABLE` | a dispatch named a resource with no invocable entry point | `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
 | `ERR_SPAN_ATTRIBUTE_INVALID` | a span attribute name was malformed | `Span.Open` |
 | `ERR_INTERPOLATION_HOLE_NOT_CONVERTIBLE` | an interpolation hole held a value CEL cannot convert to text | `Value.Expand` |

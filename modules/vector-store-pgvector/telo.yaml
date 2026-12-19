@@ -21,7 +21,6 @@ metadata:
     Stores vectors in a PostgreSQL table it owns, ranked by a chosen similarity metric
     and fixed to one vector length, with the extension, table and search index created
     on start-up. Shares the database the rest of the application already uses.
-capability: Telo.Provider
 extends: VectorStore.Store
 controllers: [pkg:telo/local/js?path=./nodejs/vector-store-pgvector.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

@@ -11,7 +11,7 @@ function makeReadDefinition(sql: string): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Read", module: "repo" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       required: ["connection", "table"],
@@ -56,7 +56,7 @@ describe("Telo.Definition: static CEL validation for `self`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "repo" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: {} },
       resources: [
         {
@@ -81,7 +81,7 @@ describe("Telo.Definition: static CEL validation for `self`", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "R", module: "m" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: {} },
       resources: [{ kind: "X", metadata: { name: "body" }, a: { __tagged: true, engine: "cel", source: "self.nothing" } }],
       run: { __tagged: true, engine: "ref", source: "body" },

@@ -9,17 +9,13 @@ metadata:
   categories: [Testing]
 ---
 kind: Telo.Definition
-metadata:
-  name: QuillwortPress
-  description: Presses quillwort leaves.
-capability: Telo.Invocable
-schema:
-  type: object
+metadata: { name: QuillwortPress, description: Presses quillwort leaves. }
+extends: Telo.Operation
+controllers: [pkg:npm/quillwort-fixture@1.0.0]
+schema: { type: object }
 ---
 kind: Telo.Definition
-metadata:
-  name: QuillwortSieve
-  description: Sieves quillwort seeds.
-capability: Telo.Invocable
-schema:
-  type: object
+metadata: { name: QuillwortSieve, description: Sieves quillwort seeds. }
+extends: Telo.Operation
+controllers: [pkg:npm/quillwort-fixture@1.0.0]
+schema: { type: object }

@@ -126,8 +126,8 @@ schema:
   inputs: { userId: !cel "inputs.userId", email: !cel "inputs.email" }
 ```
 
-The importer reacts with a named top-level handler. `invoke` is any invocable
-or runnable, `when` filters on `event`, omitted `inputs` is `{}`, and
+The importer reacts with a named top-level handler. `invoke` is any operation
+or task, `when` filters on `event`, omitted `inputs` is `{}`, and
 `inputs: !cel "event"` forwards the payload whole:
 
 ```yaml
@@ -156,7 +156,10 @@ no emit. `telo check` warns at a handler no emit names.
 
 ## Making a kind
 
-A `Telo.Definition` registers a kind:
+A `Telo.Definition` registers a kind. Its `extends:` chain ends in one built-in
+role (`Telo.Operation`, `Telo.Task`, `Telo.Service`, `Telo.Provider`,
+`Telo.Mount`, …). A flow slot names `Telo.Executable`; a service that is also
+called is two kinds.
 
 | Your kind is… | Use |
 | --- | --- |
@@ -167,18 +170,18 @@ A `Telo.Definition` registers a kind:
 
 ### Templated composition
 
-The kind declares internal `resources:` and forwards its capability to one of
-them with a dispatch verb — `invoke:` (Invocable), `provide:` (Provider),
-`run:` (Runnable / Service) or `mount:` (Mount). `inputs:` and `result:` are
-top-level siblings: what is passed to the target, and how its answer is
-reshaped.
+The kind declares internal `resources:` and forwards its role's entry point to
+one with `invoke:` (operation), `provide:` (provider), `run:` (task or service)
+or `mount:` (mount).
+`inputs:` and `result:` are top-level siblings: what is passed to the target,
+and how its answer is reshaped.
 
 ```yaml
 kind: Telo.Definition
 metadata:
   name: RowCount
   description: Counts the rows of one database table and returns the number.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]
@@ -204,7 +207,7 @@ result:
 - **`self`** is the instance's configuration, typed from `schema:`, in scope
   throughout the body; a field the instance leaves out reads as its schema
   `default:`. `inputs` (the caller's arguments) is in scope in the top-level
-  `inputs:` of an Invocable or Runnable; `result` (typed from the target's
+  `inputs:` of an operation or a task; `result` (typed from the target's
   `outputType`) in `result:`.
 - **A `pattern:` is RE2** (no lookaround): exclude with `not:`. A field
   holding JSON Schema `$ref`s `telo://manifest#/$defs/JsonSchema7`; a path
@@ -213,8 +216,7 @@ result:
   Write it as at the top level; every name that kind binds is in
   scope where it binds it — `inputs` inside a `Telo.Sequence`'s steps (its
   own `inputType`, never the template's), `item` in an iteration, `request`
-  in an `Http.Api` route, `error` in a `catch:`. A body may hold as many
-  entries and dispatches as the work needs.
+  in an `Http.Api` route, `error` in a `catch:`.
 - **Name every entry with a literal** and name the dispatch target with a
   `!ref` to it (`invoke: !ref query`); literal names never collide across
   instances. A name computed from `self` is `TEMPLATE_ENTRY_NAME_DYNAMIC`, a
@@ -245,11 +247,10 @@ result:
   titles, required fields — and does not restate the entry's constraints or
   context blocks; it keeps every **reference slot** (`x-telo-ref`) beneath a
   forwarded value, so the reference resolves where the importer wrote it. A contradiction is `TEMPLATE_FORWARD_INCOMPATIBLE`.
-- **Starting several things.** A Service or Runnable kind that starts more
-  than one entry — a server and the poller beside it, a migration before the
-  server — lists them in `targets: [!ref migrate, !ref server]`, started in
-  order, instead of `run:`. Never both, and never on an Invocable, Provider
-  or Mount kind.
+- **Starting several things.** A service or task kind that starts more
+  than one entry lists them in `targets: [!ref migrate, !ref server]`, started in
+  order, instead of `run:`. Never both, and never on an operation, provider
+  or mount kind.
 - `provide:` reads its target — invoked (with `inputs:` when written) or, for
   a provider target, read through its own `provide()`; a provider target
   takes no `inputs:`.
@@ -258,8 +259,8 @@ result:
 
 `extends:` any kind, concrete or abstract (alias-qualified, `Self.<Kind>` for
 your own), and omit `controllers:`. The child runs the parent's controller,
-has its capability (omit `capability`, or restate it identically — a
-different one is `EXTENDS_CAPABILITY_MISMATCH`), and **is** a parent instance:
+has its role (the role cannot change
+down a chain), and **is** a parent instance:
 it fits every reference slot the parent fits, transitively.
 
 ```yaml
@@ -331,8 +332,8 @@ base:
 
 A `Telo.Abstract` is a kind with no implementation: a contract that several
 kinds fulfil by `extends`, so a consumer types its slot against the contract
-and the application chooses the implementation. It declares a capability, the
-invocation contract and — optionally — the errors every implementation may
+and the application chooses the implementation. It `extends` the role its
+implementations play, and declares the invocation contract and — optionally — the errors every implementation may
 raise:
 
 ```yaml
@@ -343,7 +344,7 @@ metadata:
     Delivers one short text message to one recipient and returns the id the
     channel assigned. A refused recipient and an unavailable channel are
     distinct errors, so a caller can retry only what may succeed later.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -560,7 +561,7 @@ proves the translations complete.
   directories and published repository names are `kebab-case`.
 - **`metadata.description` is search text** on the library and on every kind:
   one paragraph of 40–60 words leading with what it does, in a searcher's
-  words. No kind or capability names, no backend names
+  words. No kind or role names, no backend names
   in a generic library, no comparison with siblings, no history. A kind's description states its operation, inputs,
   outputs and what a failure means.
 - **`metadata.categories`**: display labels, never repeated in the

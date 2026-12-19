@@ -1,0 +1,12 @@
+units:
+  modules/crawl: Added
+body: >-
+  `Crawl.Crawler` is an operation instead of a task.
+
+
+  - Breaking: a slot naming only `Telo.Task` refuses it; a bare `targets:` entry still
+  runs it once.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

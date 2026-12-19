@@ -26,7 +26,7 @@ function handlerDef(): ResourceDefinition {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Handler", module: "test-app" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTaggedSentinel } from "@telorun/templating";
-import type { ModuleGraph } from "@telorun/analyzer";
+import { entryPointOf, type ModuleGraph } from "@telorun/analyzer";
 import type { StructuredModel } from "../language/structured-model";
 import type { ModuleDocument, ModuleViewData, Selection } from "../model";
 import { summarizeResource } from "../diagnostics-aggregate";
@@ -273,7 +273,7 @@ export function DetailPanel({
       ...(viewData?.manifest.resources ?? []).map((r) => ({
         kind: r.kind,
         name: r.name,
-        capability: viewData?.kinds.get(r.kind)?.capability || undefined,
+        role: viewData?.kinds.get(r.kind)?.role || undefined,
         config: r.fields,
       })),
       ...(viewData ? moduleDeclarationOptions(viewData.manifest) : []),
@@ -297,7 +297,7 @@ export function DetailPanel({
   const typeKinds: TypeKindOption[] = useMemo(
     () =>
       [...(viewData?.kinds.values() ?? [])]
-        .filter((k) => k.capability === "Telo.Type")
+        .filter((k) => k.role === "Telo.Type")
         .map((k) => ({ kind: k.fullKind, schema: k.schema })),
     [viewData],
   );
@@ -423,8 +423,8 @@ export function DetailPanel({
     }
 
     // Otherwise Providers evaluate at compile time, others not at all.
-    const capability = viewData.kinds.get(resource.kind)?.capability;
-    return capability === "Telo.Provider" ? "compile" : null;
+    const role = viewData.kinds.get(resource.kind)?.role;
+    return entryPointOf(role) === "provide" ? "compile" : null;
   }, [resource, viewData, selection, selectionContext, moduleSchema]);
 
   const [hasFormErrors, setHasFormErrors] = useState(false);
@@ -605,15 +605,15 @@ export function DetailPanel({
     ? fieldDiagnosticsUnder(detailSummary?.diagnostics ?? [], selectionContext.pointer)
     : [];
 
-  const capabilityOf = (kind: string) => viewData?.kinds.get(kind)?.capability;
+  const roleOf = (kind: string) => viewData?.kinds.get(kind)?.role;
   /** What a call's value names: a declaration's own kind, or the referenced resource's. */
-  const calleeCapability = (value: unknown) => {
+  const calleeRole = (value: unknown) => {
     const inline = inlineResourceKind(value);
-    if (inline) return capabilityOf(inline);
+    if (inline) return roleOf(inline);
     const name = refValueText(value);
     if (!name) return undefined;
     const named = resolvedResources.find((r) => r.name === name);
-    return (named ?? registry?.importedInstances?.().find((r) => r.name === name))?.capability;
+    return (named ?? registry?.importedInstances?.().find((r) => r.name === name))?.role;
   };
   const selectionPath = selectionContext ? parsePointer(selectionContext.pointer) : [];
   const isEntry =
@@ -631,8 +631,8 @@ export function DetailPanel({
           values: pointerFields,
           scope: selectionContext.inlineKind ? "resource" : "entry",
           entryWord: heading.text.replace(/\s+\d+$/, "") || undefined,
-          capability: selectionContext.inlineKind ? capabilityOf(selectionContext.inlineKind) : undefined,
-          calleeCapability,
+          role: selectionContext.inlineKind ? roleOf(selectionContext.inlineKind) : undefined,
+          calleeRole,
           canvasDraws: !!moduleGraph,
         })
       : undefined;
@@ -643,7 +643,7 @@ export function DetailPanel({
           schema: resourceSchema,
           values: resource.fields,
           scope: "resource",
-          capability: capabilityOf(resource.kind),
+          role: roleOf(resource.kind),
           canvasDraws: !!moduleGraph,
         })
       : undefined;
@@ -887,7 +887,7 @@ export function DetailPanel({
           open={renaming}
           onOpenChange={setRenaming}
           name={resource.name}
-          level={viewData?.kinds.get(resource.kind)?.capability === "Telo.Type" ? "type" : "value"}
+          level={viewData?.kinds.get(resource.kind)?.role === "Telo.Type" ? "type" : "value"}
           taken={resolvedResources.map((r) => r.name)}
           onRename={onRename}
         />
@@ -898,7 +898,7 @@ export function DetailPanel({
           open
           onOpenChange={(open) => !open && setExtracting(null)}
           kind={extracting.kind}
-          capability={viewData?.kinds.get(extracting.kind)?.capability}
+          role={viewData?.kinds.get(extracting.kind)?.role}
           taken={extractTaken}
           onExtract={(name) => {
             setExtracting(null);

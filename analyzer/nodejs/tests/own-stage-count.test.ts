@@ -104,7 +104,7 @@ describe("a declaration nothing in it varies", () => {
       "---",
       "kind: Telo.Definition",
       "metadata: { name: Fan }",
-      "capability: Telo.Runnable",
+      "extends: Telo.Task",
       "schema:",
       "  type: object",
       "  required: [items]",

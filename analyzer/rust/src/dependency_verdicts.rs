@@ -441,9 +441,9 @@ mod tests {
         }
     }
 
-    const BAD_CAPABILITY: &str =
-        "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Gadget }\ncapability: Telo.Servise\n";
-    const OBJECT_REFERENCE: &str = "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Router }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties: { handler: { x-telo-ref: { kind: Telo.Invocable, use: call } } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n";
+    const BAD_ROLE: &str =
+        "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Gadget }\nextends: Telo.Template\n";
+    const OBJECT_REFERENCE: &str = "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\ncontrollers: [pkg:npm/greeter@1.0.0]\n---\nkind: Telo.Definition\nmetadata: { name: Router }\nextends: Telo.Operation\ncontrollers: [pkg:npm/router@1.0.0]\nschema:\n  type: object\n  properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n";
     const PUBLISHED: &str = "oci://registry.test/lib@1.0.0";
 
     fn app(source: &str) -> String {
@@ -476,25 +476,25 @@ mod tests {
 
     #[test]
     fn reports_an_editable_library_finding_at_its_own_line_and_covers_the_entry_re_report() {
-        let graph = graph(&[("/app/telo.yaml", &app("./lib")), ("/app/lib/telo.yaml", BAD_CAPABILITY)]);
+        let graph = graph(&[("/app/telo.yaml", &app("./lib")), ("/app/lib/telo.yaml", BAD_ROLE)]);
         assert_eq!(module_origins(&graph)["/app/lib/telo.yaml"], ModuleOrigin::Editable);
         let analysis = crate::graph_analysis::analyze_loaded_graph(&graph, &options(None, None));
         let error = Some(DiagnosticSeverity::Error);
         assert_eq!(
             places(&analysis.diagnostics),
-            [("CAPABILITY_UNKNOWN".to_string(), error, "/app/lib/telo.yaml".to_string(), "capability".to_string())]
+            [("EXTENDS_NOT_DECLARABLE".to_string(), error, "/app/lib/telo.yaml".to_string(), "extends".to_string())]
         );
     }
 
     #[test]
     fn keeps_the_entry_refusal_at_an_artifact_import_and_drops_the_artifact_warning_it_covers() {
-        let graph = graph(&[("/app/telo.yaml", &app(PUBLISHED)), (PUBLISHED, BAD_CAPABILITY)]);
+        let graph = graph(&[("/app/telo.yaml", &app(PUBLISHED)), (PUBLISHED, BAD_ROLE)]);
         assert_eq!(module_origins(&graph)[PUBLISHED], ModuleOrigin::Artifact);
         let analysis = crate::graph_analysis::analyze_loaded_graph(&graph, &options(None, None));
         let error = Some(DiagnosticSeverity::Error);
         assert_eq!(
             places(&analysis.diagnostics),
-            [("CAPABILITY_UNKNOWN".to_string(), error, "/app/telo.yaml".to_string(), "imports.Lib".to_string())]
+            [("EXTENDS_NOT_DECLARABLE".to_string(), error, "/app/telo.yaml".to_string(), "imports.Lib".to_string())]
         );
     }
 
@@ -533,7 +533,7 @@ mod tests {
 
     #[test]
     fn judges_a_closure_once_through_the_memo_and_the_store_and_again_when_a_file_changes() {
-        let files = [("/app/telo.yaml", app("./lib")), ("/app/lib/telo.yaml", BAD_CAPABILITY.to_string())];
+        let files = [("/app/telo.yaml", app("./lib")), ("/app/lib/telo.yaml", BAD_ROLE.to_string())];
         let files: Vec<(&str, &str)> = files.iter().map(|(path, text)| (*path, text.as_str())).collect();
         let store = Kept::default();
         let memo = DependencyVerdictMemo::default();
@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(again.diagnostics, first.diagnostics);
         assert_eq!(restored.diagnostics, first.diagnostics);
 
-        let fixed = BAD_CAPABILITY.replace("Telo.Servise", "Telo.Service");
+        let fixed = BAD_ROLE.replace("Telo.Template", "Telo.Type");
         let edited = graph(&[files[0], ("/app/lib/telo.yaml", fixed.as_str())]);
         assert_ne!(
             dependency_verdict_key(&edited, "/app/lib/telo.yaml"),
@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn serves_a_kept_verdict_of_its_format_and_judges_again_one_of_another() {
-        let files = [("/app/telo.yaml", app("./lib")), ("/app/lib/telo.yaml", BAD_CAPABILITY.to_string())];
+        let files = [("/app/telo.yaml", app("./lib")), ("/app/lib/telo.yaml", BAD_ROLE.to_string())];
         let files: Vec<(&str, &str)> = files.iter().map(|(path, text)| (*path, text.as_str())).collect();
         let graph = graph(&files);
         let key = dependency_verdict_key(&graph, "/app/lib/telo.yaml");
@@ -575,7 +575,7 @@ mod tests {
 
         store.verdicts.borrow_mut().insert(key, DependencyVerdict { format: 2, module: "Lib".into(), diagnostics: Vec::new() });
         let judged = analyze_dependencies(&graph, &options(Some(&store), None));
-        assert_eq!(places(&judged.diagnostics)[0].0, "CAPABILITY_UNKNOWN");
+        assert_eq!(places(&judged.diagnostics)[0].0, "EXTENDS_NOT_DECLARABLE");
         assert_eq!(store.sets.get(), 1);
     }
 

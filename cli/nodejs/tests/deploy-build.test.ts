@@ -71,7 +71,7 @@ exports: { kinds: [Hello] }
 ---
 kind: Telo.Definition
 metadata: { name: Hello }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./nodejs/greet.mjs&local_path=./nodejs/src/index.ts#Hello"]
 schema: { type: object, additionalProperties: false, properties: { file: { type: string } } }
 `,
@@ -124,7 +124,7 @@ assets: [./assets/, ./nodejs/]
 ${extra}---
 kind: Telo.Definition
 metadata: { name: Runs }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./nodejs/acme.mjs&local_path=./nodejs/src/index.ts#Runs"]
 schema:
   type: object
@@ -371,7 +371,7 @@ exports: { kinds: [Task] }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:npm/acme-task@1.0.0#Task"]
 schema: { type: object, additionalProperties: false }
 `,

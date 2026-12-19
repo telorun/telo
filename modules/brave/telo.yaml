@@ -28,7 +28,6 @@ metadata:
     while Brave reports more. Maps country and language hints onto Brave's codes
     and recency onto its freshness filter; a rejected token, rate limits, an
     exhausted quota and failures are distinct errors.
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

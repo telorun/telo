@@ -12,7 +12,7 @@ metadata:
     changes in a draft, publish them atomically as a numbered revision, resolve
     conflicts when a draft falls behind, follow a layer's revision history, and
     pin a layer to labelled revisions of others so an upgrade is a reviewed merge.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The drafting kinds build instants through the SDK's `celTimestampFromMillis`, which a runtime before 0.108.0 does not export, so every kind here fails at creation; before 0.105.0 the retract and drafting contracts' `x-telo-schema-projection-from` object form is not read."
@@ -39,7 +39,6 @@ metadata:
     One named layer of a knowledge graph. It reads as a whole graph — its own
     statements over everything the layers beneath it hold — and writes only to
     itself, so the layers it is built on are never changed through it.
-capability: Telo.Provider
 extends: Graph.Store
 schema:
   type: object
@@ -59,7 +58,7 @@ metadata:
     it stated the entity or hid one from beneath — so the layer under it shows
     again. Returns the entity now visible for the key, or nothing when no layer
     beneath holds it. Refuses when the layer says nothing about the key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#RetractNode]
 throws:
   codes:
@@ -122,7 +121,7 @@ metadata:
     entities — whether it stated the link or hid one from beneath — so the layer
     under it shows again. Returns the link now visible for the pair, or nothing
     when no layer beneath holds it. Refuses when the layer says nothing about it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#RetractRelationship]
 throws:
   codes:
@@ -193,7 +192,6 @@ metadata:
     published together as a numbered revision. Outside a draft it reads and
     writes the published state; inside a draft session it reads and writes that
     draft, which stays invisible to everyone else until it is published.
-capability: Telo.Provider
 extends: Self.Store
 ---
 # GraphLayers.Actor — who did something to a layer: a kind of actor and its id,
@@ -230,7 +228,7 @@ metadata:
     changes are staged before being published together — and returns its id and
     the revision it starts from. Where a layer keeps a single draft, an already
     open one is returned instead of a second.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#OpenDraft]
 inputType:
   type: object
@@ -289,7 +287,7 @@ metadata:
     read inside sees the draft's staged changes, and every write is staged in it
     rather than published. If the draft is published or discarded while the body
     runs, the session ends at once and nothing further is staged.
-capability: Telo.Invocable
+extends: Telo.Operation
 topology: Sequence
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#DraftSession]
 throws:
@@ -349,7 +347,7 @@ metadata:
     become visible at once as the layer's next revision, or none do. Refused
     when the layer has moved since the draft was opened or rebased, and while
     any conflict is left undecided. Publishing twice returns the same revision.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#Publish]
 throws:
   codes:
@@ -426,7 +424,7 @@ metadata:
     Discards a draft of a knowledge-graph layer: every change staged in it is
     dropped and the published state is left as it was. Discarding a draft that
     was already discarded is a no-op; a published draft cannot be discarded.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#DiscardDraft]
 throws:
   codes:
@@ -465,7 +463,7 @@ metadata:
     after others have published: changes that agree are merged without asking,
     and those that collide are left as conflicts to list and decide. Returns the
     new starting revision with how many changes merged and how many conflict.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#RebaseDraft]
 throws:
   codes:
@@ -530,7 +528,7 @@ metadata:
     Lists the open drafts of a knowledge-graph layer a page at a time, each with
     the revision it starts from, who opened it and when, and whether the layer
     has since moved past it so that it must be rebased before publishing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#ListDrafts]
 throws:
   codes:
@@ -603,7 +601,7 @@ metadata:
     draft states and what the other side now states — the layer the draft was
     rebased onto, or the layers beneath after a base was upgraded. Used inside a
     draft session to review and resolve conflicts before publishing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#NodeConflicts]
 throws:
   codes:
@@ -724,7 +722,7 @@ metadata:
     an endpoint no longer exists — with what the draft states and what the other
     side now states: the layer the draft was rebased onto, or the layers beneath
     after a base was upgraded. Used inside a draft session before publishing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#RelationshipConflicts]
 throws:
   codes:
@@ -848,7 +846,7 @@ metadata:
     draft's version or take the other side's, optionally with property values
     set on top. Of two callers deciding the same conflict exactly one applies.
     Returns the entity as the draft now shows it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#ResolveNodeConflict]
 throws:
   codes:
@@ -943,7 +941,7 @@ metadata:
     set on top, or remove a link whose endpoint is gone. Of two callers deciding
     the same conflict exactly one applies. Returns the link as the draft now
     shows it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#ResolveRelationshipConflict]
 throws:
   codes:
@@ -1048,7 +1046,6 @@ metadata:
     the revision it started from; a draft that fell behind is merged three ways,
     property by property, against the common ancestor. The layer is built on
     pinned revisions of others, and its history is listed as a change feed.
-capability: Telo.Provider
 extends: Self.DraftedStore
 ---
 kind: Telo.Definition
@@ -1060,7 +1057,7 @@ metadata:
     published and by whom, and the revisions of other layers it is pinned to.
     Asked for the revisions after a known number it is a change feed, where a
     missing number shows a gap that time could not.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#ListRevisions]
 throws:
   codes:
@@ -1202,7 +1199,7 @@ metadata:
     its newest revision, all in one move. What the layer already states is
     merged property by property with what changed beneath, and what collides is
     left as conflicts to resolve before publishing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#PinBase]
 throws:
   codes:
@@ -1315,7 +1312,7 @@ metadata:
     the pin is removed, everything that layer alone contributed leaves the
     view, and what the upper layer states over it is merged or left as
     conflicts, exactly as when a pin moves.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#UnpinBase]
 throws:
   codes:
@@ -1375,7 +1372,7 @@ metadata:
     precedence, each with the revision it is pinned to and that revision's
     label. Inside a draft session it answers for the draft, outside one for the
     layer's newest revision.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#ListBases]
 inputType: { type: object, additionalProperties: false }
 outputType:
@@ -1406,7 +1403,7 @@ metadata:
     name, such as a version number, that other layers can pin instead of the
     number. A label is never moved or removed and a revision carries at most
     one; labelling the same revision with the same label again changes nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers.mjs&local_path=./nodejs/src/index.ts#LabelRevision]
 throws:
   codes:

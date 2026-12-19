@@ -7,7 +7,7 @@ sidebar_label: Ocr.Recognizer
 
 > Examples assume this module is imported under the alias `Ocr`. Substitute your own alias if you import it under a different name.
 
-`Ocr.Recognizer` is an abstract `Telo.Invocable`: the contract every OCR engine implements. It has no implementation of its own. An engine module declares a kind with `extends: Ocr.Recognizer`, and the application declares that kind.
+`Ocr.Recognizer` is an abstract `Telo.Operation`: the contract every OCR engine implements. It has no implementation of its own. An engine module declares a kind with `extends: Ocr.Recognizer`, and the application declares that kind.
 
 Type a slot against this abstract when it should accept any engine: a library's `resources:` entry (`recognizer: { kind: Ocr.Recognizer }`), a template's reference slot, a blueprint's input. Declare the engine's own kind only where the engine is chosen.
 

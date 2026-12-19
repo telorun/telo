@@ -118,7 +118,6 @@ metadata:
     as the application's data, so enqueueing joins its transactions. Workers
     poll it for work; messages are deduplicated by id within a retention window
     and can be delivered in order per group.
-capability: Telo.Provider
 extends: QueueSql.Queue
 controllers: [pkg:telo/local/js?path=./nodejs/queue-sqlite.mjs&local_path=./nodejs/src/index.ts#Queue]
 # Narrows the three storage slots to this engine's own kinds; `name`,

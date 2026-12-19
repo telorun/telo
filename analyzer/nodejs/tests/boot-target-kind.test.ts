@@ -5,12 +5,10 @@ import { StaticAnalyzer } from "../src/analyzer.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 /**
- * A boot target takes a `Telo.Runnable` or a `Telo.Service`, and until this was
- * fixed nothing enforced it: the check gave up whenever the analysis contained
- * no kind implementing the target abstract, which is precisely the case where
- * every boot target in the app is wrong. An application importing only invocable
- * kinds passed `telo check` and then failed at boot with
- * `Resource not found for invocation: undefined`.
+ * A boot target takes an executable — a `Telo.Operation` or a `Telo.Task` — or a
+ * `Telo.Service`, and the check holds whatever the analysis loaded: it once gave
+ * up whenever no kind implementing the target was loaded, precisely the case
+ * where every boot target in the app is wrong.
  *
  * The leniency it replaces is real, so both halves are asserted: a candidate
  * whose own ancestry is fully loaded is judged, and one whose ancestry reaches a
@@ -20,14 +18,14 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const invocableDef = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "javascript" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
 const runnableDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -56,40 +54,40 @@ const script = { kind: "javascript.Script", metadata: { name: "script" } } as un
 const sequence = { kind: "run.Sequence", metadata: { name: "pipeline" } } as unknown as ResourceManifest;
 const task = { kind: "vendor.Task", metadata: { name: "task" } } as unknown as ResourceManifest;
 
+const providerDef = {
+  kind: "Telo.Definition",
+  metadata: { name: "Config", module: "config" },
+  extends: "Telo.Provider",
+  schema: { type: "object", additionalProperties: true },
+} as unknown as ResourceManifest;
+const config = { kind: "config.Config", metadata: { name: "config" } } as unknown as ResourceManifest;
+
 describe("a boot target's kind", () => {
-  it("rejects an invocable, even when no runnable is loaded to compare against", () => {
-    const [message] = analyze([makeTaggedSentinel("ref", "script")], [invocableDef, script]);
-    expect(message).toContain("javascript.Script");
-    expect(message).toContain("Telo.Runnable");
-    // What the kind IS — the half that points at the fix (a step's `invoke:`,
-    // not a boot target).
-    expect(message).toContain("(capability 'Telo.Invocable')");
+  it("accepts an operation, which a boot list invokes once", () => {
+    expect(analyze([makeTaggedSentinel("ref", "script")], [invocableDef, script])).toEqual([]);
   });
 
-  it("names the capability a kind inherits along extends", () => {
+  it("rejects a provider, naming its role and the roles a boot entry takes", () => {
+    expect(analyze([makeTaggedSentinel("ref", "config")], [providerDef, config])).toEqual([
+      "Telo.Application/App: reference at 'targets[0]' → 'config.Config' extends 'Telo.Provider', not 'Telo.Executable' or " +
+        "'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+    ]);
+  });
+
+  it("names the role a kind inherits along extends", () => {
     const wrapperDef = {
       kind: "Telo.Definition",
-      metadata: { name: "Wrapper", module: "javascript" },
-      extends: "javascript.Script",
+      metadata: { name: "Wrapper", module: "config" },
+      extends: "config.Config",
       schema: { type: "object", additionalProperties: true },
     } as unknown as ResourceManifest;
-    const wrapper = { kind: "javascript.Wrapper", metadata: { name: "wrapper" } } as unknown as ResourceManifest;
-    const [message] = analyze([makeTaggedSentinel("ref", "wrapper")], [invocableDef, wrapperDef, wrapper]);
-    expect(message).toContain("'javascript.Wrapper' (capability 'Telo.Invocable') does not implement");
+    const wrapper = { kind: "config.Wrapper", metadata: { name: "wrapper" } } as unknown as ResourceManifest;
+    const [message] = analyze([makeTaggedSentinel("ref", "wrapper")], [providerDef, wrapperDef, wrapper]);
+    expect(message).toContain("'config.Wrapper' extends 'Telo.Provider', not 'Telo.Executable'");
   });
 
-  it("accepts a runnable", () => {
+  it("accepts a task", () => {
     expect(analyze([makeTaggedSentinel("ref", "pipeline")], [runnableDef, sequence])).toEqual([]);
-  });
-
-  it("still rejects an invocable when a runnable IS loaded", () => {
-    const [message] = analyze(
-      [makeTaggedSentinel("ref", "script")],
-      [invocableDef, runnableDef, script, sequence],
-    );
-    expect(message).toContain("javascript.Script");
-    expect(message).toContain("'Telo.Runnable' takes a kind whose capability is 'Telo.Runnable'");
-    expect(message).toContain("(capability 'Telo.Invocable')");
   });
 
   // The case a "does it have a dot" rule got wrong. A kind reached through a
@@ -128,7 +126,7 @@ describe("a boot target's kind", () => {
     const concreteTarget = {
       kind: "Telo.Definition",
       metadata: { name: "Pool", module: "db" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: { pool: { "x-telo-ref": "db.Pool", type: "object" } },
@@ -137,7 +135,7 @@ describe("a boot target's kind", () => {
     const holderDef = {
       kind: "Telo.Definition",
       metadata: { name: "Holder", module: "db" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: { pool: { "x-telo-ref": "db.Pool", type: "object" } },

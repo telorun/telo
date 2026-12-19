@@ -11,6 +11,7 @@ metadata:
     data. A patch applies its sections in order, each matching exactly once, and a
     refusal names the failing section. For reviewing generated text, showing what an
     edit changed, or applying model-written edits.
+requires: { telo: ">=0.119.0" }
 exports: { kinds: [LineDiff, ApplyPatch], resources: [lineDiff, applyPatch] }
 ---
 kind: Telo.Definition
@@ -22,7 +23,7 @@ metadata:
     neighbours and its line ranges on both sides. A final line lacking a newline is
     marked. When either text exceeds the configured byte limit the result says it
     is not comparable and carries no counts or hunks.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - { name: before, schema: { type: string } }
@@ -125,7 +126,7 @@ metadata:
     patch was refused — the code, the failing section and, when a search matched
     more than once, the lines it matched. A patch that does not apply is a returned
     result, never an error, and no partial text is returned.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - { name: text, schema: { type: string } }

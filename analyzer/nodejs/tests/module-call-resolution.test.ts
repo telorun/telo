@@ -84,7 +84,7 @@ describe("what the analyzer makes of a module call", () => {
   const def = {
     kind: "Telo.Definition",
     metadata: { name: "Value", source: "telo.yaml" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {
@@ -164,7 +164,7 @@ describe("a module's own name is an alias beside Self", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Value", source: "telo.yaml", module: "lib" },
-        capability: "Telo.Runnable",
+        extends: "Telo.Task",
         schema: { type: "object" },
         controllers: ["pkg:npm/x@1#Value"],
       },
@@ -183,7 +183,7 @@ describe("names a module call takes over", () => {
   const bindingsDef = {
     kind: "Telo.Definition",
     metadata: { name: "Choice", source: "telo.yaml", module: "lib" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {
@@ -247,7 +247,7 @@ describe("an import alias a kind already put in CEL scope", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Route", source: "telo.yaml", module: "lib" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
           properties: {

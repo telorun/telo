@@ -204,7 +204,7 @@ mod tests {
             ("/app/a/telo.yaml", "kind: Telo.Library\nmetadata: { name: ALib }\n"),
             (
                 "/app/b/telo.yaml",
-                "kind: Telo.Library\nmetadata: { name: BLib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n",
+                "kind: Telo.Library\nmetadata: { name: BLib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\n",
             ),
         ]));
         let graph = load_graph(&ManifestLoader::new(vec![Box::new(files)]), "/app/telo.yaml").expect("graph loads");

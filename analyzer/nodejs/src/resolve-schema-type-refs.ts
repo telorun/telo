@@ -2,7 +2,7 @@ import type { ResourceDefinition } from "@telorun/sdk";
 import { inheritSchemaPlaces } from "./schema-provenance.js";
 import { carryMintedSchemaRef, holdsMintedSchemaRef, markMintedSchemaRef, recordAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { writtenModuleIdentity, type WrittenModuleAnswer } from "./written-schema-id.js";
-import { inheritedCapability } from "./extends-resolution.js";
+import { kindRole } from "./extends-resolution.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -94,7 +94,7 @@ export function resolveSchemaTypeRefs(
     }
     if (!defs) continue;
     const namesShape = (kind: string): boolean =>
-      inheritedCapability(definitionInScope(defs, kind, r.metadata, aliases, aliasesByModule), (k) => defs.resolve(k)) === "Telo.Type";
+      kindRole(definitionInScope(defs, kind, r.metadata, aliases, aliasesByModule), (k) => defs.resolve(k)) === "Telo.Type";
     for (const [field, value] of Object.entries(r)) {
       if (field === "kind" || field === "metadata" || SCHEMA_FIELDS.includes(field) || SIGNATURE_FIELDS.includes(field)) {
         continue;

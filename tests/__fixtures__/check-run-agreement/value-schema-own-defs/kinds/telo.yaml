@@ -10,147 +10,109 @@ metadata:
   description: >-
     Fixture library whose readers declare the caller data they read as types
     carrying their own definitions, and callers typed by those readers.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  resources: [inlineCaller, namedCaller, bothCaller, selfCaller]
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [inlineCaller, namedCaller, bothCaller, selfCaller] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Reader
-capability: Telo.Invocable
+metadata: { name: Reader }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    contextType:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+  properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { read: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { read: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     properties:
-      context:
-        type: object
-        default: {}
-        x-telo-value-schema-from: /readers/*/contextType
+      context: { type: object, default: {}, x-telo-value-schema-from: /readers/*/contextType }
 schema:
   type: object
   properties:
-    readers:
-      type: array
-      items:
-        x-telo-ref: { kind: Self.Reader, use: dependency }
+    readers: { type: array, items: { x-telo-ref: { kind: Self.Reader, use: dependency } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 # An inline type naming its own `$defs`.
 kind: Self.Reader
-metadata:
-  name: inlineReader
+metadata: { name: inlineReader }
 contextType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [turnId]
-    properties:
-      turnId: { $ref: "#/$defs/Id" }
-    $defs:
-      Id: { type: string }
+    properties: { turnId: { $ref: "#/$defs/Id" } }
+    $defs: { Id: { type: string } }
 ---
 # The same type, declared as a named shape.
 kind: Telo.JsonSchema
-metadata:
-  name: TurnContext
+metadata: { name: TurnContext }
 schema:
   type: object
   required: [turnId]
-  properties:
-    turnId: { $ref: "#/$defs/Id" }
-  $defs:
-    Id: { type: string }
+  properties: { turnId: { $ref: "#/$defs/Id" } }
+  $defs: { Id: { type: string } }
 ---
 kind: Self.Reader
-metadata:
-  name: namedReader
+metadata: { name: namedReader }
 contextType: !ref TurnContext
 ---
 # Two types each declaring `$defs/Id`, with different meanings.
 kind: Self.Reader
-metadata:
-  name: textIdReader
+metadata: { name: textIdReader }
 contextType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [label]
-    properties:
-      label: { $ref: "#/$defs/Id" }
-    $defs:
-      Id: { type: string }
+    properties: { label: { $ref: "#/$defs/Id" } }
+    $defs: { Id: { type: string } }
 ---
 kind: Self.Reader
-metadata:
-  name: numberIdReader
+metadata: { name: numberIdReader }
 contextType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [count]
-    properties:
-      count: { $ref: "#/$defs/Id" }
-    $defs:
-      Id: { type: integer }
+    properties: { count: { $ref: "#/$defs/Id" } }
+    $defs: { Id: { type: integer } }
 ---
 # A type that references itself.
 kind: Self.Reader
-metadata:
-  name: selfReader
+metadata: { name: selfReader }
 contextType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [turnId]
-    properties:
-      turnId: { type: string }
-      parent: { $ref: "#" }
+    properties: { turnId: { type: string }, parent: { $ref: "#" } }
 ---
 kind: Self.Caller
-metadata:
-  name: inlineCaller
+metadata: { name: inlineCaller }
 readers:
   - !ref inlineReader
 ---
 kind: Self.Caller
-metadata:
-  name: namedCaller
+metadata: { name: namedCaller }
 readers:
   - !ref namedReader
 ---
 kind: Self.Caller
-metadata:
-  name: bothCaller
+metadata: { name: bothCaller }
 readers:
   - !ref textIdReader
   - !ref numberIdReader
 ---
 kind: Self.Caller
-metadata:
-  name: selfCaller
+metadata: { name: selfCaller }
 readers:
   - !ref selfReader

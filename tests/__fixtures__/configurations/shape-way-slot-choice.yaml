@@ -18,11 +18,11 @@ schema: { type: object, properties: { x: { x-telo-ref: { kind: Telo.Service, use
 ---
 kind: Telo.JsonSchema
 metadata: { name: Other }
-schema: { type: object, properties: { x: { x-telo-ref: { kind: Telo.Invocable, use: call } } } }
+schema: { type: object, properties: { x: { x-telo-ref: { kind: Telo.Operation, use: call } } } }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
 schema: { type: object, properties: { s: { $ref: "telo://Self/Way" } } }
 ---

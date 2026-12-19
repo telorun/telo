@@ -6,7 +6,7 @@ metadata:
 kind: Telo.Abstract
 metadata:
   name: Panel
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -16,6 +16,7 @@ kind: Telo.Definition
 metadata:
   name: Banner
 extends: Shop.Panel
+controllers: [pkg:npm/acme-banner@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -25,7 +26,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Engine
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/acme-engine@1.0.0]
 schema:
   type: object
@@ -46,7 +47,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Menu
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/acme-menu@1.0.0]
 schema:
   type: object

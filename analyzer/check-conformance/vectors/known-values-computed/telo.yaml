@@ -3,7 +3,8 @@ metadata: { name: KnownComputedApp }
 ---
 kind: Telo.Definition
 metadata: { name: Choice }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-choice?local_path=./rust#choice"]
 schema:
   type: object
   properties:
@@ -20,8 +21,8 @@ metadata: { name: computedMap }
 names: !cel "{'low': {}}"
 pick: medium
 ---
-# Only the Node kernel evaluates an expression, so a misspelled capability
+# Only the Node kernel evaluates an expression, so a misspelled `extends:`
 # refuses the load in both kernels on that alone.
 kind: Telo.Definition
 metadata: { name: Unrun }
-capability: Telo.Invokable
+extends: Telo.Invokable

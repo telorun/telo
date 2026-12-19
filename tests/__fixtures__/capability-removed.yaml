@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: CapabilityRemoved, version: 1.0.0 }
+imports: { AbstractLib: ./abstract-lib.yaml }
+---
+# Legacy spelling: `capability` naming a module's abstract, renamed to `extends:`.
+kind: Telo.Definition
+metadata: { name: Legacy }
+capability: AbstractLib.Greeter
+schema: { type: object, properties: {} }
+invoke: !ref greeting
+resources:
+  - { kind: Telo.Value, metadata: { name: greeting }, value: hello }

@@ -6,7 +6,7 @@ description: "Normative: the Telo.Builtins archive — the built-in vocabulary o
 
 Normative. The kinds a manifest names without an import — `Telo.Application`,
 `Telo.Library`, `Telo.Definition`, `Telo.Abstract`, `Telo.Import`, `Telo.NeedType`,
-`Telo.JsonSchema`, `Telo.Function`, `Telo.Sequence`, `Telo.Target`, `Telo.Value`, the sinks, the capability roles, the
+`Telo.JsonSchema`, `Telo.Function`, `Telo.Sequence`, `Telo.Target`, `Telo.Value`, the sinks, the roles, the
 public-address need types — and the shapes they share are the **built-in vocabulary**. Its source is the data under
 `sdk/builtins/` (`sdk/builtins/README.md`); this document specifies the form one telo release
 renders it in, publishes it in and prints it in. The Node reference is
@@ -57,9 +57,8 @@ A YAML stream. The first document is the **root**; every later document is one b
 3. Every later document is a built-in in its authored form: `kind` is `Telo.Abstract`,
    `Telo.Definition` or `Telo.NeedType`, and no document carries `controllers:` — the root's
    kind says once that the runtime implements every kind in the archive. A fragment reference
-   stays a reference; the two lists derived from the capability roster (the `capability:` enum
-   and the `throws:` allowlist) are written out, so the archive states which capabilities are
-   legal.
+   stays a reference; the `throws:` allowlist, derived from the roles, is written out, so the archive states which
+   roles may carry `inherit` / `passthrough`. Each role states its `entryPoint`.
    The `Telo.CelEnvironment` document's `libraries` properties are derived from the function
    catalog: one per library, admitting each version that exists.
 4. **Closure.** Every `telo://manifest#/$defs/<Name>` the archive holds names an entry of

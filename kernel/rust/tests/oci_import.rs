@@ -13,7 +13,7 @@ use telo_kernel::Kernel;
 
 const EMBEDDING_LIBRARY: &str = "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n";
 const EMBEDDING_DEFINITION: &str =
-    "---\nkind: Telo.Definition\nmetadata:\n  name: Thing\n  description: !include-text NOTICE.txt\ncapability: Telo.Invocable\n";
+    "---\nkind: Telo.Definition\nmetadata:\n  name: Thing\n  description: !include-text NOTICE.txt\nextends: Telo.Operation\ncontrollers: [pkg:cargo/unbuilt-thing?local_path=./unbuilt#Thing]\n";
 
 fn app_importing(dir: &std::path::Path, source: &str) -> std::path::PathBuf {
     let app = dir.join("telo.yaml");

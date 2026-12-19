@@ -4,4 +4,5 @@ imports: { Lib: ./lib }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]

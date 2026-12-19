@@ -16,7 +16,7 @@ import { buildHover } from "../src/hover/build-hover.js";
 const MATCHER: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Request", module: "http-dispatch" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     $defs: {
@@ -36,7 +36,7 @@ const MATCHER: ResourceDefinition = {
 const API: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http-server" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {

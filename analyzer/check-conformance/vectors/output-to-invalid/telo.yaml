@@ -3,16 +3,16 @@ metadata: { name: OutputTo }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
-    fine: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /verifier, member: presentation, from: /items } } }
-    malformed: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: verifier } }
-    badFrom: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /verifier, member: presentation, from: items } } }
-    extra: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /verifier, member: presentation, mode: all } } }
-    missing: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /nothing, member: presentation } } }
-    itself: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /itself, member: presentation } } }
-    plain: { x-telo-ref: { kind: Telo.Invocable, use: call, outputTo: { slot: /label, member: presentation } } }
+    fine: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /verifier, member: presentation, from: /items } } }
+    malformed: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: verifier } }
+    badFrom: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /verifier, member: presentation, from: items } } }
+    extra: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /verifier, member: presentation, mode: all } } }
+    missing: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /nothing, member: presentation } } }
+    itself: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /itself, member: presentation } } }
+    plain: { x-telo-ref: { kind: Telo.Operation, use: call, outputTo: { slot: /label, member: presentation } } }
     label: { type: string }
-    verifier: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    verifier: { x-telo-ref: { kind: Telo.Operation, use: call } }

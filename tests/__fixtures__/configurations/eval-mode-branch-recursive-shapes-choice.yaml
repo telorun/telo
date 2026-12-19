@@ -21,7 +21,7 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object

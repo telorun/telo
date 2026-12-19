@@ -111,7 +111,7 @@ steps:
                   type: object
                   properties:
                     kind: { type: string }
-                    capability: { type: string }
+                    role: { type: [string, "null"] }
                     description: { type: string }
                     module:
                       type: object
@@ -123,7 +123,7 @@ steps:
                         license: { type: string }
                       required: [ref, version, description, repository, license]
                     score: { type: number }
-                  required: [kind, capability, module, score]
+                  required: [kind, role, module, score]
                 contains:
                   type: object
                   properties:
@@ -180,10 +180,10 @@ steps:
                         type: object
                         properties:
                           kind: { type: string }
-                          capability: { type: string }
+                          role: { type: [string, "null"] }
                           description: { type: string }
                           score: { type: number }
-                        required: [kind, capability, score]
+                        required: [kind, role, score]
                     # Every exported kind carries full detail, not just a name,
                     # so a client can preview any of them without a second
                     # request — the property that lets a result list stay
@@ -194,12 +194,12 @@ steps:
                         type: object
                         properties:
                           kind: { const: WriteLine }
-                          capability: { type: string, minLength: 1 }
+                          role: { type: string, minLength: 1 }
                           description: { type: string, minLength: 1 }
                           extends: { type: object }
                           runtime: { type: object }
                           deprecated: { type: object }
-                        required: [kind, capability, description, extends, runtime, deprecated]
+                        required: [kind, role, description, extends, runtime, deprecated]
                     # A library's public surface is two lists, and console is
                     # the seeded module that has both: a kinds-only index would
                     # miss `writeLine`, a ready-made instance an importer
@@ -531,8 +531,8 @@ steps:
                 minItems: 2
                 items:
                   type: object
-                  properties: { ref: { type: string }, kind: { const: Store }, capability: { type: string } }
-                  required: [ref, kind, capability]
+                  properties: { ref: { type: string }, kind: { const: Store }, role: { type: [string, "null"] } }
+                  required: [ref, kind, role]
                 allOf:
                   - contains:
                       type: object
@@ -623,7 +623,7 @@ steps:
                   type: object
                   properties:
                     kind: { type: string, minLength: 1 }
-                    capability: { type: string }
+                    role: { type: [string, "null"] }
                     description: { type: string }
                     extends:
                       type: object
@@ -631,7 +631,7 @@ steps:
                       required: [kind, ref]
                     runtime: { type: object }
                     deprecated: { type: object }
-                  required: [kind, capability, description, extends, runtime, deprecated]
+                  required: [kind, role, description, extends, runtime, deprecated]
               versions: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
               # A library declares no application contract.
               application: { const: null }

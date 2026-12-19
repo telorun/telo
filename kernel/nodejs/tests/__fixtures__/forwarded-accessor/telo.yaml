@@ -1,16 +1,13 @@
 # A templated kind with an accessor field of its own, forwarded to the kind it
 # composes: the entry receives the chain as written and makes the binding.
 kind: Telo.Application
-metadata:
-  name: ForwardedAccessor
-  version: 1.0.0
+metadata: { name: ForwardedAccessor, version: 1.0.0 }
 ---
 kind: Telo.Definition
-metadata:
-  name: Column
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Column
+metadata: { name: Column }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Column]
+outputType: { type: object }
 schema:
   type: object
   additionalProperties: false
@@ -19,13 +16,11 @@ schema:
       x-telo-eval: accessor
       x-telo-context:
         type: object
-        properties:
-          row: { type: object, properties: { name: { type: string } } }
+        properties: { row: { type: object, properties: { name: { type: string } } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Labelled
-capability: Telo.Provider
+metadata: { name: Labelled }
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -34,8 +29,7 @@ schema:
       x-telo-eval: accessor
       x-telo-context:
         type: object
-        properties:
-          row: { type: object, properties: { name: { type: string } } }
+        properties: { row: { type: object, properties: { name: { type: string } } } }
 resources:
   - kind: Self.Column
     metadata: { name: column }
@@ -43,6 +37,5 @@ resources:
 provide: !ref column
 ---
 kind: Self.Labelled
-metadata:
-  name: labelled
+metadata: { name: labelled }
 label: !path "row.name"

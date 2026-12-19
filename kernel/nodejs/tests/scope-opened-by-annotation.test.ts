@@ -3,11 +3,11 @@ import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 
 describe("a kind whose x-telo-scope openedBy is malformed or misplaced", () => {
-  const register = (capability: string, scope: Record<string, unknown>) =>
+  const register = (role: string, scope: Record<string, unknown>) =>
     new Kernel({ sources: [new LocalFileSource()], env: {} }).registerResourceDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Holder", module: "Ui" },
-      capability,
+      extends: role,
       schema: {
         type: "object",
         properties: { members: { type: "array", "x-telo-scope": scope, items: { type: "object" } } },
@@ -20,7 +20,7 @@ describe("a kind whose x-telo-scope openedBy is malformed or misplaced", () => {
   });
 
   it("is refused when it names an unknown mode", () => {
-    expect(() => register("Telo.Runnable", { regions: ["/steps"], openedBy: "call" })).toThrow(refused);
+    expect(() => register("Telo.Task", { regions: ["/steps"], openedBy: "call" })).toThrow(refused);
   });
 
   it("is refused on a kind nothing dispatches", () => {

@@ -9,5 +9,4 @@ exports: { kinds: [FileTrail] }
 ---
 kind: Telo.Definition
 metadata: { name: FileTrail }
-capability: Telo.Provider
 extends: Stage.Trail

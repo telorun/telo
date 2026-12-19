@@ -27,7 +27,7 @@ steps:
 # compile-eval field makes the configuration it receives a copy.
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { greeting: { type: string, x-telo-eval: compile } } }
 resources:
   - kind: Telo.Sequence

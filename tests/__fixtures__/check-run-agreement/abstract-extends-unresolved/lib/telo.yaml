@@ -1,7 +1,6 @@
 # Abstracts whose `extends` names no kind. The kernel defers an abstract until
 # its ancestor is loaded, so neither ever registers and the boot fails; this
-# library's own `telo check` reports both. One states its capability and one
-# inherits it, because the deferral does not depend on which.
+# library's own `telo check` reports both.
 kind: Telo.Library
 metadata:
   name: AbstractExtendsLib
@@ -11,12 +10,9 @@ metadata:
     anywhere, which the kernel refuses at boot.
 ---
 kind: Telo.Abstract
-metadata:
-  name: Pricer
-capability: Telo.Invocable
+metadata: { name: Pricer }
 extends: Self.MissingBase
 ---
 kind: Telo.Abstract
-metadata:
-  name: Formatter
+metadata: { name: Formatter }
 extends: Self.AbsentBase

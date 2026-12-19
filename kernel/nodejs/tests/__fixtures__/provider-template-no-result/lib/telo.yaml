@@ -1,12 +1,7 @@
 kind: Telo.Library
-metadata:
-  name: ProviderTemplateRawLib
-  version: 1.0.0
-exports:
-  kinds:
-    - RawProvider
-imports:
-  Run: ../../../../../../modules/run
+metadata: { name: ProviderTemplateRawLib, version: 1.0.0 }
+exports: { kinds: [RawProvider] }
+imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -14,17 +9,15 @@ metadata:
   description: >-
     Test fixture: a template-form provider with NO top-level `result:` mapping,
     so `provide()` returns the child resource's value verbatim.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [ value ]
   additionalProperties: true
-  properties:
-    value: { type: string }
+  properties: { value: { type: string } }
 resources:
   - kind: Run.Value
-    metadata:
-      name: source
+    metadata: { name: source }
     value:
       raw: !cel "self.value"
 provide: !ref source

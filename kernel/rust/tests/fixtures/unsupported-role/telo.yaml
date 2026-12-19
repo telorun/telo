@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata:
+  name: UnsupportedRole
+  version: 1.0.0
+  description: |
+    A resource of a task: this kernel enters a kind only through `invoke`, so a
+    role entered any other way is refused rather than run as something it is not.
+---
+kind: Telo.Definition
+metadata:
+  name: Seed
+extends: Telo.Task
+controllers:
+  - pkg:cargo/unbuilt-seed?local_path=./unbuilt#Seed
+schema:
+  type: object
+---
+kind: Self.Seed
+metadata:
+  name: seed

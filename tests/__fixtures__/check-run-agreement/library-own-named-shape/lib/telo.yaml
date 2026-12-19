@@ -8,7 +8,7 @@ schema: { type: object, properties: { amount: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { price: { $ref: "telo://Self/Money" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: 1 }

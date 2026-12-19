@@ -36,7 +36,7 @@ async function createInScope(manifest: Record<string, unknown>): Promise<{ code?
 const schema = (slot: string) => ({
   type: "object",
   properties: {
-    source: { "x-telo-ref": { kind: "Telo.Executable", use: "call", outputTo: { slot, member: "body" } } },
+    source: { "x-telo-ref": { kind: "Telo.Operation", use: "call", outputTo: { slot, member: "body" } } },
     target: { "x-telo-ref": { kind: "Telo.Executable", use: "call" } },
     note: { type: "string" },
   },
@@ -44,7 +44,7 @@ const schema = (slot: string) => ({
 
 describe("the kernel's outputTo refusal", () => {
   it.each([
-    ["Telo.Definition", { capability: "Telo.Type" }],
+    ["Telo.Definition", { extends: "Telo.Type" }],
     ["Telo.JsonSchema", {}],
   ])("refuses a %s whose outputTo names no reference slot", async (kind, extra) => {
     expect(await createInScope({ kind, metadata: { name: "Relay" }, ...extra, schema: schema("/note") })).toEqual({
@@ -59,14 +59,14 @@ describe("the kernel's outputTo refusal", () => {
   it("refuses a kind whose outputTo names the value handed over by no JSON Pointer", async () => {
     const relay = schema("/target");
     relay.properties.source["x-telo-ref"].outputTo = { slot: "/target", member: "body", from: "items" } as never;
-    expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, capability: "Telo.Type", schema: relay })).toEqual({
+    expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, extends: "Telo.Type", schema: relay })).toEqual({
       code: "ERR_X_TELO_REF_INVALID_OUTPUT_TO",
       message: expect.stringContaining(`its 'from' "items" is no JSON Pointer into the source's output`),
     });
   }, 60_000);
 
   it("registers a kind whose outputTo names a sibling reference slot", async () => {
-    expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, capability: "Telo.Type", schema: schema("/target") })).toBeUndefined();
+    expect(await createInScope({ kind: "Telo.Definition", metadata: { name: "Relay" }, extends: "Telo.Type", schema: schema("/target") })).toBeUndefined();
   }, 60_000);
 });
 

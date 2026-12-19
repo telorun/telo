@@ -25,7 +25,13 @@ describe("a derived model a template body declares inline, at the definition", (
   it("refuses only a field for the omitted member, own or imported, in a family too, on every analysis", async () => {
     // `x` is omitted from the shape; `Right` lists only kept members, and
     // `Forwarded` derives its model from a source the consumer supplies.
+    // Each kind writes only `resources:`, so none dispatches anything.
     const expected = [
+      "KIND_IMPLEMENTATION_MISSING Family ",
+      "KIND_IMPLEMENTATION_MISSING Forwarded ",
+      "KIND_IMPLEMENTATION_MISSING ImportedWrong ",
+      "KIND_IMPLEMENTATION_MISSING Right ",
+      "KIND_IMPLEMENTATION_MISSING Wrong ",
       "RESOURCE_RULE_VIOLATED Family resources[0].emit.fields[1]",
       "RESOURCE_RULE_VIOLATED ImportedWrong resources[0].fields[1]",
       "RESOURCE_RULE_VIOLATED Wrong resources[0].fields[0]",

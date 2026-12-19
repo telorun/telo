@@ -24,7 +24,7 @@ const LIBRARY = [
     "---",
     "kind: Telo.Definition",
     `metadata: { name: ${name} }`,
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "schema:",
     "  type: object",
     "  properties: { flag: { type: boolean }, v: { type: integer } }",

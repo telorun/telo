@@ -16,7 +16,7 @@ export const Target = {
           const target =
             typeof resource.target?.invoke === "function"
               ? resource.target
-              : ctx.resolveRef(resource.target, (c) => typeof c?.invoke === "function", () => "'target'", "Telo.Invocable");
+              : ctx.resolveRef(resource.target, (c) => typeof c?.invoke === "function", () => "'target'", "Telo.Operation");
           await target.invoke({});
         }
         return { answer: await ctx.expandValue(resource.answer, {}) };

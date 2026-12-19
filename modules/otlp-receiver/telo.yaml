@@ -11,7 +11,7 @@ metadata:
     protobuf and JSON, optionally gzipped, bounds the request body, reports data
     points a store refused, and asks senders to retry while the store is
     unavailable, so a retried export is stored once.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: ../metrics }
 exports: { kinds: [HttpEndpoint] }
 ---
@@ -23,7 +23,7 @@ metadata:
     at, writing every data point to a metric store. Answers `partial_success` for
     points over the store's series limit, `413` past `maxBodyBytes`, and `503`
     with `Retry-After` while the store fails.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/otlp-receiver.mjs&local_path=./nodejs/src/index.ts#HttpEndpointController]
 schema:
   type: object

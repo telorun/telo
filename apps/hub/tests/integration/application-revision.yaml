@@ -216,8 +216,8 @@ steps:
     invoke: !ref exec
     inputs:
       sql: >-
-        INSERT INTO resource_kinds (module_id, version, name, capability, exported, description, portable)
-        VALUES (9301, '1.0.0', 'Greeter', 'Telo.Invocable', TRUE, 'Composes one greeting.', TRUE)
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description, portable)
+        VALUES (9301, '1.0.0', 'Greeter', 'Telo.Operation', TRUE, 'Composes one greeting.', TRUE)
   # The attempt counter is what a run id is minted from, and a durable run id is
   # never reused — so each run of this test starts its count from the clock
   # rather than from 1, whose runs an earlier run of the test already burnt.
@@ -324,7 +324,7 @@ steps:
         rows: !cel "steps.afterRows.result.rows"
         applicationHits: !cel >-
           steps.asApplication.result.hits.filter(h, h.module.ref == './hello-app')
-            .map(h, [h.entry, h.name, h.kind, h.kindRef, h.capability])
+            .map(h, [h.entry, h.name, h.kind, h.kindRef, h.role])
         defaultHits: !cel >-
           steps.byDefault.result.hits.filter(h, h.module.ref == './hello-app').size()
         detail:
@@ -341,7 +341,7 @@ steps:
             ingestRev: 6
             lastError: ""
         applicationHits:
-          - [application, HelloFixtureApp, Application, "", ""]
+          - [application, HelloFixtureApp, Application, "", null]
         defaultHits: 0
         detail:
           kinds: []

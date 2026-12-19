@@ -663,7 +663,6 @@ metadata:
     One type of graph entity kept in a layered PostgreSQL table: one column carries
     the identifying key, every other declared column is a property, and each
     layer may state the same key once.
-capability: Telo.Provider
 extends: GraphLayersSql.Node
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-drafts-postgres.mjs&local_path=./nodejs/src/index.ts#Node]
 x-telo-schema-projection-from: /table
@@ -692,7 +691,6 @@ metadata:
     One type of graph link kept in a layered PostgreSQL table: two columns carry
     the source and target entities' keys, every other declared column is a
     property of the link, and each layer may state the same ordered pair once.
-capability: Telo.Provider
 extends: GraphLayersSql.Relationship
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-drafts-postgres.mjs&local_path=./nodejs/src/index.ts#Relationship]
 x-telo-schema-projection-from: { from: /table, omit: [/sourceColumn, /targetColumn] }
@@ -741,7 +739,6 @@ metadata:
     layers, optionally built on base layers that show through wherever it says
     nothing. Changes are staged in a draft and published atomically as a numbered
     revision; a write outside a draft changes the published state in place.
-capability: Telo.Provider
 extends: GraphLayersSql.DraftedStore
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-drafts-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

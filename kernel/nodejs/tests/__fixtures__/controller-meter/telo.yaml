@@ -8,7 +8,7 @@ exports: { kinds: [JsMeterProbe, RustMeterProbe] }
 ---
 kind: Telo.Definition
 metadata: { name: JsMeterProbe }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/meter.mjs#probe]
 schema:
   type: object
@@ -27,7 +27,7 @@ outputType:
 ---
 kind: Telo.Definition
 metadata: { name: RustMeterProbe }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/napi-controller-meter?local_path=../../napi-controller-meter]
 schema:
   type: object

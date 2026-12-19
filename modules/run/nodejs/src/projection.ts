@@ -42,23 +42,9 @@ class RunProjection {
   }
 
   /**
-   * A boot `targets:` run. The context is the kernel's boot cancellation, which
-   * the CLI's SIGINT handler trips — so forwarding it is what lets Ctrl-C end a
-   * run parked in a retry backoff, rather than only refusing the next dispatch.
-   */
-  async run(invokeCtx?: InvokeContext): Promise<void> {
-    await this.execute({}, invokeCtx);
-  }
-
-  /**
-   * The invocation this run belongs to, forwarded to the step leaf.
-   *
-   * The bound entry point hands every argument through, and dropping this one
-   * left the retry backoff with no cancellation token: every other point in a
-   * sequence is already a cancellation point, because the kernel refuses a
-   * dispatch reached after the tree was cancelled, but a wait between two
-   * attempts is time spent inside the leaf where that gate cannot see it. `run()`
-   * takes none by design — it is a lifecycle start that roots its own trace.
+   * The invocation this run belongs to, forwarded to the step leaf: without it a
+   * retry backoff has no cancellation token, since the kernel's dispatch gate
+   * cannot see a wait spent inside the leaf.
    */
   async invoke(
     inputs: Record<string, unknown>,

@@ -9,13 +9,13 @@ exports: { kinds: [Conn, Session, Tx, Op, Topic, Announce, Listener, Zone, Guard
 ---
 kind: Telo.Definition
 metadata: { name: Conn }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Session }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -25,7 +25,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Tx }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -37,7 +37,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Op }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -48,12 +48,11 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Topic }
-capability: Telo.Type
 extends: Telo.JsonSchema
 ---
 kind: Telo.Definition
 metadata: { name: Announce }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -68,7 +67,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Listener }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -80,7 +79,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Zone }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -91,7 +90,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Guarded }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -101,7 +100,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Hold }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -115,7 +114,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Park }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -125,7 +124,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Replay }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -139,7 +138,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Fanout }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -149,7 +148,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Pure }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -163,7 +162,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Live }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 outputType:
   type: object

@@ -27,7 +27,7 @@ const definition = (name: string, schema: Record<string, unknown>) =>
   doc({
     kind: "Telo.Definition",
     metadata: { name, module: "Own", source: "own.yaml" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     controllers: [`pkg:telo/local/js?path=./x.mjs#${name}`],
     schema: { type: "object", additionalProperties: false, ...schema },
   });

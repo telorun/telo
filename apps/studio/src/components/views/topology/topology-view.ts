@@ -155,7 +155,7 @@ export interface TopologyViewProps {
  */
 export interface TopologyViewContext {
   /** The focused resource's kind, or null when its definition is unresolved. */
-  kind: { fullKind: string; capability?: string; topology?: string } | null;
+  kind: { fullKind: string; role?: string; topology?: string } | null;
   /**
    * The focused kind carries a step body — it declares a field annotated
    * `x-telo-topology-role: steps`.

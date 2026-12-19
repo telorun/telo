@@ -5,7 +5,7 @@ metadata: { name: ClockReferrerRule }
 ---
 kind: Telo.Definition
 metadata: { name: Deadline }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties: { until: { x-telo-type: Telo.Timestamp } }
@@ -16,7 +16,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Milestone }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties: { deadline: { x-telo-ref: { kind: Self.Deadline, use: schema } } }

@@ -3,7 +3,7 @@
  * configuration at once: `REPEAT_COMPUTED`, `BRANCH_UNDECIDABLE`,
  * `REPEAT_NUMERIC_KEY`, `REPEAT_KEY_DUPLICATE`, and — where no refusal of the
  * same expansion holds — `TEMPLATE_TARGET_UNKNOWN` /
- * `TEMPLATE_TARGETS_CAPABILITY`. Each report the lifted expansion makes holds
+ * `REFERENCE_KIND_MISMATCH`. Each report the lifted expansion makes holds
  * where its consumer is declared and its own holding does; in each branch no
  * configuration takes, the expansion is read at the branch's witness. A
  * finding is rendered in the raw form a configuration's own finding takes —

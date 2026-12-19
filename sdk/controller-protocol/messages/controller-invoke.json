@@ -138,7 +138,7 @@
         "additionalProperties": false
       }
     },
-    "description": "Call a Telo.Invocable's entry point. Inputs have already been validated against the resolved inputType; the result is validated on the way back.",
+    "description": "Call a Telo.Operation's entry point. Inputs have already been validated against the resolved inputType; the result is validated on the way back.",
     "type": "object",
     "properties": {
       "instance": {

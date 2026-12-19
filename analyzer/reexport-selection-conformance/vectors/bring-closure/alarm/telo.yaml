@@ -6,11 +6,11 @@ exports:
 ---
 kind: Telo.Abstract
 metadata: { name: Log }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Raise }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -19,7 +19,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Notifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/Notice" } }
 schema:
   type: object
@@ -27,7 +27,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Relay }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: !ref Receipt
 ---
 kind: Telo.JsonSchema

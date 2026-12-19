@@ -31,12 +31,11 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: Walk }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: !ref Chain
 ---
 kind: Telo.Definition
 metadata: { name: Walker }
 extends: Self.Walk
-capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Walker]
 outputType: !ref Links

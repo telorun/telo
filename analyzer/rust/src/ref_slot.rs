@@ -2,9 +2,9 @@
 //! `readRefSlot`'s kinds, its `inputs:` pointer and the need constraints it observes, read off the
 //! node and each `anyOf` / `oneOf` branch carrying an `x-telo-ref`; whether a node is a slot
 //! (`isRefSlot`); the closed vocabularies (`REF_USES`, `REST_INPUTS`, `NEED_CONSTRAINTS`) and their
-//! predicates, `isHolderInputType`, `readOutputTo` and the JSON Pointer grammar (`isJsonPointer`).
-//! A slot's uses, contracts and value branches are read by nothing here, and its `passes` is read
-//! where it is judged (`passes_slot`).
+//! predicates, `isHolderInputType`, `readOutputTo` and the JSON Pointer grammar (`isJsonPointer`),
+//! and which of the keys describing a call a slot declares. A slot's uses, contracts and value
+//! branches are read by nothing here, and its `passes` is read where it is judged (`passes_slot`).
 
 use serde_json::Value;
 
@@ -86,6 +86,33 @@ pub fn is_need_constraint(value: &Value) -> bool {
 /// `properties`.
 pub fn is_holder_input_type(value: &Value) -> bool {
     value.is_object() && value.get("properties").is_some_and(Value::is_object)
+}
+
+/// Which of the keys describing a call the slot at `node` declares, each read as `readRefSlot`
+/// takes it: `passes` and `outputType` a schema object, `restInputs` a known source, `inputType` a
+/// holder input type, `outputTo` a well-formed target.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RefSlotCallKeys {
+    pub passes: bool,
+    pub rest_inputs: bool,
+    pub input_type: bool,
+    pub output_type: bool,
+    pub output_to: bool,
+}
+
+/// The call keys the slot at `node` declares, read off the node and each `anyOf` / `oneOf` branch
+/// carrying an `x-telo-ref`.
+pub fn ref_slot_call_keys(node: &Value) -> RefSlotCallKeys {
+    let mut keys = RefSlotCallKeys::default();
+    for carrier in annotation_nodes(node) {
+        let Some(annotation) = carrier[X_TELO_REF].as_object() else { continue };
+        keys.passes |= annotation.get("passes").is_some_and(Value::is_object);
+        keys.rest_inputs |= annotation.get("restInputs").is_some_and(is_rest_inputs);
+        keys.input_type |= annotation.get("inputType").is_some_and(is_holder_input_type);
+        keys.output_type |= annotation.get("outputType").is_some_and(Value::is_object);
+        keys.output_to |= annotation.get("outputTo").and_then(read_output_to).is_some();
+    }
+    keys
 }
 
 /// True when the node declares a reference slot in any accepted shape.

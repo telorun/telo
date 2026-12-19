@@ -299,12 +299,12 @@ function ResourceForm({
 
   function renderArrayOfRefsBinding(descriptor: BindingDescriptor) {
     const candidates = resolveRefCandidates(
-      descriptor.refCapabilities,
+      descriptor.refKinds,
       resolvedResources,
       registry,
       descriptor.refSlot,
     );
-    const createKinds = createKindsFor(descriptor.refCapabilities);
+    const createKinds = createKindsFor(descriptor.refKinds);
     const current = getByPath(fields, descriptor.fieldPath);
     const entries = Array.isArray(current) ? current : [];
 
@@ -397,7 +397,7 @@ function ResourceForm({
     const refFieldName = descriptor.refFieldName;
     if (!refFieldName) return null;
     const candidates = resolveRefCandidates(
-      descriptor.refCapabilities,
+      descriptor.refKinds,
       resolvedResources,
       registry,
       descriptor.refSlot,

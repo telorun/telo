@@ -10,34 +10,27 @@ metadata:
   description: >-
     Fixture library whose template bodies hold native functions over what they
     cannot hold as data.
-imports:
-  Kinds: ../kinds
-variables:
-  greeting: { type: string, default: hello }
+imports: { Kinds: ../kinds }
+variables: { greeting: { type: string, default: hello } }
 ---
 kind: Kinds.Table
-metadata:
-  name: table
-rows:
-  a: module
+metadata: { name: table }
+rows: { a: module }
 ---
 kind: Telo.Definition
-metadata:
-  name: ModuleHeld
-capability: Telo.Invocable
+metadata: { name: ModuleHeld }
+extends: Telo.Operation
 schema: { type: object }
 invoke: !ref respond
 resources:
-  - kind: Kinds.Late
-    metadata: { name: respond }
+  - { kind: Kinds.Late, metadata: { name: respond } }
   - kind: Kinds.Peek
     metadata: { name: peekModule }
     target: !ref table
 ---
 kind: Telo.Definition
-metadata:
-  name: LateHeld
-capability: Telo.Invocable
+metadata: { name: LateHeld }
+extends: Telo.Operation
 schema: { type: object }
 invoke: !ref late
 resources:
@@ -49,9 +42,7 @@ resources:
     target: !ref late
 ---
 kind: Self.ModuleHeld
-metadata:
-  name: moduleHeld
+metadata: { name: moduleHeld }
 ---
 kind: Self.LateHeld
-metadata:
-  name: lateHeld
+metadata: { name: lateHeld }

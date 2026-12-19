@@ -32,7 +32,6 @@ files:
 kind: Telo.Definition
 metadata:
   name: Listener
-capability: Telo.Service
 # `endpoint` comes from the contract; `port` is this implementation's own. Both
 # have to be readable from a consumer that imports only this library.
 extends: Contract.Bindable
@@ -57,7 +56,7 @@ status:
 kind: Telo.Definition
 metadata:
   name: StartupConsumer
-capability: Telo.Service
+extends: Telo.Service
 controllers:
   - pkg:telo/local/js?path=./nodejs/listener.mjs#startupConsumer
 schema:
@@ -74,7 +73,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: UndeclaredReporter
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nodejs/listener.mjs#undeclaredReporter
 schema:
@@ -95,7 +94,6 @@ port: 456
 kind: Telo.Definition
 metadata:
   name: InheritedOnly
-capability: Telo.Runnable
 extends: Contract.Bindable
 controllers:
   - pkg:telo/local/js?path=./nodejs/listener.mjs#inheritedOnly

@@ -4,13 +4,13 @@ exports: { kinds: [Store, Put, PutAll, Probe, Compact], resources: [Item, Option
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Joins: a single-valued slot typed by the abstract the library's store extends.
 # Names the shapes it takes, and one this module does not export.
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Item
 schema:
   type: object
@@ -22,7 +22,7 @@ schema:
 # A list of stores is no single-valued slot.
 kind: Telo.Definition
 metadata: { name: PutAll }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -31,15 +31,15 @@ schema:
 # A slot typed by a capability never counts.
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
-  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 # Unrelated to the store: never brought.
 kind: Telo.Definition
 metadata: { name: Compact }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.JsonSchema
 metadata: { name: Item }

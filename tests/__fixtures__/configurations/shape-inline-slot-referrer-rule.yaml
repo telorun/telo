@@ -3,8 +3,7 @@
 # one only where the slot is, so the rule is unexercised where flag1 is true.
 kind: Telo.Application
 metadata: { name: ShapeInlineSlotReferrerRule }
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: TableSlot }
@@ -15,7 +14,7 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -28,7 +27,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -36,7 +35,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { table: { $ref: "telo://Self/TableSlot" } } }
 ---

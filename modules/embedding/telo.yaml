@@ -11,6 +11,7 @@ metadata:
     retrieval models wrap each intent differently and indexing with one wrapper while
     searching with another quietly ruins recall. Single texts or batches, in and out
     in order.
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Model, Query, Passage]
   # The entry point a dependent module's controller bundle resolves
@@ -41,7 +42,7 @@ metadata:
     A configured text-embedding model: credentials, checkpoint and the prompt
     templates that wrap a text depending on whether it is being searched for or
     indexed. Held by the embedding operations rather than invoked directly.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -75,7 +76,7 @@ metadata:
     Embeds one search query, or a batch of them, into vectors for retrieval, using the
     model's query-side wrapping. Returns one vector per input in order, with the
     vector dimension and token usage.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/embedding.mjs&local_path=./nodejs/src/index.ts#QueryController]
 inputType:
   kind: Telo.JsonSchema
@@ -140,7 +141,7 @@ metadata:
     Embeds one passage, or a batch of them, into vectors for indexing, using the
     model's document-side wrapping. Returns one vector per input in order, with the
     vector dimension and token usage.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/embedding.mjs&local_path=./nodejs/src/index.ts#PassageController]
 inputType:
   kind: Telo.JsonSchema

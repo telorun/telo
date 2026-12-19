@@ -20,7 +20,6 @@ metadata:
     Stores records in the process's own memory, where conditional writes are atomic
     within that one process. Nothing is shared between instances or survives a
     restart, and a ceiling on retained records fails loudly rather than dropping one.
-capability: Telo.Provider
 extends: KvStore.Store
 controllers: [pkg:telo/local/js?path=./nodejs/kv-store-memory.mjs&local_path=./nodejs/src/index.ts#store]
 schema:

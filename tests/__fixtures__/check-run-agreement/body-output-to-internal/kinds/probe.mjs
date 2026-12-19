@@ -3,7 +3,7 @@
 const isInvocable = (candidate) => typeof candidate?.invoke === "function";
 
 const live = (value, slot, ctx) =>
-  isInvocable(value) ? value : ctx.resolveRef(value, isInvocable, () => `'${slot}'`, "Telo.Invocable");
+  isInvocable(value) ? value : ctx.resolveRef(value, isInvocable, () => `'${slot}'`, "Telo.Operation");
 
 export const Count = {
   async create() {

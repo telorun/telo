@@ -2,8 +2,8 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { recordBuiltInSchema } from "./schema-provenance.js";
 import { frozenSchemaCopy } from "./frozen-kind-schema.js";
 import { BUILTIN_DOCUMENT_FILES } from "./builtin-entries/index.js";
-import { refuseRosterMarkers } from "./builtin-entry-markers.js";
-import { declarableCapabilities } from "./capability-roster.js";
+import { kindRole } from "./extends-resolution.js";
+import { declarableRoles } from "./role-roster.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { needTypeDefinition } from "./need-type.js";
 
@@ -30,7 +30,7 @@ function kernelImplemented(name: string): Array<Record<string, string>> {
   return [{ runtime: "kernel", entry: `Telo.${name}` }];
 }
 
-const DECLARABLE: ReadonlySet<unknown> = new Set(declarableCapabilities());
+const DECLARABLE: ReadonlySet<unknown> = new Set(declarableRoles());
 
 /** Register built-in documents in their authored, derived form, each named by
  *  where it was read from. What the analyzer runs on is this over the entries;
@@ -39,7 +39,6 @@ export function builtinDefinitions(
   entries: ReadonlyArray<readonly [where: string, data: unknown]>,
 ): ResourceDefinition[] {
   const documents = entries.map(([where, data]) => {
-    refuseRosterMarkers(data, where);
     const doc = structuredClone(data) as Record<string, any>;
     if (doc.controllers !== undefined) {
       throw new Error(
@@ -50,13 +49,15 @@ export function builtinDefinitions(
     return doc;
   });
 
+  const byKind = new Map(documents.map((doc) => [`Telo.${doc.metadata.name}`, doc as ResourceDefinition]));
+  const resolve = (kind: string) => byKind.get(kind);
   const definitions = documents.map((doc): ResourceDefinition => {
     if (doc.kind === "Telo.NeedType") return needTypeDefinition(doc as ResourceManifest);
     expandManifestFragments(doc);
-    // Every built-in definition whose capability is a declarable role is
-    // implemented by the kernel; a `Telo.Template` document is read by the
-    // loader, never instantiated, so it is not marked.
-    if (doc.kind === "Telo.Definition" && DECLARABLE.has(doc.capability)) {
+    // Every built-in definition whose role is declarable is implemented by the
+    // kernel; a `Telo.Template` document is read by the loader, never
+    // instantiated, so it is not marked.
+    if (doc.kind === "Telo.Definition" && DECLARABLE.has(kindRole(doc as ResourceDefinition, resolve))) {
       doc.controllers = kernelImplemented(doc.metadata.name);
     }
     return doc as ResourceDefinition;
@@ -88,13 +89,9 @@ export function builtinDocumentSchema(name: string): Record<string, unknown> {
 }
 
 /** The built-in kinds a manifest may declare as a resource: the definitions of
- *  `KERNEL_BUILTINS` whose capability is a declarable role, which the kernel
- *  implements. Document kinds (`Telo.Template`) and abstracts are not among
- *  them. */
+ *  `KERNEL_BUILTINS` whose role is declarable, which the kernel implements.
+ *  Document kinds (`Telo.Template`) and abstracts are not among them. */
 export function declarableBuiltinKinds(): ResourceDefinition[] {
-  return KERNEL_BUILTINS.filter(
-    (def) =>
-      def.kind === "Telo.Definition" &&
-      DECLARABLE.has((def as { capability?: unknown }).capability),
-  );
+  const resolve = (kind: string) => KERNEL_BUILTINS.find((def) => `Telo.${def.metadata.name}` === kind);
+  return KERNEL_BUILTINS.filter((def) => def.kind === "Telo.Definition" && DECLARABLE.has(kindRole(def, resolve)));
 }

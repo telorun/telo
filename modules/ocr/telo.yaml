@@ -11,7 +11,7 @@ metadata:
     with its pixel bounding box and outline polygon. Coordinates are measured on the
     whole image, so recognized words can be drawn back onto the page. One image per
     call, optionally limited to a rectangle.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.99.0" }
     reason: "0.98.0's `telo check` accepts `throws:` on a `Telo.Abstract`, but its kernel refuses the abstract at boot."
@@ -43,7 +43,7 @@ metadata:
     lists of blocks, lines and words linked by index, each with a box and polygon in
     whole-image coordinates. Bad input, an unreadable or oversized image, a busy
     engine and an engine failure are distinct errors.
-capability: Telo.Invocable
+extends: Telo.Operation
 # The failure vocabulary every implementation reports. There is deliberately no
 # timeout code: a caller bounds a call with the step's `timeout:`, and every
 # implementation stops work when the invocation is cancelled.

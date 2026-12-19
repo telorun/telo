@@ -8,7 +8,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Forward }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

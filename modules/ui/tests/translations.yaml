@@ -33,7 +33,7 @@ targets: [!ref test]
 ---
 kind: Telo.Definition
 metadata: { name: ShownTexts }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./__fixtures__/shown-texts/shown-texts.mjs#shownTexts]
 schema: { type: object, x-telo-text-keys: [Ui.Translations], additionalProperties: false }
 ---

@@ -9,16 +9,12 @@ metadata:
   description: >-
     Fixture library whose template body computes a route list holding handler
     references, which cannot carry a reference through CEL.
-imports:
-  Http: ../../../../../modules/http-server
-  Reach: ../../ref-slot-reach/kinds
-exports:
-  kinds: [Endpoints, Chained]
+imports: { Http: ../../../../../modules/http-server, Reach: ../../ref-slot-reach/kinds }
+exports: { kinds: [Endpoints, Chained] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Endpoints
-capability: Telo.Mount
+metadata: { name: Endpoints }
+extends: Telo.Mount
 schema:
   type: object
   required: [endpoints]
@@ -30,10 +26,7 @@ schema:
         required: [path, handler]
         properties:
           path: { type: string }
-          handler:
-            x-telo-ref:
-              kind: Telo.Executable
-              use: trigger.inbound
+          handler: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound } }
 resources:
   - kind: Http.Api
     metadata: { name: api }
@@ -43,15 +36,12 @@ mount: !ref api
 # The same computation at depth 2 of a recursive shape: `node.next` is a Node,
 # and the expression there holds its `target` slot.
 kind: Telo.Definition
-metadata:
-  name: Chained
-capability: Telo.Invocable
+metadata: { name: Chained }
+extends: Telo.Operation
 schema:
   type: object
   required: [target]
-  properties:
-    target:
-      x-telo-ref: { kind: Telo.Invocable, use: call }
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Reach.ViaRecursion
     metadata: { name: chain }

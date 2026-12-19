@@ -92,7 +92,6 @@ root: !cel "variables.scratchDir.joinPath('scratch-api-media')"
 # has been read, so the read happens while the turn runs.
 kind: Telo.Definition
 metadata: { name: PictureModel }
-capability: Telo.Invocable
 extends: Ai.ModelStream
 schema: { type: object, additionalProperties: false }
 resources:

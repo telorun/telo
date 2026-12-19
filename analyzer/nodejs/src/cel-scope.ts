@@ -89,12 +89,13 @@ import {
   withNull,
   type DataToken,
 } from "./context-nullable-when.js";
-import { isExecutableCapability } from "./executable-capability.js";
+import { entryPointOf, takesCallInputs } from "./role-roster.js";
 import { type ContractDirection } from "./extends-resolution.js";
 import {
   analyzerContractScope,
   PERMISSIVE_CONTRACT,
   resolveContract,
+  unansweredSchema,
   valueSchemaHostOf,
 } from "./invocation-contract.js";
 import type { ValueSchemaHost } from "./value-schema-slot.js";
@@ -355,12 +356,14 @@ export function buildStepContextSchema(
       : undefined;
     // Without an output-type field the composer allows no per-instance
     // narrowing, so only the invoked kind's contract types the result.
-    const outputSchema = resolveContract(
-      (outputTypeField ?? "outputType") as ContractDirection,
-      outputTypeField ? invokedManifest : undefined,
-      invokedDef,
-      contractScope,
-    )?.schema;
+    const outputSchema =
+      unansweredSchema(invokedDef, contractScope.resolveDefinition) ??
+      resolveContract(
+        (outputTypeField ?? "outputType") as ContractDirection,
+        outputTypeField ? invokedManifest : undefined,
+        invokedDef,
+        contractScope,
+      )?.schema;
     const derived =
       outputSchema || !outputTypeField
         ? undefined
@@ -508,17 +511,15 @@ interface StepProducer {
 }
 
 /** Where a resource of this kind receives call arguments: undefined unless its
- *  effective capability is in the `Telo.Executable` lineage; otherwise its eval
- *  sites, since a compile-eval field is resolved before any call exists. */
+ *  role's entry point takes them (`invoke`, `run`); otherwise its eval sites,
+ *  since a compile-eval field is resolved before any call exists. */
 function callArgumentSites(
   definition: ResourceDefinition | undefined,
   defs: DefinitionRegistry,
   shapes: NamedShapeLookup,
 ): CelEvalSites | undefined {
   if (!definition) return undefined;
-  const effective = defs.effectiveKindOf(definition);
-  const capability = effective ? effective.capability : (definition.capability as string | undefined);
-  if (capability === undefined || !isExecutableCapability(capability)) return undefined;
+  if (!takesCallInputs(entryPointOf(defs.effectiveKindOf(definition)?.role))) return undefined;
   return kindCelEvalSites(definition, defs, shapes);
 }
 
@@ -1647,7 +1648,7 @@ export class CelScopeResolver {
         ...base,
         properties: {
           // `inputs` is in scope beside `steps` only where a call's arguments
-          // exist: a kind in the `Telo.Executable` lineage, at a site evaluated
+          // exist: a kind whose role's entry point takes them, at a site evaluated
           // per call rather than at compile time. Typed from the resolved input
           // contract the kernel binds and validates every call against, so a
           // misspelled argument is `CEL_UNKNOWN_FIELD`; it wins over a caller's

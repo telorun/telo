@@ -3,16 +3,15 @@ metadata: { name: ExecutableService, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Daemon }
-capability: Telo.Service
-extends: Telo.Executable
+extends: Telo.Service
 schema: { type: object }
-run: !ref idle
+targets: [!ref idle]
 resources:
   - { kind: Telo.Value, metadata: { name: idle }, value: 1 }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { target: { x-telo-ref: { kind: Telo.Executable, use: schema } } }

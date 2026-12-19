@@ -1124,7 +1124,7 @@
           "kind": "Sql.Connection",
           "name": "db"
         },
-        "expects": "Telo.Invocable"
+        "expects": "Telo.Operation"
       }
     },
     {
@@ -2502,7 +2502,7 @@
       "pointer": "/pointer"
     },
     {
-      "name": "a bind answering with an entry point the capability vocabulary does not have",
+      "name": "a bind answering with an entry point the entry point vocabulary does not have",
       "message": "Controller.Bind",
       "part": "response",
       "body": {

@@ -11,7 +11,7 @@ metadata:
     timeout and cancellation and no polling. Whichever side arrives first waits,
     and an early value is held for a window. Fits approvals, webhooks, client-run
     agent tools and human-in-the-loop steps.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The controllers read a duration through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also they return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -36,7 +36,7 @@ metadata:
     A named meeting place where a call waiting for a value and a call supplying it
     meet under a key. Whichever arrives first waits, a value supplied early is held
     for a window, and a value goes to at most one waiter.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [payloadType]
@@ -74,7 +74,7 @@ metadata:
     Waits for a value delivered under a key and returns it, at once when one is
     already held. Fails when nothing arrives within the timeout or another call
     already waits under the key; a cancelled call stops waiting and consumes nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/rendezvous.mjs&local_path=./nodejs/src/index.ts#Await]
 throws:
   codes:
@@ -147,7 +147,7 @@ metadata:
     Supplies a value under a key: handed to the call waiting under it, or held for
     the point's window when nobody waits yet. Returns whether a waiter took it; a
     later delivery to a held key replaces the value, so a retry is harmless.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/rendezvous.mjs&local_path=./nodejs/src/index.ts#Deliver]
 inputType:
   kind: Telo.JsonSchema

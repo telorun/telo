@@ -21,7 +21,7 @@ const viewData = {
     targets: [],
     imports: [],
   },
-  kinds: new Map([["Acme.Api", { fullKind: "Acme.Api", schema: apiSchema, capability: "Telo.Mount" }]]),
+  kinds: new Map([["Acme.Api", { fullKind: "Acme.Api", schema: apiSchema, role: "Telo.Mount" }]]),
   importedConfig: new Map(),
   sourceFiles: [],
 } as unknown as ModuleViewData;

@@ -4,7 +4,7 @@
     "name": "MetricSink",
     "description": "Where an application's metrics go: a destination for counters, gauges and histograms that receives one batch of aggregated points every export interval of its own, in the temporality it prefers. Listing one turns metrics on; every metric exporter specializes it."
   },
-  "capability": "Telo.Sink",
+  "extends": "Telo.Sink",
   "schema": {
     "type": "object",
     "properties": {

@@ -7,7 +7,6 @@ exports: { kinds: [Driver] }
 ---
 kind: Telo.Definition
 metadata: { name: Driver }
-capability: Telo.Provider
 extends: Probes.Host
 schema:
   type: object

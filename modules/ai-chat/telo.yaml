@@ -40,7 +40,6 @@ metadata:
     and how long an upload no message has sent is kept. Publishes what it offers
     — the media the agent's model accepts, each with the tighter size bound — and
     the conversation operations it supports, branching and cancelling.
-capability: Telo.Provider
 extends: Conversations.Conversation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationController]
 schema:
@@ -128,7 +127,7 @@ metadata:
     the conversation and turn ids at once while the agent's reply is recorded in
     the background. Refused when a turn is already running; an idempotency key
     makes a retried send answer the turn the first one started.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_NOT_FOUND: { description: No conversation has the given id. }
@@ -246,7 +245,7 @@ metadata:
     Admits a chat turn, binding the files its message names, records its
     idempotency key, and runs the agent detached into the turn's journal key,
     storing each message and the media it produces as it commits.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#TurnRunnerController]
 schema:
   type: object
@@ -281,7 +280,7 @@ metadata:
     live until the turn ends, on any replica. A turn whose writer died, failed or
     was cancelled closes with an error and a final turn-end, at positions after
     its last recorded event.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_TURN_NOT_FOUND: { description: "The turn is unknown, or past retention." }
@@ -327,7 +326,7 @@ kind: Telo.Definition
 metadata:
   name: EventReader
   description: Reads a turn's journal key as wire events, closing an abnormal ending from the key's recorded error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#EventReaderController]
 schema:
   type: object
@@ -344,7 +343,7 @@ metadata:
     Stops a running turn from any replica: its writer stops the agent and the
     turn ends cancelled. Answers requested for a running turn and ended for one
     that already ended; an unknown turn is refused.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_TURN_NOT_FOUND: { description: "The turn is unknown, or past retention." }
@@ -401,7 +400,7 @@ metadata:
     unless the oldest are asked for, optionally by a text found in the title and
     by whether they are archived. Each row says whether its latest turn is
     still running.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_CURSOR_INVALID: { description: "The cursor was not returned by this listing, or can no longer be read." }
@@ -438,7 +437,7 @@ kind: Telo.Definition
 metadata:
   name: ConversationLister
   description: Lists stored conversations as summaries, each judged running by its turn's journal key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationListerController]
 schema:
   type: object
@@ -455,7 +454,7 @@ metadata:
     Reads one conversation's summary — its title, whether it is archived, when it
     last changed, its latest turn and whether that turn is still running — so a
     client can reopen it and follow a turn in progress.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_NOT_FOUND: { description: No conversation has the given id. }
@@ -510,7 +509,7 @@ metadata:
     branch chosen by an entry it passes through or else the latest. Each entry
     carries its place among its siblings, its tool calls with their approvals,
     and its media by attachment reference.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_NOT_FOUND: { description: No conversation has the given id. }
@@ -548,7 +547,7 @@ kind: Telo.Definition
 metadata:
   name: EntryReader
   description: Reads a page of stored entries as transcript entries a viewer draws.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#EntryReaderController]
 schema:
   type: object
@@ -563,7 +562,7 @@ metadata:
     Renames or archives a conversation and answers its new summary. Applied at
     the version just read and retried when another change lands first, so a
     rename during a running turn never disturbs it.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_NOT_FOUND: { description: No conversation has the given id. }
@@ -604,7 +603,7 @@ kind: Telo.Definition
 metadata:
   name: ConversationUpdater
   description: Applies a rename or an archive at the version just read, re-reading on a conflict.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationUpdaterController]
 schema:
   type: object
@@ -622,7 +621,7 @@ metadata:
     Deletes a conversation with its whole transcript, and every file it holds is
     unreadable at once; an expiry pass removes their bytes. A turn still running
     on it is asked to stop first.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_NOT_FOUND: { description: No conversation has the given id. }
@@ -658,7 +657,7 @@ metadata:
   description: >-
     Stops a conversation's running turn, then deletes the conversation, releasing
     its files.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationDeleterController]
 schema:
   type: object
@@ -678,7 +677,7 @@ metadata:
     accepts, and it is streamed into storage under that type's size bound. The
     file belongs to no conversation until a message sends it, and expires if
     none does. Returns the attachment id, media type and size.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_UNAVAILABLE: { description: The conversation store could not be reached or failed. Retryable. }
@@ -722,7 +721,7 @@ kind: Telo.Definition
 metadata:
   name: AttachmentWriter
   description: Detects an upload's type, holds it to the offered types, registers it pending and stores it under that type's bound.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#AttachmentWriterController]
 schema:
   type: object
@@ -742,7 +741,7 @@ metadata:
     with its media type and size. A file that is unknown, unsent, deleted or held
     by another conversation is refused alike, so an id reveals nothing about
     where it is held.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_CONVERSATION_ATTACHMENT_NOT_FOUND:
@@ -831,7 +830,7 @@ metadata:
     within the endpoint's retention, and every file of a deleted conversation.
     Returns how many it removed. Run it on a schedule; without it neither kind
     of file is ever removed. A pass that fails is finished by the next one.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType:
   kind: Telo.JsonSchema
@@ -868,7 +867,7 @@ metadata:
   description: >-
     Releases expired uploads, then removes each released file's bytes before
     forgetting its record, a batch at a time.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#AttachmentSweeperController]
 schema:
   type: object
@@ -887,7 +886,7 @@ metadata:
     Answers what a chat endpoint offers before any message — the media its model
     accepts with their size bounds, how many files a message may carry, and the
     conversation operations — and publishes it as its reading.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#CapabilitiesController]
 inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/Spec" } }
@@ -910,7 +909,7 @@ metadata:
     listing, reading, renaming, archiving and deleting conversations, paging
     their branching transcripts, uploading files and reading each back under its
     conversation. Every failure is a problem document.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false

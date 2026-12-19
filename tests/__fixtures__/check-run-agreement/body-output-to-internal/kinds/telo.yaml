@@ -9,7 +9,7 @@ exports: { kinds: [Source, Count, Verifier, Holder] }
 ---
 kind: Telo.Abstract
 metadata: { name: Source }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Count }
@@ -20,7 +20,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Verifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Verifier]
 inputType:
   kind: Telo.JsonSchema
@@ -32,7 +32,7 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object

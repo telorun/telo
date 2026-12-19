@@ -1,5 +1,5 @@
 ---
-description: "The mental model behind Telo: manifests, resources and kinds, capabilities, the multi-pass init loop, where side effects live, and why a manifest stays statically analyzable."
+description: "The mental model behind Telo: manifests, resources and kinds, roles, the multi-pass init loop, where side effects live, and why a manifest stays statically analyzable."
 ---
 
 # How Telo works
@@ -43,7 +43,7 @@ The kernel knows nothing about HTTP, SQL, or AI. Each kind is declared by a
 - **`x-telo-*` annotations** on that schema, saying what each field means —
   which kinds a reference accepts, where an expression is evaluated and what it
   can read — so the checker handles the kind without knowing it;
-- a **capability**, naming its lifecycle role;
+- an **`extends:`**, saying what it is, down to its lifecycle role;
 - an **implementation**: a controller written in code, or a template that
   composes kinds that already exist, written in the manifest itself — see
   [Templated definitions](/extend/templated-definitions).
@@ -59,19 +59,19 @@ works inside.
 So a manifest holds two levels in one language: the kinds, and the resources
 that are instances of them. Both are documents in the same files, checked by the
 same checker and shipped by the same modules. What a module can add is
-vocabulary — new kinds. The grammar itself is fixed: the capabilities, the
+vocabulary — new kinds. The grammar itself is fixed: the roles, the
 annotations, the tags and the step forms are the same for every module.
 
-## Capabilities
+## Roles
 
-A kind's capability determines how it participates in the lifecycle, and which
-slots will accept it:
+Every kind reaches one built-in role through `extends:`. The role determines how
+it participates in the lifecycle, and which slots will accept it:
 
-| Capability | The controller implements | Typical kinds |
+| Role | The controller implements | Typical kinds |
 | --- | --- | --- |
 | `Telo.Service` | `init()`, `run()` | Servers, connection pools — long-lived |
-| `Telo.Runnable` | `run()` | One-shot tasks, sequences, pipelines |
-| `Telo.Invocable` | `invoke(inputs)` | Handlers, queries — things you call |
+| `Telo.Task` | `run()` | One-shot jobs: migrations, test suites |
+| `Telo.Operation` | `invoke(inputs)` | Handlers, queries, sequences — things you call |
 | `Telo.Provider` | `init()`, optional `provide()` | Configuration, secret and value sources |
 | `Telo.Callable` | `call(args)`, synchronous | Functions reached from CEL by module name (`Self.fn(x)`) |
 | `Telo.Mount` | mounted into a service | HTTP routers, middleware |
@@ -84,10 +84,10 @@ instantiate it, you instantiate `SQLite.Connection`, which `extends` it. Any slo
 that accepts the abstract accepts every kind that extends it, which is how one
 manifest swaps SQLite for Postgres by changing an import.
 
-Capability governs **wiring**, not dispatch. A step's `invoke:` slot accepts an
-Invocable or a Runnable; an application's `targets:` accepts a Runnable or a
-Service. A resource that must be both started *and* called has to be two kinds,
-because no single capability satisfies both slots.
+A role decides both **wiring** and dispatch. A step's `invoke:` slot accepts an
+operation or a task; an application's `targets:` accepts either of those or a
+service. The kernel enters a kind only the way its role says, so a resource that
+must be both a long-running service *and* something called has to be two kinds.
 
 ## What happens when you run a manifest
 

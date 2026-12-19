@@ -25,7 +25,7 @@ metadata:
     A conversation endpoint's description of itself: the attachments it accepts
     and the conversation operations it supports, published as its reading so a
     client can draw only the controls the endpoint offers.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # What an endpoint accepts on a message. Absent from a spec when it takes none.
 kind: Telo.JsonSchema

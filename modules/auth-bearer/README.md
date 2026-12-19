@@ -9,7 +9,7 @@ Access-token verification for resource servers: the OAuth 2.0 tokens a client pr
 | `AuthBearer.AccessTokenVerifier` | Abstract, extends `Auth.Verifier`. Declares the keys both verifiers share: `audience`, `confirmation`, `revocation`, `principal`. |
 | `AuthBearer.Jwt` | Verifies a JWT access token (RFC 9068) against a `Jose.Keys` (`Jose.KeySet`, `Jose.RemoteKeySet`). See [JWT](./docs/jwt.md). |
 | `AuthBearer.Introspection` | Verifies an opaque token by asking the issuer's endpoint (RFC 7662). See [introspection](./docs/introspection.md). |
-| `AuthBearer.Revoke` | Invocable `{ jti, until }` → `{ revoked }`: adds a `jti` to the denylist. See [revocation](./docs/revocation.md). |
+| `AuthBearer.Revoke` | Operation `{ jti, until }` → `{ revoked }`: adds a `jti` to the denylist. See [revocation](./docs/revocation.md). |
 
 The `auth` contract's shapes the verifiers name (`AuthBearer.TokenPresentation`, `AuthBearer.VerifierOutput`, …) are re-exported, so typing against them needs no import of `auth`.
 

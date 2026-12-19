@@ -10,7 +10,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const valueDef = {
   kind: "Telo.Definition",
   metadata: { name: "Value", module: "run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -128,7 +128,7 @@ describe("named CEL bindings", () => {
     // A provider evaluates its fields once, at load, where the clock is not in scope.
     const atLoad = new StaticAnalyzer().analyze(
       withSyntheticPositions([
-        { ...valueDef, metadata: { name: "Config", module: "run" }, capability: "Telo.Provider" } as unknown as ResourceManifest,
+        { ...valueDef, metadata: { name: "Config", module: "run" }, extends: "Telo.Provider" } as unknown as ResourceManifest,
         { ...runValue({ clock: "1.0" }, { out: "clock" }), kind: "run.Config" } as unknown as ResourceManifest,
       ]),
     );

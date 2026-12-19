@@ -89,7 +89,7 @@ steps:
         foundTimerDelay: !cel >-
           steps.parse.result.docs[0].results[0].modules.exists(m,
             m.ref == 'oci://ghcr.io/telorun/timer' && m.version != ''
-              && m.hits.exists(h, h.name == 'Delay' && h.capability == 'Telo.Invocable'))
+              && m.hits.exists(h, h.name == 'Delay' && h.role == 'Telo.Operation'))
       expected: { queries: [delay a task], foundTimerDelay: true }
     invoke: { kind: Assert.Equals }
 ---
@@ -121,7 +121,7 @@ steps:
       expected:
         topLevel: [results]
         resultKeys: [modules, query]
-        loopKeys: [capability, description, name, runtimes]
+        loopKeys: [description, name, role, runtimes]
     invoke: { kind: Assert.Equals }
 ---
 # Several needs in one call: each query is answered on its own, in the order

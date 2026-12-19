@@ -11,6 +11,7 @@ metadata:
     severity with a message and typed attributes, through the application's logging
     pipeline — thresholds, redaction, trace correlation and every configured
     destination apply as they do to the runtime's own records.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Emit], resources: [emit] }
 ---
 kind: Telo.Definition
@@ -21,7 +22,7 @@ metadata:
     attributes, stamped with the caller's trace ids when it runs inside a traced
     call. Returns an empty object; a record below the configured threshold is
     dropped, never an error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/log.mjs&local_path=./nodejs/src/index.ts#Emit]
 inputType:
   kind: Telo.JsonSchema

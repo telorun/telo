@@ -16,7 +16,7 @@ kind: "Telo.Definition"
 metadata:
   name: "EnvironmentVariableStore"
   description: Provides a schema-typed store of configuration values sourced from environment variables.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/config.mjs&local_path=./nodejs/src/index.ts#EnvVariableStoreController]
 schema:
   type: "object"
@@ -33,7 +33,7 @@ kind: "Telo.Definition"
 metadata:
   name: "Variables"
   description: Provides non-secret configuration values mapped from keys in a referenced environment variable store.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/config.mjs&local_path=./nodejs/src/index.ts#VariablesController]
 schema:
   type: "object"
@@ -61,7 +61,7 @@ kind: "Telo.Definition"
 metadata:
   name: "Secrets"
   description: Provides secret configuration values mapped from keys in a referenced environment variable store.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/config.mjs&local_path=./nodejs/src/index.ts#SecretsController]
 schema:
   type: "object"
@@ -93,7 +93,7 @@ metadata:
     optional default. Deprecated: declare variables and secrets on the application
     with env bindings instead, which lands the same values without an intermediate
     resource.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/config.mjs&local_path=./nodejs/src/index.ts#EnvController]
 schema:
   type: object

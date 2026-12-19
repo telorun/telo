@@ -93,7 +93,6 @@ metadata:
   description: >-
     A highlighted note for a page: a heading and one line under it, drawn in an
     accent, warning, success or danger colour.
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

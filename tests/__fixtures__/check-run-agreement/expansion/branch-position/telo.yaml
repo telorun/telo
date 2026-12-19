@@ -2,18 +2,16 @@
 # a kind's `schema:`. Refused at the library, silent at a consumer's check,
 # refused when the consumer's import loads the library.
 kind: Telo.Library
-metadata:
-  name: BranchPositionLib
+metadata: { name: BranchPositionLib }
 variables:
   mode: !if
     if: true
     then: { type: string }
 ---
 kind: Telo.Definition
-metadata:
-  name: Chosen
-capability: Telo.Runnable
+metadata: { name: Chosen }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=../../../configurations/probe.mjs#Probe]
 schema: !switch
   switch: a
-  cases:
-    a: { type: object }
+  cases: { a: { type: object } }

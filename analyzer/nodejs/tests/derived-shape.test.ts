@@ -33,12 +33,12 @@ metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Recording }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: schema } }
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---
 kind: Telo.JsonSchema
@@ -96,7 +96,7 @@ describe("a derived named shape", () => {
     const { diagnostics } = await analyze(`---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [model, fields]
@@ -139,7 +139,7 @@ fields: [n]
     const { diagnostics } = await analyze(`---
 kind: Telo.Definition
 metadata: { name: Editor }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

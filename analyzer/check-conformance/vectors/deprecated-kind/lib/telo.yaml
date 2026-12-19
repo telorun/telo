@@ -5,10 +5,12 @@ kind: Telo.Definition
 metadata:
   name: Old
   deprecated: { reason: Superseded by the streaming reader., replacedBy: Self.New }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-old?local_path=./rust#old"]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: New }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-new?local_path=./rust#new"]
 schema: { type: object }

@@ -3,8 +3,7 @@
 //! `../../nodejs/src/builtin-vocabulary.ts` a kernel refuses with — the kind, and
 //! the two sentences that say what such a document is — and the release an
 //! archive is the vocabulary of, which a CLI prints as its identity, and the rendered schema
-//! of each built-in kind (its `$roster` markers expanded), which a document of that kind is
-//! held to. The archive this build embeds is [`index`]'s.
+//! of each built-in kind, which a document of that kind is held to. The archive this build embeds is [`index`]'s.
 
 pub mod index;
 
@@ -61,8 +60,7 @@ pub fn builtin_vocabulary_version(archive: &str) -> Result<String, String> {
 }
 
 /// The rendered `schema:` of the built-in kind `Telo.<name>` in the archive this build embeds,
-/// as the archive writes it — what Node's built-in registry holds, with the capability roster
-/// written in.
+/// as the archive writes it — what Node's built-in registry holds.
 pub fn builtin_kind_schema(kind: &str) -> Option<&'static Value> {
     static SCHEMAS: OnceLock<HashMap<String, Value>> = OnceLock::new();
     SCHEMAS

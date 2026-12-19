@@ -10,7 +10,7 @@ required: [url]
 ---
 kind: Telo.Definition
 metadata: { name: Sweeper, description: Sweeps a store once. }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/shared.mjs&local_path=./nodejs/src/index.ts#Sweeper]
 schema: { type: object, properties: { label: { type: string } } }
 ---

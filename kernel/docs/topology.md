@@ -8,19 +8,19 @@ description: "Topology design: composition patterns (Sequence, Router, Workflow)
 
 ## Overview
 
-A `topology` field on `Telo.Definition` declares the **structural composition pattern** of a resource kind. It is distinct from `capability`, which assigns a lifecycle role:
+A `topology` field on `Telo.Definition` declares the **structural composition pattern** of a resource kind. It is distinct from the role a kind reaches through `extends`:
 
 | Field        | Describes                                            | Consumer                 |
 | ------------ | ---------------------------------------------------- | ------------------------ |
-| `capability` | What the resource CAN DO (runnable, invokable, etc.) | Kernel runtime           |
+| `extends`    | What the resource IS (operation, task, service, etc.) | Kernel runtime           |
 | `topology`   | How the resource IS COMPOSED internally              | Kernel, analyzer, editor |
 
-A definition may declare both. `capability` and `topology` are orthogonal.
+A definition declares both. The role and `topology` are orthogonal.
 
 ```yaml
 kind: Telo.Definition
 metadata: { name: Steps, module: Job }
-capability: Runnable
+extends: Telo.Task
 topology: Sequence
 schema: ...
 ```
@@ -47,18 +47,18 @@ Topology and execution are two separate layers. Topology is always an annotation
 
 **Custom execution:** a definition with `controllers` uses the controller for runtime execution. The controller replaces only the execution layer — topology and role annotations still drive the editor and analyzer. A controller does not "take precedence over" topology; the two layers are orthogonal.
 
-## Relationship to Capabilities
+## Relationship to roles
 
-Capabilities and topology describe different things and may be combined freely:
+Roles and topology describe different things and may be combined freely:
 
-| Capabilities | Topology   | Meaning                                                        |
+| Role         | Topology   | Meaning                                                        |
 | ------------ | ---------- | -------------------------------------------------------------- |
-| `Runnable`   | —          | Can be started; editor shows detail panel only (not navigable) |
-| `Runnable`   | `Sequence` | Can be started; internally executes ordered steps              |
+| `Task`       | —          | Can be started; editor shows detail panel only (not navigable) |
+| `Task`       | `Sequence` | Can be started; internally executes ordered steps              |
 | `Mount`      | `Router`   | Can be mounted onto a server; internally dispatches routes     |
-| `Invocable`  | —          | Can be invoked; editor shows detail panel only (not navigable) |
+| `Operation`  | —          | Can be invoked; editor shows detail panel only (not navigable) |
 
 ## Known Topologies
 
-- [Sequence](topologies/sequence.md) — ordered step execution; each step invokes an invocable and may pipe outputs into subsequent steps
+- [Sequence](topologies/sequence.md) — ordered step execution; each step invokes an operation or a task and may pipe outputs into subsequent steps
 - [Router](topologies/router.md) — matcher-to-handler dispatch; entries are evaluated in order and the first match is invoked

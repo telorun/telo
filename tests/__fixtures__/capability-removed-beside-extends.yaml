@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: CapabilityRemovedBesideExtends, version: 1.0.0 }
+imports: { AbstractLib: ./abstract-lib.yaml }
+---
+# The legacy spelling beside a declared `extends:` — a kind has one parent, so
+# the migration deletes it.
+kind: Telo.Definition
+metadata: { name: Legacy }
+capability: Telo.Operation
+extends: AbstractLib.Greeter
+schema: { type: object, properties: {} }
+invoke: !ref greeting
+resources:
+  - { kind: Telo.Value, metadata: { name: greeting }, value: hello }

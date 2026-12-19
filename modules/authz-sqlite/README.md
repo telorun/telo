@@ -11,7 +11,7 @@ Keep roles and role assignments in SQLite tables beside the application's own da
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AuthzSqlite.AssignmentTable` | Provider | A table of the engine holding assignments: `table` (the physical name). Every column and index is internal. |
 | `AuthzSqlite.RoleTable` | Provider | A table of the engine holding roles: `table`. Every column is internal. |

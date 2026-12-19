@@ -45,7 +45,6 @@ metadata:
     runs one holder at a time, finds runs whose deadline or answer has arrived, and
     notifies waiting pollers immediately. Use it when more than one process records or
     recovers runs.
-capability: Telo.Provider
 extends: DurableLocal.Journal
 controllers: [pkg:telo/local/js?path=./nodejs/durable-journal-postgres.mjs&local_path=./nodejs/src/index.ts#journal]
 schema:

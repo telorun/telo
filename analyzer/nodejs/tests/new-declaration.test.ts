@@ -10,7 +10,7 @@ metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Lists }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [tags, parts]
@@ -20,7 +20,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [server]
@@ -38,7 +38,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Defaulted }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [retries, labels]
@@ -48,7 +48,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Pinned }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [mode]
@@ -57,19 +57,19 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Slots }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [handler, target]
   properties:
-    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
     target: { $ref: "#/$defs/Target" }
   $defs:
-    Target: { type: object, x-telo-ref: { kind: Telo.Invocable, use: call } }
+    Target: { type: object, x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Telo.Definition
 metadata: { name: Unions }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [common, choice]
@@ -85,7 +85,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Accessor }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [select]
@@ -94,7 +94,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Tree }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [root]
@@ -110,7 +110,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Bounded }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [options, tags]

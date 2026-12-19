@@ -12,16 +12,16 @@ import {
 import type { ResolvedResourceOption } from "./types";
 
 const resources: ResolvedResourceOption[] = [
-  { kind: "console.WriteLine", name: "say", capability: "Telo.Invocable" },
-  { kind: "kv-store-sql.Store", name: "store", capability: "Telo.Provider" },
-  { kind: "run.Sequence", name: "boot", capability: "Telo.Runnable" },
+  { kind: "console.WriteLine", name: "say", role: "Telo.Operation" },
+  { kind: "kv-store-sql.Store", name: "store", role: "Telo.Provider" },
+  { kind: "run.Sequence", name: "boot", role: "Telo.Task" },
 ] as ResolvedResourceOption[];
 
 /** With no registry the heuristic is the only path — the case that matters,
  *  since `acceptedKindsForRef` returns undefined for any ref it can't resolve. */
 describe("resolveRefCandidates without a registry", () => {
-  it("matches a built-in capability through the dotted form", () => {
-    expect(resolveRefCandidates(["Telo.Invocable"], resources).map((r) => r.name)).toEqual(["say"]);
+  it("matches a built-in role through the dotted form", () => {
+    expect(resolveRefCandidates(["Telo.Operation"], resources).map((r) => r.name)).toEqual(["say"]);
   });
 
   it("matches a kind suffix through an alias prefix", () => {
@@ -43,7 +43,7 @@ describe("resolveRefCandidates without a registry", () => {
 
   it("dedupes across a union of targets", () => {
     expect(
-      resolveRefCandidates(["Telo.Invocable", "console.WriteLine"], resources).map((r) => r.name),
+      resolveRefCandidates(["Telo.Operation", "console.WriteLine"], resources).map((r) => r.name),
     ).toEqual(["say"]);
   });
 
@@ -60,7 +60,7 @@ describe("resolveRefCandidates at a slot that constrains its target's output", (
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Seq", module: "flow" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { outputs: { type: "object", "x-telo-value-schema-from": "outputType" } },
@@ -68,7 +68,7 @@ describe("resolveRefCandidates at a slot that constrains its target's output", (
     } as unknown as ResourceDefinition);
     const slot = readRefSlot({
       "x-telo-ref": {
-        kind: "Telo.Invocable",
+        kind: "Telo.Operation",
         use: "trigger.consumer",
         outputType: {
           type: "object",
@@ -82,7 +82,7 @@ describe("resolveRefCandidates at a slot that constrains its target's output", (
       { kind: "Flow.Seq", name: "lists", config: { outputs: { items: "x" } } },
     ];
     expect(
-      resolveRefCandidates(["Telo.Invocable"], candidates, registry, slot).map((r) => r.name),
+      resolveRefCandidates(["Telo.Operation"], candidates, registry, slot).map((r) => r.name),
     ).toEqual(["streams"]);
   });
 });

@@ -1,14 +1,13 @@
 import { importerDefResolver } from "./extends-resolution.js";
+import { roleList } from "./role-roster.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { isCapabilityRole } from "./capability-roster.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   controllerBearingAncestor,
   effectiveAuthorSchema,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
   isInheritedDelegation,
   type DefResolver,
 } from "./extends-resolution.js";
@@ -22,8 +21,8 @@ const EXTENDS_ALIAS_RE = /^[A-Z][A-Za-z0-9_]*\.[A-Z][A-Za-z0-9_]*$/;
 
 /**
  * Phase 3b — Validate `extends` fields on Telo.Definition docs. The legacy
- * `capability: <UserAbstract>` spelling never reaches here: the
- * `capability-as-extends` migration rewrites it to `extends:` at load.
+ * `capability:` spelling never reaches here: the `capability-removed`
+ * migration rewrites it to `extends:` at load.
  *
  * A Telo.Abstract's `extends` is checked for resolution only (EXTENDS_MALFORMED /
  * EXTENDS_UNKNOWN_TARGET): the kernel defers an abstract until its ancestor is
@@ -173,32 +172,15 @@ export function validateExtends(
                 severity: DiagnosticSeverity.Error,
                 code: "EXTENDS_UNKNOWN_TARGET",
                 source: SOURCE,
-                message: `${label}: 'extends' target ${quoteKind(canonical, undefined, extendsValue)} is not a registered definition.`,
+                message:
+                  `${label}: 'extends' target ${quoteKind(canonical, undefined, extendsValue)} is not a registered definition.` +
+                  (prefix === TELO_BUILTIN_ALIAS ? ` Extend one of: ${roleList()}.` : ""),
                 data: { resource, filePath, path: "extends" },
               });
             } else if (isDefinition) {
               // General single inheritance: any concrete or abstract kind may be
-              // extended. What inheritance must NOT do is change the lifecycle
-              // role — a child that restates `capability` differently from an
-              // ancestor is a hard error (no silent capability change).
+              // extended, a role included.
               const resolveDef: DefResolver = importerDefResolver(registry, aliases);
-              // Only a roster role is compared: any other value is the roster's
-              // one diagnostic (`CAPABILITY_UNKNOWN`), not a second one here.
-              const ownCap = (m as { capability?: unknown }).capability;
-              const ownCapRole =
-                typeof ownCap === "string" && isCapabilityRole(ownCap) ? ownCap : undefined;
-              const ancestorCap = inheritedCapability(targetDef, resolveDef);
-              if (ownCapRole && ancestorCap && ownCapRole !== ancestorCap) {
-                diagnostics.push({
-                  severity: DiagnosticSeverity.Error,
-                  code: "EXTENDS_CAPABILITY_MISMATCH",
-                  source: SOURCE,
-                  message:
-                    `${label}: declares 'capability: ${ownCap}' but extends ${quoteWrittenKind(extendsValue, kindScopeOf(m))} whose inherited capability is '${ancestorCap}'. ` +
-                    `Capability is inherited and immutable — omit 'capability' or restate it identically.`,
-                  data: { resource, filePath, path: "capability" },
-                });
-              }
 
               // A merge-form child (no `base:`) forwards its WHOLE config to the
               // inherited controller as the parent's config, so a field the

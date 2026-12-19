@@ -5,13 +5,14 @@ metadata: { name: NestingSlotApp, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
 schema:
   type: object
   properties:
     handler:
       anyOf:
-        - { x-telo-ref: { kind: Telo.Invocable, use: call } }
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
         - { type: object, properties: { tree: { $ref: "#/$defs/N" } } }
   $defs:
     N: { anyOf: [{ const: 0 }, { type: array, items: { $ref: "#/$defs/N" } }] }

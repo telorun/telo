@@ -8,12 +8,15 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: GreeterUser }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties: { greeter: { x-telo-ref: AL.Greeter } }
   required: [ greeter ]
   additionalProperties: false
+targets: [!ref idle]
+resources:
+  - { kind: Telo.Value, metadata: { name: idle }, value: {} }
 ---
 # AL.Concrete is a Telo.Definition in abstract-lib that does NOT extend Greeter.
 # This must be rejected with REFERENCE_KIND_MISMATCH.

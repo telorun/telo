@@ -3,7 +3,8 @@ metadata: { name: UntaggedApp }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, description: "${{ 1 + 1 }}" }
-capability: Telo.Invokable
+extends: Telo.Invokable
 ---
 kind: Telo.Abstract
 metadata: { name: Greeting, description: "v ${{ 1 }}" }
+extends: Telo.Operation

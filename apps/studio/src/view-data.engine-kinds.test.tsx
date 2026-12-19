@@ -50,7 +50,7 @@ metadata:
 kind: Telo.Abstract
 metadata:
   name: Panel
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -69,7 +69,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Menu
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [items]
@@ -152,7 +152,7 @@ it("draws a merge-form child's form with its parent's field from the engine's sc
   const banner = buildModuleViewData(workspace, workspace.modules.get(APP)!, result.current).kinds.get(
     "Acme.Banner",
   )!;
-  expect(banner.capability).toBe("Telo.Runnable");
+  expect(banner.role).toBe("Telo.Task");
   render(<ResourceSchemaForm schema={banner.schema} document={banner.schema} values={{}} onChange={() => undefined} />);
   expect(screen.getByText("Panel size")).toBeTruthy();
   expect(screen.getByText("Banner title")).toBeTruthy();
@@ -206,7 +206,7 @@ const OWN_SEQUENCE: Record<string, string> = {
 kind: Telo.Definition
 metadata:
   name: Sequence
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [stages]

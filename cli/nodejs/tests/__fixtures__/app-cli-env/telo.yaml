@@ -10,7 +10,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Probe
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./probe.mjs#probe
 schema:

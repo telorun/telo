@@ -12,7 +12,8 @@
 use std::rc::Rc;
 
 use serde_json::Value;
-use telo_analyzer::builtins::is_supported_capability;
+use telo_analyzer::builtins::is_supported_role;
+use telo_analyzer::role_roster::{entry_point_of, EntryPoint};
 use telo_analyzer::kind_spelling::print_kind;
 use telo_analyzer::schema_error_report::value_type_refusal_code;
 use telo_analyzer::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
@@ -34,17 +35,7 @@ pub fn create_resource(
     module: &str,
     loader: &ControllerLoader,
 ) -> Result<Rc<ResourceInstance>, KernelError> {
-    if let Some(capability) = &definition.capability {
-        if !is_supported_capability(capability) {
-            return Err(KernelError::new(
-                "ERR_CAPABILITY_UNSUPPORTED",
-                format!(
-                    "resource '{name}' has kind '{}', whose capability '{capability}' this kernel does not host yet. It runs Telo.Invocable resources only.",
-                    definition.kind
-                ),
-            ));
-        }
-    }
+    refuse_unhosted_role(&definition, name)?;
 
     refuse_text_fields(&definition, name)?;
     refuse_relative_host_path_literals(&definition, manifest, name)?;
@@ -53,6 +44,8 @@ pub fn create_resource(
 
     let contract = InvocationContract::resolve(&definition.manifest, manifest)?;
     let controller = definition.controller(loader)?;
+    let shown_kind = print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str));
+    refuse_missing_entry_point(&definition, &shown_kind, name, controller.is_invocable())?;
     let host = host_vtable();
     let handle = controller.create(manifest, &host)?;
 
@@ -60,11 +53,41 @@ pub fn create_resource(
         name: name.to_string(),
         module: module.to_string(),
         kind: definition.kind.clone(),
-        shown_kind: print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str)),
+        shown_kind,
         definition,
         contract,
         handle,
     }))
+}
+
+/// A kind whose role this kernel does not host — its entry point is one it does not implement — is
+/// refused before anything of the resource is built.
+fn refuse_unhosted_role(definition: &Definition, name: &str) -> Result<(), KernelError> {
+    if is_supported_role(&definition.role) {
+        return Ok(());
+    }
+    Err(KernelError::new(
+        "ERR_ROLE_UNSUPPORTED",
+        format!(
+            "resource '{name}' has kind '{}', whose role '{}' this kernel does not host yet. It hosts Telo.Operation resources only; run it on the Node kernel.",
+            definition.kind, definition.role
+        ),
+    ))
+}
+
+/// A controller that does not implement the entry point its kind's role is entered through is
+/// refused when the instance is created. `invoke` is the one entry point this kernel hosts.
+fn refuse_missing_entry_point(definition: &Definition, shown_kind: &str, name: &str, invocable: bool) -> Result<(), KernelError> {
+    if entry_point_of(Some(&definition.role)) != Some(EntryPoint::Invoke) || invocable {
+        return Ok(());
+    }
+    let role = &definition.role;
+    Err(KernelError::new(
+        "ERR_CONTROLLER_ENTRY_POINT_MISSING",
+        format!(
+            "{shown_kind}/{name}: a '{role}' is entered through invoke(), but its controller's instance has no invoke(). Implement invoke() in the controller, or extend the role whose entry point the controller implements."
+        ),
+    ))
 }
 
 /// The `Text` fragment a kind's field or parameter is typed by.
@@ -166,4 +189,34 @@ fn validate_against_kind_schema(
         return Err(KernelError::new(format!("ERR_{code}"), format!("{}: {}", resource_label(definition, manifest, name), issue.message)));
     }
     Err(refused(refusal.message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime_registry::ControllerPolicy;
+
+    fn operation() -> Definition {
+        Definition::new(
+            "Acme".into(),
+            "Greet".into(),
+            "Telo.Operation".into(),
+            serde_json::json!({ "kind": "Telo.Definition", "metadata": { "name": "Greet" }, "extends": "Telo.Operation" }),
+            Vec::new(),
+            "telo.yaml".into(),
+            ControllerPolicy::default(),
+        )
+    }
+
+    /// An operation's controller lacking `invoke` is refused at creation.
+    #[test]
+    fn refuses_a_controller_lacking_its_roles_entry_point() {
+        let refused = refuse_missing_entry_point(&operation(), "Acme.Greet", "greet", false).expect_err("no invoke");
+        assert_eq!(refused.code, "ERR_CONTROLLER_ENTRY_POINT_MISSING");
+        assert_eq!(
+            refused.message,
+            "Acme.Greet/greet: a 'Telo.Operation' is entered through invoke(), but its controller's instance has no invoke(). Implement invoke() in the controller, or extend the role whose entry point the controller implements."
+        );
+        assert!(refuse_missing_entry_point(&operation(), "Acme.Greet", "greet", true).is_ok());
+    }
 }

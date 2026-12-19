@@ -79,7 +79,6 @@ metadata:
     it guards on the same connection. A key commits or rolls back with the
     caller's transaction, is remembered for the retention window, and is removed
     in the background in small batches once it has expired.
-capability: Telo.Service
 extends: IdempotencySql.Ledger
 controllers: [pkg:telo/local/js?path=./nodejs/idempotency-postgres.mjs&local_path=./nodejs/src/index.ts#Ledger]
 schema:

@@ -23,7 +23,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -54,7 +54,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -227,7 +227,7 @@ routes:
 
 const PAGE_KIND = (absent: boolean) => `kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -291,7 +291,7 @@ describe("a rule judged against a schema", () => {
 const BAD_KIND = (context: string, extra = "") => `---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

@@ -7,7 +7,7 @@ sidebar_label: Ai.Text
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Ai` (and `openai` as `OpenAI`). Kind references (`Ai.Text`, `OpenAI.ChatModel`, …) follow those aliases — if you import either module under a different name, substitute accordingly.
 
-`Ai.Text` is a `Telo.Invocable` that delegates a single-turn, buffered LLM call to any `Ai.Model` implementation. It owns message-building, system-prompt handling, and option-merging; the model handles the HTTP call. For chunked output, see [Ai.TextStream](./ai-text-stream.md).
+`Ai.Text` is a `Telo.Operation` that delegates a single-turn, buffered LLM call to any `Ai.Model` implementation. It owns message-building, system-prompt handling, and option-merging; the model handles the HTTP call. For chunked output, see [Ai.TextStream](./ai-text-stream.md).
 
 ```yaml
 kind: Telo.Application
@@ -151,7 +151,7 @@ resolver:
       type: object
       required: [conversationId]
       properties: { conversationId: { type: string } }
-  invoke: !ref ReadUpload            # any invocable or runnable
+  invoke: !ref ReadUpload            # any operation or task
   inputs:                            # CEL over `part` (the referencing part) and `context`
     conversation: !cel "context.conversationId"
     id: !cel "part.uri"
@@ -196,7 +196,7 @@ If the messages array already starts with `role: system`, a runtime/manifest sys
 
 ## Run.Sequence integration
 
-`Ai.Text` is a regular Invocable, so it slots straight into `Run.Sequence`:
+`Ai.Text` is a regular operation, so it slots straight into `Run.Sequence`:
 
 ```yaml
 kind: Run.Sequence

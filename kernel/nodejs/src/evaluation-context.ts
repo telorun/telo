@@ -40,6 +40,7 @@ import {
 } from "@telorun/sdk";
 import { carryFailureFrames, errorTypeOf, membersEntryOfValue, moveFailureFrames, RuntimeError } from "@telorun/sdk";
 import { appendConcreteKey, type ConcretePathKey } from "@telorun/sdk";
+import { entryPointOfInstance } from "./instance-entry-point.js";
 import {
   celResourceReads,
   concreteEvalPaths,
@@ -530,10 +531,23 @@ export async function publishedPropsOf(
     status: reportedStatus.get(instance),
     started: startedInstances.has(instance),
     completed: completedInstances.has(instance),
-    reportsFromInit: reportsFromInit(effectiveKind?.(kind)?.capability),
+    reportsFromInit: reportsFromInit(effectiveKind?.(kind)?.role),
   });
   publishedByInstance.set(instance, props);
   return props;
+}
+
+/** Whether a call's inputs pass arguments: anything but nothing or `{}`. */
+function passesArguments(inputs: unknown): boolean {
+  if (inputs === undefined || inputs === null) return false;
+  return typeof inputs !== "object" || Array.isArray(inputs) || Object.keys(inputs).length > 0;
+}
+
+/** The arguments a refused call passed: an object's member names, else the value's type. */
+function describeArguments(inputs: unknown): string {
+  if (Array.isArray(inputs)) return "a list";
+  if (typeof inputs === "object") return Object.keys(inputs as object).join(", ");
+  return `a ${typeof inputs}`;
 }
 
 /**
@@ -1105,7 +1119,7 @@ export class EvaluationContext implements IEvaluationContext {
     const statusSchema = this.statusSchemaOf(kind);
     // A kind declaring no `status:` can never report, whenever it tries.
     if (!statusSchema) acceptReportedStatus(status, { kind, name });
-    const fromInit = reportsFromInit(this.capabilityOf(kind));
+    const fromInit = reportsFromInit(this.roleOf(kind));
     if (!fromInit && !startedInstances.has(entry.instance)) {
       throw new RuntimeError(
         "ERR_OBSERVED_STATE_BEFORE_START",
@@ -1219,7 +1233,7 @@ export class EvaluationContext implements IEvaluationContext {
       status: reportedStatus.get(entry.instance),
       started: startedInstances.has(entry.instance),
       completed: completedInstances.has(entry.instance),
-      reportsFromInit: reportsFromInit(this.capabilityOf(kind)),
+      reportsFromInit: reportsFromInit(this.roleOf(kind)),
     });
     publishedByInstance.set(entry.instance, props);
     await this.onResourceSnapshotted(name, props);
@@ -2608,21 +2622,48 @@ export class EvaluationContext implements IEvaluationContext {
     // the resolved entry for event topics and error messages.
     const effectiveKind = kind || (entry.resource.kind as string);
 
-    if (
-      typeof entry.instance.invoke !== "function" &&
-      typeof entry.instance.run !== "function"
-    ) {
+    this.refuseUncallable(effectiveKind, name, entry.instance, inputs, ctx, caller);
+    return this.runInvoke(effectiveKind, name, entry.instance, inputs, ctx, caller);
+  }
+
+  /**
+   * A call enters an operation through `invoke()` and a task through `run()`,
+   * nothing else: dispatch is nominal, read off the instance's role's entry
+   * point. A task takes no caller arguments, so a call passing some is refused
+   * rather than dropped.
+   */
+  private refuseUncallable(
+    kind: string,
+    name: string,
+    instance: ResourceInstance,
+    inputs: unknown,
+    ctx: InvokeContext | undefined,
+    caller: DispatchCaller | undefined,
+  ): void {
+    const entryPoint = entryPointOfInstance(instance);
+    if (entryPoint === "invoke") return;
+    const shown = `${this.shownInvokeKind(kind, name)} '${name}'`;
+    const role = this.effectiveKindOf(kind)?.role;
+    if (entryPoint === "run") {
+      if (!passesArguments(inputs)) return;
       throw this.refusedDispatch(
         new RuntimeError(
-          "ERR_RESOURCE_NOT_INVOKABLE",
-          `Resource ${effectiveKind}.${name} does not have an invoke or run method`,
+          "ERR_REFERENCE_KIND_MISMATCH",
+          `${shown} extends '${role ?? "Telo.Task"}', which is entered with no arguments, but the call passes ` +
+            `arguments (${describeArguments(inputs)}) — a call passing arguments takes a 'Telo.Operation'.`,
         ),
         caller,
         ctx,
       );
     }
-
-    return this.runInvoke(effectiveKind, name, entry.instance, inputs, ctx, caller);
+    throw this.refusedDispatch(
+      new RuntimeError(
+        "ERR_RESOURCE_NOT_INVOKABLE",
+        `${shown} extends '${role ?? "<no role>"}', which ${entryPoint === undefined || entryPoint === "none" ? "the kernel never enters" : `is entered through ${entryPoint}`} — a call enters a 'Telo.Operation' or a 'Telo.Task'.`,
+      ),
+      caller,
+      ctx,
+    );
   }
 
   /**
@@ -2639,16 +2680,7 @@ export class EvaluationContext implements IEvaluationContext {
     ctx?: InvokeContext,
     caller?: DispatchCaller,
   ): Promise<any> {
-    if (typeof instance.invoke !== "function" && typeof instance.run !== "function") {
-      throw this.refusedDispatch(
-        new RuntimeError(
-          "ERR_RESOURCE_NOT_INVOKABLE",
-          `Resource ${kind}.${name} does not have an invoke or run method`,
-        ),
-        caller,
-        ctx,
-      );
-    }
+    this.refuseUncallable(kind || (getRefIdentity(instance)?.kind ?? kind), name, instance, inputs, ctx, caller);
     return this.runInvoke(kind, name, instance, inputs, ctx, caller);
   }
 
@@ -2944,27 +2976,24 @@ export class EvaluationContext implements IEvaluationContext {
     if (tracing) await this.emitSpan(`${name}.Invoking`, () => span("start", undefined, { inputs }));
 
     try {
-      // Only (re)establish the ALS scope when the token differs from the ambient
-      // one — nested invokes that inherited it skip the redundant `run`.
-      // A step / boot-target slot may reference a pure Runnable (the schema
-      // allows `telo#Runnable` alongside `telo#Invocable`); dispatch it via
-      // `run()` — side effects only, no outputs. Prefer `invoke()` when both
-      // exist so a dual-capability instance (e.g. Telo.Sequence) keeps invoke
-      // semantics and returns its `steps`/`outputs`.
+      // A call enters an operation through `invoke()` and a task through
+      // `run()`, which takes no arguments and answers nothing (`null`).
       // Every target starts before its first dispatch, so it may report observed
-      // state from the call; a pure Runnable reached here also counts as run.
-      await this.markStarted(name, instance, typeof instance.invoke !== "function");
-      const call = () =>
-        typeof instance.invoke === "function"
-          ? (instance.invoke as (i: any, c?: InvokeContext) => any)(inputs as any, invokeCtx)
-          : (instance.run as (c?: InvokeContext) => any)(invokeCtx);
+      // state from the call; a task reached here also counts as run.
+      const operation = entryPointOfInstance(instance) === "invoke";
+      await this.markStarted(name, instance, !operation);
+      const call = async () => {
+        if (operation) return (instance.invoke as (i: any, c?: InvokeContext) => any)(inputs as any, invokeCtx);
+        await (instance.run as (c?: InvokeContext) => unknown)(invokeCtx);
+        return null;
+      };
       const produced = await cancellationStore.run(invokeCtx, call);
       // Only a dispatch still owning a held stream looks at what it returns.
       const outputs = own.ownsLive()
         ? holdReturned(produced, own, callerOwner, `${this.shownInvokeKind(kind, name)} '${name}'`, boundOutputOf(instance)?.walkGuide())
         : produced;
       own.produce();
-      settleNeedObservations(instance, typeof instance.invoke === "function" ? "invoke" : "run");
+      settleNeedObservations(instance, operation ? "invoke" : "run");
       completedInstances.add(instance);
       await this.emitSpan(`${name}.Invoked`, () => span("end", "ok", { inputs, outputs }));
       finish("ok", { outputs });
@@ -3103,13 +3132,6 @@ export class EvaluationContext implements IEvaluationContext {
     );
   }
 
-  /**
-   * The declared capability of a kind, or undefined if unknown. Definitions are
-   * keyed by their canonical `<module>.<Kind>`, but a resource carries the alias
-   * kind it was written with (`Acme.Server`), so resolve the alias first.
-   * Best-effort: `resolveKind` exists only on a `ModuleContext` and throws for
-   * unqualified / ungated kinds, so guard and fall back to the raw kind.
-   */
   /** Resolve an alias kind (`Acme.Server`) to its canonical `<module>.<Kind>`.
    *  Only a `ModuleContext` carries the import-alias table; the base returns the
    *  kind unchanged. A typed seam (overridden in `ModuleContext`), matching the
@@ -3149,8 +3171,8 @@ export class EvaluationContext implements IEvaluationContext {
    *  definition lookups there have to go through the parent's table. */
   kindResolver: ((kind: string) => string) | undefined;
 
-  private capabilityOf(kind: string): string | undefined {
-    return this.effectiveKindOf(kind)?.capability;
+  private roleOf(kind: string): string | undefined {
+    return this.effectiveKindOf(kind)?.role;
   }
 
   private getDeclaredThrowCodes(kind: string): Set<string> | null {
@@ -3170,15 +3192,46 @@ export class EvaluationContext implements IEvaluationContext {
     return new Set(Object.keys(codes));
   }
 
+  /**
+   * Start `name` as a boot entry: a task is run, a service started, and an
+   * operation invoked once with `{}`, its answer discarded. Anything else is no
+   * boot entry.
+   */
   async run(name: string, ctx?: InvokeContext, caller?: DispatchCaller, calledAt?: string): Promise<void> {
     const entry = this.resourceInstances.get(name);
-    if (!(entry && typeof entry.instance.run === "function")) {
+    if (!entry) {
       throw new RuntimeError(
         "ERR_RESOURCE_NOT_RUNNABLE",
-        `Resource ${name} is not runnable or not found. Available resources: ${[...this.resourceInstances.keys()].join(", ")}`,
+        `Resource ${name} is not found. Available resources: ${[...this.resourceInstances.keys()].join(", ")}`,
       );
     }
-    return this.runInstance(entry.resource.kind as string, name, entry.instance, ctx, caller, calledAt);
+    return this.startEntry(entry.resource.kind as string, name, entry.instance, ctx, caller, calledAt);
+  }
+
+  /** {@link run} over a resolved instance, through its role's entry point. */
+  private async startEntry(
+    kind: string,
+    name: string,
+    instance: ResourceInstance,
+    ctx?: InvokeContext,
+    caller?: DispatchCaller,
+    calledAt?: string,
+  ): Promise<void> {
+    const entryPoint = entryPointOfInstance(instance);
+    if (entryPoint === "run" || entryPoint === "start") {
+      return this.runInstance(kind, name, instance, ctx, caller, calledAt);
+    }
+    if (entryPoint === "invoke") {
+      const startCtx = calledAt === undefined ? ctx : deriveContext(ctx ?? cancellationStore.getStore() ?? UNCANCELLABLE_CONTEXT, { calledAt });
+      ranInstances.add(instance);
+      await this.runInvoke(kind, name, instance, {}, startCtx, caller);
+      return;
+    }
+    throw new RuntimeError(
+      "ERR_RESOURCE_NOT_RUNNABLE",
+      `${this.shownInvokeKind(kind, name)} '${name}' extends '${this.roleOf(kind) ?? "<no role>"}' — a boot entry ` +
+        `runs a 'Telo.Task', starts a 'Telo.Service' or invokes a 'Telo.Operation' once.`,
+    );
   }
 
   /**
@@ -3193,13 +3246,7 @@ export class EvaluationContext implements IEvaluationContext {
     instance: ResourceInstance,
     ctx?: InvokeContext,
   ): Promise<void> {
-    if (typeof instance.run !== "function") {
-      throw new RuntimeError(
-        "ERR_RESOURCE_NOT_RUNNABLE",
-        `Resource ${kind}.${name} does not have a run method`,
-      );
-    }
-    return this.runInstance(kind, name, instance, ctx);
+    return this.startEntry(kind, name, instance, ctx);
   }
 
   /**
@@ -3327,13 +3374,12 @@ export class EvaluationContext implements IEvaluationContext {
     // service must NOT establish an ambient: its token reaches it via the explicit
     // `run(invokeCtx)` argument (how it observes shutdown), and its externally
     // triggered work then starts with a clean ambient — separate traces, no
-    // inherited cancellation. Runnables (one-shot, e.g. `Telo.Sequence`) keep the
-    // ALS scope so their steps nest and inherit cancellation.
-    const isService = this.capabilityOf(kind) === "Telo.Service";
+    // inherited cancellation. A task (one-shot) keeps the ALS scope so its
+    // nested dispatches inherit cancellation.
+    const isService = entryPointOfInstance(instance) === "start";
 
-    // Span instrumentation mirrors `runInvoke` — minting an id here makes
-    // Runnables (a `Telo.Sequence` boot target) appear in the trace and re-parents
-    // their nested invokes. A long-lived Service emits only the `start` span (its
+    // Span instrumentation mirrors `runInvoke` — minting an id here makes a
+    // task appear in the trace and re-parents its nested invokes. A long-lived Service emits only the `start` span (its
     // `run()` resolves at teardown), the "running" signal a debug consumer wants.
     const tracing = this.tracer?.enabled === true;
     const invocationId = tracing ? this.tracer!.next() : undefined;

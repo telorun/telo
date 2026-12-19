@@ -10,7 +10,7 @@ metadata:
     several at a time, reporting pass and failure per test. Hands the finished run to
     reporters that write a JUnit XML file or show failures in a GitHub Actions job, so
     failed tests are found without scrolling the log.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.145.0" }
     reason: An older runtime ignores isolation and runs every test in this process.
@@ -28,7 +28,7 @@ metadata:
     substring filter or cut into one slice so parallel CI jobs split a run, and runs them
     with a bounded number in flight at once. Prints pass or fail with the cause per test,
     exits non-zero on a failure, and hands the run to its reporters.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/test.mjs&local_path=./nodejs/src/index.ts#Suite]
 schema:
   type: object
@@ -181,7 +181,7 @@ metadata:
     Receives a finished test run — every test with its status, one-line cause and
     output — and writes it somewhere: a file, a CI system's summary, a chat channel.
     Returns nothing; a failure is reported by the suite without stopping the reporters after it.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref SuiteResult
 ---
 kind: Telo.Definition

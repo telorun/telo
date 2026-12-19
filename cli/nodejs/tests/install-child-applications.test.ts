@@ -90,7 +90,7 @@ sources:
 ---
 kind: Telo.Definition
 metadata: { name: Runs }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [source]

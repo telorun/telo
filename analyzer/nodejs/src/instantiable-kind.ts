@@ -10,7 +10,7 @@ import { printKind, type KindSpeller, canonicalKindName } from "./kind-spelling.
  * the checker, the "did you mean" list, completion, and the editor's
  * create-and-link picker — and each one that answers it independently is a
  * surface free to offer a kind the runtime will reject, which is exactly what
- * the create picker did with `Telo.Invocable`.
+ * the create picker did with `Telo.Operation`.
  */
 export function isInstantiableDefinition(def: { kind?: string } | undefined): boolean {
   return def != null && def.kind !== "Telo.Abstract";

@@ -1,5 +1,5 @@
 import {
-  isAmbientCapability,
+  isAmbientRole,
   type GraphEdge,
   type GraphNode,
   type ModuleGraph,
@@ -21,10 +21,10 @@ import {
  * canvas. Both still select, and selecting one rings every box that reaches it —
  * which is the relation the canvas was spending a box and a column to state.
  *
- * **For an ambient hold the test is a drawn EDGE, not a capability**, and that
- * is what keeps the canvas connected: `Ai.Model` declares
- * `capability: Telo.Provider` and is genuinely CALLED, so a line runs to it and
- * it stays. Removing by capability alone would leave that line pointing at
+ * **For an ambient hold the test is a drawn EDGE, not a role**, and that
+ * is what keeps the canvas connected: a model is a `Telo.Provider` and is
+ * genuinely CALLED, so a line runs to it and
+ * it stays. Removing by role alone would leave that line pointing at
  * nothing.
  *
  * **An IMPORTED instance leaves unconditionally**, and that is a different rule
@@ -43,11 +43,11 @@ import {
  * labelled by its import alias, carrying the boot badge.
  */
 
-/** Capabilities whose resources are ambient — held and read rather than run. */
-/** Re-exported, never re-declared: the analyzer owns which capabilities are
+/** Roles whose resources are ambient — held and read rather than run.
+ *  Re-exported, never re-declared: the analyzer owns which roles are
  *  ambient, and it is the same fact `isAmbientHold` collapses an edge on. Two
  *  copies is how the drawer files a box the canvas still draws a line to. */
-export { AMBIENT_CAPABILITIES } from "@telorun/analyzer";
+export { AMBIENT_ROLES } from "@telorun/analyzer";
 
 export interface OffCanvas {
   /** `Telo.Type` instances — a named shape, which has no runtime existence. */
@@ -83,7 +83,7 @@ export function isImportedInstance(node: GraphNode, booted?: ReadonlySet<string>
  * `booted` is the ids a `targets:` entry names; an imported one of them stays.
  *
  * Imported first: an imported instance is filed under what it borrows from,
- * whatever its capability, so one instance does not change group according to
+ * whatever its role, so one instance does not change group according to
  * whether something happens to call it.
  */
 export function offCanvasNodes(
@@ -106,9 +106,9 @@ export function offCanvasNodes(
       imported.push(node);
       continue;
     }
-    if (!isAmbientCapability(node.capability)) continue;
+    if (!isAmbientRole(node.role)) continue;
     if (touched.has(node.id)) continue;
-    (node.capability === "Telo.Type" ? types : providers).push(node);
+    (node.role === "Telo.Type" ? types : providers).push(node);
   }
   return {
     types,

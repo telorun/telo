@@ -4,7 +4,7 @@
     "name": "Function",
     "description": "A function written as one expression over its parameters, called from other expressions through the declaring module's name. Declares an ordered parameter list and a result type the body must produce; whether it is deterministic is derived from what the body calls."
   },
-  "capability": "Telo.Callable",
+  "extends": "Telo.Callable",
   "schema": {
     "type": "object",
     "properties": {

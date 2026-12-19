@@ -104,6 +104,29 @@ fn refuses_a_manifest_using_a_feature_it_does_not_implement() {
     assert!(err.message.contains("variables"), "{err}");
 }
 
+/// A role this kernel does not enter is refused when its resource is created, never run as an
+/// operation.
+#[test]
+fn refuses_a_resource_whose_role_it_does_not_host() {
+    let err = Kernel::new().load(&fixture("unsupported-role")).expect_err("load must fail");
+    assert_eq!(err.code, "ERR_ROLE_UNSUPPORTED", "{err}");
+    assert_eq!(
+        err.message,
+        "resource 'seed' has kind 'UnsupportedRole.Seed', whose role 'Telo.Task' this kernel does not host yet. It hosts Telo.Operation resources only; run it on the Node kernel."
+    );
+}
+
+/// A bare `targets:` entry naming an operation invokes it once with `{}`: the operation's own
+/// input contract refuses what it lacks.
+#[test]
+fn invokes_a_bare_operation_target_with_no_inputs() {
+    let mut kernel = Kernel::new();
+    kernel.load(&fixture("bare-operation-target")).expect("manifest loads");
+    let err = kernel.run_targets().expect_err("the operation requires `output`");
+    assert_eq!(err.code, "ERR_INPUT_INVALID", "{err}");
+    assert!(err.message.contains("output"), "{err}");
+}
+
 /// Trace export is not implemented here: a manifest declaring `tracing:` would
 /// otherwise run with every span it asked for silently absent.
 #[test]

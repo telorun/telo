@@ -4,7 +4,7 @@
     "name": "LogSink",
     "description": "Where structured log records go: a destination that filters by level and buffers records, configured with a minimum level, a buffer size, what to do when the buffer is full and how often to flush. Every log destination specializes it."
   },
-  "capability": "Telo.Sink",
+  "extends": "Telo.Sink",
   "schema": {
     "type": "object",
     "properties": {

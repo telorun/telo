@@ -4,4 +4,4 @@ imports: { Lib: ./lib }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invokable
+extends: Telo.Invokable

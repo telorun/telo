@@ -85,7 +85,7 @@ export interface SignatureHelpResult {
  *  every theme colors them without extra configuration.
  *
  *  Manifest structure: `type` marks a resolved resource kind; `interface` marks
- *  a capability value; `variable` marks a `!ref` target.
+ *  a role named by `extends:`; `variable` marks a `!ref` target.
  *
  *  Inside a CEL body: `namespace` marks the ROOT of a chain, `property` a member
  *  it can resolve, `function` a call, and `number` / `string` / `keyword` /

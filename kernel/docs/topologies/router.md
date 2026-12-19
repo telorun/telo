@@ -4,7 +4,7 @@ description: "Router topology: matcher-to-handler dispatch where CEL matchers ar
 
 # Topology: Router
 
-A collection of entries, each mapping a matcher to a handler invocable.
+A collection of entries, each mapping a matcher to a handler operation.
 
 ## Matcher Contract
 
@@ -18,7 +18,7 @@ Evaluates CEL matcher expressions in declaration order; invokes the first matchi
 
 ## Analyzer Behavior
 
-Validates that each entry's `handler` references an existing invocable resource; validates that the `fallback` handler, if present, also references an existing invocable; validates CEL expressions in `matcher` and `inputs` have access to the event context shape declared by the surrounding `Mount`.
+Validates that each entry's `handler` references an existing operation or task; validates that the `fallback` handler, if present, does too; validates CEL expressions in `matcher` and `inputs` have access to the event context shape declared by the surrounding `Mount`.
 
 ## Editor Behavior
 
@@ -40,7 +40,7 @@ kind: Telo.Definition
 metadata:
   name: Api
   module: Http
-capability: Mount
+extends: Telo.Mount
 topology: Router
 controllers:
   - pkg:npm/@telorun/http-server@>=0.1.0
@@ -58,5 +58,5 @@ schema:
             type: object
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: Telo.Invocable
+            x-telo-ref: Telo.Operation
 ```

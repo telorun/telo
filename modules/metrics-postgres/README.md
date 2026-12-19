@@ -10,7 +10,7 @@ Application metrics kept in the PostgreSQL database the application already uses
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `MetricsPostgres.SeriesTable` | Provider | A `Postgres.Table` holding series identities: `table`. Every column and index is internal. |
 | `MetricsPostgres.PointTable` | Provider | A `Postgres.Table` holding points of every tier: `table`. |

@@ -694,7 +694,6 @@ metadata:
     One type of graph entity kept in a versioned PostgreSQL table: one column carries
     the identifying key, every other declared column is a property, and every
     version a layer ever published of an entity is retained.
-capability: Telo.Provider
 extends: GraphLayersSql.Node
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-revisions-postgres.mjs&local_path=./nodejs/src/index.ts#Node]
 x-telo-schema-projection-from: /table
@@ -723,7 +722,6 @@ metadata:
     One type of graph link kept in a versioned PostgreSQL table: two columns carry the
     source and target entities' keys, every other declared column is a property
     of the link, and every version a layer ever published of a link is retained.
-capability: Telo.Provider
 extends: GraphLayersSql.Relationship
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-revisions-postgres.mjs&local_path=./nodejs/src/index.ts#Relationship]
 x-telo-schema-projection-from: { from: /table, omit: [/sourceColumn, /targetColumn] }
@@ -774,7 +772,6 @@ metadata:
     drafts, each isolated at the revision it began from, and published
     atomically as numbered revisions. It is built on other layers by pinning
     their revisions or labels, and upgraded by moving a pin.
-capability: Telo.Provider
 extends: GraphLayersSql.RevisionedStore
 controllers: [pkg:telo/local/js?path=./nodejs/graph-layers-revisions-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

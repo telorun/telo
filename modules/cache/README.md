@@ -11,12 +11,12 @@ The backend-pluggable cache abstract for Telo. `Cache.Store` is the contract eve
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `Cache.Store` | Provider (abstract) | The backing store contract; satisfied by a concrete backend. |
-| `Cache.Lookup` | Invocable | Read a key → `{ state, value, age }`. |
-| `Cache.Entry` | Invocable | Write a key with the configured `ttl` / `staleTtl`. |
-| `Cache.View` | Invocable | Read-through decorator over a wrapped `invoke:` target. |
+| `Cache.Lookup` | Operation | Read a key → `{ state, value, age }`. |
+| `Cache.Entry` | Operation | Write a key with the configured `ttl` / `staleTtl`. |
+| `Cache.View` | Operation | Read-through decorator over a wrapped `invoke:` target. |
 
 `Cache.Lookup` / `Cache.View` result `state`:
 
@@ -49,11 +49,13 @@ metadata: { name: Store }
 kind: Cache.View
 metadata: { name: UserView }
 store: !ref Store
-invoke: !ref LoadUser      # any invocable or runnable (e.g. a SQL lookup, a Run.Sequence)
+invoke: !ref LoadUser      # any operation (e.g. a SQL lookup, a Telo.Sequence)
 ttl: 5m
 staleTtl: 1h
 revalidate: background
 ```
+
+`invoke` takes a `Telo.Operation`. A task answers nothing to cache and is refused.
 
 `ttl` and `staleTtl` are durations (`300s`, `5m`, `1d12h`, `250ms`); a malformed literal is refused by `telo check` and an integer is milliseconds.
 

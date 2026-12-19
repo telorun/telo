@@ -2,7 +2,7 @@
  * **The callable signature's single reader** — `params`, `returns` and
  * `deterministic`, in whichever document declares them.
  *
- * A function is a resource of the `Telo.Callable` capability, so everything
+ * A function is a resource of the `Telo.Callable` role, so everything
  * about its lifecycle is the ordinary resource lifecycle; what is new is the
  * signature, and the signature is read here and nowhere else. Four surfaces ask
  * about it — the strict half (`validate-callable-kinds.ts`), the substitution
@@ -28,13 +28,14 @@ import {
   type DefResolver,
   effectiveAuthorSchema,
   effectiveContractField,
-  inheritedCapability,
+  kindRole,
 } from "./extends-resolution.js";
 import { liftFragmentDefs } from "./manifest-schemas.js";
+import { entryPointOf } from "./role-roster.js";
 import { fieldPlace, READS_IDENTITY, type ReadReporter } from "./read-place.js";
 
-/** The capability whose entry point is a synchronous `call(args)`. */
-export const CALLABLE_CAPABILITY = "Telo.Callable";
+/** The role whose entry point is a synchronous `call(args)`. */
+export const CALLABLE_ROLE = "Telo.Callable";
 
 /** The built-in callable kind for a function written in CEL. */
 export const FUNCTION_KIND = "Telo.Function";
@@ -109,14 +110,13 @@ export function requiresDeterminism(
   return ancestorChain(def, resolve).some((ancestor) => claimsDeterministic(ancestor));
 }
 
-/** True when a kind's capability resolves to `Telo.Callable` along `extends`.
- *  A child that omits `capability:` inherits it, so the test is the resolved
- *  one — never the declared string. */
+/** True when a kind's role, along `extends`, is entered through `call` — a
+ *  function reached from CEL. */
 export function isCallableKind(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
 ): boolean {
-  return inheritedCapability(def, resolve) === CALLABLE_CAPABILITY;
+  return entryPointOf(kindRole(def, resolve)) === "call";
 }
 
 /**

@@ -62,7 +62,7 @@ function at(
 const API_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "test-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -184,13 +184,13 @@ describe("CEL context binding navigation", () => {
     const readerDef = {
       kind: "Telo.Definition",
       metadata: { name: "Reader", module: "test-acme" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: { type: "object", properties: { params: { type: "object", additionalProperties: true } } },
     } as unknown as ResourceDefinition;
     const panelDef = {
       kind: "Telo.Definition",
       metadata: { name: "Panel", module: "test-acme" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: {

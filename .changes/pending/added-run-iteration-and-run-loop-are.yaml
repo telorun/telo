@@ -1,0 +1,12 @@
+units:
+  modules/run: Added
+body: >-
+  `Run.Iteration` and `Run.Loop` are operations instead of tasks.
+
+
+  - Breaking: a slot naming only `Telo.Task` refuses them; a bare `targets:` entry still
+  runs one once.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

@@ -2,14 +2,12 @@
 # source: nothing proves that member exists.
 kind: Telo.Library
 metadata: { name: FamilyMemberLib }
-imports:
-  Run: ../../../../../modules/run
-exports:
-  kinds: [Tasks]
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Tasks] }
 ---
 kind: Telo.Definition
 metadata: { name: Tasks }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -22,8 +20,7 @@ resources:
     emit:
       kind: Run.Sequence
       steps:
-        - name: noop
-          value: 1
+        - { name: noop, value: 1 }
 targets:
   - !for-each
     in: !cel "self.others"

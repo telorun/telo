@@ -52,6 +52,7 @@ describe("an indexed template forward", () => {
   it("refuses an index that is no enclosing binding's key or index under the codes such a value always had", async () => {
     const found = (await check("misuse.yaml")).map((d) => `${d.code} ${(d.data as { path?: string }).path}`).sort();
     expect(found).toEqual([
+      "KIND_IMPLEMENTATION_MISSING ",
       // `[self.pick]` and `[src.value]` are computed, so no reference survives them.
       "REF_SLOT_COMPUTED resources[0].emit.source",
       "REF_SLOT_COMPUTED resources[1].emit.source",

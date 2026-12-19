@@ -11,7 +11,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Greeter
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter
 schema:

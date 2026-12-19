@@ -12,7 +12,7 @@ kind: Telo.Definition
 metadata:
   name: Read
   description: Returns what the value source it holds provides, its expressions' locations left out unless `locations` is true.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
   type: object
@@ -26,21 +26,21 @@ kind: Telo.Definition
 metadata:
   name: Invoke
   description: Invokes the invocable it holds and returns its answer, its expressions' locations left out unless `locations` is true.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Invoke]
 schema:
   type: object
   required: [target]
   additionalProperties: false
   properties:
-    target: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
     locations: { type: boolean, default: false }
 ---
 kind: Telo.Definition
 metadata:
   name: Diagnostics
   description: Checks a manifest and returns what it produced as code and message — every error and warning, and apart from them every note.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Diagnostics]
 schema:
   type: object

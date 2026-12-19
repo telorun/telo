@@ -4,7 +4,7 @@ metadata: { name: SchemaPatternDefinitionInput, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   properties: { code: { type: string, pattern: "^(?!tmp$)[a-z]+$" } }

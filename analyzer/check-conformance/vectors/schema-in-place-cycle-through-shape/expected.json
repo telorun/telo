@@ -1,76 +1,76 @@
 {
   "diagnostics": [
     {
+      "severity": 1,
       "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
       "data": {
-        "filePath": "lib/telo.yaml",
-        "path": "schema",
         "resource": {
           "kind": "Telo.JsonSchema",
           "name": "Loop"
-        }
-      },
-      "message": "Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
-      "range": {
-        "end": {
-          "character": 0,
-          "line": 10
         },
-        "start": {
-          "character": 2,
-          "line": 7
-        }
+        "filePath": "lib/telo.yaml",
+        "path": "schema"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 2
+        },
+        "end": {
+          "line": 10,
+          "character": 0
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Left': its schema comes back to where it started without descending into the value — 'anyOf/0' of Left refers to Right, where 'allOf/0' of Right refers to Left — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema",
         "resource": {
           "kind": "Telo.JsonSchema",
           "name": "Left"
-        }
-      },
-      "message": "Telo.JsonSchema 'Left': its schema comes back to where it started without descending into the value — 'anyOf/0' of Left refers to Right, where 'allOf/0' of Right refers to Left — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
-      "range": {
-        "end": {
-          "character": 0,
-          "line": 20
         },
-        "start": {
-          "character": 2,
-          "line": 17
-        }
+        "filePath": "telo.yaml",
+        "path": "schema"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 2
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Pointer': its schema comes back to where it started without descending into the value — '$defs/inner/not' of Pointer refers to Pointer at '$defs/inner' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema",
         "resource": {
           "kind": "Telo.JsonSchema",
           "name": "Pointer"
-        }
-      },
-      "message": "Telo.JsonSchema 'Pointer': its schema comes back to where it started without descending into the value — '$defs/inner/not' of Pointer refers to Pointer at '$defs/inner' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
-      "range": {
-        "end": {
-          "character": 83,
-          "line": 35
         },
-        "start": {
-          "character": 8,
-          "line": 35
-        }
+        "filePath": "telo.yaml",
+        "path": "schema"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 36,
+          "character": 8
+        },
+        "end": {
+          "line": 36,
+          "character": 83
+        }
+      }
     }
   ],
   "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_IN_PLACE_CYCLE] Imported library 'ShapeCycleLib', reached through import 'Lib': Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.JsonSchema 'Left': its schema comes back to where it started without descending into the value — 'anyOf/0' of Left refers to Right, where 'allOf/0' of Right refers to Left — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.JsonSchema 'Pointer': its schema comes back to where it started without descending into the value — '$defs/inner/not' of Pointer refers to Pointer at '$defs/inner' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'."

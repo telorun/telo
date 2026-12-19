@@ -10,7 +10,7 @@ kind: Telo.Definition
 metadata:
   name: Vague
   description: An invocable whose zone requirement names nothing to match.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./kind.mjs#Vague]
 schema:
   type: object

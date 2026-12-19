@@ -18,7 +18,7 @@ function graph(): ModuleGraph {
   const port = (slot: string, array: boolean, targets: string[]) => ({
     slot,
     refs: ["Acme.Shape"],
-    capabilities: ["Telo.Type"],
+    roles: ["Telo.Type"],
     array,
     class: "holds",
     slots: targets.map((target, i) => ({ path: array ? `${slot}[${i}]` : slot, target })),

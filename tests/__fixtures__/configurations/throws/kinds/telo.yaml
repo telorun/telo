@@ -7,7 +7,7 @@ exports: { kinds: [FailA, FailB, Router, Server] }
 ---
 kind: Telo.Definition
 metadata: { name: FailA }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object, additionalProperties: false, properties: {} }
 throws:
@@ -16,7 +16,7 @@ throws:
 ---
 kind: Telo.Definition
 metadata: { name: FailB }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object, additionalProperties: false, properties: {} }
 throws:
@@ -25,7 +25,7 @@ throws:
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -36,9 +36,7 @@ schema:
       items:
         type: object
         additionalProperties: false
-        properties:
-          when: { type: boolean }
-          status: { type: integer }
+        properties: { when: { type: boolean }, status: { type: integer } }
   properties:
     routes:
       type: array
@@ -79,7 +77,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -99,11 +97,8 @@ schema:
           error:
             type: object
             additionalProperties: false
-            properties:
-              code: { type: string, x-telo-caught-member: code }
+            properties: { code: { type: string, x-telo-caught-member: code } }
       items:
         type: object
         additionalProperties: false
-        properties:
-          when: { type: boolean }
-          status: { type: integer }
+        properties: { when: { type: boolean }, status: { type: integer } }

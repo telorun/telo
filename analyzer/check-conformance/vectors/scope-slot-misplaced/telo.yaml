@@ -3,7 +3,7 @@ metadata: { name: Scopes }
 ---
 kind: Telo.Definition
 metadata: { name: Nested }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
@@ -21,7 +21,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Root }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   x-telo-scope: /steps
@@ -30,7 +30,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Recursive }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

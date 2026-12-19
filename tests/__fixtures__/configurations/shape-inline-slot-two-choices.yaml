@@ -13,25 +13,23 @@ kind: Telo.JsonSchema
 metadata: { name: First }
 schema: !if
   if: !cel "variables.flag1"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: string }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Second }
 schema: !if
   if: !cel "variables.flag2"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
 schema:
   type: object
-  properties:
-    first: { $ref: "telo://Self/First" }
-    second: { $ref: "telo://Self/Second" }
+  properties: { first: { $ref: "telo://Self/First" }, second: { $ref: "telo://Self/Second" } }
 ---
 kind: ShapeInlineSlotTwoChoices.Route
 metadata: { name: route }

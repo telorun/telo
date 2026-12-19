@@ -7,7 +7,7 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Late }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -17,7 +17,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Read }
-capability: Telo.Callable
+extends: Telo.Callable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

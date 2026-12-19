@@ -7,7 +7,7 @@ imports: { Billing: ../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Alpha }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -19,7 +19,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Beta }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -31,11 +31,11 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
-  properties: { child: { x-telo-ref: { kind: Telo.Runnable, use: dependency } } }
+  properties: { child: { x-telo-ref: { kind: Telo.Task, use: dependency } } }
 ---
 kind: Self.Holder
 metadata: { name: holder }

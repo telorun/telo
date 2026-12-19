@@ -138,7 +138,6 @@ metadata:
     settings or chart-line; a name outside the set is refused before the app
     runs. Provides the glyph's SVG file, which a renderer paints in the colour
     of the text beside it.
-capability: Telo.Provider
 extends: Ui.Icon
 controllers:
   - pkg:telo/local/js?path=./nodejs/ui-lucide.mjs&local_path=./nodejs/src/index.ts#IconController

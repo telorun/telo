@@ -88,7 +88,7 @@ value:
   documentId: !cel "inputs.seed + '.png'"
 ---
 # The composite tool the agent calls: render shapes → save → return the image. A
-# Telo.Sequence (a Telo.Runnable) wrapped as a single tool — the widened OpenAI.Tools slot.
+# Telo.Sequence (a Telo.Task) wrapped as a single tool — the widened OpenAI.Tools slot.
 kind: Telo.Sequence
 metadata: { name: drawTool }
 inputType:

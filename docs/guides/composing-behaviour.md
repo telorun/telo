@@ -9,7 +9,7 @@ calling several things in order, branching, looping, handling failure — is
 `Telo.Sequence`. Both are built-in kinds that need no import; their siblings
 live in the `run` module.
 
-A sequence is a `Telo.Runnable`, so it fits anywhere a runnable does: an
+A sequence is a `Telo.Operation`, so it fits anywhere one does: an
 application's `targets:`, an HTTP route's `handler:`, another sequence's step.
 
 ## The shape of a sequence
@@ -52,9 +52,10 @@ Four parts, and only `steps:` is required:
   at dispatch.
 
 One consequence worth knowing early: a sequence whose `inputType` has required
-fields **cannot be a boot target**. `targets:` starts things with `run()`, which
-passes no arguments, so nothing could supply them — `telo check` reports
-`CONTRACT_INPUTS_AT_RUN_SITE`. Invoke it from a step (or a route) instead.
+fields **cannot be a bare boot target**. A bare `targets:` entry invokes a
+sequence once with `{}`, so nothing could supply them — `telo check` reports
+`CONTRACT_INPUTS_AT_RUN_SITE`. Write an inline invoke step with `inputs:`
+instead: `- { name: sync, invoke: !ref sync, inputs: { tenant: acme } }`.
 
 ## Step shapes
 
@@ -72,7 +73,7 @@ Beyond `name`, a step is exactly one of the following.
     delay: 200ms
 ```
 
-`invoke:` takes a `!ref` to an Invocable or Runnable, or an inline `{ kind, … }`
+`invoke:` takes a `!ref` to an operation or a task, or an inline `{ kind, … }`
 declaration. `inputs:` is a CEL-templatable map. `retry:` is optional. A step's
 `timeout:` and the retry policy's `attempts`, `initialDelay`, `factor`,
 `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start
@@ -229,7 +230,7 @@ A scoped resource's creation-time fields read `inputs` — the inputs of the cal
 that started this run, typed by the sequence's `inputType` — so a value that
 belongs to one call (a caller's API key, an endpoint, a tenant) configures a
 resource that lives for that call only: `key: !cel "inputs.apiKey"` on a scoped
-credential. A run started by `run()` reads the contract's defaults. An input the
+credential. A sequence listed as a bare boot target reads the contract's defaults. An input the
 contract marks `x-telo-sensitive` is redacted wherever that run's resources
 surface — their configuration, logs and trace payloads. Details:
 `modules/run/README.md`.
@@ -250,7 +251,7 @@ in the scope, since that is where a target runs.
 
 ## `Telo.Value` — return a shaped value
 
-`Telo.Value` is a built-in `Telo.Invocable` whose result is a CEL expression — or a structure with CEL leaves, or a plain constant — evaluated over the caller's `inputs`. It is how a handler **shapes a value**: string concatenation, field mapping, arithmetic, or returning a fixed literal. No I/O, no branching, no Node API — those belong in `Run.Choice`, a `Telo.Sequence`, or a purpose-built resource kind.
+`Telo.Value` is a built-in `Telo.Operation` whose result is a CEL expression — or a structure with CEL leaves, or a plain constant — evaluated over the caller's `inputs`. It is how a handler **shapes a value**: string concatenation, field mapping, arithmetic, or returning a fixed literal. No I/O, no branching, no Node API — those belong in `Run.Choice`, a `Telo.Sequence`, or a purpose-built resource kind.
 
 ```yaml
 kind: Telo.Value
@@ -282,7 +283,7 @@ value:
   - { type: image, data: aGVsbG8=, mediaType: image/png }
 ```
 
-Because it is a plain `Telo.Invocable`, it composes anywhere an invocable is accepted — an `Ai.Tools` entry, a `Telo.Sequence` step, an `Http.Api` handler.
+Because it is a plain `Telo.Operation`, it composes anywhere an operation is accepted — an `Ai.Tools` entry, a `Telo.Sequence` step, an `Http.Api` handler.
 
 **Numbers: int vs double.** CEL does not implicitly promote between integers and doubles. A number nothing declares as an integer — an argument a contract leaves untyped — arrives as a double, so multiplying it by an integer literal fails with `no overload of "*" takes (double, int)`. Use a double literal, or `double(...)`. A value declared `type: integer`, and an integral number written literally in a parent step's `value:`, is already an int.
 

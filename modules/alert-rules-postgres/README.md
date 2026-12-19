@@ -10,7 +10,7 @@ Scheduled alerting and recording rules kept in the PostgreSQL database beside th
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertRulesPostgres.GroupTable` | Provider | A `Postgres.Table` holding rule groups, their leases and saved versions: `table`. Every column and index is internal. |
 | `AlertRulesPostgres.StateTable` | Provider | A `Postgres.Table` holding each series' pending and firing state: `table`. |

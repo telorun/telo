@@ -8,7 +8,7 @@ const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
 const port = (slot: string, over: Partial<GraphPort> = {}): GraphPort => ({
   slot,
   refs: [],
-  capabilities: [],
+  roles: [],
   array: false,
   class: "flow",
   slots: [{ path: slot }],

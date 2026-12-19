@@ -26,7 +26,7 @@ The ones an agent composes with:
   in one call. The unit an agent composes with is a kind it can import, not a
   package, so hits are grouped under the module that owns them — its exact
   location ref + version stated once — and each carries the bare kind suffix
-  (e.g. `Bucket` — the prefix is *your* chosen import alias), its capability
+  (e.g. `Bucket` — the prefix is *your* chosen import alias), its role
   and description. A backend of a contract in another module is folded into the
   contract's hit as `matchedImplementations` (`{ name, ref, runtimes?,
   deprecated? }`) instead of being a hit of its own; the filters (`category`,

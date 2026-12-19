@@ -1,5 +1,5 @@
 {
-  "outlineVersion": 2,
+  "outlineVersion": 3,
   "module": {
     "name": "Pair",
     "kind": "Telo.Application",
@@ -51,7 +51,7 @@
       "module": "Shared",
       "external": true,
       "alias": "First",
-      "capability": "Telo.Runnable",
+      "role": "Telo.Task",
       "rows": [],
       "edges": []
     },
@@ -63,7 +63,7 @@
       "module": "Shared",
       "external": true,
       "alias": "Second",
-      "capability": "Telo.Runnable",
+      "role": "Telo.Task",
       "rows": [],
       "edges": []
     }

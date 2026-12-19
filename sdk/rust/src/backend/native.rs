@@ -232,7 +232,7 @@ pub unsafe extern "C" fn create_refusing_init(
 ) -> *mut c_void {
     let _ = (manifest, manifest_len, host);
     let refusal = ControllerError::new(
-        "ERR_CAPABILITY_UNSUPPORTED",
+        "ERR_CONTROLLER_HOST_INCOMPATIBLE",
         "the controller defines init(), which a kernel loading it over abi=telo-3 cannot call; this kernel hosts \
          controllers through create() and invoke() only",
     );

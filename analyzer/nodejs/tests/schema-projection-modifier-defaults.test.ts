@@ -24,7 +24,7 @@ function tableDefinition(entryExtras: Record<string, unknown>, nullable: Record<
   return {
     kind: "Telo.Definition",
     metadata: { name: "Table", module: "store" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     "x-telo-schema-projection": { entries: "/columns", key: "type", nullable: "nullable" },
     schema: {
       type: "object",

@@ -20,7 +20,7 @@ const caller = (inputs: Record<string, unknown>): ResourceDefinition =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Caller", module: "lib" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: {
@@ -90,7 +90,7 @@ describe("ARGUMENT_MAP_DEFAULT_INVALID", () => {
     ({
       kind: "Telo.Definition",
       metadata: { name: "Own", module: "App" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: { type: "object", required, properties },
     }) as unknown as ResourceManifest;
   const slot = { "x-telo-ref": { kind: "Telo.Executable", use: "call", inputs: "/inputs" } };
@@ -143,7 +143,7 @@ describe("the kernel's decoding of an omitted argument map", () => {
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Target", module: "lib" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       inputType: { type: "object", required: ["key"], properties: { key: { type: "string" } } },
       schema: { type: "object" },
     } as unknown as ResourceDefinition);

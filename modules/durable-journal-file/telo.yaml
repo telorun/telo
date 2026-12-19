@@ -35,7 +35,6 @@ metadata:
     record is written so nothing finished is lost to a crash. Reads a run's records back
     in order and finds runs that stopped mid-flight. Single-machine; use a database-backed
     store when several machines record to one place.
-capability: Telo.Provider
 extends: DurableLocal.Journal
 controllers: [pkg:telo/local/js?path=./nodejs/durable-journal-file.mjs&local_path=./nodejs/src/index.ts#journal]
 schema:

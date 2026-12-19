@@ -108,7 +108,7 @@ describe("a template definition checked with no consumer", () => {
 describe("a splice at the definition", () => {
   it("holds its representative entry to every value schema a key of the mapping could receive", async () => {
     const diagnostics = await check("splice.yaml");
-    expect(summary(diagnostics)).toEqual(["SCHEMA_VIOLATION resources[1].columns.....emit"]);
+    expect(summary(diagnostics)).toEqual(["KIND_IMPLEMENTATION_MISSING ", "SCHEMA_VIOLATION resources[1].columns.....emit"]);
   });
 });
 
@@ -159,7 +159,7 @@ describe("the definition-check model", () => {
       `---`,
       `kind: Telo.Definition`,
       `metadata: { name: Wide }`,
-      `capability: Telo.Invocable`,
+      `extends: Telo.Operation`,
       `schema:`,
       `  type: object`,
       `  properties:`,
@@ -211,7 +211,7 @@ describe("a template definition's own dimensions", () => {
     `---`,
     `kind: Telo.Definition`,
     `metadata: { name: Roles }`,
-    `capability: Telo.Invocable`,
+    `extends: Telo.Operation`,
     `schema:`,
     `  type: object`,
     `  properties:`,
@@ -277,6 +277,7 @@ describe("a family and its member references at the definition", () => {
     expect(summary(diagnostics)).toEqual([
       "BRANCH_CASE_INVALID resources[1].else",
       "DUPLICATE_RESOURCE_NAME resources[1].metadata.name",
+      "KIND_IMPLEMENTATION_MISSING ",
       "REF_MEMBER_INVALID targets[0]",
       "REF_MEMBER_INVALID targets[1].emit",
       "REF_MEMBER_INVALID targets[1].emit.emit.emit",
@@ -333,21 +334,22 @@ describe("a loop over a refused source", () => {
     summary((await check("refused-source.yaml")).filter((d) => d.message.startsWith(`Telo.Definition/${name}:`)));
 
   it("is the one finding: every read of its binding and a member reference through it are accepted", async () => {
-    expect(await of("Refused")).toEqual(["REPEAT_SOURCE_INVALID resources[0].in"]);
+    expect(await of("Refused")).toEqual(["KIND_IMPLEMENTATION_MISSING ", "REPEAT_SOURCE_INVALID resources[0].in"]);
   });
 
   it("still leaves a misspelled root refused", async () => {
     expect(await of("Misspelled")).toEqual([
       "CEL_UNKNOWN_IDENTIFIER resources[0].emit.note",
+      "KIND_IMPLEMENTATION_MISSING ",
       "REPEAT_SOURCE_INVALID resources[0].in",
     ]);
   });
 
   it("poisons a loop over its value silently, expanded or left as written", async () => {
-    expect(await of("Nested")).toEqual(["REPEAT_SOURCE_INVALID resources[0].in"]);
+    expect(await of("Nested")).toEqual(["KIND_IMPLEMENTATION_MISSING ", "REPEAT_SOURCE_INVALID resources[0].in"]);
   });
 
   it("types its binding again once the source is declared", async () => {
-    expect(await of("Declared")).toEqual(["CEL_UNKNOWN_FIELD resources[0].emit.label"]);
+    expect(await of("Declared")).toEqual(["CEL_UNKNOWN_FIELD resources[0].emit.label", "KIND_IMPLEMENTATION_MISSING "]);
   });
 });

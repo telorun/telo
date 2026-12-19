@@ -15,7 +15,7 @@ The referenced connection must point at a PostgreSQL server with **pgvector ≥ 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `VectorStorePgvector.Store` | Provider | Postgres/pgvector vector index; satisfies `VectorStore.Store`. |
 

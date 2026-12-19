@@ -18,7 +18,7 @@ metadata:
 kind: Telo.Abstract
 metadata:
   name: Service
-capability: Telo.Service
+extends: Telo.Service
 declarable: true
 `,
     );

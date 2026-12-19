@@ -10,7 +10,6 @@ exports: { kinds: [Verifier] }
 ---
 kind: Telo.Definition
 metadata: { name: Verifier, description: "Accepts every token, and trusts one issuer." }
-capability: Telo.Invocable
 extends: Auth.Verifier
 controllers: [pkg:telo/local/js?path=./nodejs/third-party-verifier.mjs&local_path=./nodejs/src/index.ts#VerifierController]
 schema:

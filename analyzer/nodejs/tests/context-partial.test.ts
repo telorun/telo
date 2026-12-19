@@ -29,7 +29,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -52,7 +52,7 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: Destination }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   x-telo-context:
@@ -71,7 +71,7 @@ schema: { type: object, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Listing }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -163,7 +163,7 @@ href: !cel "values.title"
 const BAD_KIND = (context: string, extra = "") => `---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

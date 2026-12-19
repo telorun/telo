@@ -224,7 +224,7 @@ does not export — is inert at runtime and `SPAN_ATTRIBUTE_MISPLACED` at the ma
 
 ### 6.1 `Telo.TraceSink`
 
-The abstract every trace sink kind extends: a kernel built-in, capability
+The abstract every trace sink kind extends: a kernel built-in extending
 `Telo.Sink`, resolvable without an import. It declares no fields; whether a sink
 is attached is its list entry's decision (§1), never the sink's.
 

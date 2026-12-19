@@ -111,7 +111,7 @@ const CEL_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * Which half of the convention a name falls under.
  *
  * `type` — a name writable in a `kind:` / `extends:` / type slot: a module, a
- * kind, an import alias, or a resource whose capability is `Telo.Type` (a
+ * kind, an import alias, or a resource whose kind's role is `Telo.Type` (a
  * named shape has no runtime instance, so its name denotes a type even though
  * it is declared as a resource).
  *
@@ -138,7 +138,7 @@ export function isTypeLevelName(name: string): boolean {
 
 /** True when a document's `metadata.name` is type-level: a module, an import
  *  alias, or a kind (`kindDeclarationOf`). Everything else declaring a name is
- *  a resource instance, whose level is decided by its kind's capability (see
+ *  a resource instance, whose level is decided by its kind's role (see
  *  {@link NameLevel}). */
 export function isTypeLevelDocument(doc: { kind?: unknown }): boolean {
   return (

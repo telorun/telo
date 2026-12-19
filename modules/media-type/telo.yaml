@@ -12,7 +12,7 @@ metadata:
     WebP, PDF, ZIP, Office Open XML documents and common audio and video (MP3,
     WAV, OGG, FLAC, MP4, M4A, WebM, QuickTime), so an endpoint can validate an
     upload before storing, transcribing or serving it.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
@@ -46,7 +46,7 @@ metadata:
     stream of every input byte unchanged for the next step. Unknown content
     never fails the call: it is reported as generic binary, or under the
     declared type when nothing contradicts it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/media-type.mjs&local_path=./nodejs/src/index.ts#Detector]
 inputType:
   kind: Telo.JsonSchema

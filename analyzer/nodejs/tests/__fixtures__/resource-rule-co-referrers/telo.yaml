@@ -37,7 +37,7 @@ alias: other
 # Malformed: a plain field, and a collection of slots.
 kind: Telo.Definition
 metadata: { name: ByField }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
@@ -47,7 +47,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: ByList }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object

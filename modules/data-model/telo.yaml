@@ -40,7 +40,7 @@ metadata:
     properties, and relations from a property to another collection's records.
     Publishes what it declares; refuses a label, filter, sort, facet, search or
     relation that contradicts the record shape.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/data-model.mjs&local_path=./nodejs/src/index.ts#CollectionController]
 schema:
   type: object
