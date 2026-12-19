@@ -8,7 +8,7 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Abstract
 metadata: { name: Step }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType: { type: object, properties: { status: { type: string } }, required: [status] }
 throws: { codes: { STEP_FAILED: { description: The step failed } } }
 ---
@@ -22,13 +22,11 @@ schema: !if
 kind: Telo.Definition
 metadata: { name: Loud }
 extends: Self.Step
-capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Loud]
 throws: { codes: { OTHER_FAILURE: { description: Another failure } } }
 ---
 kind: Telo.Definition
 metadata: { name: Shaped }
 extends: Self.Step
-capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Shaped]
 outputType: !ref Result

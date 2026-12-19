@@ -7,5 +7,4 @@ exports: { kinds: [MemoryLog] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryLog }
-capability: Telo.Provider
 extends: Alarm.Log

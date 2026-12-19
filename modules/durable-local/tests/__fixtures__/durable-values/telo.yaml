@@ -25,7 +25,7 @@ kind: Telo.Definition
 metadata:
   name: Tally
   description: Returns a map keyed by integers, which no manifest literal can express.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/durable-values.mjs&local_path=./nodejs/src/index.ts#tally
 schema:

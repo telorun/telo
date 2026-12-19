@@ -8,7 +8,7 @@ metrics:
 ---
 kind: Telo.Definition
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/sink.mjs#store]
 schema: { type: object, additionalProperties: false }
 ---

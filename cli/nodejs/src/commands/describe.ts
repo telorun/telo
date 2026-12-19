@@ -8,7 +8,7 @@ import { renderOutline } from "../outline-text.js";
 /**
  * `telo describe <manifest>` — what an application or library does, read from
  * its manifest with nothing booted: the analysis's outline, as text or as the
- * `outlineVersion: 2` document under `-o json`. A manifest `telo check` refuses
+ * `outlineVersion: 3` document under `-o json`. A manifest `telo check` refuses
  * has no outline: its errors are printed instead, and the command exits 1.
  */
 async function runDescribe(argv: { manifest: string }): Promise<void> {

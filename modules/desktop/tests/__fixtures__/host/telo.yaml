@@ -9,7 +9,7 @@ exports: { kinds: [Host, Frames, Send, Recorder, Calls] }
 ---
 kind: Telo.Definition
 metadata: { name: Host }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./fixture-host.mjs&local_path=./src/index.ts#Host]
 schema:
   type: object
@@ -25,7 +25,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Frames }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./fixture-host.mjs&local_path=./src/index.ts#Frames]
 schema:
   type: object
@@ -35,7 +35,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Send }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./fixture-host.mjs&local_path=./src/index.ts#Send]
 schema:
   type: object
@@ -45,13 +45,13 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Recorder }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./fixture-host.mjs&local_path=./src/index.ts#Recorder]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Calls }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./fixture-host.mjs&local_path=./src/index.ts#Calls]
 schema:
   type: object

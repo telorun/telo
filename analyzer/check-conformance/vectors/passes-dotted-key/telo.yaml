@@ -3,7 +3,7 @@ metadata: { name: Passes }
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Type
+extends: Telo.Type
 inputType:
   type: object
   additionalProperties: false
@@ -12,7 +12,7 @@ schema: { type: object, additionalProperties: false, properties: { property: { t
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false

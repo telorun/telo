@@ -176,7 +176,7 @@ An exported `Telo.JsonSchema` instance, `{ state: completed | failed | cancelled
 
 ## RecordStream.OnComplete (deprecated)
 
-Declaring it reports `DEPRECATED_KIND`, naming `RecordStream.EndHandler` as its replacement; it keeps working unchanged. It forwards a stream and calls its handler once with `{ records, context }` **only** when the input runs to its end — not when the input errors or its consumer stops — so a failed or cancelled stream leaves no trace. Its handler's arguments are fixed by the controller and are not checked against the handler's contract. There is no automatic migration, because the replacement's handler is called with an `inputs:` map and runs on every ending: move to `EndHandler`, map `records` and `context` onto what the handler takes, and branch on `outcome.state` where the handler should only act on completion.
+Declaring it reports `DEPRECATED_KIND`, naming `RecordStream.EndHandler` as its replacement; its handler must be a `Telo.Operation` (a task is refused). It forwards a stream and calls its handler once with `{ records, context }` **only** when the input runs to its end — not when the input errors or its consumer stops — so a failed or cancelled stream leaves no trace. Its handler's arguments are fixed by the controller and are not checked against the handler's contract. There is no automatic migration, because the replacement's handler is called with an `inputs:` map and runs on every ending: move to `EndHandler`, map `records` and `context` onto what the handler takes, and branch on `outcome.state` where the handler should only act on completion.
 
 ## RecordStream.Journal — resumable, offset-addressable replay
 

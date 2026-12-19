@@ -109,7 +109,7 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 
 | Working in | Read |
 |---|---|
-| `analyzer/nodejs/` (and kind semantics anywhere) | `analyzer/nodejs/CLAUDE.md` — kinds, capabilities, needs, invocation contract, CEL scope, every `x-telo-*` annotation, host paths, texts, `requires:` |
+| `analyzer/nodejs/` (and kind semantics anywhere) | `analyzer/nodejs/CLAUDE.md` — kinds, roles, needs, invocation contract, CEL scope, every `x-telo-*` annotation, host paths, texts, `requires:` |
 | `analyzer/nodejs/src/migrations/`, `analyzer/nodejs/src/release/` | their own `CLAUDE.md` |
 | `kernel/nodejs/` | `kernel/nodejs/CLAUDE.md` — internals, lifecycle, effects, host values, needs at runtime, layered artifacts (+ the analyzer guide) |
 | `kernel/rust/`, `cel/rust/`, `message-format/rust/`, `release/rust/` | the crate's `README.md` (+ the Node twin's guide for semantics) |
@@ -150,7 +150,7 @@ A runnable entry point; **never** imported.
 - `metadata.name` — PascalCase, no dot; becomes the kind prefix. Directory and npm names stay kebab-case.
 - `include` — partials loaded into the same module scope (no module docs, imports or definitions in them). (`lifecycle` is accepted and read by nothing on an Application; it is a library field.)
 - `imports` — alias-keyed map of a source string or `{ source, variables?, secrets?, needs?, runtime? }`. Aliases share one namespace with resources and the module name.
-- `targets` — the boot sequence: a `!ref` to a Runnable / Service, `{ ref, when? }`, or an inline invoke step. **The kernel runs only what `targets:` names** — no Service starts on init.
+- `targets` — the boot sequence: a `!ref` to an executable or a service, `{ ref, when? }`, or an inline invoke step. **The kernel runs only what `targets:` names** — no Service starts on init.
 - `variables` / `secrets` — each binds `env:` and/or (variables) `arg:`, plus `type:`, optional `default:` and JSON Schema keywords. The command line belongs to the root Application (`telo run [options] <path> [arguments]`, read against `arg:` bindings); no controller reads argv. Spec `kernel/specs/application-arguments.md`.
 - `ports` — inbound ports a host knows before boot, read as `ports.X`.
 - `logging` / `tracing` / `translations` / `timeZone` — Application-only; only sinks and catalogs listed here attach.
@@ -173,30 +173,33 @@ Loaded **only** as an imported dependency.
 
 ### Other built-in documents
 
-- `Telo.Definition` — registers `<module>.<Name>`: `capability`, `extends` (an abstract or a concrete kind; `Self.<Kind>` for the library's own), `base` (CEL mapping the child onto the inherited controller's config), `controllers`, `schema`, `status`, `inputType` / `outputType`, template bodies (`resources` / `invoke` / `run` / `provide` / `targets`). Resource validation injects only `kind` and `metadata` — every other top-level field must be declared in the kind's `schema`. Guides `docs/extend/kind-inheritance.md`, `docs/extend/templated-definitions.md`.
+- `Telo.Definition` — registers `<module>.<Name>`: `extends` (what the kind is: a role, an abstract or a concrete kind; `Self.<Kind>` for the library's own), `base` (CEL mapping the child onto the inherited controller's config), `controllers`, `schema`, `status`, `inputType` / `outputType`, template bodies (`resources` / `invoke` / `run` / `provide` / `targets`). Resource validation injects only `kind` and `metadata` — every other top-level field must be declared in the kind's `schema`. Guides `docs/extend/kind-inheritance.md`, `docs/extend/templated-definitions.md`.
 - `Telo.Abstract` — a non-instantiable contract. To reuse a controller under a friendlier schema, `extends` the concrete kind with `base:`.
 - `Telo.NeedType` — a kind a module can ask for (`fields`, `parameters`, `version`, `features`, `supply: root`, `unique`). Kernel-declared ones: `Telo.PublicUrl` / `Telo.PublicHostPattern` (public addresses), `Telo.DesktopHost`, `Telo.DurableDirectory`, `Telo.GeneratedSecretKey` / `Telo.GeneratedPassword`. Guide `docs/extend/need-types.md`.
 - `Telo.CelEnvironment` — an evaluator outside the kernel (a browser renderer) that `x-telo-eval: { mode: delegated }` fields delegate to.
-- Built-in invocables: `Telo.Sequence` (ordered steps behind a contract, `with:` scope), `Telo.Value` (returns a CEL-shaped value), `Telo.OpenUrl` (asks the host to open a URL). `Telo.Target` is the built-in `Telo.Service` naming what to start, in order, in the `targets:` grammar; an instance starts at most once per kernel.
+- Built-in operations: `Telo.Sequence` (ordered steps behind a contract, `with:` scope), `Telo.Value` (returns a CEL-shaped value), `Telo.OpenUrl` (asks the host to open a URL). `Telo.Target` is the built-in `Telo.Service` naming what to start, in order, in the `targets:` grammar; an instance starts at most once per kernel.
 
-## Capabilities
+## Roles
 
-**The roster is closed** — a capability names a lifecycle a kernel implements, so no module adds one.
+`extends: X` means "this kind is an X", everywhere X is accepted, transitively. Every kind reaches exactly one built-in **role** along that chain (`KIND_ROLE_MISSING` otherwise), and it cannot change further down. **The roster is closed** — a role names a lifecycle a kernel implements, so no module adds one. Each role declares its `entryPoint`, the one method the kernel dispatches; every reader that needs to know how a kind is entered reads it, never a role's name.
 
-- `Telo.Service` — `init()` + `run()`; long-lived servers, pools
-- `Telo.Runnable` — `run()`; one-shot tasks
-- `Telo.Invocable` — `invoke(inputs)`; request handlers
-- `Telo.Provider` — `init()` + optional `provide()`; config / secret / value sources; all fields implicitly compile-evaluated
-- `Telo.Mount` — mounted into a Service
-- `Telo.Sink` — a record stream the runtime writes to directly
-- `Telo.Type` — pure schema, no runtime instance
-- `Telo.Callable` — a synchronous function reached from CEL (`Self.fn(x)`, `<Alias>.fn(x)`); `Telo.Function` is the CEL-bodied one. Guide `docs/extend/cel-functions.md`.
+| Role | `entryPoint` | What it is |
+|---|---|---|
+| `Telo.Operation` (under `Telo.Executable`) | `invoke` | Called with inputs, answers outputs |
+| `Telo.Task` (under `Telo.Executable`) | `run` | One-shot work, awaited; returns what undoes it |
+| `Telo.Service` | `start` | Long-lived servers and pools; started at boot or by a target, never called |
+| `Telo.Provider` | `provide` | Config / secret / value sources; all fields implicitly compile-evaluated |
+| `Telo.Mount` | `mount` | Mounted into a service |
+| `Telo.Sink` | `write` | A record stream the runtime writes to |
+| `Telo.Type` | `none` | A pure shape, no runtime instance |
+| `Telo.Callable` | `call` | A synchronous function reached from CEL (`Self.fn(x)`, `<Alias>.fn(x)`); `Telo.Function` is the CEL-bodied one. Guide `docs/extend/cel-functions.md` |
+| `Telo.Template` | `none` | The built-in documents |
 
-A kind's role is its `capability:` or the nearest along `extends:` (`extends: Telo.Invocable` alone gives that role); `capability:` adds no `extends:` edge. `Telo.Executable` is a slot constraint accepting any kind whose capability is `Telo.Invocable` or `Telo.Runnable`, not a capability; `Telo.Template` is the role of built-in documents.
+`Telo.Executable` is the parent of `Telo.Operation` and `Telo.Task`, has no entry point, and like `Telo.Template` cannot be extended by a module kind (`EXTENDS_NOT_DECLARABLE`). The spellings `capability:`, `Telo.Invocable` and `Telo.Runnable` are migrated at load (`CAPABILITY_REMOVED`, `ROLE_RENAMED`).
 
 ## Lifecycle & value flow
 
-- **Capability governs wiring, not dispatch**: a resource that must be both started and invoked is two kinds.
+- **Dispatch is nominal**: the kernel enters a kind only through its role's `entryPoint`, never a method the controller merely happens to have. A resource that must be both a service and something called is two kinds. A bare `targets:` entry takes an executable or a service; an operation there is invoked once with `{}`.
 - **Observable side effects belong in `run()`, never `init()`.** `init()` may allocate but performs no externally visible I/O. Exception: a `Telo.Provider` may acquire external resources in `init()` when each acquisition's inverse releases it completely.
 - **`init()` and `run()` RETURN what undoes them** (a `ctx.effect(reason, body)` chain); there is no `teardown()`. Spec `kernel/specs/revertible-effects.md`.
 - **Configured state is pulled, observed state is pushed**: `snapshot()` returns configuration; `ctx.setStatus(...)` reports observed state against the declared `status:` block, which a templated kind derives from its entries with `observed:`.
@@ -271,7 +274,7 @@ Each package guide carries its own fuller list.
 `metadata.description` on a `Telo.Library` and every kind doc is **hub search text**, read by someone who does not yet know the module exists.
 
 - Say what it does in terms of the problem, with the vocabulary a searcher would type; one paragraph, ~40–60 words.
-- No kind or capability names, no backend or implementation names, no contrast with sibling modules, no wording that only makes sense against history.
+- No kind or role names, no backend or implementation names, no contrast with sibling modules, no wording that only makes sense against history.
 - A kind's description states the operation and its contract (inputs, outputs, failure) in two or three sentences; a field's in one or two. Rationale goes in `docs/`; a YAML comment holds only a non-obvious why, in at most three lines.
 - **Whenever you edit a manifest, trim its descriptions and comments to this rule across the whole file**, moving what is worth keeping to `docs/`.
 

@@ -3,7 +3,8 @@ metadata: { name: PricedLib }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-thing?local_path=./rust#thing"]
 ---
 kind: Self.Thing
 metadata: { name: priced, description: "costs ${{ 5" }

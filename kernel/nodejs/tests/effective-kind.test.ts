@@ -53,7 +53,7 @@ describe("a kind's meaning along extends is a query, not a stamp", () => {
       schema: { properties: { times: { type: "integer" } } },
       status: { properties: { count: { type: "integer" } } },
       throws: { codes: { REPORTER_FAILED: expect.anything() } },
-      capability: "Telo.Provider",
+      role: "Telo.Provider",
     });
     await kernel.teardown();
   });

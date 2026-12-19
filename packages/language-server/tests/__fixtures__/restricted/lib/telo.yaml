@@ -14,6 +14,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Lookup
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme-lookup@1.0.0]
 schema:
   type: object

@@ -11,7 +11,7 @@ metadata:
     render one with arguments into messages. Connect over Streamable HTTP with managed
     sessions, or by spawning the server as a child process and speaking JSON-RPC over
     its stdio — the calls are the same either way.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "0.129.0 first exports the SDK retry helpers `HttpClient.retry` runs on; 0.128.0 fails at controller load (no `isRetryable`); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -27,7 +27,7 @@ metadata:
     A connection to an MCP server that carries JSON-RPC requests and returns the
     result payload. Each transport handles its own framing, session lifecycle and
     negotiation, so callers issue the same request whatever the connection is.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -57,7 +57,7 @@ metadata:
     Supplies the MCP session id to send with each request, for endpoints where the
     session is issued elsewhere — a stored secret, a per-caller lookup, a token
     exchange. When one is supplied the connection never performs its own handshake.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -74,7 +74,6 @@ metadata:
     Connects to a remote MCP endpoint over Streamable HTTP, performing the initial
     handshake, caching the session and re-establishing it when the server rejects it.
     Where sessions are issued elsewhere, it forwards a supplied one instead.
-capability: Telo.Invocable
 extends: Self.Client
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-client.mjs&local_path=./nodejs/src/index.ts#HttpClientController]
 schema:
@@ -133,7 +132,6 @@ metadata:
     standard input and output. The process is the session: it starts with the
     resource, gets a chosen command, arguments and environment, and is shut down
     gracefully on teardown.
-capability: Telo.Invocable
 extends: Self.Client
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-client.mjs&local_path=./nodejs/src/index.ts#StdioClientController]
 schema:
@@ -181,7 +179,7 @@ metadata:
     Calls a named tool on a connected MCP server with an arguments object and returns
     its content blocks — text, images, audio, or linked and embedded resources. A tool
     that reports failure raises instead of returning.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-client.mjs&local_path=./nodejs/src/index.ts#ToolsCallController]
 schema:
   type: object
@@ -279,7 +277,7 @@ metadata:
   description: >-
     Lists the tools a connected MCP server advertises, each with its name, description
     and the JSON Schema of the arguments it accepts.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/mcp-client.mjs&local_path=./nodejs/src/index.ts#ToolsListController]
 schema:
   type: object

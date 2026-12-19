@@ -6,6 +6,5 @@ imports: { AbstractLib: ./abstract-lib.yaml }
 # named `DoesNotExist`.
 kind: Telo.Definition
 metadata: { name: Orphan }
-capability: Telo.Invocable
 extends: AbstractLib.DoesNotExist
 schema: { type: object, properties: {} }

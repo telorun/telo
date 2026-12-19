@@ -23,20 +23,16 @@ metadata:
   description: >-
     Names a browser entry and one of its exports. Invoked, it reports what the
     named entries and its own module's shell entry resolve to.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Widget
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Widget]
 schema:
   type: object
   additionalProperties: false
   required: [entry, export]
   properties:
     entry: { type: string }
-    export:
-      type: string
-      x-telo-browser-export: { entry: /entry }
-    beside:
-      type: string
+    export: { type: string, x-telo-browser-export: { entry: /entry } }
+    beside: { type: string }
 ---
 # A kind accepting one generation of browser entry and supplying one host
 # specifier. Its `entry` may be computed, which `telo check` leaves to creation.
@@ -46,20 +42,14 @@ metadata:
   description: >-
     Names an export of a browser entry written against the fixture's control
     generation that imports nothing from its host but the fixture runtime.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Widget
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Widget]
 schema:
   type: object
   additionalProperties: false
   required: [entry, export]
   properties:
-    entry:
-      type: string
-      x-telo-eval: compile
+    entry: { type: string, x-telo-eval: compile }
     export:
       type: string
-      x-telo-browser-export:
-        entry: /entry
-        abi: [fixture_controls-1]
-        external: ["@fixture/runtime"]
+      x-telo-browser-export: { entry: /entry, abi: [fixture_controls-1], external: ["@fixture/runtime"] }

@@ -1,0 +1,12 @@
+units:
+  modules/queue: Added
+body: >-
+  `Queue.Consumer` is a named shape instead of an abstract kind.
+
+
+  - Breaking: `Queue.Consumer` can no longer be named by `extends:` or a slot; name
+  `Queue.Worker`, `Queue.Drain`, `Telo.Service` or `Telo.Task`.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

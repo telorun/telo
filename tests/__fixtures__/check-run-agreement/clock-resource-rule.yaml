@@ -5,7 +5,7 @@ metadata: { name: ClockResourceRule }
 ---
 kind: Telo.Definition
 metadata: { name: Deadline }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties: { until: { x-telo-type: Telo.Timestamp } }

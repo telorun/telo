@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/echo.mjs#echo]
 schema:
   type: object

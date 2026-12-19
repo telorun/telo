@@ -23,8 +23,8 @@ import type { AliasResolver } from "./alias-resolver.js";
 import { type KindSpeller, kindScopeOf, printKind, printedKindOf, quoteKind, quotedKindFor, printedModuleName } from "./kind-spelling.js";
 import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
-import { inheritedCapability } from "./extends-resolution.js";
-import { isRosterEntry, rolesUnder } from "./capability-roster.js";
+import { kindRole } from "./extends-resolution.js";
+import { isRosterEntry, rolesUnder } from "./role-roster.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { acceptsInline } from "./normalize-inline-resources.js";
@@ -239,11 +239,31 @@ export function kindSatisfies(
   return registry.isAssignable(resolved, registry.resolveRef(targetKind) ?? targetKind, isDeclaration);
 }
 
-/** `'Telo.Invocable' or 'Telo.Runnable'` — the capabilities a slot naming a
- *  roster entry takes, each as `quote` writes it. */
-function takenCapabilities(entry: string, quote: (role: string) => string): string {
-  const roles = rolesUnder(entry).map(quote);
+/** `a 'Telo.Operation' or a 'Telo.Task'` — the roles under roster entry
+ *  `entry`, each as `quote` writes it. */
+function takenRoles(entry: string, quote: (role: string) => string): string {
+  const roles = rolesUnder(entry).map((role) => `a ${quote(role)}`);
   return roles.length <= 1 ? (roles[0] ?? "") : `${roles.slice(0, -1).join(", ")} or ${roles[roles.length - 1]}`;
+}
+
+/**
+ * Why a referent of role `role` fits no slot naming roster entries `targets`:
+ * the role it extends, the roles the slot names, and what each one standing for
+ * several roles (`Telo.Executable`) takes. One sentence however many roles the
+ * slot names. `referent` is the referent's kind as the reading file spells it.
+ */
+export function roleSlotMismatch(
+  referent: string,
+  role: string | undefined,
+  targets: readonly string[],
+  quote: (kind: string) => string,
+): string {
+  const named = targets.map(quote).join(" or ");
+  const what = role === undefined ? `${referent} reaches no role` : `${referent} extends ${quote(role)}`;
+  const takes = targets
+    .filter((target) => rolesUnder(target).length > 1 || !rolesUnder(target).includes(target))
+    .map((target) => `${quote(target)} takes ${takenRoles(target, quote)}`);
+  return `${what}, not ${named}${takes.length > 0 ? ` — ${takes.join("; ")}` : ""}`;
 }
 
 /** A JSON Schema node's type, as a reader names it. */
@@ -287,9 +307,7 @@ function acceptedAtSlot(
   });
   const ofKinds = kinds
     .map((k) =>
-      isRosterEntry(k.canonical)
-        ? `a kind whose capability is ${takenCapabilities(k.canonical, (role) => role)}`
-        : k.abstract
+      k.abstract
           ? `a kind extending ${k.written}`
           : `kind ${k.written} or one extending it`,
     )
@@ -338,26 +356,24 @@ function checkKind(
     // and which is nonetheless perfectly identified.
     registry.resolve(resolved) === undefined;
   const errors: string[] = [];
+  const targets: string[] = [];
   for (const refStr of entry.refs) {
     const targetKind = registry.resolveRef(refStr);
     if (!targetKind) return [];
-    const targetDef = registry.resolve(targetKind);
-    if (!targetDef) return [];
+    if (!registry.resolve(targetKind)) return [];
     if (!unknownAlias && kindSatisfies(resolved, targetKind, registry, isDeclaration)) return [];
-    // What this kind IS, beside what would fit: its effective capability is
-    // the half the author acts on ('Telo.Invocable' at a boot target points
-    // at an invoke step), so it is stated whatever follows.
-    const capability = inheritedCapability(registry.resolve(resolved), (k) => registry.resolve(k));
-    const ownRole = capability ? ` (capability '${capability}')` : "";
-    if (isRosterEntry(targetKind)) {
-      // A roster entry takes kinds by role, so the fix is the capability.
-      const target = quoteKind(targetKind, reader);
-      errors.push(
-        `${referentKind}${ownRole} does not implement ${target} — ${target} takes a kind whose capability is ` +
-          takenCapabilities(targetKind, (role) => quoteKind(role, reader)),
-      );
-      continue;
-    }
+    targets.push(targetKind);
+  }
+  // What this kind IS, beside what would fit: its role is the half the author
+  // acts on, so it is stated whatever follows.
+  const role = kindRole(registry.resolve(resolved), (k) => registry.resolve(k));
+  // A slot naming roles only takes kinds by role: one sentence for all of them.
+  if (!unknownAlias && targets.every(isRosterEntry)) {
+    return [roleSlotMismatch(referentKind, role, targets, (k) => quoteKind(k, reader))];
+  }
+  const ownRole = role ? ` (role '${role}')` : "";
+  for (const targetKind of targets) {
+    const targetDef = registry.resolve(targetKind)!;
     const subtypes = registry.assignableKinds(targetKind).filter(
       (d) => `${d.metadata.module}.${d.metadata.name}` !== targetKind,
     );

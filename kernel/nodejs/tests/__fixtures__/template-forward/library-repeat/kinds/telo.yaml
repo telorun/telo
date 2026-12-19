@@ -9,7 +9,7 @@ exports: { kinds: [Item, Holder, Relay, Entry, Api, Board] }
 ---
 kind: Telo.Definition
 metadata: { name: Item }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { label: { type: string } } }
 resources:
   - { kind: Telo.Value, metadata: { name: read }, value: !cel "self.label" }
@@ -17,7 +17,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -30,7 +30,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Relay }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { holder: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
@@ -40,7 +40,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Entry }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [item]
@@ -51,7 +51,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { holder: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
@@ -73,7 +73,7 @@ invoke: !ref collect
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { relay: { x-telo-ref: { kind: Self.Relay, use: dependency } } }

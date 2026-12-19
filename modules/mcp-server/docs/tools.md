@@ -1,5 +1,5 @@
 ---
-description: "Mcp.Tools — passive bundle of tool entries dispatched via tools/call. Each entry maps an MCP envelope to any Telo.Invocable handler via CEL adapters."
+description: "Mcp.Tools — passive bundle of tool entries dispatched via tools/call. Each entry maps an MCP envelope to any Telo.Operation handler via CEL adapters."
 sidebar_label: Mcp.Tools
 ---
 
@@ -24,7 +24,7 @@ entries:
       type: object
       properties: { ... }
       required: [...]
-    handler: <ref to a Telo.Invocable>
+    handler: <ref to a Telo.Operation>
     inputs:                           # CEL: MCP request → handler input
       <handlerField>: !cel "request.arguments.<x>"
     result:                           # CEL: handler output → CallToolResult

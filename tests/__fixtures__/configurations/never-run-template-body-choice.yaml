@@ -7,7 +7,8 @@ targets: [!ref wrapped]
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 status: { type: object, properties: { done: { type: boolean } } }
 ---
@@ -16,7 +17,7 @@ metadata: { name: job }
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Telo.Sequence
@@ -27,7 +28,7 @@ resources:
           if: !cel "variables.flag1"
           then: !cel "resources.job.status.done"
           else: false
-run: !ref inner
+targets: [!ref inner]
 ---
 kind: Self.Wrapper
 metadata: { name: wrapped }

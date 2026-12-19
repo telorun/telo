@@ -4,7 +4,7 @@
     "name": "Target",
     "description": "Starts a set of services and one-shot tasks in a fixed order as one unit, so an application starts a whole stack a library provides with a single boot entry. Each entry starts once, in order; its run ends when the last entry has started, and a failing entry stops the ones after it."
   },
-  "capability": "Telo.Service",
+  "extends": "Telo.Service",
   "schema": {
     "type": "object",
     "additionalProperties": false,
@@ -19,7 +19,7 @@
         "items": {
           "x-telo-ref": {
             "kind": [
-              "Telo.Runnable",
+              "Telo.Executable",
               "Telo.Service"
             ],
             "use": "call"
@@ -56,7 +56,7 @@
                 "ref": {
                   "x-telo-ref": {
                     "kind": [
-                      "Telo.Runnable",
+                      "Telo.Executable",
                       "Telo.Service"
                     ],
                     "use": "call"

@@ -70,7 +70,7 @@ class MyModel implements EmbeddingModel {
 }
 ```
 
-Then declare the kind with `extends: Embedding.Model` and a `Telo.Provider` capability, pointing `controllers` at your package. The `queryPrompt` / `passagePrompt` fields come with the `extends` — you do not redeclare them in your schema. `applyEmbeddingPrompt` returns the texts unchanged when neither is set, so a backend for a symmetric model needs no branching. See `openai` for a reference implementation.
+Then declare the kind with `extends: Embedding.Model` (a `Telo.Provider` through it), pointing `controllers` at your package. The `queryPrompt` / `passagePrompt` fields come with the `extends` — you do not redeclare them in your schema. `applyEmbeddingPrompt` returns the texts unchanged when neither is set, so a backend for a symmetric model needs no branching. See `openai` for a reference implementation.
 
 ## Available backends
 

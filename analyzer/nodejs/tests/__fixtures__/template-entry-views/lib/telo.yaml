@@ -3,44 +3,39 @@
 # the wrong kind, `Shared` and `Hidden` through a presentation of this library,
 # exported and not.
 kind: Telo.Library
-metadata:
-  name: EntryViews
-  version: 1.0.0
+metadata: { name: EntryViews, version: 1.0.0 }
 exports:
   kinds: [Source, Layout, Admin, Crossed, Shared, Hidden]
   resources: [shared, sharedSource]
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./views.mjs#Source]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    filters: { type: array, items: { type: string } }
+  properties: { filters: { type: array, items: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Presentation }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./views.mjs#Presentation]
 schema:
   type: object
   additionalProperties: false
   required: [source]
-  properties:
-    source: { x-telo-ref: { kind: Self.Source, use: dependency } }
+  properties: { source: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 ---
 kind: Telo.Definition
 metadata: { name: Layout }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./views.mjs#Layout]
 schema:
   type: object
   additionalProperties: false
   required: [group]
-  properties:
-    group: { type: string }
+  properties: { group: { type: string } }
   x-telo-referrer-rules:
     - referrer: Self.Listing
       resolve: [/presentation/source]
@@ -50,8 +45,9 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Listing }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./views.mjs#Listing]
+outputType: { type: object }
 schema:
   type: object
   additionalProperties: false
@@ -62,7 +58,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -82,7 +78,7 @@ provide: !ref listing
 ---
 kind: Telo.Definition
 metadata: { name: Crossed }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -102,13 +98,12 @@ provide: !ref listing
 ---
 kind: Telo.Definition
 metadata: { name: Shared }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
   required: [layout]
-  properties:
-    layout: { x-telo-ref: { kind: Self.Layout, use: call } }
+  properties: { layout: { x-telo-ref: { kind: Self.Layout, use: call } } }
 resources:
   - kind: Self.Listing
     metadata: { name: listing }
@@ -118,13 +113,12 @@ provide: !ref listing
 ---
 kind: Telo.Definition
 metadata: { name: Hidden }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
   required: [layout]
-  properties:
-    layout: { x-telo-ref: { kind: Self.Layout, use: call } }
+  properties: { layout: { x-telo-ref: { kind: Self.Layout, use: call } } }
 resources:
   - kind: Self.Listing
     metadata: { name: listing }

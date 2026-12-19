@@ -6,7 +6,6 @@ exports: { kinds: [Driver, ScriptCheck] }
 ---
 kind: Telo.Definition
 metadata: { name: Driver }
-capability: Telo.Provider
 extends: Probes.Host
 schema:
   type: object
@@ -14,5 +13,4 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: ScriptCheck }
-capability: Telo.Provider
 extends: Probes.Check

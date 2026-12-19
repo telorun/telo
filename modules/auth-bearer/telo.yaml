@@ -26,7 +26,6 @@ metadata:
     configured, not revoked and bound to its sender's key or client certificate.
     Answers with the caller or a refusal carrying the challenge; an unreachable
     key source or endpoint is a thrown error.
-capability: Telo.Invocable
 extends: Auth.Verifier
 inputType:
   kind: Telo.JsonSchema
@@ -152,7 +151,6 @@ metadata:
     type, with optional revocation and DPoP or certificate binding. Answers with
     the caller built from the token's claims, or a refusal naming why and the
     challenge to send back. Unreachable keys are a thrown error.
-capability: Telo.Invocable
 extends: Self.AccessTokenVerifier
 controllers: [pkg:telo/local/js?path=./nodejs/auth-bearer.mjs&local_path=./nodejs/src/index.ts#JwtController]
 throws:
@@ -210,7 +208,6 @@ metadata:
     token is refused; an active one is checked for issuer, audience, expiry and
     optionally revocation and DPoP or certificate binding. Answers may be cached
     up to the token's expiry. An unreachable endpoint is a thrown error.
-capability: Telo.Invocable
 extends: Self.AccessTokenVerifier
 controllers: [pkg:telo/local/js?path=./nodejs/auth-bearer.mjs&local_path=./nodejs/src/index.ts#IntrospectionController]
 throws:
@@ -259,7 +256,7 @@ metadata:
     reading the same store refuses it from its next request. The record lives
     until the token would have expired anyway; a later revocation never shortens
     an earlier one.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/auth-bearer.mjs&local_path=./nodejs/src/index.ts#RevokeController]
 throws:
   codes:

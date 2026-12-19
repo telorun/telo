@@ -40,11 +40,10 @@ exports: { kinds: [SourceBase, FromBasic, Verifier, Server, OpBase, Op, Caller, 
 ---
 kind: Telo.Abstract
 metadata: { name: SourceBase }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: FromBasic }
-capability: Telo.Invocable
 extends: Self.SourceBase
 ${CONTROLLER}
 schema: { type: object, additionalProperties: false, properties: {} }
@@ -52,7 +51,7 @@ outputType: !ref Shapes.Basic
 ---
 kind: Telo.Definition
 metadata: { name: Verifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 ${CONTROLLER}
 schema: { type: object, additionalProperties: false, properties: {} }
 inputType:
@@ -61,7 +60,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 ${CONTROLLER}
 schema:
   type: object
@@ -78,11 +77,10 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: OpBase }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Op }
-capability: Telo.Invocable
 extends: Self.OpBase
 ${CONTROLLER}
 schema: { type: object, additionalProperties: false, properties: {} }
@@ -90,7 +88,7 @@ inputType: !ref Shapes.Pair
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Invocable
+extends: Telo.Operation
 ${CONTROLLER}
 schema:
   type: object
@@ -101,14 +99,14 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: Abs }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType:
   kind: Telo.JsonSchema
   schema: { type: object, required: [out], properties: { out: !ref Shapes.Pair } }
 ---
 kind: Telo.Abstract
 metadata: { name: Fn }
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: x
     schema: !ref Shapes.Pair
@@ -117,7 +115,7 @@ returns:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 ${CONTROLLER}
 schema:
   type: object
@@ -127,7 +125,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Invocable
+extends: Telo.Operation
 ${CONTROLLER}
 schema:
   type: object
@@ -201,7 +199,6 @@ inputs: { a: "x" }
     expect(
       await errors(`kind: Telo.Definition
 metadata: { name: Impl }
-capability: Telo.Invocable
 extends: Lib.Abs
 ${CONTROLLER}
 schema: { type: object, properties: {} }
@@ -234,7 +231,7 @@ fn: !ref format
     expect(
       await errors(`kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { value: { type: string } } }
 resources:
   - kind: Lib.Box

@@ -7,7 +7,7 @@ exports: { kinds: [Mark, Read] }
 ---
 kind: Telo.Definition
 metadata: { name: Mark, description: Marks the process this kernel runs in. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./isolation-probe.mjs&local_path=./isolation-probe.ts#Mark]
 schema: { type: object, additionalProperties: false }
 ---
@@ -15,7 +15,7 @@ kind: Telo.Definition
 metadata:
   name: Read
   description: Answers whether the process this kernel runs in carries the mark.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./isolation-probe.mjs&local_path=./isolation-probe.ts#Read]
 outputType:
   kind: Telo.JsonSchema

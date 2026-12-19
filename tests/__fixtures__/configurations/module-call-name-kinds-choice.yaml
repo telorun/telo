@@ -7,7 +7,7 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Alpha }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -19,7 +19,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Beta }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

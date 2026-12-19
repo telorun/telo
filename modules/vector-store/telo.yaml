@@ -10,6 +10,7 @@ metadata:
     query for the nearest neighbours of a vector with scores, and delete by id or by a
     metadata filter. The retrieval half of a RAG pipeline — the embedding itself
     happens upstream.
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Store, Record, Match, Removal]
   # The entry point a dependent module's controller bundle resolves
@@ -73,7 +74,7 @@ metadata:
     A configured vector index that holds embeddings with their ids and metadata. It
     owns the similarity metric and the vector dimension, and enforces that every
     written vector matches, so writes and queries agree on one geometry.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # VectorStore.Record — upsert vectors with ids + metadata. Batch-first; the
 # same kind handles one or many.
@@ -83,7 +84,7 @@ metadata:
   description: >-
     Writes a batch of vectors into the index, each with an id and optional metadata,
     replacing any entry that already has that id. Returns the ids written, in order.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/vector-store.mjs&local_path=./nodejs/src/index.ts#Record]
 inputType:
   kind: Telo.JsonSchema
@@ -137,7 +138,7 @@ metadata:
     Finds the entries nearest to a query vector and returns them with similarity
     scores and metadata, limited to a chosen number and optionally narrowed by a
     metadata filter first.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/vector-store.mjs&local_path=./nodejs/src/index.ts#Match]
 inputType:
   kind: Telo.JsonSchema
@@ -199,7 +200,7 @@ metadata:
   description: >-
     Deletes entries from the index by id, by a metadata filter, or both, and reports
     how many were removed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/vector-store.mjs&local_path=./nodejs/src/index.ts#Removal]
 inputType:
   kind: Telo.JsonSchema

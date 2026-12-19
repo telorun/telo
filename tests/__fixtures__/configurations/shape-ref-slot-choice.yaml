@@ -11,4 +11,4 @@ schema:
   properties:
     x: !if
       if: !cel "variables.flag1"
-      then: { x-telo-ref: { kind: Telo.Invocable } }
+      then: { x-telo-ref: { kind: Telo.Operation } }

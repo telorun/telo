@@ -24,7 +24,7 @@ schema: !if
 ---
 kind: Telo.Abstract
 metadata: { name: Step }
-capability: Telo.Invocable
+extends: Telo.Operation
 outputType:
   type: object
   required: [v]
@@ -37,6 +37,5 @@ outputType:
 kind: Telo.Definition
 metadata: { name: Narrow }
 extends: Self.Step
-capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Narrow]
 outputType: { type: object, required: [v], properties: { v: { type: string } } }

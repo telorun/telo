@@ -1,30 +1,22 @@
 # Literal and generated map entries: a splice beside a literal key.
 kind: Telo.Library
-metadata:
-  name: Records
-imports:
-  Run: ../../../../../modules/run
-exports:
-  kinds: [Columns]
+metadata: { name: Records }
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Columns] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Columns
-capability: Telo.Invocable
+metadata: { name: Columns }
+extends: Telo.Operation
 schema:
   type: object
   properties:
     fields:
       type: object
-      additionalProperties:
-        type: object
-        properties:
-          type: { type: string, enum: [integer, text] }
+      additionalProperties: { type: object, properties: { type: { type: string, enum: [integer, text] } } }
     mode: { type: string, enum: [a, b] }
 resources:
   - kind: Telo.Value
-    metadata:
-      name: columns
+    metadata: { name: columns }
     value:
       id: integer
       ...: !for-each
@@ -34,34 +26,26 @@ resources:
 invoke: !ref columns
 ---
 kind: Telo.Definition
-metadata:
-  name: Table
-capability: Telo.Invocable
+metadata: { name: Table }
+extends: Telo.Operation
 schema:
   type: object
   properties:
     columns:
       type: object
-      properties:
-        id: { type: string, enum: [integer] }
-      patternProperties:
-        "^x_": { type: string }
+      properties: { id: { type: string, enum: [integer] } }
+      patternProperties: { "^x_": { type: string } }
       additionalProperties: false
 ---
 kind: Telo.Definition
-metadata:
-  name: Typed
-capability: Telo.Invocable
+metadata: { name: Typed }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    fields:
-      type: object
-      additionalProperties: { type: string }
+  properties: { fields: { type: object, additionalProperties: { type: string } } }
 resources:
   - kind: Self.Table
-    metadata:
-      name: fits
+    metadata: { name: fits }
     columns:
       id: integer
       ...: !for-each
@@ -69,8 +53,7 @@ resources:
         key: !cel "'x_' + each.key"
         emit: !cel "each.value"
   - kind: Self.Table
-    metadata:
-      name: fitsNone
+    metadata: { name: fitsNone }
     columns:
       id: integer
       ...: !for-each

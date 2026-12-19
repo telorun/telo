@@ -64,7 +64,7 @@ it("lists a declarable built-in kind in the model and serves its schema and new 
   const host = await opened();
   const model = await host.request("telo/viewModel", { owner: canonical(OWNER) });
   const listed = model.moduleGraph.kinds.find((k: { id: string }) => k.id === "Telo.Sequence");
-  expect(listed).toMatchObject({ name: "Sequence", module: "Telo", own: false, builtin: true, capability: "Telo.Runnable" });
+  expect(listed).toMatchObject({ name: "Sequence", module: "Telo", own: false, builtin: true, role: "Telo.Operation" });
   const answer = await kindSchema(host, "Telo.Sequence");
   expect(answer.schema.properties.steps).toBeDefined();
   expect(answer.newDeclaration).toEqual({ steps: [] });

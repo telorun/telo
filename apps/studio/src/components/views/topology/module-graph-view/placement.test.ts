@@ -49,8 +49,8 @@ describe("placement", () => {
     const graph = graphOf(
       [
         node("root", { root: true, ownership: "root" }),
-        node("api", { capability: "Telo.Mount" }),
-        node("handler", { capability: "Telo.Runnable" }),
+        node("api", { role: "Telo.Mount" }),
+        node("handler", { role: "Telo.Task" }),
       ],
       [edge("api", "handler", { use: ["trigger.inbound"] })],
     );
@@ -79,9 +79,9 @@ describe("ranks", () => {
     const graph = graphOf(
       [
         node("root", { root: true, ownership: "root" }),
-        node("server", { capability: "Telo.Service" }),
-        node("api", { capability: "Telo.Mount" }),
-        node("handler", { capability: "Telo.Runnable" }),
+        node("server", { role: "Telo.Service" }),
+        node("api", { role: "Telo.Mount" }),
+        node("handler", { role: "Telo.Task" }),
       ],
       [
         edge("root", "server", { boot: true }),
@@ -97,7 +97,7 @@ describe("ranks", () => {
 
   it("ignores type references and state reads, which order nothing", () => {
     const graph = graphOf(
-      [node("a", { capability: "Telo.Runnable" }), node("b", { capability: "Telo.Runnable" })],
+      [node("a", { role: "Telo.Task" }), node("b", { role: "Telo.Task" })],
       [edge("a", "b", { class: "data", use: [] })],
     );
     const ranks = assignRanks(graph);
@@ -107,7 +107,7 @@ describe("ranks", () => {
   it("ranks a drawn page-link edge, which names an instance, like any reference", () => {
     const edges = [edge("a", "b", { class: "shape", use: [] })];
     const graph = graphOf(
-      [node("a", { capability: "Telo.Runnable" }), node("b", { capability: "Telo.Runnable" })],
+      [node("a", { role: "Telo.Task" }), node("b", { role: "Telo.Task" })],
       edges,
     );
     expect(assignRanks(graph).get("b")).toBe(0);
@@ -116,7 +116,7 @@ describe("ranks", () => {
 
   it("survives a cycle instead of refusing to lay the module out", () => {
     const graph = graphOf(
-      [node("a", { capability: "Telo.Runnable" }), node("b", { capability: "Telo.Runnable" })],
+      [node("a", { role: "Telo.Task" }), node("b", { role: "Telo.Task" })],
       [edge("a", "b"), edge("b", "a")],
     );
     const ranks = assignRanks(graph);
@@ -125,7 +125,7 @@ describe("ranks", () => {
   });
 
   it("places a node nothing flows into rather than dropping it", () => {
-    const graph = graphOf([node("orphan", { capability: "Telo.Runnable" })], []);
+    const graph = graphOf([node("orphan", { role: "Telo.Task" })], []);
     expect(assignRanks(graph).get("orphan")).toBe(0);
   });
 });

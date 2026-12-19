@@ -9,24 +9,18 @@ metadata:
   description: >-
     Fixture library whose kind names an input shape that types a node from a
     location the kind's own schema does not declare.
-imports:
-  Run: ../../../../../modules/run
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: CallerInput
+metadata: { name: CallerInput }
 schema:
   type: object
   properties:
-    context:
-      type: object
-      default: {}
-      x-telo-value-schema-from: /reader/*/contextType
+    context: { type: object, default: {}, x-telo-value-schema-from: /reader/*/contextType }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 inputType: !ref CallerInput
 schema:
   type: object
@@ -35,12 +29,7 @@ schema:
       type: array
       items:
         type: object
-        properties:
-          contextType:
-            x-telo-ref: { kind: Telo.Type, use: schema }
+        properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

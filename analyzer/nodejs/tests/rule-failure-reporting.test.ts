@@ -39,7 +39,7 @@ const definition = (module: string): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Widget", module, source: `${module}/telo.yaml` },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     controllers: ["pkg:telo/local/js?path=./x.mjs#Widget"],
     schema: {
       type: "object",

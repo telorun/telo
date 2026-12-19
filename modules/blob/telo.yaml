@@ -11,7 +11,7 @@ metadata:
     and carrying a media type. Content streams in and out under byte limits and
     is replaced atomically, with its size and SHA-256 digest reported on save, so
     an application stays independent of where its files are kept.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
@@ -52,7 +52,7 @@ metadata:
     one atomic step so a reader sees the old content or the new and never a
     mixture, stores nothing from a write that fails or exceeds its limit, and
     removes an object idempotently.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Blob.Key — the name a blob is stored under. `/`-separated segments, each
 # starting with a letter or digit and continuing with letters, digits, `.`, `_`
@@ -80,7 +80,7 @@ metadata:
     size limit; returns the key, the stored size, its SHA-256 digest and the
     media type. Content over the limit is refused with nothing stored and the
     previous object still readable.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Put]
 throws:
   codes:
@@ -180,7 +180,7 @@ metadata:
     and media type. A missing key is reported as not found. An optional size
     limit refuses a larger object before any of its content is read, so a caller
     with a memory or response budget never starts a download it cannot finish.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Get]
 throws:
   codes:
@@ -257,7 +257,7 @@ metadata:
     reading its content — for checking that it exists, enforcing a quota, or
     setting response headers before streaming it. A missing key is reported as
     not found, so existence is one call with no download behind it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Head]
 throws:
   codes:
@@ -311,7 +311,7 @@ metadata:
     that holds nothing succeeds, so a cleanup step can be retried, run twice, or
     race another without special handling, and a caller never has to check
     whether the object exists before removing it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/blob.mjs&local_path=./nodejs/src/index.ts#Delete]
 inputType:
   kind: Telo.JsonSchema

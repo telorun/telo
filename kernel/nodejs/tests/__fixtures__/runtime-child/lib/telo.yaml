@@ -7,7 +7,7 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: BusyWait }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#busyWait]
 schema:
   type: object
@@ -17,13 +17,13 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Crash }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#crash]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Stubborn }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#stubborn]
 schema:
   type: object
@@ -33,7 +33,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: PidHolder }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#pidHolder]
 schema:
   type: object
@@ -45,7 +45,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: TcpEcho }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#tcpEcho]
 schema:
   type: object
@@ -59,7 +59,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: UdpEcho }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#udpEcho]
 schema:
   type: object
@@ -73,13 +73,13 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: PrintWatchGeneration }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#printWatchGeneration]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: RunChild }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#runChild]
 schema:
   type: object
@@ -89,7 +89,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: ServiceChild }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#serviceChild]
 schema:
   type: object
@@ -99,7 +99,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: RequestChild }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#requestChild]
 schema:
   type: object
@@ -109,7 +109,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: OrphanHolder }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#orphanHolder]
 schema:
   type: object
@@ -121,7 +121,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: OrphanFlood }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#orphanFlood]
 schema:
   type: object
@@ -134,7 +134,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: WriteOutput }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#writeOutput]
 schema:
   type: object
@@ -147,7 +147,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: CheckThenHold }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#checkThenHold]
 schema:
   type: object
@@ -160,13 +160,13 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: ClockProbe }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#clockProbe]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: RelayChild }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#relayChild]
 schema:
   type: object

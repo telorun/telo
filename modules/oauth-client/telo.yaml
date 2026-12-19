@@ -57,7 +57,7 @@ metadata:
     are discovered from that URL on first use — the standard metadata document, then
     the RFC 8414 fallback — so any compliant provider is configured by naming it.
     Endpoints given explicitly are used as-is and suppress discovery.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#authorizationServer]
 outputType:
   kind: Telo.JsonSchema
@@ -121,7 +121,7 @@ metadata:
     identifier and secret, the scopes it asks for, and how it proves itself at the
     token endpoint. Enables PKCE by default so an intercepted authorization code is
     useless on its own.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#client]
 schema:
   type: object
@@ -180,7 +180,7 @@ metadata:
     Binds a registration to durable storage: which application is asking, where its
     grants are kept, and which grant to use when a caller names none. Every stored
     grant is addressed by a key, so one source serves many accounts or users.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#tokenSource]
 schema:
   type: object
@@ -234,7 +234,7 @@ metadata:
     the PKCE verifier that bind the resulting code to this request. Records the
     pending request so the matching callback can be recognized and completed exactly
     once.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#authorization]
 inputType:
   kind: Telo.JsonSchema
@@ -309,7 +309,7 @@ metadata:
     letting a terminal program receive a callback with no web server. Reports the
     address it bound while running, so the redirect URL can be built from it. Closes
     when the surrounding scope ends.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#redirectListener]
 status:
   type: object
@@ -354,7 +354,7 @@ metadata:
     carried — the authorization code, or the refusal if the user declined. Matches
     the one-time value from the request it belongs to, so a stray or replayed
     callback is ignored rather than accepted.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#redirectAwait]
 inputType:
   kind: Telo.JsonSchema
@@ -411,7 +411,7 @@ metadata:
     value against the recorded request, exchanges the code, and stores the grant.
     Returns whether it succeeded and why not — a refusal, an unrecognized or expired
     request — so the page can be rendered accordingly.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#callback]
 inputType:
   kind: Telo.JsonSchema
@@ -472,7 +472,7 @@ metadata:
     program with the PKCE secret from the request that produced it. Returns the
     access token, its lifetime, and the refresh token when the server issued one.
     Does not store anything.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#tokenExchange]
 inputType:
   kind: Telo.JsonSchema
@@ -512,7 +512,7 @@ metadata:
     Trades a refresh token for a fresh access token and stores the result, replacing
     the refresh token too when the server rotates it. Only one refresh per grant key
     runs at a time, so a rotated token is never presented twice.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#tokenRefresh]
 inputType:
   kind: Telo.JsonSchema
@@ -554,7 +554,7 @@ metadata:
     Obtains a token for the application itself, with no user involved — the grant to
     use for service-to-service calls. Stores the result like any other grant, so the
     same access-token and credential resources serve it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#clientCredentials]
 inputType:
   kind: Telo.JsonSchema
@@ -596,7 +596,7 @@ metadata:
     Starts sign-in for a machine with no browser on it: returns a short code and the
     address where the user types it on another device. Pair it with the polling
     operation, which waits for them to finish.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#deviceAuthorization]
 inputType:
   kind: Telo.JsonSchema
@@ -646,7 +646,7 @@ metadata:
     Waits for a user to approve a device sign-in, polling at the rate the server
     asks for and backing off when told to slow down. Stores the grant once they
     approve. A refusal or an expired code is returned as an outcome, not raised.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#deviceToken]
 inputType:
   kind: Telo.JsonSchema
@@ -691,7 +691,7 @@ metadata:
     about to be. Use it where a token is needed outside HTTP — a message header, a
     connection string — since HTTP calls are better served by attaching a credential
     to the client.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#accessToken]
 inputType:
   kind: Telo.JsonSchema
@@ -732,7 +732,7 @@ metadata:
     Reports what is stored for a key — whether access was ever granted, which scopes
     it covers, and when it expires — without refreshing anything. Use it to decide
     whether to prompt someone to sign in.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#grantRead]
 inputType:
   kind: Telo.JsonSchema
@@ -775,7 +775,7 @@ metadata:
     Stores a token set as the grant for a key, replacing whatever was there. Ends a
     sign-in assembled step by step, where the exchange returned tokens that now need
     keeping.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#grantWrite]
 inputType:
   kind: Telo.JsonSchema
@@ -814,7 +814,7 @@ metadata:
     Removes what is stored for a key, so the next call finds nothing and the user is
     asked to sign in again. Local only — it does not tell the server to revoke
     anything.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#grantClear]
 inputType:
   kind: Telo.JsonSchema
@@ -852,7 +852,6 @@ metadata:
     needed and renewing it before it expires. A call the server rejects as
     unauthenticated is retried once with a freshly obtained token, so an expiry
     that lands mid-flight is invisible to the caller.
-capability: Telo.Invocable
 extends: Http.Credential
 controllers: [pkg:telo/local/js?path=./nodejs/oauth-client.mjs&local_path=./nodejs/src/index.ts#credential]
 schema:

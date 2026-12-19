@@ -47,7 +47,7 @@ const definition = (schema: unknown): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Table", module: "SQL" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema,
   }) as unknown as ResourceManifest;
 

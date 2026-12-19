@@ -3,7 +3,7 @@ metadata: { name: ClosedParentApp }
 ---
 kind: Telo.Definition
 metadata: { name: Parent }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: ["pkg:cargo/acme-parent?local_path=./rust#parent"]
 schema:
   type: object

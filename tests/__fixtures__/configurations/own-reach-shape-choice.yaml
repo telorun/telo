@@ -24,7 +24,7 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema: { type: object, properties: { s: { $ref: "telo://Self/Outer" } } }
 ---

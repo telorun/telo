@@ -17,7 +17,7 @@ const ScenarioEntry = Type.Object(
   {
     name: Type.String(),
     weight: Type.Optional(Type.Integer()),
-    invoke: Type.Unsafe<KindRef<Invocable>>({ "x-telo-ref": "Telo.Invocable" }),
+    invoke: Type.Unsafe<KindRef<Invocable>>({ "x-telo-ref": "Telo.Operation" }),
     inputs: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     validate: Type.Optional(Type.Boolean()),
   },

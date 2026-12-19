@@ -247,7 +247,7 @@ describe("telo migrate over library migrations", () => {
         "---",
         "kind: Telo.Definition",
         "metadata: { name: Widget }",
-        "capability: Telo.Invocable",
+        "extends: Telo.Operation",
         "schema:",
         "  type: object",
         "  properties:",

@@ -12,7 +12,7 @@ const slot = {
 const store = {
   kind: "Telo.Abstract",
   metadata: { name: "Store" },
-  capability: "Telo.Provider",
+  extends: "Telo.Sink",
   schema: slot,
 } as unknown as ResourceDefinition;
 
@@ -20,7 +20,6 @@ const writer = {
   kind: "Telo.Definition",
   metadata: { name: "Writer" },
   extends: "Self.Store",
-  capability: "Telo.Sink",
   controllers: ["pkg:telo/local/js?path=./x.mjs#Writer"],
 } as unknown as ResourceDefinition;
 
@@ -43,7 +42,7 @@ describe("observesProblems", () => {
       expect.objectContaining({
         path: "extends",
         message: expect.stringContaining(
-          "x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Store', declares 'observes', but kind capability 'Telo.Sink'",
+          "x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Store', declares 'observes', but kind role 'Telo.Sink'",
         ),
       }),
     ]);

@@ -14,13 +14,13 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Model }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -44,7 +44,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Direct }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -54,7 +54,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Boxed }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -67,7 +67,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Listed }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

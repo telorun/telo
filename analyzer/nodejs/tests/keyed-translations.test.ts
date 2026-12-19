@@ -201,7 +201,7 @@ lang: en
 ${DECLARATION}---
 kind: Telo.Definition
 metadata: { name: Pager }
-capability: Telo.Service
+extends: Telo.Service
 controllers: ["pkg:telo/local/js?path=./pager.mjs#Pager"]
 schema:
 ${schema}`,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EvaluationContext } from "../src/evaluation-context.js";
+import { bindEntryPoint } from "../src/instance-entry-point.js";
 
 /**
  * A dispatch that misses BECAUSE THE RUNTIME WITHDREW THE RESOURCE is a
@@ -33,11 +34,11 @@ function contextWith(...names: string[]): { ctx: EvaluationContext; events: Emit
   const ctx = new EvaluationContext(
     "test",
     {},
-    async (_owner, resource) => ({
-      resource,
-      instance: { kind: resource.kind, invoke: async () => ({}) } as any,
-      ctx: {},
-    }),
+    async (_owner, resource) => {
+      const instance = { kind: resource.kind, invoke: async () => ({}) } as any;
+      bindEntryPoint(instance, "invoke");
+      return { resource, instance, ctx: {} };
+    },
     new Set(),
     async (event: string, payload: any) => {
       events.push({ event, payload });

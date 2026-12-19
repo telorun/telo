@@ -11,24 +11,23 @@ schema: { type: object, additionalProperties: false, properties: { x: { type: st
 ---
 kind: Telo.Definition
 metadata: { name: Derived }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:Acme/Shape" } }, names: [x] }
 ---
 kind: Telo.Definition
 metadata: { name: FromSource }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   required: [source]
-  properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: schema } }
+  properties: { source: { x-telo-ref: { kind: Telo.Operation, use: schema } } }
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
 ---
 kind: Telo.Definition
 metadata: { name: Right }
-capability: Telo.Mount
+extends: Telo.Mount
 schema: { type: object }
 resources:
   - kind: Forms.Form
@@ -38,7 +37,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Wrong }
-capability: Telo.Mount
+extends: Telo.Mount
 schema: { type: object }
 resources:
   - kind: Forms.Form
@@ -48,7 +47,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Family }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties: { groups: { type: object, additionalProperties: { type: string } } }
@@ -57,14 +56,11 @@ resources:
     metadata: { name: forms }
     in: !cel "self.groups"
     as: group
-    emit:
-      kind: Forms.Form
-      model: { kind: Self.Derived }
-      fields: [z, x]
+    emit: { kind: Forms.Form, model: { kind: Self.Derived }, fields: [z, x] }
 ---
 kind: Telo.Definition
 metadata: { name: ImportedWrong }
-capability: Telo.Mount
+extends: Telo.Mount
 schema: { type: object }
 resources:
   - kind: Forms.Form
@@ -74,10 +70,10 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Forwarded }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
-  properties: { source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } } }
+  properties: { source: { x-telo-ref: { kind: Telo.Operation, use: dependency } } }
 resources:
   - kind: Forms.Form
     metadata: { name: form }

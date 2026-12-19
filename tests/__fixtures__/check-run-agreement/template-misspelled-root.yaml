@@ -7,7 +7,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { greeting: { type: string } } }
 resources:
   - kind: Telo.Value

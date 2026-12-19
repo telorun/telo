@@ -10,7 +10,7 @@ metadata:
     call fits — between pipeline steps, in a retry backoff, in a handler. A pending
     wait is abandoned when the work around it is cancelled, so a disconnected client
     or an elapsed deadline does not hold it open.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: Its waits run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
@@ -23,7 +23,7 @@ metadata:
     Waits for a given duration and then completes, optionally passing a value straight
     through so it can sit mid-pipeline. Cancelling the surrounding work clears the
     wait instead of leaving it pending.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/timer.mjs&local_path=./nodejs/src/index.ts#Delay]
 inputType:
   kind: Telo.JsonSchema

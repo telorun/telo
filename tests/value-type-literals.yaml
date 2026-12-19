@@ -78,7 +78,7 @@ kind: Telo.Definition
 metadata:
   name: Carrier
   description: Declares the payload shape a holder's `payload:` is typed against.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object
@@ -138,7 +138,7 @@ kind: Telo.Definition
 metadata:
   name: FixedStamp
   description: Renders one fixed instant, written as the argument of its body's call.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Run.Value

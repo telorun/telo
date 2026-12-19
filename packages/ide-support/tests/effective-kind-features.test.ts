@@ -12,7 +12,7 @@ function buildRegistry(): AnalysisRegistry {
   registry.registerDefinition({
     kind: "Telo.Definition",
     metadata: { name: "Server", module: "test-module" },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: {
       type: "object",
       properties: { host: { type: "string", description: "Hostname to bind." } },

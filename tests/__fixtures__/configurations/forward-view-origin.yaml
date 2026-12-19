@@ -4,10 +4,8 @@
 # which holds a value the entry's own field refuses where flag2 is false: a
 # finding about that entry's view, whichever views stand before it.
 kind: Telo.Application
-metadata:
-  name: ForwardViewOrigin
-imports:
-  Run: ../../../modules/run
+metadata: { name: ForwardViewOrigin }
+imports: { Run: ../../../modules/run }
 variables:
   flag1: { env: FLAG_1, type: boolean, default: false }
   flag2: { env: FLAG_2, type: boolean, default: false }
@@ -15,15 +13,11 @@ targets:
   - !ref wrapped
 ---
 kind: Telo.Definition
-metadata:
-  name: Wrapped
-capability: Telo.Runnable
+metadata: { name: Wrapped }
+extends: Telo.Task
 schema:
   type: object
-  properties:
-    extra: { type: boolean, x-telo-eval: compile }
-    first: {}
-    limit: {}
+  properties: { extra: { type: boolean, x-telo-eval: compile }, first: {}, limit: {} }
 resources:
   - !if
     metadata: { name: chosen }
@@ -32,19 +26,16 @@ resources:
       kind: Run.Loop
       maxIterations: !cel "self.first"
       steps:
-        - name: once
-          value: 1
+        - { name: once, value: 1 }
   - kind: Run.Loop
     metadata: { name: looped }
     maxIterations: !cel "self.limit"
     steps:
-      - name: once
-        value: 1
-run: !ref looped
+      - { name: once, value: 1 }
+targets: [!ref looped]
 ---
 kind: ForwardViewOrigin.Wrapped
-metadata:
-  name: wrapped
+metadata: { name: wrapped }
 extra: !cel "variables.flag1"
 first: 2
 limit: !if

@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: RoleApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+schema: { type: object }

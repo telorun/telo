@@ -16,7 +16,7 @@ requires:
   # rejects as X_TELO_TYPE_UNKNOWN.
   # 0.121.0: every kind's `cwd` declares `entry: directory`, which 0.120.1 rejects as
   # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
-  telo: ">=0.121.0"
+  telo: ">=unreleased"
 exports:
   kinds: [File, FileWrite, FileEdit, DirectoryListing, DirectoryCreation, TreeSnapshot, TreeSync, FileRemoval, Move, Copy]
 ---
@@ -31,7 +31,7 @@ metadata:
     raw bytes base64-encoded. Buffered whole into memory, so a byte limit can
     refuse a larger file before any of it is read. The path resolves against
     the resource's working directory unless it is absolute.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#FileController]
 throws:
   codes:
@@ -113,7 +113,7 @@ metadata:
     a byte stream such as an upload, saved without buffering and swapped in only
     once complete. An optional size limit refuses larger content and leaves the
     previous file untouched.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#FileWriteController]
 throws:
   codes:
@@ -224,7 +224,7 @@ metadata:
     the old string is absent or matches more than once without `replaceAll`.
     Replacement is byte-level, so surrounding comments and YAML tags survive
     untouched; the path resolves against the resource's `cwd`.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#FileEditController]
 inputType:
   kind: Telo.JsonSchema
@@ -289,7 +289,7 @@ metadata:
     by path. Walks subdirectories on request, excludes entries by base name at
     any depth, and pages a large tree with a limit and a cursor. Entry paths
     are relative to the working directory, ready for a read, write or remove.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#DirectoryListingController]
 inputType:
   kind: Telo.JsonSchema
@@ -387,7 +387,7 @@ metadata:
     ancestor directories and is idempotent; without it, an existing path or a
     missing parent is an error. The path resolves against the resource's `cwd`
     unless absolute.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#DirectoryCreationController]
 inputType:
   kind: Telo.JsonSchema
@@ -449,7 +449,7 @@ metadata:
     sorted by path, and requested paths that do not exist are listed apart. Two
     snapshots diff into an exact change set — for detecting edits, syncing or
     caching. Entries can be excluded by base name at any depth.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#TreeSnapshotController]
 inputType:
   kind: Telo.JsonSchema
@@ -531,7 +531,7 @@ metadata:
     file whole, creating parent directories, then removes each listed path, and
     reports both counts. Files absent from the set are left untouched — nothing is
     ever deleted implicitly — so the same call serves a full seed or a partial delta.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#TreeSyncController]
 inputType:
   kind: Telo.JsonSchema
@@ -607,7 +607,7 @@ metadata:
     Deletes a file from the local filesystem, or a whole directory tree when
     `recursive` is set. A missing path is an error rather than a silent no-op.
     The path resolves against the resource's `cwd` unless absolute.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#FileRemovalController]
 inputType:
   kind: Telo.JsonSchema
@@ -660,7 +660,7 @@ metadata:
     destination's missing parent directories, and returns both paths. Refuses
     an existing destination, a destination inside the source, an absent source
     and a move across filesystems, leaving the tree as it was.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#PathMoveController]
 throws:
   codes:
@@ -754,7 +754,7 @@ metadata:
     paths with the number of files copied. All or nothing: a failure part-way
     leaves no destination. Refuses an existing destination, a destination inside
     the source, an absent source and any symbolic link or special file.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/fs.mjs&local_path=./nodejs/src/index.ts#PathCopyController]
 throws:
   codes:

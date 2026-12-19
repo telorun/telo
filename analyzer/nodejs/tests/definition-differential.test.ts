@@ -118,7 +118,7 @@ async function loadFixture(file: string): Promise<Loaded> {
  *  K−1. */
 function structuralRow(k: number): string {
   const lines = ["kind: Telo.Library", "metadata: { name: Rows }", "imports:", `  Run: ${RUN}`, "---", "kind: Telo.Definition",
-    "metadata: { name: Row }", "capability: Telo.Invocable", "schema:", "  type: object", "  properties:"];
+    "metadata: { name: Row }", "extends: Telo.Operation", "schema:", "  type: object", "  properties:"];
   for (let i = 1; i <= k; i++) lines.push(`    f${i}: { type: boolean }`);
   lines.push("resources:");
   for (let i = 1; i <= k; i++) {

@@ -10,7 +10,7 @@ metadata:
     zoomable chart and in a table, browse label names and each metric's type, help
     and unit, and follow exemplars to the trace that recorded them. A JSON API over
     any metric source serves the page, and a field edits a stored expression as text.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
 exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
 ---
@@ -21,7 +21,7 @@ metadata:
     Reads PromQL text into the expression tree a metrics query takes. Takes
     `{ text }` and answers `{ expr }`. Raises with the position of the first
     syntax error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#ParseExpressionController]
 throws:
   codes:
@@ -48,7 +48,7 @@ metadata:
   description: >-
     Writes a metrics expression tree as canonical PromQL text. Takes `{ expr }`
     and answers `{ text }`; reading that text back gives the same tree.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#PrintExpressionController]
 inputType:
   kind: Telo.JsonSchema
@@ -66,7 +66,6 @@ metadata:
     types PromQL, the record holds the expression tree, and text that is not
     PromQL is refused on the field with the position of the error. A property
     of any other shape is refused where the form is written.
-capability: Telo.Invocable
 extends: Ui.Field
 controllers: [pkg:telo/local/js?path=./nodejs/metrics-ui.mjs&local_path=./nodejs/src/index.ts#ExpressionFieldController]
 schema:
@@ -187,7 +186,7 @@ metadata:
     exemplars, a check that a text is PromQL, and the reading and writing of an
     expression tree as PromQL text. Every route answers JSON, and a text that is
     not PromQL is answered 400 with the error placed on the field.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -430,7 +429,6 @@ metadata:
     the series that zooms with the page's range, a table of each series' latest
     value, label names and the values of one label, each metric's type, help and
     unit, and the exemplars of the expression with a link to each one's trace.
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

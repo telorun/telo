@@ -15,7 +15,6 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: EchoModel }
-capability: Telo.Invocable
 extends: Ai.Model
 controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#AiEchoController]
 schema:
@@ -131,7 +130,6 @@ schema:
 # implement alone.
 kind: Telo.Definition
 metadata: { name: EchoModelStream }
-capability: Telo.Invocable
 extends: Ai.ModelStream
 controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#AiEchoStreamController]
 schema:
@@ -277,7 +275,6 @@ schema:
 # a static error, which is what tests/image-rejects-unsupported-intent.yaml asserts.
 kind: Telo.Definition
 metadata: { name: EchoImageModel }
-capability: Telo.Provider
 extends: Ai.ImageModel
 controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#AiEchoImageController]
 schema:
@@ -324,7 +321,7 @@ schema:
 # path without a dedicated consumer kind.
 kind: Telo.Definition
 metadata: { name: StreamCollector }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#StreamCollectorController]
 schema:
   type: object
@@ -340,7 +337,6 @@ schema:
 # a provider that discovers them at runtime is seen by an agent.
 kind: Telo.Definition
 metadata: { name: EchoToolProvider }
-capability: Telo.Mount
 extends: Ai.ToolProvider
 controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#EchoToolProviderController]
 schema:

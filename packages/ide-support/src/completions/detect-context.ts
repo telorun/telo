@@ -30,7 +30,6 @@ export type CompletionCtx =
       /** The map the `kind:` is written in. */
       container?: AstMap;
     }
-  | { type: "capability" }
   | {
       type: "prop-key";
       docKind: string;
@@ -372,8 +371,8 @@ function unionLeaves(
 /** Every kind the `x-telo-ref` slot at `yamlPath` accepts, or an empty array
  *  when the path doesn't resolve or declares no constraint.
  *
- *  All of them, not the first: a slot accepting `Invocable | Runnable` used to
- *  complete only the invocables, because a single-constraint lookup stopped at
+ *  All of them, not the first: a slot accepting `Operation | Task` used to
+ *  complete only the operations, because a single-constraint lookup stopped at
  *  the first branch. The analyzer's accessor unions a `kind:` list and the
  *  `anyOf` / `oneOf` branches alike, so completion now offers what the slot
  *  actually takes. */
@@ -463,10 +462,6 @@ export function detectContext(
       if (parentPath.length === 0) return { type: "kind", replaceRange, ...container };
       if (docKind) return { type: "kind", docKind, yamlPath: parentPath, replaceRange, ...container };
       return undefined;
-    }
-
-    if (key === "capability" && docKind === "Telo.Definition") {
-      return { type: "capability" };
     }
 
     // Any `name:` value is a candidate ref target; the sibling `kind:` (when

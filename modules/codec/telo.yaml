@@ -14,7 +14,7 @@ exports: { kinds: [Encoder, Decoder] }
 ---
 # Encoder abstract — record/byte iterables to byte iterables.
 #
-# Encoders are plain Telo.Invocables; the streaming dimension lives in the
+# Encoders are plain Telo.Operations; the streaming dimension lives in the
 # schema via `x-telo-stream: true` on the `input` and `output` properties.
 # Encoders carry no MIME declaration — the consumer (e.g. an Http.Api route's
 # `content[mime]` map key) is the only Content-Type source. Transport-neutral.
@@ -25,7 +25,7 @@ metadata:
     Serializes a stream of records or bytes into a stream of byte chunks ready for
     transport, one wire format per implementation. It declares no media type — the
     consumer that sends the bytes decides how they are labelled.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -60,7 +60,7 @@ metadata:
     Parses a stream of byte chunks back into usable values, one wire format per
     implementation. The result shape is the implementation's own: a single collected
     value for simple formats, another stream for framed ones.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:

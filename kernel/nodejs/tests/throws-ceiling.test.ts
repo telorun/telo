@@ -9,7 +9,7 @@ const codes = (...names: string[]) =>
 const lookup = {
   kind: "Telo.Abstract",
   metadata: { name: "Lookup", module: "Lib" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   throws: { codes: codes("ERR_NOT_FOUND") },
 } as unknown as ResourceDefinition;
 
@@ -50,7 +50,7 @@ const refusedBySchema = (message: RegExp) => ({
 });
 
 describe("throws: on a Telo.Abstract", () => {
-  it("accepts a literal list on a dispatchable capability", async () => {
+  it("accepts a literal list on a dispatchable role", async () => {
     expect(await createKindDocument(lookup)).toBeUndefined();
   });
 
@@ -60,8 +60,8 @@ describe("throws: on a Telo.Abstract", () => {
     );
   });
 
-  it("admits a list on a capability with no caller to catch it — the failures it answers with", async () => {
-    expect(await createKindDocument({ ...lookup, capability: "Telo.Service" })).toBeUndefined();
+  it("admits a list on a role with no caller to catch it — the failures it answers with", async () => {
+    expect(await createKindDocument({ ...lookup, extends: "Telo.Service" })).toBeUndefined();
   });
 
   it("refuses inherit even set to false, and a malformed code", async () => {
@@ -83,18 +83,21 @@ describe("throws: on a Telo.Definition", () => {
     ...fields,
   });
 
-  it("admits a list on a capability with no caller to catch it, and refuses inherit there, as telo check does", async () => {
-    expect(await createKindDocument(definition({ capability: "Telo.Mount" }))).toBeUndefined();
+  it("admits a list on a role with no caller to catch it, and refuses inherit there, as telo check does", async () => {
+    expect(await createKindDocument(definition({ extends: "Telo.Mount" }))).toBeUndefined();
     expect(
-      await createKindDocument(definition({ capability: "Telo.Mount", throws: { inherit: true } })),
-    ).toMatchObject(refusedBySchema(/\/throws\/inherit is not allowed here/));
+      await createKindDocument(definition({ extends: "Telo.Mount", throws: { inherit: true } })),
+    ).toMatchObject({
+      code: "ERR_THROWS_ON_NON_DISPATCH_ROLE",
+      message: expect.stringContaining("Telo.Definition 'Store' declares throws.inherit but its role is 'Telo.Mount'."),
+    });
   });
 
-  it("admits a list where the capability is inherited through extends", async () => {
+  it("admits a list where the role is reached through extends", async () => {
     const declared = `kind: Telo.Abstract
 metadata:
   name: Lookup
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_NOT_FOUND: { description: ERR_NOT_FOUND }

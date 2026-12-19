@@ -10,6 +10,9 @@ metadata:
       no `application` field — what a telo older than the hub reports. Indexing
       it would store an application that asks for nothing. The version is not
       indexed and `version_ingest.last_error` names the missing field.
+    - Ingest, a payload carrying no `kinds` member — what a telo older than the
+      hub reports. The version is not indexed and `version_ingest.last_error`
+      names the missing member.
     - Ingest, a manifest whose first document is neither a Telo.Library nor a
       Telo.Application, though a later one is. The root kind is read from the
       first document only, so this is not a module: not indexed, and
@@ -78,6 +81,7 @@ variables:
 targets:
   - !ref Schema.migrations
   - !ref contractMissing
+  - !ref kindsMissing
   - !ref rootKindUnsupported
   - !ref registrationRootKindRefused
 ---
@@ -216,6 +220,87 @@ steps:
               INGEST_CONTRACT_MISSING: telo module manifest oci://example.test/stale-app@1.0.0
               --json reported no `application` contract with its `dimensions` for a
               Telo.Application — the telo running the origin reads predates it; point
+              TELO_COMMAND at the telo that runs this hub
+            versions: 0
+            inputs: 0
+            entries: 0
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: kindsMissing }
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM modules WHERE id = 9314 }
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport)
+        VALUES (9314, 'oci://example.test/stale-kinds', 'oci')
+  # The attempt counter is what a run id is minted from, and a durable run id is
+  # never reused — so each run of this test starts its count from the clock
+  # rather than from 1, whose runs an earlier run of the test already burnt.
+  - name: seedIngest
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest (module_id, version, attempt, completed_at)
+        VALUES (9314, '1.0.0', EXTRACT(EPOCH FROM NOW())::int, NOW())
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs:
+      moduleId: "9314"
+      version: 1.0.0
+      digest: sha256:stale-kinds
+      rev: 6
+      hubVersion: test
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: "9314"
+      ref: oci://example.test/stale-kinds
+      version: 1.0.0
+      digest: sha256:stale-kinds
+      latestVersion: 1.0.0
+      attempt: !cel "steps.claim.result.attempt"
+  # Bounded; the last reading leaves the loop, so a run that never completes
+  # fails on what it showed.
+  - name: await
+    invoke:
+      kind: Run.Loop
+      maxIterations: 60
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            sql: >-
+              SELECT completed_at IS NOT NULL AS completed
+              FROM version_ingest WHERE module_id = 9314 AND version = '1.0.0'
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+  - name: state
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT vi.last_error AS "lastError",
+               (SELECT COUNT(*)::int FROM module_versions mv WHERE mv.module_id = 9314) AS versions,
+               (SELECT COUNT(*)::int FROM application_inputs i WHERE i.module_id = 9314) AS inputs,
+               (SELECT COUNT(*)::int FROM search_entries e WHERE e.module_id = 9314) AS entries
+        FROM version_ingest vi WHERE vi.module_id = 9314 AND vi.version = '1.0.0'
+  - name: assert
+    inputs:
+      actual:
+        completed: !cel "steps.await.result.completed"
+        state: !cel "steps.state.result.rows"
+      expected:
+        completed: true
+        state:
+          - lastError: >-
+              INGEST_KINDS_MISSING: telo module manifest oci://example.test/stale-kinds@1.0.0
+              --json reported no `kinds` — the telo running the origin reads predates it; point
               TELO_COMMAND at the telo that runs this hub
             versions: 0
             inputs: 0

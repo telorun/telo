@@ -947,11 +947,11 @@ describe("saving a module with expansion tags", () => {
 
   it("changes only the edited value, inside and outside a tag", () => {
     const { loaded: { documents } } = parseModuleDocument("/ws/telo.yaml", FIXTURE);
-    let docs = applyEdit(documents, 1, { op: "set", pointer: "/capability", value: "Telo.Runnable" });
+    let docs = applyEdit(documents, 1, { op: "set", pointer: "/extends", value: "Telo.Task" });
     docs = applyEdit(docs, 1, { op: "set", pointer: "/resources/0/as", value: "shop" });
     docs = applyEdit(docs, 2, { op: "set", pointer: "/cases/memory/kind", value: "Run.Sequence" });
     expect(serializeModuleDocument(docs)).toBe(
-      FIXTURE.replace("capability: Telo.Service", "capability: Telo.Runnable")
+      FIXTURE.replace("extends: Telo.Service", "extends: Telo.Task")
         .replace("as: store\n", "as: shop\n")
         .replace("kind: Run.Value", "kind: Run.Sequence"),
     );

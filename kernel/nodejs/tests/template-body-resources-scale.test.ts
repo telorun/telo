@@ -28,7 +28,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Pool }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:

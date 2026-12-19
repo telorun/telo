@@ -39,7 +39,7 @@
  * **What is deliberately NOT here: view policy.** Bands, labels, layout and
  * expansion are the editor's, so nothing in this file reads a schema `title` or
  * decides where a node is drawn. What it emits is the fact each of those
- * decisions is taken from — capability, ownership, edge class, `boot` — so two
+ * decisions is taken from — role, ownership, edge class, `boot` — so two
  * hosts drawing the same module cannot disagree about what it contains.
  *
  * Browser-safe: no Node built-ins.
@@ -106,6 +106,7 @@ import {
   type WriteMember,
   type WriteSiteJudge,
 } from "./write-site.js";
+import { entryPointOf, isRole } from "./role-roster.js";
 
 /** How a node's declaration reached the module, which is what decides where a
  *  view may draw it — an inline child exists nowhere but its parent's YAML, so
@@ -195,8 +196,8 @@ export interface GraphPort {
   slot: string;
   /** Accepted `x-telo-ref` constraints, canonicalized. */
   refs: string[];
-  /** Capabilities a target may satisfy — what validates a wire. */
-  capabilities: string[];
+  /** Roles a target may have — what validates a wire. */
+  roles: string[];
   /** The slot traverses at least one array, so it takes many targets. */
   array: boolean;
   class: EdgeClass;
@@ -319,9 +320,9 @@ export interface GraphRow {
      * different constraint.
      *
      * A boot target is the case that forced it: the entry takes a bare
-     * `!ref` to a `Telo.Runnable | Telo.Service`, and it takes an invoke step
+     * `!ref` to a `Telo.Executable | Telo.Service`, and it takes an invoke step
      * whose `invoke:` takes any `Telo.Executable`. Reporting only the first made
-     * every `Telo.Invocable` in the application unbootable from the editor —
+     * every `Telo.Operation` in the application unbootable from the editor —
      * legal in the manifest, and offered nowhere, since a slot with nothing to
      * put in it reads as an empty module rather than as a missing site.
      *
@@ -429,10 +430,10 @@ export interface GraphNode {
   id: string;
   kind: string;
   name: string;
-  /** Declared capability, absent when the kind does not resolve — an unresolved
+  /** The kind's role, absent when the kind does not resolve — an unresolved
    *  import, a kind with no definition. A view must render it as unknown rather
    *  than guessing a placement it would have to take back. */
-  capability?: string;
+  role?: string;
   /**
    * `<module>.<Kind>` — what `kind` NAMES, resolved.
    *
@@ -589,8 +590,8 @@ export interface GraphKind {
   module?: string;
   /** Non-instantiable: the contract has no default implementation. */
   abstract: boolean;
-  /** Its own capability, else the nearest along `extends`. */
-  capability?: string;
+  /** The nearest role along `extends`. */
+  role?: string;
   /** Canonical id of the kind this one specializes, when it resolves. */
   extendsId?: string;
   /** The `extends` target as WRITTEN, kept when it resolves to nothing — an
@@ -662,25 +663,36 @@ export function isUnwired(node: GraphNode, graph: ModuleGraph): boolean {
 export function isAmbientHold(edge: GraphEdge, graph: ModuleGraph): boolean {
   if (edge.class !== "holds" || !edge.to) return false;
   const target = graph.nodeById(edge.to);
-  return isAmbientCapability(target?.capability);
+  return isAmbientRole(target?.role);
 }
 
 /**
- * Capabilities whose resources are AMBIENT: held and read, never run, and never
- * drawn as the target of a line.
+ * Roles whose resources are AMBIENT: held and read, never run, and never drawn
+ * as the target of a line. A view classification, not a dispatch: a mount and
+ * a shape share the entry point `none` and draw differently.
  *
  * Exported because the view partitions on the same fact — which boxes go off
  * the canvas into the drawer — and two spellings of it is how a host ends up
  * collapsing a hold the other still draws an edge for.
  */
-export const AMBIENT_CAPABILITIES: ReadonlySet<string> = new Set([
+export const AMBIENT_ROLES: ReadonlySet<string> = new Set([
   "Telo.Provider",
   "Telo.Type",
 ]);
 
 /** Is this an ambient declaration — held and read rather than run? */
-export function isAmbientCapability(capability: string | undefined): boolean {
-  return !!capability && AMBIENT_CAPABILITIES.has(capability);
+/** A definition's role: the effective kind's where the deps answer one, else
+ *  the role it is or directly extends. */
+function roleOfDefinition(deps: ModuleGraphDeps, definition: ResourceDefinition): string | undefined {
+  const effective = deps.effectiveKind?.(definition);
+  if (effective) return effective.role;
+  const name = definition.metadata?.module === "Telo" ? `Telo.${definition.metadata.name as string}` : undefined;
+  if (name && isRole(name)) return name;
+  return typeof definition.extends === "string" && isRole(definition.extends) ? definition.extends : undefined;
+}
+
+export function isAmbientRole(role: string | undefined): boolean {
+  return !!role && AMBIENT_ROLES.has(role);
 }
 
 /** Uses that transfer control, so the site is drawn as flow. */
@@ -716,7 +728,7 @@ export interface ModuleGraphDeps {
     path: string;
     isArray: boolean;
     refs: string[];
-    capabilities: string[];
+    roles: string[];
     uses: RefUse[];
     /** The slot's `callsCoReferrers`, when it declares one. */
     callsCoReferrers?: CoReferrerCall;
@@ -734,7 +746,7 @@ export interface ModuleGraphDeps {
   stepListSlots?(resource: ResourceManifest): {
     field: string;
     nameField?: string;
-    slots: { key: string; refs: string[]; capabilities: string[]; uses: RefUse[] }[];
+    slots: { key: string; refs: string[]; roles: string[]; uses: RefUse[] }[];
   }[];
   /** The steps a declaration's step bodies hold and the references they write
    *  — the call graph's own walk, for a declaration written inline at a site,
@@ -754,7 +766,7 @@ export interface ModuleGraphDeps {
   definition(kind: string, module?: string): ResourceDefinition | undefined;
   /** What a definition means along `extends`. Optional: without it a
    *  definition is read as written. */
-  effectiveKind?(definition: ResourceDefinition): { schema?: Record<string, any>; capability?: string } | undefined;
+  effectiveKind?(definition: ResourceDefinition): { schema?: Record<string, any>; role?: string } | undefined;
   /** The schema issues validating a resource reports — the validation behind
    *  `SCHEMA_VIOLATION` — and the registered shapes its kind's `$ref`s name,
    *  which a write site the graph makes up is judged by. Optional: without it
@@ -1368,8 +1380,8 @@ export function buildModuleGraph(
         rows: [],
         rowArrays: declaredRowArrays(schema),
       });
-      const capability = definition && (deps.effectiveKind?.(definition) ?? definition).capability;
-      if (capability) node.capability = capability as string;
+      const role = definition && roleOfDefinition(deps, definition);
+      if (role) node.role = role;
       const canonical = canonicalKindOf(definition);
       if (canonical && canonical !== kind) node.canonicalKind = canonical;
       if (!definition) node.unknownKind = true;
@@ -1872,8 +1884,8 @@ function projectResource(
     rows: [],
     rowArrays: [],
   };
-  const capability = definition && (deps.effectiveKind?.(definition) ?? definition).capability;
-  if (capability) node.capability = capability as string;
+  const role = definition && roleOfDefinition(deps, definition);
+  if (role) node.role = role;
   const canonical = canonicalKindOf(definition);
   if (canonical && canonical !== kind) node.canonicalKind = canonical;
   if (!definition) node.unknownKind = true;
@@ -2604,7 +2616,7 @@ export interface TemplateRoot {
 type DispatchField = "invoke" | "provide";
 
 /** A dispatch root's one row: the field, and the entry it names. Any entry may
- *  fill it — the kernel dispatches by the method a target has. */
+ *  fill it; which roles it accepts is `validate-template-body`'s to judge. */
 function dispatchRow(
   node: GraphNode,
   manifest: ResourceManifest,
@@ -2781,7 +2793,7 @@ function buildPorts(
     const port: GraphPort = {
       slot: field.path,
       refs: field.refs,
-      capabilities: field.capabilities,
+      roles: field.roles,
       array: field.isArray,
       class: edgeClassOf(uses),
       slots,
@@ -2836,7 +2848,7 @@ function stepListPorts(
         ports.push({
           slot: appendConcreteKey(`${list}[]`, slot.key),
           refs: slot.refs,
-          capabilities: slot.capabilities,
+          roles: slot.roles,
           array: true,
           class: edgeClassOf(slot.uses),
           slots: [],
@@ -3258,8 +3270,8 @@ function buildKindPlane(
       own: !!options.entryModule && module === options.entryModule,
     };
     if (module) kind.module = module;
-    const capability = deps.effectiveKind?.(deps.definition(id, module) ?? declared)?.capability ?? record.capability;
-    if (typeof capability === "string") kind.capability = capability;
+    const role = roleOfDefinition(deps, deps.definition(id, module) ?? declared);
+    if (typeof role === "string") kind.role = role;
     if (extendsName) kind.extendsName = extendsName;
     if (parent && parentName) kind.extendsId = parentModule ? `${parentModule}.${parentName}` : parentName;
     // Only the entry module's gate is in hand — an imported library's
@@ -3272,13 +3284,13 @@ function buildKindPlane(
   for (const definition of declarableBuiltinKinds()) {
     const name = definition.metadata.name as string;
     const id = `Telo.${name}`;
-    const capability = (definition as { capability?: unknown }).capability;
+    const role = roleOfDefinition(deps, definition);
     out.push({
       id,
       name,
       module: "Telo",
       abstract: false,
-      ...(typeof capability === "string" ? { capability } : {}),
+      ...(typeof role === "string" ? { role } : {}),
       instances: instancesByKind.get(id) ?? [],
       template: false,
       own: false,
@@ -3315,8 +3327,8 @@ function buildKindPlane(
  * supplies; `options.forwardsOf` is what makes each such field a node.
  *
  * The root is displayed as the definition (`GraphNode.display`). A definition
- * dispatching through `invoke:` or `provide:` — written, or by its capability
- * (`capability`, the inherited one where it writes none) — has that one slot
+ * dispatching through `invoke:` or `provide:` — written, or by the entry point
+ * of its role (`role`) where it writes neither — has that one slot
  * as its root's row instead of a boot list.
  *
  * An entry named by CEL (the deprecated form) has no name a reference could
@@ -3337,7 +3349,7 @@ export function templateModule(
   definition: ResourceManifest,
   moduleDoc?: ResourceManifest,
   moduleResources: readonly ResourceManifest[] = [],
-  capability?: string,
+  role?: string,
 ): TemplateModule {
   const record = definition as unknown as Record<string, unknown>;
   const metadata = (definition.metadata ?? {}) as Record<string, unknown>;
@@ -3370,7 +3382,12 @@ export function templateModule(
     : record.run !== undefined && record.run !== null
       ? [record.run]
       : [];
-  const dispatch = dispatchFieldOfDefinition(record, capability);
+  // A caller that read the role along `extends` passes it; else the role the
+  // definition extends directly.
+  const dispatch = dispatchFieldOfDefinition(
+    record,
+    role ?? (typeof record.extends === "string" && isRole(record.extends) ? record.extends : undefined),
+  );
   const moduleName = moduleDoc?.metadata?.name ?? module ?? metadata.name;
   const imports = (moduleDoc as Record<string, unknown> | undefined)?.imports;
   const templateRoot: TemplateRoot = {
@@ -3418,17 +3435,17 @@ export function templateModule(
 }
 
 /** The slot a definition dispatches through as its root's one row: the one it
- *  writes, else the one its capability dispatches through. */
+ *  writes, else the one its role's entry point dispatches through. */
 function dispatchFieldOfDefinition(
   record: Record<string, unknown>,
-  capability: string | undefined,
+  role: string | undefined,
 ): DispatchField | undefined {
   for (const field of ["invoke", "provide"] as const) {
     if (record[field] !== undefined && record[field] !== null) return field;
   }
   if (Array.isArray(record.targets) || (record.run !== undefined && record.run !== null)) return undefined;
-  const declared = capability ?? (typeof record.capability === "string" ? record.capability : undefined);
-  return declared === "Telo.Invocable" ? "invoke" : declared === "Telo.Provider" ? "provide" : undefined;
+  const entryPoint = entryPointOf(role);
+  return entryPoint === "invoke" ? "invoke" : entryPoint === "provide" ? "provide" : undefined;
 }
 
 /** The first declaration a tag's branches write, nested tags followed. */

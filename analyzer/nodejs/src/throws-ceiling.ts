@@ -1,6 +1,6 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { isCapabilityRole, throwsAllowedCapabilities } from "./capability-roster.js";
-import { ancestorChain, type DefResolver } from "./extends-resolution.js";
+import { ancestorChain, kindRole, type DefResolver } from "./extends-resolution.js";
+import { throwsAllowedRoles } from "./role-roster.js";
 
 /**
  * An ancestor's `throws:` is a CEILING: every descendant's declared codes must
@@ -38,18 +38,15 @@ const declaresLiteral = (def: ResourceDefinition): boolean => {
 };
 
 /**
- * True when `def`'s codes describe what a CALLER can catch: its effective
- * capability (its own, else the nearest along `extends`) is one the roster marks
- * `throwsAllowed`. A kind of any other role may declare `throws.codes` — the
- * failures it answers with, and their texts — but they feed no throw union and no
- * ceiling, since nothing dispatches it and catches.
+ * True when `def`'s codes describe what a CALLER can catch: its role (the
+ * nearest along `extends`) is one the roster marks `throwsAllowed`. A kind of any
+ * other role may declare `throws.codes` — the failures it answers with, and their
+ * texts — but they feed no throw union and no ceiling, since nothing dispatches
+ * it and catches. A kind whose role is not known is read as dispatching.
  */
 export function dispatchesThrows(def: ResourceDefinition, resolveDef: DefResolver): boolean {
-  const capability = [def, ...ancestorChain(def, resolveDef)]
-    .map((d) => d.capability)
-    .find((c): c is string => typeof c === "string");
-  if (capability === undefined || !isCapabilityRole(capability)) return true;
-  return throwsAllowedCapabilities().includes(capability);
+  const role = kindRole(def, resolveDef);
+  return role === undefined || throwsAllowedRoles().includes(role);
 }
 
 /**

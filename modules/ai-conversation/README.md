@@ -12,22 +12,22 @@ Persists branching chat transcripts for any AI agent consumer. A conversation is
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AiConversation.Store` | Provider (abstract) | Where conversations live. Implemented by a backend. |
-| `AiConversation.Create` | Invocable | New conversation, optionally titled. |
-| `AiConversation.Read` | Invocable | One conversation's header. |
-| `AiConversation.List` | Invocable | Headers, most recently active first; filter by title text and archived. |
-| `AiConversation.Entries` | Invocable | One branch, leaf toward root, a page at a time. |
-| `AiConversation.Append` | Invocable | Add a message under a parent (or as a root) for a turn. |
-| `AiConversation.Update` | Invocable | Title, archived; conditional on the version. |
-| `AiConversation.Admit` | Invocable | Admit a turn and bind the files its message names; conditional on the version. |
-| `AiConversation.Delete` | Invocable | Remove a conversation with everything in it, releasing its files. |
-| `AiConversation.RecordApproval` | Invocable | Record a tool-call approval request or its decision. |
-| `AiConversation.RegisterAttachment` | Invocable | Register a file as pending, or bound to a running turn's conversation. |
-| `AiConversation.ReadAttachment` | Invocable | A file's record: the conversation holding it, its name. |
-| `AiConversation.ExpireAttachments` | Invocable | Release expired pending files; list released ones. |
-| `AiConversation.ForgetAttachments` | Invocable | Delete the records of released files. |
+| `AiConversation.Create` | Operation | New conversation, optionally titled. |
+| `AiConversation.Read` | Operation | One conversation's header. |
+| `AiConversation.List` | Operation | Headers, most recently active first; filter by title text and archived. |
+| `AiConversation.Entries` | Operation | One branch, leaf toward root, a page at a time. |
+| `AiConversation.Append` | Operation | Add a message under a parent (or as a root) for a turn. |
+| `AiConversation.Update` | Operation | Title, archived; conditional on the version. |
+| `AiConversation.Admit` | Operation | Admit a turn and bind the files its message names; conditional on the version. |
+| `AiConversation.Delete` | Operation | Remove a conversation with everything in it, releasing its files. |
+| `AiConversation.RecordApproval` | Operation | Record a tool-call approval request or its decision. |
+| `AiConversation.RegisterAttachment` | Operation | Register a file as pending, or bound to a running turn's conversation. |
+| `AiConversation.ReadAttachment` | Operation | A file's record: the conversation holding it, its name. |
+| `AiConversation.ExpireAttachments` | Operation | Release expired pending files; list released ones. |
+| `AiConversation.ForgetAttachments` | Operation | Delete the records of released files. |
 
 Exact inputs, outputs and codes: [operations](./docs/operations.md). The contract a backend implements: [store contract](./docs/store-contract.md).
 

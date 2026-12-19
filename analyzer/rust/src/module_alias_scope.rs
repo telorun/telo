@@ -100,7 +100,7 @@ mod tests {
         let (root, by_module, roots) = tables();
         let declared = declaring_module_scope(Some("Other"), &root, &by_module, &roots);
         assert_eq!(declared.resolve_kind("Router.Api"), None);
-        assert_eq!(declared.resolve_kind("Telo.Invocable").as_deref(), Some("Telo.Invocable"));
+        assert_eq!(declared.resolve_kind("Telo.Operation").as_deref(), Some("Telo.Operation"));
         let library = declaring_module_scope(Some("Lib"), &root, &by_module, &roots);
         assert_eq!(library.resolve_kind("Router.Api").as_deref(), Some("libraryRouter.Api"));
         let entry = declaring_module_scope(Some("App"), &root, &by_module, &roots);

@@ -4,8 +4,7 @@
 # flag1 does.
 kind: Telo.Application
 metadata: { name: ShapeInlineSlotScopeMembers }
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Handler }
@@ -16,7 +15,7 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
 schema: { type: object, properties: { handler: { $ref: "telo://Self/Handler" } } }
 ---

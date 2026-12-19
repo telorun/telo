@@ -1,0 +1,12 @@
+# A schedule firing a task: the slot takes an executable and passes nothing.
+kind: Telo.Application
+metadata: { name: TaskScheduled }
+imports: { Jobs: ./job.yaml, Scheduler: ../../../../modules/scheduler }
+---
+kind: Jobs.Job
+metadata: { name: job }
+---
+kind: Scheduler.Interval
+metadata: { name: nightly }
+every: 24h
+invoke: !ref job

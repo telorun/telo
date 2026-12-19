@@ -7,7 +7,7 @@ imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Moded }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:

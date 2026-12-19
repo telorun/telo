@@ -3,7 +3,7 @@ metadata: { name: RefTagSmoke, version: 1.0.0 }
 imports: { Run: ../modules/run, Assert: ../modules/assert }
 targets:
   # `!ref` works in `Telo.Application.targets` (which is itself an
-  # `x-telo-ref: Telo.Runnable` slot) just as in any other ref slot.
+  # `x-telo-ref: Telo.Task` slot) just as in any other ref slot.
   - !ref testRefTag
 ---
 # Run.Value declared at the top level under a stable name. The

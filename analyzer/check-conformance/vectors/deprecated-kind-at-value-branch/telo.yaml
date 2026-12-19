@@ -3,21 +3,23 @@ metadata: { name: ValueApp }
 ---
 kind: Telo.Definition
 metadata: { name: Legacy, deprecated: { reason: Kept for one more release. } }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-legacy?local_path=./rust#legacy"]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Weighted }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-weighted?local_path=./rust#weighted"]
 schema:
   type: object
   properties:
     target:
       anyOf:
-        - x-telo-ref: { kind: Telo.Invocable, use: call }
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
         - { type: object, required: [weight], properties: { kind: { type: string }, weight: { type: number } } }
   oneOf:
-    - properties: { other: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+    - { properties: { other: { x-telo-ref: { kind: Telo.Operation, use: call } } } }
     - properties: { other: { type: object, required: [share], properties: { kind: { type: string }, share: { type: number } } } }
 ---
 kind: Self.Weighted
@@ -25,8 +27,8 @@ metadata: { name: weighted }
 target: { kind: Self.Legacy, weight: 3 }
 other: { kind: Self.Legacy, share: 1 }
 ---
-# Neither kernel runs these kinds, so a misspelled capability refuses the load in both on
+# Neither kernel runs these kinds, so a misspelled `extends:` refuses the load in both on
 # that alone.
 kind: Telo.Definition
 metadata: { name: Unrun }
-capability: Telo.Invokable
+extends: Telo.Invokable

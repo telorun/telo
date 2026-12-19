@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: Broken, version: 1.0.0 }
+---
+kind: Telo.Abstract
+metadata: { name: Rules }
+schema: { type: object, properties: { limit: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Settings }
+extends: Telo.Provider
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: one }, value: 1 }
+invoke: !ref one

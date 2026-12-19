@@ -14,7 +14,7 @@ metadata:
     back-office screen without frontend code.
 requires:
   # Measured by `telo release floor`: no published telo reads this file.
-  telo: ">=0.145.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: >-
@@ -3458,7 +3458,7 @@ metadata:
     into renderable nodes: a data grid, an input form, a filter bar, a custom
     widget, or a group of them. Provides the node a renderer draws and the list
     of files the browser must load for it, each addressed by its content digest.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -3491,7 +3491,7 @@ metadata:
     dismissed: floating over the page, in line with the content, in a side
     panel beside it. Provides the placement, size and
     dismissal settings a renderer draws an opened page with.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref SurfaceSpec
 ---
 kind: Telo.Abstract
@@ -3502,7 +3502,6 @@ metadata:
     an edge, or a small card anchored to the control that opened it. Provides
     its placement and dismissal settings, and suits any place that needs its
     content on top of the page rather than inside it.
-capability: Telo.Provider
 extends: Self.Surface
 outputType: !ref OverlaySpec
 ---
@@ -3517,7 +3516,6 @@ metadata:
     it: a centred window or a sheet sliding in from an edge. Suits a phone
     screen, so it is what replaces a surface on a narrow viewport. Provides its
     placement and dismissal settings.
-capability: Telo.Provider
 extends: Self.Overlay
 ---
 kind: Telo.Definition
@@ -3528,7 +3526,6 @@ metadata:
     non-modal dialog in one of four widths, closed by Escape, a click outside or
     a close button, each of which can be switched off. Can be given an address
     so the open page is linkable, and a replacement for narrow viewports.
-capability: Telo.Provider
 extends: Self.ViewportOverlay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DialogController]
 schema:
@@ -3598,7 +3595,6 @@ metadata:
     closed by Escape, a click outside or a close button. Can be given an
     address so the open page is linkable, and a replacement for narrow
     viewports.
-capability: Telo.Provider
 extends: Self.ViewportOverlay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DrawerController]
 schema:
@@ -3671,7 +3667,6 @@ metadata:
     such as a one-field form: a popover placed above, below or beside its
     trigger and aligned to it, closed by Escape or a click outside. Can name a replacement for
     narrow viewports, where an anchored card does not fit.
-capability: Telo.Provider
 extends: Self.Overlay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PopoverController]
 schema:
@@ -3723,7 +3718,6 @@ metadata:
     Opens a page in line with the content instead of over it: inline editing
     in a data grid, the page drawn after the pressed element, under its record
     in a listing. Can name a replacement for narrow viewports.
-capability: Telo.Provider
 extends: Self.Surface
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#InlineSurfaceController]
 schema:
@@ -3761,7 +3755,6 @@ metadata:
     Sits at the start or end edge in one of three widths, closed by Escape or a
     close button, with an optional address and a replacement for narrow
     viewports.
-capability: Telo.Provider
 extends: Self.Surface
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PanelController]
 schema:
@@ -3830,7 +3823,7 @@ metadata:
     in a row above it, in a sidebar beside it, folded behind a toggle, or in an
     overlay opened from a button. Provides the layout a renderer draws the
     filters with, including what replaces it on a narrow viewport.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref FilterPlacementSpec
 ---
 # A placement that folds the controls away until the viewer asks for them: what
@@ -3843,7 +3836,6 @@ metadata:
     toggle showing how many filters are active, or in an overlay opened from
     a button. Keeps a narrow screen for the content, so it is what replaces a
     filter bar's placement on a narrow viewport.
-capability: Telo.Provider
 extends: Self.FilterPlacement
 ---
 kind: Telo.Definition
@@ -3854,7 +3846,6 @@ metadata:
     filter bar over a data grid, wrapping onto further lines as filters are
     added. Can name a folding replacement for narrow viewports, where a row of
     controls would push the content off the screen.
-capability: Telo.Provider
 extends: Self.FilterPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#AbovePlacementController]
 schema:
@@ -3895,7 +3886,6 @@ metadata:
     the results next to them. On a narrow viewport, where there is no room for
     a second column, the controls fold behind a toggle, or into the folding
     placement it names.
-capability: Telo.Provider
 extends: Self.FilterPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#AsidePlacementController]
 schema:
@@ -3927,7 +3917,6 @@ metadata:
     active: a collapsible filter section the viewer expands when needed, so
     the content keeps the space. Opens folded or unfolded, and remembers what
     the viewer last chose where the bar keeps its state.
-capability: Telo.Provider
 extends: Self.FoldingFilterPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollapsiblePlacementController]
 schema:
@@ -3951,7 +3940,6 @@ metadata:
     filters are active: a filter dialog, a filter drawer sliding in from an
     edge, or a popover under the button, closed with Done. Suits narrow
     viewports and screens with many filters.
-capability: Telo.Provider
 extends: Self.FoldingFilterPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#OverlayPlacementController]
 schema:
@@ -3976,7 +3964,6 @@ metadata:
     per field) and each choice becomes a removable chip, or types a field's
     name to filter on it directly. Fields are offered by title, values by
     label, related records by name.
-capability: Telo.Provider
 extends: Self.FilterPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#SearchBoxPlacementController]
 schema:
@@ -4010,7 +3997,7 @@ metadata:
     Where a piece of interface keeps its state between visits, so a viewer
     finds a screen as they left it: the filters they chose, the sections they
     unfolded. Provides the place a renderer persists that state to.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref StateStoreSpec
 ---
 kind: Telo.Definition
@@ -4021,7 +4008,6 @@ metadata:
     unfolded sections survive closing the tab and the browser, and are shared
     by every tab of the same application on that device. Nothing is sent to the
     server.
-capability: Telo.Provider
 extends: Self.StateStore
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#LocalStoreController]
 schema: { type: object, additionalProperties: false }
@@ -4033,7 +4019,6 @@ metadata:
     Keeps interface state in the browser's session storage: chosen filters and
     unfolded sections survive a reload, belong to one tab only, and are gone
     when the tab is closed. Nothing is sent to the server.
-capability: Telo.Provider
 extends: Self.StateStore
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#SessionStoreController]
 schema: { type: object, additionalProperties: false }
@@ -4048,7 +4033,7 @@ metadata:
     with dropdowns and submenus, the whole tree behind a menu button in a
     drawer, or a bottom tab bar. Provides the layout a renderer draws the
     navigation with, including what replaces it on a narrow viewport.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref NavigationPlacementSpec
 ---
 # A way of drawing the navigation that suits a narrow viewport: what a
@@ -4060,7 +4045,6 @@ metadata:
     A way of drawing site navigation that fits a phone screen, such as a menu
     button opening the whole tree in a drawer or a bottom tab bar. Used in
     place of a wider navigation layout below the application's breakpoint.
-capability: Telo.Provider
 extends: Self.NavigationPlacement
 ---
 kind: Telo.Definition
@@ -4071,7 +4055,6 @@ metadata:
     in a row, groups opening as dropdowns, nested groups as submenus, and what
     does not fit moved under More. Replaced on a narrow viewport by a compact
     navigation, a menu button with a drawer unless another is named.
-capability: Telo.Provider
 extends: Self.NavigationPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#HeaderNavigationController]
 schema:
@@ -4093,7 +4076,6 @@ metadata:
     place, in a drawer, dialog or popover the button opens. Suits phones and
     applications with many pages; a drawer sliding in from the start edge
     unless another surface is named.
-capability: Telo.Provider
 extends: Self.CompactNavigationPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#OverlayNavigationController]
 schema:
@@ -4115,7 +4097,6 @@ metadata:
     pages and links as tabs along the bottom edge, a group opening its entries
     in a bottom sheet, and what does not fit under More. Suits phones, and
     applications with a few main sections on any screen.
-capability: Telo.Provider
 extends: Self.CompactNavigationPlacement
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TabBarNavigationController]
 schema:
@@ -4150,7 +4131,7 @@ metadata:
     or a navigation link. Provides the one image file it is drawn from; a renderer
     serves the file by its content digest and paints its shape in the colour
     of the text around it, so a theme colours an icon as it colours text.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -4172,7 +4153,6 @@ metadata:
     An icon drawn from an image file of your own, such as a brand mark or a
     symbol no icon set has: an SVG, PNG or WebP image whose shape is painted in
     the colour of the text beside it.
-capability: Telo.Provider
 extends: Self.Icon
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FileIconController]
 schema:
@@ -4219,7 +4199,7 @@ metadata:
     the text as its accessible name and tooltip. Provides what a renderer draws
     the button from, so a button can be an icon without changing what it does
     or says.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -4256,7 +4236,6 @@ metadata:
   description: >-
     A button drawn as its text alone, the way buttons are drawn unless said
     otherwise, at a chosen size.
-capability: Telo.Provider
 extends: Self.ButtonDisplay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TextButtonController]
 schema: { type: object, additionalProperties: false }
@@ -4268,7 +4247,6 @@ metadata:
     A button drawn as a glyph: an icon of your own, or the look's glyph for what
     the button does. The button's text is its accessible name and tooltip, and
     can also be shown beside the glyph.
-capability: Telo.Provider
 extends: Self.ButtonDisplay
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#IconButtonController]
 schema:
@@ -4545,7 +4523,7 @@ metadata:
     in, or post a notification. Effects run in the order written, each after
     the one before has happened, and still run when the surface that made the
     call has closed.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref EffectSpec
 ---
 kind: Telo.Abstract
@@ -4557,7 +4535,6 @@ metadata:
     opened over the current one in a dialog, drawer, popover, inline surface
     or panel. Provides the address and how
     it opens, resolved in the browser from the values in scope.
-capability: Telo.Provider
 extends: Self.Effect
 outputType: !ref DestinationSpec
 schema:
@@ -4583,7 +4560,6 @@ metadata:
     a link to where the event led and one button that runs a write, such as
     undo or retry. Its text is announced as one sentence; the toast is never
     the only record of an outcome, nor the only way to act on it.
-capability: Telo.Provider
 extends: Self.Effect
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ToastController]
 outputType: !ref ToastDraft
@@ -4642,7 +4618,6 @@ metadata:
   description: >-
     Closes the dialog, drawer, popover or other surface the write was pressed
     in, if it is still open. Has no address, so it is never a link target.
-capability: Telo.Provider
 extends: Self.Effect
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CloseController]
 outputType: !ref CloseSpec
@@ -4655,7 +4630,6 @@ metadata:
     Goes to an address: a page of the application, a path built from the
     record or page values in scope, or an outside https, http or mailto
     address. An address that does not resolve goes nowhere.
-capability: Telo.Provider
 extends: Self.Destination
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigateController]
 schema:
@@ -4676,7 +4650,6 @@ metadata:
     drawer, a popover, an inline surface or a side panel, with its path variables and query parameters filled from the
     record or page values in scope. The page keeps its own address, so it can
     also be opened in a new tab or reloaded.
-capability: Telo.Provider
 extends: Self.Destination
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#OpenPageController]
 schema:
@@ -4724,7 +4697,7 @@ metadata:
     bars, whose parts can be shown per request by a header such as a role or a
     tenant. Listed by an application to route to it and named in its
     navigation menus.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageController]
 inputType:
   kind: Telo.JsonSchema
@@ -4836,7 +4809,6 @@ metadata:
     header, a summary panel, a section combining text, layout and data grids.
     Holds one node tree and provides it resolved, so a library can ship ready
     interface sections that an application drops into its own pages.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ViewController]
 schema:
@@ -4867,7 +4839,7 @@ metadata:
     or composites. Answers, for the request it is drawn for, the node a
     renderer draws, or nothing, so a pane from any module is placed like the
     built-in ones.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -4903,7 +4875,6 @@ metadata:
     list of help links. Holds a tree of pages, links and groups, each entry
     delivered per request by a header such as a role, and answers the node
     drawing what is delivered.
-capability: Telo.Invocable
 extends: Self.Pane
 schema:
   type: object
@@ -4956,7 +4927,6 @@ metadata:
     pages and links with dropdowns, or a menu button opening the whole tree,
     or a bottom tab bar on a phone, with logos, sign-in links or switches
     before and after it. Entries are delivered per request by role or header.
-capability: Telo.Invocable
 extends: Self.NavigationPane
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavbarController]
 schema:
@@ -5013,7 +4983,6 @@ metadata:
     for a sidebar or a side panel. Folds to a rail of glyphs with the panel
     holding it and remembers its open groups between visits. Entries are
     delivered per request by role or header.
-capability: Telo.Invocable
 extends: Self.NavigationPane
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigationColumnController]
 schema:
@@ -5050,7 +5019,7 @@ metadata:
     delivered per request by a header such as a role or a session. Insets its
     header and footer content against the application's width, and is the same
     on every page it frames.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageLayoutController]
 inputType:
   kind: Telo.JsonSchema
@@ -5198,7 +5167,7 @@ metadata:
     composed from the page's query parameters and path variables, and when it
     is read again — on window focus, on a timer or after a 401. Draws nothing
     itself; nodes drawing the same query share one request.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#QueryController]
 schema:
   type: object
@@ -5298,7 +5267,7 @@ metadata:
     from the input, the rest of the input as a JSON body, or as a multipart
     upload when it holds files — and the reads it invalidates. Writes naming a
     common path are sent one at a time, in the order made. Draws nothing itself.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#MutationController]
 # What a call site naming a mutation hands it: a record of its input model.
 inputType: { type: object, x-telo-value-schema-from: inputModel }
@@ -5400,7 +5369,7 @@ metadata:
     path variables or computed. Declared once where several screens, pickers or
     related-record lookups read the same records, so a write under it reloads
     them all.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionEndpointController]
 schema:
   type: object
@@ -5458,7 +5427,7 @@ metadata:
     collection's records, where those are read and how one is labelled,
     hinted, linked and searched. Written once and used by every listing,
     filter bar and form over those records.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionSourceController]
 schema:
   type: object
@@ -5589,7 +5558,7 @@ metadata:
     attachments it accepts and the operations it supports — and the
     app-relative URL its routes are served under. Written once and used by every
     chat over that endpoint.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ConversationSourceController]
 schema:
   type: object
@@ -5619,7 +5588,6 @@ metadata:
     input placeholder, starter prompts, switches hiding reasoning, tool detail,
     usage or copy, buttons drawn as icons and the composer's layout set how it
     is presented.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChatController]
 schema:
@@ -5875,7 +5843,6 @@ metadata:
     they steer. Sits at the start or end edge in one of three widths, folds
     away on request and remembers the choice between visits, and on a narrow
     viewport becomes a sheet or window opened from a button.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#SplitViewController]
 schema:
@@ -5927,7 +5894,6 @@ metadata:
     at the hovered time or with the arrow keys, formatted as a number, a
     percentage, a size in bytes or a duration in the viewer's language and time
     zone. Gaps in the data stay gaps. A zoom can be written to the page address.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimeSeriesChartController]
 schema:
@@ -6037,7 +6003,6 @@ metadata:
     records shown by name, create and edit buttons, delete, row actions,
     conditional row styling, an empty state and reload on a timer. Drawn by a
     layout, a table unless another is chosen, with another below a breakpoint.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ListingController]
 schema:
@@ -6351,7 +6316,7 @@ metadata:
     timeline, tree or a custom component — and the reads it needs: one per
     group, per shown period or per tree level. Answers, for the listing using
     it, whether it can draw that collection and the renderer-neutral spec.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   additionalProperties: false
@@ -6395,7 +6360,6 @@ metadata:
     styling, custom cell components and cells edited in place. Columns come
     from the record model unless listed, so a property added to the model
     appears without an edit and a renamed one is caught before deploy.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TableLayoutController]
 schema:
@@ -6437,7 +6401,7 @@ metadata:
     related records, whether it can draw that column and the renderer-neutral
     column spec, so a column kind from any module is checked against the
     listing it sits in.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   additionalProperties: false
@@ -6508,7 +6472,6 @@ metadata:
     record or a fixed value, optionally as the text of a link. Its header,
     sorting, related-record label and presentation come from the property the
     value names.
-capability: Telo.Invocable
 extends: Self.TableColumn
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ValueColumnController]
 schema:
@@ -6541,7 +6504,6 @@ kind: Telo.Definition
 metadata:
   name: ComponentColumn
   description: A table column drawing a component in each record's cell, in place of a value.
-capability: Telo.Invocable
 extends: Self.TableColumn
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ComponentColumnController]
 schema:
@@ -6562,7 +6524,6 @@ metadata:
     control is the field's, and the header, sorting and read-only text come
     from the property. A property the collection's update shape does not
     accept, or types as a file, is caught before deploy.
-capability: Telo.Invocable
 extends: Self.TableColumn
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FieldColumnController]
 schema:
@@ -6629,7 +6590,6 @@ metadata:
     Draws records as a vertical list or feed, each record drawn with the
     same content built from its values — a title, a summary, a badge, an
     image — paged with a pager, a "load more" control or infinite scroll.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ListLayoutController]
 schema:
@@ -6721,7 +6681,6 @@ metadata:
     Draws records as a grid of cards or a gallery, each record's content —
     its title, image, badges and values — on a card of a small, medium or
     large width, paged with a pager, a "load more" control or infinite scroll.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CardLayoutController]
 schema:
@@ -6812,7 +6771,6 @@ metadata:
     column paged on its own, and a record dragged to another column or moved
     from the keyboard. A grouping the API cannot filter by is caught before
     deploy.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#BoardLayoutController]
 schema:
@@ -6980,7 +6938,6 @@ metadata:
     Draws records on a month, week or day calendar by a date or date-time
     property, or from a start to an end, reading every record of the shown
     period; an event is rescheduled by dragging or from the keyboard. Dates the API cannot filter by are caught before deploy.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CalendarLayoutController]
 schema:
@@ -7130,7 +7087,6 @@ metadata:
     start to an end date, at a day, week, month or quarter scale, optionally
     in a lane per value of a property, reading every record of the shown
     period; a bar is moved by dragging or from the keyboard.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimelineLayoutController]
 schema:
@@ -7338,7 +7294,6 @@ metadata:
     record's parent — an org chart, folders, nested categories — reading the
     roots, then a record's children when it is expanded, and reparenting a
     record by dragging or from the keyboard.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TreeLayoutController]
 schema:
@@ -7480,7 +7435,6 @@ metadata:
     your own, a seat plan — given the records the declared reads return,
     grouped, by period or as a tree, with fixed or per-record properties. The
     renderer runs paging, filters, labels, create and edit and moves.
-capability: Telo.Invocable
 extends: Self.ListingLayout
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ComponentLayoutController]
 schema:
@@ -7669,7 +7623,6 @@ metadata:
     happens to unsaved input and once the record is saved. Without a
     collection it runs a write instead — on submit, or saved as values settle —
     or is only read by the queries and listings that follow it.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FormController]
 schema:
@@ -8123,7 +8076,7 @@ metadata:
     runs its write — a reason, a note, a choice — generated from a data model
     as a form is: a labelled control per property, validated in the browser
     before anything is sent. The entries are read by the call's inputs.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PromptController]
 schema:
   type: object
@@ -8267,7 +8220,6 @@ metadata:
     controls can fold behind a button, open in an overlay or gather into one
     search box. Chosen values are kept between visits and shareable in the
     page address.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FiltersController]
 schema:
@@ -8671,7 +8623,7 @@ metadata:
     bar's presets set on it, which conditions it sends to the list endpoint and
     what a renderer draws, so a filter from any module is checked against the
     collection it filters.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -8718,7 +8670,7 @@ metadata:
     of the form placing it, whether it can enter that property there and what
     a renderer draws for it, so a field from any module is checked against the
     model it is placed in.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   additionalProperties: false
@@ -8761,7 +8713,6 @@ metadata:
     property's type, or a select list, options side by side, an on/off switch,
     a slider or typed tags. A control the property cannot be entered with is
     caught before the page is ever served.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#InputFieldController]
 schema:
@@ -8797,7 +8748,6 @@ metadata:
     from an API: drawn as a select list or as options side by side, narrowed
     by other values of the form. An option value of another type than the
     property is caught before deploy.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChoiceFieldController]
 schema:
@@ -8861,7 +8811,6 @@ metadata:
     API: searched as the viewer types and paged as the list scrolls in a dialog
     or other overlay, the choice shown as its label and linked. Suits foreign
     keys, assignees and anything too long for a select list.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PickerFieldController]
 schema:
@@ -8912,7 +8861,7 @@ metadata:
     fields and filters alike, with the presets pinned to begin with, a default,
     the day a week starts on, and where each viewer's own pins and default are
     kept so a pin made in one control shows in every other.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangePresetsController]
 outputType: !ref DateRangePresetsSpec
 schema:
@@ -9022,7 +8971,6 @@ metadata:
     viewer's time zone and kept by name so they stay current, arrows stepping
     to the next period, an optional longest range, and a warning past a length.
     A start after the end blocks submission.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFieldController]
 schema:
@@ -9084,7 +9032,6 @@ metadata:
     value by one route and a held value written back as text by another, so
     the record stores only the value. A property of another shape is caught
     before deploy.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ParsedTextFieldController]
 schema:
@@ -9129,7 +9076,6 @@ metadata:
     reset and given the server's field errors as one, and every field inside is
     checked against the nested model. Suits a part of a record whose shape is
     typed elsewhere.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ObjectFieldController]
 schema:
@@ -9284,7 +9230,6 @@ metadata:
     the model's key pattern, a repeated or empty key refused, an emptied map left
     out of the record sent. Suits labels, annotations and other free-form
     string maps.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#KeyValueFieldController]
 schema:
@@ -9333,7 +9278,6 @@ metadata:
     dropped onto the page: a button or a dropzone, with the accepted media
     types and the largest file size checked in the browser before anything is
     sent. A property that cannot hold a file is caught before deploy.
-capability: Telo.Invocable
 extends: Self.Field
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FileFieldController]
 schema:
@@ -9383,7 +9327,6 @@ metadata:
     calendar and typed dates, arrows stepping to the next period, an optional
     longest range and a warning past a length. Days are counted in the viewer's
     time zone, so a date-time filter asks for whole days from midnight.
-capability: Telo.Invocable
 extends: Self.Filter
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DateRangeFilterController]
 schema:
@@ -9466,7 +9409,7 @@ metadata:
     from an API, each offered as the value it yields, a label, an optional
     hint and an optional link. Provides what a renderer reads them with, so a
     source of options is declared once and used by any field.
-capability: Telo.Provider
+extends: Telo.Provider
 outputType: !ref OptionSourceSpec
 schema:
   type: object
@@ -9516,7 +9459,6 @@ metadata:
     fixed filters or by other values of the form, and a chosen value labelled
     by one lookup when its label is not in hand. A search or value the
     collection would refuse is caught before deploy.
-capability: Telo.Provider
 extends: Self.OptionSource
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CollectionOptionsController]
 schema:
@@ -9612,7 +9554,6 @@ metadata:
     properties it is given: fixed values, or values read from the row it is
     drawn for. The properties are checked against what the component declares,
     so a missing or mistyped one is caught before the page is ever loaded.
-capability: Telo.Provider
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ComponentController]
 schema:
@@ -9646,7 +9587,7 @@ metadata:
     it: the module's browser entry, the name it is exported under, and the
     properties it accepts. Declared beside the code, which lets every use be
     checked against the declared properties.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ComponentExportController]
 schema:
   type: object
@@ -9678,7 +9619,7 @@ metadata:
     width and inset. A closed set of
     names, so a misspelled token is an error rather than a style that silently
     does nothing; any look reads the same names.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DesignTokensController]
 schema:
   type: object

@@ -13,24 +13,24 @@ kind: Telo.Definition
 metadata:
   name: Listener
   description: Hands each message on a topic to its handler, with the arguments it names.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/values.mjs&local_path=./nodejs/src/index.ts#Listener]
 schema:
   type: object
   properties:
     topics: { type: array, x-telo-topology-role: matcher, items: {} }
     queue: { type: string, x-telo-topology-role: matcher, x-telo-eval: compile }
-    invoke: { x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound, inputs: /inputs } }
+    invoke: { x-telo-ref: { kind: Telo.Operation, use: trigger.inbound, inputs: /inputs } }
     inputs:
       type: object
       default: {}
-      properties: { next: { x-telo-ref: { kind: Telo.Invocable, use: dependency } } }
+      properties: { next: { x-telo-ref: { kind: Telo.Operation, use: dependency } } }
 ---
 kind: Telo.Definition
 metadata:
   name: Router
   description: Hands each request to the handler of the route whose path it matches.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/values.mjs&local_path=./nodejs/src/index.ts#Router]
 schema:
   type: object
@@ -44,11 +44,11 @@ schema:
           path: { type: string, x-telo-topology-role: matcher, x-telo-eval: compile }
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
 ---
 kind: Telo.Definition
 metadata: { name: Sequence, description: Runs its steps in order. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/values.mjs&local_path=./nodejs/src/index.ts#Sequence]
 schema:
   type: object
@@ -60,7 +60,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Task, description: Does one unit of work. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/values.mjs&local_path=./nodejs/src/index.ts#Task]
 schema: { type: object, properties: {} }
 ---

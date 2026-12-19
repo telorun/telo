@@ -54,13 +54,13 @@ exports: { kinds: [Task, Runs] }
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ${controllers}
 schema: { type: object, additionalProperties: false, properties: { text: { type: string, x-telo-eval: compile } } }
 ---
 kind: Telo.Definition
 metadata: { name: Runs }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./nodejs/lib.mjs&local_path=./nodejs/src/index.ts#Runs"]
 schema:
   type: object

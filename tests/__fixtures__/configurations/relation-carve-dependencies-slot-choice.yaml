@@ -27,7 +27,8 @@ value: 1
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:

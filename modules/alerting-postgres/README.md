@@ -10,7 +10,7 @@ An alert manager kept in the PostgreSQL database beside the application's own da
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AlertingPostgres.AlertTable` | Provider | A `Postgres.Table` holding alerts: `table`. Every column and index is internal. |
 | `AlertingPostgres.AlertGroupTable` | Provider | A `Postgres.Table` holding alert groups and their leases: `table`. |

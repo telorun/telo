@@ -59,7 +59,7 @@ messages: { save: Zapisz, cancel: Anuluj, close: Zamknij }
 ---
 kind: Telo.Definition
 metadata: { name: Pager }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/none@0.0.0]
 schema: { type: object, x-telo-text-keys: [Self.Translations] }
 throws:
@@ -68,7 +68,7 @@ throws:
 ---
 kind: Telo.Definition
 metadata: { name: Translate }
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 controllers: [pkg:npm/none@0.0.0]
 params: [{ name: text, schema: { $ref: "telo://manifest#/$defs/Text" } }]
@@ -76,13 +76,13 @@ returns: { schema: { type: string } }
 ---
 kind: Telo.Definition
 metadata: { name: Show }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema: { type: object, properties: { message: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Label }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object

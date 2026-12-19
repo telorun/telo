@@ -44,7 +44,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Act }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -63,7 +63,7 @@ schema: ${HOLDER}
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -136,7 +136,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Act }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object, additionalProperties: false, properties: {} }
 ---

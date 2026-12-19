@@ -11,7 +11,7 @@ Keep sign-in users in a PostgreSQL table beside the application's own data, so e
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdentityPostgres.UserTable` | Provider | A table of the engine holding users: `table` (the physical name). Every column is internal. |
 | `IdentityPostgres.UserStore` | Provider | `connection`, `schema`, `table` (a `UserTable`). |

@@ -3,14 +3,16 @@ metadata: { name: KnownQueryApp }
 ---
 kind: Telo.Definition
 metadata: { name: Catalog }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties: { names: { type: object, additionalProperties: { type: object } } }
 ---
 kind: Telo.Definition
 metadata: { name: Policy }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties:
@@ -24,7 +26,8 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Gate }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties:

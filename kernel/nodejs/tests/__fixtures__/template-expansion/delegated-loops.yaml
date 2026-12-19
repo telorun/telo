@@ -10,7 +10,7 @@ context:
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object
@@ -20,7 +20,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Deck }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:

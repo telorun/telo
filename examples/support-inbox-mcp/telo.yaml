@@ -60,7 +60,7 @@ migrations:
   0001_seed_tickets:
     statements: ["INSERT OR IGNORE INTO tickets (id, subject, body) VALUES (1, 'Cannot log in', 'The login page returns a 500 after the password reset.')", "INSERT OR IGNORE INTO tickets (id, subject, body) VALUES (2, 'Invoice is wrong', 'We were billed twice for March.')", "INSERT OR IGNORE INTO tickets (id, subject, body) VALUES (3, 'Login is slow', 'Signing in takes about 30 seconds on mobile.')"]
 ---
-# The two operations. Each is a plain Telo.Invocable — nothing about them knows
+# The two operations. Each is a plain Telo.Operation — nothing about them knows
 # whether the caller is a browser or a language model.
 kind: SQLite.Query
 metadata: { name: searchTickets }

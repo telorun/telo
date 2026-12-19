@@ -17,7 +17,6 @@ A complete engine for an API that returns one list of at most 50 results; it che
 kind: Telo.Definition
 metadata:
   name: WebSearchEngine
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

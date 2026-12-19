@@ -72,7 +72,7 @@ describe("what a library's own documents hold of scope members, browser exports 
         }
       }
       const reported = (code: string) => found.filter((d) => d.code === code).map((d) => (d.data as { path?: string }).path);
-      expect(reported("CAPABILITY_UNKNOWN"), `capability at N=${n}`).toEqual(["imports.scopedFirst"]);
+      expect(reported("EXTENDS_UNKNOWN_TARGET"), `extends at N=${n}`).toEqual(["imports.scopedFirst"]);
       expect(reported("BROWSER_EXPORT_UNKNOWN"), `browser export at N=${n}`).toEqual(["imports.browserFirst"]);
       expect(reported("TEXT_KEYS_INVALID").filter((path) => path === "imports.textKeysFirst").length, `text keys at N=${n}`).toBeGreaterThan(0);
       expect(reported("TEXT_KEYS_INVALID").filter((path) => path === "imports.textKeysSecond"), `text keys at the second import at N=${n}`).toEqual([]);

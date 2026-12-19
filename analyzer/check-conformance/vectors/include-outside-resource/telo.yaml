@@ -8,7 +8,8 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-echo?local_path=./rust#echo"]
 ---
 kind: Self.Echo
 metadata: { name: echo }

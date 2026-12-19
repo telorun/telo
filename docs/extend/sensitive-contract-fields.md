@@ -13,7 +13,7 @@ log attributes match on exact values.
 
 That was survivable while a credential was a held instance whose material never
 crossed a dispatch boundary. It stops being survivable the moment auth is a
-dispatched `Telo.Invocable`, because the token becomes an invoke **output**.
+dispatched `Telo.Operation`, because the token becomes an invoke **output**.
 
 ## The annotation
 

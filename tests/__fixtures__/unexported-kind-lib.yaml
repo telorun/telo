@@ -5,29 +5,21 @@ metadata:
   description: >-
     Test fixture: declares two kinds but exports only one, so a consumer
     referencing the unexported kind must be rejected by the exports.kinds gate.
-exports:
-  kinds:
-    - Public
+exports: { kinds: [Public] }
 ---
 kind: Telo.Definition
 metadata:
   name: Public
   description: Listed in exports.kinds — importers may reference it.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts
-schema:
-  type: object
-  additionalProperties: false
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
+schema: { type: object, additionalProperties: false }
 ---
 # Deliberately absent from `exports.kinds` — importers must not be able to reference it.
 kind: Telo.Definition
 metadata:
   name: Private
   description: Absent from exports.kinds — referencing it must raise KIND_NOT_EXPORTED.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts
-schema:
-  type: object
-  additionalProperties: false
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
+schema: { type: object, additionalProperties: false }

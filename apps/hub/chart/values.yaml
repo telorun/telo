@@ -74,6 +74,8 @@ embedder:
   model: ""
   # Length of the vectors the model returns.
   dimensions: null
+  # The most inputs one embeddings request carries (the hub's default is 32).
+  batchSize: null
   # What a search query / an indexed text is wrapped in, `{text}` standing for
   # the text. `{text}` alone for a model that takes raw text.
   queryPrompt: ""

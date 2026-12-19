@@ -14,7 +14,7 @@ import type { ManifestSource } from "../src/types.js";
 const KINDS = `kind: Telo.Definition
 metadata:
   name: Page
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -38,7 +38,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: View
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -176,7 +176,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:

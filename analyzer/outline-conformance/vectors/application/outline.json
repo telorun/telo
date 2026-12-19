@@ -1,5 +1,5 @@
 {
-  "outlineVersion": 2,
+  "outlineVersion": 3,
   "module": {
     "name": "Shop",
     "kind": "Telo.Application",
@@ -284,7 +284,7 @@
       "name": "front",
       "kind": "Shop.Server",
       "module": "Shop",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [
         {
           "id": "Shop\u0000Shop.Server\u0000front#entry:mounts/agve4",
@@ -315,7 +315,7 @@
       "name": "orders",
       "kind": "Shop.Router",
       "module": "Shop",
-      "capability": "Telo.Mount",
+      "role": "Telo.Mount",
       "rows": [
         {
           "id": "Shop\u0000Shop.Router\u0000orders#entry:routes/ugyc30",
@@ -367,7 +367,7 @@
       "name": "placeOrder",
       "kind": "Shop.Sequence",
       "module": "Shop",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [
         {
           "id": "Shop\u0000Shop.Sequence\u0000placeOrder#step:check",
@@ -439,7 +439,7 @@
       "name": "booker",
       "kind": "Shop.Task",
       "module": "Shop",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": [],
       "throws": {
@@ -454,7 +454,7 @@
       "name": "relay",
       "kind": "Shop.Relay",
       "module": "Shop",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": [],
       "throws": {
@@ -467,7 +467,7 @@
       "name": "warmCache",
       "kind": "Shop.Task",
       "module": "Shop",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": [],
       "throws": {
@@ -482,7 +482,7 @@
       "name": "sweeper",
       "kind": "Shop.Timer",
       "module": "Shop",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [],
       "edges": [
         {

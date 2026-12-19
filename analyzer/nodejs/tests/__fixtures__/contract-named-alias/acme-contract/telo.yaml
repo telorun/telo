@@ -5,12 +5,12 @@ exports: { kinds: [Store, Write] }
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object, required: [label], properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Write }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object

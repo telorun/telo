@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
 schema:
   type: object

@@ -11,6 +11,7 @@ use crate::definition_registry::DefinitionRegistry;
 use crate::flatten_for_analyzer::{declaration_plane_of, DeclarationPlane};
 use crate::loaded_types::LoadedGraph;
 use crate::reexport_selection::reexport_duplicate_diagnostics;
+use crate::upgrade_clause::upgrade_clauses_of;
 
 /// A loaded graph's declaration plane, and its registration.
 pub struct RegisteredGraph<'g> {
@@ -25,6 +26,7 @@ pub fn register_loaded_graph(graph: &LoadedGraph) -> RegisteredGraph<'_> {
     for (identity, name) in graph.module_identities.entries() {
         registry.register_module_name(identity, name);
     }
+    registry.register_upgrade_clauses(upgrade_clauses_of(graph));
     registry.register_written_modules(graph);
     let plane = declaration_plane_of(graph);
     let mut registration = register_definitions(&plane.manifests, registry);

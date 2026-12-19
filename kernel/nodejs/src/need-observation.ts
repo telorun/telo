@@ -4,7 +4,7 @@ import { RuntimeError } from "@telorun/sdk";
 /**
  * The observations a resource owes the kernel: one per concrete pointer at an
  * observing slot of its kind, due by the end of its startup — the deadline its
- * capability has (`OBSERVATION_DEADLINES`). Settled once, at the first return
+ * role's entry point has (`OBSERVATION_DEADLINES`). Settled once, at the first return
  * of the entry point the deadline names; whatever is still missing then is
  * `ERR_NEED_OBSERVATION_INVALID`.
  */

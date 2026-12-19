@@ -9,24 +9,38 @@ use std::collections::HashSet;
 use indexmap::IndexMap;
 use serde_json::Value;
 
-use crate::extends_resolution::{controller_bearing_ancestor, has_own_controller_or_template, inherited_capability_by, DefResolver};
+use crate::extends_resolution::{bears_controller, bears_controller_code, controller_bearing_ancestor, kind_role, DefResolver};
 use crate::kind_declaration::{Definition, ABSTRACT_KIND};
 use crate::kind_spelling::{printed_kind_in, quoted_kind_in};
 use crate::need_type::need_type_of;
+use crate::role_roster::{entry_point_of, role_roster, EntryPoint};
 use crate::ref_slot::{is_need_constraint, ref_slot_kinds, ref_slot_observes, NEED_CONSTRAINTS};
 use crate::schema_error_report::json_stringify;
 use crate::validate_ref_slots::for_each_ref_slot_node;
 
 pub const OBSERVES_CODE: &str = "X_TELO_REF_INVALID_OBSERVES";
 
-/// When an observation is due, by the capability whose instances make it.
-pub const OBSERVATION_DEADLINES: [(&str, &str); 4] =
-    [("Telo.Provider", "init"), ("Telo.Service", "run"), ("Telo.Runnable", "run"), ("Telo.Invocable", "invoke")];
+/// Each entry point's deadline: the first dispatch through it, and for a provider the end of its
+/// creation.
+pub const OBSERVATION_DEADLINES: [(EntryPoint, &str); 4] =
+    [(EntryPoint::Provide, "init"), (EntryPoint::Start, "run"), (EntryPoint::Run, "run"), (EntryPoint::Invoke, "invoke")];
 
-/// When an observation is due for a kind of `capability`.
-pub fn observation_deadline(capability: Option<&str>) -> Option<&'static str> {
-    let capability = capability?;
-    OBSERVATION_DEADLINES.iter().find(|(name, _)| *name == capability).map(|(_, deadline)| *deadline)
+/// When an observation by a kind of `role` is due, read off the role's entry point; none for a role
+/// with no moment one is due.
+pub fn observation_deadline(role: Option<&str>) -> Option<&'static str> {
+    let entry_point = entry_point_of(role)?;
+    OBSERVATION_DEADLINES.iter().find(|(point, _)| *point == entry_point).map(|(_, deadline)| *deadline)
+}
+
+/// The roles whose kinds observe, lexically sorted.
+fn observing_roles() -> Vec<&'static str> {
+    let mut roles: Vec<&str> = role_roster()
+        .iter()
+        .filter(|entry| entry.declarable && observation_deadline(Some(&entry.name)).is_some())
+        .map(|entry| entry.name.as_str())
+        .collect();
+    roles.sort();
+    roles
 }
 
 /// One refusal of `observes`: the schema path of the `observes` key (or `extends`), and why.
@@ -191,22 +205,16 @@ fn observing_kind_problem<'r, 'd>(definition: &Definition<'d>, resolve: &DefReso
     if definition.kind() == ABSTRACT_KIND {
         return None;
     }
-    let capability = inherited_capability_by(Some(definition), resolve).map(|capability| capability.text());
-    if observation_deadline(capability.as_deref()).is_none() {
-        let kinds: Vec<&str> = OBSERVATION_DEADLINES.iter().map(|(name, _)| *name).collect();
+    let role = kind_role(Some(definition), resolve);
+    if observation_deadline(role.as_deref()).is_none() {
         return Some(format!(
-            "kind capability '{}' has no moment the observation is due — only {} kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
-            capability.as_deref().unwrap_or("(none)"),
-            kinds.join(", ")
+            "kind role '{}' has no moment the observation is due — only kinds extending {} observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
+            role.as_deref().unwrap_or("(none)"),
+            observing_roles().join(", ")
         ));
     }
-    let bearer = if has_own_controller_or_template(definition.document()) {
-        Some(definition.document())
-    } else {
-        controller_bearing_ancestor(definition.extends(), resolve).map(|ancestor| ancestor.document())
-    };
-    let controllers = bearer.and_then(|bearer| bearer.get("controllers")).and_then(Value::as_array);
-    if controllers.is_none_or(|controllers| controllers.is_empty()) {
+    let bearer = if bears_controller(definition) { Some(definition) } else { controller_bearing_ancestor(definition.extends(), resolve) };
+    if !bearer.is_some_and(bears_controller_code) {
         return Some(format!(
             "its instances are served by {}, which has no code to report an observation. Observe in a kind whose controller opens the fulfilment (a Telo.Provider).",
             if bearer.is_some() { "the kernel's template controller" } else { "no controller" }

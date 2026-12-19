@@ -7,6 +7,6 @@ exports: { kinds: [SlowInit] }
 ---
 kind: Telo.Definition
 metadata: { name: SlowInit, description: Sleeps 200 ms in init(). }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./slow-init.mjs#SlowInit]
 schema: { type: object, additionalProperties: false }

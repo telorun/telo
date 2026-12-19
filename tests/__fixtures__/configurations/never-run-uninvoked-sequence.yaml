@@ -1,6 +1,6 @@
-# A job only a sequence nothing starts calls: a runnable calls what it holds
-# only while it runs, so a read of the job's observed state is refused where it
-# is written, naming the sequence.
+# A job only a task nothing starts calls: a task calls what it holds only while
+# it runs, so a read of the job's observed state is refused where it is
+# written, naming the task.
 kind: Telo.Application
 metadata: { name: NeverRunUninvokedSequence }
 variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
@@ -8,17 +8,25 @@ targets: [!ref reader]
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object }
 status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+extends: Telo.Task
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  properties: { job: { x-telo-ref: { kind: Telo.Executable, use: call } } }
 ---
 kind: Self.Job
 metadata: { name: job }
 ---
-kind: Telo.Sequence
+kind: Self.Runner
 metadata: { name: runner }
-steps:
-  - { name: run, invoke: !ref job }
+job: !ref job
 ---
 kind: Telo.Sequence
 metadata: { name: reader }

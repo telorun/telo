@@ -284,7 +284,7 @@ function KindRow({
           )}
         </div>
         <div className="flex w-full items-center gap-1 text-[10px] text-zinc-400">
-          <span className="truncate">{kind.capability ?? "—"}</span>
+          <span className="truncate">{kind.role ?? "—"}</span>
           {(kind.extendsId ?? kind.extendsName) && (
             <span className="ml-auto flex min-w-0 items-center gap-0.5" data-tooltip="specializes">
               <Layers className="size-2.5 shrink-0" />

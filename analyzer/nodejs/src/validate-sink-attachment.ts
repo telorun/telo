@@ -6,6 +6,7 @@ import { moduleAliasScope } from "./module-alias-scope.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { entryPointOf } from "./role-roster.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -17,7 +18,7 @@ const SOURCE = "telo-analyzer";
  * declared and never referenced receives no record and no span, which reads to
  * its author as a destination that silently stopped working.
  *
- * A sink is recognized by its kind's capability, never by a kind name. A sink
+ * A sink is recognized by its role's entry point (`write`), never by a kind name. A sink
  * its module EXPORTS is left alone: an importer may list it. Reported for the
  * entry's own modules only — a dependency's declarations are not the consumer's
  * to fix. A warning, since an unattached sink breaks nothing else.
@@ -60,7 +61,7 @@ export function validateSinkAttachment(
     const resolver = moduleAliasScope(m.metadata, aliases, aliasesByModule);
     const canonical = resolver.resolveKind(m.kind) ?? m.kind;
     const definition = registry.resolve(canonical);
-    if (definition?.kind === "Telo.Abstract" || definition?.capability !== "Telo.Sink") continue;
+    if (definition?.kind === "Telo.Abstract" || entryPointOf(registry.effectiveKindOf(definition)?.role) !== "write") continue;
     const name = m.metadata?.name as string | undefined;
     if (!name) continue;
     // A scope member is out of every list's reach: the lists name what the

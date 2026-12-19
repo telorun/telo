@@ -28,11 +28,11 @@ describe("the kinds the built-in vocabulary declares", () => {
   const kinds = buildModuleViewData(workspace, manifest).kinds;
 
   it("are available without an import, document kinds and abstracts left out", () => {
-    expect(kinds.get("Telo.Value")?.capability).toBe("Telo.Invocable");
-    expect(kinds.get("Telo.Sequence")?.capability).toBe("Telo.Runnable");
+    expect(kinds.get("Telo.Value")?.role).toBe("Telo.Operation");
+    expect(kinds.get("Telo.Sequence")?.role).toBe("Telo.Operation");
     expect(kinds.get("Telo.OpenUrl")?.alias).toBe("Telo");
     expect(kinds.get("Telo.Abstract")).toBeUndefined();
-    expect(kinds.get("Telo.Invocable")).toBeUndefined();
+    expect(kinds.get("Telo.Operation")).toBeUndefined();
   });
 
   it("draw the form their definition declares", () => {

@@ -30,12 +30,12 @@ ${blocks}
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: { renamed: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Other }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: { moved: { type: integer } } }
 `;
 
@@ -177,7 +177,7 @@ schema: { type: object, additionalProperties: false, properties: { renamed: { ty
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: { node: { $ref: "telo://Self/Node" } } }
 `;
     const app = `kind: Telo.Application
@@ -227,12 +227,12 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: New }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Other }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: {} }
 `;
   const PANEL = `kind: Telo.Library
@@ -319,7 +319,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Box }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false, properties: { item: { $ref: "telo://Self/Item" } } }
 `;
   const app = (item: string) => `kind: Telo.Application
@@ -364,7 +364,7 @@ schema: { type: object, additionalProperties: false, properties: { path: { type:
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object, additionalProperties: false, properties: { basePath: { type: string } } }
 `;
   const ADMIN = `kind: Telo.Library
@@ -380,7 +380,7 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false

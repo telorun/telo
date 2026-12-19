@@ -214,7 +214,7 @@ metadata:
     acknowledgement and its withdrawal, silences with a preview of the alerts a
     silence would mute, receivers and the notification log. Every route answers
     JSON over the alerting operations, acting as the request's principal.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -612,7 +612,6 @@ metadata:
     timeline of one alert, a silence form previewing the alerts it would mute
     beside the silences with an expire button, and the receivers and the
     notification log.
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

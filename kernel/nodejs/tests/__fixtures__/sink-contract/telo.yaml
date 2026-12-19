@@ -1,25 +1,16 @@
-# A sink kind whose instance is not the sink itself: listing it is refused.
+# A sink kind whose instance writes and exposes nothing else of the sink
+# contract: listing it is refused.
 kind: Telo.Application
-metadata:
-  name: SinkContract
-imports:
-  Run: ../../../../../modules/run
+metadata: { name: SinkContract }
 logging:
   sinks:
     - !ref hollow
 ---
 kind: Telo.Definition
-metadata:
-  name: HollowSink
-capability: Telo.Sink
+metadata: { name: HollowSink }
 extends: Telo.LogSink
+controllers: [pkg:telo/local/js?path=./probe.mjs#HollowSink]
 schema: { type: object }
-resources:
-  - kind: Run.Value
-    metadata: { name: body }
-    value: {}
-invoke: !ref body
 ---
 kind: Self.HollowSink
-metadata:
-  name: hollow
+metadata: { name: hollow }

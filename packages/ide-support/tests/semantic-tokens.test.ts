@@ -10,7 +10,7 @@ function buildRegistry(): AnalysisRegistry {
   registry.registerDefinition({
     kind: "Telo.Definition",
     metadata: { name: "Sequence", module: "test-module" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: { type: "object" },
   } as unknown as ResourceDefinition);
   return registry;
@@ -28,8 +28,8 @@ describe("buildSemanticTokens", () => {
     expect(type).toMatchObject({ line: 0, character: 6, length: "Test.Sequence".length });
   });
 
-  it("marks a capability value as an interface token", () => {
-    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "capability: Telo.Service"].join("\n");
+  it("marks a role named by extends as an interface token", () => {
+    const text = ["kind: Telo.Definition", "metadata:", "  name: Thing", "extends: Telo.Service"].join("\n");
     const tokens = buildSemanticTokens(text, registry);
     expect(tokens.some((t) => t.type === "interface")).toBe(true);
   });

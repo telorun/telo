@@ -28,7 +28,6 @@ metadata:
     reaching the first 20, and a cursor while more of them remain. Maps language,
     country and recency hints onto Tavily's parameters; a rejected key, rate limits,
     exhausted plan limits and failures are distinct errors.
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

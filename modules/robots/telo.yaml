@@ -144,7 +144,7 @@ metadata:
     understand. Takes the text or a stream of its bytes; input past the byte limit
     is not read, a stream is not read to its end, and the cut is reported. Returns
     the rules as available; never fails on malformed lines.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#Parse]
 throws: { codes: {} }
 schema:
@@ -186,7 +186,7 @@ metadata:
     or more than five redirects means the site has no rules and everything is
     allowed; a 5xx answer, a connection failure or a timeout, after any retries,
     means nothing is allowed.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_ROBOTS_URL_INVALID:
@@ -315,7 +315,7 @@ metadata:
     else the `*` group, and lets the longest matching path pattern decide, Allow
     winning a tie. Everything is allowed when the file is unavailable and nothing
     when it is unreachable; `/robots.txt` is always allowed. Pure.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 schema: { type: object, additionalProperties: false }
 controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#Allows]
@@ -338,7 +338,7 @@ metadata:
     The wait between requests the rules ask of a crawler, from the group selected
     as the selection of the allow decision, or null when the group asks for none or the file was not
     available. Pure.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 schema: { type: object, additionalProperties: false }
 controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#CrawlDelay]

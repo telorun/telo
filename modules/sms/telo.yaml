@@ -11,7 +11,7 @@ metadata:
     contract every provider implements. Tells a refused message apart from an
     unreachable or failing service, and includes an in-memory capture transport
     that records each message so tests can read it back.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.100.0" }
     reason: "The `throws:` ceiling on a `Telo.Abstract` that every transport falls within, which a kernel before 0.100.0 does not enforce."
@@ -68,7 +68,7 @@ metadata:
     Returns the provider's message id and whether the message was already sent or
     only queued for sending. A refused message and an unreachable or failing
     service are distinct errors.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_SMS_REJECTED:
@@ -102,7 +102,7 @@ metadata:
     Reads back the text messages a capture transport recorded, oldest first, each
     as it was handed to the transport plus its message id. Optionally only the
     messages sent to one phone number.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/sms.mjs&local_path=./nodejs/src/index.ts#CaptureRead]
 inputType:
   kind: Telo.JsonSchema

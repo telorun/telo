@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Plate: 'mount: !ref one' names an entry whose kind extends 'Telo.Operation', which 'mount:' cannot enter — it enters a kind extending 'Telo.Mount'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Plate"
+        },
+        "filePath": "telo.yaml",
+        "path": "mount"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 12
+        },
+        "end": {
+          "line": 23,
+          "character": 15
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Wrapper: 'provide: !ref inner' names a provider whose kind declares no 'outputType', so its 'provide()' answers nothing — declare an 'outputType' on its kind, or provide through an operation.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Wrapper"
+        },
+        "filePath": "telo.yaml",
+        "path": "provide"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 14
+        },
+        "end": {
+          "line": 15,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Telo.Definition/Wrapper: 'provide: !ref inner' names a provider whose kind declares no 'outputType', so its 'provide()' answers nothing — declare an 'outputType' on its kind, or provide through an operation.\n  [REFERENCE_KIND_MISMATCH] Telo.Definition/Plate: 'mount: !ref one' names an entry whose kind extends 'Telo.Operation', which 'mount:' cannot enter — it enters a kind extending 'Telo.Mount'."
+}

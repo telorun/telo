@@ -18,7 +18,8 @@ schema: { if: { $ref: "telo://Self/Inner" }, then: { maxLength: 2 } }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { v: { $ref: "telo://Self/Outer" } } }
 ---
 kind: Self.Holder

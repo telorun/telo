@@ -15,7 +15,7 @@ kind: "Telo.Definition"
 metadata:
   name: "Quoted"
   description: A kind declared with quoted scalars.
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

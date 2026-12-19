@@ -52,7 +52,7 @@ The host sends a standard `initialize`. The engine answers:
   identities and tests them against `requires: telo:` intervals by semver
   precedence (build metadata ignored), and tells engines apart by the whole
   string.
-- `capabilities.experimental.telo.protocol: 1` — the generation it speaks.
+- `capabilities.experimental.telo.protocol: 3` — the generation it speaks.
 - `capabilities.experimental.telo.viewModel: true` — the engine serves the
   [engine-served requests](#engine-served-requests-host--engine) and sends
   [`telo/viewModelChanged`](#teloviewmodelchanged-engine--host-notification).
@@ -284,7 +284,7 @@ JSON. JSON Schemas in it are plain JSON objects.
   mismatch. A resource absent from `refusals` can fill it. The verdict
   `telo check` reports as `REFERENCE_OUTPUT_MISMATCH`.
 - `templates` — per canonical kind with a template body in the closure:
-  `kindId`, `name`, `module?`, `capability?` (inherited along `extends`),
+  `kindId`, `name`, `module?`, `role?` (inherited along `extends`),
   `definition` (the definition document as analysed, its `metadata.source` a
   document URI), `graph`, the body drawn as a module, and `outputRefusals`,
   shaped as the owner's but judging the body's entries, keyed by entry name —
@@ -306,7 +306,7 @@ JSON. JSON Schemas in it are plain JSON objects.
 A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
 
 - a **node** is a resource or the module root: `id`, `kind` (as written),
-  `name`, `capability?`, `canonicalKind?` (when `kind` is not already
+  `name`, `role?`, `canonicalKind?` (when `kind` is not already
   canonical), `unknownKind?`, `ownership` (`root`, `named`, `inline`, `scoped`,
   `imported`, `injected`, `enclosing`, `forwarded`), `owner?` / `ownerSite?`
   (the node and site declaring an owned declaration), `module?`, `external?`,
@@ -352,7 +352,7 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
   `targetNode` names it with `dispatch.inline` set, a port slot's `targetNode`
   with `inline` set;
 - a **port** is a reference slot the kind declares, filled or not: `slot` (its
-  field-map path), `refs` (accepted constraints, canonical), `capabilities`,
+  field-map path), `refs` (accepted constraints, canonical), `roles`,
   `array`, `class`, `slots` (`{ path, target?, targetNode?, inline?, members? }`
   per occupancy), `addPath?`, `addMembers?`, `addAlternatives?`, `rowOwned?`
   and `acceptsInline?` (the slot may hold a declaration written at the site;
@@ -402,7 +402,7 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
   `owner`, `site`, `members`, and for a zone `attributes?` (attribute → the
   author's reason) and `boundaries?` (`{ from, toName, escaping }`);
 - a **kind** is a kind declaration in scope: `id` (canonical), `name`,
-  `module?`, `abstract`, `capability?` (its own, else the nearest along
+  `module?`, `abstract`, `role?` (its own, else the nearest along
   `extends`; an engine predating `kindSchema` gives its own only),
   `extendsId?`, `extendsName?`, `instances` (node ids), `template`, `own`,
   `exported?`, `builtin?` and, on the owner's `moduleGraph` of an engine
@@ -457,16 +457,21 @@ The engine's code lenses over an `imports:` block name the first two.
 
 ## Generations
 
-`TELO_EDITOR_PROTOCOL` is the generation this package describes (`2`).
+`TELO_EDITOR_PROTOCOL` is the generation this package describes (`3`).
 Generation 2 made `Diagnostic.data.configurations` a list of partial
 assignments; generation 1 listed complete ones, so a host reading entries as
 complete would misread every diagnostic. A complete assignment reads correctly
-as a partial one, so a host of generation 2 also speaks generation 1.
+as a partial one.
+Generation 3 names a kind's role: `capability` on a module-graph node, kind and
+template graph is `role`, and a port's `capabilities` is `roles`. A host of
+generation 3 may also offer generation 2 engines, reading `capability` /
+`capabilities` as `role` / `roles`, with `Telo.Invocable` and `Telo.Runnable`
+read as `Telo.Operation` and `Telo.Task`.
 **Additions within a generation are negotiated by capability**: a new request, a
 new optional field or a new command is advertised by the side that has it and
 used only when advertised, so an older host and a newer engine (or the reverse)
 keep working. **An incompatible change bumps the generation**: a host speaking
-generation `N` offers only engines whose `teloEditorProtocol` is `N`, and an
+generation `N` offers only engines whose `teloEditorProtocol` is one it reads, and an
 engine refuses nothing — it simply is not selected.
 
 **A receiver must ignore what it does not know**, so that an addition within a

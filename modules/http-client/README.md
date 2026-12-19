@@ -104,12 +104,11 @@ inherits the behaviour. What forcing means is the implementation's own: a token
 credential bypasses its cache and renews, a static API key returns the same header
 unchanged.
 
-Implementing one is a plain `Telo.Invocable` extending the abstract:
+Implementing one is a plain `Telo.Operation` extending the abstract:
 
 ```yaml
 kind: Telo.Definition
 metadata: { name: ApiKey }
-capability: Telo.Invocable
 extends: Http.Credential
 controllers: [ ... ]
 ```

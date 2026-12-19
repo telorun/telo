@@ -16,7 +16,7 @@ steps:
 ---
 kind: Telo.Definition
 metadata: { name: Maker }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { fast: { type: boolean, x-telo-eval: compile } } }
 resources:
   - kind: Telo.Sequence
@@ -27,7 +27,7 @@ resources:
           if: !cel "self.fast"
           then: { x-telo-text-keys: [Self.Missing] }
           else: { label: plain }
-run: !ref body
+targets: [!ref body]
 ---
 kind: Self.Maker
 metadata: { name: made }

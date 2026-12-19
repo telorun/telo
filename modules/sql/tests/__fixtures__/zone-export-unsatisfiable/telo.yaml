@@ -6,7 +6,7 @@
 # Unsatisfiable by construction, so it errors here, at the library's own check.
 # An importer derives the same set (it needs it) but never reports this against
 # a file it does not own. The fixes: export `billingDb` too (importers wrap the
-# sequence in their own transaction on it), or export a runnable that goes
+# sequence in their own transaction on it), or export an operation that goes
 # through `billingTx` instead of the raw sequence.
 kind: Telo.Library
 metadata:

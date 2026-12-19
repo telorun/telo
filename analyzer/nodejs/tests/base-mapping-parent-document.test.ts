@@ -8,7 +8,7 @@ function baseFindings(parentSchema: Record<string, unknown>, base: Record<string
   const parent = {
     kind: "Telo.Definition",
     metadata: { name: "Parent", module: "Test" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation", controllers: ["pkg:npm/acme@1.0.0"],
     schema: parentSchema,
   };
   const child = {

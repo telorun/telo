@@ -4,7 +4,7 @@
     "name": "Translations",
     "description": "Translations of an application's texts into one language, listed once in the application's translations block and used for every text the application and its libraries show. Each source of translations specializes it and states the language it translates into."
   },
-  "capability": "Telo.Provider",
+  "extends": "Telo.Provider",
   "schema": {
     "type": "object",
     "required": [

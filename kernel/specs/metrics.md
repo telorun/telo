@@ -177,7 +177,7 @@ created, and an aggregation its kind cannot take is refused there with
 
 ### 5.1 `Telo.MetricSink`
 
-The abstract every metric sink extends, capability `Telo.Sink`. Its schema adds:
+The abstract every metric sink extends, itself extending `Telo.Sink`. Its schema adds:
 
 - `interval` — a `Telo.Duration` greater than zero: how often the runtime collects
   for this sink. Absent, 60 seconds.

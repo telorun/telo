@@ -7,7 +7,7 @@ sidebar_label: Ai.StructuredOutput
 
 > Examples assume this module is imported under alias `Ai` and a provider model exists, as in [Ai.Text](./ai-text.md).
 
-`Ai.StructuredOutput` is a `Telo.Invocable` that asks any `Ai.Model` for a JSON object of a declared shape and returns it validated and typed. It takes `Ai.Text`'s call inputs (`prompt` or `messages`, `system`, `options`, `context`) and answers `{ object, usage, finishReason, attempts }`.
+`Ai.StructuredOutput` is a `Telo.Operation` that asks any `Ai.Model` for a JSON object of a declared shape and returns it validated and typed. It takes `Ai.Text`'s call inputs (`prompt` or `messages`, `system`, `options`, `context`) and answers `{ object, usage, finishReason, attempts }`.
 
 ```yaml
 kind: Ai.StructuredOutput

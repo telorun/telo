@@ -6,5 +6,5 @@ metadata: { name: NestingAtLimitApp, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema: { const: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }

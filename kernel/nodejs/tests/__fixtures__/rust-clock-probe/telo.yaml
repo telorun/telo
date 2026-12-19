@@ -3,7 +3,7 @@ metadata: { name: Acme, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: ClockProbe }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/rust-clock-probe?local_path=./rust]
 schema: { type: object, additionalProperties: false }
 inputType:

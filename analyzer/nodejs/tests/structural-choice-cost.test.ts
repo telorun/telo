@@ -20,7 +20,7 @@ import { loadGenerated, paddingRow, RUN } from "./configuration-cost-fixtures.js
 const header = ["kind: Telo.Library", "metadata: { name: Rows }", "imports:", `  Run: ${RUN}`];
 
 function row(k: number, value: (i: number) => string | undefined, invokes = false, inputs = false): string {
-  const lines = [...header, "---", "kind: Telo.Definition", "metadata: { name: Row }", "capability: Telo.Invocable",
+  const lines = [...header, "---", "kind: Telo.Definition", "metadata: { name: Row }", "extends: Telo.Operation",
     "schema:", "  type: object", "  properties:"];
   for (let i = 1; i <= k; i++) lines.push(`    f${i}: { type: boolean }`);
   lines.push("resources:");

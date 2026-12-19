@@ -9,7 +9,7 @@ variables:
 ---
 kind: Telo.Definition
 metadata: { name: Counter }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { count: { type: integer, x-telo-eval: compile } } }
 ---

@@ -11,7 +11,7 @@ metadata:
     size with XPath selectors and declared namespace prefixes. Converts values to
     numbers, booleans, timestamps and absolute links, and refuses entity
     expansion, so untrusted input cannot exhaust memory or read files.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl` and `readUrlText`, which an older runtime lacks, so the controller fails to load."
@@ -126,7 +126,7 @@ metadata:
     document tree of elements, attributes, text, comments and processing
     instructions with namespaces resolved. Fails when the input is not well-formed,
     is larger than the bound, or declares entities.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/xml.mjs&local_path=./nodejs/src/index.ts#Parse]
 throws:
   codes:
@@ -178,7 +178,7 @@ metadata:
     fields are read with XPath and converted to text, numbers, booleans, timestamps
     or absolute links. Memory stays flat however large the input; a missing or
     unreadable field fails with its path.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/xml.mjs&local_path=./nodejs/src/index.ts#Records]
 throws:
   codes:

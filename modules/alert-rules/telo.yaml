@@ -10,7 +10,7 @@ metadata:
     labelled values, such as a metrics query, evaluated once per interval across
     any number of replicas, with pending and firing state that survives restarts,
     no-data and error handling, alert limits and resends to alert managers.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: The evaluator's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
@@ -67,7 +67,7 @@ metadata:
     answer is `{ samples }`, a list or stream of labelled values. Its name is its durable
     identity within the group. Called with an instant, a rule evaluates once
     there, keeping no state.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [name, source]
@@ -75,9 +75,9 @@ schema:
     name: { title: Name, description: "The rule's identity within its group; an alerting rule's `alertname`.", type: string, minLength: 1 }
     source:
       title: Source
-      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
+      description: "What is read at each evaluation: any operation taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputs: /inputs
         inputType:
@@ -139,9 +139,9 @@ schema:
   properties:
     source:
       title: Source
-      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
+      description: "What is read at each evaluation: any operation taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`."
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputs: /inputs
         inputType:
@@ -244,9 +244,9 @@ schema:
   properties:
     source:
       title: Source
-      description: "What is read at each evaluation: any invocable taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`; `samples` is handed to `record` unchanged."
+      description: "What is read at each evaluation: any operation taking `time` and answering `{ samples }`, a list or stream of `{ labels, value }`; `samples` is handed to `record` unchanged."
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputs: /inputs
         outputTo: { slot: /record, member: samples, from: /samples }
@@ -269,9 +269,9 @@ schema:
       default: {}
     record:
       title: Record
-      description: "Where the samples are written: any invocable taking `time` and `samples`."
+      description: "Where the samples are written: any operation taking `time` and `samples`."
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputType:
           type: object
@@ -286,7 +286,7 @@ metadata:
     interval, at aligned instants less a query offset, so a recorded series is
     visible to the rules after it. Kept on a rule store, which also holds every
     rule's pending and firing state.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#RuleGroup]
 schema:
   type: object
@@ -337,7 +337,7 @@ metadata:
     Durable storage for scheduled rules: rule groups, each rule's health and each
     series' pending and firing state, with leases and fencing tokens so several
     replicas evaluate each group once per interval.
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object }
 ---
 kind: Telo.Definition
@@ -348,7 +348,7 @@ metadata:
     saved rule's source and record keys name, and the alert managers alerts are
     posted to. Group operations and previews work through it, and an evaluator
     over it evaluates its groups; it does nothing until one of them calls it.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Ruler]
 schema:
   type: object
@@ -369,7 +369,7 @@ schema:
       default: []
       items:
         x-telo-ref:
-          kind: Telo.Executable
+          kind: Telo.Operation
           use: call
           inputType:
             type: object
@@ -382,7 +382,7 @@ schema:
       default: {}
       additionalProperties:
         x-telo-ref:
-          kind: Telo.Executable
+          kind: Telo.Operation
           use: call
           inputType:
             type: object
@@ -404,7 +404,7 @@ schema:
       default: {}
       additionalProperties:
         x-telo-ref:
-          kind: Telo.Executable
+          kind: Telo.Operation
           use: call
           inputType:
             type: object
@@ -427,7 +427,7 @@ metadata:
     series, keeps alert state on the store and posts firing and resolved alerts,
     resending firing ones so a manager resolves them if evaluation stops. Keeps
     the application running while it runs.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Evaluator]
 schema:
   type: object
@@ -447,7 +447,7 @@ metadata:
     source: the source's input contract without the instant the evaluator
     supplies. Gives a form or a check the exact arguments a saved rule over that
     source takes.
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -455,7 +455,7 @@ schema:
   properties:
     source:
       title: Source
-      description: The source whose arguments the shape stands for, an invocable taking `time` and answering `{ samples }`.
+      description: The source whose arguments the shape stands for, an operation taking `time` and answering `{ samples }`.
       x-telo-ref: { kind: Telo.Executable, use: schema }
   # `time` is the instant the evaluator hands the ruler's `sources` slot.
   x-telo-synthesized-schema: { omit: { from: 0/source/inputType }, names: [time] }
@@ -596,7 +596,7 @@ metadata:
     checked before an app runs, and versioned: a save names the version it
     replaces, and a save equal to what is stored changes nothing. Announces each
     rule added, changed and removed inside the save.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     RULE_INVALID:
@@ -664,7 +664,7 @@ kind: Telo.Definition
 metadata:
   name: GroupSaver
   description: Saves a rule group and announces each rule added, changed and removed inside the save's transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GroupSaver]
 throws:
   codes:
@@ -724,7 +724,7 @@ metadata:
     Removes a rule group saved at run time with its history and alert state;
     its firing alerts are posted resolved. Announces each rule removed inside the
     removal.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     GROUP_NOT_FOUND:
@@ -765,7 +765,7 @@ kind: Telo.Definition
 metadata:
   name: GroupRemover
   description: Removes a saved rule group and announces each rule removed inside the removal's transaction.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GroupRemover]
 throws:
   codes:
@@ -794,7 +794,7 @@ metadata:
   description: >-
     Turns rules of a saved group back on, all in one change; a rule already on is
     left as it is. Announces each rule enabled.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     GROUP_NOT_FOUND:
@@ -840,7 +840,7 @@ metadata:
     Turns rules of a saved group off, all in one change, without a new version;
     their firing alerts are posted resolved at the next evaluation and their state
     dropped. A rule already off is left as it is. Announces each rule disabled.
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     GROUP_NOT_FOUND:
@@ -884,7 +884,7 @@ kind: Telo.Definition
 metadata:
   name: RuleSwitch
   description: Turns rules of a saved group on or off in one transaction and announces each rule switched inside it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#RuleSwitch]
 throws:
   codes:
@@ -918,7 +918,7 @@ metadata:
     Lists the rule groups on a store, declared and saved, with each rule's
     health, last evaluation, how long it took and how many alerts it holds
     pending and firing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#ListGroups]
 outputType:
   kind: Telo.JsonSchema
@@ -977,7 +977,7 @@ metadata:
     Answers one rule of a saved group as a version of the group defined it —
     the current version, or an earlier one by number — with when it was saved
     and by whom. A declared group answers its current state with no definition.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GetRuleVersion]
 throws:
   codes:
@@ -1029,7 +1029,7 @@ metadata:
     version, or an earlier one by number — with when it was saved and by whom,
     so an editor can change one rule and save the rest unchanged. A declared
     group answers its id and digest with no definition.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#GetGroup]
 throws:
   codes:
@@ -1095,7 +1095,7 @@ metadata:
     evaluated at each interval across the range, holding pending and firing as
     `for` and `keepFiringFor` say, and answers each alert with when it became
     active, fired and resolved. Writes nothing and posts nothing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules.mjs&local_path=./nodejs/src/index.ts#Preview]
 throws:
   codes:

@@ -3,19 +3,15 @@
 # only what is found inside it is reported, never what forcing it makes of the
 # rest of the declaration.
 kind: Telo.Application
-metadata:
-  name: DeadBranchOutsideFinding
-  version: 1.0.0
+metadata: { name: DeadBranchOutsideFinding, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Gate }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
-  properties:
-    open: { type: boolean }
-    count: { type: integer }
+  properties: { open: { type: boolean }, count: { type: integer } }
   x-telo-resource-rules:
     - condition: !cel "!has(self.open)"
       code: GATE_OPENED

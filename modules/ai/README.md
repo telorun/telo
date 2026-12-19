@@ -27,7 +27,7 @@ Model access for Telo — defines the `Ai.Model` and `Ai.ImageModel` abstracts e
 | `Ai.Agent` | Tool-use loop over any `Ai.Model` — calls tools, replays results, loops to a final answer; typed caller context for its tools, tool calls that wait for approval, the messages to persist, and a step budget that can end in a concluding answer. |
 | `Ai.AgentStream` | The same loop, streaming its parts as it goes — each model call's usage, every tool call under a stable id, each tool's result beside what the model was told, every appended message as a record, approval decisions and requests, and provider state. |
 | `Ai.ToolProvider` | Abstract contract every agent tool source implements (`listTools` + `callTool`, optionally `toolRequiresApproval`). |
-| `Ai.Tools` | Built-in `Ai.ToolProvider`: a static list of tools, each wrapping any `Telo.Invocable`, with a declared type for the caller context their mappings read and a per-tool approval gate. |
+| `Ai.Tools` | Built-in `Ai.ToolProvider`: a static list of tools, each wrapping any `Telo.Operation`, with a declared type for the caller context their mappings read and a per-tool approval gate. |
 | `Ai.ImageModel` | Abstract contract every image provider implements (`invoke`, declared in the manifest). |
 | `Ai.Image` | Buffered image generation and editing delegating to any `Ai.ImageModel` implementation. |
 
@@ -86,7 +86,7 @@ The model and its client are the only provider-specific documents. Providers in 
 
 ## Provider Contract
 
-Any module declaring `kind: Telo.Definition` with `capability: Telo.Invocable` and `extends: Ai.Model` is a drop-in provider. The runtime contract every provider honours:
+Any module declaring `kind: Telo.Definition` with `extends: Ai.Model` is a drop-in provider. The runtime contract every provider honours:
 
 ```ts
 // Ai.Model — one bound entry point, declared in the manifest and checked by the

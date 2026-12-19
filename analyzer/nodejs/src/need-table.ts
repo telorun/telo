@@ -2153,6 +2153,7 @@ export function needGraphScopeOf(
       },
       rootModules: new Set(entryModule === undefined ? [] : [entryModule]),
       moduleNameOf: (identity) => registry.moduleNameOf(identity),
+      upgradeClauseAt: (file) => registry.upgradeClauseAt(file),
     },
   };
 }

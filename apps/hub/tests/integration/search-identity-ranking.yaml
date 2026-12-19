@@ -136,12 +136,12 @@ steps:
     invoke: !ref exec
     inputs:
       sql: >-
-        INSERT INTO resource_kinds (module_id, version, name, capability, exported, description, portable)
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description, portable)
         VALUES (9411, '1.0.0', 'Server', 'Telo.Service', TRUE, 'Listens on a port.', FALSE),
                (9411, '1.0.0', 'Api', 'Telo.Mount', TRUE, 'A router of routes.', FALSE),
                (9412, '1.0.0', 'HttpEndpoint', 'Telo.Mount', TRUE,
                 'Serves tools over HTTP to a rankprobe client; an HTTP server mounts it. HTTP server.', FALSE),
-               (9413, '1.0.0', 'HttpClient', 'Telo.Invocable', TRUE,
+               (9413, '1.0.0', 'HttpClient', 'Telo.Operation', TRUE,
                 'Connects to an HTTP server over HTTP; the HTTP server issues a session. HTTP server.', FALSE)
         ON CONFLICT DO NOTHING
   - name: named
@@ -193,5 +193,5 @@ steps:
         many:
           - [http server, true]
           - [rankprobe client, true]
-        hitKeys: [capability, description, name, runtimes]
+        hitKeys: [description, name, role, runtimes]
     invoke: { kind: Assert.Equals }

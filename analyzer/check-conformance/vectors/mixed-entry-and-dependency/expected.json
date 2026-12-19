@@ -2,49 +2,49 @@
   "diagnostics": [
     {
       "severity": 1,
-      "code": "CAPABILITY_NOT_DECLARABLE",
+      "code": "EXTENDS_NOT_DECLARABLE",
       "source": "telo-analyzer",
-      "message": "Telo.Abstract 'Contract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "message": "Telo.Abstract/Contract: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Abstract",
           "name": "Contract"
         },
         "filePath": "lib/telo.yaml",
-        "path": "capability"
+        "path": "extends"
       },
       "range": {
         "start": {
           "line": 5,
-          "character": 12
+          "character": 9
         },
         "end": {
           "line": 5,
-          "character": 27
+          "character": 24
         }
       }
     },
     {
       "severity": 1,
-      "code": "CAPABILITY_UNKNOWN",
+      "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "message": "Telo.Definition/Misspelled: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
           "name": "Misspelled"
         },
         "filePath": "telo.yaml",
-        "path": "capability"
+        "path": "extends"
       },
       "range": {
         "start": {
-          "line": 12,
-          "character": 12
+          "line": 13,
+          "character": 9
         },
         "end": {
-          "line": 12,
-          "character": 26
+          "line": 13,
+          "character": 23
         }
       }
     },
@@ -107,5 +107,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_PREFIX_RESERVED] Telo.Application/Self: A module may not be named 'Self': `Telo.<Kind>` names a built-in kind and `Self.<Kind>` the declaring module's own, so its kinds would replace them. Rename the module.\n  [CAPABILITY_NOT_DECLARABLE] Imported library 'MixedLib', reached through import 'Lib': Telo.Abstract 'Contract': 'Telo.Executable' cannot be declared as a capability: Anything control can be transferred to with call arguments — a resource that is invoked or run. A reference slot accepting either says so once with this constraint. It names no lifecycle of its own, so no kind declares it as its role: a kind declares the role it implements. Declare one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.\n  [INVALID_REFERENCE_FORM] Telo.Application/Self: object reference '{ kind, name }' at 'targets[0].invoke' is not supported; write it as '!ref greeter'\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Misspelled': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_PREFIX_RESERVED] Telo.Application/Self: A module may not be named 'Self': `Telo.<Kind>` names a built-in kind and `Self.<Kind>` the declaring module's own, so its kinds would replace them. Rename the module.\n  [EXTENDS_NOT_DECLARABLE] Imported library 'MixedLib', reached through import 'Lib': Telo.Abstract/Contract: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.\n  [INVALID_REFERENCE_FORM] Telo.Application/Self: object reference '{ kind, name }' at 'targets[0].invoke' is not supported; write it as '!ref greeter'\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Misspelled: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

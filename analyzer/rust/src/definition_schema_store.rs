@@ -528,8 +528,8 @@ mod tests {
     /// refuses stands as one accepting anything, so a schema referencing it still compiles.
     #[test]
     fn registers_a_kind_id_on_its_first_lookup() {
-        let refused = json!({ "kind": "Telo.Definition", "metadata": { "name": "Refused" }, "capability": "Telo.Invocable", "schema": { "type": 5 } });
-        let row = json!({ "kind": "Telo.Definition", "metadata": { "name": "Row" }, "capability": "Telo.Type", "schema": { "type": "object" } });
+        let refused = json!({ "kind": "Telo.Definition", "metadata": { "name": "Refused" }, "extends": "Telo.Operation", "schema": { "type": 5 } });
+        let row = json!({ "kind": "Telo.Definition", "metadata": { "name": "Row" }, "extends": "Telo.Type", "schema": { "type": "object" } });
         let mut defs = DefinitionRegistry::new();
         for doc in [&refused, &row] {
             defs.register(kind_declaration_of(doc).expect("a kind").declared_in(Some("m"), None));

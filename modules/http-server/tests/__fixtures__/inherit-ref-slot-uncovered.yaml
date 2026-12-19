@@ -9,7 +9,7 @@ imports:
 kind: Telo.Definition
 metadata:
   name: Relay
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   inherit: true
 schema:
@@ -24,7 +24,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Tap
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   inherit: true
 schema:
@@ -38,7 +38,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Refuse
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     TARGET_FAILED:
@@ -50,7 +50,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Leak
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     CONSUMER_FAILED:

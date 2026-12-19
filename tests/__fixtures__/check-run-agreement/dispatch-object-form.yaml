@@ -8,31 +8,22 @@
 # this also pins what a legacy definition costs: while a computed entry name is
 # present the target checks are switched off, and the miss surfaces only at run.
 kind: Telo.Application
-metadata:
-  name: DispatchObjectForm
-imports:
-  Run: ../../../modules/run
+metadata: { name: DispatchObjectForm }
+imports: { Run: ../../../modules/run }
 targets:
   - invoke: !ref op
 ---
 kind: Telo.Definition
-metadata:
-  name: Op
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    name: { type: string }
+metadata: { name: Op }
+extends: Telo.Operation
+schema: { type: object, properties: { name: { type: string } } }
 resources:
   - kind: Run.Value
     metadata:
       name: !cel "self.name + '-real'"
     value: ok
-invoke:
-  kind: Run.Value
-  name: literally-not-declared
+invoke: { kind: Run.Value, name: literally-not-declared }
 ---
 kind: Self.Op
-metadata:
-  name: op
+metadata: { name: op }
 name: op

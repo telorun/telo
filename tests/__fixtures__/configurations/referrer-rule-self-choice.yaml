@@ -12,13 +12,13 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Codec }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { format: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -39,7 +39,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

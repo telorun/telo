@@ -7,7 +7,7 @@ exports: { kinds: [Relayer] }
 ---
 kind: Telo.Definition
 metadata: { name: Relayer }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, additionalProperties: false }
 resources:
   - kind: Co.Announce

@@ -7,7 +7,7 @@ sidebar_label: Anthropic.MessagesModel
 
 > Examples assume this module is imported under alias `Anthropic`, `ai` under `Ai` and `http-client` under `Http`. Substitute your own aliases.
 
-`Anthropic.MessagesModel` implements `Ai.Model` over Anthropic's `POST /v1/messages`: one request, one complete answer. It is a `Telo.Invocable` with one declared, kernel-bound `invoke`, and it calls the HTTP API directly through an `Http.Request` you declare.
+`Anthropic.MessagesModel` implements `Ai.Model` over Anthropic's `POST /v1/messages`: one request, one complete answer. It is a `Telo.Operation` with one declared, kernel-bound `invoke`, and it calls the HTTP API directly through an `Http.Request` you declare.
 
 ## Declaring one
 

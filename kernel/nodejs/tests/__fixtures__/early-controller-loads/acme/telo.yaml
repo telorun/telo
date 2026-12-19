@@ -10,6 +10,6 @@ kind: Telo.Definition
 metadata:
   name: Thing
   description: Records on the test's board that Acme's controller module loaded.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/thing.mjs#Thing]
 schema: { type: object, additionalProperties: false }

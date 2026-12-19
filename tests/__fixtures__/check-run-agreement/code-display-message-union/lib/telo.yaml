@@ -7,7 +7,7 @@ exports: { kinds: [Sample] }
 ---
 kind: Telo.Abstract
 metadata: { name: Sample }
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     OUT_OF_RANGE:

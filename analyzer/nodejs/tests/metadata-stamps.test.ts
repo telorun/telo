@@ -31,7 +31,7 @@ describe("METADATA_RESERVED_FIELD", () => {
       "metadata:",
       "  name: Greeter",
       ...stamps.map((field) => `  ${field}: x`),
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "schema: { type: object }",
     ].join("\n");
     const graph = await load({ "/app/telo.yaml": app });
@@ -64,7 +64,7 @@ describe("METADATA_RESERVED_FIELD", () => {
         "---",
         "kind: Telo.Definition",
         "metadata: { name: Greeter, module: Elsewhere }",
-        "capability: Telo.Invocable",
+        "extends: Telo.Operation",
         "schema: { type: object }",
       ].join("\n"),
     });
@@ -113,7 +113,7 @@ describe("METADATA_RESERVED_FIELD", () => {
         "---",
         "kind: Telo.Definition",
         "metadata: { name: Thing }",
-        "capability: Telo.Provider",
+        "extends: Telo.Provider",
         "schema: { type: object }",
         "---",
         "kind: Self.Thing",

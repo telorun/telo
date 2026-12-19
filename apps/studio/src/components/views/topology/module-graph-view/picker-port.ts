@@ -1,6 +1,6 @@
 import type { GraphNode, GraphPort } from "@telorun/analyzer";
 import type { RefResolver } from "../../../resource-schema-form/ref-candidates";
-import { AMBIENT_CAPABILITIES } from "./off-canvas";
+import { AMBIENT_ROLES } from "./off-canvas";
 import { referenceableTargets, referenceName } from "./wire";
 
 /**
@@ -14,8 +14,8 @@ import { referenceableTargets, referenceName } from "./wire";
  * select is both halves at once, and it is the same gesture the detail panel
  * offers for the same field.
  *
- * **`holds` is part of the rule, not a convenience.** The capability alone is
- * not enough: `Ai.Model` declares `capability: Telo.Provider` and is genuinely
+ * **`holds` is part of the rule, not a convenience.** The role alone is
+ * not enough: a model is a `Telo.Provider` and is genuinely
  * CALLED, so its slot draws a real edge and must keep its socket. What makes a
  * slot pickable is that control never transfers through it — which is exactly
  * what the analyzer's own {@link isAmbientHold} tests on the edge, one slot
@@ -24,8 +24,8 @@ import { referenceableTargets, referenceName } from "./wire";
 export function isPickerPort(port: GraphPort): boolean {
   return (
     port.class === "holds" &&
-    port.capabilities.length > 0 &&
-    port.capabilities.every((capability) => AMBIENT_CAPABILITIES.has(capability))
+    port.roles.length > 0 &&
+    port.roles.every((role) => AMBIENT_ROLES.has(role))
   );
 }
 

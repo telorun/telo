@@ -1,0 +1,12 @@
+{
+  "kind": "Telo.Abstract",
+  "metadata": {
+    "name": "Operation",
+    "description": "An operation called with inputs and answering with outputs under its contract: an endpoint handler, a query, a computation, a step. The runtime enters it through invoke(), checks the declared input and output contracts at every call and lets a caller catch the errors it declares."
+  },
+  "extends": "Telo.Executable",
+  "entryPoint": "invoke",
+  "declarable": true,
+  "throwsAllowed": true,
+  "observedState": "dispatch"
+}

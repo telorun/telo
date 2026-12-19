@@ -5,27 +5,21 @@ metadata:
   name: TextValuesMisuseLib
   version: 1.0.0
   description: Fixture kinds misplacing the values a text is formatted with.
-exports:
-  kinds: [Counter, Notice]
+exports: { kinds: [Counter, Notice] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Counter
-capability: Telo.Provider
+metadata: { name: Counter }
+extends: Telo.Provider
 schema:
   type: object
-  properties:
-    count: { type: integer, x-telo-text-values: {} }
+  properties: { count: { type: integer, x-telo-text-values: {} } }
 provide: !ref shape
 resources:
-  - kind: Telo.JsonSchema
-    metadata: { name: shape }
-    schema: { type: object }
+  - { kind: Telo.Value, metadata: { name: shape }, value: {} }
 ---
 kind: Telo.Definition
-metadata:
-  name: Notice
-capability: Telo.Provider
+metadata: { name: Notice }
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -34,6 +28,4 @@ schema:
       x-telo-text-values: { done: { type: boolean } }
 provide: !ref shape
 resources:
-  - kind: Telo.JsonSchema
-    metadata: { name: shape }
-    schema: { type: object }
+  - { kind: Telo.Value, metadata: { name: shape }, value: {} }

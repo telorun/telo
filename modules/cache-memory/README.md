@@ -10,7 +10,7 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `CacheMemory.Store` | Provider | In-process cache store; satisfies `Cache.Store`. |
 

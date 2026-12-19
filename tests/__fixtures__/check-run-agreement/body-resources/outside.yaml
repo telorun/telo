@@ -1,7 +1,5 @@
 kind: Telo.Application
-metadata:
-  name: BodyResourcesOutsideApp
-  version: 1.0.0
+metadata: { name: BodyResourcesOutsideApp, version: 1.0.0 }
 imports:
   Run: ../../../../modules/run
   Config: ../../../../modules/config
@@ -11,32 +9,25 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
-  properties:
-    jobs:
-      type: object
-      additionalProperties: { type: object }
+  properties: { jobs: { type: object, additionalProperties: { type: object } } }
 resources:
   - !for-each
     metadata: { name: counters }
     in: !cel "self.jobs"
-    emit:
-      kind: Kinds.Counter
-  - kind: Kinds.Counter
-    metadata: { name: tally }
+    emit: { kind: Kinds.Counter }
+  - { kind: Kinds.Counter, metadata: { name: tally } }
   - kind: Run.Sequence
     metadata: { name: main }
     steps:
-      - name: noop
-        value: 1
-run: !ref main
+      - { name: noop, value: 1 }
+targets: [!ref main]
 ---
 kind: Self.Pipeline
 metadata: { name: pipeline }
-jobs:
-  alpha: {}
+jobs: { alpha: {} }
 ---
 kind: Run.Sequence
 metadata: { name: outside }

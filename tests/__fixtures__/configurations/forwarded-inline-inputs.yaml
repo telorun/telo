@@ -19,7 +19,7 @@ schema: { type: object, properties: { blocked: { type: boolean } } }
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 inputType: { type: object, properties: { shape: { type: object } } }
 schema:
@@ -34,7 +34,7 @@ schema:
 ---
 kind: Telo.Abstract
 metadata: { name: Control }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: { type: object, properties: { shape: { type: object } } }
 ---
 kind: Telo.Definition
@@ -63,7 +63,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -74,7 +75,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false

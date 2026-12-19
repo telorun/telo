@@ -28,7 +28,7 @@ const DIAL_RULE = `in: /dials
 const BIN_KIND = `---
 kind: Telo.Definition
 metadata: { name: Bin }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -52,7 +52,7 @@ schema:
 ${v.library ? "" : BIN_KIND}---
 kind: Telo.Definition
 metadata: { name: Feed }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -62,7 +62,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Knob }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:${v.wrapped ? "\n  kind: Telo.JsonSchema\n  schema:" : ""}
 ${v.wrapped ? "    " : "  "}type: object
@@ -80,7 +80,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Dial }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -107,7 +107,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -119,7 +119,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Frame }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -135,7 +135,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Nest }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

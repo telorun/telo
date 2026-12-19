@@ -4,7 +4,8 @@ imports: { Lib: ./lib }
 ---
 kind: Telo.Definition
 metadata: { name: Invalid }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-invalid?local_path=./rust#invalid"]
 schema:
   type: object
   properties:
@@ -12,7 +13,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Dangling }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-dangling?local_path=./rust#dangling"]
 schema:
   type: object
   properties:
@@ -20,7 +22,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Tagged }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-tagged?local_path=./rust#tagged"]
 schema:
   type: object
   properties:
@@ -28,7 +31,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Shaped }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-shaped?local_path=./rust#shaped"]
 schema:
   type: object
   properties:
@@ -39,7 +43,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Patterned }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-patterned?local_path=./rust#patterned"]
 schema:
   type: object
   properties:

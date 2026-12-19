@@ -14,7 +14,7 @@ schema:
   properties:
     source:
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputType: { type: object, properties: { time: { type: string } } }
         restInputs: data

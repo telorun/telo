@@ -7,7 +7,7 @@ import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 const kindNamed = (name: string, schema: Record<string, unknown>) => ({
   kind: "Telo.Definition",
   metadata: { name, module: "Kinds" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema,
 });
 

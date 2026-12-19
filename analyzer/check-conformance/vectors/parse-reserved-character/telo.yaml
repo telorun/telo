@@ -3,4 +3,4 @@ metadata: { name: ReservedCharacter }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: @Telo.Invocable
+extends: @Telo.Operation

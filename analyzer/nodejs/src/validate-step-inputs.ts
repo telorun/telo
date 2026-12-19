@@ -30,6 +30,8 @@ import { manifestFragmentOf } from "./manifest-schemas.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { holderPassedNames, type SlotHolderInputs, type CallSite, type DerivedSlotContext } from "./derived-slots.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { kindRole } from "./extends-resolution.js";
+import { entryPointOf } from "./role-roster.js";
 import { knownValueProblems, knownValuesHost, VALUE_UNKNOWN } from "./known-values.js";
 import { renderValuePath, type ValuePath } from "./value-schema-walk.js";
 
@@ -144,10 +146,28 @@ export function checkCallSite(
   argumentMaps?: CallSiteArguments[],
 ): Judgement<StepInputIssue[]> {
   const { contract, invoke, invokedManifest, invokedDefinition } = site;
-  if (!contract) return [];
   const targetLabel = invokedManifest && isGeneratedDeclaration(invokedManifest)
     ? `the inline ${printedKindOf(invokedManifest)}`
     : ((invoke.name as string | undefined) ?? (invoke.kind as string | undefined) ?? "the invoked resource");
+  // A task is entered with no arguments, so a call passing some is refused.
+  const role = invokedDefinition ? kindRole(invokedDefinition, (kind) => defs.resolve(kind)) : undefined;
+  if (
+    entryPointOf(role) === "run" &&
+    !site.omitted &&
+    site.values && typeof site.values === "object" && Object.keys(site.values).length > 0
+  ) {
+    const at = site.reference ?? site.path;
+    return [{
+      path: at,
+      targetLabel,
+      code: "REFERENCE_KIND_MISMATCH",
+      whole: true,
+      message:
+        `reference at '${at}' → '${targetLabel}' extends '${role}', which is entered with no arguments, but the ` +
+        `call passes arguments at '${site.path}' — a call passing arguments takes a 'Telo.Operation'.`,
+    }];
+  }
+  if (!contract) return [];
   // What the slot's holder passes itself is judged on its own, and the author's
   // map against the rest of the contract.
   const holderNames = site.holder ? holderPassedNames(site.holder) : [];

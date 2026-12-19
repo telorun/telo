@@ -1,0 +1,11 @@
+# A `mount:` target is entered by `mount`, so an operation there is refused.
+kind: Telo.Library
+metadata: { name: RoleMountTarget, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+extends: Telo.Mount
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: one }, value: 1 }
+mount: !ref one

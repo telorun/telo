@@ -11,7 +11,7 @@ metadata:
     every effect or losing them all. Backend-neutral — an engine module supplies the
     recording and the resumption; this module supplies the pieces a body uses whatever
     engine is underneath.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
@@ -42,7 +42,7 @@ metadata:
     A body of work whose progress is recorded as it runs, so a restart continues where
     it stopped. Implemented by an engine module; nothing instantiates this directly.
     Kinds that only make sense inside such a body name it as the region they require.
-capability: Telo.Invocable
+extends: Telo.Operation
 # THE FLOOR EVERY ENGINE ANSWERS WITH, and the only thing this level can say about
 # a start. A run's identity is what every later question about it is asked by —
 # its result, its status, its cancellation — so a start that did not return one
@@ -100,7 +100,7 @@ metadata:
     whole region instead of one per step. Takes the author's written reason for the
     claim. Use it for a hot loop whose every write is an upsert, where a durable claim
     per iteration would cost more than it saves.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable.mjs&local_path=./nodejs/src/index.ts#idempotent]
 schema:
   type: object
@@ -160,7 +160,7 @@ metadata:
     process going away: the wake time is recorded once, so a restart during the wait
     continues to the original deadline instead of starting the clock again. The run
     releases its hold while waiting, so the application may exit and be restarted.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable.mjs&local_path=./nodejs/src/index.ts#sleep]
 inputType: { type: object, additionalProperties: true }
 outputType:
@@ -229,7 +229,7 @@ metadata:
     decision — for as long as it takes, surviving restarts in between. Declares the shape
     of what the delivery carries, so the steps that read it are type-checked. An optional
     deadline turns an unanswered wait into a failure rather than a run that waits forever.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable.mjs&local_path=./nodejs/src/index.ts#awaitDelivery]
 throws:
   codes:
@@ -303,7 +303,7 @@ metadata:
     same value on every re-run, so a generated id, a random choice or a timestamp stays
     fixed for the life of the work. Use it inside a region that may re-run, where a fresh
     value each time would make the re-run produce different records.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/durable.mjs&local_path=./nodejs/src/index.ts#value]
 inputType: { type: object, additionalProperties: true }
 schema:

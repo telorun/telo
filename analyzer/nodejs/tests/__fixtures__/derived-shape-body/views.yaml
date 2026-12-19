@@ -14,7 +14,7 @@ value: { samples: [] }
 ---
 kind: Telo.Definition
 metadata: { name: Fixed }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties: { fields: { type: array, items: { type: string } } }
@@ -26,11 +26,11 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Single }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:
-    source: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
     fields: { type: array, items: { type: string } }
 resources:
   - kind: Acme.Form
@@ -40,7 +40,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:

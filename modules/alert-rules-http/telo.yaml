@@ -24,7 +24,7 @@ metadata:
     and manages saved groups under /api/v1/rule-groups: list, save
     against an expected version, remove, enable and disable rules, read a rule's
     version, read a group whole and preview a rule. Failures are problems with the operation's code.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -198,7 +198,7 @@ metadata:
     Answers every rule group of a ruler in Prometheus' rules API envelope,
     filtered by the query's type, rule_name[], rule_group[], file[] and
     exclude_alerts; a parameter it cannot read is answered as Prometheus' bad_data error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-http.mjs&local_path=./nodejs/src/index.ts#ListRules]
 inputType:
   kind: Telo.JsonSchema
@@ -215,7 +215,7 @@ kind: Telo.Definition
 metadata:
   name: ListAlerts
   description: Answers every pending and firing alert of a ruler's groups in Prometheus' alerts API envelope.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/alert-rules-http.mjs&local_path=./nodejs/src/index.ts#ListAlerts]
 outputType: !ref PrometheusAnswer
 schema:

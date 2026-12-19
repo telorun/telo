@@ -208,7 +208,7 @@ describe("a template body's module call", () => {
       "/lib/telo.yaml": `${BILLING}---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -218,7 +218,7 @@ controllers:
 ---
 kind: Telo.Definition
 metadata: { name: Priced }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Self.Echo
@@ -262,7 +262,7 @@ describe("a function in the resources scope", () => {
       "/lib/telo.yaml": `${BILLING.replace("kind: Telo.Library", "kind: Telo.Application").replace("exports: { resources: [total, label, amountOf] }\n", "")}---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

@@ -4,12 +4,12 @@ exports: { kinds: [Batch, Hold, Stash, Count] }
 ---
 kind: Telo.Abstract
 metadata: { name: Batch }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 # Requires the zone at its schema root.
 kind: Telo.Definition
 metadata: { name: Hold }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   x-telo-requires-zone: { zone: Self.Batch, reason: the wait would block the process }
@@ -17,7 +17,7 @@ schema:
 # Requires it at a field.
 kind: Telo.Definition
 metadata: { name: Stash }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { value: { type: object, x-telo-requires-zone: Self.Batch } }
@@ -25,8 +25,8 @@ schema:
 # A requirement naming no kind never counts.
 kind: Telo.Definition
 metadata: { name: Count }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
-  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
   x-telo-requires-zone: { key: /target, attributes: [atomic], reason: the count would commit apart }

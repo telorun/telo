@@ -13,7 +13,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Link }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { next: { x-telo-ref: { kind: Self.Link, use: dependency } } }

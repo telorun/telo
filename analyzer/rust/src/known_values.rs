@@ -101,7 +101,7 @@ pub fn value_unknown_message(literal: &str, names: &[String]) -> String {
 /// a `base:` child's included — and none for a synthesized kind and a merge-form child, whose
 /// schema folds its parent's.
 pub fn effective_schema_of<'r, 'g: 'r>(definition: &'r Definition<'g>) -> Option<SchemaPlace<'r>> {
-    if definition.declares_extends() && !truthy(definition.document().get("base")) {
+    if definition.specializes_a_kind() && !truthy(definition.document().get("base")) {
         return None;
     }
     let schema = definition.schema().filter(|schema| schema.is_object())?;
@@ -299,7 +299,7 @@ fn writes_known_values(node: &Value, module: Option<&str>, shapes: &NamedShapes,
 }
 
 /// Whether a declaration named `name` is written beneath `value`'s top level.
-fn declares_nested(value: &Value, name: &str, top: bool) -> bool {
+pub(crate) fn declares_nested(value: &Value, name: &str, top: bool) -> bool {
     match value {
         Value::Object(map) => {
             let named = !top
@@ -591,7 +591,7 @@ metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Catalog }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/acme-catalog]
 schema:
   type: object
@@ -600,7 +600,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Policy }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/acme-policy]
 schema:
   type: object
@@ -618,7 +618,7 @@ inputType:
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:npm/acme-route]
 schema:
   type: object

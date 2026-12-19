@@ -10,7 +10,7 @@ exports: { kinds: [Handler, Board, Job], resources: [libraryJob] }
 ---
 kind: Telo.Definition
 metadata: { name: Handler }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/none@0.0.0]
 inputType: { type: object, required: [id], properties: { id: { type: string } } }
 schema:
@@ -20,7 +20,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
@@ -34,7 +34,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Relay }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
@@ -44,7 +44,7 @@ schema:
 # Calls a handler with its arguments when its condition holds, and posts on a board.
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

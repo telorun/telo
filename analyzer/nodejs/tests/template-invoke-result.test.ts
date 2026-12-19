@@ -8,7 +8,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const echoKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Echo", module: "echo" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   outputType: {
     type: "object",
     additionalProperties: false,
@@ -40,7 +40,6 @@ function makeInvokeReshaper(result: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Wrap", module: "wrap" },
-    capability: "Telo.Invocable",
     extends: "Auth.Token",
     schema: { type: "object", additionalProperties: true },
     resources: [{ kind: "echo.Echo", metadata: { name: "src" } }],

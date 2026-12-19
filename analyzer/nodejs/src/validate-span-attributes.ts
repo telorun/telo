@@ -4,7 +4,7 @@ import {
   contractSites,
   inNamedShape,
   isExportedShape,
-  type KindCapability,
+  type KindRoleReader,
   markedNodes,
   namedShapeResolver,
   unreachedMarkPlace,
@@ -53,7 +53,7 @@ export interface SpanAttributeIssue {
 export function validateSpanAttributes(
   manifests: readonly ResourceManifest[],
   rootModules: ReadonlySet<string>,
-  capabilityOf: KindCapability,
+  kindRoleOf: KindRoleReader,
 ): SpanAttributeIssue[] {
   const marks = markedNodes(manifests, X_TELO_SPAN_ATTRIBUTE);
   if (marks.size === 0) return [];
@@ -72,7 +72,7 @@ export function validateSpanAttributes(
   }
   for (const [node, written] of marks) {
     if (reached.has(node)) continue;
-    spanMarkIssues(node, written, capabilityOf, (manifest) => isExportedShape(manifest, manifests), resolveRef, report);
+    spanMarkIssues(node, written, kindRoleOf, (manifest) => isExportedShape(manifest, manifests), resolveRef, report);
   }
   return [...issues.values()];
 }
@@ -119,7 +119,7 @@ export function spanContractIssues(
 export function spanMarkIssues(
   node: object,
   written: WrittenAt,
-  capabilityOf: KindCapability,
+  kindRoleOf: KindRoleReader,
   exported: (manifest: ResourceManifest) => boolean,
   resolveRef: (ref: string) => Record<string, any> | undefined,
   report: SpanIssueReport,
@@ -127,21 +127,21 @@ export function spanMarkIssues(
   const mark = node as Record<string, any>;
   const nameProblem = spanAttributeNameProblem(mark[X_TELO_SPAN_ATTRIBUTE]);
   if (nameProblem) report("SPAN_ATTRIBUTE_INVALID", written, nameProblem);
-  if (inNamedShape(written, capabilityOf) && exported(written.manifest)) {
+  if (inNamedShape(written, kindRoleOf) && exported(written.manifest)) {
     const root = (written.manifest as { schema?: Record<string, any> }).schema ?? mark;
     const resolved = resolveRefIn(mark, root, resolveRef).schema;
     const nodeProblem = spanAttributeNodeProblem(resolved === mark ? mark : { ...resolved, ...mark });
     if (nodeProblem) report("SPAN_ATTRIBUTE_MISPLACED", written, nodeProblem);
     return;
   }
-  report("SPAN_ATTRIBUTE_MISPLACED", written, unreachedProblem(written, capabilityOf));
+  report("SPAN_ATTRIBUTE_MISPLACED", written, unreachedProblem(written, kindRoleOf));
 }
 
-function unreachedProblem(written: WrittenAt, capabilityOf: KindCapability): string {
+function unreachedProblem(written: WrittenAt, kindRoleOf: KindRoleReader): string {
   return (
     `'${X_TELO_SPAN_ATTRIBUTE}' is read only where a resource's contract (\`inputType\` / ` +
     `\`outputType\`) reaches it through \`properties\`, following \`$ref\`, and this node is ` +
-    `${unreachedMarkPlace(written, capabilityOf)}, so no span would ever carry it. Move the mark ` +
+    `${unreachedMarkPlace(written, kindRoleOf)}, so no span would ever carry it. Move the mark ` +
     `onto the contract property that carries the value`
   );
 }

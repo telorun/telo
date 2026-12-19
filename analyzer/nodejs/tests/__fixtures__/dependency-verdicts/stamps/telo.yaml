@@ -6,7 +6,7 @@ metadata: { name: Stamps }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, module: Elsewhere }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 ---
 kind: Telo.Sequence

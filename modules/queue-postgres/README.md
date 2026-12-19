@@ -12,7 +12,7 @@ Durable background-job queues in a PostgreSQL table beside the application's own
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `QueuePostgres.Table` | Provider | A `Postgres.Table` holding queue messages: `table` (the physical name). Every column and index is internal. |
 | `QueuePostgres.Queue` | Provider | One named queue: `connection` (a `Postgres.Connection`), `schema` (a `Postgres.Schema`), `table` (a `Table`), `name`, `messageType`, `retention`, optional `maxMessageBytes` and `groupBy`. |

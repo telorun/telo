@@ -7,17 +7,17 @@ targets: [!ref runner]
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { inputType: { type: object } } }
 ---
 kind: Telo.Definition
 metadata: { name: Runner }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
-  properties: { job: { x-telo-ref: { kind: Telo.Runnable, use: call } } }
+  properties: { job: { x-telo-ref: { kind: Telo.Task, use: call } } }
 ---
 kind: Self.Job
 metadata: { name: job }

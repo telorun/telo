@@ -3,23 +3,18 @@ metadata:
   name: AbstractLib
   version: 1.0.0
   description: Test fixture declaring a Telo.Abstract plus a non-abstract companion.
-exports:
-  kinds:
-    - Greeter
-    - Concrete
+exports: { kinds: [Greeter, Concrete] }
 ---
 # The abstract contract: any Greeter implementation must expose an `invoke` method.
 kind: Telo.Abstract
-metadata:
-  name: Greeter
-capability: Telo.Invocable
+metadata: { name: Greeter }
+extends: Telo.Operation
 ---
-# A second concrete definition that is NOT an abstract. Used to exercise EXTENDS_NON_ABSTRACT.
+# A second definition that is concrete, not an abstract.
 kind: Telo.Definition
-metadata:
-  name: Concrete
-capability: Telo.Invocable
-schema:
-  type: object
-  properties: {}
-  additionalProperties: false
+metadata: { name: Concrete }
+extends: Telo.Operation
+schema: { type: object, properties: {}, additionalProperties: false }
+invoke: !ref out
+resources:
+  - { kind: Telo.Value, metadata: { name: out }, value: 1 }

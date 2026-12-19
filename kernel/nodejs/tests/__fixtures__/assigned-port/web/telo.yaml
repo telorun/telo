@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Web }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/web.mjs#web]
 schema:
   type: object

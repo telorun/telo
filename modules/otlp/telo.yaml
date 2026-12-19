@@ -25,7 +25,6 @@ metadata:
     OpenTelemetry collector, filtered by minimum severity and bounded by a buffer with
     a drop policy. Delivery is a network round-trip, so a flush cannot be awaited
     synchronously and records held only here may be lost if the process dies at once.
-capability: Telo.Sink
 extends: Telo.LogSink
 controllers: [pkg:telo/local/js?path=./nodejs/otlp.mjs&local_path=./nodejs/src/index.ts#OtlpSinkController]
 schema:
@@ -94,7 +93,6 @@ metadata:
     policy. Every finished dispatch becomes a span with its timing, outcome and
     declared attributes. Delivery is a network round-trip, so spans held only here
     may be lost if the process dies at once.
-capability: Telo.Sink
 extends: Telo.TraceSink
 controllers: [pkg:telo/local/js?path=./nodejs/otlp.mjs&local_path=./nodejs/src/index.ts#OtlpTraceSinkController]
 schema:
@@ -157,7 +155,6 @@ metadata:
     bounded size. A request the collector cannot take now is retried with backoff,
     honouring Retry-After; a full buffer drops its oldest requests and counts every
     dropped point. Listed under `metrics.sinks`.
-capability: Telo.Sink
 extends: Telo.MetricSink
 controllers: [pkg:telo/local/js?path=./nodejs/otlp.mjs&local_path=./nodejs/src/index.ts#OtlpMetricSinkController]
 schema:

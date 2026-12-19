@@ -102,13 +102,13 @@ describe("TOPOLOGY_ROLE_MISPLACED", () => {
           {
             kind: "Telo.Definition",
             metadata: { name: "Thing", module: "Lib" },
-            capability: "Telo.Provider",
+            extends: "Telo.Provider",
             schema: { type: "object", properties: { label: matcher() } },
           },
           {
             kind: "Telo.Definition",
             metadata: { name: "Imported", module: "Dep" },
-            capability: "Telo.Provider",
+            extends: "Telo.Provider",
             schema: { type: "object", properties: { label: matcher() } },
           },
         ] as unknown as ResourceManifest[]),
@@ -188,13 +188,13 @@ describe("TOPOLOGY_ROLE_UNKNOWN", () => {
           {
             kind: "Telo.Definition",
             metadata: { name: "Thing", module: "Lib" },
-            capability: "Telo.Provider",
+            extends: "Telo.Provider",
             schema: { type: "object", properties: { label: role } },
           },
           {
             kind: "Telo.Definition",
             metadata: { name: "Imported", module: "Dep" },
-            capability: "Telo.Provider",
+            extends: "Telo.Provider",
             schema: { type: "object", properties: { label: role } },
           },
         ] as unknown as ResourceManifest[]),

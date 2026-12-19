@@ -13,7 +13,7 @@ What it cannot do — history, drafts, a pinned view of a base — is listed in 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersCurrentSqlite.NodeTable` | Provider | A `SQLite.Table` for one node type: `table`, `key`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |
 | `GraphLayersCurrentSqlite.RelationshipTable` | Provider | A `SQLite.Table` for one relationship type: `table`, `sourceColumn`, `targetColumn`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |

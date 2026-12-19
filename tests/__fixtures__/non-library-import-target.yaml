@@ -1,6 +1,4 @@
 kind: Telo.Definition
-metadata:
-  name: Stray
-capability: Telo.Invocable
-schema:
-  type: object
+metadata: { name: Stray }
+extends: Telo.Operation
+schema: { type: object }

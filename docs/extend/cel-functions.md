@@ -15,7 +15,7 @@ price: !cel "Self.withVat(item.net)"
 signed: !cel "Crypto.hmacSha256(secrets.key, request.body)"
 ```
 
-A function is a resource whose capability resolves to `Telo.Callable`. It has a
+A function is a resource whose kind's role is `Telo.Callable`. It has a
 signature — `params` and `returns` — that `telo check` types every call against,
 and a lifetime like any resource: it is created before anything that calls it,
 rebuilt when it changes, and torn down with the module.
@@ -166,7 +166,7 @@ kind: Telo.Definition
 metadata:
   name: Hmac
   description: Signs a message with HMAC under a key, using the configured digest algorithm.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 schema:
   type: object
@@ -280,7 +280,7 @@ every reference inside replaced the same way, recursively — without `kind` and
 kind: Telo.Definition
 metadata:
   name: Lookup
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 schema:
   type: object
@@ -350,7 +350,7 @@ slot constrained to a **callable abstract** that states the signature:
 kind: Telo.Abstract
 metadata:
   name: Signer
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: key
     schema: { type: string }
@@ -427,6 +427,6 @@ signature when it is created: defaults are filled, arguments that do not satisfy
 ## Declaring a runtime floor
 
 A module whose own `telo.yaml` declares a `Telo.Function` or a
-`capability: Telo.Callable` kind uses syntax older runtimes reject; declare the
+`extends: Telo.Callable` kind uses syntax older runtimes reject; declare the
 release that carries it under `requires: telo:` — see
 [Declaring runtime requirements](./declaring-runtime-requirements.md).

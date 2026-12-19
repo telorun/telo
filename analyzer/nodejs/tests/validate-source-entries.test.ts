@@ -43,7 +43,7 @@ const manifests = (kind: "Telo.Library" | "Telo.Application", sources: unknown) 
     {
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "Demo", source: "file:///demo/telo.yaml" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       controllers: [
         "pkg:telo/local/napi?path=./rust/linux-amd64/ctl.node&os=linux&arch=amd64",
         "pkg:telo/local/js?path=./nodejs/demo.mjs",

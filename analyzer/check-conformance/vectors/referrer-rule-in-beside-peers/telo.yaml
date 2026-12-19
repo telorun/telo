@@ -3,7 +3,7 @@ metadata: { name: Slots }
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -12,7 +12,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Rack }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false

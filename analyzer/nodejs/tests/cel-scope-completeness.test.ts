@@ -26,7 +26,7 @@ const APP: ResourceManifest = {
 const KIND: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Thing", module: "Test" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: {
@@ -142,7 +142,7 @@ describe("where the CEL belongs to another scope", () => {
     const kindWithExample = {
       kind: "Telo.Definition",
       metadata: { name: "Sample", module: "Test" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: { field: { type: "string", "x-telo-eval": "compile" } },

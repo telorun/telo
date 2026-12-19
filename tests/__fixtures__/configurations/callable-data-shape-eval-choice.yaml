@@ -12,13 +12,13 @@ else: { kind: Telo.JsonSchema, schema: { type: object, properties: { greeting: {
 ---
 kind: Telo.Definition
 metadata: { name: Late }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { inner: { $ref: "telo://Self/Greeting" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Read }
-capability: Telo.Callable
+extends: Telo.Callable
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

@@ -1019,14 +1019,13 @@ export function consumerTargetProblems(
 ): { readonly code: string; readonly text: string }[] {
   return templateTargetProblems(
     definition as unknown as Record<string, unknown>,
-    registry.effectiveKindOf(runner)?.capability ?? (runner as { capability?: string }).capability,
     undefined,
     (kind) =>
       registry.effectiveKindOf(
         definitionInScope<ResourceDefinition>(registry, kind, runner.metadata, aliases, aliasesByModule),
-      )?.capability,
+      )?.role,
   )
-    .filter((p) => p.code === "TEMPLATE_TARGET_UNKNOWN" || p.code === "TEMPLATE_TARGETS_CAPABILITY")
+    .filter((p) => p.code === "TEMPLATE_TARGET_UNKNOWN" || p.code === "REFERENCE_KIND_MISMATCH")
     .map((problem) => ({ code: problem.code, text: `${runnerLabel(runner)}, expanded for this instance: ${problem.message}` }));
 }
 

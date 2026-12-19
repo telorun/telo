@@ -7,7 +7,7 @@ it("reads a templated kind's body from the view model, its graph indexed for loo
   const data = model.templates["Shop.Pipeline"]!;
   const served = templateGraphFromViewModel(model, "Shop.Pipeline")!;
 
-  expect(served).toMatchObject({ kindId: data.kindId, name: data.name, module: data.module, capability: data.capability });
+  expect(served).toMatchObject({ kindId: data.kindId, name: data.name, module: data.module, role: data.role });
   expect(served.graph.nodes.map((n) => n.id)).toEqual(data.graph.nodes.map((n) => n.id));
   for (const node of data.graph.nodes) {
     expect(served.graph.edgesFrom(node.id).map((e) => e.id)).toEqual(

@@ -15,7 +15,7 @@ function registry(): AnalysisRegistry {
 }
 
 const definition = (module: string, name: string, rest: Record<string, unknown>): ResourceDefinition =>
-  frozenDocuments({ kind: "Telo.Definition", metadata: { name, module }, capability: "Telo.Invocable", ...rest }) as unknown as ResourceDefinition;
+  frozenDocuments({ kind: "Telo.Definition", metadata: { name, module }, extends: "Telo.Operation", ...rest }) as unknown as ResourceDefinition;
 
 describe("the registration door", () => {
   it("registers a copy naming every annotation kind canonically, the written document as authored", () => {

@@ -11,86 +11,59 @@ metadata:
     Fixture library whose kinds hold references and execution scopes through
     local $ref, root union branches, open-keyed roots and recursive shapes.
 exports:
-  kinds:
-    - ViaDefs
-    - ViaRootAnyOf
-    - ViaRootMap
-    - ViaRecursion
-    - ViaDottedKey
-    - ScopeViaAnyOf
-    - ScopeViaDefs
-    - Echo
-    - PairedViaDefs
-    - PairedViaRootAnyOf
-    - PairedViaRootMap
-    - ValueViaRootAnyOf
-    - ValueViaNested
-    - ValueViaAllOf
-    - ValueViaDiscriminated
+  kinds: [ViaDefs, ViaRootAnyOf, ViaRootMap, ViaRecursion, ViaDottedKey, ScopeViaAnyOf, ScopeViaDefs, Echo, PairedViaDefs, PairedViaRootAnyOf, PairedViaRootMap, ValueViaRootAnyOf, ValueViaNested, ValueViaAllOf, ValueViaDiscriminated]
 ---
 kind: Telo.Definition
 metadata:
   name: ViaDefs
   description: Reports whether the target it holds through a local $ref arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Target
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Target]
 schema:
   type: object
   additionalProperties: false
   required: [target]
-  properties:
-    target: { $ref: "#/$defs/Target" }
-  $defs:
-    Target:
-      x-telo-ref: { kind: Telo.Invocable, use: call }
+  properties: { target: { $ref: "#/$defs/Target" } }
+  $defs: { Target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Telo.Definition
 metadata:
   name: ViaRootAnyOf
   description: Reports whether the target a root union branch declares arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Target
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Target]
 schema:
   type: object
   anyOf:
     - required: [target]
-      properties:
-        target:
-          x-telo-ref: { kind: Telo.Invocable, use: call }
+      properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Telo.Definition
 metadata:
   name: ViaRootMap
   description: Reports whether each target held under an open-keyed root arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Mapped
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Mapped]
 schema:
   type: object
-  additionalProperties:
-    x-telo-ref: { kind: Telo.Invocable, use: call }
+  additionalProperties: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Telo.Definition
 metadata:
   name: ViaRecursion
   description: Reports whether the target at each depth of a recursive chain arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Chain
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Chain]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    node: { $ref: "#/$defs/Node" }
+  properties: { node: { $ref: "#/$defs/Node" } }
   $defs:
     Node:
       type: object
       additionalProperties: false
       properties:
-        target:
-          x-telo-ref: { kind: Telo.Invocable, use: call }
+        target: { x-telo-ref: { kind: Telo.Operation, use: call } }
         next: { $ref: "#/$defs/Node" }
 ---
 # A property name holding a dot is one key, not a path of two.
@@ -98,135 +71,99 @@ kind: Telo.Definition
 metadata:
   name: ViaDottedKey
   description: Reports whether the target held under a property name containing a dot arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Mapped
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Mapped]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    target.slot:
-      x-telo-ref: { kind: Telo.Invocable, use: call }
+  properties: { target.slot: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Telo.Definition
 metadata:
   name: ScopeViaAnyOf
   description: Invokes one member of the execution scope a root union branch declares.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Scoped
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Scoped]
 schema:
   type: object
   anyOf:
     - required: [with, pick]
       properties:
-        with:
-          type: array
-          x-telo-scope: /pick
-          items: { type: object }
+        with: { type: array, x-telo-scope: /pick, items: { type: object } }
         pick: { type: string }
 ---
 kind: Telo.Definition
 metadata:
   name: ScopeViaDefs
   description: Invokes one member of the execution scope declared through a local $ref.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Scoped
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Scoped]
 schema:
   type: object
   additionalProperties: false
   required: [with, pick]
-  properties:
-    with: { $ref: "#/$defs/With" }
-    pick: { type: string }
-  $defs:
-    With:
-      type: array
-      x-telo-scope: /pick
-      items: { type: object }
+  properties: { with: { $ref: "#/$defs/With" }, pick: { type: string } }
+  $defs: { With: { type: array, x-telo-scope: /pick, items: { type: object } } }
 ---
 # A reference slot paired with an author-written argument map through its own
 # `inputs:` pointer — behind a local `$ref`, in a root `anyOf` branch and under a
 # root `additionalProperties`. The slot's kind declares input `a`; a target
 # requiring anything else is satisfied only by the map written beside it.
 kind: Telo.Definition
-metadata:
-  name: Echo
-  description: Returns the inputs it was invoked with.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Echo
-inputType:
-  type: object
-  properties:
-    a: { type: string }
+metadata: { name: Echo, description: Returns the inputs it was invoked with. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Echo]
+inputType: { type: object, properties: { a: { type: string } } }
 schema:
   type: object
   additionalProperties: false
-  properties:
-    inputType: { type: object }
+  properties: { inputType: { type: object } }
 ---
 kind: Telo.Definition
 metadata:
   name: PairedViaDefs
   description: Invokes each route's handler with the inputs written beside it, routes declared through a local $ref.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#PairedRoutes
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#PairedRoutes]
 schema:
   type: object
   additionalProperties: false
   required: [routes]
-  properties:
-    routes:
-      type: array
-      items: { $ref: "#/$defs/Route" }
+  properties: { routes: { type: array, items: { $ref: "#/$defs/Route" } } }
   $defs:
     Route:
       type: object
       additionalProperties: false
       properties:
-        handler:
-          x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs }
-        inputs:
-          type: object
-          x-telo-topology-role: inputs
+        handler: { x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs } }
+        inputs: { type: object, x-telo-topology-role: inputs }
 ---
 kind: Telo.Definition
 metadata:
   name: PairedViaRootAnyOf
   description: Invokes its handler with the inputs written beside it, both declared by a root union branch.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#PairedRoot
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#PairedRoot]
 schema:
   type: object
   anyOf:
     - required: [handler]
       properties:
-        handler:
-          x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs }
-        inputs:
-          type: object
-          x-telo-topology-role: inputs
+        handler: { x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs } }
+        inputs: { type: object, x-telo-topology-role: inputs }
 ---
 kind: Telo.Definition
 metadata:
   name: PairedViaRootMap
   description: Invokes each keyed entry's handler with the inputs written beside it, entries under an open-keyed root.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#PairedMap
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#PairedMap]
 schema:
   type: object
   additionalProperties:
     properties:
-      handler:
-        x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs }
-      inputs:
-        type: object
-        x-telo-topology-role: inputs
+      handler: { x-telo-ref: { kind: Self.Echo, use: call, inputs: /inputs } }
+      inputs: { type: object, x-telo-topology-role: inputs }
 ---
 # A key one union branch declares a reference slot and a sibling branch a plain
 # string, at the schema root and one object down: the string is a value. The
@@ -236,52 +173,40 @@ kind: Telo.Definition
 metadata:
   name: ValueViaRootAnyOf
   description: Returns the target it holds, a reference or a plain string unioned at the schema root.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Received
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Received]
 schema:
   type: object
   anyOf:
-    - properties:
-        target:
-          x-telo-ref: { kind: Telo.Invocable, use: call }
-    - properties:
-        target: { type: string }
+    - { properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } } }
+    - { properties: { target: { type: string } } }
 ---
 kind: Telo.Definition
 metadata:
   name: ValueViaNested
   description: Returns the target it holds, a reference or a plain string unioned one object down.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#ReceivedInner
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#ReceivedInner]
 schema:
   type: object
   properties:
     inner:
       type: object
       anyOf:
-        - properties:
-            target:
-              x-telo-ref: { kind: Telo.Invocable, use: call }
-        - properties:
-            target: { type: string }
+        - { properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } } }
+        - { properties: { target: { type: string } } }
 ---
 kind: Telo.Definition
 metadata:
   name: ValueViaAllOf
   description: Reports whether the target an allOf member annotates arrived live.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Target
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Target]
 schema:
   type: object
   allOf:
-    - properties:
-        target:
-          x-telo-ref: { kind: Telo.Invocable, use: call }
-    - properties:
-        target: { description: The target to hold. }
+    - { properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } } }
+    - { properties: { target: { description: The target to hold. } } }
 ---
 # A discriminated union one object down: `mode` selects the branch, so a plain
 # string at `target` is a value only beside `mode: text`.
@@ -289,9 +214,8 @@ kind: Telo.Definition
 metadata:
   name: ValueViaDiscriminated
   description: Resolves the target it holds as a reference when mode is ref, and returns it as written when mode is text.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#DiscriminatedInner
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#DiscriminatedInner]
 schema:
   type: object
   properties:
@@ -301,9 +225,6 @@ schema:
         - required: [mode]
           properties:
             mode: { const: ref }
-            target:
-              x-telo-ref: { kind: Telo.Invocable, use: call }
+            target: { x-telo-ref: { kind: Telo.Operation, use: call } }
         - required: [mode]
-          properties:
-            mode: { const: text }
-            target: { type: string }
+          properties: { mode: { const: text }, target: { type: string } }

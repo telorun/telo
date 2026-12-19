@@ -38,9 +38,9 @@ loopback port. For one that demands an exactly-registered redirect URI, pin it:
   port: 45678
 ```
 
-`RedirectListener` and `RedirectAwait` are two kinds because a `targets:` entry
-takes a Runnable or Service and a step's `invoke:` takes an Invocable — no single
-capability satisfies both slots.
+`RedirectListener` and `RedirectAwait` are two kinds because the listener is a
+service, started and never called, and the await is an operation a step calls —
+and a kind has exactly one role.
 
 ### Paste-the-code variant
 

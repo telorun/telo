@@ -14,7 +14,7 @@ kind: Telo.Definition
 metadata:
   name: Recorder
   description: Calls `source` with `{ time }` and `record` with `{ time, samples }`, the samples being the `samples` the source answered; answers what `record` answered.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./recorder.mjs&local_path=./recorder.ts#Recorder]
 inputType:
   kind: Telo.JsonSchema
@@ -30,12 +30,12 @@ schema:
   properties:
     source:
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }
         outputTo: { slot: /record, member: samples, from: /samples }
     record:
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         inputType: { type: object, properties: { time: { x-telo-type: Telo.Timestamp } } }

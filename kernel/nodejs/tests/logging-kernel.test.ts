@@ -176,15 +176,14 @@ metadata:
 });
 
 describe("a module-authored sink kind validates", () => {
-  it("creates a Telo.Definition with capability: Telo.Sink", async () => {
-    // Regression: a capability the definition schema did not list made every
+  it("creates a Telo.Definition extending Telo.Sink", async () => {
+    // Regression: a role the definition schema did not list made every
     // module-authored sink — the whole third-party ecosystem this feature exists
     // to enable — fail where the kernel creates the kind.
     expect(
       await createKindDocument({
         kind: "Telo.Definition",
         metadata: { name: "Sink" },
-        capability: "Telo.Sink",
         extends: "Telo.LogSink",
         controllers: ["pkg:npm/@acme/sink@1.0.0"],
         schema: { type: "object" },
@@ -197,7 +196,7 @@ describe("a module-authored sink kind validates", () => {
       await createKindDocument({
         kind: "Telo.Definition",
         metadata: { name: "Sink" },
-        capability: "Telo.Sink",
+        extends: "Telo.Sink",
         throws: [{ code: "X" }],
       }),
     ).toMatchObject({

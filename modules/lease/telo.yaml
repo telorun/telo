@@ -11,7 +11,7 @@ metadata:
     who has it instead of running anything. Leases are time-bounded, so a holder that
     dies frees the key on expiry. Use it for cron overlap, migrations, single-flight
     and one-background-job-per-key.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
@@ -40,7 +40,7 @@ metadata:
     runs it; a caller that loses the race gets the current holder back instead. The
     work can run inline or detached with the lease held across it, and a detached run
     can be cancelled by key.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/lease.mjs&local_path=./nodejs/src/index.ts#CriticalController]
 inputType:
   kind: Telo.JsonSchema

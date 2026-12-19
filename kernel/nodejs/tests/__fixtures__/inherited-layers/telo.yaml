@@ -5,7 +5,7 @@ targets: []
 ---
 kind: Telo.Definition
 metadata: { name: Base }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Base]
 schema:
   type: object

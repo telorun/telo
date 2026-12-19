@@ -7,7 +7,7 @@ exports: { kinds: [Store, Refused, Misspelled, Nested, Declared] }
 ---
 kind: Telo.Definition
 metadata: { name: Store }
-capability: Telo.Service
+extends: Telo.Service
 controllers: ["pkg:telo/local/js?path=./store.mjs#Store"]
 schema:
   type: object
@@ -19,7 +19,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Refused }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties: { tags: { type: object, additionalProperties: { type: string } } }
@@ -42,7 +42,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Misspelled }
-capability: Telo.Service
+extends: Telo.Service
 schema: { type: object }
 resources:
   - !for-each
@@ -56,7 +56,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Nested }
-capability: Telo.Service
+extends: Telo.Service
 schema: { type: object }
 resources:
   - !for-each
@@ -82,7 +82,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Declared }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:

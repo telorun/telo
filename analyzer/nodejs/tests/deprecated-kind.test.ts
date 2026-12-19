@@ -18,14 +18,14 @@ const deprecatedDef = (deprecated: unknown): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Script", module: "javascript", deprecated },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", additionalProperties: true },
   }) as unknown as ResourceManifest;
 
 const liveDef = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "starlark" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 

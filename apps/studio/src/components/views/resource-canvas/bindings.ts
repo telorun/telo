@@ -27,7 +27,7 @@ export interface BindingDescriptor {
   /** All candidate `x-telo-ref` targets from the ref field (union of direct +
    *  oneOf/anyOf alternatives). Fed to `resolveRefCandidates` to populate the
    *  target picker. */
-  refCapabilities: string[];
+  refKinds: string[];
   /** The ref slot itself, so the picker can withhold a candidate whose output
    *  the slot refuses. */
   refSlot?: RefSlot;
@@ -116,7 +116,7 @@ export function discoverBindings(schema: Record<string, unknown>): BindingDescri
         title,
         description,
         shape: "array-of-refs",
-        refCapabilities: itemRefs,
+        refKinds: itemRefs,
         refSlot: refSlotOf(items),
         complete: true,
       });
@@ -135,7 +135,7 @@ export function discoverBindings(schema: Record<string, unknown>): BindingDescri
         title,
         description,
         shape: "array-of-objects",
-        refCapabilities: refChild.refs,
+        refKinds: refChild.refs,
         refSlot: refChild.slot,
         refFieldName: refChild.name,
         keyFieldName,

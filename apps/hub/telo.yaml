@@ -107,6 +107,7 @@ imports:
       shellHost: !ref localShell
     variables:
       teloCommand: !cel "variables.teloCommand"
+      embedBatchSize: !cel "variables.embedderBatchSize"
       ingestRev: !cel "variables.ingestRev"
       hubVersion: !cel "module.version"
       builtinsRef: !cel "variables.builtinsRef"
@@ -141,8 +142,9 @@ variables:
   bucketEndpoint: { env: MANIFEST_BUCKET_ENDPOINT, type: string }
   bucketForcePathStyle: { env: MANIFEST_BUCKET_FORCE_PATH_STYLE, type: boolean, default: false }
   # Curated first-party ref list, JSON array (e.g. '["oci://ghcr.io/telorun/console","oci://ghcr.io/acme/telo-s3"]').
-  # Registered idempotently on boot; the reconcile pass ingests them.
-  seedRefs: { env: SEED_REFS, type: array, default: [] }
+  # Registered idempotently on boot; the reconcile pass ingests them. An entry
+  # holding `*` (`./modules/**`) seeds every module directory it matches.
+  seedRefs: { env: SEED_REFS, type: array, items: { type: string }, default: [] }
   # Whether SEED_REFS may name a `./`-relative module directory, read off this
   # process's own disk from its working directory — how the development stack
   # indexes the repository's unpublished modules. `/register` never accepts one.
@@ -159,7 +161,7 @@ variables:
   # what ingest EXTRACTS is deployed with. Per-version and per-module re-ingest
   # is a write to `version_ingest.ingest_rev` (or, for a failed version,
   # `failed_rev`) instead; see the README.
-  ingestRev: { env: INGEST_REV, type: integer, default: 14 }
+  ingestRev: { env: INGEST_REV, type: integer, default: 15 }
   # Where the built-in vocabulary is published — one version per telo release,
   # the module every `Telo.<Kind>` names. Registered on every boot, so a
   # deployment tracks it whatever SEED_REFS says, and the one ref a
@@ -192,6 +194,9 @@ variables:
     type: integer
     minimum: 1
     default: 768
+  # The most inputs one embeddings request carries. 32 is the default limit of
+  # the self-hosted server, so raise it only beside the server's own.
+  embedderBatchSize: { env: EMBEDDER_BATCH_SIZE, type: integer, minimum: 1, default: 32 }
   # What each text is wrapped in before it is embedded, `{text}` standing for
   # the text. A prompt-tuned model expects its exact wrappers: without them the
   # similarity spread collapses and the ranking degenerates into orthographic
@@ -232,7 +237,10 @@ targets:
     invoke: !ref Registry.registerModule
     inputs:
       ref: !cel "variables.builtinsRef"
-  - !ref seedModules
+  - name: seedModules
+    invoke: !ref Registry.registerSeeds
+    inputs:
+      refs: !cel "variables.seedRefs"
   - !ref hubServer
   # Continues ingest runs whose process died, and starts the ones the reconcile
   # pass and /register schedule.
@@ -303,7 +311,6 @@ access: !ref databaseAccess
 # publishes its headers as a reading, a credential's are marked sensitive.
 kind: Telo.Definition
 metadata: { name: OptionalBearerToken }
-capability: Telo.Invocable
 extends: HttpClient.Credential
 schema:
   type: object
@@ -399,17 +406,6 @@ metadata: { name: localShell }
 ---
 # ── Boot and background work ─────────────────────────────────────────────────
 
-# The curated seed list: rows only. What ingests them is the reconcile pass,
-# which is also what re-ingests them when their content moves.
-kind: Run.Iteration
-metadata: { name: seedModules }
-collection: !cel "variables.seedRefs"
-steps:
-  - name: register
-    invoke: !ref Registry.registerModule
-    inputs:
-      ref: !cel "string(item)"
----
 # The reconcile pass. A cron rather than a sleep loop, so a tick means a
 # calendar instant rather than "an interval after whatever the last pass took",
 # and a pass that overruns does not push every later one along with it.
@@ -1502,7 +1498,7 @@ entries:
     description: |
       Look up everything the hub knows about one tracked module by its
       location ref: description, license, repository, publisher, deprecation,
-      runtime reach, every EXPORTED kind (with capability, description,
+      runtime reach, every EXPORTED kind (with role, description,
       `extends` and runtime reach), every exported instance, and the full
       version list. For an application, `application` lists the variables,
       secrets and ports it declares (null for a library), and it has no kinds,

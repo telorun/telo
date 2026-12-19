@@ -8,7 +8,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Take }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./take.mjs#Take]
 inputType:
   type: object

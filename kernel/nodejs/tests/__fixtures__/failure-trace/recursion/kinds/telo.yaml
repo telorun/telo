@@ -7,7 +7,7 @@ exports: { kinds: [Recurse, Unready, Forward, Fail] }
 ---
 kind: Telo.Definition
 metadata: { name: Recurse }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./recurse.mjs#Recurse]
 schema:
   type: object
@@ -17,18 +17,18 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Unready }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./recurse.mjs#Unready]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Forward }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./recurse.mjs#Forward]
 schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata: { name: Fail }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./recurse.mjs#Fail]
 schema: { type: object, additionalProperties: false }

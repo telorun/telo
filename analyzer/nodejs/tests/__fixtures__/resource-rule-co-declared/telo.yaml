@@ -36,7 +36,7 @@ name: SHOP.Z
 # Malformed: `coDeclared` takes only true.
 kind: Telo.Definition
 metadata: { name: ByFalse }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
@@ -46,7 +46,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: ByText }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object

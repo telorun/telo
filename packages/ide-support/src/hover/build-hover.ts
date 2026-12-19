@@ -1,8 +1,6 @@
 import {
   canonicalKindName,
-  capabilityDescription,
   CelParseError,
-  declarableCapabilities,
   parseToAst,
   readRefSlot,
   type AnalysisRegistry,
@@ -33,15 +31,14 @@ const STRUCTURAL_KEY_DOCS: Record<string, string> = {
   kind: "The resource kind — `Alias.Name` for an imported kind, or a `Telo.*` root kind.",
   metadata: "Resource identity: `name` (kebab-case, dot-free) and optional `namespace`.",
   imports: "Dependency map: PascalCase alias → `namespace/name@version` source string or object.",
-  targets: "Boot sequence run after init — references to `Runnable`/`Service` resources or inline invoke steps.",
+  targets: "Boot sequence run after init — references to executable or `Telo.Service` resources, or inline invoke steps.",
   variables: "Typed inputs bound from host env vars (`env:` + JSON-Schema `type:`).",
   secrets: "Secret inputs bound from host env vars (`env:` + `type:`).",
   ports: "Inbound ports the app listens on, each bound to a host env var (Application only).",
   exports: "What importers may reference: `kinds` (kind gate) and `resources` (instance singletons).",
   include: "Partial files loaded into this module scope (paths / globs).",
-  capability: "The lifecycle role of the kind this definition registers.",
   schema: "JSON Schema for the kind's config fields, with `x-telo-*` annotations.",
-  extends: "Alias-form kind this definition specializes (abstract contract or concrete parent).",
+  extends: "What this kind is: a lifecycle role, an abstract contract or a concrete parent kind.",
   base: "Construction mapping (`super(...)`) over `self` for a concrete-`extends` definition.",
   controllers: "Controller locator (`pkg:npm`) implementing this kind.",
 };
@@ -57,8 +54,7 @@ function kindHover(kind: string, def: Definition | undefined, registry: Analysis
   if (!def) return `\`${kind}\``;
   const lines: string[] = [`### ${kind}`];
   const effective = registry?.effectiveKindOf(def);
-  const capability = effective ? effective.capability : def.capability;
-  const role = capability ? `\`${capability}\`` : "resource";
+  const role = effective?.role ? `\`${effective.role}\`` : "resource";
   const nameOf = (identity: string) => registry?.moduleNameOf(identity) ?? identity;
   const module = def.metadata?.module ? ` · module \`${nameOf(def.metadata.module)}\`` : "";
   lines.push(`${role}${module}`);
@@ -209,11 +205,6 @@ function hoverForValue(
 
   if (key === "kind" && value) {
     return { contents: kindHover(value, registry?.resolveDefinition(value), registry), range };
-  }
-  if (key === "capability" && resolved.docKind === "Telo.Definition" && value) {
-    // A declarable role's own description, read from the roster.
-    const doc = declarableCapabilities().includes(value) ? capabilityDescription(value) : undefined;
-    return doc ? { contents: `**${value}**\n\n${doc}`, range } : undefined;
   }
 
   // Field value: describe the field via the enclosing resource's schema. Works

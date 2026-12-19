@@ -26,7 +26,7 @@ const parent = (module: string): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Parent", module, source: `${module.toLowerCase()}/telo.yaml` },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     controllers: ["pkg:telo/local/js?path=./x.mjs#Parent"],
     schema: {
       type: "object",
@@ -38,7 +38,6 @@ const child = (extendsKind: string, pointer: string): ResourceManifest =>
   ({
     kind: "Telo.Definition",
     metadata: { name: "Child", module: "Own", source: "own/telo.yaml" },
-    capability: "Telo.Provider",
     extends: extendsKind,
     controllers: ["pkg:telo/local/js?path=./x.mjs#Child"],
     schema: {

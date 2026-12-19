@@ -226,7 +226,6 @@ There is no `replicas:` count, and that is deliberate: replicas are addressable 
 ```yaml
 kind: Telo.Definition
 metadata: { name: Worker }
-capability: Telo.Service
 extends: App.Instance
 schema:
   type: object

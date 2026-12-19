@@ -47,7 +47,7 @@ function graphOf(nodes: GraphNode[], edges: GraphEdge[]): ModuleGraph {
 /** A sequence with three steps, each invoking a different resource — the shape
  *  whose edges used to leave the box at one point regardless of the row. */
 const seq = node("seq", {
-  capability: "Telo.Runnable",
+  role: "Telo.Task",
   rows: [0, 1, 2].map((i) => ({
     id: `r${i}`,
     kind: "step" as const,
@@ -59,7 +59,7 @@ const seq = node("seq", {
   })),
   rowArrays: [{ field: "steps", kind: "step" as const }],
 });
-const targets = [0, 1, 2].map((i) => node(`t${i}`, { capability: "Telo.Invocable" }));
+const targets = [0, 1, 2].map((i) => node(`t${i}`, { role: "Telo.Operation" }));
 const stepEdges = [0, 1, 2].map((i) =>
   edge(`e${i}`, "seq", `t${i}`, { row: `r${i}`, path: `steps[${i}]` }),
 );
@@ -107,7 +107,7 @@ describe("layout", () => {
   });
 
   it("puts boxes nothing connects to the root right of every attached one, with a divider", async () => {
-    const root = node("root", { root: true, capability: "Telo.Runnable" });
+    const root = node("root", { root: true, role: "Telo.Task" });
     const nodes = [root, node("a"), node("b"), node("p"), node("q")];
     const edges = [edge("e1", "root", "a"), edge("e2", "a", "b"), edge("e3", "p", "q")];
     const layout = await layoutWithElk({
@@ -169,7 +169,7 @@ describe("layout", () => {
       ports: ["a", "b", "c"].map((slot) => ({
         slot,
         refs: [],
-        capabilities: [],
+        roles: [],
         array: false,
         class: "flow" as const,
         slots: [{ path: slot, target: slot }],
@@ -227,7 +227,7 @@ describe("layout", () => {
   });
 
   it("lays an owned declaration out inside its owner", async () => {
-    const child = node("child", { ownership: "inline", owner: "seq", capability: "Telo.Invocable" });
+    const child = node("child", { ownership: "inline", owner: "seq", role: "Telo.Operation" });
     const graph = graphOf([seq, child], []);
     const layout = await layoutWithElk({
       graph,
@@ -278,16 +278,16 @@ describe("the drawn path", () => {
  * a tool set, and providers reached only through collapsed chips.
  */
 describe("what a column means", () => {
-  const W = (id: string, capability: string) => node(id, { capability });
+  const W = (id: string, role: string) => node(id, { role });
   const agentStarter = () => ({
     nodes: [
       node("root", { root: true, ownership: "root", kind: "Telo.Application" }),
-      W("initSchema", "Telo.Runnable"),
-      W("chatLoop", "Telo.Runnable"),
-      W("readLine", "Telo.Invocable"),
-      W("assistant", "Telo.Invocable"),
+      W("initSchema", "Telo.Task"),
+      W("chatLoop", "Telo.Task"),
+      W("readLine", "Telo.Operation"),
+      W("assistant", "Telo.Operation"),
       W("weatherTools", "Telo.Mount"),
-      W("getWeather", "Telo.Invocable"),
+      W("getWeather", "Telo.Operation"),
       W("chatDb", "Telo.Provider"),
       W("gpt4oMini", "Telo.Provider"),
     ],
@@ -334,7 +334,7 @@ describe("what a column means", () => {
   });
 
   it("ranks a provider control TRANSFERS to like anything else it reaches", async () => {
-    // `gpt4oMini` declares `capability: Telo.Provider` and is genuinely called,
+    // `gpt4oMini` declares `extends: Telo.Provider` and is genuinely called,
     // so it keeps its box — and its column is its hop distance, where the
     // retired infrastructure band used to pin it past the end of the flow.
     const { nodes, drawn } = agentStarter();
@@ -346,8 +346,8 @@ describe("what a column means", () => {
   it("lays out a cycle rather than refusing it", async () => {
     const nodes = [
       node("root", { root: true, ownership: "root", kind: "Telo.Application" }),
-      W("a", "Telo.Invocable"),
-      W("b", "Telo.Invocable"),
+      W("a", "Telo.Operation"),
+      W("b", "Telo.Operation"),
     ];
     const drawn = [
       edge("boot", "root", "a", { boot: true }),
@@ -376,8 +376,8 @@ describe("a hub drawn once and mirrored", () => {
     }));
     const nodes = [
       node("root", { root: true, ownership: "root", kind: "Telo.Application" }),
-      node("workflow", { capability: "Telo.Runnable", rows }),
-      node("say", { capability: "Telo.Invocable" }),
+      node("workflow", { role: "Telo.Task", rows }),
+      node("say", { role: "Telo.Operation" }),
     ];
     const drawn = [
       edge("boot", "root", "workflow", { boot: true }),

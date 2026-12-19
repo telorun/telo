@@ -65,7 +65,7 @@ describe("template provider — provide() dispatcher", () => {
     const kernel = makeKernel();
     await kernel.load(MISSING_IMPL);
     await expect(kernel.boot()).rejects.toThrow(
-      /capability: Telo\.Provider' requires either 'controllers:' .* or 'provide:'/,
+      "Telo.Definition 'BrokenProvider': has no controller, no inherited controller and no 'provide:' [ERR_KIND_IMPLEMENTATION_MISSING]",
     );
   });
 

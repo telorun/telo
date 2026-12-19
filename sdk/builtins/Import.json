@@ -4,7 +4,7 @@
     "name": "Import",
     "description": "Brings a library into a module under an alias: where it comes from, its integrity pin, the variables, secrets, resources and needs supplied to it, the runtimes it may run on and a logging override for its subtree."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {

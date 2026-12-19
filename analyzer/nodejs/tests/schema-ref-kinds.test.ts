@@ -103,12 +103,12 @@ function libraryManifests(refConstraint: string, namespace?: string): ResourceMa
     {
       kind: "Telo.Abstract",
       metadata: { name: "Store", module: "kv-store" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
     },
     {
       kind: "Telo.Definition",
       metadata: { name: "Once", module: "App" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { store: { "x-telo-ref": refConstraint } },

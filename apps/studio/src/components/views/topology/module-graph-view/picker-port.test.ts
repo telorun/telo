@@ -6,7 +6,7 @@ import { isPickerPort, pickerRows, pickerCandidates } from "./picker-port";
 const port = (over: Partial<GraphPort> = {}): GraphPort => ({
   slot: "connection",
   refs: ["Sql.Connection"],
-  capabilities: ["Telo.Provider"],
+  roles: ["Telo.Provider"],
   array: false,
   class: "holds",
   slots: [{ path: "connection" }],
@@ -33,7 +33,7 @@ const resolver = (accepted: Record<string, string[]>): RefResolver => ({
 describe("which slots are picked rather than wired", () => {
   it("picks a hold on ambient infrastructure", () => {
     expect(isPickerPort(port())).toBe(true);
-    expect(isPickerPort(port({ capabilities: ["Telo.Type"] }))).toBe(true);
+    expect(isPickerPort(port({ roles: ["Telo.Type"] }))).toBe(true);
   });
 
   it("leaves a CALLED provider wired — Ai.Model draws a real edge", () => {
@@ -41,15 +41,15 @@ describe("which slots are picked rather than wired", () => {
   });
 
   it("leaves a hold on a working resource wired", () => {
-    expect(isPickerPort(port({ capabilities: ["Telo.Invocable"] }))).toBe(false);
+    expect(isPickerPort(port({ roles: ["Telo.Operation"] }))).toBe(false);
   });
 
   it("leaves a slot that could hold either wired, so the edge keeps its socket", () => {
-    expect(isPickerPort(port({ capabilities: ["Telo.Provider", "Telo.Invocable"] }))).toBe(false);
+    expect(isPickerPort(port({ roles: ["Telo.Provider", "Telo.Operation"] }))).toBe(false);
   });
 
-  it("says nothing about a slot whose constraint resolved to no capability", () => {
-    expect(isPickerPort(port({ capabilities: [] }))).toBe(false);
+  it("says nothing about a slot whose constraint resolved to no role", () => {
+    expect(isPickerPort(port({ roles: [] }))).toBe(false);
   });
 });
 

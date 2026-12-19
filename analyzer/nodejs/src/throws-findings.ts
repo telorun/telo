@@ -88,6 +88,7 @@ import {
   uncoveredCodesDiagnostic,
   undeclaredCodeDiagnostic,
   validateThrowsDeclarations,
+  kindDocumentRoleReader,
   type ThrowsPlacement,
 } from "./validate-throws-coverage.js";
 import type { DeadBranchRun, WorldReader } from "./world-reader.js";
@@ -246,6 +247,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
   // What every run reports first: the declarations of the kinds, which never vary.
   const declarations = validateThrowsDeclarations(
     union.declarations.map((d) => d.manifest).filter((m) => m.kind === "Telo.Definition" || m.kind === "Telo.Abstract"),
+    kindDocumentRoleReader(defs, aliases, aliasesByModule),
   );
 
   const views = new Set<object>(union.views);

@@ -1,12 +1,8 @@
 # The repaired twin: every staged file pinned and present, so it checks clean and
 # the kernel reads the host's file after verifying it against its pin.
 kind: Telo.Library
-metadata:
-  name: PinnedNative
-  version: 1.0.0
-exports:
-  kinds:
-    - Reader
+metadata: { name: PinnedNative, version: 1.0.0 }
+exports: { kinds: [Reader] }
 native:
   - { name: greeting, format: txt, os: linux, arch: amd64, path: ./native/linux-amd64/greeting.txt }
   - { name: greeting, format: txt, os: linux, arch: arm64, path: ./native/linux-arm64/greeting.txt }
@@ -39,17 +35,13 @@ kind: Telo.Definition
 metadata:
   name: Reader
   description: Returns the text of the native file named greeting.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./reader.mjs#reader
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./reader.mjs#reader]
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    properties:
-      text: { type: string }
+    properties: { text: { type: string } }
     required: [text]
     additionalProperties: false
-schema:
-  type: object
-  additionalProperties: false
+schema: { type: object, additionalProperties: false }

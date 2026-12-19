@@ -234,7 +234,7 @@ mod tests {
         }
     }
 
-    const KINDS: &str = "kind: Telo.Library\nmetadata: { name: A }\n---\nkind: Telo.Definition\nmetadata: { name: Rusty }\ncapability: Telo.Invocable\ncontrollers: [\"pkg:cargo/rusty?local_path=./rust#entry\"]\n---\nkind: Telo.Definition\nmetadata: { name: Both }\ncapability: Telo.Invocable\ncontrollers: [\"pkg:cargo/both?local_path=./rust#entry\", \"pkg:telo/local/js?path=./x.mjs#Both\"]\n";
+    const KINDS: &str = "kind: Telo.Library\nmetadata: { name: A }\n---\nkind: Telo.Definition\nmetadata: { name: Rusty }\nextends: Telo.Operation\ncontrollers: [\"pkg:cargo/rusty?local_path=./rust#entry\"]\n---\nkind: Telo.Definition\nmetadata: { name: Both }\nextends: Telo.Operation\ncontrollers: [\"pkg:cargo/both?local_path=./rust#entry\", \"pkg:telo/local/js?path=./x.mjs#Both\"]\n";
 
     #[test]
     fn warns_once_per_missing_tool_for_a_kind_with_no_toolless_candidate() {

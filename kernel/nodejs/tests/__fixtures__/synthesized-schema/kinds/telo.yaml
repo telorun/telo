@@ -6,7 +6,7 @@ exports: { kinds: [Table, Query], resources: [Expression] }
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Table]
 schema:
   type: object
@@ -34,7 +34,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./controllers.mjs#Query]
 inputType: { type: object, properties: { labels: { type: object } } }
 outputType:

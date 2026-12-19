@@ -4,11 +4,11 @@ exports: { kinds: [Diary, Submit], resources: [Packet] }
 ---
 kind: Telo.Abstract
 metadata: { name: Diary }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Submit }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Packet
 schema:
   type: object

@@ -15,7 +15,7 @@ use telorun_sdk_core::canonical_type_schema_id;
 use crate::module_identity::module_identity_of;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
-use crate::extends_resolution::inherited_capability;
+use crate::extends_resolution::role_of;
 use crate::loaded_types::LoadedGraph;
 use crate::named_shape_reading::holds_expansion;
 use crate::module_alias_scope::{declaring_module_scope, definition_in_scope};
@@ -31,15 +31,15 @@ pub struct ConfiguredShapeScope<'s, 'd> {
     pub root_modules: &'s HashSet<String>,
 }
 
-/// The capability that makes a kind's resources named shapes.
-const TYPE_CAPABILITY: &str = "Telo.Type";
+/// The role that makes a kind's resources named shapes.
+const TYPE_ROLE: &str = "Telo.Type";
 
 /// Whether `m`, declared in `module`, declares a named shape: a resource whose kind's
-/// capability is `Telo.Type`.
+/// role is `Telo.Type`.
 pub fn declares_named_shape(m: &Value, module: Option<&str>, scope: &ConfiguredShapeScope) -> bool {
     let Some(kind) = kind_of(m) else { return false };
     let definition = definition_in_scope(scope.defs, kind, module, scope.aliases, scope.aliases_by_module);
-    inherited_capability(definition, scope.defs).is_some_and(|capability| capability.is(TYPE_CAPABILITY))
+    role_of(definition, scope.defs).as_deref() == Some(TYPE_ROLE)
 }
 
 /// A declaration's named shape as one configuration holds it: its schema canonical in its
@@ -93,7 +93,7 @@ pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -
             let (Some(name), Some(kind)) = (name_of(doc), kind_of(doc)) else { continue };
             let Some(schema) = doc.get("schema").filter(|schema| schema.is_object() || schema.is_array()) else { continue };
             let canonical = library_scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string());
-            if !inherited_capability(scope.defs.resolve(&canonical), scope.defs).is_some_and(|capability| capability.is(TYPE_CAPABILITY)) {
+            if role_of(scope.defs.resolve(&canonical), scope.defs).as_deref() != Some(TYPE_ROLE) {
                 continue;
             }
             if holds_expansion(doc) {

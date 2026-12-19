@@ -34,7 +34,7 @@ import { isEntryOwned } from "./entry-ownership.js";
 import { DATA_KEYWORDS, NAME_MAP_KEYWORDS } from "./manifest-schemas.js";
 import { isModuleKind } from "./module-kinds.js";
 import { instanceDeclaresSignature, isCallableKind } from "./callable-signature.js";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { kindRole, type DefResolver } from "./extends-resolution.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
@@ -97,7 +97,7 @@ function declaresShape(
 ): boolean {
   if (typeof m.kind !== "string") return false;
   return (
-    inheritedCapability(definitionInScope(scope.defs, m.kind, m.metadata, scope.aliases, scope.aliasesByModule), (k) =>
+    kindRole(definitionInScope(scope.defs, m.kind, m.metadata, scope.aliases, scope.aliasesByModule), (k) =>
       scope.defs.resolve(k),
     ) === "Telo.Type"
   );

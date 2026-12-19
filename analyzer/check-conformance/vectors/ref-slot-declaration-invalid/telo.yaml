@@ -3,22 +3,22 @@ metadata: { name: RefDeclarations }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
     kindless: { x-telo-ref: { use: call } }
-    misspelled: { x-telo-ref: { kind: Telo.Invocable, use: cal } }
+    misspelled: { x-telo-ref: { kind: Telo.Operation, use: cal } }
     cased:
       x-telo-ref:
-        kind: Telo.Invocable
+        kind: Telo.Operation
         use: { by: mode, cases: { now: call, later: [detached, dispatch] } }
-    throwing: { x-telo-ref: { kind: Telo.Invocable, use: call, throwsThrough: "yes" } }
-    returning: { x-telo-ref: { kind: Telo.Invocable, use: call, outputType: [object] } }
-    passing: { x-telo-ref: { kind: Telo.Invocable, use: call, inputType: { type: object } } }
-    typo: { x-telo-ref: { kind: Telo.Invocable, use: call, input: /args } }
+    throwing: { x-telo-ref: { kind: Telo.Operation, use: call, throwsThrough: "yes" } }
+    returning: { x-telo-ref: { kind: Telo.Operation, use: call, outputType: [object] } }
+    passing: { x-telo-ref: { kind: Telo.Operation, use: call, inputType: { type: object } } }
+    typo: { x-telo-ref: { kind: Telo.Operation, use: call, input: /args } }
     either:
       anyOf:
-        - { x-telo-ref: { kind: Telo.Invocable, use: call } }
-        - { x-telo-ref: { kind: Telo.Runnable, use: [dependency] } }
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
+        - { x-telo-ref: { kind: Telo.Task, use: [dependency] } }
     mode: { type: string }

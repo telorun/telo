@@ -5,9 +5,9 @@ import { isExpansionSentinel } from "@telorun/templating";
 import { AliasResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { capabilityProblem, type CapabilityProblem } from "./capability-roster.js";
+import { extendsNotDeclarableProblem, type RoleProblem } from "./role-roster.js";
 import { isCelEnvironmentDoc, readCelEnvironment } from "./cel-environment-document.js";
-import { inheritedCapability } from "./extends-resolution.js";
+import { kindRole } from "./extends-resolution.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
 import { libraryDeclarations, type LibraryDeclarations } from "./library-declarations.js";
@@ -35,12 +35,14 @@ const TELO_BUILTIN_MODULE = "Telo";
 
 /** What registration found about one `Telo.Definition` / `Telo.Abstract`,
  *  tagged with the module declaring it: the analysis reports a definition's
- *  own findings for the entry's modules alone, and its capability refusal for
- *  every module. */
+ *  own findings for the entry's modules alone, and its role refusal for every
+ *  module. */
 export interface RegisteredDefinition {
   readonly manifest: ResourceManifest;
   readonly module: string | undefined;
-  readonly capability: CapabilityProblem | undefined;
+  /** `EXTENDS_NOT_DECLARABLE`: an `extends:` naming a roster entry no module
+   *  kind may extend. */
+  readonly extendsRole: RoleProblem | undefined;
   readonly refConstraintIssues: readonly RefConstraintIssue[];
   readonly refSlotIssues: readonly RefSlotIssue[];
   /** `SERIALIZABLE_ANNOTATION_INVALID`, `RETRY_FOR_INVALID`,
@@ -265,7 +267,7 @@ export function registerDefinitions(
   }
 
   // Every `Telo.Definition`, `Telo.Abstract` and synthesized kind, with
-  // alias-form `capability` / `extends` / `x-telo-ref` canonicalized in the
+  // alias-form `extends` / `x-telo-ref` canonicalized in the
   // DECLARING module's scope, so `extendedBy` is keyed by canonical kind.
   const definitions: RegisteredDefinition[] = [];
   for (const m of plane) {
@@ -304,20 +306,21 @@ export function registerDefinitions(
     }
     // Read against what is registered so far, so a parent declared later in
     // the set is not yet known here.
-    const capability = inheritedCapability(def, importerDefResolver(defs, scopeResolver));
-    for (const problem of scopeOpenedByProblems(def, capability)) {
+    const role = kindRole(def, importerDefResolver(defs, scopeResolver));
+    for (const problem of scopeOpenedByProblems(def, role)) {
       slotDiagnostics.push(at("SCOPE_OPENED_BY_INVALID", `${printedKindOf(m)} ${problem.message}`, problem.path));
     }
-    const resolvedExtends = def.extends ? (scopeResolver.resolveKind(def.extends) ?? def.extends) : def.extends;
+    const resolvedExtends =
+      typeof def.extends === "string" && def.extends ? (scopeResolver.resolveKind(def.extends) ?? def.extends) : def.extends;
     // The registry holds the copy canonical in THIS module's scope, before a
     // kind of another module can inherit it; the written document stays as is.
     const registered = registry.registerDefinition(def, resolvedExtends);
     definitions.push({
       manifest: m,
       module: ownModule,
-      // The closed roster: a `capability:` names a lifecycle role a kernel
-      // implements, or the kernel refuses the definition at registration.
-      capability: capabilityProblem(def.capability, def.extends !== undefined),
+      // A built-in's own chain is the vocabulary's; a module kind may extend
+      // only a declarable role, or the kernel refuses it at registration.
+      extendsRole: ownModule === TELO_BUILTIN_MODULE ? undefined : extendsNotDeclarableProblem(def.extends),
       refConstraintIssues,
       refSlotIssues: validateRefSlotDeclarations(m),
       slotDiagnostics,

@@ -28,6 +28,7 @@ import {
   schemaReferenceParts,
   type NamedShapeLookup,
 } from "./schema-reference.js";
+import { kindRole } from "./extends-resolution.js";
 import { isSharedStepBody } from "./step-slot.js";
 import { canonicalJson } from "./canonical-json.js";
 import { isFrozenSchema } from "./frozen-kind-schema.js";
@@ -1175,7 +1176,7 @@ export function celEvalSites(
  * property of the mapping walk — the `Telo.Provider` posture, where a
  * construction-time-only surface declares compile-eval once for all its fields
  * rather than per field. Without it the rule was off for every inheritance kind
- * (its capability is inherited, so the gate read `undefined`) and the
+ * (its role is inherited, so a gate reading the kind's own read `undefined`) and the
  * expressions were never typed either: a `!cel "variables.whoo"` passed `telo
  * check` and failed at boot.
  *
@@ -1192,9 +1193,9 @@ export function implicitEvalSites(
   return definition?.base != null ? IMPLICIT_COMPILE_SITES : NO_CEL_EVAL_SITES;
 }
 
-/** The union of several schemas' sites — a kind's own and its capability
- *  abstract's, which is how a `Telo.Provider`'s implicit compile-eval reaches
- *  fields the provider never annotated. */
+/** The union of several schemas' sites — a kind's own and its role's, which is
+ *  how a `Telo.Provider`'s implicit compile-eval reaches fields the provider
+ *  never annotated. */
 export function mergeCelEvalSites(...sites: CelEvalSites[]): CelEvalSites {
   return {
     compile: sites.flatMap((s) => s.compile),
@@ -1211,20 +1212,20 @@ export function mergeCelEvalSites(...sites: CelEvalSites[]): CelEvalSites {
 export interface KindMeanings {
   effectiveKindOf(
     definition: ResourceDefinition | undefined,
-  ): { readonly schema?: Record<string, any>; readonly capability?: string } | undefined;
+  ): { readonly schema?: Record<string, any>; readonly role?: string } | undefined;
   resolve(kind: string): ResourceDefinition | undefined;
 }
 
-/** A definition's effective schema and capability; a definition the registry
- *  does not hold, as written. */
+/** A definition's effective schema and role; a definition the registry does
+ *  not hold, its own schema and the role its chain reaches. */
 function meaningOf(
   definition: ResourceDefinition,
   kinds: KindMeanings,
-): { readonly schema?: Record<string, any>; readonly capability?: string } {
+): { readonly schema?: Record<string, any>; readonly role?: string } {
   return (
     kinds.effectiveKindOf(definition) ?? {
       schema: definition.schema as Record<string, any> | undefined,
-      capability: definition.capability as string | undefined,
+      role: kindRole(definition, (kind) => kinds.resolve(kind)),
     }
   );
 }
@@ -1232,9 +1233,10 @@ function meaningOf(
 /**
  * Every place a RESOURCE OF THIS KIND has its values evaluated: the kind's
  * effective schema (an `extends` child is authored against merge(parent, own),
- * and the kernel expands what the merged schema marks), its capability
- * abstract's (a `Telo.Provider`'s implicit root compile-eval), and a base-form
- * child's implicit compile-eval.
+ * and the kernel expands what the merged schema marks), its role's (a
+ * `Telo.Provider`'s implicit root compile-eval — a role folds no schema into its
+ * kinds, so its sites are read here), and a base-form child's implicit
+ * compile-eval.
  */
 export function kindCelEvalSites(
   definition: ResourceDefinition | undefined,
@@ -1242,18 +1244,18 @@ export function kindCelEvalSites(
   shapes: NamedShapeLookup,
 ): CelEvalSites {
   if (!definition) return NO_CEL_EVAL_SITES;
-  const { schema, capability } = meaningOf(definition, kinds);
-  const role = capability ? kinds.resolve(capability) : undefined;
+  const { schema, role } = meaningOf(definition, kinds);
+  const roleDefinition = role ? kinds.resolve(role) : undefined;
   return mergeCelEvalSites(
     celEvalSites(schema, shapes),
-    celEvalSites(role ? meaningOf(role, kinds).schema : undefined, shapes),
+    celEvalSites(roleDefinition && roleDefinition !== definition ? (roleDefinition.schema as Record<string, any> | undefined) : undefined, shapes),
     implicitEvalSites(definition as { base?: unknown }),
   );
 }
 
 /**
  * The CEL field rule's sites for a resource of this kind, or undefined when no
- * such rule governs the kind: no definition or effective schema, or a
+ * such rule governs the kind: no definition or effective schema, no role, or a
  * structural `Telo.Template` kind whose CEL the kernel evaluates by other rules.
  */
 export function governedCelEvalSites(
@@ -1262,8 +1264,8 @@ export function governedCelEvalSites(
   shapes: NamedShapeLookup,
 ): CelEvalSites | undefined {
   if (!definition) return undefined;
-  const { schema, capability } = meaningOf(definition, kinds);
-  if (!schema || capability === undefined || capability === "Telo.Template") return undefined;
+  const { schema, role } = meaningOf(definition, kinds);
+  if (!schema || role === undefined || role === "Telo.Template") return undefined;
   return kindCelEvalSites(definition, kinds, shapes);
 }
 

@@ -7,28 +7,20 @@ metadata:
   description: >-
     Fixture library whose kind names a member through a field that is not a
     string.
-imports:
-  Run: ../../../../../modules/run
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    model:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
     entry:
       type: object
       properties:
         size: { type: integer }
-        value:
-          type: string
-          x-telo-value-schema-from: { from: /model, member: "1/size" }
+        value: { type: string, x-telo-value-schema-from: { from: /model, member: "1/size" } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

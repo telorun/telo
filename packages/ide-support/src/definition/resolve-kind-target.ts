@@ -15,9 +15,7 @@ const DEFINITION_DOC_KINDS = new Set(["Telo.Definition", "Telo.Abstract"]);
  *  `<Alias>.<Kind>` value under `kind` IS an inline resource declaration as far
  *  as the analyzer is concerned too (`resourceKindOf`), so there is no further
  *  structure to check — an unresolvable value simply navigates nowhere.
- *
- *  `capability:` is deliberately absent — its values are kernel built-ins with
- *  no manifest to jump to (hover documents them instead). */
+ */
 export function isKindSlot(resolved: ResolvedCursor): boolean {
   const key = resolved.path[resolved.path.length - 1];
   if (key === "x-telo-ref" || key === "kind") return true;

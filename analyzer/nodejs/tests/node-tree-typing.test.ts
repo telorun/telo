@@ -79,7 +79,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: View }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -266,7 +266,7 @@ metadata: { name: Forms, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Model }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -276,7 +276,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Field }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -292,7 +292,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

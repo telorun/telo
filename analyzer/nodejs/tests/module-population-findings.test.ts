@@ -73,7 +73,7 @@ describe("an import alias a kind puts in CEL scope", () => {
         "---",
         "kind: Telo.Definition",
         "metadata: { name: Table }",
-        "capability: Telo.Runnable",
+        "extends: Telo.Task",
         "controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]",
         'schema: { type: object, properties: { shaped: { $ref: "telo://Self/S1" } } }',
         "---",

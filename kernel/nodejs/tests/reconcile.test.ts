@@ -251,7 +251,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     const dir = await workspace();
     const appPath = path.join(dir, "telo.yaml");
     const withBody = (suffix: string): string =>
-      `kind: Telo.Application\nmetadata:\n  name: KindCallerApp\n  version: 1.0.0\nimports:\n  Fixture: ${LIB}\n---\nkind: Telo.Function\nmetadata:\n  name: tag\nparams:\n  - name: text\n    schema: { type: string }\nreturns:\n  schema: { type: string }\nbody: !cel "text + '-${suffix}'"\n---\nkind: Telo.Definition\nmetadata:\n  name: Tagged\ncapability: Telo.Provider\nschema:\n  type: object\n  properties:\n    who: { type: string }\nresources:\n  - kind: Fixture.Node\n    metadata:\n      name: body\n    label: !cel "Self.tag(self.who)"\nprovide: !ref body\n`;
+      `kind: Telo.Application\nmetadata:\n  name: KindCallerApp\n  version: 1.0.0\nimports:\n  Fixture: ${LIB}\n---\nkind: Telo.Function\nmetadata:\n  name: tag\nparams:\n  - name: text\n    schema: { type: string }\nreturns:\n  schema: { type: string }\nbody: !cel "text + '-${suffix}'"\n---\nkind: Telo.Definition\nmetadata:\n  name: Tagged\nextends: Telo.Provider\nschema:\n  type: object\n  properties:\n    who: { type: string }\nresources:\n  - { kind: Telo.Value, metadata: { name: answer }, value: {} }\n  - kind: Fixture.Node\n    metadata:\n      name: body\n    label: !cel "Self.tag(self.who)"\nprovide: !ref answer\n`;
     await fs.writeFile(appPath, withBody("1"));
 
     const kernel = new Kernel({ sources: [new LocalFileSource()], env: {} });

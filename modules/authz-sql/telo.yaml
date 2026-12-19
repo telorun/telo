@@ -32,7 +32,6 @@ metadata:
     and writable from every replica at once. One row per issuer, subject and role;
     a grant or a revocation is one conditional statement, so two replicas racing
     on one row answer the way a serial order would. Nothing is cached.
-capability: Telo.Provider
 extends: Authz.AssignmentStore
 schema:
   type: object
@@ -66,7 +65,6 @@ metadata:
     from every replica at once. One row per role name holding the permissions it
     grants; a create, update or delete is one statement, so a role is never seen
     without its grants. Nothing is cached, so a change holds at the next decision.
-capability: Telo.Provider
 extends: Authz.RoleStore
 schema:
   type: object

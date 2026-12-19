@@ -475,8 +475,8 @@ steps:
     inputs:
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, exported, description, portable, categories, category_labels)
-        VALUES (9331, '1.0.0', 'Labeller', 'Telo.Invocable', TRUE, 'Labels things.', TRUE,
+          (module_id, version, name, role, exported, description, portable, categories, category_labels)
+        VALUES (9331, '1.0.0', 'Labeller', 'Telo.Operation', TRUE, 'Labels things.', TRUE,
                 ARRAY['quillwort'], ARRAY['Quillwort'])
   - name: byDefault
     invoke: !ref Search.categoryVocabulary

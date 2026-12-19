@@ -20,7 +20,7 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -30,7 +30,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Item }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -41,7 +41,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

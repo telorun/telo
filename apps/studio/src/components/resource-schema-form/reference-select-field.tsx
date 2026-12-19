@@ -23,7 +23,7 @@ interface ReferenceSelectFieldProps {
   onBlur: () => void;
   resolvedResources: ResolvedResourceOption[];
   /** Narrows candidates by kind satisfaction (abstract refs). Omit to fall back
-   *  to the kind/capability heuristic. */
+   *  to the kind/role heuristic. */
   registry?: RefResolver | null;
   /** Opens the target in the peek panel when the chip is clicked. Omit to
    *  render a plain chip without peek affordance. */

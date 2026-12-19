@@ -7,7 +7,7 @@ exports: { kinds: [Target, Bad] }
 ---
 kind: Telo.Definition
 metadata: { name: Target }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -15,7 +15,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

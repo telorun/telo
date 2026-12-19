@@ -37,7 +37,7 @@ fn a_controller_defining_init_is_refused_at_creation() {
     let payload: serde_json::Value =
         serde_json::from_slice(unsafe { std::slice::from_raw_parts(error.ptr, error.len) }).expect("an error payload");
     unsafe { (vtable.free)(error) };
-    assert_eq!(payload["code"], "ERR_CAPABILITY_UNSUPPORTED");
+    assert_eq!(payload["code"], "ERR_CONTROLLER_HOST_INCOMPATIBLE");
     assert_eq!(
         payload["message"],
         "the controller defines init(), which a kernel loading it over abi=telo-3 cannot call; this kernel hosts \

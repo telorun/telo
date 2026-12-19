@@ -9,7 +9,7 @@ describe("a kind whose union gives one property two eval modes", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Card", module: "Ui" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: {
@@ -38,7 +38,7 @@ describe("a kind whose union gives one property two eval modes", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Card", module: "Acme" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: {

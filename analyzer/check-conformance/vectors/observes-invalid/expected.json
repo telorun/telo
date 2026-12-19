@@ -1,173 +1,173 @@
 {
   "diagnostics": [
     {
+      "severity": 1,
       "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "extends",
         "resource": {
           "kind": "Telo.Definition",
           "name": "Writer"
-        }
-      },
-      "message": "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
-      "range": {
-        "end": {
-          "character": 22,
-          "line": 34
         },
-        "start": {
-          "character": 9,
-          "line": 34
-        }
+        "filePath": "telo.yaml",
+        "path": "extends"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 34,
+          "character": 9
+        },
+        "end": {
+          "line": 34,
+          "character": 22
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Logger': x-telo-ref at 'schema.properties.access' declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.access.x-telo-ref.observes",
         "resource": {
           "kind": "Telo.Definition",
           "name": "Logger"
-        }
-      },
-      "message": "Telo.Definition 'Logger': x-telo-ref at 'schema.properties.access' declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.",
-      "range": {
-        "end": {
-          "character": 86,
-          "line": 44
         },
-        "start": {
-          "character": 77,
-          "line": 44
-        }
+        "filePath": "telo.yaml",
+        "path": "schema.properties.access.x-telo-ref.observes"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 44,
+          "character": 77
+        },
+        "end": {
+          "line": 44,
+          "character": 86
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "X_TELO_REF_INVALID_OBSERVES",
-      "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.empty.x-telo-ref.observes",
-        "resource": {
-          "kind": "Telo.Abstract",
-          "name": "Tokens"
-        }
-      },
+      "source": "telo-analyzer",
       "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.empty' declares 'observes: []'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.",
-      "range": {
-        "end": {
-          "character": 78,
-          "line": 19
-        },
-        "start": {
-          "character": 76,
-          "line": 19
-        }
-      },
-      "severity": 1,
-      "source": "telo-analyzer"
-    },
-    {
-      "code": "X_TELO_REF_INVALID_OBSERVES",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.notANeed.x-telo-ref.observes",
         "resource": {
           "kind": "Telo.Abstract",
           "name": "Tokens"
-        }
-      },
-      "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.notANeed' declares 'observes', and its kind 'Telo.Invocable' is not a need type. Only a slot holding a need's fulfilment observes one.",
-      "range": {
-        "end": {
-          "character": 88,
-          "line": 20
         },
-        "start": {
-          "character": 79,
-          "line": 20
-        }
+        "filePath": "telo.yaml",
+        "path": "schema.properties.empty.x-telo-ref.observes"
       },
-      "severity": 1,
-      "source": "telo-analyzer"
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 76
+        },
+        "end": {
+          "line": 19,
+          "character": 78
+        }
+      }
     },
     {
+      "severity": 1,
       "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.notANeed' declares 'observes', and its kind 'Telo.Operation' is not a need type. Only a slot holding a need's fulfilment observes one.",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.unknown.x-telo-ref.observes",
         "resource": {
           "kind": "Telo.Abstract",
           "name": "Tokens"
-        }
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.notANeed.x-telo-ref.observes"
       },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 79
+        },
+        "end": {
+          "line": 20,
+          "character": 88
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
       "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unknown' declares 'observes: [\"edition\"]'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.",
-      "range": {
-        "end": {
-          "character": 87,
-          "line": 18
-        },
-        "start": {
-          "character": 78,
-          "line": 18
-        }
-      },
-      "severity": 1,
-      "source": "telo-analyzer"
-    },
-    {
-      "code": "X_TELO_REF_INVALID_OBSERVES",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.unversioned.x-telo-ref.observes",
         "resource": {
           "kind": "Telo.Abstract",
           "name": "Tokens"
-        }
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unknown.x-telo-ref.observes"
       },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 78
+        },
+        "end": {
+          "line": 18,
+          "character": 87
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
       "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'features', which need type 'Observes.Access' does not declare (it lists no 'features'), so no need of it can state one.",
-      "range": {
-        "end": {
-          "character": 98,
-          "line": 21
-        },
-        "start": {
-          "character": 79,
-          "line": 21
-        }
-      },
-      "severity": 1,
-      "source": "telo-analyzer"
-    },
-    {
-      "code": "X_TELO_REF_INVALID_OBSERVES",
       "data": {
-        "filePath": "telo.yaml",
-        "path": "schema.properties.unversioned.x-telo-ref.observes",
         "resource": {
           "kind": "Telo.Abstract",
           "name": "Tokens"
-        }
-      },
-      "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'version', which need type 'Observes.Access' does not declare (it has no 'version: semver'), so no need of it can state one.",
-      "range": {
-        "end": {
-          "character": 98,
-          "line": 21
         },
-        "start": {
-          "character": 79,
-          "line": 21
-        }
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unversioned.x-telo-ref.observes"
       },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 79
+        },
+        "end": {
+          "line": 21,
+          "character": 98
+        }
+      }
+    },
+    {
       "severity": 1,
-      "source": "telo-analyzer"
+      "code": "X_TELO_REF_INVALID_OBSERVES",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'version', which need type 'Observes.Access' does not declare (it has no 'version: semver'), so no need of it can state one.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Tokens"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.unversioned.x-telo-ref.observes"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 79
+        },
+        "end": {
+          "line": 21,
+          "character": 98
+        }
+      }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unknown' declares 'observes: [\"edition\"]'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.empty' declares 'observes: []'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.notANeed' declares 'observes', and its kind 'Telo.Invocable' is not a need type. Only a slot holding a need's fulfilment observes one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'features', which need type 'Observes.Access' does not declare (it lists no 'features'), so no need of it can state one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'version', which need type 'Observes.Access' does not declare (it has no 'version: semver'), so no need of it can state one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Definition 'Logger': x-telo-ref at 'schema.properties.access' declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unknown' declares 'observes: [\"edition\"]'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.empty' declares 'observes: []'. It lists the need constraints the kind reports for the fulfilment it opens at this slot — a non-empty list of version, features.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.notANeed' declares 'observes', and its kind 'Telo.Operation' is not a need type. Only a slot holding a need's fulfilment observes one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'features', which need type 'Observes.Access' does not declare (it lists no 'features'), so no need of it can state one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Abstract 'Tokens': x-telo-ref at 'schema.properties.unversioned' observes 'version', which need type 'Observes.Access' does not declare (it has no 'version: semver'), so no need of it can state one.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.\n  [X_TELO_REF_INVALID_OBSERVES] Telo.Definition 'Logger': x-telo-ref at 'schema.properties.access' declares 'observes', but kind role 'Telo.Sink' has no moment the observation is due — only kinds extending Telo.Operation, Telo.Provider, Telo.Service, Telo.Task observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead."
 }

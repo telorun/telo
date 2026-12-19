@@ -6,7 +6,8 @@ exports: { kinds: [Home] }
 ---
 kind: Telo.Definition
 metadata: { name: Home }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false

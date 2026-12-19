@@ -11,7 +11,7 @@ A Tesseract model is a `.traineddata` file. This module declares it as a resourc
 
 ## `TesseractModel.Model`
 
-The abstract every model kind extends, with capability `Telo.Provider`.
+The abstract every model kind extends, itself a `Telo.Provider`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

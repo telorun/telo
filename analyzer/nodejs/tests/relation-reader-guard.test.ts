@@ -61,7 +61,7 @@ describe("a reference slot's value branches", () => {
   const definition = {
     kind: "Telo.Definition",
     metadata: { name: "Table", module: "acme" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: {
       type: "object",
       properties: {
@@ -118,7 +118,7 @@ function conditionalDefaults(choices: boolean): string {
     "---",
     "kind: Telo.Definition",
     "metadata: { name: Table }",
-    "capability: Telo.Provider",
+    "extends: Telo.Provider",
     "controllers:",
     "  - pkg:npm/none@0.0.0",
     "x-telo-schema-projection: { entries: /columns, key: type, nullable: nullable }",
@@ -141,7 +141,7 @@ function conditionalDefaults(choices: boolean): string {
     "---",
     "kind: Telo.Definition",
     "metadata: { name: Form }",
-    "capability: Telo.Invocable",
+    "extends: Telo.Operation",
     "controllers:",
     "  - pkg:npm/none@0.0.0",
     "inputType: { type: object, x-telo-schema-projection-from: /table }",

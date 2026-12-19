@@ -71,7 +71,7 @@ resolved from a `!ref`, do not call its entry point directly. The invocation
 contract, execution zones, tracing, observed state and durable journaling all hang
 off the kernel's dispatch chokepoint, and a direct call is silently outside all
 five. Across a process boundary you could not do it anyway — what you hold is a
-proxy exposing only the target kind's capability entry points.
+proxy exposing only the entry points of the target kind's role.
 
 **You never evaluate a Telo expression.** A compiled CEL value is code, and code
 belongs to the side that compiled it. In a manifest crossing the boundary, every

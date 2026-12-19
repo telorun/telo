@@ -31,7 +31,7 @@ metadata: { name: Refs, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Value }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -43,7 +43,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Sequence }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

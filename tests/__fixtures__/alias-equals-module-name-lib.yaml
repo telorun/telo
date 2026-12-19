@@ -7,28 +7,20 @@ metadata:
   description: >-
     Test fixture whose module name equals the import alias, so an unexported kind
     is reachable by a direct definition-registry lookup that skips the gate.
-exports:
-  kinds:
-    - Public
+exports: { kinds: [Public] }
 ---
 kind: Telo.Definition
 metadata:
   name: Public
   description: Listed in exports.kinds — importers may reference it.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts
-schema:
-  type: object
-  additionalProperties: false
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
+schema: { type: object, additionalProperties: false }
 ---
 kind: Telo.Definition
 metadata:
   name: Private
   description: Absent from exports.kinds — referencing it must raise KIND_NOT_EXPORTED.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts
-schema:
-  type: object
-  additionalProperties: false
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../../modules/javascript/nodejs/script.mjs&local_path=../../modules/javascript/nodejs/src/script.ts]
+schema: { type: object, additionalProperties: false }

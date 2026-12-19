@@ -12,7 +12,7 @@ kind: Telo.Definition
 metadata:
   name: Probe
   description: Provides the kernel instance id its context carries.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
 schema:
   type: object
@@ -24,7 +24,7 @@ kind: Telo.Definition
 metadata:
   name: Report
   description: Writes the kernel instance id its context carries to standard output, one line.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#report]
 schema: { type: object, additionalProperties: false }
 ---

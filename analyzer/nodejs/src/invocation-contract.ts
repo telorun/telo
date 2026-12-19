@@ -12,6 +12,7 @@ import {
 } from "@telorun/sdk";
 import { appendConcreteKey } from "@telorun/sdk";
 import { declaredShapeOf } from "./derived-shape.js";
+import { answersCaller, entryPointOf } from "./role-roster.js";
 import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { reachBoundary } from "./schema-carve.js";
 import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
@@ -26,6 +27,7 @@ import {
   contractDeclarer,
   type DefResolver,
   effectiveContractField,
+  kindRole,
 } from "./extends-resolution.js";
 import { READS_IDENTITY, type ReadPlace, type ReferentReads } from "./read-place.js";
 import { projectionFromReads } from "./schema-projection.js";
@@ -362,6 +364,17 @@ export function valueSchemaHostOf(
   };
 }
 
+/** What a caller holding a kind of `definition` reads as its answer where its
+ *  role answers nothing — a task, a service, a mount — `null`, whatever its
+ *  `outputType` says; undefined where the role answers or is not known. */
+export function unansweredSchema(
+  definition: ResourceDefinition | undefined,
+  resolve: DefResolver,
+): Record<string, any> | undefined {
+  const role = definition ? kindRole(definition, resolve) : undefined;
+  return role !== undefined && !answersCaller(entryPointOf(role)) ? { type: "null" } : undefined;
+}
+
 /** {@link resolveContract}, falling back to {@link PERMISSIVE_CONTRACT}. For
  *  callers that need a schema unconditionally (CEL context typing), as opposed
  *  to needing to know whether one was declared. */
@@ -696,7 +709,7 @@ function isPlainRecord(value: unknown): boolean {
 /** Every path in `schema` the author marked `x-telo-sensitive: true` — the
  *  values a trace payload must carry as `[redacted]` rather than verbatim.
  *
- *  It exists because making a credential a dispatched `Telo.Invocable` turns its
+ *  It exists because making a credential a dispatched `Telo.Operation` turns its
  *  material into an invoke OUTPUT, and invoke inputs and outputs ride the debug
  *  wire on every call under `--inspect` — which is every watch session. The
  *  kernel's substring scrubbing does not reach them: it has one call site, the

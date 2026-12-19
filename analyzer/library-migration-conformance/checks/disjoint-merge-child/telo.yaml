@@ -10,7 +10,7 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false

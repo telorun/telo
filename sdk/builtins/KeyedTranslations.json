@@ -4,7 +4,7 @@
     "name": "KeyedTranslations",
     "description": "Declares a library's own texts by stable key — a button label, a pager range, a validation message — each with its source wording, the values it is formatted with and a hint for the translator. It registers a kind whose resources translate those keys into one language, checked per key."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {

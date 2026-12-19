@@ -158,7 +158,7 @@ steps:
     inputs:
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, exported, description, portable, categories, category_labels)
+          (module_id, version, name, role, exported, description, portable, categories, category_labels)
         VALUES (9101, '1.0.0', 'Language', 'Telo.Provider', TRUE, 'A trained recognition model.', TRUE,
                 ARRAY['vision'], ARRAY['Vision'])
         ON CONFLICT DO NOTHING

@@ -8,27 +8,23 @@ metadata:
   version: 1.0.0
   description: >-
     Fixture library whose templated kind holds native functions in its body.
-imports:
-  Kinds: ../kinds
+imports: { Kinds: ../kinds }
 ---
 kind: Telo.Definition
-metadata:
-  name: Probe
-capability: Telo.Invocable
+metadata: { name: Probe }
+extends: Telo.Operation
 schema:
   type: object
   properties:
     label: { type: string }
-    source:
-      x-telo-ref: { kind: [Kinds.Table, Kinds.Late], use: dependency }
+    source: { x-telo-ref: { kind: [Kinds.Table, Kinds.Late], use: dependency } }
   required: [label, source]
 invoke: !ref ask
 resources:
   - kind: Kinds.Table
     metadata: { name: local }
     title: !cel "'Local ' + self.label"
-    rows:
-      a: sibling
+    rows: { a: sibling }
   - kind: Kinds.Peek
     metadata: { name: peekSibling }
     target: !ref local

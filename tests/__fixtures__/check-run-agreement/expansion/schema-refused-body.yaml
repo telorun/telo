@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Pipe }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: !if
   if: !cel "'yes'"
   then:

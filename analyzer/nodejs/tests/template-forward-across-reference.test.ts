@@ -19,7 +19,7 @@ const shapeSlot = { "x-telo-ref": { kind: "Telo.Type", use: "schema" } };
 const bundleKind = {
   kind: "Telo.Definition",
   metadata: { name: "Bundle", module: "Lib" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   controllers: ["pkg:npm/fixture@1.0.0#bundle"],
   schema: {
     type: "object",
@@ -31,8 +31,9 @@ const bundleKind = {
 const gridKind = {
   kind: "Telo.Definition",
   metadata: { name: "Grid", module: "Lib" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   controllers: ["pkg:npm/fixture@1.0.0#grid"],
+  outputType: { type: "object" },
   schema: {
     type: "object",
     properties: {
@@ -56,7 +57,7 @@ function screenKind(gridField = "model", forwarded = "self.bundle.shapes.list"):
   return {
     kind: "Telo.Definition",
     metadata: { name: "Screen", module: "Lib" },
-    capability: "Telo.Provider",
+    extends: "Telo.Provider",
     schema: {
       type: "object",
       properties: {

@@ -8,7 +8,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Wait
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./never.mjs#wait
 schema:
@@ -18,7 +18,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Abandon
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./never.mjs#abandon
 schema:

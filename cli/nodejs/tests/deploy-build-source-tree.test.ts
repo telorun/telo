@@ -108,7 +108,7 @@ exports: { kinds: [Hello] }
 ---
 kind: Telo.Definition
 metadata: { name: Hello }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./nodejs/greet.mjs&local_path=./nodejs/src/index.ts#Hello"]
 schema: { type: object, additionalProperties: false }
 `,

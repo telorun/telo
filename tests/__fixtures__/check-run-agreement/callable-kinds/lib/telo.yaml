@@ -16,128 +16,88 @@ metadata:
     cannot honour.
 ---
 kind: Telo.Definition
-metadata:
-  name: Everything
-capability: Telo.Callable
+metadata: { name: Everything }
+extends: Telo.Callable
 deterministic: "yes"
 params:
-  - name: tail
-    schema: { type: string }
-    optional: true
-  - name: amount
-    schema: Money
+  - { name: tail, schema: { type: string }, optional: true }
+  - { name: amount, schema: Money }
 schema:
   type: object
   properties:
-    sink:
-      x-telo-ref: { kind: Telo.LogSink, use: call }
-    anyFn:
-      x-telo-ref: { kind: Telo.Callable, use: dependency }
-    late:
-      type: string
-      x-telo-eval: runtime
-    zone:
-      type: string
-      x-telo-provides-zone: true
-    scoped:
-      type: array
-      x-telo-scope: /scoped
-    steps:
-      type: array
-      items:
-        $ref: "telo://manifest#/$defs/Step"
-status:
-  type: object
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+    sink: { x-telo-ref: { kind: Telo.LogSink, use: call } }
+    anyFn: { x-telo-ref: { kind: Telo.Callable, use: dependency } }
+    late: { type: string, x-telo-eval: runtime }
+    zone: { type: string, x-telo-provides-zone: true }
+    scoped: { type: array, x-telo-scope: /scoped }
+    steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } }
+status: { type: object }
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 ---
 kind: Telo.Definition
-metadata:
-  name: Parent
-capability: Telo.Callable
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+metadata: { name: Parent }
+extends: Telo.Callable
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 ---
 kind: Telo.Definition
-metadata:
-  name: Child
+metadata: { name: Child }
 extends: Self.Parent
 deterministic: true
-returns:
-  schema: { type: string }
+returns: { schema: { type: string } }
 ---
 kind: Telo.Abstract
-metadata:
-  name: LooseSigner
-capability: Telo.Callable
+metadata: { name: LooseSigner }
+extends: Telo.Callable
 params:
-  - name: key
-    schema: { type: string }
-returns:
-  schema: { type: string }
+  - { name: key, schema: { type: string } }
+returns: { schema: { type: string } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Claimer
-capability: Telo.Callable
+metadata: { name: Claimer }
+extends: Telo.Callable
 deterministic: true
 schema:
   type: object
-  properties:
-    signer:
-      x-telo-ref: { kind: Self.LooseSigner, use: call }
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+  properties: { signer: { x-telo-ref: { kind: Self.LooseSigner, use: call } } }
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 ---
 kind: Telo.Definition
-metadata:
-  name: FromFunction
+metadata: { name: FromFunction }
 extends: Telo.Function
 ---
 kind: Telo.Definition
-metadata:
-  name: Templated
-capability: Telo.Callable
+metadata: { name: Templated }
+extends: Telo.Callable
 resources:
-  - kind: Telo.JsonSchema
-    metadata:
-      name: shape
-    schema: { type: string }
+  - { kind: Telo.JsonSchema, metadata: { name: shape }, schema: { type: string } }
 ---
 kind: Telo.Definition
-metadata:
-  name: NotCallable
-capability: Telo.Invocable
+metadata: { name: NotCallable }
+extends: Telo.Operation
 params: []
 deterministic: true
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 ---
 kind: Telo.Abstract
-metadata:
-  name: UntypedHolder
+metadata: { name: UntypedHolder }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    fn:
-      x-telo-ref: { kind: Telo.Callable, use: dependency }
+  properties: { fn: { x-telo-ref: { kind: Telo.Callable, use: dependency } } }
 ---
 # A function kind with no signature of its own accepts any function, exactly as
 # bare `Telo.Callable` does — `Telo.Function`'s signature is each instance's.
 kind: Telo.Abstract
-metadata:
-  name: FunctionHolder
+metadata: { name: FunctionHolder }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    function:
-      x-telo-ref: { kind: Telo.Function, use: dependency }
+  properties: { function: { x-telo-ref: { kind: Telo.Function, use: dependency } } }
 ---
 # Signature shapes that name nothing, at the root and nested.
 kind: Telo.Abstract
-metadata:
-  name: UnresolvedSigner
-capability: Telo.Callable
+metadata: { name: UnresolvedSigner }
+extends: Telo.Callable
 params:
   - name: value
     schema: !ref NoSuchShape

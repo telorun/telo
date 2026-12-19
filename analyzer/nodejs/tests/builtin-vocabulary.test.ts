@@ -8,7 +8,7 @@ import { BUILTIN_VOCABULARY_ARCHIVE } from "../src/builtin-vocabulary/index.js";
 import { builtinBrowserEntries } from "../src/builtin-browser-entries.js";
 import { builtinTranslationCatalogs } from "../src/builtin-translations.js";
 import { builtinDefinitions, KERNEL_BUILTINS } from "../src/builtins.js";
-import { declarableCapabilities, throwsAllowedCapabilities } from "../src/capability-roster.js";
+import { roleRoster } from "../src/role-roster.js";
 
 const ARCHIVE_FILE = new URL("../src/builtin-vocabulary/builtins.yaml", import.meta.url);
 
@@ -38,18 +38,17 @@ describe("the built-in vocabulary archive", () => {
     ).toEqual(KERNEL_BUILTINS);
   });
 
-  it("states the declarable capabilities and the throws allowlist in their derived form", () => {
+  it("states each role by its entry point, and gives kind documents no capability key", () => {
     const vocabulary = rendered();
     for (const name of ["Definition", "Abstract"]) {
-      const schema = documentNamed(vocabulary, name).schema;
-      expect(schema.properties.capability.enum).toEqual(declarableCapabilities());
+      expect(documentNamed(vocabulary, name).schema.properties.capability).toBeUndefined();
     }
-    // `throws.codes` is legal on every role; only the dispatchable ones may
-    // derive a union from what they dispatch.
-    const definition = documentNamed(vocabulary, "Definition").schema;
-    expect(definition.if.properties.capability.not.enum).toEqual(throwsAllowedCapabilities());
-    expect(definition.then).toEqual({ properties: { throws: { properties: { inherit: false, passthrough: false } } } });
-    expect(documentNamed(vocabulary, "Abstract").schema.if).toBeUndefined();
+    const declared = vocabulary.documents
+      .filter((doc) => doc.entryPoint !== undefined)
+      .map((doc) => [`Telo.${(doc.metadata as { name: string }).name}`, doc.entryPoint]);
+    expect(Object.fromEntries(declared)).toEqual(
+      Object.fromEntries(roleRoster().filter((entry) => entry.role).map((entry) => [entry.name, entry.entryPoint])),
+    );
   });
 
   it("carries exactly the built-in translations the analyzer and the kernel layer", () => {

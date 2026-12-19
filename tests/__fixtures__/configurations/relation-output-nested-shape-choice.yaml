@@ -19,19 +19,21 @@ schema: { type: object, required: [amount], properties: { amount: { $ref: "telo:
 ---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
   properties:
     source:
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         outputType: { type: object, required: [amount], properties: { amount: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Producer }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 outputType: !ref Price
 schema: { type: object }
 ---

@@ -150,7 +150,7 @@ targets:
       await errors(
         `kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Telo.Sequence

@@ -1,4 +1,4 @@
-import { inheritedCapability } from "./extends-resolution.js";
+import { kindRole } from "./extends-resolution.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -40,12 +40,12 @@ export function shapeSchemaWithCanonicalKinds(
   return copy;
 }
 
-/** Whether `m` declares a named shape: a resource whose kind's capability is
+/** Whether `m` declares a named shape: a resource whose kind's role is
  *  `Telo.Type`. */
 export function declaresNamedShape(m: ResourceManifest, scope: ConfiguredShapeScope): boolean {
   if (typeof m.kind !== "string") return false;
   return (
-    inheritedCapability(
+    kindRole(
       definitionInScope(scope.defs, m.kind, m.metadata, scope.aliases, scope.aliasesByModule),
       (k) => scope.defs.resolve(k),
     ) === "Telo.Type"
@@ -110,7 +110,7 @@ export function libraryNamedShapes(
       const name = doc.metadata?.name;
       if (typeof name !== "string" || typeof doc.kind !== "string") continue;
       if (!doc.schema || typeof doc.schema !== "object") continue;
-      if (inheritedCapability(defs.resolve(scope.resolveKind(doc.kind) ?? doc.kind), (k) => defs.resolve(k)) !== "Telo.Type") continue;
+      if (kindRole(defs.resolve(scope.resolveKind(doc.kind) ?? doc.kind), (k) => defs.resolve(k)) !== "Telo.Type") continue;
       let canonical: Record<string, any> | undefined;
       out.push({
         module: library.module,
@@ -140,7 +140,7 @@ export function namedShapesAmong(
   return manifests.filter(
     (m) =>
       typeof m.kind === "string" &&
-      inheritedCapability(definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule), (k) => defs.resolve(k)) === "Telo.Type",
+      kindRole(definitionInScope(defs, m.kind, m.metadata, aliases, aliasesByModule), (k) => defs.resolve(k)) === "Telo.Type",
   );
 }
 

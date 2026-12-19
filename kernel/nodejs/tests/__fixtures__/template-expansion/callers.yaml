@@ -1,11 +1,8 @@
 # The routes and the servers examples: expanded by the analyzer's consumer check
 # and by the kernel's instance expansion, which must agree.
 kind: Telo.Application
-metadata:
-  name: Callers
-imports:
-  Http: ../../../../../modules/http-server
-  Run: ../../../../../modules/run
+metadata: { name: Callers }
+imports: { Http: ../../../../../modules/http-server, Run: ../../../../../modules/run }
 ---
 kind: Run.Value
 metadata: { name: accept }
@@ -21,7 +18,7 @@ routes: []
 ---
 kind: Telo.Definition
 metadata: { name: Receiver }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:
@@ -29,8 +26,7 @@ schema:
       type: object
       additionalProperties:
         type: object
-        properties:
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+        properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Http.Api
     metadata: { name: routes }
@@ -55,7 +51,7 @@ hooks:
 ---
 kind: Telo.Definition
 metadata: { name: Service }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:

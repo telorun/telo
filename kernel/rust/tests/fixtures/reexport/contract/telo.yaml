@@ -4,7 +4,7 @@ exports: { kinds: [Put] }
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
 schema: { type: object }
 inputType: { type: object, properties: { output: { type: string } }, required: [output] }

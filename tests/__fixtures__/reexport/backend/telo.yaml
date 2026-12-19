@@ -9,7 +9,6 @@ exports: { kinds: [MemoryStore] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryStore, description: Keeps items in memory. }
-capability: Telo.Invocable
 extends: Store.Store
 schema: { type: object, additionalProperties: false }
 resources:

@@ -55,7 +55,7 @@ tools:
                 json({'results': request.arguments.queries.map(q, {'query': q, 'modules': [
                   {'ref': 'oci://example.test/greeter', 'version': '1.0.0', 'name': 'Greeter',
                    'description': 'HUB_SEARCH_HIT Greets people.',
-                   'hits': [{'name': 'Hello', 'capability': 'Telo.Invocable', 'description': 'Says hello.'}]},
+                   'hits': [{'name': 'Hello', 'capability': 'Telo.Operation', 'description': 'Says hello.'}]},
                   {'ref': 'oci://example.test/kv-store', 'version': '1.0.0', 'name': 'KeyValueStore',
                    'description': 'Durable key/value storage.',
                    'hits': [{'name': 'Store', 'capability': 'Telo.Provider', 'description': 'A durable store.',

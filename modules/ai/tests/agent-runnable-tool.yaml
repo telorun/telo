@@ -16,9 +16,8 @@ inputType:
 value:
   doubled: !cel "double(inputs.n) * 2.0"
 ---
-# A Run.Sequence (Telo.Runnable with callable inputs/outputs) wrapped as a tool —
-# the composite-tool case the widened Ai.Tools `tool` slot enables. The whole
-# pipeline is dispatched as a single tool the model can call.
+# A Telo.Sequence (an operation with its own inputs and outputs) wrapped as a
+# tool: the whole pipeline is dispatched as a single tool the model can call.
 kind: Telo.Sequence
 metadata: { name: computePipeline }
 inputType:

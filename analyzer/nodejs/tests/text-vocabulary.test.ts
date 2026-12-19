@@ -57,7 +57,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Label
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -71,7 +71,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Catalog
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -82,7 +82,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Line
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -297,7 +297,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Bad
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -335,7 +335,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Kind
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -362,7 +362,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Translate
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 controllers:
   - pkg:npm/none@0.0.0
@@ -378,7 +378,7 @@ returns:
 kind: Telo.Definition
 metadata:
   name: Show
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -449,7 +449,7 @@ message: x`;
 kind: Telo.Definition
 metadata:
   name: Catalog
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -497,7 +497,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Label
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -519,7 +519,7 @@ base:
 kind: Telo.Definition
 metadata:
   name: Banner
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties:
@@ -608,7 +608,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Forward
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -674,7 +674,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Paired
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -696,7 +696,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Alert
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -734,7 +734,7 @@ lang: en
 kind: Telo.Definition
 metadata:
   name: Lookup
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 throws:
@@ -774,7 +774,7 @@ lang: en
 kind: Telo.Definition
 metadata:
   name: Gauge
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -809,7 +809,7 @@ lang: en
 kind: Telo.Definition
 metadata:
   name: Body
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/none@0.0.0
 schema:

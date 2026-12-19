@@ -61,8 +61,8 @@ const serviceRoot = (display?: { kind: string; name: string }) =>
     ports: [
       {
         slot: "targets[]",
-        refs: ["Telo.Runnable", "Telo.Service"],
-        capabilities: [],
+        refs: ["Telo.Task", "Telo.Service"],
+        roles: [],
         array: true,
         class: "flow",
         slots: [],
@@ -95,11 +95,11 @@ const invokeRoot = node("root", {
   ],
 });
 
-function draw(name: string, capability: string, graph: ModuleGraph, fields: Record<string, unknown>) {
+function draw(name: string, role: string, graph: ModuleGraph, fields: Record<string, unknown>) {
   const definition: ParsedResource = {
     kind: "Telo.Definition",
     name,
-    fields: { capability, resources: [{ kind: "Acme.Job", metadata: { name: "work" } }], ...fields },
+    fields: { extends: role, resources: [{ kind: "Acme.Job", metadata: { name: "work" } }], ...fields },
   };
   const model: StructuredModel = {
     moduleRootSchema: () => undefined,
@@ -141,7 +141,7 @@ function draw(name: string, capability: string, graph: ModuleGraph, fields: Reco
     kindId: `Acme.${name}`,
     name,
     module: "Acme",
-    capability,
+    role,
     definition: { kind: "Telo.Definition", metadata: { name }, ...definition.fields } as unknown as ResourceManifest,
     graph,
   };
@@ -175,7 +175,7 @@ describe("a template canvas's root", () => {
   });
 
   it("is the Invoke target node on an Invocable template, with its one row", async () => {
-    draw("Handler", "Telo.Invocable", graphOf(invokeRoot), { invoke: "work" });
+    draw("Handler", "Telo.Operation", graphOf(invokeRoot), { invoke: "work" });
     await screen.findByText("Invoke target");
     const root = screen.getByTestId("rf__node-root");
     expect(within(root).getByText("→ work")).toBeTruthy();

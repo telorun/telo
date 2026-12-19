@@ -10,7 +10,7 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `CacheRedis.Store` | Provider | Redis cache store; satisfies `Cache.Store`. |
 

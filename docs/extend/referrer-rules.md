@@ -23,7 +23,7 @@ the requirement:
 kind: Telo.Definition
 metadata:
   name: Reference
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:

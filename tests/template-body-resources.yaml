@@ -20,7 +20,7 @@ metadata: { name: tally }
 ---
 kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [jobs]
@@ -58,7 +58,7 @@ invoke: !ref pipeline
 ---
 kind: Telo.Definition
 metadata: { name: Listing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [names]

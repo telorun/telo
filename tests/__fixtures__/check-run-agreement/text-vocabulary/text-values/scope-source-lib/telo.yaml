@@ -9,7 +9,7 @@ exports: { kinds: [Alert] }
 ---
 kind: Telo.Definition
 metadata: { name: Alert }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -21,4 +21,4 @@ schema:
         x-telo-text-values-from: [nothing/labels]
 provide: !ref shape
 resources:
-  - { kind: Telo.JsonSchema, metadata: { name: shape }, schema: { type: object } }
+  - { kind: Telo.Value, metadata: { name: shape }, value: {} }

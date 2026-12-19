@@ -5,7 +5,7 @@ metadata: { name: SchemaNestingResource, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { tree: { $ref: "#/$defs/N" } }

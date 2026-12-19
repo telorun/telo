@@ -31,7 +31,7 @@ const importOf = (alias: string, module: string, from?: string): ResourceManifes
 const connectionKind = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "SQLite", source: "sqlite/telo.yaml" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 

@@ -34,7 +34,7 @@ describe("the kind a document declares", () => {
 
   it("gives a need type a closed author schema of its fields", () => {
     const declared = kindDeclarationOf(needType)!;
-    expect(declared.capability).toBe("Telo.Provider");
+    expect(declared.extends).toBe("Telo.Provider");
     expect(declared.schema).toEqual({
       type: "object",
       properties: {

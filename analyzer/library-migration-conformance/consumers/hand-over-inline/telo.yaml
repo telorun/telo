@@ -24,7 +24,7 @@ pages:
 ---
 kind: Telo.Definition
 metadata: { name: Wrapped }
-capability: Telo.Invocable
+extends: Telo.Operation
 resources:
   - kind: V.Page
     metadata: { name: inner }

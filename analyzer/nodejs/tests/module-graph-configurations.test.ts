@@ -25,19 +25,19 @@ function inMemorySource(files: Record<string, string>): ManifestSource {
 
 const KINDS = `kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Job]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Other }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Other]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Poller }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Poller]
 schema:
   type: object
@@ -112,7 +112,7 @@ exports: { kinds: [App] }
 ${KINDS}---
 kind: Telo.Definition
 metadata: { name: App }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -176,7 +176,7 @@ schema:
 ${KINDS}---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Holder]
 schema: { $ref: "telo://Self/Slots" }
 ---

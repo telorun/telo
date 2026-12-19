@@ -75,7 +75,7 @@ describe("getAvailableKinds", () => {
   it("gives a kind its module's categories where it declares none", () => {
     const redis = library("/ws/cache-redis/telo.yaml", "cache-redis", {
       categories: ["storage", "performance"],
-      resources: [definition("Store", { capability: "Telo.Provider" })],
+      resources: [definition("Store", { extends: "Telo.Provider" })],
     });
 
     const { workspace, manifest } = consumer([redis]);
@@ -84,14 +84,13 @@ describe("getAvailableKinds", () => {
     expect(kinds.find((k) => k.fullKind === "CacheRedis.Store")?.categories).toEqual(["storage", "performance"]);
   });
 
-  it("inherits the capability an implementation kind omits, across library boundaries", () => {
+  it("reads the role an implementation kind inherits, across library boundaries", () => {
     const cache = library("/ws/cache/telo.yaml", "cache", {
       resources: [
-        { kind: "Telo.Abstract", name: "Store", fields: { capability: "Telo.Provider" } },
+        { kind: "Telo.Abstract", name: "Store", fields: { extends: "Telo.Provider" } },
       ],
     });
-    // Omitting `capability:` to inherit the ancestor's is the sanctioned
-    // spelling, so reading the field alone leaves this kind with none.
+    // The implementation names only its contract, which names the role.
     const redis = library("/ws/cache-redis/telo.yaml", "cache-redis", {
       imports: [{ name: "Upstream", resolvedPath: "/ws/cache/telo.yaml" }],
       resources: [definition("Store", { extends: "Upstream.Store" })],
@@ -100,10 +99,10 @@ describe("getAvailableKinds", () => {
     const { workspace, manifest } = consumer([cache, redis]);
     const kinds = getAvailableKinds(workspace, manifest);
 
-    expect(kinds.find((k) => k.fullKind === "CacheRedis.Store")?.capability).toBe("Telo.Provider");
+    expect(kinds.find((k) => k.fullKind === "CacheRedis.Store")?.role).toBe("Telo.Provider");
   });
 
-  it("leaves the capability empty when the chain leaves the workspace", () => {
+  it("reads a built-in parent's role from the built-in vocabulary", () => {
     const stream = library("/ws/record-stream/telo.yaml", "record-stream", {
       resources: [definition("Sink", { extends: "Telo.LogSink" })],
     });
@@ -111,7 +110,7 @@ describe("getAvailableKinds", () => {
     const { workspace, manifest } = consumer([stream]);
     const kinds = getAvailableKinds(workspace, manifest);
 
-    expect(kinds.find((k) => k.fullKind === "RecordStream.Sink")?.capability).toBe("");
+    expect(kinds.find((k) => k.fullKind === "RecordStream.Sink")?.role).toBe("Telo.Sink");
   });
 
   it("terminates on an `extends` cycle", () => {
@@ -124,7 +123,7 @@ describe("getAvailableKinds", () => {
 
     const { workspace, manifest } = consumer([loop]);
 
-    expect(getAvailableKinds(workspace, manifest).find((k) => k.kindName === "A")?.capability).toBe(
+    expect(getAvailableKinds(workspace, manifest).find((k) => k.kindName === "A")?.role).toBe(
       "",
     );
   });
@@ -133,8 +132,8 @@ describe("getAvailableKinds", () => {
     const run = library("/ws/run/telo.yaml", "run", {
       categories: ["compute"],
       resources: [
-        definition("Sequence", { capability: "Telo.Runnable" }),
-        definition("Retry", { capability: "Telo.Invocable" }, ["reliability"]),
+        definition("Sequence", { extends: "Telo.Task" }),
+        definition("Retry", { extends: "Telo.Operation" }, ["reliability"]),
       ],
     });
 
@@ -151,14 +150,14 @@ describe("an imported kind's reference constraints", () => {
    *  written `Self.Connection` — an alias private to postgres's manifest. */
   function postgresWorkspace() {
     const sql = library("/sql/telo.yaml", "SQL", {
-      resources: [definition("Table", { capability: "Telo.Type", schema: {} })],
+      resources: [definition("Table", { extends: "Telo.Type", schema: {} })],
     });
     const postgres = library("/pg/telo.yaml", "Postgres", {
       imports: [{ name: "Sql", resolvedPath: "/sql/telo.yaml" }],
       resources: [
-        definition("Connection", { capability: "Telo.Provider", schema: {} }),
+        definition("Connection", { extends: "Telo.Provider", schema: {} }),
         definition("Schema", {
-          capability: "Telo.Runnable",
+          extends: "Telo.Task",
           schema: {
             type: "object",
             properties: {
@@ -197,7 +196,7 @@ describe("an imported kind's reference constraints", () => {
       library("/pg/telo.yaml", "Postgres", {
         resources: [
           definition("Thing", {
-            capability: "Telo.Runnable",
+            extends: "Telo.Task",
             schema: {
               properties: {
                 run: { "x-telo-ref": "Telo.Executable" },

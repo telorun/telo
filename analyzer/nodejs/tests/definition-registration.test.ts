@@ -26,13 +26,13 @@ exports: { kinds: [Job, Other] }
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Job]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Other }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@telorun/fixture@0.1.0#Other]
 schema: { type: object }
 `;

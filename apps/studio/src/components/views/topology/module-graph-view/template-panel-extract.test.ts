@@ -9,7 +9,7 @@ const definition = {
   kind: "Telo.Definition",
   name: "App",
   fields: {
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     resources: [
       { kind: "Acme.Poller", metadata: { name: "poller" }, job: { kind: "Acme.Job", retries: 1 } },
       { kind: "Acme.Other", metadata: { name: "other" } },

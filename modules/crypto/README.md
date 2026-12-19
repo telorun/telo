@@ -1,6 +1,6 @@
 # Crypto
 
-Cryptographic building blocks for manifests: random tokens, digests, HMAC, password hashing, constant-time comparison and HKDF key derivation. Every kind is one operation and a `Telo.Invocable`; text inputs are their UTF-8 bytes, and bytes (`Telo.Bytes`) are accepted wherever text is. Secrets — passwords, keys, tokens, hashes — are marked sensitive and kept out of trace payloads and the debug wire.
+Cryptographic building blocks for manifests: random tokens, digests, HMAC, password hashing, constant-time comparison and HKDF key derivation. Every kind is one operation and a `Telo.Operation`; text inputs are their UTF-8 bytes, and bytes (`Telo.Bytes`) are accepted wherever text is. Secrets — passwords, keys, tokens, hashes — are marked sensitive and kept out of trace payloads and the debug wire.
 
 ## Kinds
 

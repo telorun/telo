@@ -16,7 +16,7 @@ metadata:
     Waits until a group has been evaluated at an instant after the call, then
     answers that evaluation's instant (ms), its rules and its series, each with
     its `activeAt` and `firedAt` (ms); fails after 10s.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./read-state.mjs&local_path=./read-state.ts#AwaitEvaluation]
 inputType:
   kind: Telo.JsonSchema
@@ -58,7 +58,7 @@ metadata:
     declaring one of them plus `padding` other names, and answers the names leased
     and the next due instants (ms from now) with and without the other declared;
     deletes the three groups after.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./read-state.mjs&local_path=./read-state.ts#LeaseProbe]
 inputType:
   kind: Telo.JsonSchema

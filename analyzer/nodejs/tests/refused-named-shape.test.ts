@@ -36,7 +36,7 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: Producer }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

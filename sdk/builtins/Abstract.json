@@ -4,7 +4,7 @@
     "name": "Abstract",
     "description": "Declares a contract with no implementation: a kind that cannot be instantiated and that other kinds specialize. It may state a role, a configuration schema, observed state, a call signature, input and output contracts and a ceiling on the error codes its implementations may throw."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {
@@ -14,12 +14,11 @@
       "metadata": {
         "$ref": "telo://manifest#/$defs/KindMetadata"
       },
-      "capability": {
-        "title": "Capability",
-        "description": "The lifecycle role this kind implements.",
-        "enum": {
-          "$roster": "declarable"
-        }
+      "extends": {
+        "title": "Extends",
+        "description": "What this kind is, as `<Alias>.<Kind>`: a lifecycle role (`Telo.Operation`, `Telo.Task`, `Telo.Service`, …) or another abstract it specializes. Every kind reaches exactly one role through it.",
+        "type": "string",
+        "pattern": "^[A-Z][A-Za-z0-9_]*\\.[A-Z][A-Za-z0-9_]*$"
       },
       "schema": {
         "title": "Schema",

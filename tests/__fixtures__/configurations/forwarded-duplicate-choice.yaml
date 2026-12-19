@@ -7,13 +7,14 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Reply }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { status: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object, properties: { status: { type: integer } } }
 resources:
   - kind: Self.Reply

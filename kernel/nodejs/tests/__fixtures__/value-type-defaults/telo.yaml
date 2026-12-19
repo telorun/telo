@@ -1,13 +1,11 @@
 kind: Telo.Application
-metadata:
-  name: ValueTypeDefaults
-  version: 1.0.0
+metadata: { name: ValueTypeDefaults, version: 1.0.0 }
 ---
 # A kind whose instance-typed fields are left to their schema defaults: the resource is
 # created, and the template body reads each default as the value its literal decodes to.
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false
@@ -15,9 +13,7 @@ schema:
     endpoint:
       x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
       default: https://advisories.acme.test/v1
-    timeout:
-      x-telo-type: Telo.Duration
-      default: 5s
+    timeout: { x-telo-type: Telo.Duration, default: 5s }
 resources:
   - kind: Telo.Value
     metadata: { name: read }

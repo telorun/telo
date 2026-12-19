@@ -10,11 +10,11 @@ Asymmetric retrieval models embed a search **query** differently from a stored *
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `Embedding.Model` | `Telo.Provider` | The abstract model. A concrete backend (`OpenAI.EmbeddingModel`) satisfies it. |
-| `Embedding.Query` | `Telo.Invocable` | Embeds search queries. |
-| `Embedding.Passage` | `Telo.Invocable` | Embeds stored passages (the chunks you index). |
+| `Embedding.Query` | `Telo.Operation` | Embeds search queries. |
+| `Embedding.Passage` | `Telo.Operation` | Embeds stored passages (the chunks you index). |
 
 `Query` and `Passage` take `{ input: string | string[] }` (batch-first — a single string is the one-element case) and return `{ embeddings: number[][], dimensions, usage }`, one vector per input in input order.
 

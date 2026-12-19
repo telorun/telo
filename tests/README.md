@@ -4,7 +4,7 @@ Telo tests are themselves Telo manifests: a `Telo.Sequence` (or top-level `Asser
 
 ## Where tests live
 
-- **Cross-cutting kernel/analyzer tests** — `tests/`. Exercise the module system (`include`, `imports:`), `Telo.Definition` semantics (`extends`, `capability`), and topology rules.
+- **Cross-cutting kernel/analyzer tests** — `tests/`. Exercise the module system (`include`, `imports:`), `Telo.Definition` semantics (`extends`, roles), and topology rules.
 - **Module-specific tests** — `modules/<name>/tests/`. Per `CLAUDE.md`, every test should live next to the module it exercises.
 - **Fixtures** — any `__fixtures__/` subdirectory. Excluded from discovery; reference them from a test via `source: ./__fixtures__/foo.yaml` or `include: [./__fixtures__/foo.yaml]`.
 

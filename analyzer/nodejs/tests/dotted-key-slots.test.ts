@@ -13,7 +13,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const fontDef = {
   kind: "Telo.Definition",
   metadata: { name: "Font", module: "demo" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   controllers: ["pkg:npm/@demo/font@1.0.0"],
   schema: {
     type: "object",
@@ -26,7 +26,7 @@ const fontDef = {
 const tokensDef = {
   kind: "Telo.Definition",
   metadata: { name: "Tokens", module: "demo" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   controllers: ["pkg:npm/@demo/tokens@1.0.0"],
   schema: {
     type: "object",
@@ -92,7 +92,7 @@ describe("an inline declaration under a property name holding a dot", () => {
   const seqDef = {
     kind: "Telo.Definition",
     metadata: { name: "Seq", module: "demo" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {

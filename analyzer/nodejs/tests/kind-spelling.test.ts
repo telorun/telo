@@ -27,11 +27,11 @@ exports: { kinds: [Connection, Transaction, Query, Enqueue] }
 ---
 kind: Telo.Abstract
 metadata: { name: Connection }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Transaction }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-transaction?local_path=./rust]
 schema:
   type: object
@@ -44,7 +44,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-query?local_path=./rust]
 schema:
   type: object
@@ -53,7 +53,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Enqueue }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/acme-enqueue?local_path=./rust]
 schema:
   type: object
@@ -75,7 +75,7 @@ controllers: [pkg:cargo/acme-connection?local_path=./rust]
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:cargo/acme-table?local_path=./rust]
 `;
 
@@ -108,7 +108,7 @@ connection: !ref messages
     );
     expect(found).toEqual([
       "Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Table' (AcmeEngine.Table) " +
-        "(capability 'Telo.Provider') does not implement 'AcmeStore.Connection' " +
+        "(role 'Telo.Provider') does not implement 'AcmeStore.Connection' " +
         "(known implementations: Eng.Connection (AcmeEngine.Connection))",
     ]);
   });

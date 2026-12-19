@@ -6,7 +6,7 @@ exports: { kinds: [Table, Query, Rule, Probe], resources: [Expression] }
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -27,7 +27,7 @@ schema:
         scan:
           anyOf:
             - { type: string }
-            - x-telo-ref: { kind: Self.Table, use: dependency }
+            - { x-telo-ref: { kind: Self.Table, use: dependency } }
       x-telo-synthesized-schema: { from: 0/scan/columns }
     - type: object
       required: [group, of]
@@ -41,14 +41,12 @@ schema:
     - type: object
       required: [tag, of]
       additionalProperties: false
-      properties:
-        tag: { type: string }
-        of: { $ref: "telo://Self/Expression" }
+      properties: { tag: { type: string }, of: { $ref: "telo://Self/Expression" } }
       x-telo-synthesized-schema: { add: { from: 0/of }, name: { at: 0/tag }, schema: { type: string }, required: false }
 ---
 kind: Telo.Definition
 metadata: { name: Query }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: { type: object }
 outputType:
@@ -65,12 +63,11 @@ schema:
   type: object
   additionalProperties: false
   required: [expr]
-  properties:
-    expr: { $ref: "telo://Self/Expression" }
+  properties: { expr: { $ref: "telo://Self/Expression" } }
 ---
 kind: Telo.Definition
 metadata: { name: Rule }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -98,7 +95,7 @@ schema:
 # Reads a query's expression directly: as a property map, and as one value.
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

@@ -91,7 +91,7 @@ slug.
 
 ### 🟢 `PascalCase` for a named shape
 
-A resource whose kind's capability is `Telo.Type` (a `Telo.JsonSchema`, say) has
+A resource whose kind's role is `Telo.Type` (a `Telo.JsonSchema`, say) has
 no runtime instance: its name denotes a shape, referenced from `inputType:` /
 `outputType:`. So it is type-level despite being declared as a resource.
 

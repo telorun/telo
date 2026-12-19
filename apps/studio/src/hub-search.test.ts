@@ -8,10 +8,10 @@ describe("matchChips", () => {
   it("lists each kind once and an instance by its own name", () => {
     const chips = matchChips(
       hit([
-        { entry: "kind", name: "WriteLine", kind: "WriteLine", capability: "", description: "", score: 1 },
-        { entry: "instance", name: "writeLine", kind: "WriteLine", capability: "", description: "", score: 1 },
-        { entry: "kind", name: "WriteLine", kind: "WriteLine", capability: "", description: "", score: 1 },
-        { kind: "Write", capability: "", description: "", score: 1 },
+        { entry: "kind", name: "WriteLine", kind: "WriteLine", role: "", description: "", score: 1 },
+        { entry: "instance", name: "writeLine", kind: "WriteLine", role: "", description: "", score: 1 },
+        { entry: "kind", name: "WriteLine", kind: "WriteLine", role: "", description: "", score: 1 },
+        { kind: "Write", role: "", description: "", score: 1 },
       ]),
     );
     expect(chips).toEqual([

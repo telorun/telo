@@ -1,13 +1,11 @@
 kind: Telo.Application
-metadata:
-  name: RefusedValueTypeDefault
-  version: 1.0.0
+metadata: { name: RefusedValueTypeDefault, version: 1.0.0 }
 ---
 # A default the slot's type arguments refuse is refused as the same literal written
 # at the field would be.
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

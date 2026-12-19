@@ -13,7 +13,7 @@ import { AliasResolver } from "../src/alias-resolver.js";
 const SEQUENCE_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "test-run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -43,8 +43,8 @@ const SEQUENCE: ResourceManifest = {
   kind: "Run.Sequence",
   metadata: { name: "flow", module: "test-run" },
   steps: [
-    { name: "first", invoke: { kind: "Telo.Invocable", name: "x" } },
-    { name: "wrapper", then: [{ name: "nested", invoke: { kind: "Telo.Invocable", name: "y" } }] },
+    { name: "first", invoke: { kind: "Telo.Operation", name: "x" } },
+    { name: "wrapper", then: [{ name: "nested", invoke: { kind: "Telo.Operation", name: "y" } }] },
   ],
 } as unknown as ResourceManifest;
 
@@ -100,11 +100,11 @@ describe("CelScopeQuery", () => {
   });
 
   it("holds a named repeat as a map of results by element key", () => {
-    const step = (key: string) => ({ __emitted: { repeat: "runs", key }, invoke: { kind: "Telo.Invocable", name: "x" } });
+    const step = (key: string) => ({ __emitted: { repeat: "runs", key }, invoke: { kind: "Telo.Operation", name: "x" } });
     const repeated = {
       ...SEQUENCE,
       metadata: { name: "repeated", module: "test-run" },
-      steps: [step("a"), step("b"), { name: "after", invoke: { kind: "Telo.Invocable", name: "y" } }],
+      steps: [step("a"), step("b"), { name: "after", invoke: { kind: "Telo.Operation", name: "y" } }],
     } as unknown as ResourceManifest;
     const query = registry().analysisOf([APP, repeated]).celScope;
     const env = query.scopeAt(query.resourceFor("Run.Sequence", "repeated")!, "steps[2].inputs.q").env;
@@ -137,7 +137,7 @@ describe("CelScopeQuery", () => {
 const API_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "test-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -219,7 +219,7 @@ describe("CelScopeQuery over a forwarded library resource", () => {
 const OTHER_API_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "other-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: { type: "object", properties: {} },
   outputType: { type: "object", properties: { field: { type: "integer" } } },
 } as unknown as ResourceDefinition;
@@ -237,7 +237,7 @@ const HTTP_API_WITH_OUTPUT: ResourceDefinition = {
 const DISPATCH_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Dispatch", module: "test-lib" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -302,7 +302,7 @@ describe("CelScopeQuery resolving a kind that two modules declare", () => {
 const GRID_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Grid", module: "test-grid" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {
@@ -386,7 +386,7 @@ describe("CelScopeQuery inside a template body", () => {
   const COUNTER_DEF = {
     kind: "Telo.Definition",
     metadata: { name: "Counter", module: "test-run" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: { type: "object" },
     status: { type: "object", properties: { runs: { type: "integer" } } },
   } as unknown as ResourceDefinition;
@@ -394,7 +394,7 @@ describe("CelScopeQuery inside a template body", () => {
   const TEMPLATE = {
     kind: "Telo.Definition",
     metadata: { name: "Pipeline", module: "test-run" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { jobs: { type: "object" } } },
     resources: [
       { kind: "Run.Counter", metadata: { name: "tally" } },

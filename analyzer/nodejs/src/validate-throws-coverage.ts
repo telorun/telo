@@ -1,4 +1,4 @@
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, type ResourceDefinition } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { listRequests } from "./declaration-requests.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -28,7 +28,9 @@ import {
 import type { ValidateFunction } from "ajv";
 import { createAjv, finishedValidation, judgedSchemaIssues, SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, withinValueDepth } from "./schema-validation.js";
 import { builtinDocumentSchema } from "./builtins.js";
-import { declarableCapabilities, throwsAllowedCapabilities } from "./capability-roster.js";
+import { throwsAllowedRoles } from "./role-roster.js";
+import { kindRole } from "./extends-resolution.js";
+import { moduleAliasScope } from "./module-alias-scope.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { intersectDataSchemas } from "./caught-member.js";
 import { extractAccessChains, validateChainAgainstSchema } from "./validate-cel-context.js";
@@ -245,7 +247,7 @@ export function handlerText(handler: { ref?: string; inline?: string; kind?: str
   return "`?`";
 }
 
-/** The capabilities whose lifecycle includes a dispatch a caller can catch. On
+/** The roles whose lifecycle includes a dispatch a caller can catch. On
  *  every other one a thrown error is a boot-time failure, not a structured
  *  runtime error for a downstream caller — a provider resolves configuration, a
  *  type has no instance, a sink is written to directly, and a service or mount
@@ -267,11 +269,10 @@ export function handlerText(handler: { ref?: string; inline?: string; kind?: str
  *  an identical boot failure and no earlier warning. The action is a consumer's
  *  to take (pin another version, report upstream) even though the edit is not.
  *  Matches the neighbouring `INHERIT_WITHOUT_STEP_CONTEXT`, which is fatal the
- *  same way. The allowlist is the capability roster's `throwsAllowed` roles
- *  (`capability-roster.ts`), which the built-in `Telo.Definition` /
- *  `Telo.Abstract` schemas derive too, and the block's shape is theirs. */
-const THROWS_CAPABLE = new Set(throwsAllowedCapabilities());
-const DECLARABLE = new Set(declarableCapabilities());
+ *  same way. The allowlist is the role roster's `throwsAllowed` roles
+ *  (`role-roster.ts`), read off the kind's role along `extends`; the block's
+ *  shape is the built-in `Telo.Definition` / `Telo.Abstract` schemas'. */
+const THROWS_CAPABLE = new Set(throwsAllowedRoles());
 
 /** The `throws:` property of the built-in `Telo.Abstract` schema — the one
  *  definition of an abstract's block, which the kernel validates it against. */
@@ -301,7 +302,37 @@ const validateAbstractThrows = (value: unknown) => {
   );
 };
 
-export function validateThrowsDeclarations(manifests: ResourceManifest[]): AnalysisDiagnostic[] {
+/**
+ * A derived `throws:` union (`inherit` / `passthrough`) on a kind whose role no
+ * caller catches from — `THROWS_ON_NON_DISPATCH_ROLE` — or undefined. A role
+ * not yet known is not judged. One reader for `telo check` and the kernel's
+ * registration (`ERR_THROWS_ON_NON_DISPATCH_ROLE`).
+ */
+export function nonDispatchThrowsProblem(
+  printedKind: string,
+  name: string,
+  throws: Record<string, unknown> | undefined,
+  role: string | undefined,
+): { path: string; message: string } | undefined {
+  if (!throws || role === undefined || THROWS_CAPABLE.has(role)) return undefined;
+  const dynamicKey = throws.inherit !== undefined ? "inherit" : throws.passthrough !== undefined ? "passthrough" : undefined;
+  if (!dynamicKey) return undefined;
+  return {
+    path: `throws.${dynamicKey}`,
+    message:
+      `${printedKind} '${name}' declares throws.${dynamicKey} but its role is '${role}'. ` +
+      `A union derived from what a kind dispatches describes what a CALLER can catch, so it is ` +
+      `only meaningful on a kind extending ${throwsAllowedRoles().join(" or ")}; a '${role}' kind may ` +
+      `declare throws.codes — the failures it answers with — and nothing more. The kernel ` +
+      `refuses this definition at registration, so a manifest carrying it cannot start.`,
+  };
+}
+
+export function validateThrowsDeclarations(
+  manifests: ResourceManifest[],
+  /** The role of a kind document's own kind, along `extends`. */
+  roleOf: (m: ResourceManifest) => string | undefined,
+): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
   for (const m of manifests) {
     if (m.kind !== "Telo.Definition" && m.kind !== "Telo.Abstract") continue;
@@ -335,29 +366,15 @@ export function validateThrowsDeclarations(manifests: ResourceManifest[]): Analy
       if (issues.length > 0) continue;
     }
 
-    // Only a DECLARED capability is judged; one inherited through `extends` is
-    // resolved elsewhere. A value no author may declare is the roster's to report
-    // (`CAPABILITY_UNKNOWN` / `CAPABILITY_NOT_DECLARABLE`) — the kernel refuses it
-    // before it reads `throws:` at all.
-    const capability = (m as Record<string, any>).capability as string | undefined;
-    const dynamicKey = throws.inherit !== undefined ? "inherit" : throws.passthrough !== undefined ? "passthrough" : undefined;
-    if (
-      dynamicKey &&
-      typeof capability === "string" &&
-      DECLARABLE.has(capability) &&
-      !THROWS_CAPABLE.has(capability)
-    ) {
+    // A role not yet known (an unresolved ancestor) is the ancestry's finding.
+    const nonDispatch = nonDispatchThrowsProblem(printedKindOf(m), name, throws, roleOf(m));
+    if (nonDispatch) {
       diagnostics.push({
         severity: DiagnosticSeverity.Error,
-        code: "THROWS_ON_NON_DISPATCH_CAPABILITY",
+        code: "THROWS_ON_NON_DISPATCH_ROLE",
         source: SOURCE,
-        message:
-          `${printedKindOf(m)} '${name}' declares throws.${dynamicKey} but its capability is '${capability}'. ` +
-          `A union derived from what a kind dispatches describes what a CALLER can catch, so it is ` +
-          `only meaningful on ${throwsAllowedCapabilities().join(" or ")}; a '${capability}' kind may ` +
-          `declare throws.codes — the failures it answers with — and nothing more. The kernel ` +
-          `refuses this definition at create(), so a manifest carrying it cannot start.`,
-        data: { resource: { kind: m.kind, name }, filePath, path: `throws.${dynamicKey}` },
+        message: nonDispatch.message,
+        data: { resource: { kind: m.kind, name }, filePath, path: nonDispatch.path },
       });
       continue;
     }
@@ -536,7 +553,7 @@ export function validateThrowsCoverage(
   bodyWroteWhole?: (manifest: ResourceManifest, path: string) => boolean,
 ): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
-  diagnostics.push(...validateThrowsDeclarations(manifests));
+  diagnostics.push(...validateThrowsDeclarations(manifests, kindDocumentRoleReader(defs, aliases, aliasesByModule)));
 
   // Every catch list — a `with:`-scoped declaration's included, since standing
   // a server up around a test is exactly that shape — with the ladder each
@@ -620,4 +637,17 @@ export function validateThrowsCoverage(
 
   diagnostics.push(...checkRetriedDispatches(ladder, env, rootModules));
   return diagnostics;
+}
+
+/** The role of a kind document's own kind, its `extends:` read in the scope of
+ *  the module declaring it. */
+export function kindDocumentRoleReader(
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+): (m: ResourceManifest) => string | undefined {
+  return (m) => {
+    const scope = moduleAliasScope(m.metadata, aliases, aliasesByModule);
+    return kindRole(m as unknown as ResourceDefinition, (kind) => defs.resolve(kind) ?? defs.resolve(scope.resolveKind(kind) ?? kind));
+  };
 }

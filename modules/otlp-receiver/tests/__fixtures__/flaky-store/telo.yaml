@@ -24,7 +24,7 @@ kind: Telo.Definition
 metadata:
   name: Report
   description: Answers how many ingest calls failed and what the store holds.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./flaky-store.mjs&local_path=./flaky-store.ts#Report]
 outputType:
   kind: Telo.JsonSchema

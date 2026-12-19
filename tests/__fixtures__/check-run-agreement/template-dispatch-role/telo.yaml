@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: TemplateDispatchRoleApp }
+imports: { Lib: ./lib }
+targets:
+  - invoke: !ref answers
+---
+kind: Lib.Answers
+metadata: { name: answers }

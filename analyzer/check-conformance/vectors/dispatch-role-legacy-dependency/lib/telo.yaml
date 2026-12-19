@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata: { name: LegacyLib }
+---
+kind: Telo.Definition
+metadata: { name: Seed }
+capability: Telo.Runnable
+schema: { type: object }
+resources:
+  - kind: Telo.Value
+    metadata: { name: one }
+    value: 1
+  - kind: Telo.Target
+    metadata: { name: boot }
+    targets: []
+invoke: !ref one
+run: !ref boot

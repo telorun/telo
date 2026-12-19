@@ -6,7 +6,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Endpoint, description: Takes a bind endpoint and answers each call with `ok`. }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

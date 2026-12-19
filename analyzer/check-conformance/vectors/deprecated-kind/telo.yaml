@@ -4,7 +4,8 @@ imports: { Lib: ./lib }
 ---
 kind: Telo.Definition
 metadata: { name: Legacy, deprecated: { reason: Kept for one more release. } }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-legacy?local_path=./rust#legacy"]
 schema: { type: object }
 ---
 kind: Lib.Old
@@ -13,8 +14,8 @@ metadata: { name: old }
 kind: Self.Legacy
 metadata: { name: legacy }
 ---
-# Neither kernel runs the deprecated kinds, so a misspelled capability refuses the load
+# Neither kernel runs the deprecated kinds, so a misspelled `extends:` refuses the load
 # in both on that alone.
 kind: Telo.Definition
 metadata: { name: Unrun }
-capability: Telo.Invokable
+extends: Telo.Invokable

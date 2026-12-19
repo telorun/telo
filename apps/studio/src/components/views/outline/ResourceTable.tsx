@@ -5,7 +5,7 @@ import { isModuleRootKind } from "../../../application-adapter";
 import { summarizeResource, type DiagnosticsSummary } from "../../../diagnostics-aggregate";
 import { DiagnosticBadge } from "../../diagnostics/DiagnosticBadge";
 import { useActiveFilePaths, useDiagnosticsState } from "../../diagnostics/DiagnosticsContext";
-import { CapabilityBadge } from "../shared/resource-badges";
+import { RoleBadge } from "../shared/resource-badges";
 import type { ViewProps } from "../types";
 import { matches, OutlineHead, OutlineSection } from "./outline-table";
 
@@ -49,7 +49,7 @@ export function ResourceTable({
       emptyText="No resources — create one from the graph"
     >
       <table className="w-full text-left text-sm">
-        <OutlineHead columns={[null, "Name", "Kind", "Capability", null]} />
+        <OutlineHead columns={[null, "Name", "Kind", "Role", null]} />
         <tbody>
           {resources.map((r) => {
             const kind = viewData.kinds.get(r.kind);
@@ -86,7 +86,7 @@ export function ResourceTable({
                   <span>{r.kind.split(".").slice(1).join(".")}</span>
                 </td>
                 <td className="py-1.5">
-                  {kind?.capability && <CapabilityBadge capability={kind.capability} />}
+                  {kind?.role && <RoleBadge role={kind.role} />}
                 </td>
                 <td className="w-8 py-1.5 pr-2 text-right">
                   {!readOnly && (

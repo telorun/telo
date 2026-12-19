@@ -37,7 +37,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: ScheduledJobs }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [jobs]

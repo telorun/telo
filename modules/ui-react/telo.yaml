@@ -12,7 +12,7 @@ metadata:
     and drop and inline editing, validated forms, filter bars, swappable themes
     and custom React components. Mounted on an HTTP server, it turns page
     descriptions into an admin panel with no frontend build.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The App reads the application's translations (`ctx.translations`) and the keyed texts its kind names (`x-telo-text-keys`); 0.128.0 has neither and cannot load the `ui` beneath it."
@@ -119,7 +119,7 @@ metadata:
     layouts, scripts, stylesheets and fonts under one mount, and can vary what
     a page or the chrome shows per request — by a header such as a role or a
     tenant.
-capability: Telo.Mount
+extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react.mjs&local_path=./nodejs/src/index.ts#AppController]
 schema:
   type: object
@@ -260,7 +260,7 @@ metadata:
     implementation of interactive controls such as selects, menus, dialogs and
     date pickers. Picked by an application with one reference, so swapping it
     restyles every screen while the brand stays.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react.mjs&local_path=./nodejs/src/index.ts#ThemeController]
 schema:
   type: object
@@ -313,7 +313,7 @@ metadata:
     range calendars and icons — shipped as browser code by a module and drawn in place of the
     built-in ones by any theme listing it.
     Checked against the controls contract before the application starts.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react.mjs&local_path=./nodejs/src/index.ts#ControlsController]
 schema:
   type: object

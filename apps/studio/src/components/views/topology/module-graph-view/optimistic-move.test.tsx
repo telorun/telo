@@ -41,8 +41,8 @@ function engineModel(order: string[]): ModuleGraph {
     ports: [
       {
         slot: "targets[]",
-        refs: ["Telo.Runnable"],
-        capabilities: [],
+        refs: ["Telo.Task"],
+        roles: [],
         array: true,
         class: "flow",
         slots: [],

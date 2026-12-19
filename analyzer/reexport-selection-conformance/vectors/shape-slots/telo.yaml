@@ -7,5 +7,4 @@ exports: { kinds: [MemoryDesk] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryDesk }
-capability: Telo.Provider
 extends: Paging.Desk

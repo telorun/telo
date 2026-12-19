@@ -109,19 +109,19 @@ export function markedNodes(
   return marks;
 }
 
-/** The capability of a manifest's kind, resolved through the alias scope of
- *  the module that wrote it and inherited along `extends`. */
-export type KindCapability = (manifest: ResourceManifest) => string | undefined;
+/** The role of a manifest's kind, resolved through the alias scope of the
+ *  module that wrote it and read along `extends`. */
+export type KindRoleReader = (manifest: ResourceManifest) => string | undefined;
 
 /** True when `written` sits in a named shape's own schema — one an author
- *  declared (its kind's capability is `Telo.Type`), not a contract written
+ *  declared (its kind's role is `Telo.Type`), not a contract written
  *  inline and extracted into a shape. */
-export function inNamedShape(written: WrittenAt, capabilityOf: KindCapability): boolean {
+export function inNamedShape(written: WrittenAt, kindRoleOf: KindRoleReader): boolean {
   const origin = (written.manifest.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin;
   return (
     origin === undefined &&
     written.path[0] === "schema" &&
-    capabilityOf(written.manifest) === "Telo.Type"
+    kindRoleOf(written.manifest) === "Telo.Type"
   );
 }
 
@@ -142,8 +142,8 @@ export function isExportedShape(
 }
 
 /** Where an unreached mark sits, for the message saying why nothing reads it. */
-export function unreachedMarkPlace(written: WrittenAt, capabilityOf: KindCapability): string {
-  if (inNamedShape(written, capabilityOf)) return "in a named shape no contract uses";
+export function unreachedMarkPlace(written: WrittenAt, kindRoleOf: KindRoleReader): string {
+  if (inNamedShape(written, kindRoleOf)) return "in a named shape no contract uses";
   const extracted =
     (written.manifest.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
   const region = written.path.find(

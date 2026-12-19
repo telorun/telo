@@ -12,7 +12,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -54,7 +54,7 @@ const sequenceDef = {
 const sinkDef = {
   kind: "Telo.Definition",
   metadata: { name: "ReadLine", module: "console" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   inputType: {
     kind: "Type.JsonSchema",
     schema: {
@@ -250,7 +250,7 @@ describe("an inline declaration behind a local $ref, outside any step body", () 
     const holderDef = {
       kind: "Telo.Definition",
       metadata: { name: "Holder", module: "run" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { target: { $ref: "#/$defs/Target" } },

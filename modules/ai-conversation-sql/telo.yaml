@@ -23,7 +23,6 @@ metadata:
     headers, transcript entries, tool-call approvals, the files each holds and a
     schema-version record. Creates the tables on start and upgrades an older
     layout in place; refuses to start over a layout newer than it understands.
-capability: Telo.Provider
 extends: AiConversation.Store
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation-sql.mjs&local_path=./nodejs/src/index.ts#store]
 schema:

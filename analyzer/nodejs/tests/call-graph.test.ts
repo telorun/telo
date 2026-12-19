@@ -9,7 +9,7 @@ import { DefinitionRegistry } from "../src/definition-registry.js";
 const viewDef = {
   kind: "Telo.Definition",
   metadata: { name: "View", module: "cache" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -22,21 +22,21 @@ const viewDef = {
 const storeDef = {
   kind: "Telo.Definition",
   metadata: { name: "Store", module: "cache" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: {} },
 };
 
 const echoDef = {
   kind: "Telo.Definition",
   metadata: { name: "Echo", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: {} },
 };
 
 const criticalDef = {
   kind: "Telo.Definition",
   metadata: { name: "Critical", module: "lease" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -54,7 +54,7 @@ const criticalDef = {
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -167,7 +167,7 @@ describe("buildCallGraph — x-telo-scope descent", () => {
   const scopedSeqDef = {
     kind: "Telo.Definition",
     metadata: { name: "Scoped", module: "run" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: {
@@ -286,7 +286,7 @@ describe("buildCallGraph — x-telo-scope descent", () => {
     const scopedStepsDef = {
       kind: "Telo.Definition",
       metadata: { name: "WithSteps", module: "run" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         properties: {
@@ -328,7 +328,7 @@ describe("buildCallGraph — value-tree discovery", () => {
     const bareDef = {
       kind: "Telo.Definition",
       metadata: { name: "Bare", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", properties: { config: { type: "object" } } },
     };
     const resources = [
@@ -518,7 +518,7 @@ describe("buildCallGraph — boot targets are injection sites", () => {
   const appDef = {
     kind: "Telo.Definition",
     metadata: { name: "App", module: "test" },
-    capability: "Telo.Template",
+    extends: "Telo.Template",
     schema: {
       type: "object",
       properties: {

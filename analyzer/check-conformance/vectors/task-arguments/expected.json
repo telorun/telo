@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Runner (TaskArgumentsApp.Runner)/runner: reference at 'handler' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'arguments' — a call passing arguments takes a 'Telo.Operation'.",
+      "data": {
+        "resource": {
+          "kind": "Self.Runner",
+          "name": "runner"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Runner (TaskArgumentsApp.Runner)/runner: reference at '",
+            "after": "' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'arguments' — a call passing arguments takes a 'Telo.Operation'.",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 14
+        },
+        "end": {
+          "line": 35,
+          "character": 17
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/flow: reference at 'steps[0].invoke' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/flow: reference at '",
+            "after": "' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'.",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 33
+        },
+        "end": {
+          "line": 18,
+          "character": 36
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/flow: reference at 'steps[1].invoke' → 'the inline Self.Job (TaskArgumentsApp.Job)' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[1].inputs' — a call passing arguments takes a 'Telo.Operation'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/flow: reference at '",
+            "after": "' → 'the inline Self.Job (TaskArgumentsApp.Job)' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[1].inputs' — a call passing arguments takes a 'Telo.Operation'.",
+            "place": "steps[1].invoke",
+            "from": 0,
+            "path": "steps[1].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 28
+        },
+        "end": {
+          "line": 19,
+          "character": 46
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/flow: reference at 'steps[0].invoke' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[0].inputs' — a call passing arguments takes a 'Telo.Operation'.\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/flow: reference at 'steps[1].invoke' → 'the inline Self.Job (TaskArgumentsApp.Job)' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'steps[1].inputs' — a call passing arguments takes a 'Telo.Operation'.\n  [REFERENCE_KIND_MISMATCH] Self.Runner (TaskArgumentsApp.Runner)/runner: reference at 'handler' → 'job' extends 'Telo.Task', which is entered with no arguments, but the call passes arguments at 'arguments' — a call passing arguments takes a 'Telo.Operation'."
+}

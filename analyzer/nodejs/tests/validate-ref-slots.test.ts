@@ -11,7 +11,7 @@ function definitionWith(slotSchema: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Thing", module: "test" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { slot: slotSchema } },
   } as unknown as ResourceManifest;
 }
@@ -26,7 +26,7 @@ describe("validateRefSlotDeclarations", () => {
   it("accepts a complete structured slot", () => {
     const issues = validateRefSlotDeclarations(
       definitionWith({
-        "x-telo-ref": { kind: ["Telo.Invocable", "Telo.Runnable"], use: "call" },
+        "x-telo-ref": { kind: ["Telo.Operation", "Telo.Task"], use: "call" },
       }),
     );
     expect(issues).toEqual([]);
@@ -70,8 +70,8 @@ describe("validateRefSlotDeclarations", () => {
     const issues = validateRefSlotDeclarations(
       definitionWith({
         anyOf: [
-          { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
-          { "x-telo-ref": { kind: "Telo.Runnable", use: "trigger.inbound" } },
+          { "x-telo-ref": { kind: "Telo.Operation", use: "call" } },
+          { "x-telo-ref": { kind: "Telo.Task", use: "trigger.inbound" } },
         ],
       }),
     );
@@ -82,8 +82,8 @@ describe("validateRefSlotDeclarations", () => {
     const issues = validateRefSlotDeclarations(
       definitionWith({
         anyOf: [
-          { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
-          { "x-telo-ref": { kind: "Telo.Runnable", use: "call" } },
+          { "x-telo-ref": { kind: "Telo.Operation", use: "call" } },
+          { "x-telo-ref": { kind: "Telo.Task", use: "call" } },
         ],
       }),
     );
@@ -94,14 +94,14 @@ describe("validateRefSlotDeclarations", () => {
     const definition = {
       kind: "Telo.Definition",
       metadata: { name: "Cyclic", module: "test" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       schema: {
         type: "object",
         $defs: {
           step: {
             type: "object",
             properties: {
-              invoke: { "x-telo-ref": { kind: "Telo.Invocable" } }, // missing use
+              invoke: { "x-telo-ref": { kind: "Telo.Operation" } }, // missing use
               then: { type: "array", items: { $ref: "#/$defs/step" } },
             },
           },
@@ -118,7 +118,7 @@ describe("validateDynamicSelectors", () => {
   const criticalDef = {
     kind: "Telo.Definition",
     metadata: { name: "Critical", module: "lease" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {
@@ -135,7 +135,7 @@ describe("validateDynamicSelectors", () => {
   const echoDef = {
     kind: "Telo.Definition",
     metadata: { name: "Echo", module: "test" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: {} },
   };
   const registry = new DefinitionRegistry();

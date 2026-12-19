@@ -1,4 +1,4 @@
 kind: Telo.Definition
 metadata: { name: Orphan }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object }

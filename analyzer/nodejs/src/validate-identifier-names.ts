@@ -14,7 +14,7 @@ import {
   type SignatureParam,
 } from "./callable-signature.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { kindRole, type DefResolver } from "./extends-resolution.js";
 import {
   isTypeLevelDocument,
   checkName,
@@ -228,21 +228,17 @@ function namedStepFindings(
 }
 
 /**
- * A resource instance is value-level, EXCEPT when its capability is
+ * A resource instance is value-level, EXCEPT when its kind's role is
  * `Telo.Type`: a named shape has no runtime instance, is referenced from
  * `inputType:` / `outputType:` type slots and resolves as
  * `telo:<module>/<Name>`, so its name denotes a type despite being declared as
- * a resource. Capability-driven rather than by kind name, so no resource kind
- * is hardcoded here.
+ * a resource. Role-driven rather than by kind name, so no resource kind is
+ * hardcoded here.
  *
- * **The capability is the INHERITED one**, not the leaf declaration. Capability
- * is inherited and immutable along `extends` — a kind omits it to take its
- * ancestor's — so reading the leaf answers `undefined` for every kind that does,
- * and the fallback then calls a type a value. That is not hypothetical: it is
- * exactly the legacy JSON Schema kind, a pure alias of the built-in (`extends:
- * Telo.JsonSchema`, no `capability:` of its own), so a shape declared through
- * the deprecated spelling was reported as miscased while the identical
- * declaration written as `kind: Telo.JsonSchema` was not. Renaming on that
+ * **The role is read along `extends`**, not off the leaf declaration: a kind
+ * extending `Telo.JsonSchema` is a named shape through its parent, so reading
+ * the leaf alone would call a shape declared through such a kind a value while
+ * the declaration written as `kind: Telo.JsonSchema` was not. Renaming on that
  * report is worse than the warning: `extends:` between two named shapes is not a
  * reference slot, so the inheritance edge does not move with the name.
  *
@@ -260,7 +256,7 @@ export function levelFor(
   // the others having been skipped above — while the chain walk re-scopes at
   // every hop, since an `extends` alias belongs to the file declaring it.
   const def = resolveDef.in(manifest.kind as string, ownModule);
-  return inheritedCapability(def, resolveDef) === "Telo.Type" ? "type" : "value";
+  return kindRole(def, resolveDef) === "Telo.Type" ? "type" : "value";
 }
 
 /** The parameter list `manifest` declares as a signature: on a callable kind

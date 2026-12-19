@@ -87,8 +87,8 @@ never deferred, and a `defer` that yields anything else fails the attempt with
 
 ## Draining a queue
 
-`Queue.Drain` is a `Telo.Runnable` with every key of `Queue.Worker` (both extend
-the abstract `Queue.Consumer`, which holds them once). It starts claiming and
+`Queue.Drain` is a `Telo.Task` with every key of `Queue.Worker`, a `Telo.Service` (both
+take the delivery rules from the named shape `Queue.Consumer`, which holds them once). It starts claiming and
 returns when this process has nothing in flight and the store answers that the
 queue holds no message pending, scheduled for later (a retry's backoff or a
 `defer` included) or running — on any replica. A message the handler enqueues

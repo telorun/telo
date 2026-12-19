@@ -54,7 +54,7 @@ metadata:
 kind: Telo.Abstract
 metadata:
   name: Thing
-capability: Telo.Invocable
+extends: Telo.Operation
 `,
     );
     memory.set(
@@ -145,7 +145,7 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: Tag }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object, properties: { price: { $ref: "telo://Two/Price" } } }
 `,
     );
@@ -169,7 +169,7 @@ metadata: { name: Shared }
 ---
 kind: Telo.Definition
 metadata: { name: Client }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: ${type} }
 `;
     const memory = new MemorySource();

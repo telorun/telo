@@ -14,12 +14,13 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { amount: { $ref: "telo://Self/Amount" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Priced }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { amount: { type: string } } }
 resources:
   - kind: Self.Table

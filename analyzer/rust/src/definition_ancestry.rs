@@ -1,8 +1,7 @@
-//! Kind ancestry: two relations kept apart, and the one acceptance rule over them. SUBTYPING is
-//! the `extends:` chain and nothing else; ROLE is a kind's effective capability, its own or the
-//! nearest along `extends:`. Which roles a slot naming a roster entry accepts is the roster's
-//! (`roles_under`), never an edge here. Also the effective kind — what a kind means once its
-//! `extends` chain is folded. Mirrors `../../nodejs/src/definition-ancestry.ts`, which the
+//! Kind ancestry: the `extends:` chain, and the one acceptance rule over it. A kind is accepted
+//! wherever a kind on its chain is named; roles are kinds, so a slot naming a role accepts what
+//! extends it like any other. A kind's ROLE is the nearest role along that chain. Also the
+//! effective kind — what a kind means once its `extends` chain is folded. Mirrors `../../nodejs/src/definition-ancestry.ts`, which the
 //! registry facade delegates to. A kind's effective kind is folded on each read rather than
 //! kept: the registry is complete before any read here.
 //!
@@ -17,12 +16,9 @@ use std::rc::Rc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
-use crate::capability_roster::{is_capability_role, is_roster_entry, roles_under};
 use crate::definition_kind_map::DefinitionKindMap;
-use crate::extends_resolution::{
-    author_schema_chain, effective_author_schema, effective_status_schema, inherited_capability_by, published_own_fields, CapabilityReading,
-    DefResolver,
-};
+use crate::extends_resolution::{author_schema_chain, effective_author_schema, effective_status_schema, kind_role, published_own_fields, DefResolver};
+use crate::role_roster::is_role;
 use crate::kind_declaration::{Definition, Synthesized, ABSTRACT_KIND};
 use crate::schema_projection::kind_projection_declarer;
 use crate::throws_ceiling::{declared_display_message_entries, effective_throws, DeclaredDisplayMessageEntry};
@@ -62,8 +58,8 @@ pub struct EffectiveKind<'r, 'd> {
     pub published_own_fields: Vec<String>,
     /// Per code, the display message the nearest declaration gives it.
     pub display_messages: IndexMap<String, DeclaredDisplayMessageEntry>,
-    /// The capability, the kind's own or the nearest along `extends`.
-    pub capability: Option<CapabilityReading<'d>>,
+    /// The role: the nearest role along `extends`, self first; none when the chain reaches none.
+    pub role: Option<String>,
     /// The definition declaring the kind's projection, nearest along merge-form `extends`.
     pub projection_declarer: Option<&'r Definition<'d>>,
 }
@@ -72,10 +68,6 @@ pub struct EffectiveKind<'r, 'd> {
 pub struct DefinitionAncestry {
     /// Subtype index: parent kind → direct child kinds, `extends:` edges only.
     extended_by: HashMap<String, Vec<String>>,
-    /// Role → the kinds whose own `capability:` declares it.
-    declared_by: HashMap<String, Vec<String>>,
-    /// Each roster entry's role players, until a registration.
-    players: RefCell<HashMap<String, Rc<IndexSet<String>>>>,
     /// Each constraint's assignable kinds, until a registration.
     assignable: RefCell<HashMap<String, Rc<IndexSet<String>>>>,
 }
@@ -89,16 +81,11 @@ fn add_edge(index: &mut HashMap<String, Vec<String>>, from: &str, to: &str) {
 
 impl DefinitionAncestry {
     /// Indexes what a definition adds: the `extends:` edge to its parent, canonical where
-    /// registration resolved it, and the role its own `capability:` declares. Drops every
-    /// answer derived from the registered set.
+    /// registration resolved it. Drops every answer derived from the registered set.
     pub fn index_definition(&mut self, definition: &Definition, key: &str) {
-        self.players.get_mut().clear();
         self.assignable.get_mut().clear();
         if let Some(parent) = definition.extends().filter(|parent| !parent.is_empty()) {
             add_edge(&mut self.extended_by, parent, key);
-        }
-        if let Some(role) = definition.capability().filter(|capability| is_capability_role(capability)) {
-            add_edge(&mut self.declared_by, role, key);
         }
     }
 
@@ -138,7 +125,7 @@ impl DefinitionAncestry {
             throws: effective_throws(definition, resolve),
             published_own_fields: published_own_fields(definition, resolve, &schema_of),
             display_messages: declared_display_message_entries(definition, resolve),
-            capability: inherited_capability_by(Some(definition), resolve),
+            role: kind_role(Some(definition), resolve),
             projection_declarer: kind_projection_declarer(definition, resolve, &|link| kinds.registered_document(link).clone()),
         })
     }
@@ -155,35 +142,31 @@ impl DefinitionAncestry {
         true
     }
 
+    /// Where `kind`'s `extends:` chain ends when it is whole — every hop registered, no cycle —
+    /// and reaches no role: `KIND_ROLE_MISSING`, the kind declaring no `extends:` (`kind` itself
+    /// when it declares none). None otherwise; a missing hop or a cycle is its own finding, so it
+    /// is never this one too.
+    pub fn role_missing_end(&self, kinds: &DefinitionKindMap, kind: &str) -> Option<String> {
+        let mut seen = HashSet::new();
+        let mut at = kind.to_string();
+        loop {
+            if !seen.insert(at.clone()) {
+                return None;
+            }
+            let definition = kinds.resolve(&at)?;
+            if is_role(&at) {
+                return None;
+            }
+            match definition.extends().filter(|parent| !parent.is_empty()) {
+                Some(parent) => at = parent.to_string(),
+                None => return Some(at),
+            }
+        }
+    }
+
     /// Every registered kind extending `kind`, to any depth — nominal subtyping.
     pub fn subtypes<'m, 'd>(&self, kinds: &'m DefinitionKindMap<'d>, kind: &str) -> Vec<&'m Definition<'d>> {
         definitions_of(kinds, &self.descendant_keys(kind))
-    }
-
-    /// The kinds whose role is among the roles under roster entry `entry`: each kind declaring
-    /// one of them, and its subtypes that inherit it. Empty for a name outside the roster.
-    pub fn role_players<'m, 'd>(&self, kinds: &'m DefinitionKindMap<'d>, entry: &str) -> Vec<&'m Definition<'d>> {
-        definitions_of(kinds, self.role_player_keys(kinds, entry).iter())
-    }
-
-    fn role_player_keys(&self, kinds: &DefinitionKindMap, entry: &str) -> Rc<IndexSet<String>> {
-        if let Some(cached) = self.players.borrow().get(entry) {
-            return cached.clone();
-        }
-        let roles = roles_under(entry);
-        let mut players = IndexSet::new();
-        for declarer in roles.iter().flat_map(|role| self.declared_by.get(role).into_iter().flatten()) {
-            for kind in std::iter::once(declarer.clone()).chain(self.descendant_keys(declarer)) {
-                // A subtype restating another role plays that one.
-                let capability = inherited_capability_by(kinds.resolve(&kind), &|kind| kinds.resolve(kind));
-                if capability.is_some_and(|capability| roles.iter().any(|role| capability.is(role))) {
-                    players.insert(kind);
-                }
-            }
-        }
-        let players = Rc::new(players);
-        self.players.borrow_mut().insert(entry.to_string(), players.clone());
-        players
     }
 
     /// Every registered kind assignable to `constraint` ([`is_assignable`](Self::is_assignable)
@@ -196,12 +179,8 @@ impl DefinitionAncestry {
         if let Some(cached) = self.assignable.borrow().get(constraint) {
             return cached.clone();
         }
-        let keys: IndexSet<String> = if is_roster_entry(constraint) {
-            self.role_player_keys(kinds, constraint).iter().filter(|kind| *kind != constraint).cloned().collect()
-        } else {
-            let concrete = kinds.resolve(constraint).is_some_and(|target| target.kind() != ABSTRACT_KIND);
-            self.descendant_keys(constraint).into_iter().chain(concrete.then(|| constraint.to_string())).collect()
-        };
+        let concrete = kinds.resolve(constraint).is_some_and(|target| target.kind() != ABSTRACT_KIND);
+        let keys: IndexSet<String> = self.descendant_keys(constraint).into_iter().chain(concrete.then(|| constraint.to_string())).collect();
         let keys = Rc::new(keys);
         self.assignable.borrow_mut().insert(constraint.to_string(), keys.clone());
         keys
@@ -210,17 +189,13 @@ impl DefinitionAncestry {
     /// THE acceptance rule: is `candidate` (canonical) accepted where `constraint` (canonical)
     /// is required? Every reader asking it reads this.
     ///
-    /// - A roster entry (a role, or `Telo.Executable`): the candidate's role is among the roles
-    ///   under it, and the candidate is not the entry itself.
-    /// - An ordinary abstract: the abstract is on the candidate's `extends:` chain; its own
-    ///   capability plays no part.
-    /// - A concrete kind: the candidate is it, or it is on the candidate's chain.
+    /// The constraint is on the candidate's `extends:` chain, or the candidate is the constraint
+    /// itself and that is concrete. Roles are kinds on the chain like any other.
     ///
     /// `is_declaration` — the candidate is a library's `resources:` stand-in, which satisfies an
     /// abstract slot by identity. Lenient where the analysis cannot decide: a constraint or a
     /// candidate the registry never saw is accepted, and so is a candidate whose `extends:`
-    /// chain is unresolved — at a roster entry only while no capability was found on its
-    /// resolved part, since a declared capability is a verdict even with a missing parent.
+    /// chain is unresolved.
     pub fn is_assignable(&self, kinds: &DefinitionKindMap, candidate: &str, constraint: &str, is_declaration: bool) -> bool {
         let Some(target) = kinds.resolve(constraint) else { return true };
         if candidate == constraint {
@@ -229,11 +204,10 @@ impl DefinitionAncestry {
         if self.assignable_keys(kinds, constraint).contains(candidate) {
             return true;
         }
-        let Some(definition) = kinds.resolve(candidate) else { return true };
-        if self.ancestry_resolved(kinds, candidate) {
-            return false;
+        if kinds.resolve(candidate).is_none() {
+            return true;
         }
-        !is_roster_entry(constraint) || inherited_capability_by(Some(definition), &|kind| kinds.resolve(kind)).is_none()
+        !self.ancestry_resolved(kinds, candidate)
     }
 }
 
@@ -282,40 +256,27 @@ mod tests {
     fn related() -> DefinitionRegistry<'static> {
         const DEFINITION: &str = "Telo.Definition";
         acme(&[
-            (DEFINITION, "Handler", json!({ "capability": "Telo.Invocable" })),
-            ("Telo.Abstract", "Store", json!({ "capability": "Telo.Provider" })),
+            (DEFINITION, "Handler", json!({ "extends": "Telo.Operation" })),
+            ("Telo.Abstract", "Store", json!({ "extends": "Telo.Provider" })),
             (DEFINITION, "Memory", json!({ "extends": "Acme.Store" })),
             (DEFINITION, "Snapshot", json!({ "extends": "Acme.Memory" })),
-            (DEFINITION, "Unrelated", json!({ "capability": "Telo.Provider" })),
-            (DEFINITION, "Job", json!({ "capability": "Telo.Runnable", "extends": "Acme.Base" })),
-            (DEFINITION, "Server", json!({ "capability": "Telo.Service", "extends": "Missing.Base" })),
+            (DEFINITION, "Unrelated", json!({ "extends": "Telo.Provider" })),
             (DEFINITION, "Orphan", json!({ "extends": "Missing.Base" })),
+            (DEFINITION, "Shapeless", json!({})),
         ])
     }
 
     #[test]
-    fn stores_a_kind_with_only_a_capability_under_no_parent() {
+    fn accepts_a_kind_where_a_role_on_its_chain_is_named() {
         let defs = related();
-        assert!(!keys(defs.subtypes("Telo.Invocable")).contains(&"Acme.Handler".to_string()));
-        assert_eq!(keys(defs.subtypes("Telo.Executable")), ["Telo.Invocable", "Telo.Runnable"]);
-    }
-
-    #[test]
-    fn accepts_a_kind_at_a_roster_entry_by_its_role() {
-        let defs = related();
+        assert!(keys(defs.subtypes("Telo.Operation")).contains(&"Acme.Handler".to_string()));
         assert!(keys(defs.assignable_kinds("Telo.Executable")).contains(&"Acme.Handler".to_string()));
         assert!(defs.is_assignable("Acme.Handler", "Telo.Executable", false));
-        assert!(!defs.is_assignable("Acme.Handler", "Telo.Runnable", false));
-    }
-
-    #[test]
-    fn lists_a_kind_that_both_declares_a_role_and_extends_a_kind_of_it_once() {
-        let defs = acme(&[
-            ("Telo.Definition", "Schema", json!({ "capability": "Telo.Runnable" })),
-            ("Telo.Definition", "Migration", json!({ "capability": "Telo.Runnable", "extends": "Acme.Schema" })),
-        ]);
-        // The built-in runnable is registered with every registry.
-        assert_eq!(keys(defs.assignable_kinds("Telo.Runnable")), ["Acme.Migration", "Acme.Schema", "Telo.Sequence"]);
+        assert!(defs.is_assignable("Acme.Handler", "Telo.Operation", false));
+        assert!(!defs.is_assignable("Acme.Handler", "Telo.Task", false));
+        assert!(defs.is_assignable("Telo.Sequence", "Telo.Executable", false));
+        assert!(!defs.is_assignable("Acme.Snapshot", "Telo.Executable", false));
+        assert!(defs.is_assignable("Acme.Snapshot", "Telo.Provider", false));
     }
 
     #[test]
@@ -327,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn answers_the_co_referrer_question_by_the_same_two_relations() {
+    fn answers_the_co_referrer_question_by_the_same_relation() {
         let defs = related();
         let resolve = |kind: &str| defs.resolve(kind);
         assert!(kind_is_a("Acme.Handler", "Telo.Executable", &resolve));
@@ -342,19 +303,21 @@ mod tests {
     }
 
     #[test]
-    fn holds_a_candidate_with_an_unresolved_chain_to_its_declared_capability_at_a_roster_entry() {
+    fn accepts_an_unresolved_or_unregistered_candidate() {
         let defs = related();
-        assert!(!defs.is_assignable("Acme.Server", "Telo.Executable", false));
-        assert!(defs.is_assignable("Acme.Job", "Telo.Executable", false));
+        assert!(defs.is_assignable("Acme.Orphan", "Acme.Store", false));
         assert!(defs.is_assignable("Acme.Orphan", "Telo.Executable", false));
+        assert!(defs.is_assignable("Acme.Nowhere", "Acme.Store", false));
     }
 
     #[test]
-    fn accepts_an_unresolved_or_unregistered_candidate_at_an_ordinary_constraint() {
+    fn finds_a_whole_chain_reaching_no_role() {
         let defs = related();
-        assert!(defs.is_assignable("Acme.Orphan", "Acme.Store", false));
-        assert!(defs.is_assignable("Acme.Server", "Acme.Store", false));
-        assert!(defs.is_assignable("Acme.Nowhere", "Acme.Store", false));
+        assert_eq!(defs.role_missing_end("Acme.Shapeless").as_deref(), Some("Acme.Shapeless"));
+        assert_eq!(defs.role_missing_end("Acme.Snapshot"), None);
+        assert_eq!(defs.role_missing_end("Acme.Orphan"), None);
+        assert_eq!(defs.role_missing_end("Telo.Operation"), None);
+        assert_eq!(defs.role_missing_end("Telo.Executable").as_deref(), Some("Telo.Executable"));
     }
 
     /// A merge-form child inheriting its parent's controller: its schema and status merged, the
@@ -363,7 +326,7 @@ mod tests {
     #[test]
     fn folds_what_a_kind_means_along_extends() {
         let parent = leak(json!({
-            "kind": "Telo.Definition", "metadata": { "name": "Parent" }, "capability": "Telo.Invocable",
+            "kind": "Telo.Definition", "metadata": { "name": "Parent" }, "extends": "Telo.Operation",
             "controllers": ["pkg:npm/acme"],
             "x-telo-schema-projection": { "collection": "/columns" },
             "schema": { "type": "object", "properties": { "url": { "type": "string" } } },
@@ -386,7 +349,7 @@ mod tests {
         assert_eq!(messages, [("GONE", &json!("Moved."), "m.Child"), ("BUSY", &json!("Busy."), "m.Parent")]);
         assert_eq!(effective.published_own_fields, ["label"]);
         assert_eq!(effective.projection_declarer.map(|definition| definition.key()), Some("m.Parent".to_string()));
-        assert!(effective.capability.is_some_and(|capability| capability.is("Telo.Invocable")));
+        assert_eq!(effective.role.as_deref(), Some("Telo.Operation"));
     }
 
     /// A `base:` child's surface is its own: its parent's status unchanged, no field published, and
@@ -394,7 +357,7 @@ mod tests {
     #[test]
     fn stops_at_a_base_child() {
         let parent = leak(json!({
-            "kind": "Telo.Definition", "metadata": { "name": "Parent" }, "capability": "Telo.Invocable", "controllers": ["pkg:npm/acme"],
+            "kind": "Telo.Definition", "metadata": { "name": "Parent" }, "extends": "Telo.Operation", "controllers": ["pkg:npm/acme"],
             "x-telo-schema-projection-from": "/source",
             "schema": { "properties": { "url": { "type": "string" } } }, "status": { "properties": { "ready": { "type": "boolean" } } }
         }));

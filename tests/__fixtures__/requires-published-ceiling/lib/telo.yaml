@@ -6,5 +6,5 @@ requires: { telo: ">=0.1.0 <0.2.0" }
 ---
 kind: Telo.Definition
 metadata: { name: Point, description: A point on a plane. }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object }

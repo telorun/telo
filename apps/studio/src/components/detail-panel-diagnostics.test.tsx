@@ -46,7 +46,7 @@ const viewData = {
     imports: [],
   },
   kinds: new Map([
-    ["Http.Server", { fullKind: "Http.Server", schema: serverSchema, capability: "Telo.Service" }],
+    ["Http.Server", { fullKind: "Http.Server", schema: serverSchema, role: "Telo.Service" }],
   ]),
   importedConfig: new Map(),
   sourceFiles: [],

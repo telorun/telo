@@ -73,7 +73,7 @@ kind: Telo.Definition
 metadata:
   name: Sweeper
   description: Runs a metrics store's rollups and retention on an interval and announces each purge inside its transaction.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/metrics-sql.mjs&local_path=./nodejs/src/index.ts#Sweeper]
 schema:
   type: object
@@ -100,7 +100,7 @@ metadata:
     making it. Works on the database clock in short batches that pass over work
     another replica holds, so any number of replicas can run it without
     repeating work.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   additionalProperties: false

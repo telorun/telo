@@ -10,7 +10,7 @@ describe("a CEL value below any document-local $ref", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Pick", module: "app" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
           definitions: {

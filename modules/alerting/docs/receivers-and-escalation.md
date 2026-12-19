@@ -2,7 +2,7 @@
 
 ## Receivers
 
-An `Alerting.Receiver` is an invocable that delivers one notification through one named integration:
+An `Alerting.Receiver` is an operation that delivers one notification through one named integration:
 
 ```yaml
 kind: Alerting.Receiver
@@ -20,7 +20,7 @@ integrations:
 ```
 
 - `integrations` is a map from a name (a camelCase value name) to an integration; it needs at least one.
-- `invoke` is any invocable or runnable — an HTTP request, a mail sender, a `Telo.Sequence`. Its declared `inputType` is checked against `inputs` by `telo check`.
+- `invoke` is any operation or task — an HTTP request, a mail sender, a `Telo.Sequence`. Its declared `inputType` is checked against `inputs` by `telo check`.
 - `inputs` is evaluated over `notification` for each delivery. It is typed by `Alerting.Notification`, so `notification.bogus` is refused before the app runs.
 - `sendResolved` / `sendAcknowledged` (default `false`) say whether the integration is also told when alerts it was told of resolve, or are all acknowledged. They plan what the manager sends; the receiver itself never reads them.
 

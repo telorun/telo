@@ -1,18 +1,16 @@
 kind: Telo.Library
 metadata: { name: RuleLibraryPrivateModel }
-exports:
-  kinds: [Collection]
+exports: { kinds: [Collection] }
 ---
 kind: Telo.Definition
 metadata: { name: Collection }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./collection.mjs#Collection]
 schema:
   type: object
   properties:
     origin: { type: string }
-    related:
-      x-telo-ref: { kind: Self.Collection, use: schema }
+    related: { x-telo-ref: { kind: Self.Collection, use: schema } }
   x-telo-resource-rules:
     - resolve: [/related/related]
       condition: !cel "!has(self.related) || !has(self.related.related) || self.related.related.origin != 'bad'"

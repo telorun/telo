@@ -980,11 +980,8 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         `Target resource ${name} not found in module context. Available resources: ${[...this.resourceInstances.keys()].join(", ")}`,
       );
     }
-    if (typeof resource.instance.run !== "function") {
-      throw new Error(`Target resource ${name} does not have a run() method.`);
-    }
-    // Delegate execution to the base run(), which applies the cancellation gate
-    // and scope; the checks above keep the module-scoped error messages.
+    // Delegate execution to the base run(), which enters the target through its
+    // role's entry point; the check above keeps the module-scoped message.
     await super.run(name, ctx, caller, calledAt);
   }
 

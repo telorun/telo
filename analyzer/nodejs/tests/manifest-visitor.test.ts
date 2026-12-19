@@ -10,7 +10,7 @@ function definition(
   return {
     kind: "Telo.Definition",
     metadata: { name, module: "demo" },
-    capability,
+    extends: capability,
     schema: { type: "object", properties },
   } as unknown as ResourceDefinition;
 }
@@ -20,7 +20,7 @@ function definition(
 function registry(): AnalysisRegistry {
   const reg = new AnalysisRegistry();
   reg.registerDefinition(
-    definition("Job", "Telo.Runnable", {
+    definition("Job", "Telo.Task", {
       backend: { "x-telo-ref": "demo#Job" },
       cmd: { type: "string" },
       tasks: {

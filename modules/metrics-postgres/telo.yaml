@@ -108,7 +108,6 @@ metadata:
     application's data. Keeps points of every kind exactly once per series and
     instant, answers queries from the finest resolution covering their range,
     and limits how many series one metric may create.
-capability: Telo.Provider
 extends: MetricsSql.Store
 controllers: [pkg:telo/local/js?path=./nodejs/metrics-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
 # Narrows the four storage slots to this engine's own kinds; the retention,

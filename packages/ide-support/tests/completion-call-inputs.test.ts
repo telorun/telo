@@ -16,7 +16,7 @@ import { buildCompletions } from "../src/completions/build.js";
 const API: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "test-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -39,7 +39,7 @@ const API: ResourceDefinition = {
 const SEQUENCE: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "test-run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: { type: "object" },
 } as unknown as ResourceDefinition;
 

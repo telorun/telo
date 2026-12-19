@@ -6,7 +6,7 @@ description: Define a new resource kind without writing a controller — compose
 
 # Templated definitions
 
-A `Telo.Definition` does not always need a controller. When your new kind is a **composition of kinds that already exist**, you can build it entirely in YAML: declare the internal resources it wires up, and delegate its capability method to one of them. There is no code, the kind stays fully visual in the editor, and it remains statically analyzable.
+A `Telo.Definition` does not always need a controller. When your new kind is a **composition of kinds that already exist**, you can build it entirely in YAML: declare the internal resources it wires up, and delegate its role's entry point to one of them. There is no code, the kind stays fully visual in the editor, and it remains statically analyzable.
 
 This is the *templated* form of a definition. It is the counterpart to the controller-backed form in [Authoring a Module](/extend/authoring-a-module): same `Telo.Definition` document, but instead of `controllers:` pointing at a package, a **dispatch body** describes how to assemble and run the instance.
 
@@ -26,22 +26,36 @@ A templated definition omits `controllers:` and instead supplies:
 
 | Field | Role |
 |---|---|
-| `capability` | still required — the lifecycle role the instance fulfils (`Telo.Invocable`, `Telo.Provider`, `Telo.Runnable`, `Telo.Mount`) |
+| `extends` | required — the role the instance fulfils (`Telo.Operation`, `Telo.Task`, `Telo.Service`, `Telo.Provider`, `Telo.Mount`), or a `Telo.Abstract` / kind that reaches one |
 | `schema` | the kind's config; `self` is typed from it |
-| `inputType` / `outputType` | the invocation contract (Invocable / Runnable) |
+| `inputType` / `outputType` | the invocation contract (operations and tasks) |
 | `resources` | internal sub-resources instantiated per outer instance — the kinds the template composes |
-| `invoke:` / `provide:` / `run:` / `mount:` | the **dispatch target** — a `!ref` to the internal resource that fulfils the capability |
-| `targets:` | Service / Runnable only, instead of `run:` — the internal resources the instance **starts**, in order, when it runs (`!ref` entries, inline declarations, or repeats and choices emitting them) |
+| `invoke:` / `provide:` / `run:` / `mount:` | the **dispatch target** — a `!ref` to the internal resource that fulfils the role ([which key](#which-key-a-role-takes)) |
+| `targets:` | tasks and services only, instead of `run:` — the internal resources the instance **starts**, in order, when it runs (`!ref` entries, inline declarations, or repeats and choices emitting them) |
 | `inputs` | top-level sibling — the values passed *to* the dispatch target |
 | `result` | top-level sibling — post-call mapping applied to the target's output |
 | `status` / `observed` | the observed state the kind reports, and how it is derived from what its entries report ([below](#observed-state--observed)) |
-| `extends` | the `Telo.Abstract` this kind implements (optional) |
 
 The dispatch field, `inputs`, and `result` are **top-level siblings** on the definition — the same `{ name, inputs, invoke }` factoring used by `Telo.Sequence` steps.
 
+### Which key a role takes
+
+A body key is legal only for the role that dispatches it (`TEMPLATE_DISPATCH_ROLE_MISMATCH`):
+
+| Key | Kind's role | Dispatch target's role |
+|---|---|---|
+| `invoke:` | `Telo.Operation` | an operation |
+| `run:` / `targets:` | `Telo.Task`, `Telo.Service` | a task or a service |
+| `provide:` | `Telo.Provider` | a provider or an operation |
+| `mount:` | `Telo.Mount` | a mount |
+
+A `Telo.Type` is a shape, never entered, so its kinds write no body key and need no controller.
+
+A body dispatched as one role cannot also be called another way: a thing that is both a long-running service and something callers invoke is two kinds, the service and an operation holding it.
+
 A body is not fixed text: `!for-each` turns the consumer's list or map into list items, map entries, named resources or steps, and `!if` / `!switch` choose a value, an item or a resource's kind from what the consumer wrote ([below](#repeats-and-choices-inside-a-body)).
 
-## Invocable template
+## Operation template
 
 Compose a `Sql.Query` into a reusable `Read` kind. Each `Read` instance owns its own query resource (named from `self.name` so instances don't collide), delegates `invoke()` to it, and feeds it SQL built from the instance's config and the caller's inputs:
 
@@ -49,7 +63,7 @@ Compose a `Sql.Query` into a reusable `Read` kind. Each `Read` instance owns its
 kind: Telo.Definition
 metadata:
   name: Read
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [connection, table]
@@ -92,7 +106,6 @@ A provider composes a source kind and shapes its output. `provide()` takes no ca
 kind: Telo.Definition
 metadata:
   name: TokenProvider
-capability: Telo.Provider
 extends: Auth.Credential
 schema:
   type: object
@@ -135,7 +148,7 @@ A `Telo.Mount` template declares an internal mountable surface (typically an `Ht
 kind: Telo.Definition
 metadata:
   name: Resource
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   required: [connection, table]
@@ -173,7 +186,7 @@ template's counterpart to an Application's boot sequence:
 kind: Telo.Definition
 metadata:
   name: App
-capability: Telo.Service
+extends: Telo.Service
 schema: { … }
 resources:
   - kind: DurableLocal.Resumer
@@ -195,15 +208,15 @@ run path — traced, marked started, and holding what its own `run()` allocated
 that fails stops the ones after it.
 
 - Each item is `!ref <entry>` naming a `resources:` entry, an inline
-  declaration of a `Telo.Service` or `Telo.Runnable` kind — created with the
+  declaration of an executable or a service — created with the
   body's entries and started like one — or an `!if` / `!switch` / `!for-each`
   choosing or emitting either (see below). Anything else is
   `TEMPLATE_TARGETS_INVALID`, a name matching no entry is
-  `TEMPLATE_TARGET_UNKNOWN`, and an inline or emitted declaration of a kind that
-  is never run is `TEMPLATE_TARGETS_CAPABILITY`.
-- Only on a `Telo.Service` or `Telo.Runnable` definition
-  (`TEMPLATE_TARGETS_CAPABILITY`) — an invocable, provider or mount is never run,
-  so nothing would start its targets.
+  `TEMPLATE_TARGET_UNKNOWN`. An operation there is invoked once with `{}`, its
+  output discarded.
+- Only on a `Telo.Service` or `Telo.Task` definition
+  (`TEMPLATE_DISPATCH_ROLE_MISMATCH`) — an operation, provider or mount is never
+  run, so nothing would start its targets.
 - Not beside `run:` (`TEMPLATE_TARGETS_WITH_RUN`); a single entry is
   `targets: [!ref <entry>]`.
 
@@ -222,7 +235,7 @@ any kind does, and map onto it with `observed:`:
 kind: Telo.Definition
 metadata:
   name: Tally
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 status:
   type: object
@@ -252,8 +265,8 @@ is mapped whole: `observed: !cel "resources.counter.status"`.
   still says why it is missing. The value is reported as the instance's own
   `setStatus` is — it replaces the last one, stays published until teardown,
   and is held until the instance starts: a `Telo.Provider` template's until
-  `init()` returns (dropped if that fails), an Invocable template's until its
-  first invocation, a Runnable or Service template's until it runs. A computed
+  `init()` returns (dropped if that fails), an operation template's until its
+  first invocation, a task or service template's until it runs. A computed
   integer is published as the integer `status:` declares.
 - **Checked against `status:`** — statically, where the expression's type does
   not fit (`CEL_TYPE_ERROR` at `observed:`), and at run, where a value does not
@@ -561,7 +574,7 @@ Which nodes survive the template's `init()` is decided by the nested kind too: a
 | Variable | Typed from | Available in |
 |---|---|---|
 | `self` | this definition's `schema` | everywhere — `resources` (at any depth), `inputs`, `result`, and CEL in `schema` |
-| `inputs` | the enclosing `inputType` at top-level `inputs:`; a nested entry's OWN `inputType` inside it | top-level `inputs` — **Invocable / Runnable only** — and wherever the nested kind binds it |
+| `inputs` | the enclosing `inputType` at top-level `inputs:`; a nested entry's OWN `inputType` inside it | top-level `inputs` — **operations and tasks only** — and wherever the nested kind binds it |
 | `result` | the dispatch target's `outputType` | top-level `result` |
 | `resources` | the defining module's resources, plus this body's own entries; in `observed:`, the body's own entries alone | everywhere in the body — see below |
 | whatever the nested kind binds | that kind's own annotations | inside the entry that declares it — `item` / `index` in an iteration, `request` in a route, `error` in a `catch:` |

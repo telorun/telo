@@ -29,7 +29,7 @@ metadata:
     runs. A job is named by its key, carries a cron expression, an optional
     timezone and the work to run, and its schedule starts in the order the jobs
     are written.
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [jobs]

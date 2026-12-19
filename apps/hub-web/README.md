@@ -259,7 +259,7 @@ license, source, homepage) pinned on the right.
 
 - The import entry uses the module's own name as its alias and is pinned
   (`ref@version#integrity`); the copy button copies the entry line.
-- Kinds are grouped by what they are — contracts first, then each capability —
+- Kinds are grouped by what they are — contracts first, then each role —
   and each has an anchor (`#kind-<Kind>`), as do `#instances` and
   `#application`.
 - A contract lists every kind implementing it, across modules; "Implements"

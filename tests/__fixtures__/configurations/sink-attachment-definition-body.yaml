@@ -10,7 +10,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Telo.Sequence
@@ -18,7 +18,7 @@ resources:
     steps:
       - name: a
         invoke: !ref traces
-run: !ref seq
+targets: [!ref seq]
 ---
 kind: SinkAttachmentDefinitionBody.Job
 metadata: { name: job }

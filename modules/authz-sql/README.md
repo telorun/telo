@@ -12,7 +12,7 @@ Keep roles and role assignments in tables of the application's own database, so 
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AuthzSql.RoleStore` | Provider (abstract) | Stored roles: `connection`, `schema`, `table`, `permissions`. Implemented by each engine module's `RoleStore`. |
 | `AuthzSql.AssignmentStore` | Provider (abstract) | Stored assignments: `connection`, `schema`, `table`. Implemented by each engine module's `AssignmentStore`. |

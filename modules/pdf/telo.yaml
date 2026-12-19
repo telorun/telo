@@ -11,7 +11,7 @@ metadata:
     Rendering and field placement share one coordinate space, the image's pixels
     from the top-left, so what a model measures on the image is where the field lands.
 exports: { kinds: [Rasterizer, Text, FormFields] }
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.91.0" }
     reason: "The controller reaches pdf.js's staged assets through `ctx.resolveControllerFile`, which a runtime before 0.91.0 lacks, so the controller fails to load."
@@ -479,7 +479,7 @@ kind: Telo.Definition
 metadata:
   name: Rasterizer
   description: Renders one page of a PDF to an image at a configurable scale, reporting the pixel dimensions.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/pdf.mjs&local_path=./nodejs/src/index.ts#rasterizer]
 throws:
   codes:
@@ -577,7 +577,7 @@ metadata:
     Extracts the text a PDF renders, per page and as a whole document, with the page
     count. Reading order is the order the producer wrote the content, with a line
     break at each end of line, so a multi-column page reads column by column.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/pdf.mjs&local_path=./nodejs/src/index.ts#text]
 throws:
   codes:
@@ -626,7 +626,7 @@ metadata:
   description: >-
     Adds editable form fields — text boxes and checkboxes — to an existing PDF at
     positions measured in rendered-image pixels, and returns the new document's bytes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/pdf.mjs&local_path=./nodejs/src/index.ts#formFields]
 throws:
   codes:

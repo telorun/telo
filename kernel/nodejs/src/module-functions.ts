@@ -40,9 +40,9 @@ import {
   type CelTimestamp,
 } from "@telorun/sdk";
 import {
-  CALLABLE_CAPABILITY,
+  CALLABLE_ROLE,
   callArgumentBinding,
-  inheritedCapability,
+  kindRole,
   isCallableKind,
   judgeText,
   judgeValues,
@@ -330,7 +330,7 @@ function resolveModuleFunction(
     new RuntimeError(
       "ERR_FUNCTION_UNRESOLVED",
       `${site}: CEL calls '${qualified}', which names no function this module can reach — ` +
-        `${why} A CEL function is a resource declared with capability '${CALLABLE_CAPABILITY}' ` +
+        `${why} A CEL function is a resource of a kind extending '${CALLABLE_ROLE}' ` +
         `in the module '${receiver}' names; an imported one must also be listed in that ` +
         `library's 'exports.resources'.`,
     );
@@ -343,8 +343,8 @@ function resolveModuleFunction(
     throw new RuntimeError(
       "ERR_FUNCTION_NOT_CALLABLE",
       `${site}: CEL calls '${qualified}', which names the ${kind} resource '${name}' — its ` +
-        `capability resolves to '${inheritedCapability(definition, host.resolveDef) ?? "<none>"}', not ` +
-        `'${CALLABLE_CAPABILITY}'. Only a function can be called from an expression; dispatch ` +
+        `kind extends '${kindRole(definition, host.resolveDef) ?? "<no role>"}', not ` +
+        `'${CALLABLE_ROLE}'. Only a function can be called from an expression; dispatch ` +
         `any other resource from a step.`,
     );
   };

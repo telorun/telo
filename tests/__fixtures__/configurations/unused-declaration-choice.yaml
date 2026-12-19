@@ -1,8 +1,7 @@
 # An input read only by an expression a choice keeps counts as read, and one
 # nothing reads is unused in every configuration.
 kind: Telo.Application
-metadata:
-  name: UnusedDeclarationChoice
+metadata: { name: UnusedDeclarationChoice }
 variables:
   flag1: { env: FLAG_1, type: boolean, default: false }
   onlyWhenFlag: { env: ONLY_WHEN_FLAG, type: string, default: x }
@@ -11,19 +10,13 @@ targets:
   - !ref shown
 ---
 kind: Telo.Definition
-metadata:
-  name: Probe
-capability: Telo.Runnable
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Probe
-schema:
-  type: object
-  properties:
-    text: { type: string, x-telo-eval: compile }
+metadata: { name: Probe }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { text: { type: string, x-telo-eval: compile } } }
 ---
 kind: Self.Probe
-metadata:
-  name: shown
+metadata: { name: shown }
 text: !if
   if: !cel "variables.flag1"
   then: !cel "variables.onlyWhenFlag"

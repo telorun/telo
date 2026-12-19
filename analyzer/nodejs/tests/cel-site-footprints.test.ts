@@ -136,7 +136,7 @@ schema: { type: object, properties: { text: { type: string }, status: { type: st
 ---
 kind: Telo.Definition
 metadata: { name: Cell }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -411,7 +411,8 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Op
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties:
@@ -513,7 +514,8 @@ body: !cel "dyn(1)"
 kind: Telo.Definition
 metadata:
   name: Op
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   properties:

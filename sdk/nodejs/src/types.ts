@@ -30,7 +30,7 @@ export interface ThrowCodeSpec {
 }
 
 /**
- * Declared throw contract for a Telo.Invocable or Telo.Runnable definition.
+ * Declared throw contract for a Telo.Operation or Telo.Task definition.
  * Codes-only (explicit contract) in Phase 1; `inherit` and `passthrough` land
  * in Phase 2 together with the analyzer dataflow pass.
  */
@@ -56,17 +56,12 @@ export interface ResourceDefinition {
    *  declared field is mandatory once the resource has run, and a genuinely
    *  sometimes-absent one is declared with a nullable type instead. */
   status?: Record<string, any>;
-  /** The lifecycle role a kernel drives the kind through — one of the closed
-   *  capability roster (`Telo.Invocable`, `Telo.Service`, …). A slot naming a role
-   *  accepts a kind by this field, its own or inherited along `extends`;
-   *  declaring it adds no `extends` edge. */
-  capability?: string;
-  /** Alias-form reference to the kind this definition specializes, e.g. "Acme.Model" —
-   *  an abstract it implements or a concrete kind it inherits. Resolved against the
-   *  declaring file's imports, as kind prefixes are (`kind: Acme.Server`). It may name
-   *  a role (`Telo.Invocable`), which gives the kind that role. Subtyping is the
-   *  `extends` chain alone, so a reference typed `x-telo-ref: <Alias>.<Abstract>`
-   *  accepts this definition and its subtypes. */
+  /** Alias-form reference to what this kind is, e.g. "Telo.Operation" or "Acme.Model" —
+   *  a lifecycle role, an abstract it implements or a concrete kind it inherits.
+   *  Resolved against the declaring file's imports, as kind prefixes are
+   *  (`kind: Acme.Server`). Every kind reaches exactly one role along it, and a
+   *  reference typed `x-telo-ref: <Alias>.<Kind>` accepts every kind whose chain
+   *  holds that kind. */
   extends?: string;
   /** Type reference (named, inline `Type.JsonSchema`, or raw schema) for the
    *  resource's `invoke()` inputs / outputs. Read by the analyzer's CEL typing
@@ -82,7 +77,7 @@ export interface ResourceDefinition {
     runtime: string;
     entry: string;
   }>;
-  /** Declared throw contract — only valid on Telo.Invocable / Telo.Runnable. */
+  /** Declared throw contract; a derived union only on a Telo.Operation / Telo.Task. */
   throws?: ThrowsSpec;
 }
 
@@ -131,7 +126,7 @@ export interface Kernel {
    */
   boot(): Promise<void>;
   /**
-   * Run the manifest's `targets` (Telo.Service / Telo.Runnable instances).
+   * Run the manifest's `targets` (services, tasks and operations).
    * Throws ERR_KERNEL_STATE_INVALID if called before `boot()` completes, after
    * teardown, or a second time.
    */
@@ -143,7 +138,7 @@ export interface Kernel {
    */
   teardown(): Promise<void>;
   /**
-   * Invoke a Telo.Invocable resource by name. Throws ERR_KERNEL_STATE_INVALID
+   * Invoke a Telo.Operation resource by name. Throws ERR_KERNEL_STATE_INVALID
    * if called before boot() or after teardown.
    */
   invoke<TInputs = any, TOutput = any>(

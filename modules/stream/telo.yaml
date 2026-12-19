@@ -17,7 +17,7 @@ requires:
   # `x-telo-ref` `outputType:` (Concat's sources) is read from this release on;
   # an older analyzer refuses it as an unknown key. Forward-declared: the
   # release carrying it is pending.
-  telo: ">=0.103.0"
+  telo: ">=unreleased"
 exports: { kinds: [Of, Collect, Chunk, Map, Scan, FlatMap, Tap, Concat, Recover] }
 ---
 # Runtime `items` take precedence over the declared list; neither is an empty stream.
@@ -28,7 +28,7 @@ metadata:
     Emits a list of values as a stream, in order. The list can be fixed in the
     declaration or supplied at the call site, which lets a stored or computed value be
     replayed into a streaming consumer.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#OfController]
 schema:
   type: object
@@ -67,7 +67,7 @@ metadata:
     Drains a stream to completion and returns every value as a list, in order. Running
     it drives whatever produces the stream, and the collected list can then be
     inspected or aggregated. Buffered, so it needs a finite stream.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#CollectController]
 inputType:
   kind: Telo.JsonSchema
@@ -101,7 +101,7 @@ metadata:
     the sequence and whether it is the final one, so range headers and sequence
     numbers can be built at the point of use. Only the last piece is short, an empty
     source yields nothing, and one piece is held in memory at a time.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#ChunkController]
 inputType:
   kind: Telo.JsonSchema
@@ -168,7 +168,7 @@ metadata:
     the consumer pulls. The expression sees each value and its position, so a wire
     record can be reshaped into whatever the next stage expects without buffering the
     stream.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#MapController]
 throws:
   codes:
@@ -223,7 +223,7 @@ metadata:
     sees each intermediate result rather than only the total. Reassembling text from
     deltas is the usual case: the accumulated value is what a reader wants, and it has
     to arrive per value rather than at the end.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#ScanController]
 throws:
   codes:
@@ -297,7 +297,7 @@ metadata:
     stream. One wire frame routinely carries several logical records, and a keep-alive
     carries none, so emitting a list — empty to drop the value — is what lets a stage
     change how many values flow through it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#FlatMapController]
 throws:
   codes:
@@ -356,7 +356,7 @@ metadata:
     or records values live while a later stage consumes the same stream, without the
     stage holding any value. A handler failure stops the stream with the handler's own
     error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#TapController]
 throws:
   inherit: true
@@ -425,7 +425,7 @@ metadata:
     only when the previous one's stream has ended. A failure ends the joined stream
     with that error and nothing after it runs; a reader stopping early or a
     cancellation stops the current producer and starts no further one.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#ConcatController]
 throws:
   inherit: true
@@ -482,9 +482,9 @@ schema:
           invoke:
             title: Invoke
             description: >-
-              Invocable or Runnable (e.g. a Run.Sequence) returning `{ output: <stream> }`.
+              An operation (e.g. a Telo.Sequence) returning `{ output: <stream> }`.
             x-telo-ref:
-              kind: Telo.Executable
+              kind: Telo.Operation
               use: trigger.consumer
               inputs: /inputs
               # `telo check` refuses a source whose declared output cannot be
@@ -526,7 +526,7 @@ metadata:
     from the error instead, so a client receives a last record it can read rather
     than a broken connection. A condition can limit which failures are recovered;
     the others are rethrown.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/stream.mjs&local_path=./nodejs/src/index.ts#RecoverController]
 throws:
   codes:

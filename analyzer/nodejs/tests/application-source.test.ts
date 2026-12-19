@@ -32,7 +32,7 @@ metadata: { name: Supervision, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Child }
-capability: Telo.Service
+extends: Telo.Service
 controllers: ["pkg:telo/local/js?path=./child.mjs"]
 schema:
   type: object
@@ -65,7 +65,7 @@ status:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./holder.mjs"]
 schema:
   type: object
@@ -74,7 +74,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Scope }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: ["pkg:telo/local/js?path=./scope.mjs"]
 schema:
   type: object
@@ -128,7 +128,7 @@ metadata: { name: Unrelated, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Child }
-capability: Telo.Service
+extends: Telo.Service
 controllers: ["pkg:telo/local/js?path=./child.mjs"]
 schema: { type: object, properties: { from: { type: string } } }
 `;

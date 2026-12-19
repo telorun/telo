@@ -3,7 +3,7 @@ metadata: { name: RefApp }
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
-  properties: { target: { type: string, x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  properties: { target: { type: string, x-telo-ref: { kind: Telo.Operation, use: call } } }

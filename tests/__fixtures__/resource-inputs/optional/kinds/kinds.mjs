@@ -1,5 +1,5 @@
-// A store publishing its label, and a holder publishing the label of the store
-// it holds.
+// A store publishing its label, and a holder publishing and providing the
+// label of the store it holds.
 export const Store = {
   async create(resource) {
     return {
@@ -15,6 +15,9 @@ export const Holder = {
   async create(resource) {
     return {
       snapshot() {
+        return { label: resource.store.label };
+      },
+      async provide() {
         return { label: resource.store.label };
       },
     };

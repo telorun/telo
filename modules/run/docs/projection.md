@@ -7,7 +7,7 @@ sidebar_label: Run.Projection
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Run`. Kind references (`Run.Projection`) follow that alias — if you import the module under a different name, substitute your alias accordingly.
 
-`Run.Projection` is a `Telo.Invocable` that runs its `steps` body **once per element** of a collection and collects each element's `outputs` into an array — the declarative map over a collection. Input order is preserved even under concurrency. For pure side-effects with no collected result, use [`Run.Iteration`](./iteration.md).
+`Run.Projection` is a `Telo.Operation` that runs its `steps` body **once per element** of a collection and collects each element's `outputs` into an array — the declarative map over a collection. Input order is preserved even under concurrency. For pure side-effects with no collected result, use [`Run.Iteration`](./iteration.md).
 
 The body is the shared step grammar, the same one every step body carries — a nested `while` included.
 

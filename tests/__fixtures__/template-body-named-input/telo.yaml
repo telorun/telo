@@ -14,7 +14,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Lookup }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Telo.Sequence

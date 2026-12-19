@@ -28,7 +28,7 @@ variables:
 kind: Telo.Definition
 metadata:
   name: Thing
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:

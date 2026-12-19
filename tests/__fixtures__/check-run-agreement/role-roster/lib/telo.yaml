@@ -1,0 +1,30 @@
+# A kind's role is the root of its `extends:` chain. A built-in name that names
+# no kind, a constraint or document role no module kind may extend (one on an
+# abstract), and an abstract reaching no role are each refused by `telo check`
+# and by the kernel alike.
+kind: Telo.Library
+metadata: { name: RoleRosterLib }
+exports: { kinds: [Misspelled, Templated, Executable, ExecutableContract, Roleless] }
+---
+kind: Telo.Definition
+metadata: { name: Misspelled }
+extends: Telo.Invokable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Templated }
+extends: Telo.Template
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Executable }
+extends: Telo.Executable
+schema: { type: object }
+---
+kind: Telo.Abstract
+metadata: { name: ExecutableContract }
+extends: Telo.Executable
+---
+kind: Telo.Abstract
+metadata: { name: Roleless }
+schema: { type: object, properties: { limit: { type: integer } } }

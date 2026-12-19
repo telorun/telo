@@ -1,5 +1,5 @@
 ---
-description: "Short definitions for the vocabulary the Telo documentation assumes: manifest, resource, kind, capability, controller, module, reference, and the rest."
+description: "Short definitions for the vocabulary the Telo documentation assumes: manifest, resource, kind, role, controller, module, reference, and the rest."
 ---
 
 # Glossary
@@ -32,7 +32,7 @@ prefix is an **import alias you chose**, not a fixed namespace.
 
 ### `Telo.Definition`
 
-The document that *declares* a kind: its JSON Schema, its capability, and its
+The document that *declares* a kind: its JSON Schema, what it `extends`, and its
 implementation — a controller, or a template composing existing kinds. Kinds are
 declared in modules, never built into the kernel.
 
@@ -46,11 +46,12 @@ A kind that cannot be instantiated — a contract with no default implementation
 The code implementing a kind's lifecycle. Ships inside its module's artifact and
 is loaded at boot. Which one to load is named by a PURL on the definition.
 
-### Capability
+### Role
 
-A kind's lifecycle role — `Telo.Service`, `Telo.Runnable`, `Telo.Invocable`,
-`Telo.Provider`, `Telo.Callable`, `Telo.Mount`, `Telo.Sink`, `Telo.Type`. It determines which
-reference slots will accept the kind.
+What a kind is at runtime — `Telo.Operation`, `Telo.Task`, `Telo.Service`,
+`Telo.Provider`, `Telo.Callable`, `Telo.Mount`, `Telo.Sink`, `Telo.Type`. A kind
+reaches exactly one through `extends:`, and it decides the one method the kernel
+calls. Reference slots that name a role accept every kind reaching it.
 
 ### Module
 
@@ -76,7 +77,7 @@ that module's kinds (`Http.Server`) and for its exported instances
 ### Target
 
 An entry in an application's `targets:` list — what to start once everything has
-initialized. Takes a `Telo.Runnable` or a `Telo.Service`.
+initialized. Takes a task or a service; an operation listed there is invoked once with `{}`.
 
 ### Mount
 

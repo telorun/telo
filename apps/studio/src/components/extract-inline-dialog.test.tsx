@@ -25,14 +25,14 @@ describe("the dialog naming an extracted declaration", () => {
 });
 
 describe("the name the dialog proposes", () => {
-  const proposed = (taken: string[], kind = "Ui.DesignTokens", capability = "Telo.Provider") => {
+  const proposed = (taken: string[], kind = "Ui.DesignTokens", role = "Telo.Provider") => {
     cleanup();
     render(
       <ExtractInlineDialog
         open
         onOpenChange={() => undefined}
         kind={kind}
-        capability={capability}
+        role={role}
         taken={taken}
         onExtract={() => undefined}
       />,
@@ -54,14 +54,14 @@ describe("the name the dialog proposes", () => {
   it.each([
     ["Ui.DesignTokens", "Telo.Provider", "designTokens"],
     ["Telo.JsonSchema", "Telo.Type", "JsonSchema"],
-  ])("extracts %s on one click", (kind, capability, expected) => {
+  ])("extracts %s on one click", (kind, role, expected) => {
     const names: string[] = [];
     render(
       <ExtractInlineDialog
         open
         onOpenChange={() => undefined}
         kind={kind}
-        capability={capability}
+        role={role}
         taken={[]}
         onExtract={(name) => names.push(name)}
       />,

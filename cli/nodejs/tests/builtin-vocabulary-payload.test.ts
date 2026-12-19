@@ -17,7 +17,7 @@ $defs:
 kind: Telo.Abstract
 metadata:
   name: Service
-capability: Telo.Service
+entryPoint: start
 declarable: true
 `;
 

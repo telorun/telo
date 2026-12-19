@@ -34,7 +34,7 @@ pub trait Controller: Sized + 'static {
         Ok(EffectChain::new())
     }
 
-    /// The `Telo.Service` / `Telo.Runnable` entry point (`Controller.Run`): makes
+    /// The `Telo.Service` / `Telo.Task` entry point (`Controller.Run`): makes
     /// the resource reachable — a service returns once it is — and RETURNS what
     /// undoes it. `ctx` is handed to `run` alone, so a held socket can be claimed
     /// nowhere else. Bridged only when the impl block defines it, and then only for
@@ -178,7 +178,7 @@ pub trait ResourceContext {
 /// }
 /// ```
 pub trait RunContext {
-    /// The run's cancellation: poll it between units of work a `Telo.Runnable`
+    /// The run's cancellation: poll it between units of work a `Telo.Task`
     /// performs inside `run`.
     fn cancellation(&self) -> &CancellationToken;
 

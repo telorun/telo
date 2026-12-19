@@ -1,32 +1,25 @@
 # What a template body's CEL `resources` holds: the body's own entries over the
 # module's readings, a family as a map by element key.
 kind: Telo.Library
-metadata:
-  name: BodyResources
+metadata: { name: BodyResources }
 imports:
   Config: ../../../../../modules/config
   Kinds: ../../../../../tests/__fixtures__/check-run-agreement/scope-members/kinds
-exports:
-  kinds: [Pipeline]
+exports: { kinds: [Pipeline] }
 ---
 kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [jobs]
-  properties:
-    jobs:
-      type: object
-      additionalProperties: { type: object }
+  properties: { jobs: { type: object, additionalProperties: { type: object } } }
 resources:
   - !for-each
     metadata: { name: counters }
     in: !cel "self.jobs"
-    emit:
-      kind: Kinds.Counter
-  - kind: Kinds.Counter
-    metadata: { name: tally }
+    emit: { kind: Kinds.Counter }
+  - { kind: Kinds.Counter, metadata: { name: tally } }
   - kind: Config.Variables
     metadata: { name: startup }
     storeRef: { name: nothing }
@@ -54,13 +47,11 @@ resources:
   - !for-each
     metadata: { name: shadows }
     in: !cel "resources.tally"
-    emit:
-      kind: Kinds.Counter
+    emit: { kind: Kinds.Counter }
   - !for-each
     metadata: { name: viaFamily }
     in: !cel "resources.counters"
-    emit:
-      kind: Kinds.Counter
+    emit: { kind: Kinds.Counter }
 invoke: !ref pipeline
 ---
 kind: Telo.Sequence

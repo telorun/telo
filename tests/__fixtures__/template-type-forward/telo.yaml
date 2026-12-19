@@ -8,23 +8,19 @@ metadata:
   description: >-
     Fixture library exporting a callable kind that takes its input type from
     each instance and hands it to the value it composes.
-imports:
-  Run: ../../../modules/run
-exports:
-  kinds: [Shaped]
+imports: { Run: ../../../modules/run }
+exports: { kinds: [Shaped] }
 ---
 kind: Telo.Definition
 metadata:
   name: Shaped
   description: Returns the inputs it was called with, as the instance's own type admits and completes them.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [model]
   additionalProperties: false
-  properties:
-    model:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+  properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
   - kind: Run.Value
     metadata: { name: echo }

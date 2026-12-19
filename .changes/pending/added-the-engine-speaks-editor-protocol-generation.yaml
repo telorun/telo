@@ -1,0 +1,9 @@
+units:
+  packages/language-server: Added
+body: >-
+  The engine speaks editor protocol generation 3, naming a kind's `role` instead of
+  `capability`.
+
+
+  - Breaking: a host of generation 2 does not run this engine; read `role` / `roles`
+  where `capability` / `capabilities` were.

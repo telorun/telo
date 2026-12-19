@@ -26,6 +26,8 @@ imports:
   Shell: ../../modules/shell
   RateLimit: ../../modules/rate-limit
   Durable: ../../modules/durable-local
+  Run: ../../modules/run
+  Fs: ../../modules/fs
   Schema:
     source: ./hub-schema.yaml
     resources:
@@ -68,10 +70,10 @@ variables:
   # root is refused.
   builtinsRef: { type: string, default: oci://ghcr.io/telorun/telo }
   # Whether a `./`-relative local path may be registered through `registerModule`
-  # (the seed list). A development setting: a local module is read off the hub's
+  # and `registerSeeds` (the seed list). A development setting: a local module is read off the hub's
   # own disk. `registerAndValidate` refuses one whatever this says.
   allowLocalRefs: { type: boolean, default: false }
-exports: { resources: [registerModule, registerAndValidate] }
+exports: { resources: [registerModule, registerSeeds, registerAndValidate] }
 ---
 kind: Sql.Query
 metadata: { name: query }
@@ -146,6 +148,102 @@ steps:
         - !cel >-
           inputs.ref.startsWith('oci://') ? 'oci'
             : (inputs.ref.startsWith('https://') ? 'url' : 'local')
+---
+# The curated seed list. An entry holding `*` is a pattern over the directories
+# holding a `telo.yaml` below the working directory: `*` stays within one path
+# segment, `**` spans any depth. Every other entry is one ref.
+kind: Telo.Sequence
+metadata: { name: registerSeeds }
+throws:
+  - code: ERR_INVALID_MODULE_REF
+    description: An entry is neither an `oci://` nor an `https://` ref, nor an accepted local path or pattern.
+  - code: ERR_LOCAL_REF_DISABLED
+    description: An entry is a local path or pattern and local refs are not enabled.
+  - code: ERR_SEED_PATTERN_UNMATCHED
+    description: A pattern selects no module directory.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { refs: { type: array, items: { type: string } } }
+    required: [refs]
+steps:
+  - name: entries
+    invoke:
+      kind: Run.Iteration
+      collection: !cel "inputs.refs"
+      steps:
+        - name: entry
+          if: !cel "string(item).contains('*')"
+          then:
+            - name: shape
+              if: !cel "!string(item).matches('^[.]/[A-Za-z0-9_*-][A-Za-z0-9._*-]*(/[A-Za-z0-9_*-][A-Za-z0-9._*-]*)*$')"
+              then:
+                - name: rejectShape
+                  throw:
+                    code: ERR_INVALID_MODULE_REF
+                    message: !cel >-
+                      'seed pattern "' + string(item) + '" must be ./<dir>/… of letters, digits, '
+                        + '".", "_", "-" and "*", with no segment starting with "."'
+            - name: enabled
+              if: !cel "!variables.allowLocalRefs"
+              then:
+                - name: rejectLocal
+                  throw:
+                    code: ERR_LOCAL_REF_DISABLED
+                    message: !cel >-
+                      'seed pattern "' + string(item) + '" is refused: set ALLOW_LOCAL_REFS=true '
+                        + 'to seed modules from the hub filesystem'
+            # Listed from the directory the pattern writes literally, so the rest
+            # of the tree is never walked.
+            - name: listing
+              invoke: { kind: Fs.DirectoryListing }
+              inputs:
+                path: !cel >-
+                  cel.bind(head, string(item).substring(2).split('*')[0].split('/'),
+                    join(slice(head, 0, size(head) - 1), '/'))
+                recursive: true
+                exclude: [node_modules, .git, .telo, tests, __fixtures__]
+            - name: matched
+              value: !cel >-
+                cel.bind(expression,
+                  '^' + replace(replace(replace(replace(replace(replace(
+                    string(item).substring(2),
+                    '.', '[.]'), '**/', '<dirs>'), '**', '<any>'), '*', '[^/]*'),
+                    '<dirs>', '(.*/)?'), '<any>', '.*') + '$',
+                  steps.listing.result.entries
+                    .filter(e, e.type == 'file' && e.name == 'telo.yaml' && e.path.endsWith('/telo.yaml'))
+                    .map(e, e.path.substring(0, size(e.path) - size('/telo.yaml')))
+                    .filter(d, d.matches(expression)
+                      && d.matches('^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$'))
+                    .map(d, './' + d))
+            - name: unmatched
+              if: !cel "size(steps.matched.result) == 0"
+              then:
+                - name: rejectUnmatched
+                  throw:
+                    code: ERR_SEED_PATTERN_UNMATCHED
+                    message: !cel >-
+                      'seed pattern "' + string(item) + '" selects no directory holding a telo.yaml below the working directory'
+            - name: registerMatched
+              invoke:
+                kind: Run.Iteration
+                collection: !cel "inputs.refs"
+                steps:
+                  - name: register
+                    invoke: !ref registerModule
+                    inputs:
+                      ref: !cel "string(item)"
+              inputs:
+                refs: !cel "steps.matched.result"
+          else:
+            - name: registerOne
+              invoke: !ref registerModule
+              inputs:
+                ref: !cel "string(item)"
+    inputs:
+      refs: !cel "inputs.refs"
 ---
 # Validate a submitted ref, record it, and schedule its first ingest.
 #

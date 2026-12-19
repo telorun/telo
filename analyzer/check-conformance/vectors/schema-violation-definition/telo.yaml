@@ -3,16 +3,17 @@ metadata: { name: DefinitionSchemaApp }
 ---
 kind: Telo.Definition
 metadata: { name: Misspelled }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-misspelled?local_path=./rust#misspelled"]
 controllrs: ["pkg:cargo/acme-thing?local_path=./rust#thing"]
 ---
 kind: Telo.Definition
 metadata: { name: Typed }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: "pkg:cargo/acme-thing?local_path=./rust#thing"
 topology: 3
 ---
 kind: Telo.Abstract
 metadata: { name: Open }
-capability: Telo.Invocable
+extends: Telo.Operation
 anything: allowed

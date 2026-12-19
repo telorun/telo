@@ -1,16 +1,13 @@
 # Families: one list into N named resources, referenced by binding — and what
 # a family and its member references refuse at the definition.
 kind: Telo.Library
-metadata:
-  name: Families
-imports:
-  Schedule: ../../../../../modules/scheduler
-exports:
-  kinds: [Jobs, Refusals, Duplicate, Nested, Arity]
+metadata: { name: Families }
+imports: { Schedule: ../../../../../modules/scheduler }
+exports: { kinds: [Jobs, Refusals, Duplicate, Nested, Arity] }
 ---
 kind: Telo.Definition
 metadata: { name: Jobs }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [jobs]
@@ -39,28 +36,20 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Refusals }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:
     jobs:
       type: object
-      additionalProperties:
-        type: object
-        properties:
-          cron: { type: string }
-    others:
-      type: object
-      additionalProperties: { type: object }
-    list:
-      type: array
-      items: { type: string }
+      additionalProperties: { type: object, properties: { cron: { type: string } } }
+    others: { type: object, additionalProperties: { type: object } }
+    list: { type: array, items: { type: string } }
 resources:
   - kind: Telo.Sequence
     metadata: { name: tick }
     steps:
-      - name: noop
-        value: 1
+      - { name: noop, value: 1 }
   - !for-each
     metadata: { name: crons }
     in: !cel "self.jobs"
@@ -110,31 +99,24 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Duplicate }
-capability: Telo.Service
-schema:
-  type: object
-  properties:
-    list:
-      type: array
-      items: { type: string }
+extends: Telo.Service
+schema: { type: object, properties: { list: { type: array, items: { type: string } } } }
 resources:
   - kind: Telo.Sequence
     metadata: { name: tick }
     steps:
-      - name: noop
-        value: 1
+      - { name: noop, value: 1 }
   - !for-each
     metadata: { name: tick }
     in: !cel "self.list"
     emit:
       kind: Telo.Sequence
       steps:
-        - name: noop
-          value: 1
+        - { name: noop, value: 1 }
 ---
 kind: Telo.Definition
 metadata: { name: Nested }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -145,16 +127,12 @@ schema:
         properties:
           operations:
             type: object
-            additionalProperties:
-              type: object
-              properties:
-                cron: { type: string }
+            additionalProperties: { type: object, properties: { cron: { type: string } } }
 resources:
   - kind: Telo.Sequence
     metadata: { name: tick }
     steps:
-      - name: noop
-        value: 1
+      - { name: noop, value: 1 }
   - !for-each
     metadata: { name: ops }
     in: !cel "self.tables"
@@ -191,14 +169,12 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Arity }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   properties:
     on: { type: boolean }
-    jobs:
-      type: object
-      additionalProperties: { type: object }
+    jobs: { type: object, additionalProperties: { type: object } }
 resources:
   - !if
     metadata: { name: chosen }
@@ -208,15 +184,13 @@ resources:
       emit:
         kind: Telo.Sequence
         steps:
-          - name: noop
-            value: 1
+          - { name: noop, value: 1 }
     else: !for-each
       in: !cel "self.jobs"
       emit:
         kind: Telo.Sequence
         steps:
-          - name: other
-            value: 2
+          - { name: other, value: 2 }
   - !if
     metadata: { name: mixed }
     if: !cel "self.on"
@@ -225,13 +199,11 @@ resources:
       emit:
         kind: Telo.Sequence
         steps:
-          - name: noop
-            value: 1
+          - { name: noop, value: 1 }
     else:
       kind: Telo.Sequence
       steps:
-        - name: other
-          value: 2
+        - { name: other, value: 2 }
 targets:
   - !for-each
     in: !cel "self.jobs"

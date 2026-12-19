@@ -11,7 +11,7 @@ metadata:
     arrives for long-running work. Commands take stdin, a per-call environment
     overlay, a working directory and a kill timeout, and can bypass shell parsing
     entirely so untrusted values cannot inject.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=unreleased" }
     reason: Arms a command's kill timeout on the kernel clock, which an older runtime does not provide, so the controller fails.
@@ -25,7 +25,7 @@ metadata:
     a cluster pod. It owns how a command line is composed, which interpreter runs it,
     and the base working directory and environment that each call's own directory
     and variables overlay, so the commands themselves stay independent of the target.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -36,7 +36,7 @@ metadata:
     list to execute directly with no shell parsing so untrusted values cannot inject.
     A non-zero exit is returned rather than raised, so the caller decides what it
     means.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/shell.mjs&local_path=./nodejs/src/index.ts#ShellCommandController]
 inputType:
   kind: Telo.JsonSchema
@@ -115,7 +115,7 @@ metadata:
     followed by a terminal record carrying the exit code or the failure. For tailing
     or live-rendering long-running commands; when the exit code has to drive control
     flow, run the command to completion instead.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/shell.mjs&local_path=./nodejs/src/index.ts#ShellCommandStreamController]
 inputType:
   kind: Telo.JsonSchema
@@ -194,7 +194,6 @@ metadata:
     Runs commands on the machine the application itself runs on, configuring the
     working directory they start in, the shell interpreter, and a base environment
     that per-call overlays merge over. The working directory is not a sandbox.
-capability: Telo.Provider
 extends: Self.Host
 controllers: [pkg:telo/local/js?path=./nodejs/shell.mjs&local_path=./nodejs/src/index.ts#LocalHostController]
 schema:

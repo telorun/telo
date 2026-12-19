@@ -6,13 +6,13 @@ exports: { kinds: [Source, Evaluator, Api, Form, Caption] }
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#source"]
 schema: { type: object, properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Evaluator }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#evaluator"]
 schema:
   type: object
@@ -23,7 +23,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#api"]
 schema:
   type: object
@@ -31,7 +31,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
 schema:
   type: object
@@ -42,6 +42,6 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Caption }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#caption"]
 schema: { type: object, properties: { text: { type: string } } }

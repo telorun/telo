@@ -1,7 +1,6 @@
 kind: Telo.Library
 metadata: { name: SubtypeKinds }
-exports:
-  kinds: [Event, Probe, Strict]
+exports: { kinds: [Event, Probe, Strict] }
 ---
 kind: Telo.Definition
 metadata: { name: Event }
@@ -9,7 +8,7 @@ extends: Telo.JsonSchema
 ---
 kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -27,10 +26,9 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Strict }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    event: { x-telo-ref: { kind: Self.Event, use: schema } }
+  properties: { event: { x-telo-ref: { kind: Self.Event, use: schema } } }

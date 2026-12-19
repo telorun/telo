@@ -135,7 +135,7 @@ describe("buildViewModel", () => {
     const { templates } = await viewModel();
     expect(Object.keys(templates)).toEqual(["Shop.Pipeline"]);
     const pipeline = templates["Shop.Pipeline"]!;
-    expect(pipeline).toMatchObject({ kindId: "Shop.Pipeline", name: "Pipeline", module: "Shop", capability: "Telo.Runnable" });
+    expect(pipeline).toMatchObject({ kindId: "Shop.Pipeline", name: "Pipeline", module: "Shop", role: "Telo.Task" });
     expect((pipeline.definition.metadata as { source: string }).source).toBe(uriOf(OWNER));
     const named = (name: string) => pipeline.graph.nodes.find((n) => n.name === name)!.id;
     expect(pipeline.graph.edges.some((e) => e.from === named("first") && e.to === named("second"))).toBe(true);
@@ -170,7 +170,7 @@ describe("buildViewModel", () => {
   it("refuses an owner resource at a slot, addressed by its kind and pointer, whose outputType it does not return", async () => {
     const { outputRefusals } = await viewModel();
     expect(outputRefusals.map(({ kind, pointer, refusals }) => ({ kind, pointer, refused: Object.keys(refusals) }))).toEqual([
-      { kind: "Jobs.Task", pointer: "/properties/source", refused: ["words"] },
+      { kind: "Jobs.Task", pointer: "/properties/source", refused: ["words", "main", "tail"] },
     ]);
   });
 
@@ -178,7 +178,7 @@ describe("buildViewModel", () => {
     const { templates } = await viewModel();
     const refusals = templates["Shop.Pipeline"]!.outputRefusals;
     expect(refusals.map(({ kind, pointer, refusals }) => ({ kind, pointer, refused: Object.keys(refusals) }))).toEqual([
-      { kind: "Jobs.Task", pointer: "/properties/source", refused: ["src"] },
+      { kind: "Jobs.Task", pointer: "/properties/source", refused: ["first", "second", "src"] },
     ]);
   });
 });
@@ -202,7 +202,7 @@ describe("KindSchemas", () => {
     const held = annotations(answer!.schema);
     expect(held.filter(([, value]) => JSON.stringify(value).includes("Self."))).toEqual([]);
     const refs = held.filter(([key]) => key === "x-telo-ref").map(([, value]) => (value as { kind: string }).kind);
-    expect(refs.sort()).toEqual(["Jobs.Task", "Jobs.Task", "Telo.Invocable"]);
+    expect(refs.sort()).toEqual(["Jobs.Task", "Jobs.Task", "Telo.Operation"]);
   });
 
   it("answers the same new declaration for an unchanged kind of a later analysis without composing it again", async () => {
@@ -249,8 +249,8 @@ describe("outputSlotSites", () => {
     const outputType = { type: "object" };
     const sites = outputSlotSites({
       properties: {
-        "a/b~c": { "x-telo-ref": { kind: "Telo.Invocable", use: "call", outputType } },
-        plain: { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
+        "a/b~c": { "x-telo-ref": { kind: "Telo.Operation", use: "call", outputType } },
+        plain: { "x-telo-ref": { kind: "Telo.Operation", use: "call" } },
       },
     });
     expect(sites.map((s) => s.pointer)).toEqual(["/properties/a~1b~0c"]);

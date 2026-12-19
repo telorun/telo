@@ -123,9 +123,9 @@ const viewData = {
     imports: [],
   },
   kinds: new Map([
-    ["Http.Server", { fullKind: "Http.Server", schema: serverSchema, capability: "Telo.Service" }],
-    ["Crud.Api", { fullKind: "Crud.Api", schema: crudSchema, capability: "Telo.Mount" }],
-    ["Http.Api", { fullKind: "Http.Api", schema: apiSchema, capability: "Telo.Mount" }],
+    ["Http.Server", { fullKind: "Http.Server", schema: serverSchema, role: "Telo.Service" }],
+    ["Crud.Api", { fullKind: "Crud.Api", schema: crudSchema, role: "Telo.Mount" }],
+    ["Http.Api", { fullKind: "Http.Api", schema: apiSchema, role: "Telo.Mount" }],
   ]),
   importedConfig: new Map(),
   sourceFiles: [],

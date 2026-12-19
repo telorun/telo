@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+imports: { SQLite: ../../../../../modules/sqlite }
+targets:
+  - { name: read, invoke: !ref db }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"

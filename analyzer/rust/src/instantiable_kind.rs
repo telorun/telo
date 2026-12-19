@@ -50,10 +50,10 @@ mod tests {
 
     #[test]
     fn offers_each_implementation_in_the_scopes_own_spelling() {
-        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "capability": "Telo.Invocable" });
-        let memory = json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "capability": "Telo.Invocable", "extends": "kv.Store" });
-        let nested = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Cache" }, "capability": "Telo.Invocable", "extends": "kv.Store" });
-        let lru = json!({ "kind": "Telo.Definition", "metadata": { "name": "Lru" }, "capability": "Telo.Invocable", "extends": "cache.Cache" });
+        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "extends": "Telo.Operation" });
+        let memory = json!({ "kind": "Telo.Definition", "metadata": { "name": "Memory" }, "extends": "kv.Store" });
+        let nested = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Cache" }, "extends": "kv.Store" });
+        let lru = json!({ "kind": "Telo.Definition", "metadata": { "name": "Lru" }, "extends": "cache.Cache" });
         let mut defs = DefinitionRegistry::new();
         for (doc, module) in [(&store, "kv"), (&memory, "kv"), (&nested, "cache"), (&lru, "cache")] {
             defs.register(kind_declaration_of(doc).unwrap().declared_in(Some(module), None));

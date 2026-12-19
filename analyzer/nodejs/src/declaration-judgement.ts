@@ -22,7 +22,7 @@ import type { ApplicationSourceRecords } from "./child-application.js";
 import { isStandInDeclaration } from "./choice-expansion.js";
 import { isModuleInstanceDeclaration } from "./declaration-requests.js";
 import type { DefinitionRegistration } from "./definition-registration.js";
-import { inheritedCapability, resolveParent } from "./extends-resolution.js";
+import { kindRole, resolveParent } from "./extends-resolution.js";
 import { JUDGED_DECLARATION_SOURCE, JUDGED_DECLARATION_STAMP, JUDGED_RELATION } from "./judged-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { definitionInScope } from "./module-alias-scope.js";
@@ -219,8 +219,8 @@ function populationOf(load: JudgedLoad): Population {
       continue;
     }
     const definition = definitionOf(m, registration);
-    const capability = definition ? inheritedCapability(definition, (kind) => defs.resolve(kind)) : undefined;
-    if (capability === "Telo.Type" || capability === "Telo.Template") {
+    const role = definition ? kindRole(definition, (kind) => defs.resolve(kind)) : undefined;
+    if (role === "Telo.Type" || role === "Telo.Template") {
       kept.add(m);
       continue;
     }

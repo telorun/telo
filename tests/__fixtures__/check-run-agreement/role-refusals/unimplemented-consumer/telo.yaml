@@ -1,0 +1,3 @@
+kind: Telo.Application
+metadata: { name: UnimplementedConsumer, version: 1.0.0 }
+imports: { Unimplemented: ../unimplemented }

@@ -182,9 +182,9 @@ function applyAll(
   for (let documentIndex = 0; documentIndex < manifests.length; documentIndex++) {
     const manifest = manifests[documentIndex];
     if (!manifest) continue;
-    const { rules, keys, roots, scalars, entryRoots } = applicableRules(flatRules, manifest.kind);
+    const { rules, keys, roots, scalars, entryRoots, kindNames } = applicableRules(flatRules, manifest.kind);
     if (rules.length === 0) continue;
-    const index = buildMatchIndex(manifest, keys, roots, scalars, entryRoots);
+    const index = buildMatchIndex(manifest, keys, roots, scalars, entryRoots, kindNames);
     for (const { entry, ops, match } of rules) {
       for (const path of selectMatches(index, manifest, match)) {
         candidates.push({ entry, ops, documentIndex, path });

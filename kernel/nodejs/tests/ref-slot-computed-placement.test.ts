@@ -37,7 +37,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A slot accepting an executable, by itself and inside the shapes the
  *  reference reach walks. */
-const HANDLER = `x-telo-ref: { kind: Telo.Invocable, use: call }`;
+const HANDLER = `x-telo-ref: { kind: Telo.Operation, use: call }`;
 
 interface Placement {
   name: string;
@@ -45,9 +45,9 @@ interface Placement {
   schema: string;
   /** The resource's own fields, at the document root. */
   body: string;
-  /** The kind's capability; a provider, whose whole root is compile-eval,
+  /** The kind's role; a provider, whose whole root is compile-eval,
    *  where none is given. */
-  capability?: "Telo.Invocable";
+  role?: "Telo.Operation";
   /** `[code, path]` `telo check` reports, at the expression it names. */
   expected: Array<[string, string]>;
 }
@@ -140,7 +140,7 @@ properties:
   },
   {
     name: "at a slot whose own node declares a region",
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: `type: object
 properties:
   handler: { x-telo-context: { type: object }, ${HANDLER} }`,
@@ -149,7 +149,7 @@ properties:
   },
   {
     name: "above a slot, in a field a region covers",
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: `type: object
 properties:
   routes:
@@ -165,7 +165,7 @@ properties:
   },
   {
     name: "an expression beside a slot, in a field a region covers",
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: `type: object
 properties:
   routes:
@@ -264,14 +264,14 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Bus
-capability: ${placement.capability ?? "Telo.Provider"}
+extends: ${placement.role ?? "Telo.Provider"}
 schema:
 ${placement.schema.replace(/^/gm, "  ")}
 resources:
   - kind: Run.Value
     metadata: { name: reading }
     value: !cel "1"
-${placement.capability ? "invoke" : "provide"}: !ref reading
+${placement.role ? "invoke" : "provide"}: !ref reading
 ---
 kind: Self.Bus
 metadata:
@@ -386,7 +386,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Bus
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

@@ -15,7 +15,7 @@ variables: { greeting: { type: string, default: hello } }
 ---
 kind: Telo.Definition
 metadata: { name: LateHeld }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { peek: { type: boolean } } }
 invoke: !ref late
 resources:

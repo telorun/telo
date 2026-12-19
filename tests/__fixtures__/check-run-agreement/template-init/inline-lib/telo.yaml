@@ -1,18 +1,12 @@
-# An inline `targets:` item of a kind nothing starts.
+# An inline `targets:` item of an operation, invoked once when the task runs.
 kind: Telo.Library
-metadata:
-  name: TemplateInitInline
-exports:
-  kinds: [Inline]
-imports:
-  Run: ../../../../../modules/run
+metadata: { name: TemplateInitInline }
+exports: { kinds: [Inline] }
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Inline
-capability: Telo.Runnable
-schema:
-  type: object
+metadata: { name: Inline }
+extends: Telo.Task
+schema: { type: object }
 targets:
-  - kind: Run.Value
-    value: 1
+  - { kind: Run.Value, value: 1 }

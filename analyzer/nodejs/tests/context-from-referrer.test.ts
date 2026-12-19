@@ -13,7 +13,7 @@ import type { ManifestSource } from "../src/types.js";
 const KINDS = `kind: Telo.Definition
 metadata:
   name: Form
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -35,7 +35,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Field
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -61,7 +61,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Options
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:
@@ -231,7 +231,7 @@ metadata: { name: App }
 ---
 kind: Telo.Definition
 metadata: { name: Bad }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./x.mjs#X
 schema:

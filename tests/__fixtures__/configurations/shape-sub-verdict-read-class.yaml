@@ -12,7 +12,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Engine }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object, properties: { modes: { type: object } } }
 ---
@@ -31,7 +31,7 @@ schema: { type: object, properties: { next: { $ref: "telo://Self/S2" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

@@ -24,25 +24,30 @@ migrations:
 ---
 kind: Telo.Definition
 metadata: { name: Cycle }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { c: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Pair }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { y: { type: integer }, q: { type: integer }, keep1: {}, keep2: {}, keep3: {}, keep4: {}, keep5: {} } }
 ---
 kind: Telo.Definition
 metadata: { name: Leftover }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { fresh: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Clash }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { both: { type: integer } } }
 ---
 kind: Telo.Definition
 metadata: { name: Misspelled }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { title: { type: string } } }

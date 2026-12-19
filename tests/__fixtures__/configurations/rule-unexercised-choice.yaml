@@ -7,7 +7,7 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -26,7 +26,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

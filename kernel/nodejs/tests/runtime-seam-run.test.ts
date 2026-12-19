@@ -71,13 +71,13 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Thing
-capability: Telo.Invokable
+extends: Telo.Invokable
 `,
       );
 
       expect(await refusedStderr(isolation, memory)).toEqual([
         "Manifest validation failed",
-        "  [CAPABILITY_UNKNOWN] Telo.Definition 'Thing': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+        "  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Thing: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
         "",
       ]);
     });
@@ -96,7 +96,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Thing
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./missing.mjs#Thing
 ---
@@ -159,13 +159,13 @@ steps:
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invokable
+extends: Telo.Invokable
 `,
       );
       const { failure, stderr } = await exited(isolation, "memory://app", memory);
 
       expect(failure?.code).toBe("ERR_MANIFEST_VALIDATION_FAILED");
-      expect(failure?.diagnostics?.map((d) => d.code)).toEqual(["UNRESOLVED_REFERENCE", "CAPABILITY_UNKNOWN"]);
+      expect(failure?.diagnostics?.map((d) => d.code)).toEqual(["UNRESOLVED_REFERENCE", "EXTENDS_UNKNOWN_TARGET"]);
       expect(runtimeFailureCause(failure!)).toMatch(/^\[UNRESOLVED_REFERENCE\] .* \(\+1 more\)$/);
       expect(stderr).toBe(formatRuntimeFailure(failure!, (source) => source));
     });

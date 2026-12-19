@@ -115,7 +115,6 @@ metadata:
     beta features and default request options. Returns the answer's content, tool
     calls, a finish reason and token usage with cache read and write counts; a
     failure arrives under one of the model failure codes every provider shares.
-capability: Telo.Invocable
 extends: Ai.Model
 controllers: [pkg:telo/local/js?path=./nodejs/anthropic.mjs&local_path=./nodejs/src/index.ts#MessagesModelController]
 # Ai.Model's whole failure list, restated: a kind with no `throws:` is read as
@@ -269,7 +268,7 @@ schema:
       title: Model ID
       description: Anthropic model identifier passed to the API (e.g. claude-sonnet-4-5, claude-haiku-4-5).
       type: string
-      # Explicit because this kind is a Telo.Invocable: only a Telo.Provider's
+      # Explicit because this kind is a Telo.Operation: only a Telo.Provider's
       # fields are compile-eval by default, and without it
       # `model: !cel "variables.model"` is read as a literal.
       x-telo-eval: compile
@@ -369,7 +368,6 @@ metadata:
     request options. Returns text and thinking deltas, tool calls as their
     arguments are written, then a finish reason and token usage with cache counts;
     a failure rejects the call or the iteration.
-capability: Telo.Invocable
 extends: Ai.ModelStream
 controllers: [pkg:telo/local/js?path=./nodejs/anthropic.mjs&local_path=./nodejs/src/index.ts#MessagesModelStreamController]
 # Ai.ModelStream's whole failure list, restated: a kind with no `throws:` is read as
@@ -524,7 +522,7 @@ schema:
       title: Model ID
       description: Anthropic model identifier passed to the API (e.g. claude-sonnet-4-5, claude-haiku-4-5).
       type: string
-      # Explicit because this kind is a Telo.Invocable: only a Telo.Provider's
+      # Explicit because this kind is a Telo.Operation: only a Telo.Provider's
       # fields are compile-eval by default, and without it
       # `model: !cel "variables.model"` is read as a literal.
       x-telo-eval: compile

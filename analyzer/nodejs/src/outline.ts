@@ -14,9 +14,10 @@
  * as `{ map }`; a secret appears by name and binding only; a resource is shown
  * by its kind, contract, throws and deprecation, never by its configuration.
  *
- * The JSON form is versioned `outlineVersion: 2`: version 2 lists a declaration
- * written inline as a resource of its own, named by its row's `declaration` /
- * `declares`, where version 1 had `inline` / `reference` rows.
+ * The JSON form is versioned `outlineVersion: 3`: version 3 names a resource's
+ * kind's lifecycle `role`, where version 2 named it `capability`; version 2 lists
+ * a declaration written inline as a resource of its own, named by its row's
+ * `declaration` / `declares`, where version 1 had `inline` / `reference` rows.
  *
  * Browser-safe: no Node built-ins.
  */
@@ -45,10 +46,11 @@ import type { NeedEnvironmentEntry, NeedImporterEntry, NeedTable } from "./need-
 import { isTriggerUse } from "./ref-slot.js";
 import { resolveThrowsUnion, type ThrowsUnion } from "./resolve-throws-union.js";
 import { readResourceInputs } from "./resource-input.js";
+import { entryPointOf as roleEntryPoint } from "./role-roster.js";
 import { graphDeclarationOf, type StartedDeclarations } from "./started-declarations.js";
 import { writtenValueOf, type WrittenValue, type WrittenValueContext } from "./written-value.js";
 
-export const OUTLINE_VERSION = 2;
+export const OUTLINE_VERSION = 3;
 
 export interface OutlineDocument {
   outlineVersion: typeof OUTLINE_VERSION;
@@ -189,7 +191,8 @@ export interface OutlineResource {
   /** Where on `owner` it is declared — for a declaration written inline, the
    *  concrete path of the site. */
   ownerSite?: string;
-  capability?: string;
+  /** The kind's role, the nearest along `extends`. */
+  role?: string;
   contract?: { inputType?: Record<string, unknown>; outputType?: Record<string, unknown> };
   throws?: { codes: string[]; unbounded: boolean };
   deprecated?: Deprecation;
@@ -416,7 +419,7 @@ function rootsOf(sources: OutlineSources, application: boolean): string[] {
   for (const edge of boot) add(edge.to);
   const { started } = sources;
   for (const node of graph.nodes) {
-    if (node.root || node.external || node.capability !== "Telo.Service") continue;
+    if (node.root || node.external || roleEntryPoint(node.role) !== "start") continue;
     // A box carries the call graph's id of the declaration it draws.
     const drawn = sources.callGraph.nodes.get(node.id);
     if (started.starts(drawn?.type === "resource" ? graphDeclarationOf(sources.callGraph, drawn.id) : node.id)) add(node.id);
@@ -473,7 +476,7 @@ function outlineResource(
     ...(node.ownership === "injected" ? { injected: true } : {}),
     ...(node.owner ? { owner: node.owner } : {}),
     ...(node.ownerSite !== undefined && node.ownership === "inline" ? { ownerSite: node.ownerSite } : {}),
-    ...(node.capability ? { capability: node.capability } : {}),
+    ...(node.role ? { role: node.role } : {}),
     rows: [],
     edges: [],
   };

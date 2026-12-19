@@ -3,7 +3,9 @@
 //! co-referrer call (`X_TELO_REF_INVALID_CALLS_CO_REFERRERS`), a misdirected `completedWhen` or
 //! `outputTo` (`X_TELO_REF_INVALID_COMPLETED_WHEN`, `X_TELO_REF_INVALID_OUTPUT_TO`, the sibling
 //! path followed through the named shapes on the way) and what each `use: call` slot's call passes
-//! (`X_TELO_REF_INVALID_PASSES`), once per kind, a dependency's at the entry's `imports:` entry
+//! (`X_TELO_REF_INVALID_PASSES`), a slot admitting a task while declaring what the holder passes or
+//! what it does with the answer (`slotRoleProblems`, under each key's `X_TELO_REF_INVALID_*` code),
+//! once per kind, a dependency's at the entry's `imports:` entry
 //! first reaching it, and the misdirected `completedWhen` and `outputTo` of every declaration of
 //! the entry's named shapes and of each imported library's kinds and named shapes as written, at
 //! the entry's `imports:` entry reaching it. The text, path-parameter, browser-export,
@@ -26,7 +28,7 @@ use crate::co_referrer_slot::{co_referrer_call_problems, CO_REFERRER_CALL_CODE};
 use crate::completed_when_slot::{completed_when_problems, FollowSibling, COMPLETED_WHEN_CODE};
 use crate::definition_registration::truthy;
 use crate::document_findings::KindDocumentScope;
-use crate::extends_resolution::{effective_contract_field, inherited_capability, DefResolver};
+use crate::extends_resolution::{effective_contract_field, role_of, DefResolver};
 use crate::kind_declaration::{kind_declaration_of, Definition, ABSTRACT_KIND, DEFINITION_KIND};
 use crate::kind_document_problem::{kind_document_problem_diagnostic, KindDocumentProblem};
 use crate::definition_registry::DefinitionRegistry;
@@ -47,6 +49,8 @@ use crate::reaching_import::{import_reach, ImportReach};
 use crate::resolve_schema_type_refs::{canonical_named_shape_schema, canonical_shape_schema};
 use crate::schema_error_report::js_string;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic};
+use crate::role_roster::{is_roster_entry, roles_under};
+use crate::validate_ref_slots::slot_role_problems;
 use crate::validate_extends::KindDocument;
 use crate::validate_resource_rules::{Place, RuleShapeLookup};
 use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id};
@@ -54,7 +58,7 @@ use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id}
 /// A kind's own schema, or `None` where it folds a parent's (a merge-form child, a synthesized
 /// kind) — which this analysis does not read.
 pub fn own_effective_schema<'d>(definition: &Definition<'d>) -> Option<Option<&'d Value>> {
-    if definition.synthesized().is_some() || (definition.declares_extends() && !truthy(definition.document().get("base"))) {
+    if definition.synthesized().is_some() || (definition.specializes_a_kind() && !truthy(definition.document().get("base"))) {
         return None;
     }
     Some(definition.schema().filter(|schema| schema.is_object()))
@@ -200,6 +204,17 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
             let problem = KindDocumentProblem { code: CO_REFERRER_CALL_CODE, message: problem.message, path: problem.path };
             out.push(kind_document_problem_diagnostic(m, module, Some(document.source), &problem, &reach));
         }
+        // What each slot declares about a call, against the roles its kinds admit.
+        let roles_of = |kind: &str| -> Option<Vec<String>> {
+            if is_roster_entry(kind) {
+                return Some(roles_under(kind).to_vec());
+            }
+            role_of(defs.resolve(kind), defs).map(|role| vec![role])
+        };
+        for issue in canonical.map(|schema| slot_role_problems(schema, &format!("'{name}'"), &roles_of)).unwrap_or_default() {
+            let problem = KindDocumentProblem { code: issue.code, message: issue.message, path: issue.path };
+            out.push(with_quoted_path(kind_document_problem_diagnostic(m, module, Some(document.source), &problem, &reach), &problem.path));
+        }
         let schema = canonical_kind_schema(m.get("schema"), module, scope);
         sibling_annotations(&mut out, m, module, Some(document.source), schema.as_ref(), scope.shapes, scope.defs, &reach);
 
@@ -260,7 +275,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
                 let kind_document = kind == DEFINITION_KIND || kind == ABSTRACT_KIND;
                 if !kind_document {
                     let canonical = library_scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string());
-                    if !inherited_capability(defs.resolve(&canonical), defs).is_some_and(|capability| capability.is("Telo.Type")) {
+                    if role_of(defs.resolve(&canonical), defs).as_deref() != Some("Telo.Type") {
                         continue;
                     }
                 }

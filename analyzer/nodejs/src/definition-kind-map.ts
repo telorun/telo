@@ -62,7 +62,7 @@ export class DefinitionKindMap {
   }
 
   /** Auto-registers the legacy telo identity when any Telo built-in is registered,
-   *  so an already-published `x-telo-ref: "telo#Invocable"` still resolves. */
+   *  so an already-published `x-telo-ref: "telo#Service"` still resolves. */
   registerBuiltinIdentity(definition: ResourceDefinition): void {
     if (definition.kind === "Telo.Abstract" && definition.metadata.module === "Telo") {
       this.identityMap.set("telo", "Telo");
@@ -188,14 +188,14 @@ export class DefinitionKindMap {
   /** Resolves an `x-telo-ref` constraint to a canonical registry kind key.
    *
    *  The constraint is already canonical `<module>.<Kind>`: a registered copy
-   *  holds alias-form values (`Acme.Store`, `Self.Store`, `Telo.Invocable`)
+   *  holds alias-form values (`Acme.Store`, `Self.Store`, `Telo.Operation`)
    *  resolved in the declaring module's scope (`registeredDefinitionCopy`), so
    *  no module context is needed here.
    *
    *  The legacy `<namespace>/<module>#<Kind>` form still resolves through the
    *  identity table for module versions published before the alias form existed:
    *
-   *    "telo#Invocable"         → "Telo.Invocable"
+   *    "telo#Operation"         → "Telo.Operation"
    *    "std/acme#Server"        → "acme.Server"
    *
    *  Returns undefined when a legacy string is malformed or its identity was

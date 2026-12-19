@@ -5,22 +5,20 @@ exports: { kinds: [Job] }
 ---
 kind: Telo.Definition
 metadata: { name: Worker }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    limit: { type: integer }
+  properties: { limit: { type: integer } }
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false
-  properties:
-    limit: { type: integer }
+  properties: { limit: { type: integer } }
 resources:
   - kind: Self.Worker
     metadata: { name: worker }

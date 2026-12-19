@@ -3874,7 +3874,7 @@
     "properties": {
      "source": {
       "x-telo-ref": {
-       "kind": "Telo.Invocable",
+       "kind": "Telo.Operation",
        "use": "schema"
       }
      }
@@ -3948,7 +3948,7 @@
     "properties": {
      "source": {
       "x-telo-ref": {
-       "kind": "Telo.Invocable",
+       "kind": "Telo.Operation",
        "use": "schema"
       }
      }
@@ -4023,7 +4023,7 @@
     "properties": {
      "source": {
       "x-telo-ref": {
-       "kind": "Telo.Invocable",
+       "kind": "Telo.Operation",
        "use": "schema"
       }
      }
@@ -4107,7 +4107,7 @@
     "properties": {
      "source": {
       "x-telo-ref": {
-       "kind": "Telo.Invocable",
+       "kind": "Telo.Operation",
        "use": "schema"
       }
      }
@@ -4170,7 +4170,7 @@
       "properties": {
        "source": {
         "x-telo-ref": {
-         "kind": "Telo.Invocable",
+         "kind": "Telo.Operation",
          "use": "schema"
         }
        }

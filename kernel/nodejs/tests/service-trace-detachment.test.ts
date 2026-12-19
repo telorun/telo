@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import { bindEntryPoint } from "../src/instance-entry-point.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(here, "__fixtures__/invoke-cancellation/telo.yaml");
@@ -45,14 +46,12 @@ describe("service trace detachment — a Service's run() does not leak its ambie
     const kernel = await bootKernel();
     kernel.setTracing(true);
     const rootContext = (kernel as unknown as { rootContext: any }).rootContext;
-    const orig = rootContext.effectiveKind?.bind(rootContext);
-    rootContext.effectiveKind = (kind: string) =>
-      kind === "Test.Service" ? { capability: "Telo.Service" } : orig?.(kind);
 
     const echoes: Payload[] = [];
     kernel.on("echo.Invoked", (e) => echoes.push(e.payload as Payload));
 
     const svc = deferredInvoker(rootContext);
+    bindEntryPoint(svc.instance, "start");
     await rootContext.runResolved("Test.Service", "Srv", svc.instance, undefined);
     await svc.wait();
 
@@ -67,9 +66,6 @@ describe("service trace detachment — a Service's run() does not leak its ambie
     const kernel = await bootKernel();
     kernel.setTracing(true);
     const rootContext = (kernel as unknown as { rootContext: any }).rootContext;
-    const orig = rootContext.effectiveKind?.bind(rootContext);
-    rootContext.effectiveKind = (kind: string) =>
-      kind === "Test.Runnable" ? { capability: "Telo.Runnable" } : orig?.(kind);
 
     const runSpans: Payload[] = [];
     const echoes: Payload[] = [];
@@ -77,6 +73,7 @@ describe("service trace detachment — a Service's run() does not leak its ambie
     kernel.on("echo.Invoked", (e) => echoes.push(e.payload as Payload));
 
     const runnable = deferredInvoker(rootContext);
+    bindEntryPoint(runnable.instance, "run");
     await rootContext.runResolved("Test.Runnable", "Run", runnable.instance, undefined);
     await runnable.wait();
 

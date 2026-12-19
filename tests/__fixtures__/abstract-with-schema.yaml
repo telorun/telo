@@ -3,25 +3,15 @@ metadata:
   name: AbstractWithSchema
   version: 1.0.0
   description: Fixture verifying that Telo.Abstract accepts `schema` plus forward-compatible fields.
-exports:
-  kinds:
-    - Shaped
+exports: { kinds: [Shaped] }
 ---
 # An abstract carrying a shared `schema` block AND a forward-compatible `inputType`
 # field (placeholder for the typed-abstracts work). Both must pass the one built-in
 # Telo.Abstract schema that `telo check` and the kernel validate an abstract against.
 kind: Telo.Abstract
-metadata:
-  name: Shaped
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    tag: { type: string }
+metadata: { name: Shaped }
+extends: Telo.Operation
+schema: { type: object, properties: { tag: { type: string } } }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      payload: { type: string }
-    required: [payload]
+  schema: { type: object, properties: { payload: { type: string } }, required: [payload] }

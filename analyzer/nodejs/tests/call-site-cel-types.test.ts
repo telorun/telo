@@ -21,7 +21,7 @@ const cel = (source: string) => makeTaggedSentinel("cel", source);
 const ref = (name: string) => makeTaggedSentinel("ref", name);
 
 function definition(name: string, capability: string, schema: Record<string, any>) {
-  const doc = { kind: "Telo.Definition", metadata: { name, module: "srv" }, capability, schema };
+  const doc = { kind: "Telo.Definition", metadata: { name, module: "srv" }, extends: capability, schema };
   expandManifestFragments(doc);
   return doc;
 }
@@ -34,7 +34,7 @@ const argumentMap = (context: Record<string, any>) => ({
 });
 
 const DEFINITIONS = [
-  definition("Value", "Telo.Invocable", {
+  definition("Value", "Telo.Operation", {
     type: "object",
     properties: {
       inputType: { type: "object" },
@@ -43,7 +43,7 @@ const DEFINITIONS = [
       label: { type: "object", "x-telo-eval": "compile" },
     },
   }),
-  definition("Sequence", "Telo.Runnable", {
+  definition("Sequence", "Telo.Task", {
     type: "object",
     properties: {
       steps: { type: "array", items: { $ref: `${MANIFEST_SCHEMA_URI}#/$defs/Step` } },
@@ -69,7 +69,7 @@ const DEFINITIONS = [
       },
     },
   }),
-  definition("Tap", "Telo.Invocable", {
+  definition("Tap", "Telo.Operation", {
     type: "object",
     properties: { invoke: callSlot("trigger.consumer"), inputs: argumentMap({ item: {} }) },
   }),
@@ -77,7 +77,7 @@ const DEFINITIONS = [
     type: "object",
     properties: { invoke: callSlot("trigger.inbound"), inputs: argumentMap({}) },
   }),
-  definition("EndHandler", "Telo.Invocable", {
+  definition("EndHandler", "Telo.Operation", {
     type: "object",
     properties: {
       handler: callSlot("trigger.consumer"),
@@ -346,7 +346,7 @@ const atOwnField = (produced: Record<string, any>, slot: Record<string, any>, me
     [{ kind: "srv.Hold", metadata: { name: "own" }, held: cel(`src${member}`) }],
     {},
     [
-      definition("Hold", "Telo.Invocable", {
+      definition("Hold", "Telo.Operation", {
         type: "object",
         properties: {
           held: {
@@ -513,7 +513,7 @@ describe("a template definition's top-level `inputs:`", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Wrap", module: "srv" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: { type: "object" },
         ...own,
         invoke: ref("target"),

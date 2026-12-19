@@ -6,7 +6,7 @@ You do not declare these kinds. An application imports a **strategy module** for
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersSql.Node` | Provider (abstract) | A node type over one layered table: `table`, `key`. |
 | `GraphLayersSql.Relationship` | Provider (abstract) | A relationship type over one layered table: `table`, `source`, `target`, `sourceColumn`, `targetColumn`. |

@@ -4,10 +4,12 @@ exports: { kinds: [Thing] }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-thing?local_path=./rust#thing"]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Hidden }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-hidden?local_path=./rust#hidden"]
 schema: { type: object }

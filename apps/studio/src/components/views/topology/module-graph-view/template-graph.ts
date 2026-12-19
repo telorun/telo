@@ -14,8 +14,8 @@ export interface TemplateGraph {
   kindId: string;
   name: string;
   module?: string;
-  /** The kind's capability, inherited along `extends` where it declares none. */
-  capability?: string;
+  /** The kind's role, inherited along `extends` where it declares none. */
+  role?: string;
   /** The definition as analyzed — what a read-only body is read from, where
    *  the workspace holds no document to edit. */
   definition: ResourceManifest;
@@ -35,7 +35,7 @@ export function templateGraphFromViewModel(model: ViewModel, kindId: string): Te
     kindId: data.kindId,
     name: data.name,
     ...(data.module !== undefined ? { module: data.module } : {}),
-    ...(data.capability !== undefined ? { capability: data.capability } : {}),
+    ...(data.role !== undefined ? { role: data.role } : {}),
     definition: data.definition as unknown as ResourceManifest,
     graph: moduleGraphFromData(data.graph),
   };

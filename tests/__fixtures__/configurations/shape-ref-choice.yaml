@@ -3,16 +3,13 @@
 # declares: a read of the member through either is refused only where the
 # member is left out.
 kind: Telo.Application
-metadata:
-  name: ShapeRefChoice
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+metadata: { name: ShapeRefChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref op
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Result
+metadata: { name: Result }
 schema:
   type: object
   additionalProperties: false
@@ -22,25 +19,19 @@ schema:
       then: { type: integer }
 ---
 kind: Telo.Definition
-metadata:
-  name: Op
-capability: Telo.Runnable
+metadata: { name: Op }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 inputType: { $ref: "telo://Self/Result" }
 schema:
   type: object
   properties:
     check:
-      x-telo-context:
-        type: object
-        properties:
-          sample: { $ref: "telo://Self/Result" }
-    steps:
-      type: array
-      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-context: { type: object, properties: { sample: { $ref: "telo://Self/Result" } } }
+    steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } }
 ---
 kind: Self.Op
-metadata:
-  name: op
+metadata: { name: op }
 check: !cel "sample.x"
 steps:
   - name: read

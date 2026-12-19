@@ -1,0 +1,21 @@
+units:
+  sdk: Added
+body: >-
+  The built-in vocabulary adds the `Telo.Operation` and `Telo.Task` roles in place of
+  `Telo.Invocable`, `Telo.Runnable` and `capability:`.
+
+
+  - Breaking: `ResourceDefinition.capability` is removed; name what a kind is with
+  `extends:`.
+
+
+  - Breaking: `resolveInvocableDispatcher` no longer calls `run()` on a target itself; a
+  referenced resource is entered through its role's entry point.
+
+
+  - `Telo.Sequence` is a `Telo.Operation`, and each built-in role states the method the
+  kernel dispatches as `entryPoint`.
+
+
+  - Breaking: the Rust SDK refuses a native controller defining `init` with
+  ERR_CONTROLLER_HOST_INCOMPATIBLE, not ERR_CAPABILITY_UNSUPPORTED.

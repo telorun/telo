@@ -137,8 +137,9 @@ export interface RouterOptions {
   fetch?: typeof globalThis.fetch;
 }
 
-/** The editor protocol generations this host speaks: generation 1's complete assignments read correctly as generation 2's partial ones. */
-export const SPEAKS = [1, TELO_EDITOR_PROTOCOL];
+/** The editor protocol generations this host speaks. Generations 1 and 2 name
+ *  a kind's role `capability`; whoever draws a model reads either spelling. */
+export const SPEAKS = [1, 2, TELO_EDITOR_PROTOCOL];
 /** Where a resolvable item carries the engine that produced it. */
 const PRODUCER = "telo.engine";
 

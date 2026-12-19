@@ -15,8 +15,8 @@
 //! file refusals, an import's failure, a version conflict, a reserved kind prefix, a module's
 //! declared runtime requirements against the surface this build implements (`telo_version`,
 //! read from the built-in vocabulary archive it embeds) with the gate's cover, an import alias
-//! repeated in one module scope, the capability roster, the reference forms, a plain string left
-//! holding `${{`, a kind document's `extends:` and a provider's implementation (`document_findings`,
+//! repeated in one module scope, the role roster, the reference forms, a plain string left
+//! holding `${{`, a kind document's `extends:`, its role and its implementation (`document_findings`,
 //! the kind stages), a schema recursing in place — through the named shapes it reaches, read by the
 //! one-configuration twin of the named-shape reader (`named_shape_reader`) — or holding a local
 //! reference that names nothing (`schema_in_place_cycle_findings`), a kind document's schema the
@@ -24,7 +24,8 @@
 //! shape claiming a kind's schema id as the analyzed set registers it (`assemble_analyzed_set`),
 //! `x-telo-known-values` — its declaration (`annotation_declarations`) and the
 //! literals it refuses (`known_values`, over the value/schema walk, a declaration's calls and the
-//! callee's input contract) — what the built-in schema of a module document, a `Telo.Import` or a kind
+//! callee's input contract) — what a template body's dispatch key names (`validate_template_body`),
+//! an argument map passed to a task (`validate_step_inputs`), what the built-in schema of a module document, a `Telo.Import` or a kind
 //! document refuses in it, and the module documents' own
 //! blocks (a library's `env:` / `arg:` keys and exported names, the `native:` and `sources:` blocks
 //! and the module files they and the manifest claim, the placement of file embeds), and whether
@@ -67,6 +68,8 @@ pub mod normalize_inline_resources;
 pub mod own_checks;
 pub mod reach_sites;
 pub mod rewrite_synthetic_origins;
+pub mod role_roster;
+pub mod template_dispatch_role;
 pub mod schema_compile_findings;
 pub mod schema_projection;
 pub mod scope_declarations;
@@ -83,7 +86,6 @@ pub mod boot_entry_refusals;
 pub mod builtin_vocabulary;
 pub mod builtin_vocabulary_slices;
 pub mod builtins;
-pub mod capability_roster;
 pub mod cel_environment_document;
 pub mod choice_expansion;
 pub mod co_referrer_slot;
@@ -129,6 +131,7 @@ pub mod invocation_contract;
 pub mod keyed_translations;
 pub mod kind_annotation_findings;
 pub mod kind_declaration;
+pub mod kind_name_positions;
 pub mod kind_document_problem;
 pub mod kind_shape_walk;
 pub mod kind_spelling;
@@ -233,6 +236,7 @@ pub mod undeclared_kind;
 pub mod union_outcome;
 pub mod union_tags;
 pub mod untagged_interpolation;
+pub mod upgrade_clause;
 pub mod validate_cel_context;
 pub mod validate_extends;
 pub mod validate_identifier_names;
@@ -240,7 +244,7 @@ pub mod validate_include_placement;
 pub mod validate_input_defaults;
 pub mod validate_library_blocks;
 pub mod validate_native_entries;
-pub mod validate_provider_coherence;
+pub mod validate_kind_implementation;
 pub mod validate_ref_slots;
 pub mod validate_reference_forms;
 pub mod validate_referrer_rules;
@@ -248,6 +252,8 @@ pub mod validate_requires;
 pub mod validate_resource_rules;
 pub mod validate_scope_slots;
 pub mod validate_source_entries;
+pub mod validate_step_inputs;
+pub mod validate_template_body;
 pub mod validated_schemas;
 pub mod value_depth;
 pub mod value_schema_walk;

@@ -10,7 +10,6 @@ kind: Telo.Definition
 metadata:
   name: Reset
   description: Leaves an empty file at `file`, as a job's step summary starts.
-capability: Telo.Invocable
 extends: Test.Reporter
 schema:
   type: object
@@ -31,7 +30,6 @@ kind: Telo.Definition
 metadata:
   name: ExpectText
   description: Asserts the file at `file` holds exactly `text`.
-capability: Telo.Invocable
 extends: Test.Reporter
 schema:
   type: object

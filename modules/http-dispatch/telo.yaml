@@ -11,7 +11,7 @@ metadata:
     entry is selected by, the rules that render a handler's result or error into a
     status, headers, cookies and body, and cookie declarations whose prefix, scope
     and Secure, HttpOnly and SameSite attributes are checked before the app runs.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.141.0" }
     reason: >-
@@ -32,7 +32,7 @@ kind: Telo.Definition
 metadata:
   name: Request
   description: Schema-only carrier publishing the canonical HTTP request matcher shapes — method, path, query, body, headers and cookies, and the hostname an entry is selected by.
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   $defs:
@@ -90,7 +90,7 @@ kind: Telo.Definition
 metadata:
   name: Outcomes
   description: Schema-only carrier publishing the canonical HTTP response returns/catches value-shapes for HTTP transports.
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   $defs:
@@ -347,7 +347,7 @@ metadata:
     protections browsers enforce — HttpOnly, SameSite, Partitioned — so every
     response writing it sends the same attributes and scope. Secure by default:
     HttpOnly and SameSite=Lax unless the declaration relaxes them.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -387,7 +387,6 @@ metadata:
     A host-only cookie, the strongest scope a browser offers: sent as `__Host-<name>`
     over HTTPS only, on every path of exactly the host that set it, never shared
     with subdomains. The right choice for a session cookie.
-capability: Telo.Provider
 extends: Self.Cookie
 controllers: [pkg:telo/local/js?path=./nodejs/http-dispatch.mjs&local_path=./nodejs/src/index.ts#HostCookieController]
 schema: { type: object, additionalProperties: false }
@@ -399,7 +398,6 @@ metadata:
     A cookie sent only over HTTPS, as `__Secure-<name>`, which a browser refuses
     to accept from an insecure origin. It may name a domain to share the cookie
     with subdomains and a path to narrow where it is sent.
-capability: Telo.Provider
 extends: Self.Cookie
 controllers: [pkg:telo/local/js?path=./nodejs/http-dispatch.mjs&local_path=./nodejs/src/index.ts#SecureCookieController]
 schema:
@@ -424,7 +422,6 @@ metadata:
     A cookie with no name prefix, for a name an existing client or protocol
     dictates. Secure by default; SameSite=None and Partitioned both need it secure.
     It may name a domain and a path.
-capability: Telo.Provider
 extends: Self.Cookie
 controllers: [pkg:telo/local/js?path=./nodejs/http-dispatch.mjs&local_path=./nodejs/src/index.ts#UnprefixedCookieController]
 schema:

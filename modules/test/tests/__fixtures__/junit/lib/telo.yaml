@@ -16,7 +16,6 @@ metadata:
   description: >-
     Reads the JUnit file `file` and asserts a summary of it, without its times, equals `expected`,
     then fails with ERR_REPORTER_MATCHED so a test of a failing run can tell a match from a mismatch.
-capability: Telo.Invocable
 extends: Test.Reporter
 schema:
   type: object
@@ -58,7 +57,6 @@ kind: Telo.Definition
 metadata:
   name: ExpectNoReport
   description: Asserts there is no file at `file`, then fails with ERR_REPORTER_MATCHED.
-capability: Telo.Invocable
 extends: Test.Reporter
 schema:
   type: object

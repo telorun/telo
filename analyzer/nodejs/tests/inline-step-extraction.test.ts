@@ -16,7 +16,7 @@ function definition(
   const doc = {
     kind: "Telo.Definition",
     metadata: { name, module: "demo" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema,
     ...extra,
   };
@@ -64,7 +64,7 @@ const taskDef = definition(
       helper: { "x-telo-ref": { kind: "demo.Task", use: "call" } },
     },
   },
-  { capability: "Telo.Invocable" },
+  { extends: "Telo.Operation" },
 );
 
 const DEFINITIONS = [sequenceDef, pipelineDef, stagedDef, filteredDef, taskDef];

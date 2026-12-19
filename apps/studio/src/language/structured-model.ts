@@ -113,7 +113,7 @@ function build(
               {
                 kind: node.canonicalKind ?? node.kind,
                 name: `${node.alias}.${node.name}`,
-                ...(node.capability ? { capability: node.capability } : {}),
+                ...(node.role ? { role: node.role } : {}),
               },
             ]
           : [],

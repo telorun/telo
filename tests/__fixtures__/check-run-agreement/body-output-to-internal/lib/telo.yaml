@@ -13,7 +13,7 @@ metadata: { name: check }
 ---
 kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

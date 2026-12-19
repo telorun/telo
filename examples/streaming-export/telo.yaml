@@ -103,7 +103,6 @@ metadata: { name: ndjson }
 # the SSE format's concern, not the handler's.
 kind: Telo.Definition
 metadata: { name: RowEvents }
-capability: Telo.Invocable
 extends: Codec.Encoder
 schema: { type: object, additionalProperties: false }
 resources:

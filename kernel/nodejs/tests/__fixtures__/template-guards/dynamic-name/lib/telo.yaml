@@ -6,20 +6,13 @@ metadata:
     Test fixture: a VALID library in the legacy spelling — a body entry named by
     an expression, dispatched by the `{ kind, name }` form carrying the same
     expression. Published artifacts look like this, so the kernel reads it.
-exports:
-  kinds:
-    - Op
-imports:
-  Run: ../../../../../../../modules/run
+exports: { kinds: [Op] }
+imports: { Run: ../../../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Op
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    name: { type: string }
+metadata: { name: Op }
+extends: Telo.Operation
+schema: { type: object, properties: { name: { type: string } } }
 resources:
   - kind: Run.Value
     metadata:

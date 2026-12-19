@@ -1,4 +1,4 @@
-import { CapabilityBadge } from "../shared/resource-badges";
+import { RoleBadge } from "../shared/resource-badges";
 import type { ViewProps } from "../types";
 import { matches, OutlineHead, OutlineSection } from "./outline-table";
 
@@ -9,7 +9,7 @@ import { matches, OutlineHead, OutlineSection } from "./outline-table";
  *  what fits. */
 export function KindTable({ viewData, query }: ViewProps & { query: string }) {
   const kinds = [...viewData.kinds.values()].filter((k) =>
-    !k.builtin && matches(query, k.fullKind, k.alias, k.kindName, k.capability),
+    !k.builtin && matches(query, k.fullKind, k.alias, k.kindName, k.role),
   );
 
   return (
@@ -20,7 +20,7 @@ export function KindTable({ viewData, query }: ViewProps & { query: string }) {
       emptyText="No kinds resolved"
     >
       <table className="w-full text-left text-sm">
-        <OutlineHead columns={["Kind", "Alias", "Capability"]} />
+        <OutlineHead columns={["Kind", "Alias", "Role"]} />
         <tbody>
           {kinds.map((k) => (
             <tr
@@ -30,7 +30,7 @@ export function KindTable({ viewData, query }: ViewProps & { query: string }) {
               <td className="py-1.5 pr-3 text-xs">{k.fullKind}</td>
               <td className="py-1.5 pr-3 text-xs">{k.alias}</td>
               <td className="py-1.5">
-                {k.capability && <CapabilityBadge capability={k.capability} />}
+                {k.role && <RoleBadge role={k.role} />}
               </td>
             </tr>
           ))}

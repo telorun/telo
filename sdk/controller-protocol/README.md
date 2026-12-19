@@ -2,7 +2,7 @@
 
 One JSON file per message, under `messages/`, read as one lexically ordered set —
 the order of the file names compared as UTF-8 bytes. A **message** is one
-operation of the Telo controller protocol: either a capability entry point a
+operation of the Telo controller protocol: either a lifecycle entry point a
 kernel calls on a controller, or an operation a controller may ask of a kernel
 while inside one.
 

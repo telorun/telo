@@ -18,7 +18,7 @@ const cel = (source: string) => makeTaggedSentinel("cel", source);
 const SEQUENCE = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "srv" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {

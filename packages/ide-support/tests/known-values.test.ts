@@ -12,19 +12,19 @@ import { buildHover } from "../src/hover/build-hover.js";
 
 const KNOWN = { "x-telo-known-values": { keysOf: "/catalog/names", description: "/description" } };
 
-const def = (name: string, capability: string, schema: object, extra: object = {}) =>
+const def = (name: string, role: string, schema: object, extra: object = {}) =>
   ({
     kind: "Telo.Definition",
     metadata: { name, module: "acme" },
-    capability,
+    extends: role,
     schema,
     ...extra,
   }) as unknown as ResourceDefinition;
 
-const CATALOG = def("Catalog", "Telo.Invocable", { type: "object" });
+const CATALOG = def("Catalog", "Telo.Operation", { type: "object" });
 const POLICY = def(
   "Policy",
-  "Telo.Invocable",
+  "Telo.Operation",
   {
     type: "object",
     properties: {
@@ -41,7 +41,7 @@ const POLICY = def(
   },
   { inputType: { type: "object", properties: { action: { type: "string", ...KNOWN } } } },
 );
-const GATE = def("Gate", "Telo.Invocable", {
+const GATE = def("Gate", "Telo.Operation", {
   type: "object",
   properties: {
     policy: { "x-telo-ref": { kind: "Acme.Policy", use: "call", inputs: "/inputs" } },

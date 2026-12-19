@@ -17,14 +17,14 @@ import {
 const connectionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "sql" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: {} },
 };
 
 const transactionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Transaction", module: "sql" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -40,7 +40,7 @@ const transactionDef = {
 const commandDef = {
   kind: "Telo.Definition",
   metadata: { name: "Command", module: "sql" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -61,7 +61,7 @@ const commandDef = {
 const callerDef = {
   kind: "Telo.Definition",
   metadata: { name: "Caller", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -73,7 +73,7 @@ const callerDef = {
 const routeDef = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: {
@@ -85,7 +85,7 @@ const routeDef = {
 const streamDef = {
   kind: "Telo.Definition",
   metadata: { name: "OnComplete", module: "record-stream" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -97,7 +97,7 @@ const streamDef = {
 const detachDef = {
   kind: "Telo.Definition",
   metadata: { name: "Detach", module: "run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -110,7 +110,7 @@ const detachDef = {
 const viewDef = {
   kind: "Telo.Definition",
   metadata: { name: "View", module: "cache" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -133,7 +133,7 @@ const viewDef = {
 const unionDef = {
   kind: "Telo.Definition",
   metadata: { name: "Union", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -146,7 +146,7 @@ const unionDef = {
 const legacyDef = {
   kind: "Telo.Definition",
   metadata: { name: "Legacy", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: { invoke: { "x-telo-ref": "telo.Invocable" } },
@@ -366,7 +366,7 @@ describe("zone projection — severity follows the edge's guarantee", () => {
     const consumerSetDef = {
       kind: "Telo.Definition",
       metadata: { name: "ConsumerSet", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: {
@@ -547,7 +547,7 @@ describe("zone projection — propagation", () => {
     const durableRunDef = {
       kind: "Telo.Definition",
       metadata: { name: "Run", module: "durable" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: {
@@ -563,7 +563,7 @@ describe("zone projection — propagation", () => {
     const sleepDef = {
       kind: "Telo.Definition",
       metadata: { name: "Sleep", module: "durable" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: {
@@ -610,7 +610,6 @@ describe("zone projection — extends-aware discharge", () => {
     const auditedTx = {
       kind: "Telo.Definition",
       metadata: { name: "AuditedTransaction", module: "audit" },
-      capability: "Telo.Invocable",
       extends: "sql.Transaction",
       schema: {
         type: "object",

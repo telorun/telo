@@ -3,5 +3,5 @@ metadata: { name: BranchShape }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: !if [a]

@@ -2,13 +2,14 @@ import type { ResourceDefinition } from "@telorun/sdk";
 import {
   controllerBearingAncestor,
   hasOwnControllerOrTemplate,
-  inheritedCapability,
+  kindRole,
   type DefResolver,
 } from "./extends-resolution.js";
 import { needTypeOf } from "./need-type.js";
 import { NEED_CONSTRAINTS, readRefSlot } from "./ref-slot.js";
 import { forEachRefSlotNode } from "./validate-ref-slots.js";
 import { kindScopeOf, printedKindOf, quoteWrittenKind } from "./kind-spelling.js";
+import { entryPointOf, roleRoster, type EntryPoint } from "./role-roster.js";
 
 /**
  * OBSERVING SLOTS — a reference slot whose `x-telo-ref` lists `observes`: the
@@ -16,30 +17,43 @@ import { kindScopeOf, printedKindOf, quoteWrittenKind } from "./kind-spelling.js
  * features present) and the kernel compares it with the need.
  *
  * The kernel can only demand that report at a moment the kind is bound to
- * reach, so `observes` is legal only on a kind whose effective capability has a
+ * reach, so `observes` is legal only on a kind whose role's entry point has a
  * DEADLINE in {@link OBSERVATION_DEADLINES} and whose instances a controller
  * serves (an abstract declares it as a contract its implementations inherit).
  * One table, read by `telo check`, by the kernel when it registers a definition
- * and by the kernel when it holds an instance to its deadline — a capability
+ * and by the kernel when it holds an instance to its deadline — an entry point
  * gains `observes` only by gaining an entry here.
  *
  * Browser-safe.
  */
 
 /** When an observation is due: `init` — when `init()` returns; `run` — when
- *  `run()` returns (the first, for a Runnable); `invoke` — when the first
+ *  `run()` returns (the first, for a task); `invoke` — when the first
  *  `invoke()` returns. */
 export type ObservationDeadline = "init" | "run" | "invoke";
 
-export const OBSERVATION_DEADLINES: Readonly<Record<string, ObservationDeadline>> = {
-  "Telo.Provider": "init",
-  "Telo.Service": "run",
-  "Telo.Runnable": "run",
-  "Telo.Invocable": "invoke",
+/** Each entry point's deadline: the first dispatch through it, and for a
+ *  provider the end of its creation. */
+export const OBSERVATION_DEADLINES: Readonly<Partial<Record<EntryPoint, ObservationDeadline>>> = {
+  provide: "init",
+  start: "run",
+  run: "run",
+  invoke: "invoke",
 };
 
-export function observationDeadline(capability: string | undefined): ObservationDeadline | undefined {
-  return capability ? OBSERVATION_DEADLINES[capability] : undefined;
+/** When an observation by a kind of `role` is due, read off the role's entry
+ *  point; undefined for a role with no moment one is due. */
+export function observationDeadline(role: string | undefined): ObservationDeadline | undefined {
+  const entryPoint = entryPointOf(role);
+  return entryPoint ? OBSERVATION_DEADLINES[entryPoint] : undefined;
+}
+
+/** The roles whose kinds observe, lexically sorted. */
+function observingRoles(): string[] {
+  return roleRoster()
+    .filter((entry) => entry.declarable && observationDeadline(entry.name) !== undefined)
+    .map((entry) => entry.name)
+    .sort();
 }
 
 export interface ObservesProblem {
@@ -215,12 +229,12 @@ function observingKindProblem(
   resolve: DefResolver,
 ): string | undefined {
   if (definition.kind === "Telo.Abstract") return undefined;
-  const capability = inheritedCapability(definition, resolve);
-  if (!observationDeadline(capability)) {
+  const role = kindRole(definition, resolve);
+  if (!observationDeadline(role)) {
     return (
-      `kind capability '${capability ?? "(none)"}' has no moment the observation is due — only ` +
-      `${Object.keys(OBSERVATION_DEADLINES).join(", ")} kinds observe. Hold a resource of a kind ` +
-      `that opens the fulfilment and observes at its own slot (a Telo.Provider) instead.`
+      `kind role '${role ?? "(none)"}' has no moment the observation is due — only kinds extending ` +
+      `${observingRoles().join(", ")} observe. Hold a resource of a kind that opens the fulfilment and ` +
+      `observes at its own slot (a Telo.Provider) instead.`
     );
   }
   const bearer = hasOwnControllerOrTemplate(definition)

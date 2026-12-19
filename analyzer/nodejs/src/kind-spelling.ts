@@ -65,6 +65,12 @@ export function printedModuleName(identity: string): string {
   return current?.moduleNameOf(identity) ?? identity;
 }
 
+/** What an import-anchored refusal of a defect written in `file` adds, in the
+ *  running analysis; empty outside one. */
+export function upgradeClauseAt(file: string): string {
+  return current?.upgradeClauseAt?.(file) ?? "";
+}
+
 /** A kind written in `scope`, named with its canonical name where they differ. */
 export function printWrittenKind(written: string, scope?: KindSpeller): string {
   return printKind(scope?.resolveKind(written) ?? written, scope, written);
@@ -84,6 +90,8 @@ export interface KindScopes {
   readonly rootModules: Set<string>;
   /** The registry's name reader (`AnalysisRegistry.moduleNameOf`). */
   readonly moduleNameOf: (identity: string) => string;
+  /** The registry's upgrade clause reader (`AnalysisRegistry.upgradeClauseAt`). */
+  readonly upgradeClauseAt?: (file: string) => string;
 }
 
 let current: KindScopes | undefined;

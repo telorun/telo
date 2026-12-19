@@ -41,8 +41,8 @@ port that did not exist a moment earlier and the socket is already accepting whi
 the user reads it.
 
 `RedirectAwait` is a separate kind rather than one kind with an operation
-discriminator: a `targets:` slot accepts a runnable or service and a step's `invoke:`
-accepts an invocable, so no single capability satisfies both.
+discriminator: the listener is a service, started and never called, the await is
+an operation a step calls, and a kind has exactly one role.
 
 ## A callback reaches its authorization by reference
 

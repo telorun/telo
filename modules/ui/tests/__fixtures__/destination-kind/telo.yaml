@@ -10,7 +10,6 @@ exports: { kinds: [Go] }
 ---
 kind: Telo.Definition
 metadata: { name: Go, description: Goes to the place a value names. }
-capability: Telo.Provider
 extends: Ui.Destination
 controllers: [pkg:telo/local/js?path=./go.mjs#Go]
 schema:

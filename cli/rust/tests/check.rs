@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 const CLEAN: &str = "kind: Telo.Application\nmetadata: { name: Clean }\n";
 
 /// The reference-form refusal of `analyzer/check-conformance/vectors/reference-form-target`.
-const REFUSED: &str = "kind: Telo.Application\nmetadata: { name: TargetApp }\ntargets:\n  - { invoke: { kind: Self.Greeter, name: greeter } }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n";
+const REFUSED: &str = "kind: Telo.Application\nmetadata: { name: TargetApp }\ntargets:\n  - { invoke: { kind: Self.Greeter, name: greeter } }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\ncontrollers: [pkg:npm/greeter@1.0.0]\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n";
 const REFUSED_MESSAGE: &str = "Telo.Application/TargetApp: object reference '{ kind, name }' at 'targets[0].invoke' is not supported; write it as '!ref greeter'";
 
 /// `telo` run in `dir`, with colour off and a cache of its own.
@@ -159,7 +159,7 @@ fn a_boot_entry_retried_as_a_step_is_a_host_refusal() {
     write(
         dir.path(),
         "retry.yaml",
-        b"kind: Telo.Application\nmetadata: { name: Retries }\ntargets:\n  - invoke: !ref greeter\n    retry: { attempts: 2 }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n",
+        b"kind: Telo.Application\nmetadata: { name: Retries }\ntargets:\n  - invoke: !ref greeter\n    retry: { attempts: 2 }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\ncontrollers: [pkg:npm/greeter@1.0.0]\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n",
     );
     let output = telo(dir.path(), &["check", "retry.yaml"]);
     assert_eq!(output.status.code(), Some(1));
@@ -170,7 +170,7 @@ fn a_boot_entry_retried_as_a_step_is_a_host_refusal() {
 }
 
 /// A library renaming `beforeMigrations:` to `prepare:` on its `Schema` kind.
-const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Store }\nexports: { kinds: [Schema] }\nmigrations:\n  STORE_BEFORE_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Schema, match: { type: object, required: [beforeMigrations] }, move: { /beforeMigrations: /prepare } }\n---\nkind: Telo.Definition\nmetadata: { name: Schema }\ncapability: Telo.Provider\ncontrollers: [pkg:cargo/acme-store?local_path=./rust#schema]\nschema: { type: object, properties: { prepare: { type: array } }, additionalProperties: false }\n";
+const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Store }\nexports: { kinds: [Schema] }\nmigrations:\n  STORE_BEFORE_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Schema, match: { type: object, required: [beforeMigrations] }, move: { /beforeMigrations: /prepare } }\n---\nkind: Telo.Definition\nmetadata: { name: Schema }\nextends: Telo.Provider\ncontrollers: [pkg:cargo/acme-store?local_path=./rust#schema]\nschema: { type: object, properties: { prepare: { type: array } }, additionalProperties: false }\n";
 
 fn consumer(schema_field: &str) -> String {
     format!("kind: Telo.Application\nmetadata: {{ name: Shop }}\nimports: {{ Db: ./store }}\n---\nkind: Db.Schema\nmetadata: {{ name: schema }}\n{schema_field}: []\n")
@@ -407,10 +407,10 @@ fn follows_a_moved_tag_and_removes_nothing() {
     assert_eq!(first.status.code(), Some(0), "{}{}", stdout(&first), stderr(&first));
     let before = indexed(&cache, &source).expect("the tag is indexed");
 
-    registry.publish("acme/lib", "1.0.0", owner, "---\nkind: Telo.Definition\nmetadata: { name: Gadget }\ncapability: Telo.Servise\n", &[]);
+    registry.publish("acme/lib", "1.0.0", owner, "---\nkind: Telo.Definition\nmetadata: { name: Gadget }\nextends: Telo.Template\n", &[]);
     let moved = telo(dir.path(), &["check", "-o", "json", "telo.yaml"]);
     assert_eq!(moved.status.code(), Some(1), "{}", stderr(&moved));
-    assert_eq!(envelope(&moved)["diagnostics"][0]["code"], json!("CAPABILITY_UNKNOWN"));
+    assert_eq!(envelope(&moved)["diagnostics"][0]["code"], json!("EXTENDS_NOT_DECLARABLE"));
 
     let after = indexed(&cache, &source).expect("the tag is indexed");
     assert_ne!(after, before);
@@ -428,7 +428,7 @@ fn concurrent_checks_and_runs_share_one_cache() {
             "acme/lib",
             "1.0.0",
             "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n",
-            "---\nkind: Telo.Definition\nmetadata:\n  name: Thing\n  description: !include-text NOTICE.txt\ncapability: Telo.Invocable\n",
+            "---\nkind: Telo.Definition\nmetadata:\n  name: Thing\n  description: !include-text NOTICE.txt\nextends: Telo.Operation\ncontrollers: [pkg:npm/thing@1.0.0]\n",
             &[support::Layer { role: "common", selector: None, files: vec![support::regular("NOTICE.txt", b"MIT\n")] }],
         )
         .pinned;
@@ -467,11 +467,11 @@ fn concurrent_checks_and_runs_share_one_cache() {
 /// `analyzer/nodejs/tests/__fixtures__/dependency-verdicts/`, relative to the repo root.
 const VERDICTS: &str = "analyzer/nodejs/tests/__fixtures__/dependency-verdicts";
 
-/// The capability defect of `dependency-verdicts/capability`, as `telo check` prints it at the
-/// library's own line.
-fn capability_line() -> String {
+/// The role defect of `dependency-verdicts/capability`, as `telo check` prints it at the library's
+/// own line.
+fn role_line() -> String {
     format!(
-        "{VERDICTS}/capability/telo.yaml:8:13  error  Telo.Definition 'Gadget': 'Telo.Servise' is not a capability. Did you mean 'Telo.Service'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.  CAPABILITY_UNKNOWN"
+        "{VERDICTS}/capability/telo.yaml:8:10  error  Telo.Definition/Gadget: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.  EXTENDS_NOT_DECLARABLE"
     )
 }
 
@@ -494,7 +494,7 @@ fn reports_a_path_imported_library_finding_at_its_own_line_once_however_deep() {
     for entry in ["capability-app.yaml", "chain.yaml"] {
         let output = check_at_root(&[entry]);
         assert_eq!(output.status.code(), Some(1), "{entry}: {}", stderr(&output));
-        assert_eq!(stdout(&output), format!("{}\n\n1 error\n", capability_line()), "{entry}");
+        assert_eq!(stdout(&output), format!("{}\n\n1 error\n", role_line()), "{entry}");
     }
 }
 
@@ -502,7 +502,7 @@ fn reports_a_path_imported_library_finding_at_its_own_line_once_however_deep() {
 fn reports_a_finding_several_paths_reach_once() {
     let output = check_at_root(&["capability-app.yaml", "chain.yaml", "capability/telo.yaml"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
-    assert_eq!(stdout(&output), format!("{}\n\n1 error\n", capability_line()));
+    assert_eq!(stdout(&output), format!("{}\n\n1 error\n", role_line()));
 }
 
 /// An application importing `library`, published to a loopback registry, by its pinned ref.
@@ -519,7 +519,7 @@ fn reports_a_published_library_error_as_a_warning_at_the_import_reaching_it() {
     let registry = support::TestRegistry::start(false);
     let dir = importing_published(
         &registry,
-        "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Router }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties: { handler: { x-telo-ref: { kind: Telo.Invocable, use: call } } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n",
+        "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\nextends: Telo.Operation\ncontrollers: [pkg:npm/greeter@1.0.0]\n---\nkind: Telo.Definition\nmetadata: { name: Router }\nextends: Telo.Operation\ncontrollers: [pkg:npm/router@1.0.0]\nschema:\n  type: object\n  properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: { kind: Self.Greeter, name: greeter }\n",
     );
     let output = telo(dir.path(), &["check", "--no-cache-write", "-o", "json", "telo.yaml"]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -541,7 +541,7 @@ fn keeps_the_entry_refusal_at_a_published_import_without_the_library_warning_it_
     let registry = support::TestRegistry::start(false);
     let dir = importing_published(
         &registry,
-        "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n---\nkind: Telo.Definition\nmetadata: { name: Gadget }\ncapability: Telo.Servise\n",
+        "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n---\nkind: Telo.Definition\nmetadata: { name: Gadget }\nextends: Telo.Template\n",
     );
     let output = telo(dir.path(), &["check", "--no-cache-write", "-o", "json", "telo.yaml"]);
     assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
@@ -550,6 +550,6 @@ fn keeps_the_entry_refusal_at_a_published_import_without_the_library_warning_it_
     let found = &payload["diagnostics"][0];
     assert_eq!(
         (found["severity"].clone(), found["code"].clone(), found["path"].clone()),
-        (json!("error"), json!("CAPABILITY_UNKNOWN"), json!("imports.Lib"))
+        (json!("error"), json!("EXTENDS_NOT_DECLARABLE"), json!("imports.Lib"))
     );
 }

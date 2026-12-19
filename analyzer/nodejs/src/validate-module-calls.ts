@@ -108,7 +108,7 @@ export function moduleCallDiagnostics(
         reported.add(call.name);
         push(
           "FUNCTION_UNRESOLVED",
-          `${prefix} '${call.name}', which names no function this module can reach. A CEL function is a resource declared with capability 'Telo.Callable' in the module '${receiver}' names; an imported one must also be listed in that library's 'exports.resources'. Here, ${resolution.reason}`,
+          `${prefix} '${call.name}', which names no function this module can reach. A CEL function is a resource of a kind extending 'Telo.Callable' in the module '${receiver}' names; an imported one must also be listed in that library's 'exports.resources'. Here, ${resolution.reason}`,
         );
         continue;
       case "not-exported":
@@ -124,7 +124,7 @@ export function moduleCallDiagnostics(
         reported.add(call.name);
         push(
           "FUNCTION_NOT_CALLABLE",
-          `${prefix} '${call.name}', which names the ${printKindFor(manifest, resolution.kind)} resource '${resolution.manifest.metadata?.name}' — its capability resolves to '${resolution.capability ?? "<none>"}', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step.`,
+          `${prefix} '${call.name}', which names the ${printKindFor(manifest, resolution.kind)} resource '${resolution.manifest.metadata?.name}' — its kind extends '${resolution.role ?? "<no role>"}', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step.`,
         );
         continue;
       case "resolved":

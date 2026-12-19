@@ -11,7 +11,7 @@ metadata:
     however a stream ends, and record a stream into a keyed, durable replay journal
     that a disconnected or restarted reader resumes from where it left off, tailing
     live, with retention and writer liveness.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The controllers read and build durations through the value domain (`isCelDuration`, `durationNanos`, `celDurationFromNanos`), which SDKs before 0.108.0 do not export; the resource dies at creation with a TypeError."
@@ -34,7 +34,7 @@ metadata:
   description: >-
     Projects a stream of mixed record types down to a stream of plain text, deciding
     per record type whether to emit a field, drop it, or fail the stream.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#ExtractTextController]
 inputType:
   kind: Telo.JsonSchema
@@ -100,7 +100,7 @@ kind: Telo.Definition
 metadata:
   name: Tee
   description: Fans one input stream out to two output branches, each receiving every item in order.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#TeeController]
 inputType:
   kind: Telo.JsonSchema
@@ -156,7 +156,7 @@ metadata:
     failed, cancelled or abandoned by its reader — with every record observed and
     how it ended. The handler still runs after a cancellation, so persisting a
     partial result never depends on the stream succeeding.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#EndHandlerController]
 inputType:
   kind: Telo.JsonSchema
@@ -194,7 +194,7 @@ schema:
     handler:
       title: Handler
       description: >-
-        Invocable or Runnable (e.g. a Run.Sequence) called exactly once when the
+        An operation or a task (e.g. a Telo.Sequence) called exactly once when the
         stream ends, with the arguments `inputs` maps.
       x-telo-ref: { kind: Telo.Executable, use: trigger.consumer, inputs: /inputs }
     inputs:
@@ -233,7 +233,7 @@ metadata:
       abandoned stream leaves no trace. Its replacement runs the handler on every
       ending and says which one it was.
     replacedBy: Self.EndHandler
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#OnCompleteController]
 inputType:
   kind: Telo.JsonSchema
@@ -261,10 +261,10 @@ schema:
     handler:
       title: Handler
       description: >-
-        Invocable or Runnable (e.g. a Run.Sequence) called once, after `input`
+        An operation (e.g. a Telo.Sequence) called once, after `input`
         completes normally, with `{ records, context }`. Not called if the input
         errors or the consumer cancels early.
-      x-telo-ref: { kind: Telo.Executable, use: trigger.consumer }
+      x-telo-ref: { kind: Telo.Operation, use: trigger.consumer }
   required: [handler]
   additionalProperties: false
 ---
@@ -278,7 +278,7 @@ metadata:
     an ordered log with gap-free ids, read as one consistent snapshot, written only
     by conditional updates that report a lost race instead of failing, scanned by
     age, and waited on for changes.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # The store in one process's memory: conditional writes are atomic because each
 # runs to completion on the event loop. Nothing survives a restart.
@@ -303,7 +303,7 @@ metadata:
     restart on a durable store, resumes exactly where it left off. Tracks whether
     each key is live, finished, failed, removed or abandoned by a writer that
     stopped sending heartbeats.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalController]
 schema:
   type: object
@@ -365,7 +365,7 @@ metadata:
     each record with an increasing id and marking the key finished or failed when
     the stream ends. Sends heartbeats while it runs, and can resume a recording whose
     writer failed or died, continuing its ids.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalSinkController]
 throws:
   codes:
@@ -439,7 +439,7 @@ metadata:
     so readers can attach at once and a later writer with the same name continues
     it. Can take over a recording whose writer failed or died, keeping its records,
     and reports the id of its last record and its recorded error.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalClaimController]
 throws:
   codes:
@@ -507,7 +507,7 @@ metadata:
     then following it live until it finishes — how a reconnecting client picks up
     exactly where it dropped. A failed stream re-raises its recorded error, and a
     removed or abandoned one says so with a distinct code.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalSourceController]
 # `throws:` is what the call raises; the returned stream's codes, which no
 # `catches:` for this call sees, are listed on `output`.
@@ -558,7 +558,7 @@ metadata:
     without waiting: whether it is live, finished, failed with its recorded error,
     removed or never written, the id of its last record, and a page of records from
     a given offset. Suits listing history or checking status.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalReadController]
 inputType:
   kind: Telo.JsonSchema
@@ -628,7 +628,7 @@ metadata:
     Removes one recorded stream by key: its records are deleted and readers are
     told it was removed rather than left waiting. Reports whether the key was
     removed or was never there; removing it twice reports removed again.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalRemovalController]
 inputType:
   kind: Telo.JsonSchema
@@ -666,7 +666,7 @@ metadata:
     journal's storage alone; the writer cancels its input and fails the recording
     as cancelled. Reports whether the request was recorded or the key had already
     ended, was never written or was removed.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalCancelController]
 inputType:
   kind: Telo.JsonSchema
@@ -709,7 +709,7 @@ metadata:
     finished or failed longer ago than the retention window, forgets removed streams
     once their removal is old enough, fails streams whose writer stopped sending
     heartbeats, and returns how many streams it removed. Run it on a schedule.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream.mjs&local_path=./nodejs/src/index.ts#JournalExpiryController]
 inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType:

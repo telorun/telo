@@ -138,7 +138,7 @@
         "additionalProperties": false
       }
     },
-    "description": "Run a Telo.Runnable or start a Telo.Service by name.",
+    "description": "Run a Telo.Task or start a Telo.Service by name.",
     "type": "object",
     "properties": {
       "instance": {

@@ -10,7 +10,7 @@ function carrier(matcherSchema: Record<string, unknown>, defs: Record<string, un
   const definition = {
     kind: "Telo.Definition",
     metadata: { name: "Request", module: "AcmeCarrier" },
-    capability: "Telo.Type",
+    extends: "Telo.Type",
     schema: {
       type: "object",
       $defs: {
@@ -40,7 +40,7 @@ const manifests = (carrierDef: ResourceManifest, routes: unknown): ResourceManif
     {
       kind: "Telo.Definition",
       metadata: { name: "Api", module: "AcmeServer" },
-      capability: "Telo.Mount",
+      extends: "Telo.Mount", controllers: ["pkg:npm/acme@1.0.0"],
       schema: {
         type: "object",
         properties: {

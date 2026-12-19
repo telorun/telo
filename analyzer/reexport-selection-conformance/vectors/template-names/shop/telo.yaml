@@ -6,11 +6,11 @@ exports:
 ---
 kind: Telo.Abstract
 metadata: { name: Ledger }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Checkout }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { ledger: { x-telo-ref: { kind: Self.Ledger, use: dependency } } }
@@ -25,7 +25,7 @@ invoke: !ref operation
 # Not exported: the code behind Checkout.
 kind: Telo.Definition
 metadata: { name: Placer }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

@@ -35,7 +35,7 @@ context:
 ---
 kind: Telo.Definition
 metadata: { name: Badge }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -144,7 +144,7 @@ with it is look it up, so anything but a path has no meaning there.
 kind: Telo.Definition
 metadata:
   name: Table
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

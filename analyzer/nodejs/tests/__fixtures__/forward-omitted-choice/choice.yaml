@@ -8,7 +8,7 @@ targets: [!ref show]
 ---
 kind: Telo.Definition
 metadata: { name: Door }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { open: { type: boolean } } }
 resources:
   - kind: Telo.Value
@@ -18,7 +18,7 @@ invoke: !ref v
 ---
 kind: Telo.Definition
 metadata: { name: Gate }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { open: { type: boolean } } }
 resources:
   - kind: Self.Door
@@ -28,7 +28,7 @@ invoke: !ref door
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { cfg: { type: object, properties: { open: { type: boolean } } } }

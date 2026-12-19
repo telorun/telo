@@ -44,7 +44,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Navigate }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -52,12 +53,14 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema: { type: object, additionalProperties: false, properties: { title: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false
@@ -69,7 +72,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Shelf }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
 schema:
   type: object
   additionalProperties: false

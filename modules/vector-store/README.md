@@ -10,12 +10,12 @@ The backend-pluggable vector index abstract for Telo. `VectorStore.Store` is the
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `VectorStore.Store` | Provider (abstract) | The backing index contract; satisfied by a concrete backend. |
-| `VectorStore.Record` | Invocable | Upsert vectors `{ id, vector, metadata }` (batch-first). |
-| `VectorStore.Match` | Invocable | Nearest-neighbour query → `{ matches: [{ id, score, metadata?, vector? }] }`. |
-| `VectorStore.Removal` | Invocable | Delete by `ids` and/or `metadataFilter`. |
+| `VectorStore.Record` | Operation | Upsert vectors `{ id, vector, metadata }` (batch-first). |
+| `VectorStore.Match` | Operation | Nearest-neighbour query → `{ matches: [{ id, score, metadata?, vector? }] }`. |
+| `VectorStore.Removal` | Operation | Delete by `ids` and/or `metadataFilter`. |
 
 ## Metadata filter
 
@@ -82,4 +82,4 @@ class MyStore implements VectorStoreHandle {
 }
 ```
 
-Declare the kind with `extends: VectorStore.Store` and a `Telo.Provider` capability, pointing `controllers` at your package. See `vector-store-memory` for a reference implementation.
+Declare the kind with `extends: VectorStore.Store` (a `Telo.Provider` through it), pointing `controllers` at your package. See `vector-store-memory` for a reference implementation.

@@ -9,7 +9,7 @@ metadata:
     An in-process vector index ranked by cosine, dot-product or euclidean similarity,
     held in the running process's memory with no external service to run. Suited to
     development, tests and small single-instance indexes.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { VectorStore: { source: ../vector-store, reexport: true } }
 exports: { kinds: [Store] }
 ---
@@ -20,7 +20,6 @@ metadata:
     Keeps a vector index in the process's own memory, ranked by a chosen similarity
     metric and pinned to a fixed vector length, optionally bounded by an entry count
     that evicts the oldest write. Nothing survives a restart.
-capability: Telo.Provider
 extends: VectorStore.Store
 controllers: [pkg:telo/local/js?path=./nodejs/vector-store-memory.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

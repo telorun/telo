@@ -24,7 +24,7 @@ const allClosed = () => false;
 const port = (slot: string, over: Partial<GraphPort> = {}): GraphPort => ({
   slot,
   refs: [],
-  capabilities: [],
+  roles: [],
   array: false,
   class: "flow",
   slots: [{ path: slot }],
@@ -127,7 +127,7 @@ describe("where a handle sits inside a box", () => {
 
 describe("the room a picked slot takes", () => {
   const picker = (over: Partial<GraphPort> = {}) =>
-    port("connection", { class: "holds", capabilities: ["Telo.Provider"], ...over });
+    port("connection", { class: "holds", roles: ["Telo.Provider"], ...over });
 
   it("gives a single hold one row and no socket — nothing docks on a select", () => {
     const n = node({ ports: [picker()] });
@@ -380,11 +380,11 @@ describe("where a box draws the slots written in it", () => {
   it("draws a schema slot naming an instance, and not one naming a type", () => {
     const navbar = node({
       ports: [
-        port("model", { class: "shape", capabilities: ["Telo.Type"], slots: [{ path: "model", target: "Todo" }] }),
+        port("model", { class: "shape", roles: ["Telo.Type"], slots: [{ path: "model", target: "Todo" }] }),
         port("items[].page", {
           class: "shape",
           array: true,
-          capabilities: ["Telo.Invocable"],
+          roles: ["Telo.Operation"],
           slots: [
             { path: "items[0].page", target: "home" },
             { path: "items[1].page", target: "status" },

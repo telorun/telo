@@ -15,7 +15,6 @@ kind: Telo.Definition
 metadata:
   name: WeekFilter
   description: A filter bar control narrowing a list to one whole week of a date property.
-capability: Telo.Invocable
 extends: Ui.Filter
 controllers: [pkg:telo/local/js?path=./weeks.mjs#WeekFilter]
 schema:

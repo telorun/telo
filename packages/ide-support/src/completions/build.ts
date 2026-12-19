@@ -1,6 +1,4 @@
 import {
-  capabilityDescription,
-  declarableCapabilities,
   parseToAst,
   type AnalysisRegistry,
   type AstDocument,
@@ -248,17 +246,6 @@ function valueSuggestions(
   return out;
 }
 
-/** The declarable roles of the analyzer's capability roster — exactly what the
- *  `capability:` enum accepts — each with its entry's description. */
-function capabilityCompletions(): CompletionResult[] {
-  return declarableCapabilities().map((cap) => ({
-    label: cap,
-    kind: "enumMember",
-    detail: "Telo capability",
-    documentation: capabilityDescription(cap),
-  }));
-}
-
 export async function buildCompletions(
   text: string,
   line: number,
@@ -282,7 +269,6 @@ export async function buildCompletions(
   if (ctx.type === "kind") {
     return kindCompletions(registry, ctx.docKind, ctx.yamlPath, ctx.replaceRange, text, ctx.container);
   }
-  if (ctx.type === "capability") return capabilityCompletions();
   if (ctx.type === "value-tag") return valueTagCompletions(ctx, registry);
   if (ctx.type === "module-file") {
     return moduleFileCompletions(

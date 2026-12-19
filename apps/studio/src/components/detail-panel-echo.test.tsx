@@ -31,8 +31,8 @@ const viewData = {
     imports: [],
   },
   kinds: new Map([
-    ["Run.Loop", { fullKind: "Run.Loop", schema: loopSchema, capability: "Telo.Runnable" }],
-    ["Sql.Query", { fullKind: "Sql.Query", schema: { type: "object", properties: {} }, capability: "Telo.Invocable" }],
+    ["Run.Loop", { fullKind: "Run.Loop", schema: loopSchema, role: "Telo.Task" }],
+    ["Sql.Query", { fullKind: "Sql.Query", schema: { type: "object", properties: {} }, role: "Telo.Operation" }],
   ]),
   importedConfig: new Map(),
   sourceFiles: [],

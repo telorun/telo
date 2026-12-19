@@ -7,7 +7,7 @@ sidebar_label: WebSearch.Engine
 
 > Examples assume this module is imported under the alias `WebSearch`. Substitute your own alias if you import it under a different name.
 
-`WebSearch.Engine` is an abstract `Telo.Invocable`: the contract every web search engine implements. It has no implementation of its own. An engine module declares a kind with `extends: WebSearch.Engine`, and the application declares that kind.
+`WebSearch.Engine` is an abstract `Telo.Operation`: the contract every web search engine implements. It has no implementation of its own. An engine module declares a kind with `extends: WebSearch.Engine`, and the application declares that kind.
 
 Type a slot against this abstract when it should accept any engine: a library's `resources:` entry (`engine: { kind: WebSearch.Engine }`), a template's reference slot, a blueprint's input. Declare the engine's own kind only where the engine is chosen.
 

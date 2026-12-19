@@ -8,7 +8,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 resources:
   - !if
@@ -22,7 +22,7 @@ resources:
     else:
       kind: Telo.Sequence
       steps: [{ name: idle, value: 0 }]
-run: !ref steps
+targets: [!ref steps]
 ---
 kind: BodyChoiceRequirement.Job
 metadata: { name: job }

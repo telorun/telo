@@ -1,6 +1,0 @@
-kind: Telo.Library
-metadata: { name: StoreLib }
----
-kind: Telo.Abstract
-metadata: { name: Store }
-capability: Telo.Invocable

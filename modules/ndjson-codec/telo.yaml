@@ -10,7 +10,7 @@ metadata:
     JSON document per line, the usual shape for line-oriented log and event feeds that
     a consumer can read incrementally. Encoding only for now; decoding is not yet
     implemented.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder] }
 ---
@@ -25,7 +25,6 @@ metadata:
     Encodes each record of a stream as one line of JSON bytes. If the source fails
     mid-stream it emits a final error record, so consumers always see a well-formed
     line-delimited stream.
-capability: Telo.Invocable
 extends: Codec.Encoder
 controllers: [pkg:telo/local/js?path=./nodejs/ndjson-codec.mjs&local_path=./nodejs/src/index.ts#EncoderController]
 schema: { type: object, additionalProperties: false }

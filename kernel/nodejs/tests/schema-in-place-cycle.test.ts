@@ -20,7 +20,7 @@ describe("a schema recursing in place", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Holder", module: "Acme" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: { anyOf: [{ $ref: "#" }] },
       } as any),
     ).toThrow(

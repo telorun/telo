@@ -10,7 +10,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Pipeline }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties: { steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } } }

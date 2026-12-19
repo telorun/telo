@@ -13,34 +13,33 @@ kind: Telo.JsonSchema
 metadata: { name: Outer }
 schema: !if
   if: !cel "variables.flag1"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: object }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Inner }
 schema: !if
   if: !cel "variables.flag2"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Leaf }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Leaf]
 schema:
   type: object
-  properties:
-    target: { x-telo-ref: { kind: Telo.Service, use: dependency } }
+  properties: { target: { x-telo-ref: { kind: Telo.Service, use: dependency } } }
 ---
 kind: Telo.Definition
 metadata: { name: Middle }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Middle]
 schema: { type: object, properties: { child: { $ref: "telo://Self/Inner" } } }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
 schema: { type: object, properties: { handler: { $ref: "telo://Self/Outer" } } }
 ---

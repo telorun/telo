@@ -14,7 +14,7 @@ What it does not do: keep earlier revisions, open two drafts on one layer, or me
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `GraphLayersDraftsPostgres.NodeTable` | Provider | A `Postgres.Table` for one node type: `table`, `key`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |
 | `GraphLayersDraftsPostgres.RelationshipTable` | Provider | A `Postgres.Table` for one relationship type: `table`, `sourceColumn`, `targetColumn`, `columns`, optional `indexes`, `checks`, `renamedFrom`. |

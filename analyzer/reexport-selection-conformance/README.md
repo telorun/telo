@@ -35,7 +35,7 @@ A computed name already exported — by an own kind, a written `exports` entry o
 
 ## Vectors
 
-- `operation` — a single-valued slot brings its kind, with the shapes it names (a contract's `!ref` and a `$ref`); a list slot, a capability-typed slot, an unrelated kind and an unexported shape bring nothing.
+- `operation` — a single-valued slot brings its kind, with the shapes it names (a contract's `!ref` and a `$ref`); a list slot, a role-typed slot, an unrelated kind and an unexported shape bring nothing.
 - `closed-variant`, `closed-variant-own-variant` — the contract's variants of an abstract the library's slot takes, brought only while the library declares none of its own.
 - `zone` — a requirement at the schema root and one at a field bring their kinds; a kindless one brings nothing.
 - `two-hops` — the trail's slot brings a plan extending another contract's abstract, which makes that module a contract and brings its zone-requiring kind; a kind whose slot takes the workflow joins in turn; a kind sharing a module and nothing else is not brought.

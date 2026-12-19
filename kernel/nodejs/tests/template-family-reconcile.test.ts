@@ -34,7 +34,7 @@ tracing:
 ---
 kind: Telo.Definition
 metadata: { name: Values }
-capability: Telo.Service
+extends: Telo.Provider
 schema:
   type: object
   required: [items]
@@ -46,7 +46,9 @@ schema:
         required: [text]
         properties:
           text: { type: string }
+provide: !ref answer
 resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: {} }
   - !for-each
     metadata: { name: vals }
     in: !cel "self.items"

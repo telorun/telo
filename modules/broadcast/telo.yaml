@@ -11,7 +11,7 @@ metadata:
     subscription whose topic patterns match runs its handler. Delivery is live and
     at most once, with nothing stored; a subscription is told when messages may
     have been missed, so it can re-read its source of truth.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "The memory channel is keyed by `ctx.kernelInstanceId`, first provided by 0.130.0; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -37,7 +37,7 @@ metadata:
     on it. A message is delivered at most once and never stored, so a subscription
     that was not connected when it was sent never receives it; a subscription whose
     connection dropped, or that fell behind, is told that messages may be missing.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [name, messageType]
@@ -91,7 +91,7 @@ metadata:
     type and the topic against the topic grammar; a message over the channel's size
     bound is refused and one the channel cannot send is a retryable failure.
     Delivery is at most once, so nothing confirms that anyone received it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/broadcast.mjs&local_path=./nodejs/src/index.ts#Publish]
 throws:
   codes:
@@ -154,7 +154,7 @@ metadata:
     an invalid message is logged and reported, never stops it; a gap, when
     messages may have been missed, runs a hook. Live only: it stores nothing and
     releases everything when stopped.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/broadcast.mjs&local_path=./nodejs/src/index.ts#Subscription]
 schema:
   type: object

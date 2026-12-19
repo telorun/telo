@@ -138,7 +138,7 @@
         "additionalProperties": false
       }
     },
-    "description": "Run the instance — a Telo.Service's start or a Telo.Runnable's body.",
+    "description": "Run the instance — a Telo.Service's start or a Telo.Task's body.",
     "type": "object",
     "properties": {
       "instance": {

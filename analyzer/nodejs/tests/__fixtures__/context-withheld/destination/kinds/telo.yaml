@@ -8,7 +8,7 @@ exports: { kinds: [Destination, Go, Listing, Page] }
 ---
 kind: Telo.Abstract
 metadata: { name: Destination }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   x-telo-context:
@@ -27,7 +27,7 @@ schema: { type: object, properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Listing }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -41,7 +41,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

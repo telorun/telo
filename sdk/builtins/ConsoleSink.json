@@ -4,7 +4,6 @@
     "name": "ConsoleSink",
     "description": "Writes structured log records to standard error or standard output, as pretty text for a terminal or as JSON lines for a collector, with optional colour. The zero-configuration destination every runtime provides."
   },
-  "capability": "Telo.Sink",
   "extends": "Telo.LogSink",
   "schema": {
     "type": "object",

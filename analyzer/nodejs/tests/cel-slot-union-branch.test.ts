@@ -12,7 +12,7 @@ function typeErrors(branches: Record<string, unknown>[], item: Record<string, un
     {
       kind: "Telo.Definition",
       metadata: { name: "Pick", module: "app" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: { list: { type: "array", "x-telo-eval": "compile", items: { anyOf: branches } } },

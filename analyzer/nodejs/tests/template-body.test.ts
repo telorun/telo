@@ -17,7 +17,7 @@ const cel = (source: string) => ({ __tagged: true, engine: "cel", source });
 const queryKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Query", module: "sql" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -30,14 +30,14 @@ const queryKind: ResourceManifest = {
 const connectionKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "sql" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
 const apiKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -45,7 +45,7 @@ function template(overrides: Record<string, unknown>): ResourceManifest {
   return {
     kind: "Telo.Definition",
     metadata: { name: "Op", module: "lib" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: { type: "object", properties: { name: { type: "string" } } },
     resources: [{ kind: "sql.Query", metadata: { name: "query" }, sql: "SELECT 1" }],
     invoke: ref("query"),
@@ -148,7 +148,7 @@ describe("template body: dispatch slots", () => {
     // The kernel tests METHOD PRESENCE at dispatch, so a declared capability
     // says nothing about whether a dispatch works. A rule here rejected
     // `Ai.Buffered`, a shipping module dispatching `invoke:` to a
-    // `Run.Sequence` — declared `Telo.Runnable`, and implementing `invoke()`
+    // `Run.Sequence` — declared `Telo.Task`, and implementing `invoke()`
     // over an inputs/outputs contract, which runs correctly.
     const diags = analyze(
       queryKind,
@@ -223,7 +223,7 @@ describe("template body: reference slots inside entries", () => {
     const routerKind = {
       kind: "Telo.Definition",
       metadata: { name: "Router", module: "sql" },
-      capability: "Telo.Mount",
+      extends: "Telo.Mount",
       schema: {
         type: "object",
         properties: {
@@ -265,7 +265,7 @@ describe("template body: reference slots inside entries", () => {
     const treeKind = {
       kind: "Telo.Definition",
       metadata: { name: "Tree", module: "sql" },
-      capability: "Telo.Mount",
+      extends: "Telo.Mount",
       schema: {
         type: "object",
         properties: { children: { type: "array", items: { $ref: "#/$defs/Node" } } },
@@ -302,7 +302,7 @@ describe("template body: reference slots inside entries", () => {
     const routerKind = {
       kind: "Telo.Definition",
       metadata: { name: "Router", module: "sql" },
-      capability: "Telo.Mount",
+      extends: "Telo.Mount",
       schema: {
         type: "object",
         properties: {

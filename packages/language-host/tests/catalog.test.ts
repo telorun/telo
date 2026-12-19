@@ -19,7 +19,7 @@ describe("the version catalog", () => {
   it("offers spoken, released, current versions and always the bundled one", async () => {
     const registry = await fakeRegistry(["0.103.0", "0.104.0"], {
       "0.101.0": { dist: { tarball: "t", integrity: "sha512-x" } },
-      "0.105.0": { teloEditorProtocol: 3, dist: { tarball: "t", integrity: "sha512-x" } },
+      "0.105.0": { teloEditorProtocol: 4, dist: { tarball: "t", integrity: "sha512-x" } },
       "0.106.0-rc.1": { teloEditorProtocol: 2, dist: { tarball: "t", integrity: "sha512-x" } },
       "0.107.0": { teloEditorProtocol: 2, deprecated: "broken", dist: { tarball: "t", integrity: "sha512-x" } },
     });

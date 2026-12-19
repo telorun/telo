@@ -14,7 +14,7 @@ Use the SDK when building or extending Telo modules. It is not the kernel itself
 
 ## Errors
 
-Telo distinguishes two kinds of failure from an `Invocable` / `Runnable`:
+Telo distinguishes two kinds of failure from an operation or a task:
 
 - **Operational failures** — plain `Error` or `RuntimeError` throws. Propagate to the kernel's infrastructure layer (HTTP → Fastify 5xx, sequence → bubbles up). These represent bugs or environment failure.
 - **Domain failures** — `InvokeError` throws. Part of the invocable's public contract. Route handlers match on `error.code` via `catches:` entries; sequences handle them in `try`/`catch`.
@@ -40,7 +40,7 @@ Controllers that throw `InvokeError` **must** declare their codes in their `Telo
 ```yaml
 kind: Telo.Definition
 metadata: { name: VerifyToken }
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     UNAUTHORIZED: { description: Missing or invalid token. }

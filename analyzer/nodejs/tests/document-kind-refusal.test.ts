@@ -82,7 +82,7 @@ it("refuses a scope member whose kind is not text", async () => {
 
 it("refuses a template body's entry, scope member and step invoke whose kind is not text", async () => {
   const text =
-    `${APPLICATION}---\nkind: Telo.Definition\nmetadata: { name: Op }\ncapability: Telo.Invocable\nschema: { type: object }\n` +
+    `${APPLICATION}---\nkind: Telo.Definition\nmetadata: { name: Op }\nextends: Telo.Operation\nschema: { type: object }\n` +
     "resources:\n  - { kind: 5, metadata: { name: x } }\n  - kind: Telo.Sequence\n    metadata: { name: seq }\n" +
     "    with:\n      - { kind: true, metadata: { name: m } }\n    steps:\n      - { name: a, invoke: { kind: [A.B] } }\n" +
     "invoke: !ref seq\n";

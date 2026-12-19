@@ -15,7 +15,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Scoped }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }

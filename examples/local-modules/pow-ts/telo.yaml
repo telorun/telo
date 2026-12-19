@@ -20,7 +20,7 @@ metadata:
     nonce in decimal has at least `difficulty` leading zero bits. Returns the
     nonce, the hash in hex and the search time in milliseconds; each extra bit
     doubles the expected work.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/pow-ts.mjs&local_path=./nodejs/src/index.ts#Mine]
 schema: { type: object, additionalProperties: false }
 inputType:

@@ -8,7 +8,7 @@ imports: { Kinds: ../resource-inputs/optional/kinds }
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object, properties: {} }
 resources:
   - { kind: Kinds.Store, metadata: { name: store }, label: store }

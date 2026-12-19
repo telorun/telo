@@ -1,17 +1,13 @@
 # One server or two, decided by the consumer's ports; mirrored conditions
 # pair `admin` with the `targets:` item that names it.
 kind: Telo.Library
-metadata:
-  name: Servers
-imports:
-  Http: ../../../../../modules/http-server
-exports:
-  kinds: [Service, Mirrored, Unrelated, Negated]
+metadata: { name: Servers }
+imports: { Http: ../../../../../modules/http-server }
+exports: { kinds: [Service, Mirrored, Unrelated, Negated] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Service
-capability: Telo.Service
+metadata: { name: Service }
+extends: Telo.Service
 schema:
   type: object
   required: [port, adminPort, api, admin]
@@ -39,9 +35,8 @@ targets:
         - { path: /, mount: !cel "self.admin" }
 ---
 kind: Telo.Definition
-metadata:
-  name: Mirrored
-capability: Telo.Service
+metadata: { name: Mirrored }
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -63,9 +58,8 @@ targets:
     then: !ref adminServer
 ---
 kind: Telo.Definition
-metadata:
-  name: Unrelated
-capability: Telo.Service
+metadata: { name: Unrelated }
+extends: Telo.Service
 schema:
   type: object
   properties:
@@ -87,9 +81,8 @@ targets:
     then: !ref adminServer
 ---
 kind: Telo.Definition
-metadata:
-  name: Negated
-capability: Telo.Service
+metadata: { name: Negated }
+extends: Telo.Service
 schema:
   type: object
   properties:

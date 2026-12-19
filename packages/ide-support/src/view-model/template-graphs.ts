@@ -1,6 +1,6 @@
 import {
-  inheritedCapability,
   isModuleKind,
+  kindRole,
   moduleIdentityOfDocument,
   templateModule,
   type AnalysisRegistry,
@@ -34,8 +34,8 @@ export function templateGraphOf(
     (m) => isModuleKind(m.kind) && (!module || moduleIdentityOfDocument(m) === module),
   );
   const asDefinition = definition as unknown as ResourceDefinition;
-  const capability = inheritedCapability(asDefinition, registry.resolverForDefinition(asDefinition));
-  const body = templateModule(definition, moduleDoc, analysis.manifests, capability);
+  const role = kindRole(asDefinition, registry.resolverForDefinition(asDefinition));
+  const body = templateModule(definition, moduleDoc, analysis.manifests, role);
   const manifests = [...body.resources, body.root];
   const bodyAnalysis = registry.analysisOf(manifests);
   const graph = bodyAnalysis.moduleGraph(registry.moduleGraphDeps(manifests, body.options), body.options);
@@ -43,7 +43,7 @@ export function templateGraphOf(
     kindId,
     name: definition.metadata?.name as string,
     ...(module ? { module } : {}),
-    ...(capability ? { capability } : {}),
+    ...(role ? { role } : {}),
     definition: withSourceUris(definition, uriOfSource) as Record<string, unknown>,
     graph: moduleGraphData(graph),
     outputRefusals: outputRefusalsOf(bodyAnalysis, outputSlots, outputCandidates(body.resources)),

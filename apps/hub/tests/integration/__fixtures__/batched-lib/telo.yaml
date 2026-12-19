@@ -1,0 +1,26 @@
+kind: Telo.Library
+metadata:
+  name: BatchedFixture
+  version: 1.0.0
+  description: Five contracts, more than one embeddings request carries.
+exports: { kinds: [Alpha, Bravo, Charlie, Delta, Echo] }
+---
+kind: Telo.Abstract
+metadata: { name: Alpha, description: The alpha contract. }
+extends: Telo.Operation
+---
+kind: Telo.Abstract
+metadata: { name: Bravo, description: The bravo contract. }
+extends: Telo.Operation
+---
+kind: Telo.Abstract
+metadata: { name: Charlie, description: The charlie contract. }
+extends: Telo.Operation
+---
+kind: Telo.Abstract
+metadata: { name: Delta, description: The delta contract. }
+extends: Telo.Operation
+---
+kind: Telo.Abstract
+metadata: { name: Echo, description: The echo contract. }
+extends: Telo.Operation

@@ -30,7 +30,7 @@ talks about:
 kind: Telo.Definition
 metadata:
   name: Table
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

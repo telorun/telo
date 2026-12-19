@@ -54,8 +54,8 @@ export interface RunOptions {
  * buffered (`Shell.Command`) or streamed (`Shell.CommandStream`) — exactly one
  * per call. The host owns all composition (shell/argv resolution, env merge,
  * resolving the per-call cwd over its own) so the operations stay
- * backend-agnostic. (Named `exec`, not `run`, to avoid the Runnable
- * capability's reserved `run()`.)
+ * backend-agnostic. (Named `exec`, not `run`, to avoid a task's
+ * entry point, `run()`.)
  */
 export interface ShellHost {
   exec(spec: CommandSpec, options: RunOptions, ctx?: InvokeContext): ExecutionHandle;

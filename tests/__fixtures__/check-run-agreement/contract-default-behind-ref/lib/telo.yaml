@@ -15,46 +15,31 @@ metadata:
   description: >-
     Fixture library whose kinds declare an input by reference to a node carrying
     a default, or to a node whose property carries one.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  resources: [callLocal, callNamed]
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [callLocal, callNamed] }
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Depth
-schema:
-  type: integer
-  default: 3
+metadata: { name: Depth }
+schema: { type: integer, default: 3 }
 ---
 kind: Telo.Definition
-metadata:
-  name: LocalTarget
-capability: Telo.Invocable
+metadata: { name: LocalTarget }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [depth]
-    properties:
-      depth: { $ref: "#/$defs/Depth" }
-    $defs:
-      Depth:
-        type: integer
-        default: 3
-schema:
-  type: object
+    properties: { depth: { $ref: "#/$defs/Depth" } }
+    $defs: { Depth: { type: integer, default: 3 } }
+schema: { type: object }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
-metadata:
-  name: NamedTarget
-capability: Telo.Invocable
+metadata: { name: NamedTarget }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -62,62 +47,45 @@ inputType:
     required: [depth]
     properties:
       depth: !ref Depth
-schema:
-  type: object
+schema: { type: object }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
-metadata:
-  name: OptionsTarget
-capability: Telo.Invocable
+metadata: { name: OptionsTarget }
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     required: [options]
-    properties:
-      options: { $ref: "#/$defs/Options" }
+    properties: { options: { $ref: "#/$defs/Options" } }
     $defs:
       Options:
         type: object
         required: [depth]
-        properties:
-          depth:
-            type: integer
-            default: 3
-schema:
-  type: object
+        properties: { depth: { type: integer, default: 3 } }
+schema: { type: object }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Self.LocalTarget
-metadata:
-  name: localTarget
+metadata: { name: localTarget }
 ---
 kind: Self.NamedTarget
-metadata:
-  name: namedTarget
+metadata: { name: namedTarget }
 ---
 kind: Run.Sequence
-metadata:
-  name: callLocal
+metadata: { name: callLocal }
 steps:
   - name: call
     invoke: !ref localTarget
     inputs: {}
 ---
 kind: Run.Sequence
-metadata:
-  name: callNamed
+metadata: { name: callNamed }
 steps:
   - name: call
     invoke: !ref namedTarget

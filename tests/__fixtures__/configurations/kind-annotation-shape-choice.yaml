@@ -17,7 +17,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Column }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Column]
 schema:
   type: object
@@ -29,7 +29,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Tile }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Tile]
 schema:
   type: object

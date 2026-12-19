@@ -41,7 +41,6 @@ file: ":memory:"
 # a call to the `wait` tool first, text once the call has a result.
 kind: Telo.Definition
 metadata: { name: CountingModel }
-capability: Telo.Invocable
 extends: Ai.ModelStream
 schema:
   type: object

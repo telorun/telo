@@ -26,7 +26,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Ledger }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [connection, schema, book]
@@ -45,7 +45,8 @@ resources:
     connection: !cel "self.connection"
     schema: !cel "self.schema"
     nodes: [!ref entry]
-provide: !ref store
+  - { kind: Telo.Value, metadata: { name: built }, value: true }
+provide: !ref built
 ---
 kind: SQLite.Connection
 metadata: { name: db }

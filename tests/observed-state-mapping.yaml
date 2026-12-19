@@ -24,7 +24,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Tally }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 status: { type: object, properties: { total: { type: integer } } }
 resources:
@@ -53,7 +53,7 @@ steps:
 # from each call through the child context's invoke path.
 kind: Telo.Definition
 metadata: { name: Counted }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: {} }
 status: { type: object, properties: { total: { type: integer } } }
 resources:
@@ -69,7 +69,7 @@ metadata: { name: counted }
 # first invocation, from the reading the provider reported once built.
 kind: Telo.Definition
 metadata: { name: Sourced }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: {} }
 status: { type: object, properties: { value: { type: string } } }
 resources:
@@ -105,7 +105,7 @@ steps:
 # Integers the mapping computes are published as the integers `status:` declares.
 kind: Telo.Definition
 metadata: { name: Arith }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 status:
   type: object
@@ -134,7 +134,7 @@ steps:
 # A family whose loop yields nothing is an empty map, read at once.
 kind: Telo.Definition
 metadata: { name: Jobs }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   properties: { jobs: { type: object, additionalProperties: { type: string } } }

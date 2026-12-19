@@ -5,5 +5,6 @@ exports: { kinds: [Pin] }
 ---
 kind: Telo.Definition
 metadata: { name: Pin }
-capability: Telo.Invocable
-schema: { type: object, additionalProperties: false, properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: dependency } } } }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { target: { x-telo-ref: { kind: Telo.Operation, use: dependency } } } }

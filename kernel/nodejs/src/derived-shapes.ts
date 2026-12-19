@@ -13,10 +13,10 @@ import type { ResourceContextImpl } from "./resource-context.js";
  */
 export function registerDerivedShape(
   resource: ResourceManifest,
-  effective: { capability?: string; schema?: unknown } | undefined,
+  effective: { role?: string; schema?: unknown } | undefined,
   ctx: ResourceContextImpl,
 ): void {
-  if (effective?.capability !== "Telo.Type") return;
+  if (effective?.role !== "Telo.Type") return;
   const root = effective.schema;
   if (!root || typeof root !== "object" || !(SYNTHESIZED_SCHEMA in root)) return;
   const module = resource.metadata?.module;

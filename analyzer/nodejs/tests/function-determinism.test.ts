@@ -66,7 +66,7 @@ body: !cel "now() - at > duration('1h')"
 ---
 kind: Telo.Definition
 metadata: { name: SecureEquals }
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: a
@@ -85,7 +85,7 @@ ${extra}`;
 const priceKind = (condition: string) => `---
 kind: Telo.Definition
 metadata: { name: Price }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -160,7 +160,7 @@ describe("a referrer-rule condition calling a module function", () => {
         `---
 kind: Telo.Definition
 metadata: { name: Rate }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -181,7 +181,7 @@ bps: 0
 ---
 kind: Telo.Definition
 metadata: { name: Invoice }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -219,7 +219,7 @@ body: !cel "string(now())"
 ---
 kind: Telo.Definition
 metadata: { name: Label }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -252,7 +252,7 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: Label }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -301,7 +301,7 @@ describe("a module call inside an idempotent region", () => {
       `---
 kind: Telo.Definition
 metadata: { name: Unmarked }
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: key
     schema: { type: string }
@@ -315,7 +315,7 @@ metadata: { name: unmarked }
 ---
 kind: Telo.Definition
 metadata: { name: Marked }
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - name: key
@@ -339,7 +339,7 @@ body: !cel "Self.unmarked(key)"
 ---
 kind: Telo.Definition
 metadata: { name: Write }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - ${NATIVE}#Write
 ---
@@ -348,7 +348,7 @@ metadata: { name: write }
 ---
 kind: Telo.Definition
 metadata: { name: Once }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -400,7 +400,7 @@ metadata: { name: Crypto, version: 0.1.0 }
 ---
 kind: Telo.Abstract
 metadata: { name: Signer }
-capability: Telo.Callable
+extends: Telo.Callable
 params:
   - name: key
     schema: { type: string }
@@ -411,13 +411,12 @@ returns:
 ---
 kind: Telo.Abstract
 metadata: { name: StableSigner }
-capability: Telo.Callable
 extends: Self.Signer
 deterministic: true
 ---
 kind: Telo.Definition
 metadata: { name: Verifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -498,7 +497,7 @@ body: !cel "uuidv4()"
 ---
 kind: Telo.Definition
 metadata: { name: Link }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -520,7 +519,7 @@ format: uri
 ---
 kind: Telo.Definition
 metadata: { name: Page }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -558,7 +557,7 @@ metadata: { name: Spliced, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Shaped }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

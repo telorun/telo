@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "KIND_ROLE_MISSING",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract/Store: reaches no role — extend one, or make it a named shape",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Store"
+        },
+        "filePath": "telo.yaml",
+        "path": ""
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 0
+        },
+        "end": {
+          "line": 7,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "KIND_ROLE_MISSING",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Greeter: reaches no role — extend one, or make it a named shape",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Greeter"
+        },
+        "filePath": "telo.yaml",
+        "path": ""
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 0
+        },
+        "end": {
+          "line": 3,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_ROLE_MISSING] Telo.Definition/Greeter: reaches no role — extend one, or make it a named shape\n  [KIND_ROLE_MISSING] Telo.Abstract/Store: reaches no role — extend one, or make it a named shape"
+}

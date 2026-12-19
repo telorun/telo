@@ -11,7 +11,7 @@ exports: { kinds: [Probe] }
 ---
 kind: Telo.Definition
 metadata: { name: Probe, description: Runs one query on the connection its holder names. }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

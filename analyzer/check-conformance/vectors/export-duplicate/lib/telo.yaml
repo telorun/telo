@@ -4,7 +4,7 @@ exports: { kinds: [Shape, Shape], resources: [Item, Item] }
 ---
 kind: Telo.Definition
 metadata: { name: Shape }
-capability: Telo.Type
+extends: Telo.Type
 ---
 kind: Telo.JsonSchema
 metadata: { name: Item }

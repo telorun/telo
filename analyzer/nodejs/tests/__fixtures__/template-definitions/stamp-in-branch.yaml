@@ -3,7 +3,7 @@ metadata: { name: StampInBranch }
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { fast: { type: boolean } } }
 resources:
   - kind: Telo.Sequence

@@ -64,7 +64,7 @@ function viewDataFor(fields: Record<string, unknown>): ModuleViewData {
       imports: [],
     },
     kinds: new Map([
-      ["Acme.Route", { fullKind: "Acme.Route", schema: routeSchema, capability: "Telo.Invocable" }],
+      ["Acme.Route", { fullKind: "Acme.Route", schema: routeSchema, role: "Telo.Operation" }],
     ]),
     importedConfig: new Map(),
     sourceFiles: [],

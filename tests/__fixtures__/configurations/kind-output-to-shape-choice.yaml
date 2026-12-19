@@ -25,21 +25,21 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Verifier }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Verifier]
 inputType: !ref Presentation
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Source]
 outputType: { kind: Telo.JsonSchema, schema: { type: string } }
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object

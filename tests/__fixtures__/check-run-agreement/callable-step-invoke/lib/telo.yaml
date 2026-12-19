@@ -9,35 +9,24 @@ metadata:
   description: >-
     Fixture library whose sequence step invokes a callable resource, which is
     not an executable.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  resources: [flow]
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [flow] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Sign
-  description: Signs a message and returns the signature as text.
-capability: Telo.Callable
+metadata: { name: Sign, description: Signs a message and returns the signature as text. }
+extends: Telo.Callable
 deterministic: true
 params:
-  - name: message
-    schema: { type: string }
-returns:
-  schema: { type: string }
-schema:
-  type: object
-  additionalProperties: false
-controllers:
-  - pkg:telo/local/js?path=./sign.mjs#sign
+  - { name: message, schema: { type: string } }
+returns: { schema: { type: string } }
+schema: { type: object, additionalProperties: false }
+controllers: [pkg:telo/local/js?path=./sign.mjs#sign]
 ---
 kind: Self.Sign
-metadata:
-  name: sign
+metadata: { name: sign }
 ---
 kind: Run.Sequence
-metadata:
-  name: flow
+metadata: { name: flow }
 steps:
   - name: signed
     invoke: !ref sign

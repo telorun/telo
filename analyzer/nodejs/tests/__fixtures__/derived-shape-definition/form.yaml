@@ -5,7 +5,7 @@ exports: { kinds: [Form] }
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:npm/acme-fixture@1.0.0#form"]
 schema:
   type: object

@@ -4,7 +4,6 @@
     "name": "FileSink",
     "description": "Appends structured log records to a file on the host, as JSON lines or pretty text. The destination path is required; level filtering, buffering and flushing follow the log destination settings."
   },
-  "capability": "Telo.Sink",
   "extends": "Telo.LogSink",
   "schema": {
     "type": "object",

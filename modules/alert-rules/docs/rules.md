@@ -4,7 +4,7 @@ A rule group holds an ordered list of rules. Each rule names a `source`, reads i
 
 ## Sources
 
-A source is any invocable that takes `{ time }` and answers `{ samples }`, a list or a stream of `{ labels, value }` (`AlertRules.Sample`): a `Metrics.Query`, a `Telo.Sequence` over a SQL query, an invocable of your own. The answer is an object so it can gain fields; `samples` is the only one a rule reads, and one answering a bare list or `{ rows }` is refused by `telo check` at `source`. `time` is the evaluation instant less the group's `queryOffset`. The rule's `inputs` are the source's other arguments.
+A source is any `Telo.Operation` that takes `{ time }` and answers `{ samples }`, a list or a stream of `{ labels, value }` (`AlertRules.Sample`): a `Metrics.Query`, a `Telo.Sequence` over a SQL query, an operation of your own. The answer is an object so it can gain fields; `samples` is the only one a rule reads, and one answering a bare list or `{ rows }` is refused by `telo check` at `source`. `time` is the evaluation instant less the group's `queryOffset`. The rule's `inputs` are the source's other arguments.
 
 ```yaml
 kind: Telo.Sequence
@@ -34,7 +34,7 @@ A sample under the threshold is not "no data": a source answering samples none o
 
 ## Recording rules
 
-A recording rule hands its source's `samples`, a list or a stream, unchanged to `record` as `samples` (the slot's `outputTo` reads `/samples` of the answer), a stream passed through as the target reads it rather than held, with `time` set to the instant the source was read at. `record` is any invocable taking `{ time, samples }`, such as `Metrics.Write` over a gauge. `telo check` holds the source's answer to what the target takes: a label the gauge does not declare, a declared attribute the query drops, or text where the gauge's attribute is an integer is refused at `source`.
+A recording rule hands its source's `samples`, a list or a stream, unchanged to `record` as `samples` (the slot's `outputTo` reads `/samples` of the answer), a stream passed through as the target reads it rather than held, with `time` set to the instant the source was read at. `record` is any `Telo.Operation` taking `{ time, samples }`, such as `Metrics.Write` over a gauge. `telo check` holds the source's answer to what the target takes: a label the gauge does not declare, a declared attribute the query drops, or text where the gauge's attribute is an integer is refused at `source`.
 
 Rules after a recording rule in the same group read what it wrote in the same evaluation.
 

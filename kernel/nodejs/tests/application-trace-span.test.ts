@@ -25,7 +25,7 @@ describe("application trace span — the app is a trace participant", () => {
     await kernel.runTargets();
 
     const app = byName.get("AppTraceSpanApp.Run");
-    const seq = byName.get("seq.Run");
+    const seq = byName.get("seq.Invoked");
     const echo = byName.get("echo.Invoked");
 
     // The application is the trace root.
@@ -34,9 +34,9 @@ describe("application trace span — the app is a trace participant", () => {
     expect(app?.spanId).toMatch(/^[0-9a-f]{16}$/);
     expect(app?.parentSpanId).toBeUndefined();
 
-    // A bare `!ref` runnable target is dispatched through the chokepoint
-    // (runResolved), so it emits its own run span parented to the app.
-    expect(seq).toMatchObject({ capability: "run", ref: { kind: "Run.Sequence", name: "seq" } });
+    // A bare `!ref` to a sequence — an operation — is invoked once with `{}`
+    // through the chokepoint, so it emits its own span parented to the app.
+    expect(seq).toMatchObject({ capability: "invoke", ref: { kind: "Run.Sequence", name: "seq" } });
     expect(seq?.parentSpanId).toBe(app?.spanId);
 
     // The sequence's step invoke nests under the sequence.

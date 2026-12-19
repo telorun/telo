@@ -7,5 +7,4 @@ exports: { kinds: [MemoryStore] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryStore }
-capability: Telo.Provider
 extends: Meter.Store

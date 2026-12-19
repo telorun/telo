@@ -4,7 +4,7 @@
     "name": "JsonSchema",
     "description": "A named data shape written as JSON Schema, usable as an input, output or field type anywhere without an import. It may extend other shapes and carry business rules — expressions over the value that must hold, each failing validation with its own code."
   },
-  "capability": "Telo.Type",
+  "extends": "Telo.Type",
   "schema": {
     "type": "object",
     "properties": {

@@ -8,6 +8,6 @@ metadata: { name: Bound }
 schema:
   type: object
   properties:
-    action: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /inputs, completedWhen: /prompt } }
+    action: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs, completedWhen: /prompt } }
     inputs: { type: object, default: {} }
     prompt: { type: string }

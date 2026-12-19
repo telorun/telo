@@ -75,7 +75,7 @@ export function assertSinkContract(instance: unknown, listed: ListedSink): Attac
       "ERR_SINK_CONTRACT_MISSING",
       `${listed.entry} lists '${listed.alias ? `${listed.alias}.` : ""}${listed.name}', whose instance ` +
         `does not expose the sink contract (missing ${missing.join(", ")}). A ${listed.list} sink must ` +
-        `be a kind with capability Telo.Sink whose instance is the sink itself.`,
+        `be a kind extending Telo.Sink whose instance is the sink itself.`,
     );
   }
   return instance as AttachableSink;

@@ -71,9 +71,9 @@ export function spellingAt(
  * grammar lets the call be written.
  *
  * **Several spellings, one site**, because a boot target has two and they differ
- * in what they ACCEPT: a bare `!ref` takes a `Telo.Runnable | Telo.Service`,
+ * in what they ACCEPT: a bare `!ref` takes a `Telo.Executable | Telo.Service`,
  * while the entry's `invoke:` takes any `Telo.Executable`. Reading only the
- * first is what made every `Telo.Invocable` in an application unofferable —
+ * first is what made every `Telo.Operation` in an application unofferable —
  * legal in the manifest, and absent from every affordance, which reads as a
  * module with nothing in it rather than as a missing site. The primary is what
  * an unconstrained choice writes; the rest are reached by what they accept.

@@ -25,7 +25,6 @@ metadata:
     Stores records in Redis under a key prefix, with every conditional write decided
     atomically at the server so racing callers cannot both succeed. Requires a server
     configured not to evict keys before their TTL.
-capability: Telo.Provider
 extends: KvStore.Store
 controllers: [pkg:telo/local/js?path=./nodejs/kv-store-redis.mjs&local_path=./nodejs/src/index.ts#store]
 schema:

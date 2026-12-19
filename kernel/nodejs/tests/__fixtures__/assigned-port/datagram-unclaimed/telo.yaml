@@ -5,7 +5,7 @@ ports: { idle: { env: IDLE_PORT, protocol: acme-echo, transport: udp } }
 # A listen endpoint reads the port, so its socket may be held; nothing serves it.
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   additionalProperties: false

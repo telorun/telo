@@ -4,8 +4,8 @@ imports: { Assert: ../modules/assert }
 targets:
   - !ref testExtendsRoleGivesTheRole
 ---
-# A kind with only `extends: Telo.Invocable` has that role: accepted at a slot
-# taking `Telo.Executable` and at a step's `invoke:`, and it runs.
+# A kind extending `Telo.Operation` has that role: accepted at a slot taking
+# `Telo.Executable` and at a step's `invoke:`, and it runs.
 kind: Assert.Manifest
 metadata: { name: testExtendsRoleGivesTheRole }
 source: ./__fixtures__/extends-role-gives-the-role.yaml

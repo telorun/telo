@@ -25,7 +25,7 @@ So a key is **committed once**, together with the effects it guards. The guarant
 | Field | Purpose |
 | --- | --- |
 | `ledger` | The ledger the key is recorded in. |
-| `invoke` | The body: any invocable or runnable. It runs inside the caller's transaction, in a region marked `idempotent`. |
+| `invoke` | The body: any operation or task. It runs inside the caller's transaction, in a region marked `idempotent`. |
 
 | Input | Purpose |
 | --- | --- |

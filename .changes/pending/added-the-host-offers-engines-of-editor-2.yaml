@@ -1,0 +1,4 @@
+units:
+  packages/language-host: Added
+body: The host offers engines of editor protocol generation 3, beside those of
+  generations 1 and 2.

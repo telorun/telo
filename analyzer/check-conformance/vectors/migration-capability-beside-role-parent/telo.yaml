@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: LegacyChild }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+extends: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Memory }
+capability: Telo.Provider
+extends: Self.Store
+controllers: [pkg:telo/local/js?path=./memory.mjs]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Broken }
+extends: Telo.Invokable

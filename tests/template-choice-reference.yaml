@@ -11,11 +11,11 @@ targets: [!ref test]
 ---
 kind: Telo.Definition
 metadata: { name: Inner }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [target]
-  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Telo.Sequence
     metadata: { name: call }
@@ -27,10 +27,10 @@ invoke: !ref call
 ---
 kind: Telo.Definition
 metadata: { name: Wrapper }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
-  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
   - kind: Self.Inner
     metadata: { name: inner }

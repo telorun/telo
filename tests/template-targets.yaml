@@ -13,7 +13,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: TwoStage }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Telo.Sequence
@@ -34,8 +34,8 @@ metadata: { name: pipeline }
 kind: Assert.Events
 metadata: { name: runs }
 filter:
-  - { type: "prepare.Run" }
-  - { type: "publish.Run" }
+  - { type: "prepare.Invoked" }
+  - { type: "publish.Invoked" }
 expect:
-  - { event: prepare.Run, times: 1 }
-  - { event: publish.Run, times: 1 }
+  - { event: prepare.Invoked, times: 1 }
+  - { event: publish.Invoked, times: 1 }

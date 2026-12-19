@@ -6,7 +6,8 @@ exports: { kinds: [MemoryStore] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryStore }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-memory-store?local_path=./unbuilt#MemoryStore]
 schema:
   type: object
   properties: { put: { x-telo-ref: { kind: Store.Put, use: call } } }

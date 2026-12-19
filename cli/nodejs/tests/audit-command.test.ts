@@ -536,7 +536,7 @@ describe("telo audit over a local module", () => {
       "---",
       "kind: Telo.Definition",
       "metadata: { name: Render }",
-      "capability: Telo.Invocable",
+      "extends: Telo.Operation",
       "controllers:",
       "  - pkg:telo/local/js?path=./nodejs/lib.mjs&local_path=./nodejs/src/index.ts#Render",
       "schema: { type: object }",

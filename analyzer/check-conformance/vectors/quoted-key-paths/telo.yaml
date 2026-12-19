@@ -3,16 +3,16 @@ metadata: { name: QuotedKeys }
 ---
 kind: Telo.Definition
 metadata: { name: Unrunnable }
-capability: Telo.Invokable
+extends: Telo.Invokable
 ---
 kind: Telo.Definition
 metadata: { name: Part }
-capability: Telo.Type
+extends: Telo.Type
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Tokens }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: ["pkg:npm/@acme/tokens@1.0.0"]
 schema:
   type: object

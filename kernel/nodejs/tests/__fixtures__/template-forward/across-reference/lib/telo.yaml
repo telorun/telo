@@ -6,43 +6,30 @@ metadata:
     Test fixture: two kinds whose bodies forward a path that continues past a
     reference slot into the resource it names — one reading plain data that
     resource was declared with, one reading a reference it holds.
-exports:
-  kinds:
-    - Catalog
-    - Label
-    - Entry
-imports:
-  Run: ../../../../../../../modules/run
+exports: { kinds: [Catalog, Label, Entry] }
+imports: { Run: ../../../../../../../modules/run }
 ---
 # Holds a label and a reference. Its instance has neither member.
 kind: Telo.Definition
-metadata:
-  name: Catalog
-capability: Telo.Invocable
+metadata: { name: Catalog }
+extends: Telo.Operation
 schema:
   type: object
   properties:
     label: { type: string }
     entries:
       type: object
-      properties:
-        greeting:
-          x-telo-ref: { kind: Telo.Invocable, use: dependency }
+      properties: { greeting: { x-telo-ref: { kind: Telo.Operation, use: dependency } } }
 resources:
-  - kind: Run.Value
-    metadata: { name: held }
-    value: catalog
+  - { kind: Run.Value, metadata: { name: held }, value: catalog }
 invoke: !ref held
 ---
 kind: Telo.Definition
-metadata:
-  name: Label
-capability: Telo.Invocable
+metadata: { name: Label }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    catalog:
-      x-telo-ref: { kind: Self.Catalog, use: dependency }
+  properties: { catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } } }
 resources:
   - kind: Run.Value
     metadata: { name: read }
@@ -50,14 +37,11 @@ resources:
 invoke: !ref read
 ---
 kind: Telo.Definition
-metadata:
-  name: Entry
-capability: Telo.Invocable
+metadata: { name: Entry }
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    catalog:
-      x-telo-ref: { kind: Self.Catalog, use: dependency }
+  properties: { catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } } }
 resources:
   - kind: Run.Value
     metadata: { name: read }

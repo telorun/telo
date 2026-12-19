@@ -11,7 +11,7 @@ metadata:
     workflow, observe values such as a queue depth on every collection, and keep the
     metrics in a time-series store. An undeclared attribute, a value outside its
     allowed set or a negative count is refused before the app runs.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 # One instance per application, so `PointsPurged` is one event whichever module
 # announces it and whichever handles it.
 lifecycle: shared
@@ -37,7 +37,7 @@ metadata:
     and a closed set of attributes that label each value. The name identifies
     the series in every store and exporter, independent of the resource's own
     name.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [name]
@@ -120,10 +120,10 @@ schema:
     observe:
       title: Observe
       description: >-
-        What the runtime calls once per collection with no inputs; any invocable
+        What the runtime calls once per collection with no inputs; any operation
         answering `{ measurements }`, one `{ attributes, value }` per attribute set.
       x-telo-ref:
-        kind: Telo.Executable
+        kind: Telo.Operation
         use: call
         outputType:
           type: object
@@ -250,7 +250,7 @@ metadata:
     Takes `{ value, attributes }`; an attribute the instrument does not
     declare, a value outside an attribute's allowed set and a negative value for
     a counter or histogram are refused before the app runs.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Record]
 inputType:
   kind: Telo.JsonSchema
@@ -281,7 +281,7 @@ metadata:
     A place metrics can be read from, with bounds on how much one query may
     touch: the most series and the most samples. A query beyond a bound is
     refused rather than answered partially.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:
@@ -368,7 +368,7 @@ metadata:
     each sample `{ labels, value }` given as a list or a stream; the labels are
     the gauge's attributes plus an optional `job` and `instance` naming the
     target. Writing the same series and instant twice stores one point.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Write]
 throws:
   codes:
@@ -765,7 +765,7 @@ metadata:
     such as an error rate or a latency percentile. Takes `{ time }` and answers
     `{ samples }`, a stream of `{ labels, value }`, one per series. Raises when the query reads
     more than its source allows or cannot be evaluated.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Query]
 throws:
   codes:
@@ -855,7 +855,7 @@ metadata:
     `{ time, expr }` and answers `{ samples }`, a stream of `{ labels, value }`, one per series.
     Raises when the query reads more than its source allows or cannot be
     evaluated.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Evaluate]
 throws:
   codes:
@@ -892,7 +892,7 @@ metadata:
     trends. Takes `{ start, end, step, expr }` and answers `{ series }`, one entry
     per series with its points. Raises when the query reads more than its source allows or
     cannot be evaluated.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#EvaluateRange]
 throws:
   codes:
@@ -961,7 +961,7 @@ metadata:
     Lists the series that have points in a time window, optionally narrowed by
     selectors, answering `{ series }`, each as its full label set with its metric
     name, as the Prometheus series endpoint does.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Series]
 throws:
   codes:
@@ -989,7 +989,7 @@ metadata:
     Lists every label name used by series with points in a time window,
     optionally narrowed by selectors, answering `{ names }` sorted, as the
     Prometheus labels endpoint does.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#LabelNames]
 throws:
   codes:
@@ -1013,7 +1013,7 @@ metadata:
     Lists every value one label takes among series with points in a time
     window, optionally narrowed by selectors, answering `{ values }` sorted, as
     the Prometheus label values endpoint does.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#LabelValues]
 throws:
   codes:
@@ -1048,7 +1048,7 @@ metadata:
     histogram, summary), help text and unit. Takes an optional metric name and
     a limit on how many metrics are returned. Answers as the Prometheus
     metadata endpoint does.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Metadata]
 throws:
   codes:
@@ -1089,7 +1089,7 @@ metadata:
     Returns the exemplars — trace and span ids recorded with individual
     measurements — of the series a query selects within a time window, grouped
     by series, answering `{ series }` as the Prometheus exemplars endpoint does.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/metrics.mjs&local_path=./nodejs/src/index.ts#Exemplars]
 throws:
   codes:

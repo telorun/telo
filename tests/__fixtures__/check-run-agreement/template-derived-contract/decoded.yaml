@@ -16,7 +16,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
@@ -29,7 +29,7 @@ invoke: !ref echo
 ---
 kind: Telo.Definition
 metadata: { name: NewYear }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Self.Echo, metadata: { name: echo }, model: !ref Stamp }

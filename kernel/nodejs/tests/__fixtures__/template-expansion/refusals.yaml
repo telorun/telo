@@ -1,23 +1,15 @@
 # A consumer reaching two refusals at once: a choice decided by an open value
 # and a repeat over a computed collection.
 kind: Telo.Application
-metadata:
-  name: Refusals
-imports:
-  Run: ../../../../../modules/run
+metadata: { name: Refusals }
+imports: { Run: ../../../../../modules/run }
 variables:
-  name:
-    env: NAME
-    type: string
-    default: x
-  hooks:
-    env: HOOKS
-    type: object
-    default: {}
+  name: { env: NAME, type: string, default: x }
+  hooks: { env: HOOKS, type: object, default: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Both }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

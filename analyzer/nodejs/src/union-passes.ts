@@ -38,6 +38,7 @@ import type { DeadBranchRun, WorldReader } from "./world-reader.js";
 import { reportPassBranch } from "./cel-site-judgements.js";
 import type { UnionPassName } from "./analysis-families.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
+import { entryPointOf } from "./role-roster.js";
 export type { UnionPassName };
 
 /** One finding of a pass over the configurations: where it holds, and what it
@@ -345,7 +346,7 @@ export function sinkAttachmentFindings(
     if (module !== undefined && !rootModules.has(module)) continue;
     const canonical = moduleAliasScope(m.metadata, aliases, aliasesByModule).resolveKind(m.kind) ?? m.kind;
     const definition = defs.resolve(canonical);
-    if (definition?.kind === "Telo.Abstract" || definition?.capability !== "Telo.Sink") continue;
+    if (definition?.kind === "Telo.Abstract" || entryPointOf(defs.effectiveKindOf(definition)?.role) !== "write") continue;
     const name = m.metadata?.name as string | undefined;
     if (!name || (module !== undefined && exported.get(module)?.has(name))) continue;
     sinks.push(declaration);

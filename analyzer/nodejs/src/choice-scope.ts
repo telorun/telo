@@ -20,7 +20,7 @@ import { moduleScopedDefResolver } from "./alias-resolver.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { ReachedNeed } from "./configuration-dimensions.js";
 import { renderChain } from "./callable-flags.js";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { kindRole, type DefResolver } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import type { NameLevel } from "./identifier-name.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
@@ -137,7 +137,7 @@ export function choiceScopeOf(
       if (kind === "Telo.Import") return "type";
       const def = resolveDef.in(kind, module);
       if (!def) return undefined;
-      return inheritedCapability(def, resolveDef as DefResolver) === "Telo.Type" ? "type" : "value";
+      return kindRole(def, resolveDef as DefResolver) === "Telo.Type" ? "type" : "value";
     },
     needOf(module, instancePath, name) {
       if (rootModules.has(module)) {

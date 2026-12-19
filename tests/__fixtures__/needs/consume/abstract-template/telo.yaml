@@ -3,24 +3,17 @@ metadata:
   name: ObservingAbstractTemplate
   version: 0.0.0
   description: An abstract declaring an observing slot, implemented by a templated kind whose template controller cannot report.
-imports:
-  Kinds: ../kinds
-exports:
-  kinds: [Store, Facade]
+imports: { Kinds: ../kinds }
+exports: { kinds: [Store, Facade] }
 ---
 kind: Telo.Abstract
-metadata:
-  name: Store
-  description: Stands something up beside a database it verifies.
-capability: Telo.Provider
+metadata: { name: Store, description: Stands something up beside a database it verifies. }
+extends: Telo.Provider
 schema:
   type: object
   properties:
     access:
-      x-telo-ref:
-        kind: Kinds.DatabaseAccess
-        use: dependency
-        observes: [version]
+      x-telo-ref: { kind: Kinds.DatabaseAccess, use: dependency, observes: [version] }
 ---
 kind: Telo.Definition
 metadata:
@@ -29,6 +22,4 @@ metadata:
 extends: Self.Store
 provide: !ref label
 resources:
-  - kind: Kinds.Plain
-    metadata: { name: label }
-    fields: { value: facade }
+  - { kind: Telo.Value, metadata: { name: label }, value: facade }

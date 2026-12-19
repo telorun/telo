@@ -7,6 +7,6 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Thing
-capability: Telo.Invokable
+extends: Telo.Executable
 schema:
   type: object

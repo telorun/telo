@@ -4,11 +4,11 @@ exports: { kinds: [Lane, Submit], resources: [Packet] }
 ---
 kind: Telo.Abstract
 metadata: { name: Lane }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Submit }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Packet
 schema:
   type: object

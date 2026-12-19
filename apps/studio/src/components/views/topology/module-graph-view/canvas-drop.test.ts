@@ -39,7 +39,7 @@ function graphOf(nodes: GraphNode[], root?: GraphNode): ModuleGraph {
 const resolver = {
   resolveKind: (kind: string) => kind,
   acceptedKindsForRef: (ref: string) =>
-    ref === "Telo.Runnable"
+    ref === "Telo.Task"
       ? new Set(["Acme.Job"])
       : ref === "Telo.Executable" || ref === "Acme.Callable"
         ? new Set(["Acme.Job", "Acme.Request"])
@@ -146,7 +146,7 @@ describe("a card dragged by its header", () => {
     node(CARD, { kind, name: "", ownership: "inline", owner: "main", ownerSite: "steps[1].invoke" });
   const holder = node("holder", {
     ports: [
-      { slot: "handler", refs: ["Acme.Callable"], capabilities: [], array: false, class: "flow", slots: [{ path: "handler" }], acceptsInline: true } as GraphPort,
+      { slot: "handler", refs: ["Acme.Callable"], roles: [], array: false, class: "flow", slots: [{ path: "handler" }], acceptsInline: true } as GraphPort,
     ],
   });
   const graph = (kind = "Acme.Request") => graphOf([sequence, card(kind), holder, node("job", { kind: "Acme.Job" })]);
@@ -187,8 +187,8 @@ describe("a card dragged by its header", () => {
       ports: [
         {
           slot: "targets[]",
-          refs: ["Telo.Runnable"],
-          capabilities: [],
+          refs: ["Telo.Task"],
+          roles: [],
           array: true,
           class: "flow",
           slots: [],
@@ -221,7 +221,7 @@ describe("a card dragged by its header", () => {
         {
           slot: "items[].page",
           refs: ["Acme.Callable"],
-          capabilities: [],
+          roles: [],
           array: true,
           class: "shape",
           slots: [],

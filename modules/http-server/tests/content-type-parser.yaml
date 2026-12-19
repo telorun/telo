@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: HttpContentTypeParserTest
+  version: 1.0.0
+  description: |
+    A content type parser declared with `parser:` is an operation the server
+    calls with the request body as text; what it answers is the body the route
+    reads.
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /words, method: POST }
+    handler: { kind: Telo.Value, value: !cel "inputs" }
+    inputs: { body: !cel "request.body" }
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    contentTypeParsers:
+      - contentType: text/csv
+        parser:
+          kind: Telo.Sequence
+          inputType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [body], properties: { body: { type: string } } }
+          steps:
+            - { name: split, value: !cel "inputs.body.split(',')" }
+          outputs: { words: !cel "steps.split.result" }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref server
+steps:
+  - name: post
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/words"
+      method: POST
+      headers: { content-type: text/csv }
+      body: alpha,beta
+    invoke: { kind: HttpClient.Request }
+  - name: assertParsed
+    inputs:
+      actual: { status: !cel "steps.post.result.status", body: !cel "steps.post.result.body" }
+      expected: { status: 200, body: { body: { words: [alpha, beta] } } }
+    invoke: !ref Assert.equals

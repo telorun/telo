@@ -13,7 +13,7 @@ import { buildCompletions } from "../src/completions/build.js";
 const CREDENTIAL: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Credential", module: "test-fx" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", properties: { key: { type: "string" } } },
 } as unknown as ResourceDefinition;
 
@@ -70,7 +70,7 @@ describe("completion in a scope member's creation-time field", () => {
     registry.registerDefinition({
       kind: "Telo.Definition",
       metadata: { name: "Holder", module: "test-fx" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       inputType: { kind: "Telo.JsonSchema", schema: { type: "object", properties: { apiKey: { type: "string" } } } },
       schema: {
         type: "object",

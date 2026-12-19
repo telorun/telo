@@ -1,32 +1,29 @@
 kind: Telo.Library
 metadata: { name: CrossingKinds }
-exports:
-  kinds: [Collection, Source, Presentation]
+exports: { kinds: [Collection, Source, Presentation] }
 ---
 kind: Telo.Definition
 metadata: { name: Collection }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+  properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
-  properties:
-    collection: { x-telo-ref: { kind: Self.Collection, use: dependency } }
+  properties: { collection: { x-telo-ref: { kind: Self.Collection, use: dependency } } }
 ---
 # `row` in each entry is a record of the collection that entry's source reads.
 kind: Telo.Definition
 metadata: { name: Presentation }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

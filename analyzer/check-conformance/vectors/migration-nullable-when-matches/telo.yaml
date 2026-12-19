@@ -3,7 +3,7 @@ metadata: { name: NullableApp }
 ---
 kind: Telo.Definition
 metadata: { name: Mount }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:

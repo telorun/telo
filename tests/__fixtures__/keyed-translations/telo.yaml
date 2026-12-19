@@ -25,7 +25,7 @@ kind: Telo.Definition
 metadata:
   name: ShownTexts
   description: Answers the keyed texts of the sets its schema names, per served language.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./keyed.mjs#shownTexts]
 schema:
   type: object

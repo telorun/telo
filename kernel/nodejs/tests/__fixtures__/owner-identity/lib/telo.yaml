@@ -1,12 +1,7 @@
 kind: Telo.Library
-metadata:
-  name: OwnerIdentityLib
-  version: 1.0.0
-exports:
-  kinds:
-    - Boxed
-imports:
-  Run: ../../../../../../modules/run
+metadata: { name: OwnerIdentityLib, version: 1.0.0 }
+exports: { kinds: [Boxed] }
+imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -15,7 +10,7 @@ metadata:
     Test fixture: a provider template whose child resource has a FIXED name, so
     two instances both spawn a child called `inner` — exercises owner-identity
     resolution of the resulting name collision.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   required: [ value ]
@@ -23,18 +18,13 @@ schema:
   # A `{kind, name}`-shaped value in a schema example is documentation data, not a
   # `!ref` — the dependency-edge collector must not treat it as a real dependency.
   examples:
-    - value: a
-      ref:
-        kind: Demo.Thing
-        name: phantom
-  properties:
-    value: { type: string }
+    - { value: a, ref: { kind: Demo.Thing, name: phantom } }
+  properties: { value: { type: string } }
 resources:
   # Two Boxed instances both spawn a child called `inner` — the collision the
   # owner identity must resolve.
   - kind: Run.Value
-    metadata:
-      name: inner
+    metadata: { name: inner }
     value:
       echoed: !cel "self.value"
 provide: !ref inner

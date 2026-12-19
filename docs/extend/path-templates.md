@@ -22,7 +22,7 @@ resource when it creates it.
 kind: Telo.Definition
 metadata:
   name: Link
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties:

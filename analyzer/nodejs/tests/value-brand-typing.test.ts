@@ -95,7 +95,7 @@ describe("cross-doc port wiring", () => {
   const serverDef: ResourceManifest = {
     kind: "Telo.Definition",
     metadata: { name: "Server", module: "srv" },
-    capability: "Telo.Service",
+    extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
     schema: {
       type: "object",
       properties: {
@@ -168,7 +168,7 @@ describe("port protocol argument", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Broker", module: "App" },
-        capability: "Telo.Service",
+        extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
         schema: {
           type: "object",
           properties: {
@@ -208,7 +208,7 @@ describe("port protocol token set", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Broker", module: "App" },
-        capability: "Telo.Service",
+        extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
         schema: {
           type: "object",
           properties: { port: { "x-telo-eval": "compile", "x-telo-type": { name: "Telo.TcpPort", protocol: slotProtocol } } },

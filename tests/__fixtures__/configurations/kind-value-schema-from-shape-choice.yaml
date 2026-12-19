@@ -27,7 +27,7 @@ schema: !if
 ---
 kind: Telo.Definition
 metadata: { name: Convert }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Convert]
 inputType: !ref Input
 schema:
@@ -36,7 +36,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Configure }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Configure]
 inputType: !ref Options
 schema:

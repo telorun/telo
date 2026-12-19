@@ -25,7 +25,7 @@ kind: Telo.Definition
 metadata:
   name: Thing
   description: A kind whose only controller candidate this kernel cannot host.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/napi?path=./thing.node
 schema:

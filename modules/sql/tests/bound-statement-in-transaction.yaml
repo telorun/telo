@@ -5,7 +5,7 @@
 # so the zone state must live where both sides reach it — the kernel's ambient
 # stack plus an instance field on the injected connection, never module scope.
 # Before zones this shape could not even be written: `steps:` was
-# `Telo.Invocable` (a Run.Sequence body was rejected) and the direct wiring was
+# `Telo.Operation` (a Run.Sequence body was rejected) and the direct wiring was
 # an init-order cycle, so `transaction:` threw on every path.
 kind: Telo.Application
 metadata: { name: BoundStatementInTransaction, version: 1.0.0 }

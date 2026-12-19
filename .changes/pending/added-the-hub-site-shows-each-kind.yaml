@@ -1,0 +1,4 @@
+units:
+  apps/hub-web: Added
+body: The hub site shows each kind's role, read from the hub API's `role`, and needs a
+  hub release that sends it.

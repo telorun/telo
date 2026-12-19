@@ -12,7 +12,7 @@ kind: Telo.Definition
 metadata:
   name: Probe
   description: Provides the instant its context reads, the host value it sees, and whether a deadline it arms has tripped.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
 schema:
   type: object
@@ -24,6 +24,6 @@ kind: Telo.Definition
 metadata:
   name: Report
   description: Writes the instant its context reads and the host value it sees to standard output, as one JSON line.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#report]
 schema: { type: object, additionalProperties: false }

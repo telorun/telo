@@ -5,7 +5,7 @@ exports: { kinds: [Detach] }
 ---
 kind: Telo.Definition
 metadata: { name: Detach }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

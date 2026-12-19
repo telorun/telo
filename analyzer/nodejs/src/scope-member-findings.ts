@@ -40,6 +40,7 @@ import { sinkUnattachedDiagnostic } from "./validate-sink-attachment.js";
 import { fixedFindings, readDeadBranches, type PassTable } from "./union-passes.js";
 import type { DeadBranchRun } from "./world-reader.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
+import { entryPointOf } from "./role-roster.js";
 
 type Keys = readonly (string | number)[];
 
@@ -185,7 +186,7 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
       if (typeof m.kind !== "string" || (module !== undefined && !rootModules.has(module))) return;
       const canonical = moduleAliasScope(m.metadata, aliases, aliasesByModule).resolveKind(m.kind) ?? m.kind;
       const definition = defs.resolve(canonical);
-      if (definition?.kind === "Telo.Abstract" || definition?.capability !== "Telo.Sink" || typeof name !== "string") return;
+      if (definition?.kind === "Telo.Abstract" || entryPointOf(defs.effectiveKindOf(definition)?.role) !== "write" || typeof name !== "string") return;
       sinks.push({ diagnostic: relocated(sinkUnattachedDiagnostic(m, true)), holder: holderOf(region, member), index });
     });
     // A name two scope arrays of one holder share.

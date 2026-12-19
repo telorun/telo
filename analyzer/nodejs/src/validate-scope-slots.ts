@@ -15,7 +15,7 @@
  */
 import { appendConcreteKey } from "@telorun/sdk";
 import { misplacedScopeSlots } from "./declared-reach.js";
-import { openedByCapabilityProblem, scopeAnnotationProblem } from "./scope-annotation.js";
+import { openedByRoleProblem, scopeAnnotationProblem } from "./scope-annotation.js";
 
 export interface ScopeSlotProblem {
   /** Where the annotation is written, from the definition document
@@ -48,13 +48,13 @@ export function scopeSlotProblems(definition: {
 /**
  * Every `x-telo-scope` a definition's own `schema:` writes in the object form
  * that the kind cannot honour: a malformed object, or `openedBy: dispatch` on a
- * kind whose `capability` (its own or inherited) has no `invoke()` or `run()`.
+ * kind whose role the kernel never enters through a dispatch.
  * `telo check` reports `SCOPE_OPENED_BY_INVALID` at the annotation; the kernel
  * raises `ERR_SCOPE_OPENED_BY_INVALID` when it registers the definition.
  */
 export function scopeOpenedByProblems(
   definition: { metadata?: { name?: unknown }; schema?: unknown },
-  capability: string | undefined,
+  role: string | undefined,
 ): ScopeSlotProblem[] {
   const schema = definition.schema;
   if (!schema || typeof schema !== "object" || Array.isArray(schema)) return [];
@@ -70,7 +70,7 @@ export function scopeOpenedByProblems(
     const node = value as Record<string, unknown>;
     if ("x-telo-scope" in node) {
       const annotation = node["x-telo-scope"];
-      const reason = scopeAnnotationProblem(annotation) ?? openedByCapabilityProblem(annotation, capability);
+      const reason = scopeAnnotationProblem(annotation) ?? openedByRoleProblem(annotation, role);
       if (reason !== undefined) {
         const path = `${at}.x-telo-scope`;
         out.push({

@@ -192,7 +192,7 @@ const serverKind = {
     notFoundHandler: {
       type: "object",
       properties: {
-        invoke: slot("Telo.Invocable"),
+        invoke: slot("Telo.Operation"),
         returns: { "x-telo-schema-from": "HttpDispatch.Outcomes/$defs/Returns" },
       },
     },

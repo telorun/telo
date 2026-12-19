@@ -10,36 +10,27 @@ metadata:
     Test fixture: template bodies and inheritance mappings forwarding a path past
     a reference into the declaration of the resource it names, never into the
     members of its instance.
-imports:
-  Run: ../../../modules/run
-exports:
-  kinds: [Source, Labeled, Reader, TitleReader, CollectionEcho, Lister]
+imports: { Run: ../../../modules/run }
+exports: { kinds: [Source, Labeled, Reader, TitleReader, CollectionEcho, Lister] }
 ---
 kind: Telo.Definition
 metadata:
   name: Source
   description: A source whose instance holds a member named like each declared field.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
     label: { type: string }
-    collection:
-      type: object
-      properties:
-        name: { type: string }
-controllers:
-  - pkg:telo/local/js?path=./source.mjs#Source
+    collection: { type: object, properties: { name: { type: string } } }
+controllers: [pkg:telo/local/js?path=./source.mjs#Source]
 ---
 kind: Telo.Definition
 metadata:
   name: Labeled
   description: A source configured by a title, mapped onto the parent's fields.
 extends: Self.Source
-schema:
-  type: object
-  properties:
-    title: { type: string }
+schema: { type: object, properties: { title: { type: string } } }
 base:
   label: !cel "self.title"
   collection: { name: mapped }
@@ -48,12 +39,10 @@ kind: Telo.Definition
 metadata:
   name: Reader
   description: Answers with the collection name and label its source was declared with.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    source:
-      x-telo-ref: { kind: Self.Source, use: dependency }
+  properties: { source: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 resources:
   - kind: Run.Value
     metadata: { name: read }
@@ -66,12 +55,10 @@ kind: Telo.Definition
 metadata:
   name: TitleReader
   description: Answers with the title its labeled source was declared with.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
-  properties:
-    source:
-      x-telo-ref: { kind: Self.Labeled, use: dependency }
+  properties: { source: { x-telo-ref: { kind: Self.Labeled, use: dependency } } }
 resources:
   - kind: Run.Value
     metadata: { name: read }
@@ -79,16 +66,10 @@ resources:
 invoke: !ref read
 ---
 kind: Telo.Definition
-metadata:
-  name: Echo
-  description: Answers with the value it was configured with.
-capability: Telo.Invocable
-schema:
-  type: object
-  properties:
-    value: {}
-controllers:
-  - pkg:telo/local/js?path=./source.mjs#Echo
+metadata: { name: Echo, description: Answers with the value it was configured with. }
+extends: Telo.Operation
+schema: { type: object, properties: { value: {} } }
+controllers: [pkg:telo/local/js?path=./source.mjs#Echo]
 ---
 kind: Telo.Definition
 metadata:
@@ -97,9 +78,7 @@ metadata:
 extends: Self.Echo
 schema:
   type: object
-  properties:
-    source:
-      x-telo-ref: { kind: Self.Source, use: dependency }
+  properties: { source: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 base:
   value:
     collection: !cel "self.source.collection.name"
@@ -109,14 +88,11 @@ kind: Telo.Definition
 metadata:
   name: Lister
   description: Answers with the collection name and label each of its sources was declared with.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    sources:
-      type: array
-      items:
-        x-telo-ref: { kind: Self.Source, use: dependency }
+    sources: { type: array, items: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 resources:
   - kind: Run.Value
     metadata: { name: read }

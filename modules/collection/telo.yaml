@@ -11,6 +11,7 @@ metadata:
     state, order by several computed sort keys, deduplicate by a computed key, split
     into batches, and join two collections on matching keys. Pure data transforms —
     a list in, a list out, no I/O and no control flow.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [GroupBy, Summarize, Fold, Sort, Distinct, Chunk, Join] }
 ---
 # Partition a collection by a CEL key tuple, reduce each group into a row, order
@@ -22,7 +23,7 @@ metadata:
   description: >-
     Partitions a collection by a CEL key tuple and reduces each group into an
     output row with CEL aggregate expressions, optionally ordered by CEL keys.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#GroupByController]
 inputType:
   kind: Telo.JsonSchema
@@ -117,7 +118,7 @@ kind: Telo.Definition
 metadata:
   name: Summarize
   description: Reduces a whole collection to a single summary object with CEL aggregate expressions over the full set.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#SummarizeController]
 inputType:
   kind: Telo.JsonSchema
@@ -179,7 +180,7 @@ metadata:
     that remembers what it has seen, a state machine over an event list — which
     fixed aggregators cannot. Returns the final projection, or the accumulator
     itself when none is declared.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#FoldController]
 inputType:
   kind: Telo.JsonSchema
@@ -297,7 +298,7 @@ kind: Telo.Definition
 metadata:
   name: Sort
   description: Orders a collection by a list of CEL sort keys, each ascending or descending, applied as tie-breakers.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#SortController]
 inputType:
   kind: Telo.JsonSchema
@@ -363,7 +364,7 @@ kind: Telo.Definition
 metadata:
   name: Distinct
   description: Keeps the first element for each distinct CEL key tuple, preserving input order.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#DistinctController]
 inputType:
   kind: Telo.JsonSchema
@@ -416,7 +417,7 @@ kind: Telo.Definition
 metadata:
   name: Chunk
   description: Splits a collection into consecutive batches of at most `size` elements (trailing batch may be shorter).
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#ChunkController]
 inputType:
   kind: Telo.JsonSchema
@@ -461,7 +462,7 @@ kind: Telo.Definition
 metadata:
   name: Join
   description: Joins two collections on a CEL key from each side (inner or left), shaping each output row with a CEL select map.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/collection.mjs&local_path=./nodejs/src/index.ts#JoinController]
 inputType:
   kind: Telo.JsonSchema

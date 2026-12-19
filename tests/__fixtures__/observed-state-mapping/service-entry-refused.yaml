@@ -8,7 +8,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Heart }
-capability: Telo.Service
+extends: Telo.Service
 schema: { type: object, properties: {} }
 status: { type: object, properties: { beats: { type: integer, maximum: 0 } } }
 resources:

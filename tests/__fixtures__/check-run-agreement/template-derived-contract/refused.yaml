@@ -12,7 +12,7 @@ schema: { type: object, properties: { count: { type: integer } }, required: [cou
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties: { shape: { x-telo-ref: { kind: Telo.Type, use: schema } } }
@@ -23,7 +23,7 @@ shape: !ref Count
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
@@ -36,7 +36,7 @@ invoke: !ref echo
 ---
 kind: Telo.Definition
 metadata: { name: FormEcho }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { form: { x-telo-ref: { kind: Self.Form, use: schema } } }
@@ -49,7 +49,7 @@ invoke: !ref echo
 ---
 kind: Telo.Definition
 metadata: { name: ByModule }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Self.Echo, metadata: { name: e }, model: !ref Count }
@@ -58,7 +58,7 @@ inputs: { count: three }
 ---
 kind: Telo.Definition
 metadata: { name: ByCrossing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Self.FormEcho, metadata: { name: e }, form: !ref CountForm }
@@ -67,7 +67,7 @@ inputs: { count: three }
 ---
 kind: Telo.Definition
 metadata: { name: BySibling }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Telo.JsonSchema

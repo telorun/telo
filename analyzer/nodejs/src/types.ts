@@ -221,7 +221,7 @@ export interface AnalysisOptions {
   /** When true, `analyze()` runs the state-mutating setup (module identity /
    *  alias / definition registration plus `normalizeInlineResources`) but
    *  skips every diagnostic-producing pass — per-resource validation, the
-   *  Library `env:` check, `validateExtends`, `validateProviderCoherence`,
+   *  Library `env:` check, `validateExtends`, `validateKindImplementation`,
    *  and `validateThrowsCoverage`. Used by the kernel when a previous load
    *  has already stamped the manifest set as valid (by content hash), so
    *  the registry still gets populated without paying the validation walk

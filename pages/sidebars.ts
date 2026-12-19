@@ -191,10 +191,10 @@ const sidebars: SidebarsConfig = {
             },
             {
               type: "category",
-              label: "Capabilities",
+              label: "Roles",
               items: [
                 { type: "doc", id: "kernel/docs/capabilities", label: "Overview" },
-                { type: "doc", id: "kernel/docs/capabilities/invocable", label: "Invocable" },
+                { type: "doc", id: "kernel/docs/capabilities/invocable", label: "Operation" },
               ],
             },
             {

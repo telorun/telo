@@ -12,7 +12,7 @@ import type { ManifestSource } from "../src/types.js";
 
 const KINDS = (slot = "{ kind: Self.Act, use: call, inputs: /inputs, completedWhen: /prompt }", prompt = "{ type: boolean }") => `kind: Telo.Definition
 metadata: { name: Act }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType:
   type: object
@@ -25,7 +25,7 @@ schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Button }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -121,7 +121,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Bar }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

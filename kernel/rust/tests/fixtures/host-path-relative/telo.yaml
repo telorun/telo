@@ -9,7 +9,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Store
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/unbuilt-store?local_path=./unbuilt#Store
 schema:

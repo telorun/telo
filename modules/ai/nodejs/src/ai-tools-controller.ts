@@ -4,8 +4,8 @@ import type { AiToolProviderInstance, ToolDescriptor } from "./types.js";
 
 /**
  * Ai.Tools — the built-in Ai.ToolProvider implementation: a static list of tools, each
- * wrapping any Telo.Invocable. `listTools()` returns the declared descriptors;
- * `callTool()` dispatches to the matching invocable, applying optional `inputs:`/`result:`
+ * wrapping any Telo.Operation. `listTools()` returns the declared descriptors;
+ * `callTool()` dispatches to the matching operation, applying optional `inputs:`/`result:`
  * CEL mappings (evaluated per call via `ctx.expandValue`); `inputs:` reads the model's
  * `arguments` and the agent's caller data as `context`, and `approval:` reads the
  * same two to say whether a call needs a decision before it runs.
@@ -15,20 +15,16 @@ import type { AiToolProviderInstance, ToolDescriptor } from "./types.js";
  * attributes exist — nested under the agent's `execute_tool` span, whose context
  * rides in, so cancelling the turn stops the tool too.
  */
-interface InvocableInstance {
-  invoke(input: unknown, ctx?: InvokeContext): Promise<unknown>;
-}
-
 interface ToolEntry {
-  /** Live Telo.Invocable instance after Phase 5 injection ({kind,name} before it). */
-  tool: InvocableInstance;
+  /** Live Telo.Operation instance after Phase 5 injection ({kind,name} before it). */
+  tool: ResourceInstance;
   name?: string;
   description?: string;
   parameters: Record<string, unknown>;
   /** Raw CEL template mapping model `arguments` and caller `context` → the
-   *  invocable's input. */
+   *  operation's input. */
   inputs?: Record<string, unknown>;
-  /** Raw CEL template shaping the invocable's `result` into the fed-back value:
+  /** Raw CEL template shaping the operation's `result` into the fed-back value:
    *  a string, or a content part / list of parts for a multimodal result. */
   result?: string | Record<string, unknown> | unknown[];
   /** Whether a call needs a decision before it runs: a boolean, or a raw CEL
@@ -116,12 +112,6 @@ class AiTools implements ResourceInstance, AiToolProviderInstance {
     }
     const entry = this.resource.tools[index]!;
     const tool = entry.tool;
-    if (!tool || typeof tool.invoke !== "function") {
-      throw new InvokeError(
-        "ERR_INVALID_REFERENCE",
-        `Ai.Tools "${this.resource.metadata.name}": tool "${name}" did not resolve to a live invocable instance — check Phase 5 injection.`,
-      );
-    }
     // The identity the kernel stamped at injection names the dispatch; the ref
     // captured before injection is the fallback for a slot injection did not reach.
     const identity = getRefIdentity(tool as object);
@@ -134,7 +124,7 @@ class AiTools implements ResourceInstance, AiToolProviderInstance {
     const output = await this.ctx.invokeResolved(
       kind,
       target,
-      tool as unknown as ResourceInstance,
+      tool,
       invokeInput,
       invokeCtx,
     );

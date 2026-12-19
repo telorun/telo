@@ -39,7 +39,7 @@ workflows:
 | `title` | Title of the generated OpenAPI document (default `Workflows`). |
 | `workflows[].request` | `path`, `method`, and an optional `schema:` (`params`, `query`, `body`, `headers`) that validates the request and types `request.*` in `inputs`. A request failing it is answered `400`. |
 | `workflows[].inputs` | CEL mapping from the request onto the workflow's inputs. |
-| `workflows[].handler` | The workflow: a `Telo.Sequence`, a durable workflow, or any invocable, declared inline or as `!ref`. |
+| `workflows[].handler` | The workflow: a `Telo.Sequence`, a durable workflow, or any operation or task, declared inline or as `!ref`. |
 | `workflows[].returns` | How the result is rendered — the `Http.Api` route `returns:` list. |
 
 A workflow item is exactly an `Http.Api` route: the kind forwards the list to

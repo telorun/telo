@@ -9,7 +9,7 @@ metadata:
     Raw binary on the wire: bytes pass through untouched on the way out, and on the
     way in every chunk is collected into one contiguous buffer. The codec to use for
     files, images and any payload that is already in its final byte form.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---
@@ -20,7 +20,6 @@ metadata:
   description: >-
     Passes a byte stream through unchanged, for payloads that are already in their
     final form and need no serialization.
-capability: Telo.Invocable
 extends: Codec.Encoder
 controllers: [pkg:telo/local/js?path=./nodejs/octet-codec.mjs&local_path=./nodejs/src/index.ts#EncoderController]
 schema: { type: object, additionalProperties: false }
@@ -32,7 +31,6 @@ metadata:
   description: >-
     Collects every chunk of a byte stream into a single contiguous buffer, for when a
     payload has to be held whole rather than consumed incrementally.
-capability: Telo.Invocable
 extends: Codec.Decoder
 controllers: [pkg:telo/local/js?path=./nodejs/octet-codec.mjs&local_path=./nodejs/src/index.ts#DecoderController]
 outputType:

@@ -14,7 +14,8 @@ sources:
 ---
 kind: Telo.Definition
 metadata: { name: Model }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-model?local_path=./rust#model"]
 schema: { type: object, properties: { data: { x-telo-type: Telo.HostPath } } }
 ---
 kind: Self.Model
@@ -27,4 +28,4 @@ data: !module-path ./models/eng.bin
 ---
 kind: Telo.Definition
 metadata: { name: Broken }
-capability: Telo.Invokable
+extends: Telo.Invokable

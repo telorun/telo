@@ -9,7 +9,7 @@ schema: { type: object, additionalProperties: false, properties: { x: { type: st
 ---
 kind: Telo.Definition
 metadata: { name: Kept }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:AcmeShapes/Shape" } }, names: [x] }

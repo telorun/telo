@@ -286,7 +286,7 @@ expect:
 # `Telo.Url` slot hands its caller the URL.
 kind: Telo.Definition
 metadata: { name: Address }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 outputType:
   kind: Telo.JsonSchema

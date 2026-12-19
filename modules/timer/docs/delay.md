@@ -7,7 +7,7 @@ sidebar_label: Timer.Delay
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Timer`. Kind references (`Timer.Delay`) follow that alias — if you import the module under a different name, substitute your alias accordingly.
 
-`Timer.Delay` waits for a duration, then completes. It's a `Telo.Invocable`, so it composes anywhere an invoke target is accepted — a `Run.Sequence` step, an `Http.Api` route handler, an application `target`.
+`Timer.Delay` waits for a duration, then completes. It's a `Telo.Operation`, so it composes anywhere an invoke target is accepted — a `Run.Sequence` step, an `Http.Api` route handler, an application `target`.
 
 ## Inputs
 

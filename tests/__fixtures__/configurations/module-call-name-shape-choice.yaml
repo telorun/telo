@@ -29,7 +29,7 @@ else:
 ---
 kind: Telo.Definition
 metadata: { name: Table }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object

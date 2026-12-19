@@ -11,7 +11,7 @@ metadata:
     limits enforced before decoding; make a solid-colour canvas; and draw
     labelled rectangles onto an image. Reads PNG, JPEG, WebP and GIF, and
     returns encoded PNG, JPEG or WebP bytes.
-requires: { telo: ">=0.96.0" }
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Blank, Overlay, Fit] }
 # Skia, through `@napi-rs/canvas`, for every platform its upstream release
 # publishes. Its JavaScript inlines into the bundle; only the addon is staged and
@@ -65,7 +65,7 @@ kind: Telo.Definition
 metadata:
   name: Blank
   description: Produces a solid-color image canvas of the given size, encoded as PNG/JPEG/WebP bytes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/image.mjs&local_path=./nodejs/src/index.ts#blank]
 throws:
   codes:
@@ -149,7 +149,7 @@ kind: Telo.Definition
 metadata:
   name: Overlay
   description: Draws labelled rectangles onto an image and returns the annotated image as encoded bytes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/image.mjs&local_path=./nodejs/src/index.ts#overlay]
 throws:
   codes:
@@ -289,7 +289,7 @@ metadata:
     and never enlarging it, then re-encodes it as PNG, JPEG or WebP with metadata
     stripped and EXIF orientation applied. Oversized files and pixel counts are
     refused before decoding. Returns the bytes, final dimensions and media type.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/image.mjs&local_path=./nodejs/src/index.ts#fit]
 throws:
   codes:

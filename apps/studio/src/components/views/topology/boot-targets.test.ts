@@ -65,8 +65,8 @@ const applicationRoot = (rows: GraphRow[] = []): GraphNode =>
     ports: [
       {
         slot: "targets[]",
-        refs: ["Telo.Runnable", "Telo.Service"],
-        capabilities: [],
+        refs: ["Telo.Task", "Telo.Service"],
+        roles: [],
         array: true,
         class: "flow",
         slots: [],

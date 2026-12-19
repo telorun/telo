@@ -9,7 +9,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const joinerDef = {
   kind: "Telo.Definition",
   metadata: { name: "Joiner", module: "srv" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     additionalProperties: false,
@@ -33,7 +33,7 @@ const joinerDef = {
 const producerDef = (outputSchema: Record<string, unknown> | undefined) => ({
   kind: "Telo.Definition",
   metadata: { name: "Producer", module: "srv" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   ...(outputSchema ? { outputType: { kind: "Telo.JsonSchema", schema: outputSchema } } : {}),
   schema: { type: "object", additionalProperties: true },
 });
@@ -105,7 +105,7 @@ describe("x-telo-ref outputType", () => {
             type: "object",
             additionalProperties: false,
             properties: {
-              source: { "x-telo-ref": { kind: "Telo.Invocable", use: "call", outputType: sampleStream({ type: "number" }) } },
+              source: { "x-telo-ref": { kind: "Telo.Operation", use: "call", outputType: sampleStream({ type: "number" }) } },
             },
           },
         },
@@ -130,10 +130,10 @@ describe("x-telo-ref outputType", () => {
     const issues = validateRefSlotDeclarations({
       kind: "Telo.Definition",
       metadata: { name: "Thing", module: "test" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
-        properties: { slot: { "x-telo-ref": { kind: "Telo.Invocable", use: "call", outputType: "stream" } } },
+        properties: { slot: { "x-telo-ref": { kind: "Telo.Operation", use: "call", outputType: "stream" } } },
       },
     } as unknown as ResourceManifest);
     expect(issues.map((i) => i.code)).toEqual(["X_TELO_REF_INVALID_OUTPUT_TYPE"]);
@@ -144,10 +144,10 @@ describe("x-telo-ref outputType", () => {
       validateRefSlotDeclarations({
         kind: "Telo.Definition",
         metadata: { name: "Thing", module: "test" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         schema: {
           type: "object",
-          properties: { slot: { "x-telo-ref": { kind: "Telo.Invocable", use: "call", inputType } } },
+          properties: { slot: { "x-telo-ref": { kind: "Telo.Operation", use: "call", inputType } } },
         },
       } as unknown as ResourceManifest).map((i) => i.code);
     expect(issues("time")).toEqual(["X_TELO_REF_INVALID_INPUT_TYPE"]);

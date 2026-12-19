@@ -3,13 +3,13 @@ metadata: { name: RestInputs }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
-    call: { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: all } }
+    call: { x-telo-ref: { kind: Telo.Operation, use: call, restInputs: all } }
     either:
       anyOf:
         - { type: string }
-        - { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: 3 } }
-    fine: { x-telo-ref: { kind: Telo.Invocable, use: call, restInputs: data } }
+        - { x-telo-ref: { kind: Telo.Operation, use: call, restInputs: 3 } }
+    fine: { x-telo-ref: { kind: Telo.Operation, use: call, restInputs: data } }

@@ -92,7 +92,7 @@ describe("entry list model", () => {
               path: { $ref: "#/$defs/Path" },
               handler: {
                 "x-telo-topology-role": "handler",
-                "x-telo-ref": { kind: "Telo.Invocable", use: "trigger.inbound" },
+                "x-telo-ref": { kind: "Telo.Operation", use: "trigger.inbound" },
               },
             },
           },

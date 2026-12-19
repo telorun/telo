@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { CategoryBadges, DeprecationNotice, RuntimeBadges, VersionBadge } from "@/Badges";
-import { CapabilityLabel } from "@/Capability";
+import { RoleLabel } from "@/Role";
 import { useHubOrigins } from "@/hub-origins";
 import { ImportSnippet, pinnedSource } from "@/ImportSnippet";
 import { KindChip } from "@/KindChip";
@@ -122,7 +122,7 @@ export function ModulePreview({
                       ready-made <code className="font-mono">{k.kind}</code>
                     </span>
                   ) : (
-                    <CapabilityLabel kind={k} />
+                    <RoleLabel kind={k} />
                   )}
                   {k.deprecated?.reason && (
                     <span className="rounded-md bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive">

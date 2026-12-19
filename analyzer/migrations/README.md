@@ -66,9 +66,10 @@ out, and delete from it silently.
 
 | key | required | meaning |
 | --- | --- | --- |
-| `key` | one of `key` / `scalar` / `entryOf` | the mapping key this rule rewrites |
-| `scalar` | one of `key` / `scalar` / `entryOf` | an untagged string scalar whose text is `lone-hole` or `interpolated`; a core entry may pair it with `inKind` / `under` `["*"]` |
-| `entryOf` | one of `key` / `scalar` / `entryOf` | each entry of the mapping at this top-level key, whatever it is named (`ports.<name>`); must be one of `under`, with no value test, sibling or wildcard |
+| `key` | one of `key` / `scalar` / `entryOf` / `kindName` | the mapping key this rule rewrites |
+| `scalar` | one of `key` / `scalar` / `entryOf` / `kindName` | an untagged string scalar whose text is `lone-hole` or `interpolated`; a core entry may pair it with `inKind` / `under` `["*"]` |
+| `kindName` | one of `key` / `scalar` / `entryOf` / `kindName` | `true`: every position a document names a kind at (read by `analyzer/nodejs/src/kind-name-positions.ts`: `extends:`, the legacy `capability:`, a library's `resources:` / `needs:` entries, the annotations naming a kind); takes a value test and none of `withSibling`, `withoutKey`, `withEntry`, `ancestor`, `inSchema`; a core entry may pair it with `inKind` / `under` `["*"]` |
+| `entryOf` | one of `key` / `scalar` / `entryOf` / `kindName` | each entry of the mapping at this top-level key, whatever it is named (`ports.<name>`); must be one of `under`, with no value test, sibling or wildcard |
 | `inKind` | yes | document `kind:` values this rule may match in |
 | `under` | yes | top-level document keys; the match must be at or below one of them |
 | `value` / `valueOneOf` | no | the value must equal this / be one of these |

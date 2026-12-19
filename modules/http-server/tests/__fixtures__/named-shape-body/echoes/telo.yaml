@@ -5,7 +5,7 @@ exports: { kinds: [Echo] }
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   additionalProperties: false

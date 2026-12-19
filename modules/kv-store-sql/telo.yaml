@@ -28,7 +28,6 @@ metadata:
     Keeps records in a table on an existing database connection, one row per key,
     settling each conditional write in a single guarded statement. Creates its table
     on start-up unless the application's own migrations own it.
-capability: Telo.Provider
 extends: KvStore.Store
 controllers: [pkg:telo/local/js?path=./nodejs/kv-store-sql.mjs&local_path=./nodejs/src/index.ts#store]
 schema:

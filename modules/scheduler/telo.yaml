@@ -27,7 +27,7 @@ metadata:
     Runs work every fixed duration for as long as the application runs, with the first
     run one interval in. A tick can be skipped by a condition, and a failing run is
     logged without stopping the schedule.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/scheduler.mjs&local_path=./nodejs/src/index.ts#interval]
 schema:
   type: object
@@ -70,7 +70,7 @@ metadata:
     Runs work on a cron expression, interpreted in a chosen timezone so a schedule
     means the same thing on every host. A tick can be skipped by a condition, and a
     failing run is logged without stopping the schedule.
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/scheduler.mjs&local_path=./nodejs/src/index.ts#cron]
 schema:
   type: object

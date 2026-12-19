@@ -11,7 +11,7 @@ metadata:
     fields for scraping, sanitize untrusted markup against an allowlist, convert to
     Markdown or plain text, read page metadata, and isolate an article's main
     content from navigation and ads.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl`, `readUrlText` and `writeUrlText`, which an older runtime lacks, so the controller fails to load."
@@ -201,7 +201,7 @@ metadata:
     conformant parser, sniffing the character encoding from a byte order mark, a
     declared charset or a meta tag. Parses whole documents or fragments, records
     the base URL, and never fails on malformed markup.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#JsonTree]
 throws: { codes: {} }
 schema: { type: object, additionalProperties: false }
@@ -288,7 +288,7 @@ metadata:
     each match with its whole subtree in document order and keeping the page's
     base URL. Use it to cut a page down to the region worth processing before
     extracting, converting or sanitizing it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Selection]
 throws: { codes: {} }
 schema:
@@ -326,7 +326,7 @@ metadata:
     single or repeated, optional or required, and nested records for lists of
     cards or rows. The result is typed from the declared fields, so a misspelled
     field is caught before running.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Extraction]
 throws:
   codes:
@@ -442,7 +442,7 @@ metadata:
     value constraints and URL schemes, removing scripts, event handlers and
     dangerous links while keeping the text of anything unlisted. Prevents
     cross-site scripting when displaying user content, comments or emails.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#SafeTree]
 throws:
   codes:
@@ -611,7 +611,7 @@ metadata:
     serialization rules, keeping doctypes, SVG and MathML intact, and checks the
     result by parsing it again, refusing a tree whose markup would read back as a
     different tree. Use it to emit sanitized or edited markup.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Markup]
 throws:
   codes:
@@ -643,7 +643,7 @@ metadata:
     block elements and paragraphs, tabs between table cells, and hidden content
     such as scripts and styles left out. For search indexing, summaries and text
     analysis.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#PlainText]
 throws: { codes: {} }
 schema: { type: object, additionalProperties: false }
@@ -670,7 +670,7 @@ metadata:
     task lists and autolinks, configurable heading, list, code fence and emphasis
     styles, and relative links made absolute against the page URL. Feeds language
     models, documentation and note-taking tools.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Markdown]
 throws: { codes: {} }
 schema:
@@ -743,7 +743,7 @@ metadata:
     Open Graph property with its values, every link with resolved URLs (canonical,
     alternate, feeds, icons), and each JSON-LD structured data block, reporting a
     malformed block rather than dropping it.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Metadata]
 throws: { codes: {} }
 schema: { type: object, additionalProperties: false }
@@ -813,7 +813,7 @@ metadata:
     comment sections, returning the readable content as a page tree plus its
     title, author, excerpt, site name, language, direction and publication time.
     Clean input for reading views, summarization and archiving.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#MainContent]
 throws:
   codes:
@@ -900,7 +900,7 @@ metadata:
     Escapes text for safe inclusion in HTML by encoding ampersands, angle brackets
     and quotes as character references, so user-supplied strings cannot inject
     markup into templates, attributes or messages.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - { name: text, schema: { type: string } }
@@ -915,7 +915,7 @@ metadata:
     Decodes HTML character references — named ones such as `&amp;` and `&nbsp;` and
     numeric ones such as `&#39;` — back to the characters they stand for, as a
     browser reads them in text content.
-capability: Telo.Callable
+extends: Telo.Callable
 deterministic: true
 params:
   - { name: text, schema: { type: string } }

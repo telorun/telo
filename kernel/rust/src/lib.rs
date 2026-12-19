@@ -6,7 +6,7 @@
 //! in its own header.
 //!
 //! Scope is deliberately narrow — see `plans/rust-kernel-hello-world.md`. It
-//! runs `Telo.Invocable` resources reached through local-path and anonymous
+//! runs `Telo.Operation` resources reached through local-path and anonymous
 //! `oci://` imports, with controllers delivered as `pkg:cargo` crates or `dylib`
 //! layers of a published artifact. No expression engine, no
 //! `variables`/`secrets`/`ports`, no streams.

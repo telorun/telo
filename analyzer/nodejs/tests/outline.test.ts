@@ -50,7 +50,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Server }
-capability: Telo.Service
+extends: Telo.Service
 controllers:
   - pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Server
 schema:
@@ -78,7 +78,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Mount
+extends: Telo.Mount
 controllers:
   - pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Router
 schema:
@@ -93,7 +93,7 @@ schema:
           path: { type: string, x-telo-topology-role: matcher }
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
           catches:
             type: array
             x-telo-outcome-list: catches
@@ -106,7 +106,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Invocable
+extends: Telo.Operation
 throws:
   codes:
     ERR_BUSY: { description: Busy. }
@@ -147,7 +147,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Sequence }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nodejs/gate.mjs&local_path=./nodejs/src/index.ts#Sequence
 schema:
@@ -208,16 +208,16 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Job }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    inner: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+    inner: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Acme.Job
 metadata: { name: shared }
@@ -232,7 +232,7 @@ steps:
     const main = outline.resources.find((r) => r.name === "main")!;
     const wrap = outline.resources.find((r) => r.kind === "Acme.Wrap")!;
     expect(main.rows).toMatchObject([{ name: "wrapped", declaration: wrap.id, declares: "Acme.Wrap" }]);
-    expect(wrap).toMatchObject({ owner: main.id, ownerSite: "steps[0].invoke", capability: "Telo.Invocable" });
+    expect(wrap).toMatchObject({ owner: main.id, ownerSite: "steps[0].invoke", role: "Telo.Operation" });
     expect(wrap.edges.map((e) => [e.path, e.targetName])).toEqual([["inner", "shared"]]);
     expect(outline.unreached).toEqual([]);
   });

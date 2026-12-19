@@ -19,7 +19,7 @@ kind: Telo.Definition
 metadata:
   name: Inbox
   description: Records every call's inputs; fails its first `failFirst` calls with INBOX_UNAVAILABLE.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Inbox]
 throws:
   codes: { INBOX_UNAVAILABLE: { description: One of the first failFirst calls. } }
@@ -33,7 +33,7 @@ kind: Telo.Definition
 metadata:
   name: Received
   description: Answers how many calls an inbox took and the inputs of each one it accepted, in order.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Received]
 outputType:
   kind: Telo.JsonSchema

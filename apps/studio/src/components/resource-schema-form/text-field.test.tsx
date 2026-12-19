@@ -17,7 +17,7 @@ function textKindSchema(): Record<string, unknown> {
   const definition: Record<string, any> = {
     kind: "Telo.Definition",
     metadata: { name: "Card" },
-    capability: "Telo.Type",
+    extends: "Telo.Type",
     schema: {
       type: "object",
       properties: { label: { $ref: manifestFragmentRef("Text") } },

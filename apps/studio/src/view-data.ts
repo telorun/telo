@@ -1,5 +1,6 @@
 import { declarableBuiltinKinds } from "@telorun/analyzer";
 import { moduleRootKind, moduleRootResource } from "./application-adapter";
+import { builtinRoleOf } from "./loader/builtin-role";
 import { declaredKindReading, getAvailableKinds, getImportedConfig, normalizePath } from "./loader";
 import type { EngineKinds } from "./language/kind-schema-store";
 import type {
@@ -28,7 +29,7 @@ function builtinAvailableKinds(engineKinds?: EngineKinds | null): AvailableKind[
       fullKind: id,
       alias: "Telo",
       kindName: kind.name,
-      capability: kind.capability,
+      role: kind.role,
       topology: bundled?.topology,
       schema: kind.schema ?? bundled?.schema ?? {},
       categories: bundled?.categories ?? [],
@@ -49,7 +50,7 @@ function bundledBuiltinKinds(): AvailableKind[] {
       fullKind: `Telo.${name}`,
       alias: "Telo",
       kindName: name,
-      capability: (definition as { capability?: string }).capability ?? "",
+      role: builtinRoleOf(`Telo.${name}`) ?? "",
       topology: (definition as { topology?: string }).topology,
       schema: (definition.schema ?? {}) as Record<string, unknown>,
       categories: metadata.categories ?? [],
@@ -64,7 +65,7 @@ function bundledBuiltinKinds(): AvailableKind[] {
  *
  * Merges the built-in kinds, imported kinds (from `getAvailableKinds`) and locally-defined kinds
  * (from `Telo.Definition` resources in the manifest) into a single map. A kind's
- * capability and schema are the engine's (`engineKinds`) where it says them.
+ * role and schema are the engine's (`engineKinds`) where it says them.
  */
 export function buildModuleViewData(
   workspace: Workspace,

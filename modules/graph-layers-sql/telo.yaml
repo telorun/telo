@@ -36,7 +36,6 @@ metadata:
     One type of graph entity kept in a relational table that holds several
     overlaid layers: one column carries the identifying key, every other declared
     column is a property, and the same key may be stated once in each layer.
-capability: Telo.Provider
 extends: Graph.Node
 schema:
   type: object
@@ -107,7 +106,6 @@ metadata:
     layers: two columns carry the source and target entities' keys, every other
     declared column is a property of the link, and the same ordered pair may be
     stated once in each layer.
-capability: Telo.Provider
 extends: Graph.Relationship
 schema:
   type: object
@@ -197,7 +195,6 @@ metadata:
     other layers, optionally built on an ordered list of base layers whose
     content shows through wherever this layer says nothing. Holds only current
     statements: every write takes effect at once and no history is kept.
-capability: Telo.Provider
 extends: GraphLayers.Store
 schema:
   type: object
@@ -294,7 +291,6 @@ metadata:
     other layers, edited in a draft and published atomically as a numbered
     revision. Keeps one published statement and at most one staged statement per
     key, so a draft costs only what it changes; earlier revisions are not kept.
-capability: Telo.Provider
 extends: GraphLayers.DraftedStore
 schema:
   type: object
@@ -418,7 +414,6 @@ metadata:
     draft began; publishing is atomic, a stale draft is merged per property
     against its ancestor, history is listed by revision number, and the layers
     beneath are pinned at a revision until a pin is moved.
-capability: Telo.Provider
 extends: GraphLayers.RevisionedStore
 schema:
   type: object

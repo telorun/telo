@@ -29,7 +29,7 @@ const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
 const port = (slot: string, over: Partial<GraphPort> = {}): GraphPort => ({
   slot,
   refs: ["Acme.Callable"],
-  capabilities: [],
+  roles: [],
   array: false,
   class: "flow",
   slots: [{ path: slot }],
@@ -59,7 +59,7 @@ const target = (index: number): GraphRow =>
     array: "targets",
     index,
     depth: 0,
-    dispatch: { path: `targets[${index}]`, refs: ["Telo.Runnable"], acceptsInline: false },
+    dispatch: { path: `targets[${index}]`, refs: ["Telo.Task"], acceptsInline: false },
   }) as GraphRow;
 
 function graphOf(nodes: GraphNode[], root?: GraphNode): ModuleGraph {

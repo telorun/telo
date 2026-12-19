@@ -309,7 +309,15 @@ mod tests {
         assert_eq!(waiting.await.unwrap(), Ok("c1".to_string()));
         // The idle connection's accepted socket keeps the port bound, so the OS
         // cannot hand it to another socket before this connect is refused.
-        assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
+        // Polled: macOS marks a socket close-on-exec only after creating it, so a
+        // process another test spawns can hold the listener open until it exits.
+        let refused = tokio::time::timeout(Duration::from_secs(10), async {
+            while TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(refused.is_ok(), "the listener still accepts after the wait returned");
         drop(idle);
     }
 }

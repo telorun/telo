@@ -10,7 +10,7 @@ Its zone is marked durable by the `replayed` attribute alone. Keying the static 
 
 ## No observed state on the workflow
 
-Observed state is illegal before a resource has started, and an Invocable is never marked started, so the workflow cannot report any. A workflow also serves many runs at once, so one slot of state could only report whichever run finished last. A run's observations — collapsed regions, replayed steps — are written on its own record and read back by `Local.Result`; the workflow's output is a start acknowledgement, declared closed so a manifest cannot read an outcome off it.
+Observed state is illegal before a resource has started, and a workflow, an operation, is never marked started, so the workflow cannot report any. A workflow also serves many runs at once, so one slot of state could only report whichever run finished last. A run's observations — collapsed regions, replayed steps — are written on its own record and read back by `Local.Result`; the workflow's output is a start acknowledgement, declared closed so a manifest cannot read an outcome off it.
 
 ## The journal is this backend's, not a shared abstract
 

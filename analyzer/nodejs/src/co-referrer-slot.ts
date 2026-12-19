@@ -1,9 +1,7 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { isRosterEntry, rolesUnder } from "./capability-roster.js";
 import {
   ancestorChain,
   effectiveAuthorSchema,
-  inheritedCapability,
   type DefResolver,
 } from "./extends-resolution.js";
 import { declaredReach } from "./declared-reach.js";
@@ -41,18 +39,14 @@ export function canonicalKindOf(definition: ResourceDefinition): string {
 }
 
 /**
- * Whether `kind` is `ancestor` or is accepted where it is required — by its role
- * for a roster entry, else along `extends` — the acceptance every reference
- * slot applies, so a child of a co-referrer kind is a co-referrer.
+ * Whether `kind` is `ancestor` or has it on its `extends` chain — the acceptance
+ * every reference slot applies, roles included, so a child of a co-referrer
+ * kind is a co-referrer.
  */
 export function kindIsA(kind: string, ancestor: string, resolve: DefResolver): boolean {
   if (kind === ancestor) return true;
   const definition = resolve(kind);
   if (!definition) return false;
-  if (isRosterEntry(ancestor)) {
-    const capability = inheritedCapability(definition, resolve);
-    return capability !== undefined && rolesUnder(ancestor).includes(capability);
-  }
   return [definition, ...ancestorChain(definition, resolve)].some((current) => {
     const written = (current as { extends?: unknown }).extends;
     if (typeof written !== "string") return false;

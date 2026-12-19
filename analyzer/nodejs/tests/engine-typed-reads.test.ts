@@ -54,7 +54,7 @@ async function check(text: string, codes = /^(CEL_|FUNCTION_RETURN_MISMATCH|SCHE
 const bodyReads = (x: string) => `${APP}---
 kind: Telo.Definition
 metadata: { name: Wrap }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -100,7 +100,7 @@ steps:
     const scale = (n: string) => `${APP}---
 kind: Telo.Definition
 metadata: { name: Scale }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: { n: { type: ${n} } } }
 run: !ref seq
 resources:
@@ -120,7 +120,7 @@ resources:
     const found = await check(`${APP}---
 kind: Telo.Definition
 metadata: { name: Reader }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -212,7 +212,7 @@ value: !cel "variables.cfg.blob + 1"
 const forward = (own: string, inputs: string, slots: string) => `${APP}---
 kind: Telo.Definition
 metadata: { name: Forward }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { ${own} } }
 invoke: !ref target
 inputs: { ${inputs} }
@@ -291,7 +291,7 @@ describe("a schema node the type checker cannot read", () => {
     const found = await check(`${APP}---
 kind: Telo.Definition
 metadata: { name: Tagged }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -317,7 +317,7 @@ resources:
     await check(`${APP}---
 kind: Telo.Definition
 metadata: { name: Tagged }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -341,7 +341,7 @@ resources:
     const found = await check(`${APP}---
 kind: Telo.Definition
 metadata: { name: Missing }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { m: { $ref: "telo://Self/Absent" } } }
 invoke: !ref read
 resources:

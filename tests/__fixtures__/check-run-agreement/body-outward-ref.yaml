@@ -7,36 +7,27 @@
 #
 # Checks clean AND runs.
 kind: Telo.Application
-metadata:
-  name: BodyOutwardRef
-  version: 1.0.0
-imports:
-  Run: ../../../modules/run
-  Http: ../../../modules/http-client
+metadata: { name: BodyOutwardRef, version: 1.0.0 }
+imports: { Run: ../../../modules/run, Http: ../../../modules/http-client }
 targets:
   - !ref wrapper
 ---
 kind: Run.Value
-metadata:
-  name: shared
+metadata: { name: shared }
 value: reached-from-a-body
 ---
 kind: Http.Client
-metadata:
-  name: sharedClient
+metadata: { name: sharedClient }
 baseUrl: https://example.invalid
 ---
 kind: Telo.Definition
-metadata:
-  name: Wrapper
-capability: Telo.Runnable
-schema:
-  type: object
+metadata: { name: Wrapper }
+extends: Telo.Task
+schema: { type: object }
 resources:
   # The STEP site — what used to fail at boot.
   - kind: Run.Sequence
-    metadata:
-      name: body
+    metadata: { name: body }
     steps:
       - name: outward
         invoke: !ref shared
@@ -45,11 +36,9 @@ resources:
   # The REFERENCE SLOT site — what already worked, kept so a fix to one is not
   # allowed to regress the other.
   - kind: Http.Request
-    metadata:
-      name: req
+    metadata: { name: req }
     client: !ref sharedClient
-run: !ref body
+targets: [!ref body]
 ---
 kind: Self.Wrapper
-metadata:
-  name: wrapper
+metadata: { name: wrapper }

@@ -1,7 +1,7 @@
 import type { LogRecord } from "./log-record.js";
 
 /**
- * The `Telo.Sink` capability contract — `kernel/specs/logging.md` §10.
+ * The `Telo.Sink` role contract — `kernel/specs/logging.md` §10.
  *
  * This lives in the SDK rather than the kernel because §10.2 makes the sink set
  * **open to the ecosystem**: a third party ships a sink by publishing a module

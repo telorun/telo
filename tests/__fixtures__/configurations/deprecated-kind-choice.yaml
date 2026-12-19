@@ -6,17 +6,17 @@ variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 ---
 kind: Telo.Definition
 metadata: { name: Old, deprecated: { reason: Superseded by Self.New. } }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: New }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 --- !if
 metadata: { name: holder }
 if: !cel "variables.flag1"
-then:
-  kind: Self.Old
-else:
-  kind: Self.New
+then: { kind: Self.Old }
+else: { kind: Self.New }

@@ -34,6 +34,8 @@ pub struct DefinitionRegistry<'d> {
     schemas: DefinitionSchemaStore,
     /// The name each module identity carries (`module_identity`).
     module_names: HashMap<String, String>,
+    /// What an import-anchored refusal of a defect written in each file adds, by file source.
+    upgrade_clauses: HashMap<String, String>,
     /// What a written canonical id names from each module of a registered graph.
     written_modules: Arc<WrittenModules>,
 }
@@ -52,6 +54,7 @@ impl<'d> DefinitionRegistry<'d> {
             ancestry: DefinitionAncestry::default(),
             schemas: DefinitionSchemaStore::default(),
             module_names: HashMap::new(),
+            upgrade_clauses: HashMap::new(),
             written_modules: Arc::default(),
         };
         for definition in builtin_definitions() {
@@ -233,6 +236,17 @@ impl<'d> DefinitionRegistry<'d> {
         &self.module_names
     }
 
+    /// Records what an import-anchored refusal of a defect written in each file adds
+    /// (`upgrade_clauses_of`), keyed by file source.
+    pub fn register_upgrade_clauses(&mut self, clauses: HashMap<String, String>) {
+        self.upgrade_clauses.extend(clauses);
+    }
+
+    /// Every file the registry recorded an upgrade clause for, with that clause.
+    pub fn upgrade_clauses(&self) -> &HashMap<String, String> {
+        &self.upgrade_clauses
+    }
+
     /// Every module of `graph` reads a written canonical id through `graph`'s modules and
     /// imports (`written_schema_id`), unless a graph registered before holds it.
     pub fn register_written_modules(&mut self, graph: &LoadedGraph) {
@@ -270,8 +284,8 @@ impl<'d> DefinitionRegistry<'d> {
         self.ancestry.subtypes(&self.kind_map, kind)
     }
 
-    pub fn role_players(&self, entry: &str) -> Vec<&Definition<'d>> {
-        self.ancestry.role_players(&self.kind_map, entry)
+    pub fn role_missing_end(&self, kind: &str) -> Option<String> {
+        self.ancestry.role_missing_end(&self.kind_map, kind)
     }
 
     pub fn assignable_kinds(&self, constraint: &str) -> Vec<&Definition<'d>> {
@@ -301,22 +315,22 @@ mod tests {
     #[test]
     fn holds_every_built_in_kind_trusted() {
         let registry = DefinitionRegistry::new();
-        for key in ["Telo.Sequence", "Telo.Invocable", "Telo.Definition", "Telo.PublicUrl", "Telo.Executable"] {
+        for key in ["Telo.Sequence", "Telo.Operation", "Telo.Definition", "Telo.PublicUrl", "Telo.Executable"] {
             assert!(registry.resolve(key).is_some(), "{key}");
             assert!(registry.is_trusted(key), "{key}");
         }
         let sequence = registry.resolve("Telo.Sequence").unwrap();
         assert!(sequence.is_kernel_implemented() && sequence.schema().is_some());
         assert!(!registry.resolve("Telo.Template").unwrap().is_kernel_implemented());
-        assert!(!registry.resolve("Telo.Invocable").unwrap().is_kernel_implemented());
+        assert!(!registry.resolve("Telo.Operation").unwrap().is_kernel_implemented());
         let need = registry.resolve("Telo.PublicUrl").unwrap();
-        assert_eq!((need.kind(), need.capability()), ("Telo.Definition", Some("Telo.Provider")));
+        assert_eq!((need.kind(), need.extends()), ("Telo.Definition", Some("Telo.Provider")));
     }
 
     #[test]
     fn registers_a_modules_kind_under_its_canonical_key() {
-        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "capability": "Telo.Invocable" });
-        let redis = json!({ "kind": "Telo.Definition", "metadata": { "name": "Redis" }, "extends": "Kv.Store", "capability": "Telo.Invocable" });
+        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Store" }, "extends": "Telo.Operation" });
+        let redis = json!({ "kind": "Telo.Definition", "metadata": { "name": "Redis" }, "extends": "Kv.Store" });
         let mut registry = DefinitionRegistry::new();
         let before = registry.generation();
         registry.register(declared(&redis, "redis").with_canonical_extends(Some("kv.Store".to_string())));
@@ -332,7 +346,7 @@ mod tests {
 
     #[test]
     fn resolves_a_kind_as_written_then_through_a_scope() {
-        let thing = json!({ "kind": "Telo.Definition", "metadata": { "name": "Thing" }, "capability": "Telo.Invocable" });
+        let thing = json!({ "kind": "Telo.Definition", "metadata": { "name": "Thing" }, "extends": "Telo.Operation" });
         let mut registry = DefinitionRegistry::new();
         registry.register(declared(&thing, "acme"));
         let mut scope = AliasResolver::new();
@@ -350,8 +364,8 @@ mod tests {
         registry.register_module_identity(Some("std"), "Telo");
         assert_eq!(registry.resolve_ref("acme.Thing").as_deref(), Some("acme.Thing"));
         assert_eq!(registry.resolve_ref("std/acme#Thing").as_deref(), Some("acme.Thing"));
-        assert_eq!(registry.resolve_ref("telo#Invocable").as_deref(), Some("Telo.Invocable"));
+        assert_eq!(registry.resolve_ref("telo#Operation").as_deref(), Some("Telo.Operation"));
         assert_eq!(registry.resolve_ref("std/acme#"), None);
-        assert_eq!(registry.resolve_ref("std/Telo#Invocable"), None);
+        assert_eq!(registry.resolve_ref("std/Telo#Operation"), None);
     }
 }

@@ -11,7 +11,7 @@ Keep sign-in users in a table of the application's own database, so every replic
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdentitySql.UserStore` | Provider (abstract) | Stored users: `connection`, `schema`, `table`. Implemented by each engine module's `UserStore`. |
 

@@ -17,7 +17,7 @@ const field = {
 const definition = {
   kind: "Telo.Definition",
   metadata: { name: "Extract", module: "extract" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   "x-telo-schema-projection": {
     entries: "/fields",
     key: "type",

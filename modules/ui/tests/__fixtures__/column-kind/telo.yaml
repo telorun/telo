@@ -11,7 +11,6 @@ kind: Telo.Definition
 metadata:
   name: Gauge
   description: A table column over one property of the record.
-capability: Telo.Invocable
 extends: Ui.TableColumn
 controllers: [pkg:telo/local/js?path=./gauge.mjs#Gauge]
 schema:

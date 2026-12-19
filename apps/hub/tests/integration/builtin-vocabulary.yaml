@@ -410,8 +410,8 @@ steps:
     invoke: !ref exec
     inputs:
       sql: >-
-        INSERT INTO resource_kinds (module_id, version, name, capability, exported, description)
-        VALUES (9504, '1.0.0', 'Writer', 'Telo.Invocable', TRUE, 'Writes log records somewhere.')
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description)
+        VALUES (9504, '1.0.0', 'Writer', 'Telo.Operation', TRUE, 'Writes log records somewhere.')
   - name: older
     invoke: !ref ingestOne
     inputs:
@@ -457,7 +457,7 @@ steps:
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT rk.name, rk.capability, rk.extends_kind AS "extendsKind",
+        SELECT rk.name, rk.role, rk.extends_kind AS "extendsKind",
                rk.extends_ref AS "extendsRef", rk.runtimes, rk.portable
         FROM resource_kinds rk
         WHERE (rk.module_id = 9502 AND rk.version = '1.0.0')
@@ -490,37 +490,37 @@ steps:
           - { module: 9502, version: 1.0.0, rootKind: Library, runtimes: [nodejs], runtimesAsked: true }
         kinds:
           - name: ConsoleSink
-            capability: Telo.Sink
+            role: Telo.Sink
             extendsKind: LogSink
             extendsRef: oci://example.test/telo
             runtimes: []
             portable: false
           - name: PublicUrl
-            capability: ""
+            role: Telo.Provider
             extendsKind: ""
             extendsRef: ""
             runtimes: []
             portable: false
           - name: Access
-            capability: ""
+            role: Telo.Provider
             extendsKind: ""
             extendsRef: ""
             runtimes: [nodejs]
             portable: false
           - name: Shaped
-            capability: Telo.Invocable
+            role: Telo.Operation
             extendsKind: ""
             extendsRef: ""
             runtimes: []
             portable: false
           - name: Sink
-            capability: ""
+            role: Telo.Sink
             extendsKind: LogSink
             extendsRef: oci://example.test/telo
             runtimes: [nodejs]
             portable: false
           - name: Steps
-            capability: Telo.Invocable
+            role: Telo.Operation
             extendsKind: ""
             extendsRef: ""
             runtimes: [nodejs]

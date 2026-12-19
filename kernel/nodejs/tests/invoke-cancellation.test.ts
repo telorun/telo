@@ -11,6 +11,7 @@ import {
 } from "@telorun/sdk";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import { bindEntryPoint } from "../src/instance-entry-point.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(here, "__fixtures__/invoke-cancellation/telo.yaml");
@@ -92,6 +93,7 @@ describe("nested inheritance — ALS-propagated tree token", () => {
         return {};
       },
     };
+    bindEntryPoint(outer, "invoke");
     rootContext.resourceInstances.set("Outer", {
       resource: { kind: "Test.Outer", metadata: { name: "Outer" } },
       instance: outer,

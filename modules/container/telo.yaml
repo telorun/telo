@@ -36,7 +36,7 @@ metadata:
     environment, user and exposed ports, reports whether one is running and the
     host address each port is reached at, streams its logs, lists containers by
     label and removes one together with its volumes.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 # Container.Readiness — when a started container counts as ready. A
 # Telo.Provider an Instance names through `readiness:`. Contract:
@@ -49,7 +49,7 @@ metadata:
     what it does after start. Resolves once the container is ready, or reports
     that the container stopped producing output first, so the caller can tell a
     slow start from a crash.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -59,7 +59,7 @@ metadata:
     image when missing, creates and starts it, and waits until it is ready within
     a startup deadline. It is force-removed with its volumes on shutdown or on a
     failed start, and carries an expiry after which any later start sweeps it.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/container.mjs&local_path=./nodejs/src/index.ts#Instance]
 schema:
   type: object
@@ -152,7 +152,7 @@ metadata:
     reported as a host and a port the moment the container is ready, so a
     connection string or a client in any startup field can be built from it.
     Naming a port the container does not publish is refused.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/container.mjs&local_path=./nodejs/src/index.ts#Port]
 schema:
   type: object
@@ -202,7 +202,6 @@ metadata:
     given number of times — the usual signal for databases and servers that log
     a line when they start accepting connections. Matching is a plain substring
     over standard output and standard error together.
-capability: Telo.Provider
 extends: Self.Readiness
 controllers: [pkg:telo/local/js?path=./nodejs/container.mjs&local_path=./nodejs/src/index.ts#LogReady]
 schema:

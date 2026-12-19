@@ -42,7 +42,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Send }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 inputType:
@@ -58,7 +58,7 @@ schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Relay }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   type: object
   properties:
@@ -73,7 +73,7 @@ inputs:
 ---
 kind: Telo.Definition
 metadata: { name: Flow }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -111,7 +111,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:

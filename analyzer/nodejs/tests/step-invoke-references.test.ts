@@ -13,7 +13,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -54,7 +54,7 @@ const sequenceDef = {
 const sinkDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sink", module: "run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -66,7 +66,7 @@ const sink = {
 const providerDef = {
   kind: "Telo.Definition",
   metadata: { name: "Store", module: "run" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -78,7 +78,7 @@ const provider = {
 const mountDef = {
   kind: "Telo.Definition",
   metadata: { name: "Panel", module: "run" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -146,9 +146,7 @@ describe("validateStepInvokeReferences", () => {
     expect(unresolved([...base, seq])).toEqual([]);
   });
 
-  it("flags a step invoke of a capability that names no entry point", () => {
-    // The instance exists, so the ref resolves — but a Telo.Mount declares no
-    // entry point at all. Mirrors the kernel's ERR_RESOURCE_NOT_INVOKABLE.
+  it("flags a step invoke of a kind that is not executable, naming its role", () => {
     const seq = {
       kind: "run.Sequence",
       metadata: { name: "Main" },
@@ -158,28 +156,24 @@ describe("validateStepInvokeReferences", () => {
     const diags = new StaticAnalyzer()
       .analyze(withSyntheticPositions([...base, seq]))
       .filter((d) => d.code === "REFERENCE_KIND_MISMATCH");
-    expect(diags).toHaveLength(1);
-    expect(diags[0].message).toContain("run.Panel");
-    expect(diags[0].message).toContain("Telo.Mount");
-    expect(diags[0].message).toContain("ERR_RESOURCE_NOT_INVOKABLE");
+    expect(diags.map((d) => d.message)).toEqual([
+      "run.Sequence/Main: reference at 'steps[0].invoke' → 'run.Panel' extends 'Telo.Mount', not 'Telo.Executable' — " +
+        "'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+    ]);
     expect((diags[0].data as { path: string }).path).toBe("steps[0].invoke");
   });
 
-  it("does NOT flag a Telo.Provider — entry points can be conventional", () => {
-    // `Ai.Model` is the shipped counterexample: it declares `capability:
-    // Telo.Provider` and no schema at all, while the agent controller invokes it
-    // directly. Capability is a lifecycle role; it has never named a call
-    // relationship, so rejecting a Provider here rejected a working manifest.
+  it("flags a step invoke of a provider, which is entered only through provide", () => {
     const seq = {
       kind: "run.Sequence",
       metadata: { name: "Main" },
       steps: [{ name: "go", invoke: makeTaggedSentinel("ref", "Config") }],
     } as unknown as ResourceManifest;
 
-    expect(
-      new StaticAnalyzer()
-        .analyze(withSyntheticPositions([...base, seq]))
-        .filter((d) => d.code === "REFERENCE_KIND_MISMATCH"),
-    ).toEqual([]);
+    const diags = new StaticAnalyzer()
+      .analyze(withSyntheticPositions([...base, seq]))
+      .filter((d) => d.code === "REFERENCE_KIND_MISMATCH");
+    expect(diags).toHaveLength(1);
+    expect(diags[0].message).toContain("extends 'Telo.Provider', not 'Telo.Executable'");
   });
 });

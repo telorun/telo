@@ -12,6 +12,7 @@ metadata:
     larger than memory can be handled, or one named file streamed while the rest is
     never read. Covers form uploads and the metadata-plus-content shape file APIs
     use. Part content may be text or bytes.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Encoder, Decoder, Reader, ReadPart], resources: [Part] }
 ---
 # Not a Codec.Encoder: it takes a list of parts, not one `input`. The content type is
@@ -26,7 +27,7 @@ metadata:
     field and file name. Returns the framed bytes together with the media type to
     send them under, because the generated boundary must appear in both. Text and
     byte parts are accepted, and a streamed part is never buffered.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/multipart.mjs&local_path=./nodejs/src/index.ts#EncoderController]
 inputType:
   kind: Telo.JsonSchema
@@ -120,7 +121,7 @@ metadata:
     headers, field and file name, and content as bytes. Limits on part size, part
     count and total bytes bound the upload, and a malformed or oversized payload
     fails with a distinct code.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/multipart.mjs&local_path=./nodejs/src/index.ts#DecoderController]
 throws:
   codes:
@@ -311,7 +312,7 @@ metadata:
     Moving to the next part discards the rest of the current one. Optional limits
     bound part size, part count and total bytes; a malformed or oversized payload
     fails the stream with a distinct code.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/multipart.mjs&local_path=./nodejs/src/index.ts#ReaderController]
 throws:
   codes:
@@ -387,7 +388,7 @@ metadata:
     never read, and the file's bytes are read only as fast as they are consumed.
     A payload with no part of that name fails with a distinct code; limits bound
     part size, part count and total bytes.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/multipart.mjs&local_path=./nodejs/src/index.ts#ReadPartController]
 throws:
   codes:

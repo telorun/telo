@@ -12,7 +12,7 @@ Keep API keys in a SQLite table beside the application's own data, so every repl
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `ApiKeySqlite.Table` | Provider | A `SQLite.Table` holding the keys: `table` (the physical name). Every column and index is internal. |
 | `ApiKeySqlite.Store` | Provider | One named store: `connection` (a `SQLite.Connection`), `schema` (a `SQLite.Schema`), `table` (a `Table`), `name`, `retention`, `prefix`, `scopes`, `maxLifetime`. |

@@ -10,5 +10,5 @@ controllers: [pkg:cargo/engine-connection?local_path=./rust]
 ---
 kind: Telo.Definition
 metadata: { name: Internal }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:cargo/engine-internal?local_path=./rust]

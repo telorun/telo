@@ -85,7 +85,7 @@ describe("a malformed annotation", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Query", module: "Acme" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: { of: { type: "object", "x-telo-synthesized-schema": { stringify: { from: "0/of" }, names: "a" } } },
@@ -105,7 +105,7 @@ describe("a malformed annotation", () => {
       kernel.registerResourceDefinition({
         kind: "Telo.Definition",
         metadata: { name: "Query", module: "Acme" },
-        capability: "Telo.Provider",
+        extends: "Telo.Provider",
         schema: {
           type: "object",
           properties: { of: { type: "object", "x-telo-synthesized-schema": { pick: { from: "1/of" } } } },

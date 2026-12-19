@@ -11,7 +11,7 @@ metadata:
     — base URL, default headers, timeout, redirect limit — live in a reusable
     client that individual requests inherit. Redirects are followed up to a limit,
     bodies can be streamed and network failures retried.
-requires: { telo: ">=0.138.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
@@ -40,7 +40,7 @@ metadata:
     returns the headers or query parameters to merge into it. Covers bearer tokens,
     API keys and request-signing schemes alike, and can be asked to re-acquire a
     credential the server has just rejected.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -100,7 +100,6 @@ metadata:
     Authenticates requests with a fixed bearer token in the Authorization header, the
     scheme most HTTP APIs accept. The token is supplied from configuration, typically a
     secret, and is reused unchanged for every request.
-capability: Telo.Invocable
 extends: Self.Credential
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#BearerTokenController]
 throws:
@@ -136,7 +135,6 @@ metadata:
     Authenticates requests with a fixed key in a header the service names — `x-api-key`
     and its equivalents. The header name is configured alongside the key, so one kind
     serves every API that keys a header rather than the Authorization scheme.
-capability: Telo.Invocable
 extends: Self.Credential
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#ApiKeyHeaderController]
 throws:
@@ -176,7 +174,6 @@ metadata:
     Authenticates requests with a username and password in the Authorization header
     using the HTTP Basic scheme, UTF-8 encoded. The credentials are supplied from
     configuration, typically secrets, and reused unchanged for every request.
-capability: Telo.Invocable
 extends: Self.Credential
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#BasicAuthController]
 throws:
@@ -212,7 +209,6 @@ metadata:
     Authenticates requests with a fixed key in a query parameter, the form older REST
     APIs and some AI endpoints require. Carried in the URL, so prefer a header where a
     service accepts one.
-capability: Telo.Invocable
 extends: Self.Credential
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#QueryKeyController]
 throws:
@@ -248,7 +244,7 @@ metadata:
     resource. It performs no calls itself; Request resources reference it and
     inherit these defaults, resolving their relative paths against the base URL
     and merging their own headers over the client's.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#HttpClientController]
 schema:
   type: "object"
@@ -398,7 +394,7 @@ metadata:
     a text, JSON, bytes or streamed body supplied per call. Returns the final URL
     after redirects, the status, lowercase headers and the body; which statuses
     count as success and which are retried, with backoff, are declared per request.
-capability: Telo.Invocable
+extends: Telo.Operation
 # What a caller may pass; `inputs:` below is what an instance bakes in. Nothing is
 # `required` because the two are layered only after this is validated.
 inputType:

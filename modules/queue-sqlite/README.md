@@ -11,7 +11,7 @@ Durable background-job queues in a SQLite table beside the application's own dat
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `QueueSqlite.Table` | Provider | A `SQLite.Table` holding queue messages: `table` (the physical name). Every column and index is internal. |
 | `QueueSqlite.Queue` | Provider | One named queue: `connection` (a `SQLite.Connection`), `schema` (a `SQLite.Schema`), `table` (a `Table`), `name`, `messageType`, `retention`, optional `maxMessageBytes` and `groupBy`. |

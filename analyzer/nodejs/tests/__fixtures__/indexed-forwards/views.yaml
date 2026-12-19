@@ -7,7 +7,7 @@ exports: { kinds: [Board, Admin] }
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:
@@ -25,7 +25,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties:

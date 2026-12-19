@@ -1,0 +1,99 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Companion: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Companion"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 9
+        },
+        "end": {
+          "line": 6,
+          "character": 23
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "X_TELO_REF_ADMITS_TASK",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`kind: Telo.Executable` is now written `kind: Telo.Operation`.\n`Telo.Executable` also admits a task, which takes no arguments and answers nothing, so a slot that passes arguments or reads the answer takes a `Telo.Operation`.\nRun `telo migrate` to apply it.",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "schema.properties.reader.x-telo-ref.kind",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Caller"
+        },
+        "fix": {
+          "replacement": "Telo.Operation"
+        },
+        "migration": {
+          "id": "ref-slot-admits-task",
+          "legacyPath": "schema.properties.reader.x-telo-ref.kind",
+          "migratedPath": "schema.properties.reader.x-telo-ref.kind"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 10,
+          "character": 34
+        },
+        "end": {
+          "line": 10,
+          "character": 49
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "X_TELO_REF_ADMITS_TASK",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`kind: Telo.Executable` is now written `kind: Telo.Operation`.\n`Telo.Executable` also admits a task, which takes no arguments and answers nothing, so a slot that passes arguments or reads the answer takes a `Telo.Operation`.\nRun `telo migrate` to apply it.",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "schema.properties.source.x-telo-ref.kind",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Caller"
+        },
+        "fix": {
+          "replacement": "Telo.Operation"
+        },
+        "migration": {
+          "id": "ref-slot-admits-task",
+          "legacyPath": "schema.properties.source.x-telo-ref.kind",
+          "migratedPath": "schema.properties.source.x-telo-ref.kind"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 34
+        },
+        "end": {
+          "line": 9,
+          "character": 49
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Companion: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+}

@@ -133,7 +133,7 @@ export const FEATURES = [
         imports: { Run: upRun },
         body: `kind: Telo.Definition
 metadata: { name: Fan }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [items]
@@ -175,7 +175,7 @@ targets:
           imports: { Run: upRun },
           body: `kind: Telo.Definition
 metadata: { name: Nest }
-capability: Telo.Runnable
+extends: Telo.Task
 schema:
   type: object
   required: [l]
@@ -186,7 +186,7 @@ resources:
     metadata: { name: body }
     steps:
       - ${loop(0)}
-run: !ref body
+targets: [!ref body]
 `,
         }),
       };
@@ -204,14 +204,14 @@ run: !ref body
         imports: { Run: upRun },
         body: `kind: Telo.Definition
 metadata: { name: Task }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object }
 resources:
   - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - { name: s, value: 1 }
-run: !ref body
+targets: [!ref body]
 `,
       }),
     }),
@@ -228,7 +228,7 @@ run: !ref body
         imports: { Run: upRun },
         body: `kind: Telo.Definition
 metadata: { name: K0 }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - { kind: Run.Value, metadata: { name: v }, value: 1 }

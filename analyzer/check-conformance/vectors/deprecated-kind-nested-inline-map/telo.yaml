@@ -3,26 +3,26 @@ metadata: { name: MapApp }
 ---
 kind: Telo.Definition
 metadata: { name: Legacy, deprecated: { reason: Kept for one more release. } }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-legacy?local_path=./rust#legacy"]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Router }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
 schema:
   type: object
-  properties:
-    label: { type: object }
-  additionalProperties:
-    x-telo-ref: { kind: Telo.Invocable, use: call }
+  properties: { label: { type: object } }
+  additionalProperties: { x-telo-ref: { kind: Telo.Operation, use: call } }
 ---
 kind: Self.Router
 metadata: { name: router }
 label: { kind: Self.Legacy }
 first: { kind: Self.Legacy }
 ---
-# Neither kernel runs these kinds, so a misspelled capability refuses the load in both on
+# Neither kernel runs these kinds, so a misspelled `extends:` refuses the load in both on
 # that alone.
 kind: Telo.Definition
 metadata: { name: Unrun }
-capability: Telo.Invokable
+extends: Telo.Invokable

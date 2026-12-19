@@ -7,26 +7,18 @@ metadata:
   description: >-
     Fixture library whose kind names a member by the key of a value that has
     none.
-imports:
-  Run: ../../../../../modules/run
+imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Caller
-capability: Telo.Invocable
+metadata: { name: Caller }
+extends: Telo.Operation
 schema:
   type: object
   properties:
-    model:
-      x-telo-ref: { kind: Telo.Type, use: schema }
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
     values:
       type: array
-      items:
-        type: string
-        x-telo-value-schema-from: { from: /model, member: "0#" }
+      items: { type: string, x-telo-value-schema-from: { from: /model, member: "0#" } }
 resources:
-  - kind: Run.Value
-    metadata:
-      name: body
-    value: { called: true }
+  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

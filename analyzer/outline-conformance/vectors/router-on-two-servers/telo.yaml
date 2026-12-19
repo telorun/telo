@@ -11,9 +11,8 @@ kind: Telo.Definition
 metadata:
   name: Server
   description: Serves its mounted routers and renders what they throw.
-capability: Telo.Service
-controllers:
-  - pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Server
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Server]
 schema:
   type: object
   properties:
@@ -37,17 +36,12 @@ schema:
           error: { type: object, properties: { code: { type: string, x-telo-caught-member: code } } }
       items:
         type: object
-        properties:
-          when: { type: boolean }
-          status: { type: integer }
+        properties: { when: { type: boolean }, status: { type: integer } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Router
-  description: Dispatches each route to its handler.
-capability: Telo.Mount
-controllers:
-  - pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Router
+metadata: { name: Router, description: Dispatches each route to its handler. }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Router]
 schema:
   type: object
   properties:
@@ -60,21 +54,16 @@ schema:
           path: { type: string, x-telo-topology-role: matcher }
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: { kind: Telo.Invocable, use: trigger.inbound }
+            x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
 ---
 kind: Telo.Definition
 metadata:
   name: Task
   description: Does one unit of work and may report the store busy.
-capability: Telo.Invocable
-throws:
-  codes:
-    ERR_BUSY: { description: The store is busy. }
-controllers:
-  - pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Task
-schema:
-  type: object
-  properties: {}
+extends: Telo.Operation
+throws: { codes: { ERR_BUSY: { description: The store is busy. } } }
+controllers: [pkg:telo/local/js?path=./nodejs/doors.mjs&local_path=./nodejs/src/index.ts#Task]
+schema: { type: object, properties: {} }
 ---
 kind: Doors.Task
 metadata: { name: work }
@@ -102,4 +91,4 @@ mounts:
   - prefix: /
     router: !ref routes
 catches:
-  - status: 500
+  - { status: 500 }

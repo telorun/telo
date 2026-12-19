@@ -15,9 +15,9 @@
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
-| `Lease.Critical` | Invocable | Run a body under a keyed lease, auto-managing acquire/release. |
+| `Lease.Critical` | Operation | Run a body under a keyed lease, auto-managing acquire/release. |
 
 `ttl` is a duration (`30s`, `10m`, `1h30m`); a malformed literal is refused by `telo check`, an integer is milliseconds, and a computed value is written `!cel "duration('10m')"`.
 

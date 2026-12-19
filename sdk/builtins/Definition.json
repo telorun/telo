@@ -4,7 +4,7 @@
     "name": "Definition",
     "description": "Declares a resource kind: the lifecycle role it implements, its configuration schema, observed state, input and output contracts, the errors it throws, and how it runs — a controller, a body of resources it dispatches to, or a parent kind it specializes."
   },
-  "capability": "Telo.Template",
+  "extends": "Telo.Template",
   "schema": {
     "type": "object",
     "properties": {
@@ -14,16 +14,9 @@
       "metadata": {
         "$ref": "telo://manifest#/$defs/KindMetadata"
       },
-      "capability": {
-        "title": "Capability",
-        "description": "The lifecycle role this kind implements.",
-        "enum": {
-          "$roster": "declarable"
-        }
-      },
       "extends": {
         "title": "Extends",
-        "description": "The kind this one specializes, as `<Alias>.<Kind>` — an abstract it implements or a concrete kind whose controller it inherits.",
+        "description": "What this kind is, as `<Alias>.<Kind>`: a lifecycle role (`Telo.Operation`, `Telo.Task`, `Telo.Service`, …), an abstract it implements or a concrete kind whose controller it inherits. Every kind reaches exactly one role through it.",
         "type": "string",
         "pattern": "^[A-Z][A-Za-z0-9_]*\\.[A-Z][A-Za-z0-9_]*$"
       },
@@ -149,7 +142,7 @@
       },
       "targets": {
         "title": "Targets",
-        "description": "The `resources:` entries this kind starts, in order, when an instance runs — each as `!ref <entry>`, each a Telo.Service or Telo.Runnable. Replaces `run:` when the kind has more than one thing to start, such as a server and the poller beside it."
+        "description": "The `resources:` entries this kind starts, in order, when an instance runs — each as `!ref <entry>`, each a service, a task or an operation. Replaces `run:` when the kind has more than one thing to start, such as a server and the poller beside it."
       },
       "mount": {
         "title": "Mount target",
@@ -242,31 +235,6 @@
         }
       }
     ],
-    "if": {
-      "required": [
-        "throws",
-        "capability"
-      ],
-      "properties": {
-        "capability": {
-          "not": {
-            "enum": {
-              "$roster": "throwsAllowed"
-            }
-          }
-        }
-      }
-    },
-    "then": {
-      "properties": {
-        "throws": {
-          "properties": {
-            "inherit": false,
-            "passthrough": false
-          }
-        }
-      }
-    },
     "additionalProperties": false
   }
 }

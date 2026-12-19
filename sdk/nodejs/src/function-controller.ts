@@ -1,6 +1,6 @@
 /**
  * **The native function contract** — what a controller for a callable kind
- * (`capability: Telo.Callable` with `controllers:`) exports and returns.
+ * (`extends: Telo.Callable` with `controllers:`) exports and returns.
  *
  * The fragment selects a namespace exporting `create(resource, ctx)`, which may
  * be async — instantiating WebAssembly or opening a native file is setup work —

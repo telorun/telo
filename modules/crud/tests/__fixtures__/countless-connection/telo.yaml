@@ -16,7 +16,6 @@ metadata:
   description: >-
     Answers a column read with the configured rows and a count with an empty
     result, as a driver that reports no row count would.
-capability: Telo.Provider
 extends: Sql.Connection
 controllers:
   - pkg:telo/local/js?path=./connection.mjs#Connection

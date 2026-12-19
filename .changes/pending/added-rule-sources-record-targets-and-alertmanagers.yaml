@@ -1,0 +1,12 @@
+units:
+  modules/alert-rules: Added
+body: >-
+  Rule sources, record targets and alertmanagers are operations.
+
+
+  - Breaking: every `source`, `record`, `sources`, `recordTargets` and `alertmanagers`
+  slot takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime
+  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

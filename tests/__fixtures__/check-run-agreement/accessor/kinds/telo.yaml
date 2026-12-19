@@ -16,8 +16,9 @@ kind: Telo.Definition
 metadata:
   name: Table
   description: Provides the title and the row accessors it was configured with, exactly as it received them.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Table]
+outputType: { type: object }
 schema:
   type: object
   additionalProperties: false
@@ -49,7 +50,7 @@ kind: Telo.Definition
 metadata:
   name: Preset
   description: Provides a table over the given row model, styled by each row's status and titled from a label.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -75,7 +76,7 @@ kind: Telo.Definition
 metadata:
   name: Styled
   description: Provides a table over the given row model, styled by the row value its consumer names.
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   additionalProperties: false
@@ -98,7 +99,7 @@ provide: !ref table
 ---
 kind: Telo.Definition
 metadata: { name: Read, description: Returns what the value source it holds provides. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
   type: object
@@ -126,7 +127,7 @@ kind: Telo.Definition
 metadata:
   name: Tree
   description: Provides the tree of labels it was configured with, exactly as it received it.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Tree]
 schema:
   type: object

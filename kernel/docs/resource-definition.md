@@ -1,5 +1,5 @@
 ---
-description: "v1.0 spec for Telo.Definition: schema, capability, topology, invocation contract, and controller declarations"
+description: "v1.0 spec for Telo.Definition: schema, role, topology, invocation contract, and controller declarations"
 ---
 
 # `Telo.Definition` Specification
@@ -13,7 +13,7 @@ A definition is composed of several independent **facets**, each serving a disti
 | Facet               | Field(s)            | Purpose                                                         | Consumed by                         |
 | ------------------- | ------------------- | --------------------------------------------------------------- | ----------------------------------- |
 | Identification      | `metadata`          | Names the type within a module                                  | All                                 |
-| Capability          | `capability`        | The lifecycle role the type fulfills                            | Kernel runtime                      |
+| Role                | `extends`           | What the type is, ending in one built-in role                   | Kernel runtime, analyzer, editor    |
 | Structural pattern  | `topology`          | How the type is internally composed                             | Kernel execution, analyzer, editor  |
 | Config schema       | `schema`            | Shape of properties instances accept, including all annotations | Kernel validation, analyzer, editor |
 | Invocation contract | `inputs`, `outputs` | Parameters and return shape when invoked                        | Kernel runtime, analyzer            |
@@ -38,26 +38,29 @@ The fully-qualified kind name is `<module>.<name>` — e.g. `Http.Api`. Resource
 
 ---
 
-## 2. Capability (`capability`)
+## 2. Role (`extends`)
 
-`capability` assigns a single lifecycle role to instances of this type. The kernel uses this role to determine when and how to interact with instances during the init loop, run phase, and shutdown.
+`extends` says what this type is: a built-in role, an abstract or another kind. Its chain reaches exactly one role, and the kernel uses that role to determine when and how to interact with instances during the init loop, run phase, and shutdown.
 
 ```yaml
-capability: Runnable
+extends: Telo.Task
 ```
 
-Capabilities are mutually exclusive — a definition declares exactly one. See [capabilities.md](capabilities.md) for the full specification.
+See [capabilities.md](capabilities.md) for the full specification.
 
-### Built-in capabilities
+### Built-in roles
 
-| Capability  | Kernel behavior                                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Runnable`  | The kernel starts the instance by calling `run()`. The instance may terminate naturally.                                                  |
-| `Service`   | Like `Runnable`, but the kernel expects the instance to run indefinitely and treats early termination as a fault.                         |
-| `Invocable` | The instance can be called with inputs and returns a result. Other resources may reference it as a handler or step target.                |
-| `Mount`     | The instance can be attached to a `Service` instance at a declared prefix or path.                                                        |
-| `Provider`  | The instance provides values consumed by other resources. All CEL expressions referencing its outputs are fully expanded at compile time. |
-| `Template`  | A meta-type used for system-level kinds such as `Module`, `Definition`, `Import`, and `Abstract`. Not for application use.                |
+| Role            | Kernel behavior                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `Telo.Operation` | The instance is called with inputs and returns a result. Other resources may reference it as a handler or step target.                   |
+| `Telo.Task`     | The kernel calls `run()` and awaits it. The work is one-shot.                                                                              |
+| `Telo.Service`  | Started at boot or by a target and kept running; never called.                                                                             |
+| `Telo.Provider` | The instance provides values consumed by other resources. All CEL expressions referencing its outputs are fully expanded at compile time. |
+| `Telo.Mount`    | The instance is attached to a service at a declared prefix or path.                                                                        |
+| `Telo.Sink`     | The runtime writes records to it.                                                                                                          |
+| `Telo.Type`     | A pure shape, never instantiated.                                                                                                          |
+| `Telo.Callable` | A function called from CEL.                                                                                                                |
+| `Telo.Template` | The built-in documents such as `Telo.Definition` and `Telo.Import`. A module kind cannot extend it.                                        |
 
 ---
 
@@ -69,7 +72,7 @@ Capabilities are mutually exclusive — a definition declares exactly one. See [
 topology: Router
 ```
 
-`topology` and `capability` are orthogonal — they describe different things and may be freely combined.
+`topology` and the role are orthogonal — they describe different things and may be freely combined.
 
 For the full specification of known topologies, topology role annotations (`x-telo-topology-role`), and the execution model, see [topology.md](topology.md).
 
@@ -94,7 +97,7 @@ schema:
         type: object
         properties:
           handler:
-            x-telo-ref: Telo.Invocable
+            x-telo-ref: Telo.Operation
   required:
     - port
     - routes
@@ -104,22 +107,20 @@ schema:
 
 #### `x-telo-ref`
 
-Marks a field as a reference to another resource. The value is the fully-qualified capability or kind name the referenced resource must fulfill.
+Marks a field as a reference to another resource. The value names the kind — a role, an abstract or a concrete kind — that must be on the referenced resource's `extends:` chain.
 
 ```yaml
 handler:
-  x-telo-ref: Telo.Invocable # must reference an invocable resource
+  x-telo-ref: Telo.Operation # must reference an operation
 ```
 
 At runtime, the field value is the live instance of the referenced resource rather than a plain identifier. The analyzer validates that the referenced resource exists and fulfills the declared contract.
 
-To accept multiple capability alternatives:
+To accept several kinds, list them; `Telo.Executable` covers both operations and tasks:
 
 ```yaml
-invoke:
-  anyOf:
-    - x-telo-ref: Telo.Invocable
-    - x-telo-ref: Telo.Runnable
+server:
+  x-telo-ref: { kind: [Telo.Task, Telo.Service], use: call }
 ```
 
 The structured form says what the declaring resource does with the target — `use:` — and, optionally, what the target must **return**. `outputType:` is a JSON Schema, in the same vocabulary as any node of the kind's schema (`x-telo-type`, named shapes), that the target's output contract must be assignable to:
@@ -127,7 +128,7 @@ The structured form says what the declaring resource does with the target — `u
 ```yaml
 invoke:
   x-telo-ref:
-    kind: Telo.Executable
+    kind: Telo.Operation
     use: call
     outputType:
       type: object
@@ -136,7 +137,7 @@ invoke:
         output: { x-telo-type: Telo.Stream }
 ```
 
-A kind constraint says what a target is, never what it returns: `Telo.Executable` admits every sequence. With `outputType:`, `telo check` resolves the target's output contract the way a step's `steps.<name>.result` is typed — the target's own `outputType`, then its kind's, then the keys of its `outputs:` map — and reports `REFERENCE_OUTPUT_MISMATCH` at the slot when it definitely cannot be that shape (a closed contract without a required field, a field of another type). A target that declares no output contract gets no verdict, so the controller's own check at dispatch stays the backstop. A value that is not a schema object is `X_TELO_REF_INVALID_OUTPUT_TYPE`. With `outputTo: { slot: /verifier, member: presentation }` the target's output, null removed, must fit that member of the sibling slot's target's input contract (`CONTRACT_INPUTS_MISMATCH` at the slot), and that contract must declare the member (`CONTRACT_SLOT_INPUTS_UNDECLARED` at the target's slot), as it must every member an `inputType` on the slot says the holder passes. A misdirected `outputTo` — not `{ slot, member }`, or a pointer naming no sibling reference slot — is `X_TELO_REF_INVALID_OUTPUT_TO`, and the kernel refuses it when the kind registers (`ERR_X_TELO_REF_INVALID_OUTPUT_TO`).
+A kind constraint says what a target is, never what it returns: `Telo.Operation` admits every sequence. With `outputType:`, `telo check` resolves the target's output contract the way a step's `steps.<name>.result` is typed — the target's own `outputType`, then its kind's, then the keys of its `outputs:` map — and reports `REFERENCE_OUTPUT_MISMATCH` at the slot when it definitely cannot be that shape (a closed contract without a required field, a field of another type). A target that declares no output contract gets no verdict, so the controller's own check at dispatch stays the backstop. A value that is not a schema object is `X_TELO_REF_INVALID_OUTPUT_TYPE`. With `outputTo: { slot: /verifier, member: presentation }` the target's output, null removed, must fit that member of the sibling slot's target's input contract (`CONTRACT_INPUTS_MISMATCH` at the slot), and that contract must declare the member (`CONTRACT_SLOT_INPUTS_UNDECLARED` at the target's slot), as it must every member an `inputType` on the slot says the holder passes. A misdirected `outputTo` — not `{ slot, member }`, or a pointer naming no sibling reference slot — is `X_TELO_REF_INVALID_OUTPUT_TO`, and the kernel refuses it when the kind registers (`ERR_X_TELO_REF_INVALID_OUTPUT_TO`).
 
 #### `x-telo-scope`
 
@@ -162,7 +163,7 @@ routes:
         x-telo-topology-role: matcher
       handler:
         x-telo-topology-role: handler
-        x-telo-ref: Telo.Invocable
+        x-telo-ref: Telo.Operation
 ```
 
 Role annotations are required whenever a `topology` is declared, regardless of whether a controller is also present. The controller replaces runtime execution but the editor and analyzer still read role annotations.
@@ -210,7 +211,7 @@ On a map of path variables (a named property declared `type: object`), `x-telo-p
 
 ## 5. Invocation Contract (`inputs`, `outputs`)
 
-When the type has `capability: Invocable`, `inputs` and `outputs` declare the invocation contract as JSON Schema.
+When the type is an operation, `inputs` and `outputs` declare the invocation contract as JSON Schema.
 
 ```yaml
 inputs:
@@ -248,7 +249,7 @@ schema:
         type: object
         properties:
           handler:
-            x-telo-ref: Telo.Invocable
+            x-telo-ref: Telo.Operation
             x-telo-context:
               type: object
               properties:
@@ -383,8 +384,8 @@ metadata:
   name: Api
   module: Http
 
-# Capability contract: instances are mounted onto a Service
-capability: Mount
+# Role: instances are mounted onto a Service
+extends: Telo.Mount
 
 # Structural pattern: the editor renders a route table; the analyzer validates handler refs
 topology: Router
@@ -411,7 +412,7 @@ schema:
               method: { type: string }
           handler:
             x-telo-topology-role: handler
-            x-telo-ref: Telo.Invocable
+            x-telo-ref: Telo.Operation
             # CEL context available to the handler invocable and its inputs
             x-telo-context:
               type: object
@@ -471,11 +472,11 @@ outputs:
 
 Each facet is read by different consumers and may be declared independently. The table below shows valid combinations for common kind archetypes:
 
-| Archetype                      | `capability` | `topology` | `schema`               | `inputs`/`outputs` | `controllers` |
+| Archetype                      | Role         | `topology` | `schema`               | `inputs`/`outputs` | `controllers` |
 | ------------------------------ | ------------ | ---------- | ---------------------- | ------------------ | ------------- |
 | Long-running service           | `Service`    | —          | ✓                      | —                  | ✓             |
-| Invocable function             | `Invocable`  | —          | ✓                      | ✓                  | ✓             |
-| Sequence job (no code)         | `Runnable`   | `Sequence` | ✓ with topology roles  | —                  | —             |
+| Operation                      | `Operation`  | —          | ✓                      | ✓                  | ✓             |
+| Sequence job (no code)         | `Task`       | `Sequence` | ✓ with topology roles  | —                  | —             |
 | HTTP API                       | `Mount`      | `Router`   | ✓ with roles + context | ✓                  | ✓             |
-| Generic event router (no code) | `Invocable`  | `Router`   | ✓ with topology roles  | ✓                  | —             |
+| Generic event router (no code) | `Operation`  | `Router`   | ✓ with topology roles  | ✓                  | —             |
 | Config provider                | `Provider`   | —          | ✓                      | —                  | ✓             |

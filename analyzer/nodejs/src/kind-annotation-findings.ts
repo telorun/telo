@@ -46,7 +46,9 @@ import {
 } from "./kind-shape-walk.js";
 import type { NamedShapeReader, ShapeEdge } from "./named-shape-reader.js";
 import { isEntryOwned } from "./entry-ownership.js";
-import { effectiveContractField, inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { effectiveContractField, kindRole, type DefResolver } from "./extends-resolution.js";
+import { isRosterEntry, rolesUnder } from "./role-roster.js";
+import { slotRoleProblems } from "./validate-ref-slots.js";
 import { passesProblems } from "./passes-slot.js";
 import { analyzerKindSchemas } from "./peer-binding.js";
 import { contractRoot } from "./kind-contract-findings.js";
@@ -363,6 +365,14 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       always(problem.code, [problem]);
     }
     siblingAnnotations(m, ownModule, schema, TRUE);
+    // What each slot declares about a call, against the roles its kinds admit.
+    for (const { code, ...problem } of slotRoleProblems(registered.schema, `'${name}'`, (kind) => {
+      if (isRosterEntry(kind)) return rolesUnder(kind);
+      const role = kindRole(defs.resolve(kind), resolveDef);
+      return role === undefined ? undefined : [role];
+    })) {
+      out.push({ held: TRUE, render: () => [withQuotedPath(diagnostic(code, problem), problem.path)] });
+    }
     // What each `use: call` slot's call passes, judged over the effective
     // schema, so a location may climb into a field an ancestor declares.
     {
@@ -482,7 +492,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       const key = `${library.module}\0${name}`;
       if (judged.has(key)) continue;
       const kindDocument = m.kind === "Telo.Definition" || m.kind === "Telo.Abstract";
-      if (!kindDocument && inheritedCapability(defs.resolve(libraryScope.resolveKind(m.kind) ?? m.kind), (k) => defs.resolve(k)) !== "Telo.Type") continue;
+      if (!kindDocument && kindRole(defs.resolve(libraryScope.resolveKind(m.kind) ?? m.kind), (k) => defs.resolve(k)) !== "Telo.Type") continue;
       judged.add(key);
       const librarySchema = canonicalIn(m.schema, library.module);
       siblingAnnotations(m, library.module, librarySchema, TRUE);

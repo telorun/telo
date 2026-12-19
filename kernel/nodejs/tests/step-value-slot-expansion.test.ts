@@ -22,7 +22,7 @@ const selfRatio = () => ({
 const sequenceKind = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -43,7 +43,7 @@ const templateHost = {
   analysisContext: () => {
     throw new Error("a body with no construct is not expanded");
   },
-  effectiveKindOf: (definition: any) => definition && { schema: definition.schema, capability: definition.capability },
+  effectiveKindOf: (definition: any) => definition && { schema: definition.schema, role: definition.extends },
 } as any;
 
 describe("template body expansion of a step's `value:`", () => {

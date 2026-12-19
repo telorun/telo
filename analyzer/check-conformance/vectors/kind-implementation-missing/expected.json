@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "KIND_IMPLEMENTATION_MISSING",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Settings: has no controller, no inherited controller and no 'provide:'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Settings"
+        },
+        "filePath": "telo.yaml",
+        "path": ""
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 0
+        },
+        "end": {
+          "line": 3,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "KIND_IMPLEMENTATION_MISSING",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Unimplemented: has no controller, no inherited controller and no 'provide:'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unimplemented"
+        },
+        "filePath": "telo.yaml",
+        "path": ""
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 0
+        },
+        "end": {
+          "line": 21,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_IMPLEMENTATION_MISSING] Telo.Definition/Settings: has no controller, no inherited controller and no 'provide:'\n  [KIND_IMPLEMENTATION_MISSING] Telo.Definition/Unimplemented: has no controller, no inherited controller and no 'provide:'"
+}

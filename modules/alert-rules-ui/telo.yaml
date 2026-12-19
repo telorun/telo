@@ -142,7 +142,7 @@ metadata:
     groups with health, a rule's state, versions and preview, and reading or
     writing a group guarded by its version as an ETag. Every route answers JSON,
     acting as the request's principal.
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   additionalProperties: false
@@ -554,7 +554,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: RuleFields, description: "A saved rule's definition without `source`, which the editor it is entered in fixes." }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -562,7 +562,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: RuleWriteInput, description: "A rule definition, and the group and rule name a write replaces it at." }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -574,7 +574,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: RuleCreateInput, description: "A rule definition, and the group it is added to." }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   additionalProperties: false
@@ -631,7 +631,6 @@ metadata:
     A rule manager drawn on a page: the rule groups with health, each rule's
     state with enable and disable buttons, a rule's version history and preview,
     and forms to edit or add a rule. A group declared in a manifest is read-only.
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

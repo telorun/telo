@@ -11,7 +11,7 @@ Record idempotency keys in a SQLite table beside the work they guard, so a retri
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdempotencySqlite.Table` | Provider | A `SQLite.Table` holding ledger keys: `table` (the physical name). Every column and index is internal. |
 | `IdempotencySqlite.Ledger` | Service | One named ledger: `connection` (a `SQLite.Connection`), `schema` (a `SQLite.Schema`), `table` (a `Table`), `name`, `retention`. |

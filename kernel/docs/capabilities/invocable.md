@@ -1,10 +1,11 @@
 ---
-description: "Invocable capability contract: inputs/outputs, controller interface, and kernel invocation with CEL expansion"
+description: "The Telo.Operation contract: inputs/outputs, controller interface, and kernel invocation with CEL expansion"
+sidebar_label: Operation
 ---
 
-# Capability: Invocable
+# Operations
 
-A resource kind declares `capability: Invocable` to signal that its instances can be called with inputs and return outputs. Three distinct layers make up the full invocable system.
+A resource kind writes `extends: Telo.Operation` to say that its instances are called with inputs and return outputs. Three distinct layers make up the invocation system.
 
 ---
 
@@ -29,7 +30,7 @@ Declared on `Telo.Definition`. Describes the _shape_ of what the invocable accep
 ```yaml
 kind: Telo.Definition
 metadata: { name: Query, module: Sql }
-capability: Invocable
+extends: Telo.Operation
 inputs:
   type: object
   properties:

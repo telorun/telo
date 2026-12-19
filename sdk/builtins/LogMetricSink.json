@@ -4,7 +4,6 @@
     "name": "LogMetricSink",
     "description": "Metrics with no collector: writes every exported point of each batch as one structured log record through the logging pipeline — instrument, attributes, value or histogram — at a configurable level, read wherever the logs already go."
   },
-  "capability": "Telo.Sink",
   "extends": "Telo.MetricSink",
   "schema": {
     "type": "object",

@@ -11,7 +11,7 @@ Telo is a runtime for business applications: YAML manifests describe their scree
 Errors appear as you type, not at runtime. The analyzer resolves imports, walks the resource graph, and type-checks every CEL expression:
 
 - **Unknown kinds and unexported kinds** — referencing `Foo.Bar` when the imported library does not export `Bar`.
-- **Broken references** — a `!ref` pointing at a resource that does not exist, or at one whose capability the slot does not accept.
+- **Broken references** — a `!ref` pointing at a resource that does not exist, or at one whose kind the slot does not accept.
 - **CEL type errors** — `CEL_UNKNOWN_FIELD` for a misspelled property, `CEL_NULLABLE_ACCESS` for dereferencing a value that may be null, and `CEL_IN_NON_EVAL_FIELD` for an expression written where it would be read as a literal string.
 - **Lifecycle errors** — reading observed state (`resources.x.status.y`) in a field that resolves before anything has run.
 
@@ -23,7 +23,7 @@ Context-aware, driven entirely by the resolved schemas — nothing about specifi
 
 - **Kinds** at a `kind:` slot, filtered to what the current file actually imports.
 - **Property keys** for the kind you are inside, from its `Telo.Definition` schema.
-- **Reference names** at `!ref` slots, filtered to resources whose capability the slot accepts.
+- **Reference names** at `!ref` slots, filtered to resources whose kind the slot accepts.
 - **Import sources** at `imports:` — searched against the [Telo hub](https://hub.telo.run), including version lists.
 
 ### Hover and go-to-definition

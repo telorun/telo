@@ -11,7 +11,7 @@ kind: Telo.Definition
 metadata:
   name: Gate
   description: Runs until the test resolves globalThis.__readinessGate.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/readiness.mjs#gate]
 schema: { type: object, additionalProperties: false }
 ---
@@ -19,6 +19,6 @@ kind: Telo.Definition
 metadata:
   name: Drain
   description: Holds the kernel open; its unwind waits for the test to resolve globalThis.__readinessDrain.
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:telo/local/js?path=./nodejs/readiness.mjs#drain]
 schema: { type: object, additionalProperties: false }

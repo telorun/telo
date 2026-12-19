@@ -2,13 +2,10 @@ kind: Telo.Library
 metadata:
   name: DurationBoundsRefused
   description: Durations outside the bounds their slots declare, each written as a literal.
-imports:
-  Run: ../../../modules/run
+imports: { Run: ../../../modules/run }
 ---
 kind: Telo.Definition
-metadata:
-  name: Pause
-  description: Waits a bounded duration, read back as its text.
+metadata: { name: Pause, description: "Waits a bounded duration, read back as its text." }
 extends: Run.Value
 schema:
   type: object
@@ -34,8 +31,7 @@ inputType:
   schema:
     type: object
     required: [after]
-    properties:
-      after: { x-telo-type: { name: Telo.Duration, minimum: 0s } }
+    properties: { after: { x-telo-type: { name: Telo.Duration, minimum: 0s } } }
 value: !cel "string(inputs.after)"
 ---
 kind: Run.Sequence
@@ -46,11 +42,8 @@ steps:
     inputs: { after: -1s }
 ---
 kind: Telo.Definition
-metadata:
-  name: Unreadable
-  description: A bound written as no duration.
-capability: Telo.Type
+metadata: { name: Unreadable, description: A bound written as no duration. }
+extends: Telo.Type
 schema:
   type: object
-  properties:
-    soon: { x-telo-type: { name: Telo.Duration, minimum: soon } }
+  properties: { soon: { x-telo-type: { name: Telo.Duration, minimum: soon } } }

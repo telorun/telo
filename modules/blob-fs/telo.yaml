@@ -11,7 +11,7 @@ metadata:
     Several processes or replicas sharing the directory read each other's writes,
     and a write is committed by a single rename, so a crash or a failed upload
     never leaves a half-written object behind.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Blob: { source: ../blob, reexport: true } }
 exports: { kinds: [Store] }
 ---
@@ -32,7 +32,6 @@ metadata:
     and renamed into place, so readers in any process sharing the directory see
     whole objects only, concurrent writes of one key leave exactly one, and
     abandoned partial uploads are cleaned up after a day.
-capability: Telo.Provider
 extends: Blob.Store
 controllers: [pkg:telo/local/js?path=./nodejs/blob-fs.mjs&local_path=./nodejs/src/index.ts#Store]
 schema:

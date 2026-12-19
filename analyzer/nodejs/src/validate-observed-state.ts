@@ -35,7 +35,7 @@ import { isScopedImport } from "./scoped-import-identity.js";
 import { scopesDeclaredBy } from "./scope-members.js";
 import { scopeMemberOf, walkOwnCelExpressions } from "./scope-members.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { observedStateOf } from "./capability-roster.js";
+import { observedStateOf } from "./role-roster.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { stampedReexports } from "./reexport-selection.js";
 
@@ -124,14 +124,14 @@ export function observedStateRead(written: readonly string[]): ObservedStateRead
 }
 
 /**
- * Whether a resource of this (effective) capability reports observed state from
- * `init()` — its role's `observedState` is `init` in the capability roster. Such
- * a resource becomes what it is in `init()`, so what it learns there is published
- * when `init()` returns and is readable wherever a value resolves at startup.
- * Every other capability reports only once the kernel has dispatched it.
+ * Whether a resource of this role reports observed state from `init()` — its
+ * `observedState` is `init` in the role roster. Such a resource becomes what it
+ * is in `init()`, so what it learns there is published when `init()` returns and
+ * is readable wherever a value resolves at startup. Every other role reports
+ * only once the kernel has dispatched it.
  */
-export function reportsFromInit(capability: string | undefined): boolean {
-  return observedStateOf(capability) === "init";
+export function reportsFromInit(role: string | undefined): boolean {
+  return observedStateOf(role) === "init";
 }
 
 /**
@@ -160,7 +160,7 @@ export function startupObservedStateReads(
 }
 
 /** What a resource name resolves to for CEL purposes. `status` is present only
- *  when the kind declares one; `capability` is the kind's effective capability
+ *  when the kind declares one; `role` is the kind's role
  *  (through `extends`); `scoped` marks a resource declared inside an
  *  `x-telo-scope` slot, which resolves only within that scope's regions, and
  *  `scope` names that slot: the declaring resource and the field holding it.
@@ -175,7 +175,7 @@ export interface AnalyzedResource {
    *  library's `optional: true` resource input. Absent for every other
    *  resource, whose flat reading stays open. */
   reading?: Record<string, any>;
-  capability?: string;
+  role?: string;
   scoped?: boolean;
   scope?: { kind: string; name?: string; field: string };
   forwardedFrom?: string;
@@ -373,7 +373,7 @@ export function scopedResourcesOf(
 }
 
 /** What a resource of `kind`, written in `module`, reads as: its observed
- *  state, its reading and its capability. */
+ *  state, its reading and its role. */
 export function analyzedKind(
   resolve: {
     in(kind: string, module?: string): ResourceDefinition | undefined;
@@ -388,7 +388,7 @@ export function analyzedKind(
   const definition = resolve.in(kind, module);
   const effective = kinds.effectiveKindOf(definition);
   const status = effective ? effective.status : (definition?.status as Record<string, any> | undefined);
-  const capability = effective ? effective.capability : (definition?.capability as string | undefined);
+  const role = effective?.role;
   const needType = needTypeOf(definition);
   const reading = needType
     ? needReadingSchema(needType, optionalNeed)
@@ -399,7 +399,7 @@ export function analyzedKind(
     kind,
     ...(status ? { status } : {}),
     ...(reading ? { reading } : {}),
-    ...(capability ? { capability } : {}),
+    ...(role ? { role } : {}),
   };
 }
 

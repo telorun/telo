@@ -3,16 +3,13 @@ metadata: { name: DuplicateSchemaIdApp }
 ---
 kind: Telo.Definition
 metadata: { name: Money }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-money?local_path=./rust#money"]
 schema: { type: object }
 ---
 kind: Telo.Sequence
 metadata: { name: main }
 with:
-  - kind: Telo.JsonSchema
-    metadata: { name: Money }
-    schema: { type: string }
-  - kind: Telo.JsonSchema
-    metadata: { name: Amount }
-    schema: { type: number }
+  - { kind: Telo.JsonSchema, metadata: { name: Money }, schema: { type: string } }
+  - { kind: Telo.JsonSchema, metadata: { name: Amount }, schema: { type: number } }
 steps: []

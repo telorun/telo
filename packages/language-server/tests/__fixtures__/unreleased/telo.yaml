@@ -10,6 +10,7 @@ exports:
 kind: Telo.Definition
 metadata:
   name: Entry
-capability: Telo.Runnable
+extends: Telo.Task
+controllers: [pkg:npm/acme-entry@1.0.0]
 schema:
   type: object

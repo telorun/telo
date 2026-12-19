@@ -14,10 +14,10 @@ The guarantee covers writes in the same database transaction. Work that leaves t
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdempotencySql.Ledger` | Service (abstract) | Where keys are recorded: `connection`, `schema`, `table`, `name`, `retention`. Implemented by each engine module's `Ledger`. |
-| `IdempotencySql.Once` | Invocable | Runs `invoke` once per key, inside the caller's open transaction on the ledger's connection. Input `{ key, fingerprint?, inputs? }`, output `{ executed, result? }`. |
+| `IdempotencySql.Once` | Operation | Runs `invoke` once per key, inside the caller's open transaction on the ledger's connection. Input `{ key, fingerprint?, inputs? }`, output `{ executed, result? }`. |
 
 ## Example
 

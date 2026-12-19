@@ -27,7 +27,7 @@ export interface AvailableKind {
   fullKind: string;
   alias: string;
   kindName: string;
-  capability: string;
+  role: string;
   topology?: string;
   /** Self-contained: a shape another module declares is in its `$defs`. */
   schema: Record<string, unknown>;
@@ -399,7 +399,7 @@ export interface Selection {
   /** The schema `schema` was cut out of, which its `#/…` references resolve
    *  against. Absent when `schema` is a document of its own. */
   document?: Record<string, unknown>;
-  /** CEL evaluation mode for the rendered form — overrides the capability-based
+  /** CEL evaluation mode for the rendered form — overrides the role-based
    *  default. An edge's `inputs` selection sets `"runtime"` so every input field
    *  offers a CEL-expression toggle. */
   celEval?: "compile" | "runtime" | "accessor" | "delegated";

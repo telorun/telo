@@ -1,12 +1,14 @@
 ---
 sidebar_label: Kind Inheritance
 slug: /extend/kind-inheritance
-description: "Specialize any existing kind — abstract or concrete — with single inheritance. A child inherits the parent's controller, capability, and schema, and maps the parent's config through a base: construction mapping."
+description: "Specialize any existing kind — abstract or concrete — with single inheritance. A child inherits the parent's controller, role, and schema, and maps the parent's config through a base: construction mapping."
 ---
 
 # Kind inheritance
 
-A `Telo.Definition` can `extends` **any** kind — not only a `Telo.Abstract`, but a
+`extends: X` on a `Telo.Definition` says "this kind is an X", everywhere X is
+accepted, transitively. X can be **any** kind: a built-in role
+(`Telo.Operation`, `Telo.Task`, `Telo.Service`, …), a `Telo.Abstract`, or a
 **concrete kind** with a real controller. This is ordinary single inheritance:
 the child reuses the parent's controller and behavior while presenting a
 friendlier schema and preset config.
@@ -35,11 +37,10 @@ template body inherits, by delegation:
   controller. The instance duck-types as its ancestor (it has the `Client`'s
   `.snapshot()`), so consumers and reference injection need no awareness of the
   subclass.
-- **The capability — immutably.** Omit `capability` to inherit the ancestor's, or
-  restate it identically. Declaring a *different* capability than an ancestor is a
-  hard error (`EXTENDS_CAPABILITY_MISMATCH`). Inheritance never changes a kind's
-  lifecycle role. `extends:` may also name a role (`extends: Telo.Invocable`),
-  which gives the kind that role.
+- **The role — immutably.** A kind's role is the nearest role along its
+  `extends:` chain, and it cannot change further down. A chain reaching no role is
+  `KIND_ROLE_MISSING`. The roles are a closed set; a module kind cannot extend
+  `Telo.Executable` or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
 - **The schema.** With `base:` present, the child's author-facing schema is its
   **own** schema — the parent's config fields become internal, set solely through
   `base:`, so the child genuinely narrows. Without `base:`, the child's schema is
@@ -97,7 +98,7 @@ template body inherits, by delegation:
 A child is **Liskov-substitutable** for every ancestor at any `!ref` slot,
 transitively — a `GithubClient` satisfies any slot typed
 `x-telo-ref: Http.Client`. Replacing the contract does not change that: `extends`
-decides which slots accept a resource, and never carried the dispatch contract.
+decides which slots accept a resource, and never carries the dispatch contract.
 What a replaced contract does affect is *wiring*, per slot — see
 [Presenting your own signature](#presenting-your-own-signature).
 
@@ -170,7 +171,7 @@ It mirrors the existing `inputs:` / `result:` top-level-sibling factoring.
 ```yaml
 kind: Telo.Definition
 metadata: { name: GithubClient }
-extends: Http.Client              # concrete parent; capability (Provider) inherited, immutable
+extends: Http.Client              # concrete parent; its role (Telo.Provider) is inherited
 schema:
   type: object
   required: [token]
@@ -342,7 +343,19 @@ for **templated composition** when it is an assembly of several.
 
 ## `Telo.Abstract`
 
-`Telo.Abstract` remains the **non-instantiable** base: it uniquely means *no
+`Telo.Abstract` is the **non-instantiable** base: it uniquely means *no
 default implementation — must be extended*. Use it for a contract with no default
 implementation (`Sql.Connection`, `Codec.Encoder`, `Ai.Model`, …); use plain
 `extends` of a concrete kind when you want to reuse an existing controller.
+An abstract reaches a role like any kind (`extends: Telo.Provider` on a connection
+contract, say).
+
+## Sharing a schema without sharing a role
+
+Kinds of different roles never share a parent. They share a schema through a named
+shape: a `Telo.JsonSchema` both reference. A `Telo.Abstract` that extends no role
+cannot stand in for one: it reaches no role, and neither does a kind extending it,
+so each is `KIND_ROLE_MISSING`, the child's message naming where its chain ends. A queue's background worker (a service)
+and its one-shot drain (a task) take the same delivery rules this way, and every
+annotation in the shape — reference slots, zones, contexts, evaluation marks — is
+read through it exactly as when written in place.

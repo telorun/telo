@@ -16,7 +16,7 @@ import { buildCompletions } from "../src/completions/build.js";
 const DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "test-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {

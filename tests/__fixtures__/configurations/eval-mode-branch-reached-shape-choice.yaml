@@ -19,7 +19,7 @@ schema: { $ref: "telo://Self/B" }
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Card]
 schema:
   type: object

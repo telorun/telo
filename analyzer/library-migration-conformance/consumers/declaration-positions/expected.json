@@ -74,7 +74,7 @@
         "metadata": {
           "name": "Wrapped"
         },
-        "capability": "Telo.Invocable",
+        "extends": "Telo.Operation",
         "resources": [
           {
             "kind": "U.Page",

@@ -10,7 +10,7 @@ kind: Telo.Definition
 metadata:
   name: Labelled
   description: A provider whose enlistment starts at a string field.
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./kind.mjs#Labelled]
 schema:
   type: object

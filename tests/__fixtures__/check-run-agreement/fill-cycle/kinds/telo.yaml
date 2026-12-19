@@ -5,16 +5,12 @@ metadata:
   name: FillCycleKinds
   version: 1.0.0
   description: Fixture kinds holding a list of entries that each fill a member of one record and may read its other members.
-exports:
-  kinds: [Form, Field]
+exports: { kinds: [Form, Field] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Form
-  description: Holds a model and the fields entering its members.
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Holder
+metadata: { name: Form, description: Holds a model and the fields entering its members. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object
   additionalProperties: false
@@ -31,16 +27,15 @@ schema:
             x-telo-context-item-fills: ["", "/property"]
       items:
         anyOf:
-          - type: string
-          - x-telo-ref: { kind: Self.Field, use: dependency }
+          - { type: string }
+          - { x-telo-ref: { kind: Self.Field, use: dependency } }
 ---
 kind: Telo.Definition
 metadata:
   name: Field
   description: Enters one member of its form's record, drawn when a condition over the record holds.
-capability: Telo.Provider
-controllers:
-  - pkg:telo/local/js?path=./probe.mjs#Holder
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
 schema:
   type: object
   additionalProperties: false
@@ -53,8 +48,5 @@ schema:
       x-telo-context:
         type: object
         properties:
-          values:
-            x-telo-context-from-referrer: values
-            x-telo-context-eval: accessor
-      properties:
-        at: { x-telo-eval: accessor }
+          values: { x-telo-context-from-referrer: values, x-telo-context-eval: accessor }
+      properties: { at: { x-telo-eval: accessor } }

@@ -11,7 +11,7 @@ Keep roles and role assignments in PostgreSQL tables beside the application's ow
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `AuthzPostgres.AssignmentTable` | Provider | A table of the engine holding assignments: `table` (the physical name). Every column and index is internal. |
 | `AuthzPostgres.RoleTable` | Provider | A table of the engine holding roles: `table`. Every column is internal. |

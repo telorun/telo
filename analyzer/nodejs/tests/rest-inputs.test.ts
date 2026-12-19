@@ -35,20 +35,20 @@ const STREAM = "{ x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }";
  *  beside `inputType`, and a target whose contract is `target`. */
 const holder = (annotation: string, target: string, slot = "{ kind: App.Target }", extra = "") => `kind: Telo.Definition
 metadata: { name: Target }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 inputType: ${target}
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Executable, use: call, inputType: { type: object, properties: { time: { type: string } } }${annotation} } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call, inputType: { type: object, properties: { time: { type: string } } }${annotation} } }
     inputs: { type: object, default: {} }
 ---
 kind: App.Holder

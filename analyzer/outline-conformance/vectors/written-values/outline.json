@@ -1,5 +1,5 @@
 {
-  "outlineVersion": 2,
+  "outlineVersion": 3,
   "module": {
     "name": "Values",
     "kind": "Telo.Application",
@@ -125,7 +125,7 @@
       "name": "listener",
       "kind": "Values.Listener",
       "module": "Values",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [],
       "edges": [
         {
@@ -181,7 +181,7 @@
       "name": "work",
       "kind": "Values.Sequence",
       "module": "Values",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [
         {
           "id": "Values\u0000Values.Sequence\u0000work#step:run",
@@ -226,7 +226,7 @@
       "name": "task",
       "kind": "Values.Task",
       "module": "Values",
-      "capability": "Telo.Invocable",
+      "role": "Telo.Operation",
       "rows": [],
       "edges": []
     },
@@ -235,7 +235,7 @@
       "name": "router",
       "kind": "Values.Router",
       "module": "Values",
-      "capability": "Telo.Service",
+      "role": "Telo.Service",
       "rows": [
         {
           "id": "Values\u0000Values.Router\u0000router#entry:routes/vnyn6s",

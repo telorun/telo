@@ -17,7 +17,7 @@ import { StaticAnalyzer } from "../src/analyzer.js";
 const API: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "test-http" },
-  capability: "Telo.Mount",
+  extends: "Telo.Mount",
   schema: {
     type: "object",
     properties: {
@@ -40,7 +40,7 @@ const API: ResourceDefinition = {
 const TARGET_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Task", module: "test-run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object", properties: { inputType: { type: "object" } } },
 } as unknown as ResourceDefinition;
 

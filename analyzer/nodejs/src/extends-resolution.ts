@@ -3,6 +3,7 @@ import { mergeTypeSchemas } from "@telorun/sdk";
 import { withJoinedRootContext } from "./root-context-inheritance.js";
 import { joinInheritedRules, RULE_ANNOTATIONS } from "./rule-inheritance.js";
 import { hasTextKeys, TEXT_KEYS_ANNOTATION } from "./text-keys.js";
+import { isRole, isRosterEntry } from "./role-roster.js";
 
 /** Resolves a kind string (canonical or alias form, depending on the caller's
  *  registry) to its `Telo.Definition` / `Telo.Abstract`, or undefined.
@@ -37,7 +38,6 @@ export function importerDefResolver(
  *  template bodies are read structurally. */
 interface DefinitionBody {
   extends?: string;
-  capability?: string;
   controllers?: unknown[];
   invoke?: unknown;
   run?: unknown;
@@ -138,15 +138,36 @@ export function isInheritedDelegation(
   return controllerBearingAncestor(def, resolve) !== undefined;
 }
 
-/** The effective (possibly inherited) capability: the nearest self-or-ancestor
- *  that declares a `capability`. Undefined when none in the chain does. */
-export function inheritedCapability(
-  def: ResourceDefinition | undefined,
-  resolve: DefResolver,
-): string | undefined {
-  if (body(def).capability) return body(def).capability;
-  for (const a of ancestorChain(def, resolve)) {
-    if (body(a).capability) return body(a).capability;
+/** The kind a definition is registered under: `<module>.<Name>`. */
+export function definitionKind(def: ResourceDefinition | undefined): string | undefined {
+  const name = def?.metadata?.name;
+  if (typeof name !== "string") return undefined;
+  const mod = (def!.metadata as { module?: unknown }).module;
+  return typeof mod === "string" && mod.length > 0 ? `${mod}.${name}` : name;
+}
+
+/** A definition whose author schema folds nothing into its children: a roster
+ *  entry (a role, or `Telo.Executable`) — what a kind IS, never a schema it
+ *  extends. A role's own schema reaches a kind through its eval sites alone. */
+function foldsNoSchema(def: ResourceDefinition): boolean {
+  const kind = definitionKind(def);
+  return kind !== undefined && isRosterEntry(kind);
+}
+
+/**
+ * The ROLE of a kind: the nearest role along its `extends:` chain, self first.
+ * Undefined when the chain reaches none — a missing parent, or a chain that
+ * ends without one (`KIND_ROLE_MISSING`). A parent named by a role is that
+ * role even where the resolver does not hold the built-in.
+ */
+export function kindRole(def: ResourceDefinition | undefined, resolve: DefResolver): string | undefined {
+  const seen = new Set<ResourceDefinition>();
+  for (let at = def; at && !seen.has(at); at = resolveParent(at, resolve)) {
+    seen.add(at);
+    const kind = definitionKind(at);
+    if (kind !== undefined && isRole(kind)) return kind;
+    const ext = body(at).extends;
+    if (typeof ext === "string" && isRole(ext)) return ext;
   }
   return undefined;
 }
@@ -170,7 +191,7 @@ export function effectiveAuthorSchema(
 ): Record<string, any> {
   const own = (body(def).schema ?? {}) as Record<string, any>;
   const parent = resolveParent(def, resolve);
-  if (!parent || (def && seen.has(def))) return own;
+  if (!parent || (def && seen.has(def)) || foldsNoSchema(parent)) return own;
   if (body(def).base) return own;
   const parentSchema = effectiveAuthorSchema(parent, resolve, new Set(seen).add(def!));
   const merged = withJoinedRootContext(mergeTypeSchemas([parentSchema, own]) as Record<string, any>, [parentSchema, own]);
@@ -217,7 +238,7 @@ export function authorSchemaChain(
   let cur = def;
   while (!body(cur).base) {
     const parent = resolveParent(cur, resolve);
-    if (!parent || seen.has(parent)) break;
+    if (!parent || seen.has(parent) || foldsNoSchema(parent)) break;
     seen.add(parent);
     chain.push(parent);
     cur = parent;
@@ -399,7 +420,7 @@ export function effectiveStatusSchema(
 ): Record<string, any> | undefined {
   const own = body(def).status;
   const parent = resolveParent(def, resolve);
-  if (!parent || (def && seen.has(def))) return own;
+  if (!parent || (def && seen.has(def)) || foldsNoSchema(parent)) return own;
   const parentStatus = effectiveStatusSchema(parent, resolve, new Set(seen).add(def!));
   if (body(def).base) return parentStatus;
   if (!parentStatus) return own;

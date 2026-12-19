@@ -1,0 +1,19 @@
+# `targets:` on an operation, which is invoked rather than run: nothing would
+# start them.
+kind: Telo.Library
+metadata: { name: TemplateDispatchRoleLib }
+exports: { kinds: [Answers] }
+imports: { Run: ../../../../../modules/run }
+---
+kind: Telo.Definition
+metadata: { name: Answers }
+extends: Telo.Operation
+schema: { type: object }
+resources:
+  - kind: Run.Sequence
+    metadata: { name: answer }
+    steps:
+      - { name: noop, value: 1 }
+invoke: !ref answer
+targets:
+  - !ref answer

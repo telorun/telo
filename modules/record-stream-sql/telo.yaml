@@ -33,7 +33,6 @@ metadata:
     per stream, so they survive restarts and are shared by every process on the
     database. Creates its tables on start-up unless the application's migrations own
     them, and polls for records another process appends.
-capability: Telo.Provider
 extends: RecordStream.JournalStore
 controllers: [pkg:telo/local/js?path=./nodejs/record-stream-sql.mjs&local_path=./nodejs/src/index.ts#JournalStoreController]
 schema:

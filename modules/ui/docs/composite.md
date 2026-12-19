@@ -19,7 +19,6 @@ with no code:
 ```yaml
 kind: Telo.Definition
 metadata: { name: Banner }
-capability: Telo.Provider
 extends: Ui.Composite
 schema:
   type: object

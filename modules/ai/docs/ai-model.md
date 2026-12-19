@@ -12,7 +12,7 @@ A provider implements one or both of two abstracts:
 - **`Ai.Model`** — called for a complete answer. Used by `Ai.Text` and `Ai.Agent`.
 - **`Ai.ModelStream`** — called for a stream of parts. Used by `Ai.TextStream` and `Ai.AgentStream`.
 
-Both are `capability: Telo.Invocable` with **one declared entry point**, `invoke`. The
+Both extend `Telo.Operation` with **one declared entry point**, `invoke`. The
 contract is declared, not conventional: the kernel binds `invoke` at its single
 instance-production site and AJV-checks both directions at dispatch. So a consumer
 validates nothing by hand, `telo check` sees the shape, and a provider written in any
@@ -23,7 +23,6 @@ interface.
 kind: Telo.Definition
 metadata:
   name: MyModel
-capability: Telo.Invocable
 extends: Ai.Model
 controllers:
   - pkg:telo/local/js?path=./nodejs/my.mjs&local_path=./nodejs/src/index.ts#MyModelController

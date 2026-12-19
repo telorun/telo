@@ -14,7 +14,7 @@ kind: Telo.Definition
 metadata:
   name: IsBefore
   description: Whether the first instant is earlier than the second.
-capability: Telo.Callable
+extends: Telo.Callable
 schema: { type: object }
 params:
   - { name: a, schema: { x-telo-type: Telo.Timestamp } }
@@ -24,7 +24,7 @@ controllers: [pkg:cargo/rust-functions?local_path=./__fixtures__/rust-functions/
 ---
 kind: Telo.Definition
 metadata: { name: EchoBytes, description: Returns the bytes it is given. }
-capability: Telo.Callable
+extends: Telo.Callable
 schema: { type: object }
 params:
   - { name: data, schema: { x-telo-type: Telo.Bytes } }
@@ -33,7 +33,7 @@ controllers: [pkg:cargo/rust-functions?local_path=./__fixtures__/rust-functions/
 ---
 kind: Telo.Definition
 metadata: { name: Explode, description: Panics whenever it is called. }
-capability: Telo.Callable
+extends: Telo.Callable
 schema: { type: object }
 returns: { schema: { type: boolean } }
 controllers: [pkg:cargo/rust-functions?local_path=./__fixtures__/rust-functions/rust#explode]

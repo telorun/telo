@@ -39,7 +39,7 @@ describe("staticDiagnosticToRuntime", () => {
   it("carries where an import-anchored finding's defect is written", () => {
     const runtime = staticDiagnosticToRuntime({
       severity: DiagnosticSeverity.Error,
-      code: "CAPABILITY_UNKNOWN",
+      code: "EXTENDS_NOT_DECLARABLE",
       source: "telo-analyzer",
       message: "Imported library 'Lib', reached through import 'Lib': …",
       data: {
@@ -47,7 +47,7 @@ describe("staticDiagnosticToRuntime", () => {
         path: "imports.Lib",
         writtenAt: {
           filePath: "file:///app/lib/telo.yaml",
-          path: "capability",
+          path: "extends",
           resource: { kind: "Telo.Definition", name: "Greeter" },
         },
       },
@@ -58,7 +58,7 @@ describe("staticDiagnosticToRuntime", () => {
       path: "imports.Lib",
       writtenAt: {
         filePath: "file:///app/lib/telo.yaml",
-        path: "capability",
+        path: "extends",
         resource: { kind: "Telo.Definition", name: "Greeter" },
       },
     });

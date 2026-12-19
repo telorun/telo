@@ -4,11 +4,11 @@ exports: { kinds: [Store, Put] }
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Put }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

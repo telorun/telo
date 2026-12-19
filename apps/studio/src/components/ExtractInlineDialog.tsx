@@ -10,8 +10,8 @@ interface ExtractInlineDialogProps {
   onOpenChange: (open: boolean) => void;
   /** The inline resource's kind — what the extracted document declares. */
   kind: string;
-  /** The kind's capability: a `Telo.Type` instance is named at type level. */
-  capability?: string;
+  /** The kind's role: a `Telo.Type` instance is named at type level. */
+  role?: string;
   /** Names already declared in the module, which the new one may not collide
    *  with — a duplicate would make both unreachable by reference. */
   taken: string[];
@@ -31,13 +31,13 @@ export function ExtractInlineDialog({
   open,
   onOpenChange,
   kind,
-  capability,
+  role,
   taken,
   also,
   onExtract,
 }: ExtractInlineDialogProps) {
-  const level = capability === "Telo.Type" ? "type" : "value";
-  const suggestion = useMemo(() => suggestedResourceName(kind, capability, taken), [kind, capability, taken]);
+  const level = role === "Telo.Type" ? "type" : "value";
+  const suggestion = useMemo(() => suggestedResourceName(kind, role, taken), [kind, role, taken]);
   const [name, setName] = useState(suggestion);
   const [error, setError] = useState<string | null>(null);
 

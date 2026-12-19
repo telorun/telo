@@ -4,7 +4,7 @@ imports: { Lib: ./lib }
 ---
 kind: Telo.Abstract
 metadata: { name: Store }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Memory }

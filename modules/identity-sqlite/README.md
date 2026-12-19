@@ -11,7 +11,7 @@ Keep sign-in users in a SQLite table beside the application's own data, so every
 
 ## Kinds
 
-| Kind | Capability | Purpose |
+| Kind | Role | Purpose |
 | --- | --- | --- |
 | `IdentitySqlite.UserTable` | Provider | A table of the engine holding users: `table` (the physical name). Every column is internal. |
 | `IdentitySqlite.UserStore` | Provider | `connection`, `schema`, `table` (a `UserTable`). |

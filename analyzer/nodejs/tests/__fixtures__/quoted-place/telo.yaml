@@ -3,9 +3,8 @@ metadata: { name: Tree, version: 0.1.0 }
 ---
 kind: Telo.Definition
 metadata: { name: View }
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object
   properties:
@@ -30,15 +29,11 @@ schema:
                       x-telo-context-eval: accessor
                       type: object
                       additionalProperties: false
-                      properties:
-                        amount: { type: integer }
-                properties:
-                  at: { type: string, x-telo-eval: accessor }
+                      properties: { amount: { type: integer } }
+                properties: { at: { type: string, x-telo-eval: accessor } }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Mount
-controllers:
-  - pkg:telo/local/js?path=./nowhere.mjs#Never
-schema:
-  type: object
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
+schema: { type: object }

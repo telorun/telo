@@ -121,7 +121,6 @@ metadata:
   description: >-
     A connection to a SQLite database held in a file or entirely in memory, opened on
     start-up and shared by every operation that references it.
-capability: Telo.Provider
 extends: Sql.Connection
 controllers: [pkg:telo/local/js?path=./nodejs/sqlite.mjs&local_path=./nodejs/src/index.ts#ConnectionController]
 schema:
@@ -150,7 +149,6 @@ metadata:
     One SQLite table stated as what it is — named columns over the five storage
     classes, indexes and foreign keys. The schema that lists it creates absent tables
     and columns, and records a removal rather than executing it.
-capability: Telo.Provider
 extends: Sql.Table
 controllers: [pkg:telo/local/js?path=./nodejs/sqlite.mjs&local_path=./nodejs/src/index.ts#TableController]
 x-telo-schema-projection:
@@ -409,7 +407,6 @@ metadata:
     One declared set of permitted values for the columns that reference it. The
     values are rendered as a `CHECK` on every column that uses it and projected into
     the row contract.
-capability: Telo.Provider
 extends: Sql.Enum
 controllers: [pkg:telo/local/js?path=./nodejs/sqlite.mjs&local_path=./nodejs/src/index.ts#EnumController]
 schema:
@@ -453,7 +450,6 @@ metadata:
     Brings a SQLite database to the declared schema at start-up: creates what is
     absent, applies migrations before and after the reconciliation pass, and records
     removals instead of dropping them until the declared versions and time pass.
-capability: Telo.Runnable
 extends: Sql.Schema
 controllers: [pkg:telo/local/js?path=./nodejs/sqlite.mjs&local_path=./nodejs/src/index.ts#SchemaController]
 schema:

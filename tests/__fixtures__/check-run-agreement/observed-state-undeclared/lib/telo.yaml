@@ -7,7 +7,7 @@ exports: { kinds: [Tally] }
 ---
 kind: Telo.Definition
 metadata: { name: Tally }
-capability: Telo.Runnable
+extends: Telo.Task
 schema: { type: object, properties: {} }
 resources:
   - { kind: Kinds.Counter, metadata: { name: counter } }

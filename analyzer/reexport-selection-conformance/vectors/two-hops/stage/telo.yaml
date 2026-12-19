@@ -5,11 +5,10 @@ exports: { kinds: [Trail, Plan, Phase, Restart] }
 ---
 kind: Telo.Abstract
 metadata: { name: Trail }
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata: { name: Plan }
-capability: Telo.Invocable
 extends: Base.Batch
 schema:
   type: object
@@ -17,7 +16,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Phase }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { trail: { x-telo-ref: { kind: Self.Trail, use: dependency } } }
@@ -25,7 +24,7 @@ schema:
 # Joins through the plan, which joined through the trail.
 kind: Telo.Definition
 metadata: { name: Restart }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { plan: { x-telo-ref: { kind: Self.Plan, use: call } } }

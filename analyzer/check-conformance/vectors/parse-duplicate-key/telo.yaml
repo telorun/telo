@@ -3,5 +3,5 @@ metadata: { name: DuplicateKey }
 ---
 kind: Telo.Definition
 metadata: { name: Thing }
-capability: Telo.Invocable
-capability: Telo.Runnable
+extends: Telo.Operation
+extends: Telo.Task

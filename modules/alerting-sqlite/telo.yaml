@@ -171,7 +171,6 @@ metadata:
     An alert store in four SQLite tables and a queue table on the same connection as the
     application's data. Changes and the handlers they announce share one transaction, and
     replicas lease groups and claim deliveries under fenced leases.
-capability: Telo.Provider
 extends: AlertingSql.Store
 controllers: [pkg:telo/local/js?path=./nodejs/alerting-sqlite.mjs&local_path=./nodejs/src/index.ts#Store]
 # Narrows the storage slots to this engine's own kinds; `retention` is the abstract's.

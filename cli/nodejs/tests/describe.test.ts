@@ -75,7 +75,7 @@ describe("telo describe", () => {
     expect(status).toBe(0);
     expect(stdout).not.toContain("local-dev-token");
     const outline = JSON.parse(stdout);
-    expect(outline.outlineVersion).toBe(2);
+    expect(outline.outlineVersion).toBe(3);
     expect(outline.inputs.find((i: any) => i.name === "webhookToken")).toEqual({
       block: "secrets",
       name: "webhookToken",
@@ -92,7 +92,7 @@ describe("telo describe", () => {
     // A controller-backed leaf is its kind, contract, throws and deprecation —
     // never its configuration — whichever controller backs it.
     const leaf = (name: string) => outline.resources.find((r: any) => r.name === name);
-    const fields = ["id", "name", "kind", "canonicalKind", "module", "capability", "deprecated", "rows", "edges"];
+    const fields = ["id", "name", "kind", "canonicalKind", "module", "role", "deprecated", "rows", "edges"];
     expect(Object.keys(leaf("stamp")).sort()).toEqual([...fields].sort());
     expect(Object.keys(leaf("exec")).sort()).toEqual(fields.filter((f) => f !== "deprecated").sort());
     expect(leaf("stamp").deprecated.reason).toContain("Inline JavaScript");

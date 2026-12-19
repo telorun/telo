@@ -10,7 +10,7 @@ exports: { kinds: [Resources] }
 ---
 kind: Telo.Definition
 metadata: { name: Resources }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

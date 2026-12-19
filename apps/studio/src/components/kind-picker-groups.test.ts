@@ -4,14 +4,14 @@ import { categoryLabels, filterByCategory, groupKinds, searchKinds } from "./kin
 
 function kind(
   fullKind: string,
-  options: { capability?: string; description?: string; categories?: string[] } = {},
+  options: { role?: string; description?: string; categories?: string[] } = {},
 ): AvailableKind {
   const [alias, kindName] = fullKind.split(".");
   return {
     fullKind,
     alias,
     kindName,
-    capability: options.capability ?? "Telo.Provider",
+    role: options.role ?? "Telo.Provider",
     schema: {},
     categories: options.categories ?? [],
     description: options.description,
@@ -21,11 +21,11 @@ function kind(
 describe("groupKinds", () => {
   it("groups by import alias, entry points before the rest of a group", () => {
     const groups = groupKinds([
-      kind("Run.Sequence", { capability: "Telo.Invocable" }),
-      kind("Http.Api", { capability: "Telo.Mount" }),
-      kind("Run.Loop", { capability: "Telo.Runnable" }),
-      kind("Http.Server", { capability: "Telo.Service" }),
-      kind("Run.Alpha", { capability: "Telo.Invocable" }),
+      kind("Run.Sequence", { role: "Telo.Operation" }),
+      kind("Http.Api", { role: "Telo.Mount" }),
+      kind("Run.Loop", { role: "Telo.Task" }),
+      kind("Http.Server", { role: "Telo.Service" }),
+      kind("Run.Alpha", { role: "Telo.Operation" }),
     ]);
 
     expect(groups.map((g) => g.alias)).toEqual(["Http", "Run"]);

@@ -9,7 +9,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: TcpEcho }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:cargo/rust-held-listener-echo?local_path=./rust#tcp_echo]
 schema:
   type: object
@@ -23,7 +23,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: UdpEcho }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:cargo/rust-held-listener-echo?local_path=./rust#udp_echo]
 schema:
   type: object

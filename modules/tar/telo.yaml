@@ -10,6 +10,7 @@ metadata:
     and contents, or pull a single named file out of an existing archive. Combined
     with gzip compression this reads and writes `.tar.gz` payloads — the packaging
     format registries and container images ship in.
+requires: { telo: ">=unreleased" }
 exports: { kinds: [Extract, Pack] }
 ---
 # Build a tar archive from an ordered list of `{ path, contents }` entries and
@@ -21,7 +22,7 @@ metadata:
   description: >-
     Builds a tar archive from an ordered list of files, each a path inside the archive
     and its text contents, and emits it as a byte stream ready to compress or write.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/tar.mjs&local_path=./nodejs/src/index.ts#PackController]
 inputType:
   kind: Telo.JsonSchema
@@ -61,7 +62,7 @@ metadata:
   description: >-
     Pulls one named file out of a tar archive and emits its contents as a byte stream
     that pipes into any decoder. A path the archive does not contain raises.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/tar.mjs&local_path=./nodejs/src/index.ts#ExtractController]
 throws:
   codes:

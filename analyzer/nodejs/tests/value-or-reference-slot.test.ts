@@ -20,7 +20,7 @@ const app: ResourceManifest = {
 const enumDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Enum", module: "pg" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {
@@ -33,7 +33,7 @@ const enumDef: ResourceManifest = {
 const tableDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Table", module: "pg" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
   schema: {
     type: "object",
     properties: {
@@ -112,7 +112,7 @@ describe("a slot unioning a closed value branch with a reference branch", () => 
     const objectBranchDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Column", module: "pg" },
-      capability: "Telo.Provider",
+      extends: "Telo.Provider",
       schema: {
         type: "object",
         properties: {
@@ -146,7 +146,7 @@ describe("what the reference-form rule still guards", () => {
   const dispatcherDef: ResourceManifest = {
     kind: "Telo.Definition",
     metadata: { name: "Dispatcher", module: "pg" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: { type: "object", properties: { handler: { "x-telo-ref": "pg.Enum" } } },
   } as unknown as ResourceManifest;
   const dispatcher = (handler: string): ResourceManifest =>
@@ -199,7 +199,7 @@ describe("a value branch holding an expression", () => {
   const themedDef: ResourceManifest = {
     kind: "Telo.Definition",
     metadata: { name: "Themed", module: "pg" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {

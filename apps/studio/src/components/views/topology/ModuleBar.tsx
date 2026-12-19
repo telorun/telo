@@ -322,7 +322,7 @@ export function ModuleBar({
         items: kinds.map((kind) => ({
           key: kind.fullKind,
           label: kind.kindName,
-          detail: kind.capability.replace("Telo.", ""),
+          detail: kind.role.replace("Telo.", ""),
           description: kind.description,
           onSelect: relay(`import:${imp.name}:create:${kind.fullKind}`, () => onCreateResourceOfKind(kind.fullKind)),
         })),

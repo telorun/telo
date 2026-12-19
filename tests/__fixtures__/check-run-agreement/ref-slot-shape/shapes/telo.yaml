@@ -7,19 +7,14 @@ metadata:
   description: >-
     Fixture library declaring a recursive named shape that holds a reference
     slot, for kinds of other libraries to use as a field's shape.
-exports:
-  resources: [Branch]
+exports: { resources: [Branch] }
 ---
 kind: Telo.JsonSchema
-metadata:
-  name: Branch
+metadata: { name: Branch }
 schema:
   type: object
   additionalProperties: false
   properties:
     label: { type: string }
-    target:
-      x-telo-ref: { kind: Telo.Invocable, use: call }
-    children:
-      type: array
-      items: { $ref: "#" }
+    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    children: { type: array, items: { $ref: "#" } }

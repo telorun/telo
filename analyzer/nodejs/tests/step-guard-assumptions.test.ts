@@ -128,7 +128,7 @@ steps:
     expect(
       await errors(`kind: Telo.Definition
 metadata: { name: Probe }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: ["pkg:telo/local/js?path=./probe.mjs#Probe"]
 schema: { type: object }
 status:
@@ -237,7 +237,7 @@ metadata: { name: ${name} }
 ${inputType}${steps}`;
     const workflow = `kind: Telo.Definition
 metadata: { name: Workflow }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: ["pkg:telo/local/js?path=./flow.mjs#Flow"]
 schema:
   type: object

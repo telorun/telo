@@ -31,4 +31,4 @@ kind: Assert.Manifest
 metadata: { name: inputsBesideProvider }
 source: ./__fixtures__/template-provide/with-inputs/telo.yaml
 expect:
-  runFails: "is a Telo.Provider, not a Telo.Invocable, and 'inputs:' is passed to a Telo.Invocable target only"
+  runFails: "is a Telo.Provider, not a Telo.Operation, and 'inputs:' is passed to a Telo.Operation target only"

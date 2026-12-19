@@ -1,0 +1,5 @@
+# Runs a library's sequence passing arguments to a task.
+kind: Telo.Application
+metadata: { name: TaskArgumentsInDependency }
+imports: { Flows: ./flow-lib }
+targets: [!ref Flows.flow]

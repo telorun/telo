@@ -11,7 +11,7 @@ metadata:
     a stream to standard output chunk by chunk, and show a spinner while a slow
     stream produces its first item. Styling renders as ANSI on a terminal and strips
     to plain text when piped.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.82.0" }
     reason: "Its line reader performs a revertible effect (`ctx.effect(...).perform()`), which kernels before 0.82.0 do not provide."
@@ -28,7 +28,7 @@ metadata:
     Prints a line of text to standard output. Inline `{style content}` markup renders
     as ANSI colour on a terminal and is stripped to plain text when the output is
     piped or captured. Takes no configuration.
-capability: Telo.Invocable
+extends: Telo.Operation
 # The JS controller is listed first so the Node.js kernel's default `auto`
 # policy keeps resolving to it; the Rust kernel's native type is `pkg:cargo`,
 # so it prefers the second entry from the same declaration.
@@ -58,7 +58,7 @@ metadata:
     trailing newline and no colour or style markup interpretation, so command output,
     file contents and escaped JSON reach the terminal byte for byte. Returns the value
     it wrote. Takes no configuration.
-capability: Telo.Invocable
+extends: Telo.Operation
 # JS first so the Node.js kernel's default policy keeps it; the Rust controller
 # writes text only, since the Rust kernel's manifest values have no bytes.
 controllers: [pkg:telo/local/js?path=./nodejs/console.mjs&local_path=./nodejs/src/index.ts#WriteController, pkg:cargo/telorun-console?local_path=./rust#write_controller]
@@ -98,7 +98,7 @@ metadata:
     Prompts the user and reads one line of interactive input, returning the text they
     entered. The prompt is written exactly as given, with no suffix added, and its
     `{style content}` markup renders as ANSI on a terminal. Takes no configuration.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/console.mjs&local_path=./nodejs/src/index.ts#ReadlineController, pkg:cargo/telorun-console?local_path=./rust#readline_controller]
 inputType:
   kind: Telo.JsonSchema
@@ -125,7 +125,7 @@ metadata:
     it arrives instead of buffering the whole value — the terminal end of a streaming
     pipeline. Bytes pass through unchanged and no newlines are added, so the producer
     controls framing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/console.mjs&local_path=./nodejs/src/index.ts#WritestreamController]
 inputType:
   kind: Telo.JsonSchema
@@ -148,7 +148,7 @@ metadata:
     item, then clears it and forwards every item unchanged. Sits between a producer
     and a sink: the prefix, animation frames and clear sequence ride in the head of
     the forwarded stream, so the sink does the writing.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/console.mjs&local_path=./nodejs/src/index.ts#StreamwaitController]
 inputType:
   kind: Telo.JsonSchema

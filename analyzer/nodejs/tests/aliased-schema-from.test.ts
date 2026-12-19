@@ -16,7 +16,7 @@ const carrierLibrary: ResourceManifest = {
 const carrierDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Outcomes", module: "http-dispatch", namespace: "std" },
-  capability: "Telo.Type",
+  extends: "Telo.Type",
   schema: {
     type: "object",
     $defs: {
@@ -52,7 +52,7 @@ const carrierDef: ResourceManifest = {
 const consumerDef: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Endpoint", module: "consumer", namespace: "test" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     properties: {
@@ -159,7 +159,7 @@ describe("x-telo-schema-from with import-aliased absolute paths", () => {
     const brokenDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Endpoint", module: "consumer", namespace: "test" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: {
@@ -199,7 +199,7 @@ describe("x-telo-schema-from with import-aliased absolute paths", () => {
     const brokenDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Endpoint", module: "consumer", namespace: "test" },
-      capability: "Telo.Service",
+      extends: "Telo.Service",
       schema: {
         type: "object",
         properties: {
@@ -295,7 +295,7 @@ describe("x-telo-schema-from with import-aliased absolute paths", () => {
     const codecDef: ResourceManifest = {
       kind: "Telo.Definition",
       metadata: { name: "Encoder", module: "codec", namespace: "std" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object", additionalProperties: false },
     } as unknown as ResourceManifest;
 

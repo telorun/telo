@@ -24,7 +24,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { opts: { $ref: "telo://Self/Wrapper" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: answer }, value: 1 }

@@ -52,7 +52,7 @@ context:
 const WIDGET = (environment = "Self.Painter") => `
 kind: Telo.Definition
 metadata: { name: Widget }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -287,7 +287,7 @@ describe("a delegated field in a template body", () => {
       `---
 kind: Telo.Definition
 metadata: { name: Wrapped }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -338,7 +338,7 @@ describe("a delegated field an emitted item holds", () => {
       `---
 kind: Telo.Definition
 metadata: { name: Grouped }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -350,7 +350,7 @@ schema:
         properties:
           label: { type: string }
           size: { type: integer }
-          handler: { x-telo-ref: { kind: Telo.Invocable, use: dependency } }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
     rows: { type: array, items: { type: object, additionalProperties: false, properties: { label: { type: string } } } }
 resources:
   - kind: Self.Widget
@@ -430,7 +430,7 @@ context: { type: object, properties: { mood: { $ref: "telo://Self/${shape}" } } 
 ---
 kind: Telo.Definition
 metadata: { name: Cell }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema: { type: object, properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } } } }
 ---
@@ -482,7 +482,7 @@ exports: { kinds: [Panel] }
 ---
 kind: Telo.Definition
 metadata: { name: Panel }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:telo/local/js?path=./nowhere.mjs#Never
 schema:
@@ -525,7 +525,7 @@ ${ENVIRONMENT}
 ---
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object
@@ -541,7 +541,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Field }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nowhere.mjs#Never]
 schema:
   type: object

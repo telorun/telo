@@ -13,7 +13,7 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { greeting: { type: string, default: Hello, x-telo-eval: compile } }
@@ -33,7 +33,7 @@ metadata: { name: greeter }
 ---
 kind: Telo.Definition
 metadata: { name: Tables }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

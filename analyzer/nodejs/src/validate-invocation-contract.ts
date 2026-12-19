@@ -3,7 +3,8 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { type DefResolver, effectiveContractField } from "./extends-resolution.js";
+import { type DefResolver, effectiveContractField, kindRole } from "./extends-resolution.js";
+import { isStartSlot } from "./role-roster.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { reachSites, siteRefEntry, type ReachSite } from "./reach-sites.js";
 import { holderPassedNames, slotHolderInputs } from "./derived-slots.js";
@@ -27,8 +28,8 @@ const SOURCE = "telo-analyzer";
  * supply).
  *
  * Diagnostics:
- *  - CONTRACT_INPUTS_AT_RUN_SITE: a resource wired where it is started with
- *    `run()`, whose contract refuses `{}`.
+ *  - CONTRACT_INPUTS_AT_RUN_SITE: a resource wired where it is entered with no
+ *    inputs (a boot list), whose contract refuses `{}`.
  *  - CONTRACT_SLOT_INPUTS_UNSATISFIABLE: a resource wired where the consumer
  *    builds the arguments from the slot's kind alone, requiring inputs that kind
  *    does not declare.
@@ -96,9 +97,9 @@ export function wiringSiteJudged(site: ReachSite, resolveDef: DefResolver): bool
  *    arrives per call as data, so nothing is unsatisfiable, but every such
  *    member must be serializable (`SCHEMA_NOT_SERIALIZABLE`).
  *
- * The run-site case is the same rule with an empty argument set: a `run()`
- * dispatch passes nothing at all, so a target requiring any input can never be
- * satisfied there. Both are keyed on declared capability and declared contracts,
+ * The run-site case is the same rule with an empty argument set: a boot list
+ * enters what it holds with nothing at all, so a target requiring any input can
+ * never be satisfied there. Both are keyed on roles and declared contracts,
  * never on a kind's name.
  */
 export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host: WiringHost, ask: Ask): Judgement<AnalysisDiagnostic[]> {
@@ -157,7 +158,7 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
                 severity: DiagnosticSeverity.Error,
                 code: SCHEMA_NESTING_EXCEEDED,
                 source: SOURCE,
-                message: schemaNestingExceededMessage(label, `the call \`run()\` makes of '${name.name}' at '${path}'`, unfinished),
+                message: schemaNestingExceededMessage(label, `the call entering '${name.name}' at '${path}' with no inputs`, unfinished),
                 data: { resource, filePath, path },
               };
             }
@@ -168,10 +169,10 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
               code: "CONTRACT_INPUTS_AT_RUN_SITE",
               source: SOURCE,
               message:
-                `${label}: '${name.name}' is wired at '${path}', which starts it with \`run()\` — ` +
-                `a dispatch whose inputs are its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
-                `${issues.map((issue) => issue.message).join("; ")}. Invoke it from a step instead, or let the ` +
-                `contract accept an empty call.`,
+                `${label}: '${name.name}' is wired at '${path}', which enters it with no inputs — ` +
+                `its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
+                `${issues.map((issue) => issue.message).join("; ")}. Invoke it from an inline invoke step with ` +
+                `\`inputs:\` instead, or let the contract accept an empty call.`,
               data: { resource, filePath, path },
             };
           },
@@ -259,17 +260,12 @@ function slotDeclaredInputs(refs: string[], resolveDef: DefResolver, host: Wirin
   return seen ? [...seen] : undefined;
 }
 
-/** True when every kind a slot accepts is started rather than invoked — the
- *  capabilities whose dispatch verb is `run()`, which passes no arguments.
- *  Keyed on the declared capability, so a user-defined abstract resolves the
- *  same way a built-in does. */
+/** True when every kind a slot accepts is entered with no call arguments — a
+ *  boot list (`isStartSlot`): a task or service started, an operation invoked
+ *  once with `{}`. Keyed on the roles the slot's kinds reach, so a user-defined
+ *  abstract resolves the same way a built-in does. */
 function isRunOnlySlot(refs: string[], resolveDef: DefResolver): boolean {
-  if (refs.length === 0) return false;
-  return refs.every((ref) => {
-    const def = resolveDef(ref);
-    const capability = def?.capability ?? ref;
-    return capability === "Telo.Runnable" || capability === "Telo.Service";
-  });
+  return isStartSlot(refs, (kind) => kindRole(resolveDef(kind), resolveDef));
 }
 
 /** The input names a contract makes mandatory. Undefined means "no contract

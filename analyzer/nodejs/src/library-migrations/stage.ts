@@ -35,7 +35,7 @@ import { reachedModuleSources } from "../module-origin.js";
 import { templateBodyEntries } from "../template-body.js";
 import { refSentinelTarget } from "../ref-sentinel-target.js";
 import { schemaReferenceParts } from "../schema-reference.js";
-import { inheritedCapability } from "../extends-resolution.js";
+import { kindRole } from "../extends-resolution.js";
 import { resolveModuleReferences, type ResolvedModuleReference } from "./reference-resolution.js";
 import { foldTypeExtends } from "../validate-cel-context.js";
 import { renderValuePath, schemaReachGate, walkValueSchema, type ValuePath } from "../value-schema-walk.js";
@@ -471,14 +471,14 @@ class ModuleStage {
     return target;
   }
 
-  /** Whether `doc` of `mod` declares a named shape: its kind's capability, own or
+  /** Whether `doc` of `mod` declares a named shape: its kind's role, own or
    *  inherited, is `Telo.Type`, as analysis reads it. */
   private declaresShape(doc: ResourceManifest, mod: LoadedModule): boolean {
     if (typeof doc.kind !== "string") return false;
     if (doc.kind === "Telo.JsonSchema") return true;
     const identity = this.kindIdentity(doc.kind, mod);
     const definition = identity ? this.defs.resolve(`${identity.module}.${identity.name}`) : undefined;
-    return inheritedCapability(definition, (k) => this.defs.resolve(k)) === "Telo.Type";
+    return kindRole(definition, (k) => this.defs.resolve(k)) === "Telo.Type";
   }
 
   /** The canonical identity of a kind as written in `mod` (this module by default). */

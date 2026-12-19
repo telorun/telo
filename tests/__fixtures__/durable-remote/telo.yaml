@@ -15,13 +15,9 @@ metadata:
   description: >-
     Test fixture: a durable backend that executes each step in a child kernel, addressed
     only by the step target's encoded declaration-site identity.
-imports:
-  Durable: ../../../modules/durable
+imports: { Durable: ../../../modules/durable }
 exports:
-  kinds:
-    - Workflow
-    - Dispatch
-    - Echo
+  kinds: [Workflow, Dispatch, Echo]
   resources:
     # Exported as an INSTANCE so both kernels reach the same declaration: the
     # parent names it in a step, the child resolves the name that arrives. A kind
@@ -33,10 +29,8 @@ kind: Telo.Definition
 metadata:
   name: Workflow
   description: Runs a durable body, shipping each step to a child kernel.
-capability: Telo.Invocable
 extends: Durable.Run
-controllers:
-  - pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#workflow
+controllers: [pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#workflow]
 schema:
   type: object
   required: [steps, dispatcher]
@@ -62,10 +56,7 @@ schema:
         replayed: >-
           every step is shipped to a child kernel and its result recorded, so a step
           reached twice is answered from the record rather than executed again
-      x-telo-context:
-        type: object
-        properties:
-          inputs: {}
+      x-telo-context: { type: object, properties: { inputs: {} } }
 ---
 # The child kernel's half. It receives an ENCODED IDENTITY and nothing else, so a
 # target that resolves here resolved from what was written down.
@@ -73,9 +64,8 @@ kind: Telo.Definition
 metadata:
   name: Dispatch
   description: Resolves a step target from its encoded identity and invokes it.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#dispatch
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#dispatch]
 schema:
   type: object
   required: [targets, encodedTarget, encodedInputs]
@@ -85,26 +75,14 @@ schema:
       title: Targets
       description: Every target this kernel can execute, keyed by declared name.
       type: object
-      additionalProperties:
-        x-telo-ref:
-          kind: Telo.Executable
-          use: call
-    encodedTarget:
-      title: Encoded Target
-      type: string
-      x-telo-eval: compile
-    encodedInputs:
-      title: Encoded Inputs
-      type: string
-      x-telo-eval: compile
+      additionalProperties: { x-telo-ref: { kind: Telo.Executable, use: call } }
+    encodedTarget: { title: Encoded Target, type: string, x-telo-eval: compile }
+    encodedInputs: { title: Encoded Inputs, type: string, x-telo-eval: compile }
 ---
 kind: Telo.Definition
-metadata:
-  name: Echo
-  description: A step target that echoes its inputs.
-capability: Telo.Invocable
-controllers:
-  - pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#echo
+metadata: { name: Echo, description: A step target that echoes its inputs. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/durable-remote.mjs&local_path=./nodejs/src/index.ts#echo]
 inputType:
   type: object
   properties:
@@ -125,11 +103,7 @@ outputType:
 schema:
   type: object
   additionalProperties: false
-  properties:
-    prefix:
-      title: Prefix
-      type: string
-      x-telo-eval: compile
+  properties: { prefix: { title: Prefix, type: string, x-telo-eval: compile } }
 ---
 kind: Self.Echo
 metadata: { name: greet }

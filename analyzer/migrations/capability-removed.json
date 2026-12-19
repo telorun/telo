@@ -1,0 +1,26 @@
+{
+  "$comment": "`capability:` with no `extends:` is renamed to `extends:` (the first rule); beside `extends:` the rename refuses the occupied key and the second rule deletes it, since it could only restate the parent. A role it named by an old name is renamed first by `builtin-roles-renamed`, which sorts before this entry and reads the legacy `capability:` as a position a kind is named at.",
+  "id": "capability-removed",
+  "code": "CAPABILITY_REMOVED",
+  "severity": "warning",
+  "reason": "A kind's role is the root of its `extends:` chain, so `capability:` either named the kind's parent or restated the role its parent gives it; where the parent reaches no role, give it one, or make it a named shape the kinds' schemas reference when their roles differ.",
+  "rules": [
+    {
+      "match": {
+        "key": "capability",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["capability"]
+      },
+      "patch": [{ "op": "rename-key", "to": "extends" }]
+    },
+    {
+      "match": {
+        "key": "capability",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["capability"],
+        "withSibling": "extends"
+      },
+      "patch": [{ "op": "remove-entry" }]
+    }
+  ]
+}

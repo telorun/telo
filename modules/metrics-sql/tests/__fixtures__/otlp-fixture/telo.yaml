@@ -13,7 +13,7 @@ kind: Telo.Definition
 metadata:
   name: Ingest
   description: Ingests the metrics of its input into the store and answers the counts the store reports.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./otlp-fixture.mjs&local_path=./otlp-fixture.ts#Ingest]
 inputType:
   kind: Telo.JsonSchema
@@ -42,7 +42,7 @@ kind: Telo.Definition
 metadata:
   name: Read
   description: Reads every point of the named metrics in a window as the store holds them.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./otlp-fixture.mjs&local_path=./otlp-fixture.ts#Read]
 inputType:
   kind: Telo.JsonSchema

@@ -9,7 +9,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const iterationDef = {
   kind: "Telo.Definition",
   metadata: { name: "Iteration", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {

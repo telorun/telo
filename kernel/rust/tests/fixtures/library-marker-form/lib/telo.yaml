@@ -6,7 +6,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Api
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller
 schema:
@@ -15,7 +15,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Server
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller
 schema:

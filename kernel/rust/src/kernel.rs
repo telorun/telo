@@ -316,7 +316,8 @@ impl Kernel {
         Ok(())
     }
 
-    /// Run the application's `targets`, returning each step's result in order.
+    /// Run the application's `targets`, returning each inline invoke step's result in order; a bare
+    /// entry's answer is discarded.
     pub fn run_targets(&self) -> Result<Vec<Value>, KernelError> {
         let root = self.root.as_ref().ok_or_else(|| {
             KernelError::new("ERR_KERNEL_NOT_LOADED", "run_targets called before load")
@@ -328,7 +329,7 @@ impl Kernel {
 
         let mut results = Vec::with_capacity(targets.len());
         for (index, target) in targets.iter().enumerate() {
-            results.push(self.run_target(root, target, index)?);
+            results.extend(self.run_target(root, target, index)?);
         }
         Ok(results)
     }
@@ -338,7 +339,7 @@ impl Kernel {
         root: &LoadedModule,
         target: &Value,
         index: usize,
-    ) -> Result<Value, KernelError> {
+    ) -> Result<Option<Value>, KernelError> {
         // The entry is consumed now, so it takes the pass a resource takes at creation. Its
         // embeds are not resolved: the analysis refuses a file embed on the Application.
         let label = format!("Telo.Application/{}", root.context.name);
@@ -356,23 +357,23 @@ impl Kernel {
             ));
         }
 
-        let Some(invoke) = target.get("invoke") else {
-            return Err(KernelError::new(
-                "ERR_UNSUPPORTED_MANIFEST_FEATURE",
-                format!(
-                    "targets[{index}] is not an inline invoke step. This kernel runs Telo.Invocable targets only — a bare reference names a Telo.Runnable or Telo.Service, neither of which it hosts yet."
-                ),
-            ));
-        };
-
-        let instance = self.resolve_target_ref(root, invoke, index)?;
-        let inputs = target.get("inputs").cloned().unwrap_or_else(|| json!({}));
         let application = FailureFrame::new(
             "Telo.Application",
             root.context.name.clone(),
             Some(root.context.source.clone()),
         );
-        invoke_dispatch::invoke(&instance, &inputs, Some(&application))
+        // A bare entry — `!ref <name>` or `{ ref }` — is dispatched through its role's entry point.
+        // Every resource this kernel created is an operation, entered by `invoke`: invoked once with
+        // `{}`, its answer discarded.
+        let Some(invoke) = target.get("invoke") else {
+            let instance = self.resolve_target_ref(root, target.get("ref").unwrap_or(target), index)?;
+            invoke_dispatch::invoke(&instance, &json!({}), Some(&application))?;
+            return Ok(None);
+        };
+
+        let instance = self.resolve_target_ref(root, invoke, index)?;
+        let inputs = target.get("inputs").cloned().unwrap_or_else(|| json!({}));
+        invoke_dispatch::invoke(&instance, &inputs, Some(&application)).map(Some)
     }
 
     /// Resolve a step's `invoke:` to a live instance — local by name, or through
@@ -385,7 +386,7 @@ impl Kernel {
     ) -> Result<Rc<ResourceInstance>, KernelError> {
         let Some(reference) = as_resolved_ref(invoke) else {
             return Err(KernelError::resource_not_found(format!(
-                "targets[{index}] `invoke:` did not resolve to a declared resource. Check the name in the `!ref`."
+                "targets[{index}] did not resolve to a declared resource. Check the name in the `!ref`."
             )));
         };
         match reference.alias {

@@ -157,7 +157,7 @@ describe("dependency verdicts", () => {
 
   it("keeps the entry's refusal at an import an error, not duplicated by the published library's warning", async () => {
     const result = await analyzeLoadedGraph(await load("capability-artifact.yaml"), { memo: new DependencyVerdictMemo() });
-    const found = result.diagnostics.filter((d) => d.code === "CAPABILITY_UNKNOWN");
+    const found = result.diagnostics.filter((d) => d.code === "EXTENDS_NOT_DECLARABLE");
     expect(found.map(summary)).toEqual([
       expect.objectContaining({ severity: DiagnosticSeverity.Error, path: "imports.Capability" }),
     ]);
@@ -244,11 +244,11 @@ describe("dependency verdicts", () => {
   it("reports a defect the entry also finds at its import once, where the library's own check does", async () => {
     const graph = await load("capability-app.yaml");
     expect(entryAlone(graph).map(summary)).toEqual([
-      expect.objectContaining({ code: "CAPABILITY_UNKNOWN", path: "imports.Capability" }),
+      expect.objectContaining({ code: "EXTENDS_NOT_DECLARABLE", path: "imports.Capability" }),
     ]);
     const { diagnostics } = await analyzeLoadedGraph(graph, { memo: new DependencyVerdictMemo() });
     expect(diagnostics.map(summary)).toEqual([
-      expect.objectContaining({ code: "CAPABILITY_UNKNOWN", file: join(FIXTURES, "capability/telo.yaml"), path: "capability" }),
+      expect.objectContaining({ code: "EXTENDS_NOT_DECLARABLE", file: join(FIXTURES, "capability/telo.yaml"), path: "extends" }),
     ]);
   }, 120_000);
 
@@ -393,7 +393,7 @@ describe("dependency verdicts", () => {
   it("reports a defect deep in a chain of imports once", async () => {
     const { diagnostics } = await analyzeLoadedGraph(await load("chain.yaml"), { memo: new DependencyVerdictMemo() });
     expect(diagnostics.map(summary)).toEqual([
-      expect.objectContaining({ code: "CAPABILITY_UNKNOWN", file: join(FIXTURES, "capability/telo.yaml") }),
+      expect.objectContaining({ code: "EXTENDS_NOT_DECLARABLE", file: join(FIXTURES, "capability/telo.yaml") }),
     ]);
   }, 120_000);
 

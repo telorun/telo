@@ -48,7 +48,7 @@ exports: { kinds: [Client], resources: [client] }
 ---
 kind: Telo.Definition
 metadata: { name: Client }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@acme/client@1.0.0#Client]
 schema: { type: object }
 inputType: { type: object, properties: { output: { type: ${type} } }, required: [output] }
@@ -126,7 +126,7 @@ exports: { kinds: [Sweeper], resources: [sweeper] }
 ---
 kind: Telo.Definition
 metadata: { name: Sweeper }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/@acme/sweeper@1.0.0#Sweeper]
 schema: { type: object }
 ---
@@ -310,7 +310,7 @@ metadata: { name: Shared, version: 1.0.0 }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 resources:
   - kind: Telo.Value
@@ -344,7 +344,7 @@ exports:
 ---
 kind: Telo.Definition
 metadata: { name: Widget }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@acme/widget@1.0.0#Widget]
 schema:
   type: object
@@ -467,7 +467,7 @@ lifecycle: shared
 ---
 kind: Telo.Definition
 metadata: { name: Runner }
-capability: Telo.Service
+extends: Telo.Service
 controllers: ["pkg:npm/@acme/runner@1.0.0#Runner"]
 schema:
   type: object

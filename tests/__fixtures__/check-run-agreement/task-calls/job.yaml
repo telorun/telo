@@ -1,0 +1,12 @@
+# A task: entered with no arguments, answering nothing.
+kind: Telo.Library
+metadata: { name: TaskCallsJob }
+exports: { kinds: [Job] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+extends: Telo.Task
+schema: { type: object }
+targets: [!ref noop]
+resources:
+  - { kind: Telo.Value, metadata: { name: noop }, value: 1 }

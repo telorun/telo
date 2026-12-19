@@ -21,7 +21,7 @@
     "url": "https://github.com/telorun/telo/issues"
   },
   "type": "module",
-  "teloEditorProtocol": 2,
+  "teloEditorProtocol": 3,
   "exports": {
     ".": "./dist/language-server.mjs",
     "./package.json": "./package.json"

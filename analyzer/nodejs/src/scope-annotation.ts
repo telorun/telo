@@ -10,6 +10,7 @@
  *
  * Browser-safe.
  */
+import { entryPointOf, isDispatched, roleRoster } from "./role-roster.js";
 
 export interface ScopeAnnotation {
   /** Every region pointer the annotation names, as written. */
@@ -20,10 +21,6 @@ export interface ScopeAnnotation {
 }
 
 const OBJECT_KEYS = new Set(["regions", "openedBy"]);
-
-/** The capabilities whose instances have an entry point that opens a scope from
- *  a call: `invoke()` or `run()`. */
-const DISPATCHING_CAPABILITIES = new Set(["Telo.Invocable", "Telo.Runnable", "Telo.Service"]);
 
 /** What `value` declares. A malformed value declares the regions it can be read
  *  for and is not opened by dispatch; {@link scopeAnnotationProblem} says why. */
@@ -64,15 +61,19 @@ export function scopeAnnotationProblem(value: unknown): string | undefined {
   return undefined;
 }
 
-/** Why a kind of `capability` cannot declare a scope opened by dispatch, when it
- *  cannot: only a kind with `invoke()` or `run()` is dispatched. A capability not
- *  yet known (an ancestor not resolved) is not judged. */
-export function openedByCapabilityProblem(value: unknown, capability: string | undefined): string | undefined {
+/** Why a kind of role `role` cannot declare a scope opened by dispatch, when it
+ *  cannot: only a kind whose role is entered by `invoke`, `run` or `start` is
+ *  dispatched. A role not yet known (an ancestor not resolved) is not judged. */
+export function openedByRoleProblem(value: unknown, role: string | undefined): string | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   if ((value as { openedBy?: unknown }).openedBy !== "dispatch") return undefined;
-  if (capability === undefined || DISPATCHING_CAPABILITIES.has(capability)) return undefined;
+  if (role === undefined || isDispatched(entryPointOf(role))) return undefined;
+  const dispatched = roleRoster()
+    .filter((entry) => entry.declarable && isDispatched(entry.entryPoint))
+    .map((entry) => entry.name)
+    .sort();
   return (
-    `\`openedBy: dispatch\` needs a kind whose instances are dispatched — ` +
-    `Telo.Invocable, Telo.Runnable or Telo.Service — but its capability is ${capability}`
+    `\`openedBy: dispatch\` needs a kind whose instances are dispatched — one extending ` +
+    `${dispatched.join(", ")} — but its role is ${role}, which the kernel never enters through a dispatch`
   );
 }

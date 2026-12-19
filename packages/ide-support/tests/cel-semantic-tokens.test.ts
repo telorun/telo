@@ -16,7 +16,7 @@ import type { SemanticToken } from "../src/types.js";
 const HANDLER_DEF: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Handler", module: "test-app" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {

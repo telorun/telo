@@ -13,35 +13,33 @@ kind: Telo.JsonSchema
 metadata: { name: Outer }
 schema: !if
   if: !cel "variables.flag1"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: object, properties: { child: { type: object, properties: { size: { type: boolean } } } } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Inner }
 schema: !if
   if: !cel "variables.flag2"
-  then: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+  then: { x-telo-ref: { kind: Telo.Operation, use: call } }
   else: { type: object, properties: { size: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Leaf }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Leaf]
 schema: { type: object, properties: { size: { type: object } } }
 ---
 kind: Telo.Definition
 metadata: { name: Middle }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Middle]
 schema:
   type: object
-  properties:
-    label: { type: string }
-    child: { $ref: "telo://Self/Inner" }
+  properties: { label: { type: string }, child: { $ref: "telo://Self/Inner" } }
 ---
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./probe.mjs#Route]
 schema: { type: object, properties: { handler: { $ref: "telo://Self/Outer" } } }
 ---
@@ -50,6 +48,4 @@ metadata: { name: route }
 handler:
   kind: ShapeInlineSlotNestedContent.Middle
   label: 5
-  child:
-    kind: ShapeInlineSlotNestedContent.Leaf
-    size: 3
+  child: { kind: ShapeInlineSlotNestedContent.Leaf, size: 3 }

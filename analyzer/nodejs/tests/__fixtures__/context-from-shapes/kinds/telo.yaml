@@ -6,8 +6,9 @@ exports: { kinds: [Route] }
 # route's writer wrote.
 kind: Telo.Definition
 metadata: { name: Route }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
+outputType: { type: object }
 schema:
   type: object
   additionalProperties: false

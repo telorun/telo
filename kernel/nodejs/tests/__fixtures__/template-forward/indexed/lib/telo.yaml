@@ -10,7 +10,7 @@ exports: { kinds: [Source, Evaluator, Api, Form, Caption, Admin] }
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { label: { type: string } } }
 resources:
   - kind: Telo.Value
@@ -20,7 +20,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Evaluator }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
@@ -33,7 +33,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { evaluator: { x-telo-ref: { kind: Self.Evaluator, use: dependency } } }
@@ -44,7 +44,7 @@ invoke: !ref read
 # What a form was handed: its source's label, read past the reference, and its fields.
 kind: Telo.Definition
 metadata: { name: Form }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [source]
@@ -61,7 +61,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Caption }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { text: { type: string, default: untitled } } }
 resources:
   - kind: Telo.Value
@@ -71,7 +71,7 @@ invoke: !ref read
 ---
 kind: Telo.Definition
 metadata: { name: Admin }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:

@@ -45,6 +45,7 @@ import { RuntimeError } from "./types.js";
 import { isTextRecord, type TextRecord } from "./text-record.js";
 import { predicateResult } from "./step-predicate.js";
 import type { KindRef, ScopeContext } from "./ref.js";
+import { getRefIdentity } from "./resource-instance.js";
 
 /**
  * What the engine needs beyond the leaf's own contract: turning an inline
@@ -322,7 +323,11 @@ export class StepEngine {
       const stepPath = [...path, String(index)];
       if (isInvokeStep(step)) {
         const raw = step.invoke as unknown;
-        if (!raw || typeof (raw as Invocable).invoke !== "function") {
+        // A live instance — one the kernel stamped, or an anonymous one a body
+        // assembled in code holds — is dispatched as it is.
+        const live =
+          !!raw && typeof raw === "object" && (getRefIdentity(raw) !== undefined || typeof (raw as Invocable).invoke === "function");
+        if (!live) {
           (step as InvokeStep).invoke = this.ctx.ensureKindRef(
             raw as any,
             this.inlineInvokeResourceName(stepLabel(step), stepPath),

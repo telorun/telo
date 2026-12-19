@@ -4,5 +4,6 @@ metadata: { name: MetadataStampLib }
 ---
 kind: Telo.Definition
 metadata: { name: Greeter, module: Elsewhere }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter]
 schema: { type: object }

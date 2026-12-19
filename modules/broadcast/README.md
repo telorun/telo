@@ -29,11 +29,11 @@ imports:
 
 ## Kinds
 
-| Kind | Capability | What it is |
+| Kind | Role | What it is |
 |---|---|---|
 | `Broadcast.Channel` | abstract | One named conduit messages are sent on |
 | `Broadcast.MemoryChannel` | Provider | A channel within one running application |
-| `Broadcast.Publish` | Invocable | Send a message, optionally under a topic |
+| `Broadcast.Publish` | Operation | Send a message, optionally under a topic |
 | `Broadcast.Subscription` | Service | Run a handler for each matching message |
 
 ## Documentation

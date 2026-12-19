@@ -12,7 +12,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const choiceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Choice", module: "run" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -45,7 +45,7 @@ const choiceDef = {
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     properties: {
@@ -199,7 +199,7 @@ describe("x-telo-value-schema-from naming a list of locations", () => {
     const listDef = {
       kind: "Telo.Definition",
       metadata: { name: "Both", module: "run" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: {
         type: "object",
         properties: {
@@ -231,7 +231,7 @@ function pickerDef(member: unknown = "0#", extra: Record<string, unknown> = {}):
   return {
     kind: "Telo.Definition",
     metadata: { name: "Picker", module: "run" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     schema: {
       type: "object",
       properties: {

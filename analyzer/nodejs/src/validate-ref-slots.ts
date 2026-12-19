@@ -36,11 +36,14 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { buildCallGraph, selectorKeysOf, type CallGraph } from "./call-graph.js";
 import { parseKeys, pathText } from "./template-expansion.js";
-import { CALLABLE_CAPABILITY, isCallableKind, resolveSignature } from "./callable-signature.js";
+import { CALLABLE_ROLE, isCallableKind, resolveSignature } from "./callable-signature.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
 import { isHolderInputType, isRefUse, isRestInputs, readRefSlot, REF_USES, REST_INPUTS, type RefUse } from "./ref-slot.js";
 import { argumentMapDefaultProblems } from "./argument-map-default.js";
+import { entryPointOf } from "./role-roster.js";
+import { PASSES_CODE } from "./passes-slot.js";
+import { OUTPUT_TO_CODE } from "./output-to-slot.js";
 
 export interface RefSlotIssue {
   code:
@@ -432,15 +435,15 @@ export function untypedCallableSlotIssues(
     const slot = readRefSlot(node);
     if (!slot) return;
     for (const kind of slot.kinds) {
-      if (kind !== CALLABLE_CAPABILITY) {
+      if (kind !== CALLABLE_ROLE) {
         const target = resolve(kind, from);
         if (!target || !isCallableKind(target, resolve)) continue;
         const signature = resolveSignature(undefined, target, resolve);
         if (signature.params !== undefined || signature.returns !== undefined) continue;
       }
       const what =
-        kind === CALLABLE_CAPABILITY
-          ? `bare '${CALLABLE_CAPABILITY}'`
+        kind === CALLABLE_ROLE
+          ? `bare '${CALLABLE_ROLE}'`
           : `'${kind}', a function kind that declares no signature of its own`;
       out.push({
         code: "X_TELO_REF_CALLABLE_UNTYPED",
@@ -499,4 +502,45 @@ export function dynamicSelectorMessage(selectorPath: string, slotPath: string): 
     `statically analyzable. Write the mode as a literal, or split the wiring into one ` +
     `resource per mode.`
   );
+}
+
+/**
+ * What a slot declares about a call against the roles its kinds admit: a slot
+ * admitting a role entered through `run` — with no arguments, answering nothing
+ * — declares nothing the holder passes (`passes`, `restInputs`, `inputType`) and
+ * nothing about an answer (`outputType`, `outputTo`). Each is refused under
+ * that key's own code. `rolesOf` answers the roles a slot kind admits, or
+ * undefined while it is unresolved; it is asked only of a slot declaring one of
+ * those keys.
+ */
+export function slotRoleProblems(
+  schema: unknown,
+  /** The kind as a message names it (`'Holder'`). */
+  label: string,
+  rolesOf: (kind: string) => readonly string[] | undefined,
+): { code: string; path: string; message: string }[] {
+  const out: { code: string; path: string; message: string }[] = [];
+  forEachRefSlotNode(schema, "schema", (node, path) => {
+    const slot = readRefSlot(node);
+    if (!slot) return;
+    const declared = [slot.passes, slot.restInputs, slot.inputType, slot.outputType, slot.outputTo].some((key) => key !== undefined);
+    if (!declared) return;
+    const roles = [...new Set(slot.kinds.flatMap((kind) => rolesOf(kind) ?? []))];
+    const task = roles.find((role) => entryPointOf(role) === "run");
+    if (!task) return;
+    const refuse = (code: string, key: string, why: string) =>
+      out.push({
+        code,
+        path,
+        message:
+          `${label}: x-telo-ref at '${path}' declares '${key}', but its kind admits '${task}', which ${why} — ` +
+          `name 'Telo.Operation', or a kind extending it, where the holder ${key.startsWith("output") ? "uses the answer" : "passes arguments"}.`,
+      });
+    if (slot.passes !== undefined) refuse(PASSES_CODE, "passes", "is entered with no arguments");
+    if (slot.restInputs !== undefined) refuse(REST_INPUTS_CODE, "restInputs", "is entered with no arguments");
+    if (slot.inputType !== undefined) refuse("X_TELO_REF_INVALID_INPUT_TYPE", "inputType", "is entered with no arguments");
+    if (slot.outputType !== undefined) refuse("X_TELO_REF_INVALID_OUTPUT_TYPE", "outputType", "answers nothing");
+    if (slot.outputTo !== undefined) refuse(OUTPUT_TO_CODE, "outputTo", "answers nothing");
+  });
+  return out;
 }

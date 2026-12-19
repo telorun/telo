@@ -28,9 +28,9 @@ describe("a named shape's inherited capability", () => {
   const definition = (module: string, name: string, fields: Record<string, unknown>) =>
     ({ kind: "Telo.Definition", metadata: { name, module }, ...fields }) as unknown as ResourceManifest;
   const declarations = listRequests([
-    definition("ShapesA", "Shape", { capability: "Telo.Type" }),
+    definition("ShapesA", "Shape", { extends: "Telo.Type" }),
     definition("ShapesA", "Gadget", { extends: "Self.Shape" }),
-    definition("ShapesB", "Shape", { capability: "Telo.Invocable" }),
+    definition("ShapesB", "Shape", { extends: "Telo.Operation" }),
     definition("ShapesB", "Widget", { extends: "Self.Shape" }),
     definition("ShapesB", "Thing", { extends: "A.Shape" }),
     {

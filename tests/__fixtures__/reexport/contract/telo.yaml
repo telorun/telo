@@ -8,11 +8,11 @@ exports: { kinds: [Store, Put], resources: [Item] }
 ---
 kind: Telo.Abstract
 metadata: { name: Store, description: A place items are kept. }
-capability: Telo.Invocable
+extends: Telo.Operation
 ---
 kind: Telo.Definition
 metadata: { name: Put, description: Stores an item; returns that it was stored. }
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType: !ref Item
 schema:
   type: object

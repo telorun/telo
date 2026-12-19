@@ -12,19 +12,20 @@ variables:
 ---
 kind: Telo.Definition
 metadata: { name: Source }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Sink }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema: { type: object }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Provider
+extends: Telo.Provider
+outputType: { type: object }
 controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
 schema:
   type: object
@@ -45,7 +46,7 @@ metadata: { name: shadowed }
 ---
 kind: Telo.Definition
 metadata: { name: Pair }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object }
 resources:
   - { kind: Self.Source, metadata: { name: shadowed } }

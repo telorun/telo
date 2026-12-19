@@ -7,7 +7,7 @@ exports: { kinds: [Api, Board] }
 ---
 kind: Telo.Definition
 metadata: { name: Api }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties: { holder: { x-telo-ref: { kind: Acme.Holder, use: dependency } } }
@@ -20,7 +20,7 @@ resources:
 ---
 kind: Telo.Definition
 metadata: { name: Board }
-capability: Telo.Mount
+extends: Telo.Mount
 schema:
   type: object
   properties: { relay: { x-telo-ref: { kind: Acme.Relay, use: dependency } } }

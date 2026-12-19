@@ -66,8 +66,8 @@ mod tests {
 
     #[test]
     fn suggests_the_one_close_kind_in_the_authors_spelling() {
-        let thing = json!({ "kind": "Telo.Definition", "metadata": { "name": "Thing" }, "capability": "Telo.Invocable" });
-        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Thong" }, "capability": "Telo.Invocable" });
+        let thing = json!({ "kind": "Telo.Definition", "metadata": { "name": "Thing" }, "extends": "Telo.Operation" });
+        let store = json!({ "kind": "Telo.Abstract", "metadata": { "name": "Thong" }, "extends": "Telo.Operation" });
         let mut defs = DefinitionRegistry::new();
         defs.register(kind_declaration_of(&thing).unwrap().declared_in(Some("app"), None));
         defs.register(kind_declaration_of(&store).unwrap().declared_in(Some("app"), None));
@@ -83,8 +83,8 @@ mod tests {
 
     #[test]
     fn suggests_nothing_on_a_tie() {
-        let a = json!({ "kind": "Telo.Definition", "metadata": { "name": "Ab1" }, "capability": "Telo.Invocable" });
-        let b = json!({ "kind": "Telo.Definition", "metadata": { "name": "Ab2" }, "capability": "Telo.Invocable" });
+        let a = json!({ "kind": "Telo.Definition", "metadata": { "name": "Ab1" }, "extends": "Telo.Operation" });
+        let b = json!({ "kind": "Telo.Definition", "metadata": { "name": "Ab2" }, "extends": "Telo.Operation" });
         let mut defs = DefinitionRegistry::new();
         defs.register(kind_declaration_of(&a).unwrap().declared_in(Some("m"), None));
         defs.register(kind_declaration_of(&b).unwrap().declared_in(Some("m"), None));

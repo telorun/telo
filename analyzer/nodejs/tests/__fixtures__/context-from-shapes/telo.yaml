@@ -8,7 +8,7 @@ exports: { kinds: [Echo] }
 ---
 kind: Telo.Definition
 metadata: { name: Echo }
-capability: Telo.Provider
+extends: Telo.Provider
 schema: { type: object }
 provide: !ref resolved
 resources:

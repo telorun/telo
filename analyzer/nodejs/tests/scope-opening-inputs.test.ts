@@ -52,7 +52,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Thing
-capability: Telo.Provider
+extends: Telo.Provider
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -64,7 +64,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Call
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:npm/none@0.0.0
 inputType:
@@ -79,7 +79,7 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Holder
-capability: Telo.Runnable
+extends: Telo.Task
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -196,7 +196,7 @@ describe("SCOPE_OPENED_BY_INVALID", () => {
 kind: Telo.Definition
 metadata:
   name: Bad
-capability: ${capability}
+extends: ${capability}
 controllers:
   - pkg:npm/none@0.0.0
 schema:
@@ -216,16 +216,16 @@ schema:
   });
 
   it("refuses a malformed object form", async () => {
-    expect(await check(kind("Telo.Runnable", "{ regions: [/steps], openedBy: call }"))).toEqual([
+    expect(await check(kind("Telo.Task", "{ regions: [/steps], openedBy: call }"))).toEqual([
       ["SCOPE_OPENED_BY_INVALID", "Telo.Definition/Bad", "schema.properties.members.x-telo-scope"],
     ]);
-    expect(await check(kind("Telo.Runnable", "{ openedBy: dispatch }"))).toEqual([
+    expect(await check(kind("Telo.Task", "{ openedBy: dispatch }"))).toEqual([
       ["SCOPE_OPENED_BY_INVALID", "Telo.Definition/Bad", "schema.properties.members.x-telo-scope"],
     ]);
   });
 
   it("accepts it on a dispatched kind", async () => {
-    expect(await check(kind("Telo.Runnable", "{ regions: [/steps], openedBy: dispatch }"))).toEqual([]);
+    expect(await check(kind("Telo.Task", "{ regions: [/steps], openedBy: dispatch }"))).toEqual([]);
   });
 });
 

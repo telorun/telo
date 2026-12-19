@@ -14,7 +14,7 @@ metadata:
 requires:
   # 0.84.0 first honours `x-telo-sensitive` on contract properties; 0.129.0
   # (forward-declared) first reads a bounded `Telo.Duration` (`exclusiveMinimum: 0s`).
-  telo: ">=0.133.0"
+  telo: ">=unreleased"
 imports: { KvStore: ../kv-store, Crypto: ../crypto }
 exports:
   kinds: [Keys, KeySet, RemoteKeySet, Sign, Verify, Rotate, PublicKeys, Encrypt, Decrypt]
@@ -33,7 +33,7 @@ metadata:
     A source of keys that verify signed tokens: a local signing key set, or the
     published keys of another issuer. Verification and key publication read it on
     every call, so keys that rotate are picked up without a restart.
-capability: Telo.Provider
+extends: Telo.Provider
 ---
 kind: Telo.Definition
 metadata:
@@ -43,7 +43,6 @@ metadata:
     as one record in a durable store with private keys encrypted, rotated on
     demand, and retired after a grace period, consistently across replicas.
     Static: JWKs supplied from secrets, with no store and no rotation.
-capability: Telo.Provider
 extends: Self.Keys
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#KeySetController]
 schema:
@@ -135,7 +134,6 @@ metadata:
     through the issuer's discovery document, cached, and refetched early when a
     token names a key the cache lacks. An unreachable key source fails the
     verification rather than refusing the token.
-capability: Telo.Provider
 extends: Self.Keys
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#RemoteKeySetController]
 schema:
@@ -181,7 +179,7 @@ metadata:
     Issues a signed JWT with the current key of a key set: given claims, an
     optional subject, audience, lifetime and token id, it returns the token, the
     id of the key that signed it and when it expires.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#SignController]
 throws:
   codes:
@@ -274,7 +272,7 @@ metadata:
     its payload and header or the reason it was refused — malformed, algorithm,
     unknown key, signature, expired, not yet valid, issuer, audience, type or
     missing claims — so a caller can answer 401 or branch.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#VerifyController]
 throws:
   codes:
@@ -372,7 +370,7 @@ metadata:
     forced, keeps the replaced key verifying for its grace period and removes keys
     past it. Concurrent rotations from several replicas make one new key. Run it
     on a schedule.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#RotateController]
 throws:
   codes:
@@ -422,7 +420,7 @@ metadata:
     Returns the public JWKS of a key set — the current key and every key still in
     its grace period — for serving at `/.well-known/jwks.json`. Read on every call,
     so a rotated key appears without a restart.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#PublicKeysController]
 throws:
   codes:
@@ -461,7 +459,7 @@ metadata:
     Seals a value into an encrypted, tamper-proof token (JWE, AES-256-GCM) under a
     key derived from a secret, for stateless encrypted cookies and pending records
     held by a client.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#EncryptController]
 schema:
   type: object
@@ -499,7 +497,7 @@ metadata:
     ones so a secret can be rotated without invalidating what is already issued.
     Returns the value, or why it was refused: malformed, unknown key, or failed
     decryption.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/jose.mjs&local_path=./nodejs/src/index.ts#DecryptController]
 schema:
   type: object

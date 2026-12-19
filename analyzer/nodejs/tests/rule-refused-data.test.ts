@@ -22,7 +22,7 @@ const kind = (name: string, schema: Record<string, unknown>): ResourceManifest =
   ({
     kind: "Telo.Definition",
     metadata: { name, module: "own", source: "own.yaml" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     controllers: ["pkg:telo/local/js?path=./x.mjs#X"],
     schema: { type: "object", additionalProperties: false, ...schema },
   }) as unknown as ResourceManifest;

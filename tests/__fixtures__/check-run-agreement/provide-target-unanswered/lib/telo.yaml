@@ -1,0 +1,14 @@
+# A templated provider providing through a provider that declares no
+# `outputType`, whose `provide()` therefore answers nothing.
+kind: Telo.Library
+metadata: { name: ProvideTargetUnanswered }
+imports: { Kinds: ../../../resource-inputs/optional/kinds }
+exports: { kinds: [Wrapper] }
+---
+kind: Telo.Definition
+metadata: { name: Wrapper }
+extends: Telo.Provider
+schema: { type: object }
+resources:
+  - { kind: Kinds.Store, metadata: { name: inner }, label: inner }
+provide: !ref inner

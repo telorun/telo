@@ -161,7 +161,7 @@ describe("the eval mode beneath a step body", () => {
 const ANSWER = {
   kind: "Telo.Definition",
   metadata: { name: "Answer", module: "srv" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: { type: "object" },
   outputType: { type: "object", properties: { n: { type: "integer" } }, required: ["n"], additionalProperties: false },
 };
@@ -213,7 +213,7 @@ describe("CEL_IN_NON_EVAL_FIELD's advice", () => {
   const kind = (module: string) => ({
     kind: "Telo.Definition",
     metadata: { name: "Thing", module },
-    capability: "Telo.Service",
+    extends: "Telo.Service",
     schema: { type: "object", properties: { size: { type: "integer" } } },
   });
   const advice = (module: string) =>
@@ -235,7 +235,7 @@ describe("a step field's region", () => {
   const loop = {
     kind: "Telo.Definition",
     metadata: { name: "Loop", module: "srv" },
-    capability: "Telo.Runnable",
+    extends: "Telo.Task",
     schema: {
       type: "object",
       properties: { steps: { ...steps(), "x-telo-context": { type: "object", properties: { item: { type: "object", properties: { ok: { type: "boolean" } } } } } } },
@@ -244,7 +244,7 @@ describe("a step field's region", () => {
   const api = {
     kind: "Telo.Definition",
     metadata: { name: "Api", module: "srv" },
-    capability: "Telo.Mount",
+    extends: "Telo.Mount",
     schema: {
       type: "object",
       properties: {

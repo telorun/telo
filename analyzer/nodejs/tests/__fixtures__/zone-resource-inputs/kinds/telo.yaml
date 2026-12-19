@@ -6,13 +6,13 @@ exports: { kinds: [Conn, Tx, Op] }
 ---
 kind: Telo.Definition
 metadata: { name: Conn }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema: { type: object, additionalProperties: false, properties: {} }
 ---
 kind: Telo.Definition
 metadata: { name: Tx }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
@@ -24,7 +24,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Op }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

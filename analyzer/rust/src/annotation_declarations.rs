@@ -256,7 +256,7 @@ metadata: { name: Acme }
 ---
 kind: Telo.Definition
 metadata: { name: Catalog }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/acme-catalog]
 schema:
   type: object
@@ -266,7 +266,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Policy }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/acme-policy]
 schema:
   type: object

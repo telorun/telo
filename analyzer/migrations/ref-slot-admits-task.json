@@ -1,0 +1,64 @@
+{
+  "$comment": "One rule per key that only an operation can honour, since `withSibling` takes one. A slot holding several is rewritten once: the later rules find the value already written and refuse. A list of kinds is not matched.",
+  "id": "ref-slot-admits-task",
+  "code": "X_TELO_REF_ADMITS_TASK",
+  "severity": "warning",
+  "reason": "`Telo.Executable` also admits a task, which takes no arguments and answers nothing, so a slot that passes arguments or reads the answer takes a `Telo.Operation`.",
+  "rules": [
+    {
+      "match": {
+        "key": "kind",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["schema"],
+        "value": "Telo.Executable",
+        "withSibling": "passes",
+        "notUnder": ["const", "default", "enum", "examples"]
+      },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": {
+        "key": "kind",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["schema"],
+        "value": "Telo.Executable",
+        "withSibling": "restInputs",
+        "notUnder": ["const", "default", "enum", "examples"]
+      },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": {
+        "key": "kind",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["schema"],
+        "value": "Telo.Executable",
+        "withSibling": "inputType",
+        "notUnder": ["const", "default", "enum", "examples"]
+      },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": {
+        "key": "kind",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["schema"],
+        "value": "Telo.Executable",
+        "withSibling": "outputType",
+        "notUnder": ["const", "default", "enum", "examples"]
+      },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    },
+    {
+      "match": {
+        "key": "kind",
+        "inKind": ["Telo.Definition", "Telo.Abstract"],
+        "under": ["schema"],
+        "value": "Telo.Executable",
+        "withSibling": "outputTo",
+        "notUnder": ["const", "default", "enum", "examples"]
+      },
+      "patch": [{ "op": "set-value", "value": "Telo.Operation" }]
+    }
+  ]
+}

@@ -23,7 +23,7 @@ An application then imports `acme-store` alone and writes `AcmeStore.Query` besi
 
 A *contract* of a library is any module declaring an abstract on the `extends` chain of one of the library's concrete kinds. The library's *selection* starts with its own concrete kinds and grows until nothing more joins. A contract's concrete kind joins when:
 
-1. **Operation** — it has a single-valued reference slot (a property, not a list item) whose declared kind a selected kind is or extends. A slot typed by a capability or a `Telo.*` kind never counts.
+1. **Operation** — it has a single-valued reference slot (a property, not a list item) whose declared kind a selected kind is or extends. A slot typed by a role or another `Telo.*` kind never counts.
 2. **Closed variant** — it extends a contract abstract that types a reference slot of a selected kind, and no kind of the library extends that abstract.
 3. **Zone step** — one of its zone requirements names a kind a selected kind is or extends (a `Sleep` step that requires the journal's run zone).
 

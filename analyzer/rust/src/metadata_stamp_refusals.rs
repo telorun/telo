@@ -92,7 +92,7 @@ mod tests {
     use std::collections::HashMap;
 
     const STAMP: &str = "Telo.Definition/Greeter: 'metadata.module' is written by the loader — the module the document belongs to — and cannot be written in a manifest. Remove it.";
-    const STAMPED_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: StampLib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter, module: Elsewhere }\ncapability: Telo.Invocable\n";
+    const STAMPED_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: StampLib }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter, module: Elsewhere }\nextends: Telo.Operation\n";
 
     struct Files(HashMap<&'static str, &'static str>);
 
@@ -124,7 +124,7 @@ mod tests {
     fn refuses_an_entry_stamp_where_it_is_written() {
         let found = stamps(&[(
             "/app/telo.yaml",
-            "kind: Telo.Application\nmetadata: { name: App }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter, module: Elsewhere }\ncapability: Telo.Invocable\n",
+            "kind: Telo.Application\nmetadata: { name: App }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter, module: Elsewhere }\nextends: Telo.Operation\n",
         )]);
         assert_eq!(found.len(), 1);
         let data = found[0].data.as_ref().expect("data");

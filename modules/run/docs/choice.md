@@ -7,7 +7,7 @@ sidebar_label: Run.Choice
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Run`. Kind references (`Run.Choice`) follow that alias — if you import the module under a different name, substitute your alias accordingly.
 
-`Run.Choice` is a `Telo.Invocable` that maps its `inputs` to **one value** by walking an ordered table of predicates. The first row whose `when` is true wins and its `value` becomes the result. It is pure: no steps, no side effects, no dispatch.
+`Run.Choice` is a `Telo.Operation` that maps its `inputs` to **one value** by walking an ordered table of predicates. The first row whose `when` is true wins and its `value` becomes the result. It is pure: no steps, no side effects, no dispatch.
 
 Routing rules, pricing tiers, authorization policies, and status mappings are all this shape.
 

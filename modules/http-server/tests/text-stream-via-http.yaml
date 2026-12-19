@@ -39,7 +39,6 @@ metadata: { name: ndjsonEnc }
 # encoder: the mapping belongs to the SSE format, not to the handler.
 kind: Telo.Definition
 metadata: { name: PartEvents }
-capability: Telo.Invocable
 extends: Codec.Encoder
 schema: { type: object, additionalProperties: false }
 resources:

@@ -20,7 +20,7 @@ const codes = (diags: Array<{ code?: string }>) => diags.map((d) => d.code);
 const scriptKind = {
   kind: "Telo.Definition",
   metadata: { name: "Script", module: "javascript" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   controllers: [{ runtime: "node", entry: "x" }],
   schema: {
     type: "object",
@@ -39,7 +39,7 @@ const scriptKind = {
 const echoKind = (inputType: unknown) => ({
   kind: "Telo.Definition",
   metadata: { name: "Echo", module: "demo" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   controllers: [{ runtime: "node", entry: "x" }],
   schema: { type: "object", additionalProperties: true },
   inputType,
@@ -83,7 +83,7 @@ describe("CONTRACT_INPUTS_SCHEMA_FORM", () => {
     const kind = {
       kind: "Telo.Definition",
       metadata: { name: "Seq", module: "demo" },
-      capability: "Telo.Runnable",
+      extends: "Telo.Task",
       controllers: [{ runtime: "node", entry: "x" }],
       schema: {
         type: "object",
@@ -106,7 +106,7 @@ describe("CONTRACT_TYPE_NOT_FOUND", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Thing", module: "ghost" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         controllers: [{ runtime: "node", entry: "x" }],
         schema: { type: "object", additionalProperties: true },
         inputType: "NoSuchType",
@@ -124,7 +124,7 @@ describe("CONTRACT_TYPE_NOT_FOUND", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Thing", module: "ghost" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         controllers: [{ runtime: "node", entry: "x" }],
         schema: { type: "object", additionalProperties: true },
         inputType: "Shape",
@@ -138,7 +138,7 @@ describe("CONTRACT_TYPE_NOT_FOUND", () => {
       {
         kind: "Telo.Definition",
         metadata: { name: "Thing", module: "ghost" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         controllers: [{ runtime: "node", entry: "x" }],
         schema: { type: "object", additionalProperties: true },
         inputType: { kind: "Telo.JsonSchema", schema: { type: "object" } },
@@ -154,7 +154,7 @@ describe("CONTRACT_NOT_SUBSTITUTABLE", () => {
   const runAbstract = {
     kind: "Telo.Abstract",
     metadata: { name: "Run", module: "durable" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     outputType: {
       type: "object",
       additionalProperties: true,
@@ -171,7 +171,6 @@ describe("CONTRACT_NOT_SUBSTITUTABLE", () => {
   const engine = (extra: Record<string, unknown>) => ({
     kind: "Telo.Definition",
     metadata: { name: "Workflow", module: "engine" },
-    capability: "Telo.Invocable",
     extends: "durable.Run",
     controllers: [{ runtime: "node", entry: "x" }],
     schema: { type: "object", additionalProperties: true },
@@ -285,7 +284,7 @@ describe("CONTRACT_NOT_SUBSTITUTABLE — what it deliberately does not reach", (
   const webhookKind = {
     kind: "Telo.Definition",
     metadata: { name: "Webhook", module: "notify" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     controllers: [{ runtime: "node", entry: "x" }],
     schema: { type: "object", additionalProperties: true },
     inputType: {
@@ -322,7 +321,7 @@ describe("CONTRACT_NOT_SUBSTITUTABLE — what it deliberately does not reach", (
       {
         kind: "Telo.Abstract",
         metadata: { name: "Sink", module: "pipe" },
-        capability: "Telo.Invocable",
+        extends: "Telo.Operation",
         outputType: {
           type: "object",
           required: ["written"],
@@ -332,7 +331,6 @@ describe("CONTRACT_NOT_SUBSTITUTABLE — what it deliberately does not reach", (
       {
         kind: "Telo.Definition",
         metadata: { name: "FileSink", module: "pipe" },
-        capability: "Telo.Invocable",
         extends: "pipe.Sink",
         controllers: [{ runtime: "node", entry: "x" }],
         schema: { type: "object", additionalProperties: true },

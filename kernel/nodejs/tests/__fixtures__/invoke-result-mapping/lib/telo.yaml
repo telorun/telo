@@ -1,12 +1,7 @@
 kind: Telo.Library
-metadata:
-  name: InvokeResultLib
-  version: 1.0.0
-exports:
-  kinds:
-    - GreetWrapper
-imports:
-  JS: ../../../../../../modules/javascript
+metadata: { name: InvokeResultLib, version: 1.0.0 }
+exports: { kinds: [GreetWrapper] }
+imports: { JS: ../../../../../../modules/javascript }
 ---
 kind: Telo.Definition
 metadata:
@@ -14,17 +9,15 @@ metadata:
   description: >-
     Test fixture: an invocable template that dispatches to a JS.Script and
     reshapes its output through a top-level `result:` mapping.
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   required: [ prefix ]
   additionalProperties: true
-  properties:
-    prefix: { type: string }
+  properties: { prefix: { type: string } }
 resources:
   - kind: JS.Script
-    metadata:
-      name: echo
+    metadata: { name: echo }
     inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
     outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
     code: |

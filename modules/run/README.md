@@ -9,7 +9,7 @@ An ordered list of steps — `if`, `while`, `switch`, `try`/`catch` over invocab
 - **Manifest-native flow control** — branching and looping live in YAML, not in a `JS.Script` escape hatch.
 - **Typed step results** — each step's output is statically typed inside `!cel "steps.<name>.result"`, so downstream CEL expressions are validated by the analyzer.
 - **Structured error handling** — `try`/`catch` matches on `InvokeError` codes; see [Structured Errors](docs/structured-errors.md) for the end-to-end flow.
-- **Composes with everything** — any `Telo.Invocable` resource can be a step, so AI calls, HTTP requests, SQL queries, and your own scripts mix freely.
+- **Composes with everything** — any `Telo.Operation` resource can be a step, so AI calls, HTTP requests, SQL queries, and your own scripts mix freely.
 
 ## Kinds
 
@@ -48,7 +48,7 @@ steps:
 
 ## A sequence as an HTTP handler
 
-A `Telo.Sequence` is a `Telo.Runnable`, so it can be a route handler. The data flow has three seams:
+A `Telo.Sequence` is a `Telo.Operation`, so it can be a route handler. The data flow has three seams:
 
 1. The route's `inputs:` is a CEL map over the request — its result is passed to the handler's `invoke()`.
 2. The sequence's `inputType:` **declares the input contract** — a `Telo.JsonSchema` shape, a named type reference, or an inline schema. Steps read the values as `!cel "inputs.<name>"`, and the kernel fills declared defaults and validates every call against it.
@@ -159,7 +159,7 @@ steps:
 
 - The field is typed by the sequence's `inputType`, so `inputs.apikey` is `CEL_UNKNOWN_FIELD` under `telo check`, and the kernel refuses it at load. An inline declaration nested in a `with:` member reads `inputs` too; a nested sequence's `with:` reads the inputs of the call that opened *it*.
 - It is evaluated once, when the resource is created at scope entry, and two concurrent calls each get their own. `steps` is not in scope there, and a per-call field (`x-telo-eval: runtime`) keeps its own meaning of `inputs` — lift a value it needs from the opening call into a creation-time field.
-- A sequence started by `run()` (a boot target) reads its contract applied to `{}` — the declared defaults — in its steps and its `with:` alike; a contract that refuses `{}` there is `CONTRACT_INPUTS_AT_RUN_SITE`.
+- A sequence listed as a bare boot target is invoked with `{}`, so it reads its contract applied to `{}` — the declared defaults — in its steps and its `with:` alike; a contract that refuses `{}` there is `CONTRACT_INPUTS_AT_RUN_SITE`.
 - A field the contract marks `x-telo-sensitive` joins a redaction set of the run's own: its text is `[redacted]`, every occurrence, in the `Created` event, logs and trace payloads of the resources created in the run, in the trace payloads of the dispatches the sequence issues during the run (a `Bearer ${{ inputs.apiKey }}` handed to a module-level resource included), and in an error that leaves the run. A record a module-level resource writes from its own code is redacted only by the module's set and its own contract's marks.
 
 `with:` is declared on both kinds as `x-telo-scope: { regions: [/steps, /targets], openedBy: dispatch }`; a `run` release published before that declaration reads `inputs` in a `Run.Sequence` member as `CEL_UNKNOWN_IDENTIFIER`.

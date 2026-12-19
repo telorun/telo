@@ -51,7 +51,7 @@ describe("the value/schema co-walk", () => {
 
   it("reports a reference slot and does not descend into it", () => {
     const beneath = { type: "string" };
-    const slot = { "x-telo-ref": { kind: "Telo.Invocable", use: "call" }, properties: { name: beneath } };
+    const slot = { "x-telo-ref": { kind: "Telo.Operation", use: "call" }, properties: { name: beneath } };
     const schema = { type: "object", additionalProperties: false, properties: { handler: slot } };
     const slots: { path: string; uses: string[] }[] = [];
     const visits = visitsOf(schema, { handler: { kind: "Self.Handler", name: "h", extra: 1 } }, {

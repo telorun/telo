@@ -8,7 +8,7 @@ const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
     kind: "console.WriteLine",
     name: id,
     ownership: "named",
-    ports: [{ slot: "x", refs: [], capabilities: [], array: false, class: "flow", slots: [] }],
+    ports: [{ slot: "x", refs: [], roles: [], array: false, class: "flow", slots: [] }],
     rows: [{ id: "r", kind: "step", path: "steps[0]", array: "steps", index: 0, depth: 0 }],
     rowArrays: [{ field: "steps", kind: "step" }],
     ...over,

@@ -11,7 +11,7 @@ import type { ParsedManifest, ParsedResource, Workspace } from "../model";
 import { normalizePath } from "./paths";
 
 /** A kind a library exports without declaring it, with the module that does.
- *  The kind keeps its owner's identity: its schema and capability are read there. */
+ *  The kind keeps its owner's identity: its schema and role are read there. */
 export interface ReexportedKind {
   name: string;
   owner: ParsedManifest;

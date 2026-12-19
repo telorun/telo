@@ -89,11 +89,14 @@ variables:
   # no longer splits out of the key. 12 records each version's components and
   # whether its bill of materials is complete. 13 records each port's
   # application protocol, transport and exposure. 14 records what a library
-  # re-exports, as the CLI reports it, and registers each owner it names.
-  ingestRev: { type: integer, default: 14 }
+  # re-exports, as the CLI reports it, and registers each owner it names. 15
+  # records each kind's role, as the CLI reports it.
+  ingestRev: { type: integer, default: 15 }
   # The hub's own version, which a recorded failure is keyed by beside `ingestRev`:
   # a failed version is due again once when either moves.
   hubVersion: { type: string, default: "" }
+  # How many passages one embeddings request carries.
+  embedBatchSize: { type: integer, minimum: 1, default: 32 }
   # The one ref whose `Telo.Builtins` root is indexed — the built-in vocabulary
   # every `Telo.<Kind>` names. Registration is open, so at any other ref such a
   # root is refused: nobody else may publish "built-in" kinds.
@@ -216,6 +219,19 @@ steps:
                   + ' --json reported no `reexports` for a library that re-exports — the telo '
                   + 'running the origin reads predates it; point TELO_COMMAND at the telo that '
                   + 'runs this hub'
+      # A kind is indexed with the role the CLI reports in `kinds` — the hub
+      # follows no `extends:` chain. A CLI that predates the member would leave
+      # every kind with no role, so the version is refused.
+      - name: kindsGate
+        if: !cel "steps.manifest.result.payload.?kinds.orValue(null) == null"
+        then:
+          - name: refuseKinds
+            throw:
+              code: INGEST_KINDS_MISSING
+              message: !cel >-
+                'telo module manifest ' + inputs.ref + '@' + inputs.version
+                  + ' --json reported no `kinds` — the telo running the origin reads predates it; '
+                  + 'point TELO_COMMAND at the telo that runs this hub'
       # The third-party components the version ships. An artifact with no
       # record is an answer (the version is then never complete); a read that
       # fails is a failure, recorded on the row like any other, so a transient
@@ -756,7 +772,7 @@ steps:
   #     replacement — because they share the grammar exactly, and a second copy
   #     would be a second thing to keep right.
   #   need types — a `Telo.NeedType` declares a kind a module can ask for, so it
-  #     is a row like a definition; its capability is the one it declares (none),
+  #     is a row like a definition; its role is the one the CLI reports,
   #     and its runtime reach is what the CLI reports for it: the kernels that
   #     host the need-type controller, never portable.
   #   runtimes / languages / portable — the matched `runtime.kinds` entry from
@@ -779,7 +795,8 @@ steps:
     value: !cel >-
       inputs.docs.filter(d, d.?kind.orValue('') in ['Telo.Definition', 'Telo.Abstract', 'Telo.NeedType']).map(d, {
         'name': d.metadata.name,
-        'capability': d.?capability.orValue(''),
+        'role': inputs.payload.kinds.filter(k, k.name == d.metadata.name).size() > 0
+          ? inputs.payload.kinds.filter(k, k.name == d.metadata.name)[0].role : null,
         'abstract': d.?kind.orValue('') == 'Telo.Abstract',
         'description': d.metadata.?description.orValue(''),
         'categories': d.metadata.?categories.orValue(inputs.docs[0].metadata.?categories.orValue([])),
@@ -1014,10 +1031,10 @@ steps:
       # that commits as a single transaction either way.
       sql: >-
         INSERT INTO resource_kinds
-          (module_id, version, name, capability, abstract, exported, description,
+          (module_id, version, name, role, abstract, exported, description,
            categories, category_labels, extends_kind, extends_ref,
            runtimes, languages, portable, deprecated_reason, replaced_by_kind, replaced_by_ref)
-        SELECT $1, $2, r.name, r.capability, r.abstract, r.exported, r.description,
+        SELECT $1, $2, r.name, r.role, r.abstract, r.exported, r.description,
                ARRAY(SELECT category_slug(l)
                      FROM jsonb_array_elements_text(r.categories) AS l),
                ARRAY(SELECT l FROM jsonb_array_elements_text(r.categories) AS l),
@@ -1027,12 +1044,12 @@ steps:
                r.portable, r.deprecated_reason, r.replaced_by_kind,
                resolve_import_ref($4, r.replaced_by_ref)
         FROM jsonb_to_recordset($3::jsonb) AS r(
-          name text, capability text, abstract boolean, exported boolean,
+          name text, role text, abstract boolean, exported boolean,
           description text, categories jsonb, extends_kind text, extends_ref text,
           runtimes jsonb, languages jsonb, portable boolean,
           deprecated_reason text, replaced_by_kind text, replaced_by_ref text)
         ON CONFLICT (module_id, version, name) DO UPDATE SET
-          capability = EXCLUDED.capability,
+          role = EXCLUDED.role,
           abstract = EXCLUDED.abstract,
           exported = EXCLUDED.exported,
           description = EXCLUDED.description,
@@ -1328,7 +1345,7 @@ steps:
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT id, entry, name, kind, capability, description
+        SELECT id, entry, name, kind, role, description
         FROM search_entries WHERE module_id = $1 AND version = $2 ORDER BY id
       bindings:
         - !cel "inputs.moduleId"
@@ -1344,31 +1361,48 @@ steps:
   - name: embed
     if: !cel "steps.kindRows.result.rows.size() > 0"
     then:
-      # Composed passage: the entry's name + capability (an instance also names
-      # the kind it is one of) + curated description, framed by the owning
-      # module's name + description. The curated line is the primary signal.
-      # An application IS its module, so its passage is its name and
-      # description alone.
-      - name: passages
-        invoke: !ref embedPassage
+      # One embedding request and one vector write per batch: an embeddings
+      # server bounds how many inputs one request may carry.
+      - name: batches
+        invoke:
+          kind: Run.Iteration
+          collection: !cel "inputs.batches"
+          steps:
+            # Composed passage: the entry's name + role (an instance also names
+            # the kind it is one of) + curated description, framed by the owning
+            # module's name + description. The curated line is the primary signal.
+            # An application IS its module, so its passage is its name and
+            # description alone.
+            - name: passages
+              invoke: !ref embedPassage
+              inputs:
+                input: !cel >-
+                  item.map(r, r.entry == 'application'
+                    ? r.name + '. ' + r.description
+                    : r.name + (r.entry == 'instance' ? ', a ready-made ' + r.kind : '')
+                      + (r.role != null ? ' (' + r.role + ')' : '') + '. ' + r.description +
+                      ' — from module ' + inputs.module.name + ': ' + inputs.module.description)
+            - name: upsert
+              invoke: !ref vectorUpsert
+              inputs:
+                items: !cel >-
+                  enumerate(item).map(e, {
+                    'id': string(e.value.id),
+                    'vector': steps.passages.result.embeddings[e.index],
+                    'metadata': {'module_id': inputs.moduleId, 'version': inputs.version,
+                                 'name': e.value.name, 'entry': e.value.entry}
+                  })
         inputs:
-          input: !cel >-
-            steps.kindRows.result.rows.map(r, r.entry == 'application'
-              ? r.name + '. ' + r.description
-              : r.name + (r.entry == 'instance' ? ', a ready-made ' + r.kind : '')
-                + (r.capability != '' ? ' (' + r.capability + ')' : '') + '. ' + r.description +
-                ' — from module ' + inputs.docs[0].metadata.name + ': ' +
-                inputs.docs[0].metadata.?description.orValue(''))
-      - name: upsert
-        invoke: !ref vectorUpsert
-        inputs:
-          items: !cel >-
-            enumerate(steps.kindRows.result.rows).map(e, {
-              'id': string(e.value.id),
-              'vector': steps.passages.result.embeddings[e.index],
-              'metadata': {'module_id': inputs.moduleId, 'version': inputs.version,
-                           'name': e.value.name, 'entry': e.value.entry}
-            })
+          moduleId: !cel "inputs.moduleId"
+          version: !cel "inputs.version"
+          module:
+            name: !cel "inputs.docs[0].metadata.name"
+            description: !cel "inputs.docs[0].metadata.?description.orValue('')"
+          batches: !cel >-
+            enumerate(steps.kindRows.result.rows)
+              .filter(e, e.index % variables.embedBatchSize == 0)
+              .map(e, slice(steps.kindRows.result.rows, e.index,
+                min([e.index + variables.embedBatchSize, size(steps.kindRows.result.rows)])))
 ---
 # One reconcile pass: every registered module's versions are enumerated, each
 # version's digest resolved, and the ones that are due are claimed and scheduled.

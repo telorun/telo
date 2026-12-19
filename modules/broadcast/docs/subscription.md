@@ -22,7 +22,7 @@ onError:
 
 ## The handler
 
-`invoke` is any invocable, run for each message whose topic matches, with its
+`invoke` is any operation or task, run for each message whose topic matches, with its
 `inputs:` evaluated over `topic` (null when none was sent) and `message` (the
 channel's `messageType`). Without `inputs:` the handler is invoked with `{}`. The
 map is held to the handler's `inputType` by `telo check`, so a handler requiring

@@ -27,7 +27,7 @@ inputs:
 
 ## A library reacting to another library's events
 
-A library that reacts to another library's events (an `audit` library) exports an invocable; the application wires it with a handler whose `invoke` is that invocable. A handler declared inside a library is checked at that library's own `telo check` and again at every importer's, where every emit of the application is in view.
+A library that reacts to another library's events (an `audit` library) exports an operation or a task; the application wires it with a handler whose `invoke` is that resource. A handler declared inside a library is checked at that library's own `telo check` and again at every importer's, where every emit of the application is in view.
 
 ## Identity
 
@@ -46,7 +46,7 @@ An event is often declared in a contract module and announced by the modules tha
 # In the backend library, importing the contract as Contract.
 kind: Telo.Definition
 metadata: { name: Maintenance }
-capability: Telo.Service
+extends: Telo.Service
 schema:
   type: object
   required: [store]

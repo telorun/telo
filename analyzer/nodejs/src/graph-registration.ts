@@ -10,6 +10,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { bindReaderOf } from "./bind-endpoints.js";
 import { listenPortInputsOf, type ListenPortGraph, type ListenPortInput } from "./listen-port-inputs.js";
 import { forgetReexports, reexportDuplicateDiagnostics, stampEntryReexports } from "./reexport-selection.js";
+import { upgradeClausesOf } from "./upgrade-clause.js";
 
 /** A loaded graph ready for {@link StaticAnalyzer.analyzeRegistered}: its
  *  declaration plane registered, then the graph flattened over it. */
@@ -36,6 +37,7 @@ export interface RegisteredGraph {
  */
 export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegistry): RegisteredGraph {
   for (const [identity, name] of moduleIdentitiesOf(graph).entries()) registry.registerModuleName(identity, name);
+  registry.registerUpgradeClauses(upgradeClausesOf(graph));
   registry.registerWrittenModules(graph);
   const pending = graph.migrate ? takeLibraryMigrationCopies(graph) : undefined;
   let moduleDocuments = collectModuleDocuments(graph);

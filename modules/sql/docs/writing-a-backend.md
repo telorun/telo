@@ -31,7 +31,6 @@ required: [url]
 kind: Telo.Definition
 metadata:
   name: Connection
-capability: Telo.Provider
 extends: Sql.Connection
 controllers:
   - <a PURL for this module's controller>
@@ -63,8 +62,8 @@ schema:
   start with `ERR_NEED_UNMET` rather than failing at its first statement. A
   database with no versions or features to report declares neither on its need
   type and drops `observes`.
-- **`capability: Telo.Provider`** — a connection is a configured handle, not
-  something callers invoke. It is inherited from `Sql.Connection` and cannot be
+- **`Telo.Provider`** — a connection is a configured handle, not
+  something callers invoke. The role is inherited from `Sql.Connection` and cannot be
   changed.
 - **`extends: Sql.Connection`** — what makes the kind accepted at every
   `x-telo-ref: Sql.Connection` slot the operations declare.

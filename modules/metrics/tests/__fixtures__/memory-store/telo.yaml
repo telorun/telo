@@ -21,7 +21,7 @@ kind: Telo.Definition
 metadata:
   name: Held
   description: Answers what the store holds, as the sorted metric names and the counts of points and ingest calls.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Held]
 outputType:
   kind: Telo.JsonSchema

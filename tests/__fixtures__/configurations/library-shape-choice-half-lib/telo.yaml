@@ -17,7 +17,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Halved }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: !cel "self.price.amount / 2" }

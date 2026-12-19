@@ -38,7 +38,7 @@ schema: { type: object, properties: { output: { type: ${type} } }, required: [ou
 ---
 kind: Telo.Definition
 metadata: { name: Client }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@acme/client@1.0.0#Client]
 schema: { type: object }
 inputType:
@@ -107,7 +107,7 @@ imports:
 ---
 kind: Telo.Definition
 metadata: { name: Use }
-capability: Telo.Runnable
+extends: Telo.Task
 controllers: [pkg:npm/@acme/use@1.0.0#Use]
 schema:
   type: object
@@ -129,14 +129,14 @@ targets:
 ---
 kind: Telo.Definition
 metadata: { name: First }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@acme/probe@1.0.0#Probe]
 schema: { type: object }
 inputType: { $ref: "telo://W1/X" }
 ---
 kind: Telo.Definition
 metadata: { name: Second }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:npm/@acme/probe@1.0.0#Probe]
 schema: { type: object }
 inputType: { $ref: "telo://W2/X" }
@@ -172,7 +172,7 @@ schema: { type: object, properties: { output: { type: ${type} } }, required: [ou
 ---
 kind: Telo.Definition
 metadata: { name: Client }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object }
 inputType: { type: object, properties: { output: { type: ${type} } }, required: [output] }
 resources:

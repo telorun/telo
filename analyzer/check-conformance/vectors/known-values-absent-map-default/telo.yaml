@@ -3,7 +3,8 @@ metadata: { name: KnownDefaultApp }
 ---
 kind: Telo.Definition
 metadata: { name: Defaulted }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-defaulted?local_path=./rust#defaulted"]
 schema:
   type: object
   properties:
@@ -12,7 +13,8 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Undefaulted }
-capability: Telo.Invocable
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-undefaulted?local_path=./rust#undefaulted"]
 schema:
   type: object
   properties:
@@ -24,11 +26,11 @@ metadata: { name: defaulted }
 pick: medium
 ---
 # Nothing declares the names here, so nothing is refused; the misspelled
-# capability below refuses the run in both kernels.
+# `extends:` below refuses the run in both kernels.
 kind: Self.Undefaulted
 metadata: { name: undefaulted }
 pick: medium
 ---
 kind: Telo.Definition
 metadata: { name: Unrun }
-capability: Telo.Invokable
+extends: Telo.Invokable

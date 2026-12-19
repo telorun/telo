@@ -143,7 +143,12 @@ export class DefinitionSchemaStore {
     private readonly kinds: DefinitionKindMap,
     private readonly ancestry: DefinitionAncestry,
     private readonly onShapesChanged: (change: ShapeChange) => void,
-  ) {}
+  ) {
+    // A kind whose schema root names a shared named shape reads it in place.
+    ancestry.readShapesFrom((id) =>
+      this.registeredSchemaIds.has(id) && !this.kinds.definitionSchemaIds.has(id) ? this.namedShapes.get(id) : undefined,
+    );
+  }
 
   /** Whether a named type or a kind schema is registered under `id`. */
   isRegisteredSchemaId(id: string): boolean {
@@ -219,6 +224,12 @@ export class DefinitionSchemaStore {
     // The registered document supersedes the one announced before the passes
     // that resolve what it holds.
     this.namedShapes.set(id, held);
+    // A kind whose schema root names it now reads it in place.
+    const reading = this.ancestry.kindsReadingShape(id);
+    if (reading.length > 0) {
+      this.ancestry.clearDerivedAnswers();
+      this.releaseKindSchemas(reading);
+    }
     this.onShapesChanged({ kind: "shared" });
     return true;
   }

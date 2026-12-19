@@ -12,7 +12,7 @@ import type { ManifestSource } from "../src/types.js";
 
 const KINDS = `kind: Telo.Abstract
 metadata: { name: Cell }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   x-telo-context:
@@ -52,7 +52,7 @@ schema: { type: object, properties: { caption: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Card }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object

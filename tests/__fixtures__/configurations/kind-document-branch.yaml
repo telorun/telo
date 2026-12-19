@@ -6,4 +6,4 @@ variables: { flag2: { env: FLAG_2, type: boolean, default: false } }
 --- !if
 metadata: { name: Widget }
 if: !cel "variables.flag2"
-then: { kind: Telo.Definition, capability: Telo.Type, schema: { type: object } }
+then: { kind: Telo.Definition, extends: Telo.Type, schema: { type: object } }

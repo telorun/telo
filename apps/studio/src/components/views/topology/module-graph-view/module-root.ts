@@ -12,7 +12,7 @@ import { isExportsRoot } from "./exports-node";
  * one list that says where work starts or what the module hands out — on an
  * Application, `targets:`, drawn as the Targets node; on a Library its
  * `exports`, drawn as the Exports node; on a template body, the definition's
- * `targets:` (a Service or Runnable) or its `invoke:` / `provide:` slot. The
+ * `targets:` (a service or a task) or its `invoke:` / `provide:` slot. The
  * node shows its own rows and nothing else, and an edge leaves it only from one
  * of them: the root's other slots (logging, tracing, …) are not its list.
  *

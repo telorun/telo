@@ -2,10 +2,8 @@
 # field reading `.status` is refused, though the field reads no reporter: the
 # read is refused only where the reporter is declared.
 kind: Telo.Application
-metadata:
-  name: ObservedStateFlag
-variables:
-  flag1: { env: FLAG_1, type: boolean, default: false }
+metadata: { name: ObservedStateFlag }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref plain
   - !ref holder
@@ -15,37 +13,27 @@ if: !cel "variables.flag1"
 then: { kind: Self.Reporter }
 ---
 kind: Telo.Definition
-metadata:
-  name: Reporter
-capability: Telo.Runnable
-schema:
-  type: object
-status:
-  type: object
-  properties:
-    ready: { type: boolean }
+metadata: { name: Reporter }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+status: { type: object, properties: { ready: { type: boolean } } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Plain
-capability: Telo.Runnable
-schema:
-  type: object
+metadata: { name: Plain }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
 ---
 kind: Telo.Definition
-metadata:
-  name: Holder
-capability: Telo.Service
-schema:
-  type: object
-  properties:
-    at: { x-telo-eval: compile }
+metadata: { name: Holder }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { at: { x-telo-eval: compile } } }
 ---
 kind: Self.Plain
-metadata:
-  name: plain
+metadata: { name: plain }
 ---
 kind: Self.Holder
-metadata:
-  name: holder
+metadata: { name: holder }
 at: !cel "resources.plain.status.ready"

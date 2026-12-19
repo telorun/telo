@@ -23,7 +23,7 @@ const refSentinel = (source: string) => ({ __tagged: true, engine: "ref", source
 const raiseDef = {
   kind: "Telo.Definition",
   metadata: { name: "Raise", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   throws: { codes: { RAISED: {} } },
   schema: { type: "object", properties: {} },
 };
@@ -31,7 +31,7 @@ const raiseDef = {
 const otherDef = {
   kind: "Telo.Definition",
   metadata: { name: "Other", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   throws: { codes: { OTHER: {} } },
   schema: { type: "object", properties: {} },
 };
@@ -46,7 +46,7 @@ function relayDef(
   return {
     kind: "Telo.Definition",
     metadata: { name, module: "std" },
-    capability: "Telo.Invocable",
+    extends: "Telo.Operation",
     throws,
     schema: { type: "object", properties },
   };
@@ -56,7 +56,7 @@ function relayDef(
 const kindDef = (schema: Record<string, unknown>, throws: Record<string, unknown> = { inherit: true }) => ({
   kind: "Telo.Definition",
   metadata: { name: "Relay", module: "std" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   throws,
   schema: { type: "object", ...schema },
 });

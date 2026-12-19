@@ -10,7 +10,7 @@ metadata:
 kind: Telo.Definition
 metadata:
   name: Label
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers:
   - pkg:cargo/unbuilt-label?local_path=./unbuilt#Label
 schema:

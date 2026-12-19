@@ -364,7 +364,7 @@ describe("the kernel's co-referrer refusals", () => {
   const shout = (slot: string) => ({
     kind: "Telo.Definition",
     metadata: { name: "Shout" },
-    capability: "Telo.Type",
+    extends: "Telo.Type",
     schema: {
       type: "object",
       properties: {
@@ -392,7 +392,7 @@ describe("the kernel's co-referrer refusals", () => {
     const echo = (calls: boolean) => ({
       kind: "Telo.Definition",
       metadata: { name: "Echo" },
-      capability: "Telo.Type",
+      extends: "Telo.Type",
       schema: {
         type: "object",
         properties: {

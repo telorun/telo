@@ -51,7 +51,7 @@ import {
   effectiveContractField,
   type ContractDirection,
   type DefResolver,
-  inheritedCapability,
+  kindRole,
 } from "./extends-resolution.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
@@ -1443,7 +1443,7 @@ const isContractField = (key: string): key is ContractDirection =>
   key === "inputType" || key === "outputType";
 
 /** Whether `declaration` is a named shape, as the type-field reader reads one:
- *  its kind's capability, inherited along `extends`, is `Telo.Type`, and it
+ *  its kind's role, read along `extends`, is `Telo.Type`, and it
  *  holds a `schema` object — or writes none and its kind's schema root
  *  synthesizes the shape it stands for. Another `Telo.Type` declaration is
  *  crossed as data. */
@@ -1452,7 +1452,7 @@ function isTypeDeclaration(declaration: Record<string, any>, scope: ProjectionSc
   const resolve: DefResolver = (kind, from) =>
     scope.resolveDefinition(kind, from as Record<string, any> | undefined) as ResourceDefinition | undefined;
   const definition = resolve(declaration.kind, declaration as ResourceDefinition);
-  if (inheritedCapability(definition, resolve) !== "Telo.Type") return false;
+  if (kindRole(definition, resolve) !== "Telo.Type") return false;
   const schema = declaration.schema;
   if (schema !== undefined) return !!schema && typeof schema === "object" && !Array.isArray(schema);
   const root = definition ? (scope.effectiveKind?.(definition)?.schema ?? definition.schema) : undefined;

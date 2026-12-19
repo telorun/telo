@@ -5,7 +5,7 @@ imports: { Reach: ./kinds }
 ---
 kind: Telo.Definition
 metadata: { name: Walker }
-capability: Telo.Provider
+extends: Telo.Provider
 controllers: [pkg:npm/none@0.0.0]
 schema:
   type: object

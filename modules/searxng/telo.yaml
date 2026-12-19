@@ -32,7 +32,6 @@ metadata:
     date, and a cursor while further pages hold results. Maps the language hint to
     the instance's codes and the recency hint to its time range; a denied JSON
     format, rate limiting and failures are distinct errors.
-capability: Telo.Invocable
 extends: WebSearch.Engine
 throws:
   codes:

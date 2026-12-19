@@ -2,7 +2,7 @@ import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { quotingIssue, type QuotedPlace } from "./quoted-place.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { capabilityProblem } from "./capability-roster.js";
+import { builtinKindNames, extendsNotDeclarableProblem, kindRoleMissingMessage, roleList } from "./role-roster.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
@@ -30,19 +30,17 @@ const isDeclarationDocument = (m: { kind?: unknown }): boolean =>
 /**
  * A `Telo.Definition` / `Telo.Abstract` declared as a member of a `with:` scope,
  * judged as the kernel judges it when the scope opens and creates it: its
- * `capability:` against the roster (`CAPABILITY_UNKNOWN` /
- * `CAPABILITY_NOT_DECLARABLE`), the document against its built-in entry's
+ * `extends:` against the roster (`EXTENDS_NOT_DECLARABLE`, `KIND_ROLE_MISSING`, a built-in
+ * name that names no built-in kind as `EXTENDS_UNKNOWN_TARGET`), the document against its built-in entry's
  * schema (`SCHEMA_VIOLATION`) and its schemas for an in-place cycle
  * (`SCHEMA_IN_PLACE_CYCLE`). Every other pass over a kind document reads the
  * documents that register kinds, which a scope member does not, so the analysis
  * holds such a member apart from the declarations it checks
- * (`collectScopeMembers`), and this is all that judges it. The schema's own
- * `capability` finding is dropped where the roster reports the value, so a
- * mistaken capability is one diagnostic.
+ * (`collectScopeMembers`), and this is all that judges it.
  *
  * The entry's own modules are judged over the members the analysis recorded,
  * each reported at itself, which the analysis moves to its place inside the
- * resource declaring the scope (`with[0].capability`). Every imported library is
+ * resource declaring the scope (`with[0].extends`). Every imported library is
  * judged too, over its full documents, and each refusal reported at the entry's
  * `imports:` entry through which the library is first reached: the kernel
  * refuses the consumer's run all the same, and the library's file is not a line
@@ -94,18 +92,19 @@ function scopedKindJudge(
 ): (member: ResourceManifest, kind: KindDocumentKind, report: Report) => void {
   return (member, kind, report) => {
     const label = `${kind} '${member.metadata.name}'`;
-    const capability = capabilityProblem(
-      (member as Record<string, unknown>).capability,
-      (member as Record<string, unknown>).extends !== undefined,
-    );
-    if (capability) report(capability.code, `${label}: ${capability.message}`, "capability");
+    const parent = (member as Record<string, unknown>).extends;
+    const role = extendsNotDeclarableProblem(parent);
+    if (role) report(role.code, `${label}: ${role.message}`, "extends");
+    else if (parent === undefined) report("KIND_ROLE_MISSING", `${label}: ${kindRoleMissingMessage(undefined)}`, "");
+    else if (typeof parent === "string" && parent.startsWith("Telo.") && !builtinKindNames().has(parent)) {
+      report("EXTENDS_UNKNOWN_TARGET", `${label}: 'extends' target '${parent}' is not a built-in kind. Extend one of: ${roleList()}.`, "extends");
+    }
     const outcome = validate(member, kind);
     if (!outcome.finished) {
       report(SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage(`${kind}/${member.metadata.name}`, "the document", outcome), "");
       return;
     }
     for (const issue of outcome.issues) {
-      if (capability && issue.path === "capability") continue;
       const quoted = quotingIssue(`${kind}/${member.metadata.name}: `, issue, issue.path);
       report("SCHEMA_VIOLATION", quoted.message, issue.path, quoted.quotedPlace);
     }
@@ -133,7 +132,7 @@ export function validateLibraryScopedKindDocuments(
 
   /** Every scope member beneath a library's `root`, at any depth, read in the
    *  aliases of the library, each refusal with the place in `root` the
-   *  library's own check reports it at (`with[0].capability`). */
+   *  library's own check reports it at (`with[0].extends`). */
   const judgeLibraryScopes = (
     root: ResourceManifest,
     module: string,

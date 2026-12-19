@@ -7,12 +7,12 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 /**
  * A `Telo.Abstract` names a contract for `x-telo-ref` slots and has no
  * controller, so the kernel refuses one at `create()`. Nothing said so
- * statically: `kind: Telo.Invocable` and `kind: Sql.Connection` both passed
+ * statically: `kind: Telo.Operation` and `kind: Sql.Connection` both passed
  * `telo check` and then failed at boot, leaving the checker more permissive
  * than the runtime it predicts.
  *
  * The editor half is the same question asked from the other side: the create
- * picker offered `Telo.Invocable` at every step's `invoke:`, because the
+ * picker offered `Telo.Operation` at every step's `invoke:`, because the
  * accepted set of `Telo.Executable` legitimately contains the two abstracts
  * that extend it.
  */
@@ -31,7 +31,7 @@ const libImport = {
 const connectionAbstract = {
   kind: "Telo.Abstract",
   metadata: { name: "Connection", module: "sql" },
-  capability: "Telo.Provider",
+  extends: "Telo.Provider",
 } as unknown as ResourceManifest;
 
 const sqliteImport = {
@@ -43,7 +43,6 @@ const sqliteImport = {
 const sqliteConnection = {
   kind: "Telo.Definition",
   metadata: { name: "Connection", module: "sqlite" },
-  capability: "Telo.Provider",
   extends: "sql.Connection",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
@@ -53,7 +52,7 @@ const sqliteConnection = {
 const sequenceDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sequence", module: "run" },
-  capability: "Telo.Runnable",
+  extends: "Telo.Task",
   schema: {
     type: "object",
     $defs: {
@@ -63,7 +62,7 @@ const sequenceDef = {
           name: { type: "string" },
           invoke: {
             "x-telo-topology-role": "invoke",
-            anyOf: [{ "x-telo-ref": "Telo.Invocable" }],
+            anyOf: [{ "x-telo-ref": "Telo.Operation" }],
           },
         },
       },
@@ -88,9 +87,9 @@ describe("a resource declared with an abstract kind", () => {
   it("is rejected for a built-in capability abstract", () => {
     const [diagnostic] = analyze([
       app,
-      { kind: "Telo.Invocable", metadata: { name: "invocable" } } as unknown as ResourceManifest,
+      { kind: "Telo.Operation", metadata: { name: "invocable" } } as unknown as ResourceManifest,
     ]);
-    expect(diagnostic?.message).toContain("Telo.Invocable");
+    expect(diagnostic?.message).toContain("Telo.Operation");
     expect(diagnostic?.message).toContain("abstract and cannot be instantiated");
     expect(diagnostic?.data?.path).toBe("kind");
   });
@@ -158,10 +157,10 @@ describe("what a reference slot offers to create", () => {
       registry,
     );
 
-    // `Telo.Runnable` and `Telo.Invocable` both extend `Telo.Executable`, so
+    // `Telo.Task` and `Telo.Operation` both extend `Telo.Executable`, so
     // they are substitutable at the slot and constructible at none of it.
-    expect(registry.acceptedKindsForRef("Telo.Executable")).toContain("Telo.Invocable");
-    expect(registry.userFacingKindsForRef("Telo.Executable")).not.toContain("Telo.Invocable");
+    expect(registry.acceptedKindsForRef("Telo.Executable")).toContain("Telo.Operation");
+    expect(registry.userFacingKindsForRef("Telo.Executable")).not.toContain("Telo.Operation");
 
     expect(registry.userFacingKindsForRef("sql.Connection")).toEqual(["Sqlite.Connection"]);
   });

@@ -15,7 +15,7 @@ const LITERAL_REFUSED = "a value written in the manifest can never be one";
 const sinkDef = {
   kind: "Telo.Definition",
   metadata: { name: "Sink", module: "srv" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   inputType: {
     kind: "Telo.JsonSchema",
     schema: {
@@ -42,7 +42,7 @@ const sinkDef = {
 const callerDef = {
   kind: "Telo.Definition",
   metadata: { name: "Caller", module: "srv" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     additionalProperties: false,

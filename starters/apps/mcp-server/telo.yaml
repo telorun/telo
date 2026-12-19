@@ -9,7 +9,7 @@ metadata:
 
     A tool is a description for a model plus a handler: `argumentsSchema` is
     what the model must produce, `inputs:` maps that onto an ordinary
-    `Telo.Invocable`, and `result:` renders what comes back. The handlers know
+    `Telo.Operation`, and `result:` renders what comes back. The handlers know
     nothing about MCP — which is why the same `searchNotes` resource is also
     served as a plain REST route at `/api/notes`, without being written twice.
 

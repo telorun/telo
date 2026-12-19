@@ -3,18 +3,18 @@ metadata: { name: CompletedWhen }
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Type
+extends: Telo.Type
 schema:
   type: object
   properties:
-    fine: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /args, completedWhen: /prompt } }
-    unpointed: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /args, completedWhen: prompt } }
-    unpaired: { x-telo-ref: { kind: Telo.Invocable, use: call, completedWhen: /prompt } }
-    nothing: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /args, completedWhen: /absent } }
-    textual: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /args, completedWhen: /label } }
+    fine: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args, completedWhen: /prompt } }
+    unpointed: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args, completedWhen: prompt } }
+    unpaired: { x-telo-ref: { kind: Telo.Operation, use: call, completedWhen: /prompt } }
+    nothing: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args, completedWhen: /absent } }
+    textual: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args, completedWhen: /label } }
     each:
       type: array
-      items: { x-telo-ref: { kind: Telo.Invocable, use: call, inputs: /args, completedWhen: /prompt } }
+      items: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args, completedWhen: /prompt } }
     prompt: { type: boolean }
     label: { type: string }
     args: { type: object, default: {} }

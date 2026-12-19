@@ -9,7 +9,7 @@ imports: { Metrics: ../../.., Store: ../memory-store }
 ---
 kind: Telo.Definition
 metadata: { name: Rule }
-capability: Telo.Service
+extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./rule.mjs#Rule]
 schema:
   type: object

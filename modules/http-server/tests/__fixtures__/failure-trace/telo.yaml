@@ -9,6 +9,6 @@ exports: { kinds: [Refuse] }
 ---
 kind: Telo.Definition
 metadata: { name: Refuse, description: Refuses every call with the code ERR_USER_EXISTS. }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./refuse.mjs#Refuse]
 schema: { type: object, additionalProperties: false }

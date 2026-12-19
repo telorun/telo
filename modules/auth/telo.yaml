@@ -12,7 +12,7 @@ metadata:
     contracts for deciding whether a credential is valid, whether a password is
     right and whether an action is allowed. Includes verification of an identity
     asserted by a trusted reverse proxy.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Verifier, PasswordVerifier, Policy, TrustedHeader]
   resources: [normalizeIdentifier, Principal, Presentation, TokenPresentation, BasicPresentation, CertificatePresentation, AssertedPresentation, SignaturePresentation, Confirmation, VerifierOutput, PasswordOutput, PolicyDecision, Issuer]
@@ -248,7 +248,7 @@ metadata:
     and the protected resource's address, and answers with the authenticated
     caller or a refusal carrying the reason and the challenge to send back. An
     unreachable key source or endpoint is a thrown error, not a refusal.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -293,7 +293,7 @@ metadata:
     account disabled or the identifier throttled. Gives an unknown identifier the
     same cost as a wrong password. Identifiers equal under `Auth.normalizeIdentifier`
     are one identifier.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -328,7 +328,7 @@ metadata:
     Decides whether a caller, or an anonymous request, may perform an action on a
     resource, given the request's context. Answers allow or deny with an optional
     reason and the scopes a denied caller would need.
-capability: Telo.Invocable
+extends: Telo.Operation
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -352,7 +352,6 @@ metadata:
     authenticated and forwarded, turning the asserted subject and claims into the
     request's principal. Names which claims carry roles, scopes, permissions and
     organization. Meant only behind a proxy the server is told to trust.
-capability: Telo.Invocable
 extends: Self.Verifier
 controllers: [pkg:telo/local/js?path=./nodejs/auth.mjs&local_path=./nodejs/src/index.ts#TrustedHeaderController]
 schema:

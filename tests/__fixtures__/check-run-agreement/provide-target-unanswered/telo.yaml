@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: ProvideTargetUnansweredApp }
+imports: { Lib: ./lib }
+---
+kind: Lib.Wrapper
+metadata: { name: wrapper }

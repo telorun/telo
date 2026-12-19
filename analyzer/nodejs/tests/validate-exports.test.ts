@@ -11,7 +11,7 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 const httpClientKind: ResourceManifest = {
   kind: "Telo.Definition",
   metadata: { name: "Client", module: "http-client" },
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: { type: "object", additionalProperties: true },
 } as unknown as ResourceManifest;
 
@@ -29,7 +29,7 @@ function library(exports: Record<string, unknown>, extra: ResourceManifest[] = [
     {
       kind: "Telo.Definition",
       metadata: { name: "Op", module: "lib" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       schema: { type: "object" },
       controllers: ["pkg:npm/x@1.0.0#Op"],
     } as unknown as ResourceManifest,
@@ -105,7 +105,7 @@ describe("validateExports", () => {
         {
           kind: "Telo.Definition",
           metadata: { name: "Holder", module: "lib" },
-          capability: "Telo.Runnable",
+          extends: "Telo.Task",
           controllers: ["pkg:npm/x@1.0.0#Holder"],
           schema: {
             type: "object",

@@ -30,7 +30,7 @@ describe("editor-protocol-schema.json", () => {
     const written = {
       slot: "navigation.items[].page",
       refs: ["Acme.Page"],
-      capabilities: ["Telo.Invocable"],
+      roles: ["Telo.Operation"],
       array: true,
       class: "shape",
       slots: [{ path: "trigger.run", members: [{ path: "trigger.mode", value: "auto" }] }],

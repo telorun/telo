@@ -113,6 +113,19 @@ export class DefinitionRegistry {
   }
   private readonly moduleNames = new Map<string, string>();
 
+  /** Records what an import-anchored refusal of a defect written in each file
+   *  adds (`upgradeClausesOf`), keyed by file source. */
+  registerUpgradeClauses(clauses: ReadonlyMap<string, string>): void {
+    for (const [file, clause] of clauses) this.upgradeClauses.set(file, clause);
+  }
+
+  /** The clause {@link registerUpgradeClauses} recorded for `file`; empty for
+   *  any other file. */
+  upgradeClauseAt(file: string): string {
+    return this.upgradeClauses.get(file) ?? "";
+  }
+  private readonly upgradeClauses = new Map<string, string>();
+
   /** What a written canonical id names from each module of a registered graph. */
   readonly writtenModules = new WrittenModules();
 
@@ -350,12 +363,12 @@ export class DefinitionRegistry {
     return this.ancestry.ancestryResolved(kind);
   }
 
-  subtypes(kind: string): ResourceDefinition[] {
-    return this.ancestry.subtypes(kind);
+  roleMissingEnd(kind: string): string | undefined {
+    return this.ancestry.roleMissingEnd(kind);
   }
 
-  rolePlayers(entry: string): ResourceDefinition[] {
-    return this.ancestry.rolePlayers(entry);
+  subtypes(kind: string): ResourceDefinition[] {
+    return this.ancestry.subtypes(kind);
   }
 
   assignableKinds(constraint: string): ResourceDefinition[] {

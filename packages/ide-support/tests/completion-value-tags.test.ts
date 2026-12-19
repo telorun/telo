@@ -16,7 +16,7 @@ import type { IdeEnvironmentAdapter, ModuleEntry } from "../src/types.js";
 const THING: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Thing", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: {
@@ -29,7 +29,7 @@ const THING: ResourceDefinition = {
       db: { type: "string", "x-telo-type": { name: "Telo.HostPath", entry: "file" } },
       size: { anyOf: [{ type: "integer" }, { "x-telo-type": "Telo.Bytes" }] },
       keys: { type: "array", items: { "x-telo-type": "Telo.Bytes" } },
-      handler: { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
+      handler: { "x-telo-ref": { kind: "Telo.Operation", use: "call" } },
     },
   },
 } as unknown as ResourceDefinition;
@@ -37,7 +37,7 @@ const THING: ResourceDefinition = {
 const HOLDER: ResourceDefinition = {
   kind: "Telo.Definition",
   metadata: { name: "Holder", module: "test" },
-  capability: "Telo.Invocable",
+  extends: "Telo.Operation",
   schema: {
     type: "object",
     properties: { inner: { "x-telo-ref": { kind: "Self.Thing", use: "call" } } },

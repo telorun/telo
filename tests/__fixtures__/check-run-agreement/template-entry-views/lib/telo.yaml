@@ -9,21 +9,13 @@ metadata:
   description: >-
     Fixture library whose templated kind writes a literal its body entry's kind
     refuses.
-imports:
-  Run: ../../../../../modules/run
-exports:
-  kinds: [Greeting]
+imports: { Run: ../../../../../modules/run }
+exports: { kinds: [Greeting] }
 ---
 kind: Telo.Definition
-metadata:
-  name: Greeting
-  description: Answers with its word.
-capability: Telo.Invocable
-schema:
-  type: object
-  required: [word]
-  properties:
-    word: { type: string }
+metadata: { name: Greeting, description: Answers with its word. }
+extends: Telo.Operation
+schema: { type: object, required: [word], properties: { word: { type: string } } }
 resources:
   - kind: Run.Value
     metadata: { name: answer }

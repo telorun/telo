@@ -32,7 +32,6 @@ metadata:
     server advertises and dispatches a model-requested call over the same connection,
     abandoning it when the agent's turn is cancelled. The tool set and its schemas are
     resolved at run time, not statically.
-capability: Telo.Mount
 extends: Ai.ToolProvider
 controllers: [pkg:telo/local/js?path=./nodejs/ai-mcp.mjs&local_path=./nodejs/src/index.ts#McpToolProviderController]
 schema:
@@ -62,7 +61,6 @@ metadata:
     parameters. Calling it renders the prompt and returns its messages' content in
     order. Prompts are discovered at run time; a malformed answer from the server
     raises instead of looking empty.
-capability: Telo.Mount
 extends: Ai.ToolProvider
 controllers: [pkg:telo/local/js?path=./nodejs/ai-mcp.mjs&local_path=./nodejs/src/index.ts#McpPromptToolProviderController]
 schema:

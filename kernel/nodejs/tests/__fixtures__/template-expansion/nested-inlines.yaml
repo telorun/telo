@@ -5,26 +5,26 @@ metadata: { name: NestedInlines }
 ---
 kind: Telo.Definition
 metadata: { name: Leaf }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { label: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: Middle }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { leaf: { x-telo-ref: { kind: Self.Leaf, use: call } } }
 ---
 kind: Telo.Definition
 metadata: { name: Outer }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties: { middle: { x-telo-ref: { kind: Self.Middle, use: call } } }
 ---
 kind: Telo.Definition
 metadata: { name: Shelf }
-capability: Telo.Provider
+extends: Telo.Provider
 schema:
   type: object
   properties: { books: { type: object, additionalProperties: { type: string } } }

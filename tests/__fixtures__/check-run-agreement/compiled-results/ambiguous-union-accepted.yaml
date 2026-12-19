@@ -1,27 +1,22 @@
 # The same union, an integer: the second branch accepts it, so it checks clean
 # and runs — no branch is guessed.
 kind: Telo.Application
-metadata:
-  name: AmbiguousUnion
-  version: 1.0.0
-imports:
-  Run: ../../../../modules/run
+metadata: { name: AmbiguousUnion, version: 1.0.0 }
+imports: { Run: ../../../../modules/run }
 targets:
   - invoke: !ref holder
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema:
   type: object
   properties:
     cfg:
       x-telo-eval: compile
       anyOf:
-        - type: object
-          properties: { x: { type: boolean } }
-        - type: object
-          properties: { x: { type: integer } }
+        - { type: object, properties: { x: { type: boolean } } }
+        - { type: object, properties: { x: { type: integer } } }
 resources:
   - kind: Run.Value
     metadata: { name: out }

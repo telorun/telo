@@ -24,7 +24,7 @@ describe("where a malformed projection derivation is reported", () => {
     const definition = {
       kind: "Telo.Definition",
       metadata: { name: "Write", module: "lib" },
-      capability: "Telo.Invocable",
+      extends: "Telo.Operation",
       inputType: {
         type: "object",
         properties: { row: { "x-telo-schema-projection-from": malformed } },

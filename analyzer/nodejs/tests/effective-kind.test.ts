@@ -12,7 +12,7 @@ function definition(name: string, extra: Record<string, unknown>): ResourceDefin
 }
 
 const PARENT = definition("Server", {
-  capability: "Telo.Service",
+  extends: "Telo.Service",
   schema: {
     type: "object",
     required: ["port"],
@@ -27,12 +27,12 @@ describe("the effective kind", () => {
     registry.register(definition("Alias", { extends: "Lib.Server" }));
     const first = registry.effectiveKind("Lib.Alias")!;
     expect(first.schema?.properties).toEqual({ port: { type: "integer" } });
-    expect(first.capability).toBe("Telo.Service");
+    expect(first.role).toBe("Telo.Service");
     expect(registry.effectiveKind("Lib.Alias")).toBe(first);
 
     registry.register(
       definition("Server", {
-        capability: "Telo.Service",
+        extends: "Telo.Service",
         schema: { type: "object", properties: { host: { type: "string" } } },
       }),
     );
@@ -50,7 +50,7 @@ describe("the effective kind", () => {
     expect(finishedIssues(registry.validateWithRefs({}, holder))).not.toEqual([]);
     expect(finishedIssues(registry.validateWithRefs({ port: 80 }, holder))).toEqual([]);
     // A replaced parent changes what the id addresses.
-    registry.register(definition("Server", { capability: "Telo.Service", schema: { type: "object" } }));
+    registry.register(definition("Server", { extends: "Telo.Service", schema: { type: "object" } }));
     expect(finishedIssues(registry.validateWithRefs({}, { $ref: canonicalTypeSchemaId("Lib", "Alias") }))).toEqual([]);
   });
 });

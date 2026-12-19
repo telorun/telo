@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn judges_a_slot_value_through_the_registrys_kinds() {
         use crate::kind_declaration::kind_declaration_of;
-        let row = json!({ "kind": "Telo.Definition", "metadata": { "name": "Row" }, "capability": "Telo.Type", "schema": { "type": "object", "required": ["id"] } });
+        let row = json!({ "kind": "Telo.Definition", "metadata": { "name": "Row" }, "extends": "Telo.Type", "schema": { "type": "object", "required": ["id"] } });
         let texts = json!({ "kind": "Telo.KeyedTranslations", "metadata": { "name": "Texts" }, "keys": {} });
         let mut defs = DefinitionRegistry::new();
         for doc in [&row, &texts] {

@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: BodyTargetApp }
+---
+kind: Telo.Definition
+metadata: { name: Silent }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-silent?local_path=./rust#silent"]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Wrapper }
+extends: Telo.Provider
+schema: { type: object }
+resources:
+  - { kind: Self.Silent, metadata: { name: inner } }
+provide: !ref inner
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+extends: Telo.Mount
+schema: { type: object }
+resources:
+  - { kind: Telo.Value, metadata: { name: one }, value: 1 }
+mount: !ref one

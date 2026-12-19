@@ -1,5 +1,0 @@
-kind: Telo.Application
-metadata:
-  name: CapabilityRosterThroughWrap
-imports:
-  Wrap: ../wrap

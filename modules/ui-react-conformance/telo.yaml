@@ -15,7 +15,7 @@ metadata:
 requires:
   # The checks resolve the renderer's built entries through ui-react;
   # its floor is this module's.
-  telo: ">=0.145.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.142.0" }
     reason: The checks load the renderer's CEL engine through ctx.resolveBuiltinBrowserEntry, which kernels before this release lack.
@@ -69,7 +69,7 @@ metadata:
     outside a token, every control step is styled, every stylesheet parses, every screen still works
     with the theme's controls, and each of its control sets behaves. Answers the
     problems found, none when it conforms.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react-conformance.mjs&local_path=./nodejs/src/index.ts#CheckThemeController]
 inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType:
@@ -117,7 +117,7 @@ metadata:
     browser — the intents and values it reports, where focus goes, the parts and
     states it draws, focus trapping, dismissal reasons. Answers the problems
     found, none when it conforms.
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react-conformance.mjs&local_path=./nodejs/src/index.ts#CheckControlsController]
 inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType:

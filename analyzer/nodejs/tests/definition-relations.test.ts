@@ -9,53 +9,50 @@ function definition(name: string, extra: Record<string, unknown>, kind = "Telo.D
 
 const kindsOf = (defs: ResourceDefinition[]) => defs.map((d) => `${d.metadata.module}.${d.metadata.name}`).sort();
 
-/** Subtyping is the `extends:` chain alone; a kind's role is its effective
- *  capability; one acceptance rule reads both. */
+/** Subtyping is the `extends:` chain alone, roles being kinds at its roots, and
+ *  one acceptance rule reads it. */
 describe("the definition registry's two relations", () => {
   const registry = new DefinitionRegistry();
-  registry.register(definition("Handler", { capability: "Telo.Invocable" }));
-  registry.register(definition("Store", { capability: "Telo.Provider" }, "Telo.Abstract"));
+  registry.register(definition("Handler", { extends: "Telo.Operation" }));
+  registry.register(definition("Store", { extends: "Telo.Provider" }, "Telo.Abstract"));
   registry.register(definition("Memory", { extends: "Acme.Store" }));
   registry.register(definition("Snapshot", { extends: "Acme.Memory" }));
-  registry.register(definition("Unrelated", { capability: "Telo.Provider" }));
-  registry.register(definition("Job", { capability: "Telo.Runnable", extends: "Acme.Base" }));
-  registry.register(definition("Server", { capability: "Telo.Service", extends: "Missing.Base" }));
+  registry.register(definition("Unrelated", { extends: "Telo.Provider" }));
+  registry.register(definition("Job", { extends: "Acme.Base" }));
+  registry.register(definition("Server", { extends: "Missing.Base" }));
   registry.register(definition("Orphan", { extends: "Missing.Base" }));
 
-  it("stores a kind with only a capability under no parent", () => {
-    expect(kindsOf(registry.subtypes("Telo.Invocable"))).not.toContain("Acme.Handler");
-    expect(kindsOf(registry.subtypes("Telo.Executable"))).toEqual(["Telo.Invocable", "Telo.Runnable"]);
+  it("stores a kind under the role it extends, and each role under the constraint naming it", () => {
+    expect(kindsOf(registry.subtypes("Telo.Operation"))).toContain("Acme.Handler");
+    expect(kindsOf(registry.subtypes("Telo.Executable"))).toEqual(expect.arrayContaining(["Telo.Operation", "Telo.Task"]));
   });
 
-  it("accepts a kind at a roster entry by its role", () => {
+  it("accepts a kind at a role by its extends chain", () => {
     expect(kindsOf(registry.assignableKinds("Telo.Executable"))).toContain("Acme.Handler");
     expect(registry.isAssignable("Acme.Handler", "Telo.Executable")).toBe(true);
-    expect(registry.isAssignable("Acme.Handler", "Telo.Runnable")).toBe(false);
+    expect(registry.isAssignable("Acme.Handler", "Telo.Task")).toBe(false);
   });
 
-  it("lists a kind that both declares a role and extends a kind of it once", () => {
+  it("lists a kind that extends a role and one extending it once each", () => {
     const own = new DefinitionRegistry();
-    own.register(definition("Schema", { capability: "Telo.Runnable" }));
-    own.register(definition("Migration", { capability: "Telo.Runnable", extends: "Acme.Schema" }));
-    // The built-in runnable is registered with every registry.
-    expect(kindsOf(own.assignableKinds("Telo.Runnable"))).toEqual(["Acme.Migration", "Acme.Schema", "Telo.Sequence"]);
+    own.register(definition("Schema", { extends: "Telo.Task" }));
+    own.register(definition("Migration", { extends: "Acme.Schema" }));
+    expect(kindsOf(own.assignableKinds("Telo.Task"))).toEqual(["Acme.Migration", "Acme.Schema"]);
   });
 
   it("gives a kind that only extends a role that role", () => {
     const own = new DefinitionRegistry();
-    own.register(definition("Echo", { extends: "Telo.Invocable" }));
-    expect(own.isAssignable("Acme.Echo", "Telo.Invocable")).toBe(true);
+    own.register(definition("Echo", { extends: "Telo.Operation" }));
+    expect(own.isAssignable("Acme.Echo", "Telo.Operation")).toBe(true);
     expect(own.isAssignable("Acme.Echo", "Telo.Executable")).toBe(true);
-    expect(own.isAssignable("Acme.Echo", "Telo.Runnable")).toBe(false);
+    expect(own.isAssignable("Acme.Echo", "Telo.Task")).toBe(false);
   });
 
-  it("takes no role from extending the executable constraint", () => {
+  it("reaches no role through the executable constraint", () => {
     const own = new DefinitionRegistry();
-    own.register(definition("Daemon", { capability: "Telo.Service", extends: "Telo.Executable" }));
-    own.register(definition("Shapeless", { extends: "Telo.Executable" }));
-    expect(own.isAssignable("Acme.Daemon", "Telo.Executable")).toBe(false);
-    expect(own.isAssignable("Acme.Daemon", "Telo.Service")).toBe(true);
-    expect(own.isAssignable("Acme.Shapeless", "Telo.Executable")).toBe(false);
+    own.register(definition("Daemon", { extends: "Telo.Executable" }));
+    expect(own.roleMissingEnd("Acme.Daemon")).toBe("Telo.Executable");
+    expect(own.roleMissingEnd("Telo.Sequence")).toBeUndefined();
   });
 
   it("accepts at an ordinary abstract exactly its extends subtree", () => {
@@ -76,10 +73,9 @@ describe("the definition registry's two relations", () => {
     expect(kindsOf(registry.assignableKinds("Acme.Memory"))).toEqual(["Acme.Memory", "Acme.Snapshot"]);
   });
 
-  it("holds a candidate with an unresolved chain to its declared capability at a roster entry", () => {
-    expect(registry.isAssignable("Acme.Server", "Telo.Executable")).toBe(false);
+  it("accepts a candidate with an unresolved chain at a role", () => {
+    expect(registry.isAssignable("Acme.Server", "Telo.Executable")).toBe(true);
     expect(registry.isAssignable("Acme.Job", "Telo.Executable")).toBe(true);
-    expect(registry.isAssignable("Acme.Orphan", "Telo.Executable")).toBe(true);
   });
 
   it("accepts a candidate with an unresolved chain, or one never registered, at an ordinary constraint", () => {

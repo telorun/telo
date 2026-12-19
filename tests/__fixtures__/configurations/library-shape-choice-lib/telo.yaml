@@ -33,7 +33,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Priced }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.price.amount)" }
@@ -41,7 +41,7 @@ invoke: !ref v
 ---
 kind: Telo.Definition
 metadata: { name: Tagged }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { tag: { $ref: "telo://Self/Tag" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.tag.code)" }
@@ -49,6 +49,6 @@ invoke: !ref v
 ---
 kind: Telo.Definition
 metadata: { name: Noted }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Noted]
 schema: { type: object, properties: { note: { $ref: "telo://Self/Note" } } }

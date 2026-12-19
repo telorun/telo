@@ -35,7 +35,7 @@ session is minted by an upstream auth layer that the client can't observe.
 ## Abstract contract
 
 ```yaml
-capability: Telo.Provider
+extends: Telo.Provider
 outputType:
   type: object
   required: [sessionId]
@@ -56,7 +56,6 @@ controller needed):
 ```yaml
 kind: Telo.Definition
 metadata: { name: VaultSession }
-capability: Telo.Provider
 extends: McpClient.SessionProvider
 schema:
   type: object

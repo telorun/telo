@@ -251,13 +251,13 @@ mod tests {
         let world = PlacementWorld { refusals: Some(&refusals), ..Default::default() };
         let placed = Placement::new(world).place(vec![
             gate("Lib", "/lib/telo.yaml"),
-            at("CAPABILITY_UNKNOWN", "/lib/telo.yaml"),
+            at("EXTENDS_NOT_DECLARABLE", "/lib/telo.yaml"),
             at("REQUIRES_INVALID", "/lib/telo.yaml"),
-            at("CAPABILITY_UNKNOWN", "/app/telo.yaml"),
+            at("EXTENDS_NOT_DECLARABLE", "/app/telo.yaml"),
             AnalysisDiagnostic::error("NO_FILE", "m", DiagnosticData::default()),
         ]);
         let codes: Vec<String> = finish_findings(placed).into_iter().map(|d| d.code.unwrap()).collect();
-        assert_eq!(codes, ["MODULE_REQUIRES_NEWER_RUNTIME", "CAPABILITY_UNKNOWN", "NO_FILE"]);
+        assert_eq!(codes, ["MODULE_REQUIRES_NEWER_RUNTIME", "EXTENDS_NOT_DECLARABLE", "NO_FILE"]);
     }
 
     /// One file, read as the entry `/app/telo.yaml`.
@@ -302,7 +302,7 @@ mod tests {
         crate::load_refusal::load_refusal(graph, "/app/telo.yaml", &mut Preflight(graph)).expect("the rule decides")
     }
 
-    const INVOKABLE: &str = "---\nkind: Telo.Definition\nmetadata: { name: Broken }\ncapability: Telo.Invokable\n";
+    const NOT_DECLARABLE: &str = "---\nkind: Telo.Definition\nmetadata: { name: Broken }\nextends: Telo.Template\n";
 
     #[test]
     fn reports_nothing_of_a_module_whose_unjudged_node_bound_leaves_it_undecided() {
@@ -314,11 +314,11 @@ mod tests {
 
     #[test]
     fn refuses_to_run_an_undecided_module_whose_cover_held_an_error() {
-        let graph = app("{ host: { node: \">=99.0.0\" } }", INVOKABLE);
+        let graph = app("{ host: { node: \">=99.0.0\" } }", NOT_DECLARABLE);
         let (codes, undecided) = checked(&graph);
         assert!(codes.is_empty(), "{codes:?}");
         let held: Vec<_> = undecided[0].hidden_errors.iter().map(|d| d.code.as_deref().unwrap_or_default()).collect();
-        assert_eq!(held, ["CAPABILITY_UNKNOWN"]);
+        assert_eq!(held, ["EXTENDS_NOT_DECLARABLE"]);
         let refusal = run(&graph).expect("refused");
         assert_eq!(refusal.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE");
         assert_eq!(
@@ -337,7 +337,7 @@ mod tests {
 
     #[test]
     fn gates_a_telo_floor_beside_a_node_bound() {
-        let (codes, undecided) = checked(&app("{ telo: \">=999.0.0\", host: { node: \">=18.0.0\" } }", INVOKABLE));
+        let (codes, undecided) = checked(&app("{ telo: \">=999.0.0\", host: { node: \">=18.0.0\" } }", NOT_DECLARABLE));
         assert_eq!(codes, ["MODULE_REQUIRES_NEWER_RUNTIME"]);
         assert!(undecided.is_empty());
     }

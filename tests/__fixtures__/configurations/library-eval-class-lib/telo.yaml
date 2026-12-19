@@ -14,7 +14,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Priced }
-capability: Telo.Invocable
+extends: Telo.Operation
 schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }
 resources:
   - { kind: Telo.Value, metadata: { name: v }, value: !cel "string(self.price.amount)" }
@@ -22,6 +22,6 @@ invoke: !ref v
 ---
 kind: Telo.Definition
 metadata: { name: Amounted }
-capability: Telo.Invocable
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Amounted]
 schema: { type: object, properties: { price: { $ref: "telo://Self/Price" } } }

@@ -10,14 +10,12 @@ exports: { kinds: [MemoryLane, MemoryDiary, Ledger], resources: [Jobs.Packet] }
 ---
 kind: Telo.Definition
 metadata: { name: MemoryLane }
-capability: Telo.Provider
 extends: Jobs.Lane
 ---
 kind: Telo.Definition
 metadata: { name: MemoryDiary }
-capability: Telo.Provider
 extends: Outbox.Diary
 ---
 kind: Telo.Definition
 metadata: { name: Ledger }
-capability: Telo.Provider
+extends: Telo.Provider
