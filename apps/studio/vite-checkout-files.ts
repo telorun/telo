@@ -6,6 +6,8 @@ import {
   CHECKOUT_ENTRY_HEADER,
   CHECKOUT_FILE_CHANGED,
   CHECKOUT_FILES_ROUTE,
+  checkoutDiskPath,
+  checkoutPagePath,
   type CheckoutFileChange,
   type CheckoutListingEntry,
 } from "./src/loader/checkout-files-route";
@@ -33,7 +35,7 @@ function kindOf(entry: Dirent): CheckoutListingEntry["kind"] {
 /** What the checkout at `root` holds at the absolute `path`, links followed and
  *  held inside the checkout. */
 export async function readCheckout(root: string, path: string): Promise<CheckoutAnswer> {
-  const wanted = resolve(root, path);
+  const wanted = resolve(root, checkoutDiskPath(path));
   if (!within(root, wanted)) return { status: 403, body: `${wanted} is outside the checkout ${root}.` };
   let real: string;
   try {
@@ -64,9 +66,9 @@ export function checkoutFilesPlugin(root: string): Plugin {
   return {
     name: "telo-checkout-files",
     apply: "serve",
-    config: () => ({ define: { "import.meta.env.TELO_CHECKOUT_ROOT": JSON.stringify(root) } }),
+    config: () => ({ define: { "import.meta.env.TELO_CHECKOUT_ROOT": JSON.stringify(checkoutPagePath(root)) } }),
     configureServer(server) {
-      // Each file the page read, by its real path, under the path it asked for.
+      // Each file the page read, by its real path, under the page path it asked for.
       const read = new Map<string, string>();
       const changed = (change: CheckoutFileChange["change"]) => (file: string) => {
         const path = read.get(file);
@@ -95,7 +97,7 @@ export function checkoutFilesPlugin(root: string): Plugin {
               answer.entry === "directory" ? "application/json" : "application/octet-stream",
             );
             if (answer.entry === "file" && !read.has(answer.realPath)) {
-              read.set(answer.realPath, resolve(root, path));
+              read.set(answer.realPath, checkoutPagePath(resolve(root, checkoutDiskPath(path))));
               server.watcher.add(answer.realPath);
             }
           } else {
