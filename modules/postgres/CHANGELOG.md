@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.15.0 - 2026-12-13
 ### Added
 * Re-exports the sql operations (Query, Command, Selection, Transaction), so an application imports this module alone and writes them under its alias.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Added
+* The SDK accepts !cel in step timeouts and retries, schedules background timers, exports the manifest path grammar, and titles more built-in keys.
+  - An invoke step's `timeout` and a retry policy's `attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start.
+  - Clock.schedule takes { background }: a timer is pending work until it fires and a background one never is; ManualClock.timerCount() counts pending timers only.
+  - Rust Clock::schedule takes a third ScheduleOptions argument: pass ScheduleOptions::default() for a pending timer, ScheduleOptions::BACKGROUND for one nothing awaits.
+  - The manifest path grammar is exported from @telorun/sdk (appendConcreteKey, parseConcretePath, …) and the Rust SDK as manifest_path; a dotted key is spelled quoted: tokens["font.body"].
+  - `targets:` entries are titled `start` or `invoke`, the `exports` lists are titled, and `exports.browser` entry keys are described, so editors complete and explain them.
+  - Built-in Application and Library schemas mark layers, filesIntegrity and requires readOnly, and an Application's lifecycle deprecated.
+### Fixed
+* A step's retry reads integers and refusals correctly, and editors no longer offer the step's emitted identity.
+  - A step's retry no longer re-attempts ERR_REF_UNRESOLVED, and the refusal of an inline invoke: declaration no longer says one is accepted there.
+  - A step's `retry` with `attempts` or `factor` written as `!cel` integers is read through the shared integer reader and refuses a non-integer.
+  - The step fragment's emitted identity is marked readOnly, so editors do not offer it to authors.
+  - The `acquireHold` docs now say an unreleased hold keeps the application from finishing, not the process alive.
+
 ## 0.146.0 - 2026-12-16
 ### Added
 * A Rust controller can parse, canonicalize and merge named type schema references (`telo://<module>/<type>`) through `telorun-sdk-core`, as the Node SDK does.

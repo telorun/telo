@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 - 2026-12-20
+### Fixed
+* The documentation's example applications name the resource a boot entry invokes with `!ref`, so they no longer fail `telo check` with `INVALID_REFERENCE`.
+
 ## 0.2.0 - 2026-11-22
 ### Added
 * New module osv with the Osv.Query kind: looks up known vulnerabilities for components given as package URLs and exact versions, returning each component's advisories and whether its package type is matched by version; fails with ADVISORY_LOOKUP_FAILED when the database gives no answer.

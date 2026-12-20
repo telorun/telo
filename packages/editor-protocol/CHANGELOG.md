@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 - 2026-12-20
+### Added
+* The module graph protocol gains inline-declaration, branch, write-site and kind-schema members, and telo/knownValues takes a path string.
+
+  - Breaking: telo/knownValues takes path as a concrete path string (routes[0].inputs.action, tokens["font.body"]) instead of a key array.
+  - Hosts can fetch a kind's inherited, self-contained schema by digest with telo/kindSchema; moduleGraph.kinds[] gains schemaDigest and an inherited capability.
+  - GraphPort carries addMembers, addAlternatives and a slot's members: { path, value } entries a host writes before a new reference.
+  - A view model's ports, dispatch sites and dispatch alternatives may carry acceptsInline; an inline node's owner and ownerSite name the site it is docked at.
+  - A module graph row carries optional branches: the step arrays its grammar variant declares, each with its path and whether it is empty.
+  - A module graph row array and a row's branch list carry addEntries, each { path, members, variant?, variantLabel?, unfilled }; addEntry is read only from an engine stating none.
+  - A module graph rowArrays entry may carry names (resource or kind) and its kind may be repeat; a node may carry display ({ kind, name }, what a root stands for).
+  - telo/kindSchema answers carry an optional newDeclaration, the members a new declaration starts with; the digest covers the schema and it together.
+  - A moduleGraph.kinds entry may carry builtin: true for a declarable built-in kind; a kind is looked up by id, never by name alone.
+### Fixed
+* Reference slots under dotted keys are writable, and a failed view model is reported.
+  - A key holding `.`, `[`, `]` or `"` is one quoted key in concrete paths (`tokens["font.body"]`), so a reference slot under it is a module-graph port with a write site instead of withheld.
+  - `telo/viewModel` fails with `RequestFailed` and the reason while an owner's last load or analysis failed, and `telo/viewModelChanged` announces that failure.
+
 ## 0.6.0 - 2026-12-13
 ### Added
 * telo/knownValues request: the values the analyzer lists for a form field

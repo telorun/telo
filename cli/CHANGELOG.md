@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Added
+* `telo describe` shows an inline declaration as `declares <Kind>`; `-o json` is `outlineVersion: 2`, its `inline` / `reference` rows replaced by a row's `declaration` / `declares`.
+### Fixed
+* Two imported libraries sharing a metadata.name are now judged apart, and a schema $ref reads the shape its writer means.
+  - Each kind, instance and contract resolves in its own library, and messages still print the name.
+  - A written $ref telo:<Name>/<Type> naming its own library, or one it imports, reads that module's shape when another loaded module shares the name.
+  - A $ref in a template body entry is read where the body is written, so telo://Self/<Type> no longer names the consuming module.
+
 ## 0.146.1 - 2026-12-17
 ### Fixed
 * The standalone telo for musl on arm64 loads native add-ons such as SQLite; they no longer fail with `symbol not found`.

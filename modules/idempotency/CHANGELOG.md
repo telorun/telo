@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-20
+### Added
+* Requires the telo release that provides the kernel clock its timers run on; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.13.0 - 2026-11-12
 ### Added
 * Idempotency.Once's forwarded inputs and result are typed by the body's contracts, so sensitive marks are redacted in the claim's traces and a payload the body's contract refuses fails at the claim's own dispatch.

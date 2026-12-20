@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Fixed
+* A CEL site under a key holding a dot is named by its quoted path.
+  - A CEL site under a key holding a dot is named by its quoted concrete path (tokens["font.body"]), no longer as two keys.
+  - The Rust templating walk names a CEL site under a key holding a dot by its quoted concrete path (tokens["font.body"]), no longer as two keys.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * Added conformance vectors for the core catalog function normalize(text, form), run by both the Node and Rust engines.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Retries and waits run on the application clock, and !cel retry integers no longer crash the backoff.
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+  - A retry policy's `attempts` and `factor` written as `!cel` integers no longer crash the request's backoff.
+
 ## 0.19.0 - 2026-12-07
 ### Added
 * Connection fields take compile-time CEL: `Mcp.HttpClient` `url`, `headers`, `clientInfo` and `protocolVersion`, and `Mcp.StdioClient` `command`, `args`, `env`, `clientInfo` and `shutdownGraceMs`. `Mcp.HttpClient` `url` is now a `Telo.Url` limited to http and https, so a malformed or non-http(s) `url` literal is a check error (`URL_INVALID`) instead of a failure at boot.

@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: Signing out of or removing a control plane first suspends its workspace session,
-  and a sign-out that fails leaves the session to Try again.

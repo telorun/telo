@@ -5,7 +5,7 @@
 kind: Telo.Library
 metadata:
   name: ScheduledJobs
-  version: 0.3.2
+  version: 0.4.0
   license: MIT
   description: >-
     A recurring-jobs application from one declaration: list the jobs by name,
@@ -14,7 +14,7 @@ metadata:
   categories: [Scheduling]
 requires:
   # The `!for-each` family and the indexed `!ref` in the body need 0.126.0.
-  telo: ">=unreleased"
+  telo: ">=0.147.0"
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.

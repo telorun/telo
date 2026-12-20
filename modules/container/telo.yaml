@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Container
-  version: 0.3.0
+  version: 0.4.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Compute, Testing]
@@ -15,7 +15,7 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.116.0" }
     reason: "The controllers report a port's address from `init()` and consumers read it in startup fields, which a Provider's observed state carries only from 0.116.0: an older analyzer refuses the read (OBSERVED_STATE_NEVER_RUN) and an older kernel refuses the report (ERR_OBSERVED_STATE_BEFORE_START)."
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: The startup deadline runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-start.
 exports:
   kinds: [Engine, Instance, Port, Readiness, LogReady]
