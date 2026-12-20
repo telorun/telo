@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { CHECKOUT_ENTRY_HEADER, CHECKOUT_FILE_CHANGED } from "./src/loader/checkout-files-route";
+import { CHECKOUT_ENTRY_HEADER, CHECKOUT_FILE_CHANGED, checkoutPagePath } from "./src/loader/checkout-files-route";
 import { checkoutFilesPlugin, readCheckout } from "./vite-checkout-files";
 
-const outside = realpathSync(mkdtempSync(join(tmpdir(), "telo-outside-")));
-const root = realpathSync(mkdtempSync(join(tmpdir(), "telo-checkout-")));
+// `native` expands the 8.3 names of a Windows temp directory, as the server's `realpath` does.
+const outside = realpathSync.native(mkdtempSync(join(tmpdir(), "telo-outside-")));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "telo-checkout-")));
 const manifest = join(root, "modules", "console", "telo.yaml");
 let server: ViteDevServer;
 
@@ -32,6 +33,8 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
   rmSync(outside, { recursive: true, force: true });
 });
+
+const routeTo = (path: string) => `/__telo/checkout${checkoutPagePath(path)}`;
 
 async function served(url: string, method = "GET") {
   const request = { url, method, headers: {} } as never;
@@ -79,27 +82,27 @@ it("refuses a path outside the checkout, and a link leading out of it", async ()
 });
 
 it("serves the route read-only, naming what it found", async () => {
-  const file = await served(`/__telo/checkout${manifest}`);
+  const file = await served(routeTo(manifest));
   expect(file).toMatchObject({ status: 200, body: "kind: Telo.Library\n" });
   expect(file.headers[CHECKOUT_ENTRY_HEADER]).toBe("file");
-  const head = await served(`/__telo/checkout${join(root, "modules")}`, "HEAD");
+  const head = await served(routeTo(join(root, "modules")), "HEAD");
   expect(head).toMatchObject({ status: 200, body: "" });
   expect(head.headers[CHECKOUT_ENTRY_HEADER]).toBe("directory");
-  expect((await served(`/__telo/checkout${join(root, "missing")}`)).status).toBe(404);
-  expect((await served(`/__telo/checkout${manifest}`, "POST")).status).toBe(405);
+  expect((await served(routeTo(join(root, "missing")))).status).toBe(404);
+  expect((await served(routeTo(manifest), "POST")).status).toBe(405);
 });
 
 it("tells the page when a file it read changes", async () => {
   const send = vi.spyOn(server.ws, "send");
-  await served(`/__telo/checkout${manifest}`);
+  await served(routeTo(manifest));
   writeFileSync(manifest, "kind: Telo.Library\nmetadata: { name: Console }\n");
   await vi.waitFor(
     () =>
       expect(send).toHaveBeenCalledWith({
         type: "custom",
         event: CHECKOUT_FILE_CHANGED,
-        data: { path: manifest, change: "changed" },
+        data: { path: checkoutPagePath(manifest), change: "changed" },
       }),
     { timeout: 10_000, interval: 50 },
   );
-});
+}, 15_000);

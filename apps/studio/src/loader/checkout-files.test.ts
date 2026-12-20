@@ -2,7 +2,12 @@ import { ManifestNotFoundError } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
 import { LocalStorageAdapter } from "./adapters/local-storage";
 import { CheckoutFiles, CheckoutSource, checkoutLibraryName } from "./checkout-files";
-import { CHECKOUT_FILE_CHANGED, type CheckoutFileChange } from "./checkout-files-route";
+import {
+  CHECKOUT_FILE_CHANGED,
+  checkoutDiskPath,
+  checkoutPagePath,
+  type CheckoutFileChange,
+} from "./checkout-files-route";
 import { createEditorLoader, loadImportClosure } from "./subgraph";
 
 const FILES: Record<string, string> = {
@@ -52,6 +57,15 @@ function fakeHot() {
     emit: (data: CheckoutFileChange) => handlers.forEach((h) => h(data)),
   };
 }
+
+describe("checkout page paths", () => {
+  it("roots a Windows path at `/` and leaves a POSIX one alone", () => {
+    expect(checkoutPagePath("C:\\acme\\telo.yaml")).toBe("/C:/acme/telo.yaml");
+    expect(checkoutDiskPath("/C:/acme/telo.yaml")).toBe("C:/acme/telo.yaml");
+    expect(checkoutPagePath("/acme/telo.yaml")).toBe("/acme/telo.yaml");
+    expect(checkoutDiskPath("/acme/telo.yaml")).toBe("/acme/telo.yaml");
+  });
+});
 
 describe("CheckoutFiles", () => {
   it("covers the checkout's paths alone", () => {

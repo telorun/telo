@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { HOST_CLOCK } from "../src/index.js";
@@ -12,7 +11,8 @@ describeClockContract("HOST_CLOCK", {
   pass: (clock, ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 
-const CLOCK_SOURCE = fileURLToPath(new URL("../src/clock.ts", import.meta.url));
+// A URL, not a path: `import()` reads a Windows drive letter as a scheme.
+const CLOCK_SOURCE = new URL("../src/clock.ts", import.meta.url).href;
 const execFileAsync = promisify(execFile);
 
 /** Runs a process whose only work is one `HOST_CLOCK` timer printing `fired`. */
