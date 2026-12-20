@@ -109,7 +109,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "Deze hele pagina is een weergave die elke applicatie via een verwijzing plaatst. Hieronder een weergave die inline is geschreven waar ze wordt geplaatst, en een eigen composietsoort van dit voorbeeld, die geen controller heeft." }
   - { text: A view declared inline at the node that places it., translation: Een weergave die inline is gedeclareerd bij het knooppunt dat haar plaatst. }
   - { text: A callout, translation: Een uitgelichte melding }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Eenmaal gedeclareerd als soort die Ui.Composite uitbreidt en een weergave levert, en geplaatst met eigen velden." }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Eenmaal gedeclareerd als soort die Ui.Composite uitbreidt en een weergave tekent, en geplaatst met eigen velden." }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: Tabbladen }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "Inhoud onder tabbladen, één tabblad tegelijk. Het gekozen tabblad maakt deel uit van het adres van de pagina, dus herladen of een gedeelde link opent het opnieuw." }

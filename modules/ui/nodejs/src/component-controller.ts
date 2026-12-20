@@ -15,7 +15,7 @@ class Component implements ResourceInstance {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const name = this.resource.metadata.name;
     const { assets, ...exported } = await this.ctx
       .resolveRef(this.resource.component, isComponentExport, () => `'component' of Ui.Component '${name}'`, "Ui.ComponentExport")

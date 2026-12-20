@@ -1,0 +1,19 @@
+# An operation's `invoke:` takes an operation, never a drawn part.
+kind: Telo.Library
+metadata: { name: ComponentInvokeTarget, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: draw }, value: { html: <p>card</p> } }
+invoke: !ref draw
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Self.Card, metadata: { name: card } }
+invoke: !ref card

@@ -5,7 +5,7 @@ metadata:
   description: |
     A `when` in a call's `result` or `failure` tree is evaluated once, when the
     call is resolved: a node whose `when` is false is not delivered.
-imports: { Ui: ../, Assert: ../../assert }
+imports: { Ui: ../, Assert: ../../assert, Probe: ./__fixtures__/probe }
 variables: { flag: { env: UI_CALL_TREE_WHEN_FLAG, type: boolean, default: true } }
 targets: [!ref main]
 ---
@@ -46,10 +46,10 @@ kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: shown
-    invoke: !ref shown
+    invoke: { kind: Probe.Invoke, target: !ref shown }
     inputs: { request: { headers: {} } }
   - name: hidden
-    invoke: !ref hidden
+    invoke: { kind: Probe.Invoke, target: !ref hidden }
     inputs: { request: { headers: {} } }
   - name: verify
     invoke: { kind: Assert.Equals }

@@ -181,7 +181,7 @@ Loaded **only** as an imported dependency.
 
 ## Roles
 
-`extends: X` means "this kind is an X", everywhere X is accepted, transitively. Every kind reaches exactly one built-in **role** along that chain (`KIND_ROLE_MISSING` otherwise), and it cannot change further down. **The roster is closed** — a role names a lifecycle a kernel implements, so no module adds one. Each role declares its `entryPoint`, the one method the kernel dispatches; every reader that needs to know how a kind is entered reads it, never a role's name.
+`extends: X` means "this kind is an X", everywhere X is accepted, transitively. Every kind reaches exactly one built-in **role** along that chain (`KIND_ROLE_MISSING` otherwise), and it cannot change further down. **The roster is closed** — a role names a lifecycle a kernel implements, so no module adds one. Each role declares its `entryPoint`, the one method the kernel dispatches; every reader that needs to know how a kind is entered reads it, never a role's name. Where a kind may STAND is decided by kind, never by entry point: a slot by its `kind:`, a template body key by its role's roster `dispatchTargets`.
 
 | Role | `entryPoint` | What it is |
 |---|---|---|
@@ -189,6 +189,7 @@ Loaded **only** as an imported dependency.
 | `Telo.Task` (under `Telo.Executable`) | `run` | One-shot work, awaited; returns what undoes it |
 | `Telo.Service` | `start` | Long-lived servers and pools; started at boot or by a target, never called |
 | `Telo.Provider` | `provide` | Config / secret / value sources; all fields implicitly compile-evaluated |
+| `Telo.Component` | `invoke` | A part of a presentation (page, pane, field, column) its holder places and calls; never a step, a boot target or a request handler |
 | `Telo.Mount` | `mount` | Mounted into a service |
 | `Telo.Sink` | `write` | A record stream the runtime writes to |
 | `Telo.Type` | `none` | A pure shape, no runtime instance |

@@ -1149,7 +1149,7 @@ schema:
         which `inputs` reads as `prompt`. The dialog is titled with `confirm`,
         or with the label.
       type: object
-      x-telo-ref: { kind: Self.Prompt, use: dependency }
+      x-telo-ref: { kind: Self.Prompt, use: call }
     enabled:
       title: Enabled
       description: >-
@@ -1570,7 +1570,7 @@ schema:
       required: [type, ref]
       properties:
         type: { const: composite }
-        ref: { x-telo-ref: { kind: Self.Composite, use: dependency } }
+        ref: { x-telo-ref: { kind: Self.Composite, use: call } }
         style: { $ref: "#/$defs/Style" }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
@@ -1693,7 +1693,7 @@ schema:
               row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
 ---
 # What a renderer receives: the same structural nodes with every condition
-# decided and every composite replaced by what it provides. Carries no resource
+# decided and every composite replaced by what it answers. Carries no resource
 # name — a renderer needs nothing but this document.
 kind: Telo.JsonSchema
 metadata: { name: SpecNode }
@@ -3456,9 +3456,12 @@ metadata:
   description: >-
     A reusable piece of interface that carries its own configuration and expands
     into renderable nodes: a data grid, an input form, a filter bar, a custom
-    widget, or a group of them. Provides the node a renderer draws and the list
-    of files the browser must load for it, each addressed by its content digest.
-extends: Telo.Provider
+    widget, or a group of them. Invoked once by whoever places it, with no
+    arguments, it answers the node a renderer draws and the list of files the
+    browser must load for it, each addressed by its content digest.
+extends: Telo.Component
+schema: { type: object, x-telo-eval: compile }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -4697,7 +4700,7 @@ metadata:
     bars, whose parts can be shown per request by a header such as a role or a
     tenant. Listed by an application to route to it and named in its
     navigation menus.
-extends: Telo.Operation
+extends: Telo.Component
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageController]
 inputType:
   kind: Telo.JsonSchema
@@ -4807,7 +4810,7 @@ metadata:
   description: >-
     A fragment of a page declared once and placed wherever it is needed: a
     header, a summary panel, a section combining text, layout and data grids.
-    Holds one node tree and provides it resolved, so a library can ship ready
+    Holds one node tree and answers it resolved, so a library can ship ready
     interface sections that an application drops into its own pages.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ViewController]
@@ -4839,7 +4842,7 @@ metadata:
     or composites. Answers, for the request it is drawn for, the node a
     renderer draws, or nothing, so a pane from any module is placed like the
     built-in ones.
-extends: Telo.Operation
+extends: Telo.Component
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -5019,7 +5022,7 @@ metadata:
     delivered per request by a header such as a role or a session. Insets its
     header and footer content against the application's width, and is the same
     on every page it frames.
-extends: Telo.Operation
+extends: Telo.Component
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageLayoutController]
 inputType:
   kind: Telo.JsonSchema
@@ -6316,7 +6319,7 @@ metadata:
     timeline, tree or a custom component — and the reads it needs: one per
     group, per shown period or per tree level. Answers, for the listing using
     it, whether it can draw that collection and the renderer-neutral spec.
-extends: Telo.Operation
+extends: Telo.Component
 inputType:
   type: object
   additionalProperties: false
@@ -6401,7 +6404,7 @@ metadata:
     related records, whether it can draw that column and the renderer-neutral
     column spec, so a column kind from any module is checked against the
     listing it sits in.
-extends: Telo.Operation
+extends: Telo.Component
 inputType:
   type: object
   additionalProperties: false
@@ -6514,7 +6517,7 @@ schema:
     cell:
       title: Cell
       description: The component drawn for each record.
-      x-telo-ref: { kind: Self.Component, use: dependency }
+      x-telo-ref: { kind: Self.Component, use: call }
 ---
 kind: Telo.Definition
 metadata:
@@ -8076,10 +8079,12 @@ metadata:
     runs its write — a reason, a note, a choice — generated from a data model
     as a form is: a labelled control per property, validated in the browser
     before anything is sent. The entries are read by the call's inputs.
-extends: Telo.Provider
+extends: Telo.Component
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PromptController]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
 schema:
   type: object
+  x-telo-eval: compile
   additionalProperties: false
   required: [model]
   examples:
@@ -8623,7 +8628,7 @@ metadata:
     bar's presets set on it, which conditions it sends to the list endpoint and
     what a renderer draws, so a filter from any module is checked against the
     collection it filters.
-extends: Telo.Operation
+extends: Telo.Component
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -8670,7 +8675,7 @@ metadata:
     of the form placing it, whether it can enter that property there and what
     a renderer draws for it, so a field from any module is checked against the
     model it is placed in.
-extends: Telo.Operation
+extends: Telo.Component
 inputType:
   type: object
   additionalProperties: false

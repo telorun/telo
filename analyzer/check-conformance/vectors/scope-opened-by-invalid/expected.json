@@ -76,7 +76,7 @@
       "severity": 1,
       "code": "SCOPE_OPENED_BY_INVALID",
       "source": "telo-analyzer",
-      "message": "Telo.Definition 'Shape' declares `x-telo-scope` at 'schema.properties.with.x-telo-scope' that it cannot honour: `openedBy: dispatch` needs a kind whose instances are dispatched — one extending Telo.Operation, Telo.Service, Telo.Task — but its role is Telo.Type, which the kernel never enters through a dispatch.",
+      "message": "Telo.Definition 'Shape' declares `x-telo-scope` at 'schema.properties.with.x-telo-scope' that it cannot honour: `openedBy: dispatch` needs a kind whose instances are dispatched — one extending Telo.Component, Telo.Operation, Telo.Service, Telo.Task — but its role is Telo.Type, which the kernel never enters through a dispatch.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
@@ -97,5 +97,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Shape' declares `x-telo-scope` at 'schema.properties.with.x-telo-scope' that it cannot honour: `openedBy: dispatch` needs a kind whose instances are dispatched — one extending Telo.Operation, Telo.Service, Telo.Task — but its role is Telo.Type, which the kernel never enters through a dispatch.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.unknownKey.x-telo-scope' that it cannot honour: the object form takes only `regions` and `openedBy`, not `mode`.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.noRegions.x-telo-scope' that it cannot honour: `regions` must be a non-empty list of JSON Pointers.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.badMode.x-telo-scope' that it cannot honour: `openedBy` takes only `dispatch`, not \"call\"."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Shape' declares `x-telo-scope` at 'schema.properties.with.x-telo-scope' that it cannot honour: `openedBy: dispatch` needs a kind whose instances are dispatched — one extending Telo.Component, Telo.Operation, Telo.Service, Telo.Task — but its role is Telo.Type, which the kernel never enters through a dispatch.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.unknownKey.x-telo-scope' that it cannot honour: the object form takes only `regions` and `openedBy`, not `mode`.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.noRegions.x-telo-scope' that it cannot honour: `regions` must be a non-empty list of JSON Pointers.\n  [SCOPE_OPENED_BY_INVALID] Telo.Definition 'Malformed' declares `x-telo-scope` at 'schema.properties.badMode.x-telo-scope' that it cannot honour: `openedBy` takes only `dispatch`, not \"call\"."
 }

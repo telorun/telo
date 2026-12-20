@@ -8,6 +8,9 @@
   "declarable": true,
   "throwsAllowed": false,
   "observedState": "init",
+  "dispatchTargets": {
+    "provide": ["Telo.Operation", "Telo.Provider"]
+  },
   "schema": {
     "x-telo-eval": "compile"
   }

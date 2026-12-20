@@ -823,4 +823,4 @@ resources:
                 - { header: Delivery, value: !cel "row.state" }
                 - { header: Attempts, value: !cel "string(row.attempts)" }
                 - { header: Error, value: !cel "row.error" }
-provide: !ref view
+invoke: !ref view

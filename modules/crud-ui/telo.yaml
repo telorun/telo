@@ -191,4 +191,4 @@ resources:
     policy: !cel "self.filters"
     size: !cel "self.size"
     content: { type: composite, ref: !ref listing }
-provide: !ref filters
+invoke: !ref filters

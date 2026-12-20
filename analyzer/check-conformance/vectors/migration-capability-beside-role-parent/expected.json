@@ -42,7 +42,7 @@
           "name": "Broken"
         }
       },
-      "message": "Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "message": "Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "range": {
         "end": {
           "character": 23,
@@ -57,5 +57,5 @@
       "source": "telo-analyzer"
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Broken: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

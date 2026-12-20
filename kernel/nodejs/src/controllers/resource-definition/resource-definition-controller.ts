@@ -196,7 +196,7 @@ class ResourceDefinition implements ResourceInstance {
     }
 
     // What the kind's role says of its body and its implementation.
-    refuseRoleProblems(this.resource as ResourceDefinitionManifest, resolveDef, ctx.moduleContext as unknown as KindSpelling);
+    const role = refuseRoleProblems(this.resource as ResourceDefinitionManifest, resolveDef, ctx.moduleContext as unknown as KindSpelling);
     refuseUnreportableObservedState(this.resource as ResourceDefinitionManifest, resolveDef);
 
     // Inherited-controller delegation: a definition that `extends` a concrete
@@ -235,6 +235,8 @@ class ResourceDefinition implements ResourceInstance {
           };
           return host.effectiveKindOf(host.resolveDefinitionIn(kind, this.resource.metadata.module))?.role;
         },
+        undefined,
+        role,
       );
       if (targetProblem) {
         throw new RuntimeError(

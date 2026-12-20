@@ -86,4 +86,4 @@ resources:
           in: !cel "self.books"
           as: book
           emit: { type: composite, ref: !ref "bookForms[book.key]" }
-provide: !ref view
+invoke: !ref view

@@ -1,4 +1,4 @@
-import { builtinDocumentSchema, entryPointOf, templateBodyKeysOf } from "@telorun/analyzer";
+import { builtinDocumentSchema, dispatchKeysOf } from "@telorun/analyzer";
 import { ArrowLeft, ChevronRight, Lock } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
@@ -424,7 +424,7 @@ function refusing(write: () => void): void {
 
 /** Whether a kind of `role` writes a `targets:` list its instance starts. */
 function startsTargets(role: string | undefined): boolean {
-  return templateBodyKeysOf(entryPointOf(role)).includes("targets");
+  return dispatchKeysOf(role).includes("targets");
 }
 
 /** The `Telo.Definition` document's own schema — the template root's. */

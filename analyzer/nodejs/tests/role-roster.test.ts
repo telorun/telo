@@ -6,12 +6,14 @@ import { KERNEL_BUILTINS } from "../src/builtins.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import {
   declarableRoles,
+  dispatchKeysOf,
   entryPointOf,
   extendsNotDeclarableProblem,
   kindRoleMissingMessage,
   observedStateOf,
   roleRoster,
   rolesUnder,
+  TEMPLATE_DISPATCH_KEYS,
   throwsAllowedRoles,
 } from "../src/role-roster.js";
 import { templateDispatchRoleProblems } from "../src/template-dispatch-role.js";
@@ -20,7 +22,12 @@ import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 /** The vectors every runtime reading a role answers identically —
  *  `analyzer/role-conformance/README.md`. */
 const VECTORS = JSON.parse(readFileSync(new URL("../../role-conformance/vectors.json", import.meta.url), "utf-8"));
-const ROSTER_VECTORS = VECTORS.roster as Array<{ name: string; entryPoint: string; observedState: string }>;
+const ROSTER_VECTORS = VECTORS.roster as Array<{
+  name: string;
+  entryPoint: string;
+  observedState: string;
+  dispatchTargets: Record<string, string[]>;
+}>;
 const ROW_VECTORS = VECTORS.rows as Array<{ id: string; extends?: unknown; code: string | null; message: string | null }>;
 const SLOT_VECTORS = VECTORS.slots as Array<{ name: string; accepts: string[] }>;
 
@@ -28,6 +35,7 @@ describe("the roster", () => {
   it("names the declarable roles, and only those", () => {
     expect(declarableRoles()).toEqual([
       "Telo.Callable",
+      "Telo.Component",
       "Telo.Mount",
       "Telo.Operation",
       "Telo.Provider",
@@ -36,21 +44,27 @@ describe("the roster", () => {
       "Telo.Task",
       "Telo.Type",
     ]);
-    expect(throwsAllowedRoles()).toEqual(["Telo.Operation", "Telo.Task"]);
+    expect(throwsAllowedRoles()).toEqual(["Telo.Component", "Telo.Operation", "Telo.Task"]);
     expect(roleRoster().filter((e) => !e.declarable).map((e) => [e.name, e.role])).toEqual([
       ["Telo.Executable", false],
       ["Telo.Template", true],
     ]);
   });
 
-  it("states every role's entry point and when it reports observed state", () => {
+  it("states every role's entry point, when it reports observed state and what its body dispatches to", () => {
     const stated = roleRoster()
       .filter((e) => e.role)
-      .map((e) => ({ name: e.name, entryPoint: e.entryPoint, observedState: e.observedState }));
+      .map((e) => ({
+        name: e.name,
+        entryPoint: e.entryPoint,
+        observedState: e.observedState,
+        dispatchTargets: e.dispatchTargets,
+      }));
     expect(stated).toEqual(ROSTER_VECTORS);
-    for (const { name, entryPoint, observedState } of ROSTER_VECTORS) {
+    for (const { name, entryPoint, observedState, dispatchTargets } of ROSTER_VECTORS) {
       expect(entryPointOf(name)).toBe(entryPoint);
       expect(observedStateOf(name)).toBe(observedState);
+      expect(dispatchKeysOf(name)).toEqual(TEMPLATE_DISPATCH_KEYS.filter((key) => key in dispatchTargets));
     }
   });
 

@@ -1,0 +1,33 @@
+# A letter holds the parts it is drawn from and calls each with the name it was
+# given; a part is a component, never a step.
+kind: Telo.Library
+metadata:
+  name: Letters
+  version: 1.0.0
+  description: Fixture kinds drawing a letter from the parts it holds.
+exports: { kinds: [Part, Greeting, Letter] }
+---
+kind: Telo.Abstract
+metadata: { name: Part, description: A part of a letter, drawn for a name. }
+extends: Telo.Component
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [name], properties: { name: { type: string } } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [html], properties: { html: { type: string } } } }
+---
+kind: Telo.Definition
+metadata: { name: Greeting, description: Greets the name it is drawn for. }
+extends: Self.Part
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Greeting]
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Letter, description: Draws each of its parts for a name and joins what they answer. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Letter]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [name], properties: { name: { type: string } } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [html], properties: { html: { type: string } } } }
+schema:
+  type: object
+  required: [parts]
+  additionalProperties: false
+  properties:
+    parts: { type: array, items: { x-telo-ref: { kind: Self.Part, use: call } } }

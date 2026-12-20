@@ -1,7 +1,7 @@
 # Ui.PageLayout
 
 The chrome around a page: three regions — `header`, `aside` and `footer` —
-around an implicit `main` holding the page's own nodes. A `Telo.Operation`: a
+around an implicit `main` holding the page's own nodes. A `Telo.Component`: a
 renderer's application assigns it to its pages and invokes it per request, so
 a navigation bar follows a sign-in, a session expiry or a role header at the
 next navigation. A page never names its layout; the application does, so a

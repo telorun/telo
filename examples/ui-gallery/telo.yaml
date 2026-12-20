@@ -85,8 +85,8 @@ variables:
     default: ./showcase.db
 ---
 # A composite kind of the example's own, with no controller: a heading and a
-# line under it, in one of the styles that carry a colour. It provides through
-# a view, as any composite with no code of its own does.
+# line under it, in one of the styles that carry a colour. It is drawn through a
+# view, as any composite with no code of its own is.
 kind: Telo.Definition
 metadata:
   name: Callout
@@ -111,7 +111,7 @@ resources:
       children:
         - { type: text, text: !cel "self.heading", style: subheading }
         - { type: text, text: !cel "self.body" }
-provide: !ref view
+invoke: !ref view
 ---
 # The showcase's mark, placed before the title of all four applications. An
 # image's `src` resolves under the mount it is drawn in, and the files are

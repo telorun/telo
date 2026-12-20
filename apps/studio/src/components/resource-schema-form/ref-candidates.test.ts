@@ -87,6 +87,32 @@ describe("resolveRefCandidates at a slot that constrains its target's output", (
   });
 });
 
+describe("resolveRefCandidates over a drawn part", () => {
+  it("offers a component only where a slot names it, never where an operation or an executable goes", () => {
+    const registry = new AnalysisRegistry();
+    registry.registerModuleIdentity("acme", "acme");
+    registry.registerImport("Acme", "acme", ["Page", "Greet"]);
+    for (const [name, role] of [["Page", "Telo.Component"], ["Greet", "Telo.Operation"]]) {
+      registry.registerDefinition({
+        kind: "Telo.Definition",
+        metadata: { name, module: "acme" },
+        extends: role,
+        schema: { type: "object" },
+      } as unknown as ResourceDefinition);
+    }
+    const pool: ResolvedResourceOption[] = [
+      { kind: "Acme.Page", name: "home", role: "Telo.Component" },
+      { kind: "Acme.Greet", name: "greet", role: "Telo.Operation" },
+    ] as ResolvedResourceOption[];
+    const names = (targets: string[]) => resolveRefCandidates(targets, pool, registry).map((r) => r.name);
+    expect(names(["Telo.Executable"])).toEqual(["greet"]);
+    expect(names(["Telo.Executable", "Telo.Service"])).toEqual(["greet"]);
+    expect(names(["Telo.Operation"])).toEqual(["greet"]);
+    expect(names(["Telo.Component"])).toEqual(["home"]);
+    expect(names(["Acme.Page"])).toEqual(["home"]);
+  });
+});
+
 describe("pending ref create", () => {
   it("finds the marker wherever the form put it, and replaces just that node", () => {
     const values = {

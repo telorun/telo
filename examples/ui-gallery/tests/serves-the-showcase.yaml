@@ -692,7 +692,7 @@ steps:
             - { type: text, fill: false, style: subheading, text: { lang: en, message: [ A callout ] } }
             - type: text
               fill: false
-              text: { lang: en, message: [ "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own." ] }
+              text: { lang: en, message: [ "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own." ] }
         polishCallout: { lang: pl, message: [ Wyróżniona uwaga ] }
 
   # The overview's own nodes, evaluated per request: delivered by the

@@ -100,7 +100,7 @@
       "severity": 1,
       "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Definition/Unrunnable: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "message": "Telo.Definition/Unrunnable: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
@@ -223,5 +223,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Unrunnable: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"font.body\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"rows[0]\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"say \\\"hi\\\"\"].part' is not supported; write it as '!ref Shared'"
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Unrunnable: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"font.body\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"rows[0]\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"say \\\"hi\\\"\"].part' is not supported; write it as '!ref Shared'"
 }

@@ -56,10 +56,10 @@ kind: Telo.Sequence
 metadata: { name: check }
 steps:
   - name: first
-    invoke: !ref home
+    invoke: { kind: Probe.Invoke, target: !ref home }
     inputs: { request: { headers: {} } }
   - name: second
-    invoke: !ref home
+    invoke: { kind: Probe.Invoke, target: !ref home }
     inputs: { request: { headers: { x-role: admin } } }
   - name: firstIs
     invoke: { kind: Assert.Equals }

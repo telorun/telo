@@ -4853,7 +4853,7 @@ export class Kernel implements IKernel {
           resourceLabel,
           effectiveContractField(definition, this.scopedDefResolver(), "outputType") !== undefined,
         );
-        bindEntryPoint(instance, entryPoint);
+        bindEntryPoint(instance, entryPoint, role);
       }
       // The observations this instance owes the kernel: one per concrete pointer
       // at an observing slot, due by the deadline its role's entry point has.

@@ -106,7 +106,7 @@ import {
   type WriteMember,
   type WriteSiteJudge,
 } from "./write-site.js";
-import { entryPointOf, isRole } from "./role-roster.js";
+import { dispatchKeysOf, dispatchTargetsOf, isRole } from "./role-roster.js";
 
 /** How a node's declaration reached the module, which is what decides where a
  *  view may draw it — an inline child exists nowhere but its parent's YAML, so
@@ -1283,7 +1283,7 @@ export function buildModuleGraph(
     // bare references, which the call graph skips, are read by `listRows` too.
     if (node.root) {
       node.rows = rootDispatch
-        ? [dispatchRow(node, manifest, rootDispatch, rowIdByPath)]
+        ? [dispatchRow(node, manifest, rootDispatch, options.templateRoot?.accepts ?? [], rowIdByPath)]
         : isApplicationRoot(manifest)
           ? listRows(node, manifest, "targets", "target", schema, rowIdByPath)
           : exportRows(node, manifest, rowIdByPath);
@@ -2610,17 +2610,21 @@ function withReferenceRows(steps: GraphRow[], references: readonly GraphRow[]): 
 export interface TemplateRoot {
   display: { kind: string; name: string };
   dispatch?: DispatchField;
+  /** The kinds the definition's role lets {@link dispatch} name — the row's
+   *  reference constraints. */
+  accepts?: readonly string[];
 }
 
 /** The template dispatch slots a root draws as its one row. */
 type DispatchField = "invoke" | "provide";
 
-/** A dispatch root's one row: the field, and the entry it names. Any entry may
- *  fill it; which roles it accepts is `validate-template-body`'s to judge. */
+/** A dispatch root's one row: the field, and the entry it names, constrained to
+ *  the kinds the definition's role lists for it (`accepts`). */
 function dispatchRow(
   node: GraphNode,
   manifest: ResourceManifest,
   field: DispatchField,
+  accepts: readonly string[],
   rowIdByPath: Map<string, string>,
 ): GraphRow {
   const target = refName((manifest as Record<string, unknown>)[field]);
@@ -2636,7 +2640,7 @@ function dispatchRow(
     depth: 0,
     ...(target !== undefined ? { target } : {}),
     // A dispatch target is a reference to an entry, never a declaration.
-    dispatch: { path: field, refs: [], acceptsInline: false },
+    dispatch: { path: field, refs: [...accepts], acceptsInline: false },
   };
 }
 
@@ -3327,8 +3331,8 @@ function buildKindPlane(
  * supplies; `options.forwardsOf` is what makes each such field a node.
  *
  * The root is displayed as the definition (`GraphNode.display`). A definition
- * dispatching through `invoke:` or `provide:` — written, or by the entry point
- * of its role (`role`) where it writes neither — has that one slot
+ * dispatching through `invoke:` or `provide:` — written, or the one its role
+ * (`role`) writes where it writes neither — has that one slot
  * as its root's row instead of a boot list.
  *
  * An entry named by CEL (the deprecated form) has no name a reference could
@@ -3384,10 +3388,9 @@ export function templateModule(
       : [];
   // A caller that read the role along `extends` passes it; else the role the
   // definition extends directly.
-  const dispatch = dispatchFieldOfDefinition(
-    record,
-    role ?? (typeof record.extends === "string" && isRole(record.extends) ? record.extends : undefined),
-  );
+  const definingRole = role ?? (typeof record.extends === "string" && isRole(record.extends) ? record.extends : undefined);
+  const dispatch = dispatchFieldOfDefinition(record, definingRole);
+  const accepts = dispatch ? dispatchTargetsOf(definingRole, dispatch) : undefined;
   const moduleName = moduleDoc?.metadata?.name ?? module ?? metadata.name;
   const imports = (moduleDoc as Record<string, unknown> | undefined)?.imports;
   const templateRoot: TemplateRoot = {
@@ -3396,6 +3399,7 @@ export function templateModule(
       name: typeof metadata.name === "string" ? metadata.name : "",
     },
     ...(dispatch ? { dispatch } : {}),
+    ...(accepts ? { accepts } : {}),
   };
   // No module stamp, as the loader leaves an entry module's own doc: the root's
   // id and its call-graph id are then one id, which is what makes its boot
@@ -3435,7 +3439,7 @@ export function templateModule(
 }
 
 /** The slot a definition dispatches through as its root's one row: the one it
- *  writes, else the one its role's entry point dispatches through. */
+ *  writes, else the one its role's kinds write. */
 function dispatchFieldOfDefinition(
   record: Record<string, unknown>,
   role: string | undefined,
@@ -3444,8 +3448,7 @@ function dispatchFieldOfDefinition(
     if (record[field] !== undefined && record[field] !== null) return field;
   }
   if (Array.isArray(record.targets) || (record.run !== undefined && record.run !== null)) return undefined;
-  const entryPoint = entryPointOf(role);
-  return entryPoint === "invoke" ? "invoke" : entryPoint === "provide" ? "provide" : undefined;
+  return dispatchKeysOf(role).find((key): key is DispatchField => key === "invoke" || key === "provide");
 }
 
 /** The first declaration a tag's branches write, nested tags followed. */

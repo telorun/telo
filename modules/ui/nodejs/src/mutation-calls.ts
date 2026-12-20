@@ -186,7 +186,7 @@ export function pendingMutationCall(
       const onFailure = await effectsAt(entry.onFailure, "danger", ctx, owner, at("onFailure"));
       const node: AnsweredCall = {
         mutation: spec,
-        prompt: prompt === null ? null : await prompt.provide(),
+        prompt: prompt === null ? null : await prompt.invoke({}),
         onSuccess,
         onFailure,
         ...(drawn ? { result: filledNode(drawn.node ?? NOTHING) } : {}),

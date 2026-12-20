@@ -7,10 +7,8 @@ metadata:
   description: >-
     Test fixture: a ready-made page section built from layout and text alone,
     with a heading and a caption supplied by whoever places it.
-imports:
-  Ui: ../../../../ui
-exports:
-  kinds: [Banner]
+imports: { Ui: ../../../../ui }
+exports: { kinds: [Banner] }
 ---
 kind: Telo.Definition
 metadata:
@@ -23,9 +21,7 @@ schema:
   type: object
   additionalProperties: false
   required: [heading, caption]
-  properties:
-    heading: { type: string }
-    caption: { type: string }
+  properties: { heading: { type: string }, caption: { type: string } }
 resources:
   - kind: Ui.View
     metadata: { name: view }
@@ -34,4 +30,4 @@ resources:
       children:
         - { type: text, text: !cel "self.heading", style: heading }
         - { type: text, text: !cel "self.caption", style: muted }
-provide: !ref view
+invoke: !ref view

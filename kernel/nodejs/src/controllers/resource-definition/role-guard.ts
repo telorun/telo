@@ -25,7 +25,7 @@ const BODY_TARGET_SLOTS = ["invoke", "run", "provide", "mount"] as const;
  *  - `ERR_THROWS_ON_NON_DISPATCH_ROLE`: a derived `throws:` union on a role no
  *    caller catches from;
  *  - for a `Telo.Definition`, `ERR_TEMPLATE_DISPATCH_ROLE_MISMATCH` (a body key
- *    its role's entry point does not name) and `ERR_KIND_IMPLEMENTATION_MISSING`
+ *    its role's `dispatchTargets` does not list) and `ERR_KIND_IMPLEMENTATION_MISSING`
  *    (no controller, inherited controller or body).
  *
  * Called once every hop of `extends` is loaded. Answers the kind's role.
@@ -79,13 +79,14 @@ function chainEnd(definition: ResourceDefinition, resolveDef: DefResolver, spell
 }
 
 /**
- * A template body's `invoke:` / `run:` / `provide:` / `mount:` naming an entry its role is
- * not entered through — `ERR_REFERENCE_KIND_MISMATCH`, the twin of the same finding
- * `telo check` reports through `bodyTargetProblem`.
+ * A template body's `invoke:` / `run:` / `provide:` / `mount:` naming an entry of a kind
+ * the definition's role does not list for that key — `ERR_REFERENCE_KIND_MISMATCH`, the
+ * twin of the same finding `telo check` reports through `bodyTargetProblem`.
  */
 export function refuseBodyTargetRoles(definition: ResourceDefinition, resolveDef: DefResolver): void {
   const record = definition as unknown as Record<string, unknown>;
   const label = `${definition.kind} '${definition.metadata?.name}'`;
+  const definingRole = kindRole(definition, resolveDef);
   const entries = Array.isArray(record.resources) ? (record.resources as unknown[]) : [];
   for (const slot of BODY_TARGET_SLOTS) {
     const value = record[slot];
@@ -101,6 +102,7 @@ export function refuseBodyTargetRoles(definition: ResourceDefinition, resolveDef
     const problem = bodyTargetProblem(
       slot,
       (value as { source: string }).source,
+      definingRole,
       kindRole(entryDefinition, resolveDef),
       effectiveContractField(entryDefinition, resolveDef, "outputType") != null,
     );

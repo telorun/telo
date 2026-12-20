@@ -44,7 +44,7 @@ export const ValueColumnController = columnController<ColumnResource & { value: 
 export const ComponentColumnController = columnController<ColumnResource & { cell: unknown }>(
   "ComponentColumn",
   async (resource, inputs, ctx, owner) => {
-    const provided = await ctx.resolveRef(resource.cell, isComposite, () => `'cell' of ${owner}`, "Ui.Composite").provide();
+    const provided = await ctx.resolveRef(resource.cell, isComposite, () => `'cell' of ${owner}`, "Ui.Composite").invoke({});
     return {
       spec: { type: "component", header: resource.header ?? schemaText("", null), labels: [], cell: provided.node ?? NOTHING, ...styled(resource) },
       assets: provided.assets,

@@ -9,7 +9,7 @@ metadata:
     application's, else contained; and it publishes, at creation, the files
     its regions can name — a column entry's glyph among them.
 lang: en
-imports: { Ui: ../, Assert: ../../assert }
+imports: { Ui: ../, Assert: ../../assert, Probe: ./__fixtures__/probe }
 targets: [!ref check]
 ---
 kind: Ui.Page
@@ -73,7 +73,7 @@ kind: Telo.Sequence
 metadata: { name: check }
 steps:
   - name: anonymous
-    invoke: !ref layout
+    invoke: { kind: Probe.Invoke, target: !ref layout }
     inputs: { request: { headers: {} }, defaults: { elements: { page: { width: full } } } }
   - name: anonymousIs
     invoke: { kind: Assert.Equals }
@@ -130,7 +130,7 @@ steps:
         footer:
           - { type: text, fill: false, style: muted, text: { text: Acme Corporation, context: null, lang: en, computed: false } }
   - name: staff
-    invoke: !ref layout
+    invoke: { kind: Probe.Invoke, target: !ref layout }
     inputs: { request: { headers: { x-role: admin } } }
   - name: staffIs
     invoke: { kind: Assert.Equals }
@@ -142,10 +142,10 @@ steps:
         bar: [home, reports]
         column: [account/switch-account, account/staff-handbook]
   - name: inherited
-    invoke: !ref bare
+    invoke: { kind: Probe.Invoke, target: !ref bare }
     inputs: { request: { headers: {} }, defaults: { elements: { page: { width: contained } } } }
   - name: fallback
-    invoke: !ref bare
+    invoke: { kind: Probe.Invoke, target: !ref bare }
     inputs: { request: { headers: {} } }
   - name: bareIs
     invoke: { kind: Assert.Equals }

@@ -1024,6 +1024,8 @@ export function consumerTargetProblems(
       registry.effectiveKindOf(
         definitionInScope<ResourceDefinition>(registry, kind, runner.metadata, aliases, aliasesByModule),
       )?.role,
+    undefined,
+    registry.effectiveKindOf(runner)?.role,
   )
     .filter((p) => p.code === "TEMPLATE_TARGET_UNKNOWN" || p.code === "REFERENCE_KIND_MISMATCH")
     .map((problem) => ({ code: problem.code, text: `${runnerLabel(runner)}, expanded for this instance: ${problem.message}` }));

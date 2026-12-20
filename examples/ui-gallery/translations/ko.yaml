@@ -106,7 +106,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "이 페이지 전체는 각 애플리케이션이 참조로 배치하는 뷰입니다. 아래에는 배치되는 위치에 인라인으로 작성된 뷰와, 컨트롤러가 없는 이 예제 고유의 컴포지트 종류가 있습니다." }
   - { text: A view declared inline at the node that places it., translation: "자신을 배치하는 노드에 인라인으로 선언된 뷰입니다." }
   - { text: A callout, translation: "콜아웃" }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Ui.Composite를 확장하고 뷰를 제공하는 종류로 한 번 선언되며, 자체 필드와 함께 배치됩니다." }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Ui.Composite를 확장하고 뷰를 그리는 종류로 한 번 선언되며, 자체 필드와 함께 배치됩니다." }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: "탭" }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "탭 아래의 콘텐츠로, 한 번에 한 탭씩 표시됩니다. 선택한 탭은 페이지 주소의 일부이므로 새로 고침하거나 공유한 링크로 열면 그 탭이 다시 열립니다." }

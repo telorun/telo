@@ -1,0 +1,19 @@
+# A component's `invoke:` takes a component or an operation.
+kind: Telo.Library
+metadata: { name: ComponentBody, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: draw }, value: { html: <p>card</p> } }
+invoke: !ref draw
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Self.Card, metadata: { name: card } }
+invoke: !ref card

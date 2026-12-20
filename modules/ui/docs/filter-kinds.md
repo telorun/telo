@@ -33,7 +33,7 @@ What every filter kind has:
 A filter kind judges its own fit to the collection it filters, and the values
 the bar's presets set on it: a rule on the bar referencing it, for
 `telo check`, and the same answer from the kind's `invoke` when the bar is first
-read. `Ui.Filter` is a `Telo.Operation` taking `{ model, presetValues }` —
+read. `Ui.Filter` is a `Telo.Component` taking `{ model, presetValues }` —
 the JSON Schema of the records the bar filters, and every value the bar's
 presets set on the `property` the filter's declaration writes through an entry
 without `operator`, in preset order, empty when none — and answering

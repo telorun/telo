@@ -40,7 +40,7 @@ class Form implements ResourceInstance {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const owner = `Ui.Form '${this.resource.metadata.name}'`;
     const { record, onSubmit, autosave } = this.resource;
     const schema = modelSchema(this.resource.model, this.ctx, owner);

@@ -8,5 +8,8 @@
   "entryPoint": "invoke",
   "declarable": true,
   "throwsAllowed": true,
-  "observedState": "dispatch"
+  "observedState": "dispatch",
+  "dispatchTargets": {
+    "invoke": ["Telo.Operation"]
+  }
 }

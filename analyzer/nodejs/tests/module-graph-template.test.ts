@@ -390,6 +390,16 @@ schema:
 resources:
   - kind: Self.Job
     metadata: { name: work }
+---
+kind: Telo.Definition
+metadata:
+  name: Part
+extends: Telo.Component
+schema:
+  type: object
+resources:
+  - kind: Self.Job
+    metadata: { name: work }
 `;
     const handler = await templateGraphOf(text, "Handler");
     const work = handler.nodes.find((n) => !n.root && n.name === "work")!.id;
@@ -406,7 +416,7 @@ resources:
         depth: 0,
         target: "work",
         targetNode: work,
-        dispatch: { path: "invoke", refs: [], acceptsInline: false },
+        dispatch: { path: "invoke", refs: ["Telo.Operation"], acceptsInline: false },
       },
     ]);
     expect(handler.edgesFrom(root.id).map((e) => [e.to, e.class, e.path, e.row, !!e.boot])).toEqual([
@@ -418,6 +428,12 @@ resources:
     expect(source.root!.rows).toMatchObject([{ kind: "reference", name: "provide", path: "provide" }]);
     expect(source.root!.rows[0]!.target).toBeUndefined();
     expect(source.edgesFrom(source.root!.id)).toEqual([]);
+
+    // The row's constraints are the kinds the role lists for its key.
+    const part = await templateGraphOf(text, "Part");
+    expect(part.root!.rows).toMatchObject([
+      { name: "invoke", dispatch: { path: "invoke", refs: ["Telo.Component", "Telo.Operation"] } },
+    ]);
   });
 
   it("boots a lone `run:` target the way it boots a `targets:` entry", async () => {

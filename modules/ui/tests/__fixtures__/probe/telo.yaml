@@ -11,7 +11,7 @@ exports: { kinds: [Read, Invoke, Diagnostics] }
 kind: Telo.Definition
 metadata:
   name: Read
-  description: Returns what the value source it holds provides, its expressions' locations left out unless `locations` is true.
+  description: Returns what the value source or component it holds answers, its expressions' locations left out unless `locations` is true.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
 schema:
@@ -19,13 +19,16 @@ schema:
   required: [source]
   additionalProperties: false
   properties:
-    source: { x-telo-ref: { kind: Telo.Provider, use: call } }
+    source:
+      anyOf:
+        - { x-telo-ref: { kind: Telo.Provider, use: call } }
+        - { x-telo-ref: { kind: Telo.Component, use: call } }
     locations: { type: boolean, default: false }
 ---
 kind: Telo.Definition
 metadata:
   name: Invoke
-  description: Invokes the invocable it holds and returns its answer, its expressions' locations left out unless `locations` is true.
+  description: Invokes the operation or component it holds and returns its answer, its expressions' locations left out unless `locations` is true.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./probe.mjs#Invoke]
 schema:
@@ -33,7 +36,10 @@ schema:
   required: [target]
   additionalProperties: false
   properties:
-    target: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    target:
+      anyOf:
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
+        - { x-telo-ref: { kind: Telo.Component, use: call } }
     locations: { type: boolean, default: false }
 ---
 kind: Telo.Definition

@@ -104,7 +104,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "整个页面是每个应用通过引用放置的视图。下方是一个在放置处内联编写的视图，以及本示例自有的一个复合组件种类，它没有控制器。" }
   - { text: A view declared inline at the node that places it., translation: "在放置它的节点处内联声明的视图。" }
   - { text: A callout, translation: "提示框" }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "只声明一次，作为扩展 Ui.Composite 并提供视图的种类，放置时带有自己的字段。" }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "只声明一次，作为扩展 Ui.Composite 并绘制视图的种类，放置时带有自己的字段。" }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: "选项卡" }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "按选项卡组织的内容，一次显示一个选项卡。所选选项卡是页面地址的一部分，因此刷新或分享的链接会再次打开它。" }

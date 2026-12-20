@@ -62,7 +62,7 @@ class Listing implements ResourceInstance {
     return answer;
   }
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const resource = this.resource;
     const owner = `Ui.Listing '${resource.metadata.name}'`;
     const schema = modelSchema(resource.model, this.ctx, owner);

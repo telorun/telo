@@ -1,0 +1,20 @@
+# A drawn part is a `Telo.Component`: its holder places it and calls it with
+# what the placement passes. A letter calls each part with a name; a board calls
+# parts that take nothing with `{}`, one implemented by a controller whose fields
+# its abstract makes evaluated at creation, one by a template body's `invoke:`.
+kind: Telo.Application
+metadata: { name: ComponentRole, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref letters
+  - !ref board
+---
+kind: Assert.Manifest
+metadata: { name: letters }
+source: ./__fixtures__/component-role/letters/app.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: board }
+source: ./__fixtures__/component-role/parts/app.yaml
+expect: { errors: [], runs: true }

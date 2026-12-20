@@ -109,7 +109,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "यह पूरा पेज एक व्यू है जिसे हर ऐप्लिकेशन संदर्भ से रखता है। नीचे, एक व्यू जो वहीं लिखा गया है जहाँ उसे रखा गया है, और इस उदाहरण का अपना एक कंपोज़िट प्रकार, जिसका कोई कंट्रोलर नहीं है।" }
   - { text: A view declared inline at the node that places it., translation: "वह व्यू जो उसे रखने वाले नोड में ही घोषित है।" }
   - { text: A callout, translation: "एक कॉलआउट" }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "एक बार ऐसे प्रकार के रूप में घोषित, जो Ui.Composite को विस्तारित करता है और एक व्यू देता है, और अपने फ़ील्ड के साथ रखा गया।" }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "एक बार ऐसे प्रकार के रूप में घोषित, जो Ui.Composite को विस्तारित करता है और एक व्यू बनाता है, और अपने फ़ील्ड के साथ रखा गया।" }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: "टैब" }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "टैब में सामग्री, एक बार में एक टैब। चुना गया टैब पेज के पते का हिस्सा है, इसलिए रीलोड करने या साझा किए गए लिंक से वह फिर खुलता है।" }

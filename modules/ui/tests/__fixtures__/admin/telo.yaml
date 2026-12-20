@@ -27,4 +27,4 @@ resources:
     source: !cel "self.source"
     model: !cel "self.model"
     layout: !cel "self.layout"
-provide: !ref listing
+invoke: !ref listing

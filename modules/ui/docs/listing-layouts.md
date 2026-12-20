@@ -43,7 +43,7 @@ compact: { kind: Ui.CardLayout }
 
 ## `Ui.ListingLayout`
 
-An abstract `Telo.Operation`, the seam a field kind uses: the listing calls its
+An abstract `Telo.Component`, the seam a field kind uses: the listing calls its
 layout with `{ model, collection, relations }` — its row model; its
 collection's record shape, key, accepted query, the bodies its writes accept
 (`schemas: { create?, update? }`), identity and the target of each

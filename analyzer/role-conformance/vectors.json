@@ -3,53 +3,110 @@
     {
       "name": "Telo.Callable",
       "entryPoint": "call",
-      "observedState": "none"
+      "observedState": "none",
+      "dispatchTargets": {}
+    },
+    {
+      "name": "Telo.Component",
+      "entryPoint": "invoke",
+      "observedState": "dispatch",
+      "dispatchTargets": {
+        "invoke": [
+          "Telo.Component",
+          "Telo.Operation"
+        ]
+      }
     },
     {
       "name": "Telo.Mount",
       "entryPoint": "mount",
-      "observedState": "none"
+      "observedState": "none",
+      "dispatchTargets": {
+        "mount": [
+          "Telo.Mount"
+        ]
+      }
     },
     {
       "name": "Telo.Operation",
       "entryPoint": "invoke",
-      "observedState": "dispatch"
+      "observedState": "dispatch",
+      "dispatchTargets": {
+        "invoke": [
+          "Telo.Operation"
+        ]
+      }
     },
     {
       "name": "Telo.Provider",
       "entryPoint": "provide",
-      "observedState": "init"
+      "observedState": "init",
+      "dispatchTargets": {
+        "provide": [
+          "Telo.Operation",
+          "Telo.Provider"
+        ]
+      }
     },
     {
       "name": "Telo.Service",
       "entryPoint": "start",
-      "observedState": "dispatch"
+      "observedState": "dispatch",
+      "dispatchTargets": {
+        "run": [
+          "Telo.Service",
+          "Telo.Task"
+        ],
+        "targets": [
+          "Telo.Executable",
+          "Telo.Service"
+        ]
+      }
     },
     {
       "name": "Telo.Sink",
       "entryPoint": "write",
-      "observedState": "none"
+      "observedState": "none",
+      "dispatchTargets": {}
     },
     {
       "name": "Telo.Task",
       "entryPoint": "run",
-      "observedState": "dispatch"
+      "observedState": "dispatch",
+      "dispatchTargets": {
+        "run": [
+          "Telo.Service",
+          "Telo.Task"
+        ],
+        "targets": [
+          "Telo.Executable",
+          "Telo.Service"
+        ]
+      }
     },
     {
       "name": "Telo.Template",
       "entryPoint": "none",
-      "observedState": "none"
+      "observedState": "none",
+      "dispatchTargets": {}
     },
     {
       "name": "Telo.Type",
       "entryPoint": "none",
-      "observedState": "none"
+      "observedState": "none",
+      "dispatchTargets": {}
     }
   ],
   "rows": [
     {
       "id": "accepted/operation",
       "extends": "Telo.Operation",
+      "code": null,
+      "message": null
+    },
+    {
+      "id": "accepted/component",
+      "extends": "Telo.Component",
       "code": null,
       "message": null
     },
@@ -116,13 +173,13 @@
       "id": "not-declarable/executable",
       "extends": "Telo.Executable",
       "code": "EXTENDS_NOT_DECLARABLE",
-      "message": "'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+      "message": "'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
     },
     {
       "id": "not-declarable/template",
       "extends": "Telo.Template",
       "code": "EXTENDS_NOT_DECLARABLE",
-      "message": "'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+      "message": "'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
     }
   ],
   "slots": [
@@ -130,6 +187,12 @@
       "name": "Telo.Callable",
       "accepts": [
         "Telo.Callable"
+      ]
+    },
+    {
+      "name": "Telo.Component",
+      "accepts": [
+        "Telo.Component"
       ]
     },
     {
@@ -205,6 +268,18 @@
       "extends": "Telo.Type",
       "key": "mount",
       "message": "'mount:' is not how a 'Telo.Type' is dispatched — a 'Telo.Type' is never entered, so its kinds write no body key, or extend 'Telo.Mount'"
+    },
+    {
+      "id": "dispatch/component-provide",
+      "extends": "Telo.Component",
+      "key": "provide",
+      "message": "'provide:' is not how a 'Telo.Component' is dispatched — write 'invoke:', or extend 'Telo.Provider'"
+    },
+    {
+      "id": "dispatch/task-invoke",
+      "extends": "Telo.Task",
+      "key": "invoke",
+      "message": "'invoke:' is not how a 'Telo.Task' is dispatched — write 'run:' or 'targets:', or extend 'Telo.Component' or 'Telo.Operation'"
     }
   ]
 }

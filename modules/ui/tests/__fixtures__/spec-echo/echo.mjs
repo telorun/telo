@@ -8,6 +8,6 @@ export const Surface = {
 
 export const Composite = {
   async create(resource) {
-    return { provide: async () => ({ node: resource.node, assets: [] }) };
+    return { invoke: async () => ({ node: resource.node, assets: [] }) };
   },
 };

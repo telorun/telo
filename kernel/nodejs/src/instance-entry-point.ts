@@ -2,12 +2,14 @@ import { RuntimeError, type ResourceInstance } from "@telorun/sdk";
 import type { EntryPoint } from "@telorun/analyzer";
 
 /**
- * The entry point each kernel-created instance is entered through — its kind's
- * role's `entryPoint`, recorded once at the instance-production site. Dispatch
- * is nominal: every dispatch site reads this, never which methods an instance
- * happens to have, so a method beyond the entry point is never called.
+ * The role each kernel-created instance's kind reaches and the entry point it is
+ * entered through — the role's `entryPoint` — recorded once at the
+ * instance-production site. Dispatch is nominal: every dispatch site reads this,
+ * never which methods an instance happens to have, so a method beyond the entry
+ * point is never called; a site deciding whether a target may stand somewhere
+ * reads its role.
  */
-const ENTRY_POINTS = new WeakMap<object, EntryPoint>();
+const ENTRY_POINTS = new WeakMap<object, { readonly entryPoint: EntryPoint; readonly role: string }>();
 
 /** The method each entry point requires of a controller's instance at creation.
  *  `mount` and `none` require nothing: a mount is reached by its holder. */
@@ -22,14 +24,20 @@ const ENTRY_METHODS: Readonly<Record<EntryPoint, string | undefined>> = {
   none: undefined,
 };
 
-export function bindEntryPoint(instance: ResourceInstance, entryPoint: EntryPoint): void {
-  ENTRY_POINTS.set(instance, entryPoint);
+export function bindEntryPoint(instance: ResourceInstance, entryPoint: EntryPoint, role: string): void {
+  ENTRY_POINTS.set(instance, { entryPoint, role });
 }
 
 /** The entry point `instance` is entered through; undefined for an instance no
  *  kernel created. */
 export function entryPointOfInstance(instance: object): EntryPoint | undefined {
-  return ENTRY_POINTS.get(instance);
+  return ENTRY_POINTS.get(instance)?.entryPoint;
+}
+
+/** The role `instance`'s kind reaches; undefined for an instance no kernel
+ *  created. */
+export function roleOfInstance(instance: object): string | undefined {
+  return ENTRY_POINTS.get(instance)?.role;
 }
 
 /**

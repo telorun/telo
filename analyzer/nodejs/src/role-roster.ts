@@ -14,7 +14,9 @@
  * carry `declarable: false`, so no module kind extends them.
  *
  * Everything that would name a role to decide behaviour reads `entryPoint`
- * instead (`takesCallInputs`, `dispatchedAtStart`, `startsArgumentFree`).
+ * instead (`takesCallInputs`, `isDispatched`, `startsArgumentFree`). What a
+ * role's template body may dispatch to is its `dispatchTargets`: the body keys
+ * its kinds write, each accepting its target by kind, as a reference slot does.
  *
  * Shared by `telo check`, the Node kernel and the editor support. The Rust
  * analyzer reads the same entries (`analyzer/rust/src/builtins.rs`).
@@ -33,6 +35,11 @@ const BUILTIN_PREFIX = "Telo.";
 export type EntryPoint = "invoke" | "run" | "start" | "provide" | "call" | "write" | "mount" | "none";
 
 const ENTRY_POINTS: readonly EntryPoint[] = ["invoke", "run", "start", "provide", "call", "write", "mount", "none"];
+
+/** The keys of a template body that name what dispatching the kind enters. */
+export type TemplateDispatchKey = "invoke" | "run" | "targets" | "provide" | "mount";
+
+export const TEMPLATE_DISPATCH_KEYS: readonly TemplateDispatchKey[] = ["invoke", "run", "targets", "provide", "mount"];
 
 export interface RoleRosterEntry {
   /** `Telo.<Name>` — the entry's kind name. */
@@ -53,6 +60,10 @@ export interface RoleRosterEntry {
   /** The roster entry this one extends (`Telo.Executable` for Operation and
    *  Task); undefined for every other entry. */
   readonly parent: string | undefined;
+  /** Each template body key a kind of this role may write → the roster kinds
+   *  its target may be, accepted as a reference slot naming them accepts. Empty
+   *  for a role whose kinds write no body key. */
+  readonly dispatchTargets: Readonly<Partial<Record<TemplateDispatchKey, readonly string[]>>>;
 }
 
 /**
@@ -77,14 +88,55 @@ interface BuiltinDocument {
   throwsAllowed?: unknown;
   observedState?: unknown;
   extends?: unknown;
+  dispatchTargets?: unknown;
 }
 
 function builtinDocuments(): BuiltinDocument[] {
   return BUILTIN_DOCUMENT_FILES.map(([, data]) => data as BuiltinDocument);
 }
 
-const ROSTER: readonly RoleRosterEntry[] = builtinDocuments()
-  .filter((doc) => doc.kind === "Telo.Abstract" && Object.hasOwn(doc, "declarable"))
+const ROSTER_DOCUMENTS = builtinDocuments().filter(
+  (doc) => doc.kind === "Telo.Abstract" && Object.hasOwn(doc, "declarable"),
+);
+
+const ROSTER_NAMES: ReadonlySet<string> = new Set(
+  ROSTER_DOCUMENTS.map((doc) => `${BUILTIN_PREFIX}${String(doc.metadata?.name)}`),
+);
+
+/** A role's `dispatchTargets` as the roster reads it: an object whose keys are
+ *  template body keys, each a non-empty list of roster entries. Anything else is
+ *  a defect in the vocabulary itself. */
+function readDispatchTargets(
+  where: string,
+  role: boolean,
+  value: unknown,
+): Partial<Record<TemplateDispatchKey, readonly string[]>> {
+  if (value === undefined) return {};
+  if (!role) throw new Error(`${where}: 'dispatchTargets' is stated only by a role, one stating 'entryPoint'.`);
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${where}: 'dispatchTargets' maps template body keys to roster kinds; found ${JSON.stringify(value)}.`);
+  }
+  const out: Partial<Record<TemplateDispatchKey, readonly string[]>> = {};
+  for (const [key, kinds] of Object.entries(value)) {
+    if (!TEMPLATE_DISPATCH_KEYS.includes(key as TemplateDispatchKey)) {
+      throw new Error(`${where}: a 'dispatchTargets' key is one of ${TEMPLATE_DISPATCH_KEYS.join(", ")}; found '${key}'.`);
+    }
+    if (
+      !Array.isArray(kinds) ||
+      kinds.length === 0 ||
+      !kinds.every((kind) => typeof kind === "string" && ROSTER_NAMES.has(kind)) ||
+      new Set(kinds).size !== kinds.length
+    ) {
+      throw new Error(
+        `${where}: 'dispatchTargets.${key}' is a non-empty list of distinct roster entries; found ${JSON.stringify(kinds)}.`,
+      );
+    }
+    out[key as TemplateDispatchKey] = kinds as string[];
+  }
+  return out;
+}
+
+const ROSTER: readonly RoleRosterEntry[] = ROSTER_DOCUMENTS
   .map((doc) => {
     const where = `sdk/builtins/${String(doc.metadata?.name)}.json`;
     const role = Object.hasOwn(doc, "entryPoint");
@@ -107,6 +159,7 @@ const ROSTER: readonly RoleRosterEntry[] = builtinDocuments()
       observedState: role ? (doc.observedState as ObservedStateTiming) : undefined,
       description: typeof doc.metadata?.description === "string" ? doc.metadata.description : "",
       parent: typeof doc.extends === "string" ? doc.extends : undefined,
+      dispatchTargets: readDispatchTargets(where, role, doc.dispatchTargets),
     };
   });
 
@@ -270,47 +323,32 @@ export function isStartSlot(kinds: readonly string[], roleOf: (kind: string) => 
   return roles !== undefined && startsArgumentFree(roles);
 }
 
-/** The template body keys a kind entered through `entryPoint` may write: the
- *  one naming the entry it dispatches to. */
-export function templateBodyKeysOf(entryPoint: EntryPoint | undefined): readonly TemplateDispatchKey[] {
-  switch (entryPoint) {
-    case "invoke":
-      return ["invoke"];
-    case "run":
-    case "start":
-      return ["run", "targets"];
-    case "provide":
-      return ["provide"];
-    case "mount":
-      return ["mount"];
-    case "call":
-    case "write":
-    case "none":
-    case undefined:
-      return [];
-  }
+/** The template body keys role `role`'s kinds may write, in
+ *  {@link TEMPLATE_DISPATCH_KEYS} order: the keys of its `dispatchTargets`.
+ *  Empty for a name that is no role. */
+export function dispatchKeysOf(role: string | undefined): readonly TemplateDispatchKey[] {
+  const targets = role === undefined ? undefined : BY_NAME.get(role)?.dispatchTargets;
+  return targets ? TEMPLATE_DISPATCH_KEYS.filter((key) => targets[key] !== undefined) : [];
 }
 
-/** The keys of a template body that name what dispatching the kind enters. */
-export type TemplateDispatchKey = "invoke" | "run" | "targets" | "provide" | "mount";
+/** The roster kinds a template body's `key` accepts as its target under role
+ *  `role`, as written; undefined where the role's kinds write no such key. */
+export function dispatchTargetsOf(role: string | undefined, key: TemplateDispatchKey): readonly string[] | undefined {
+  return role === undefined ? undefined : BY_NAME.get(role)?.dispatchTargets[key];
+}
 
-export const TEMPLATE_DISPATCH_KEYS: readonly TemplateDispatchKey[] = ["invoke", "run", "targets", "provide", "mount"];
+/** Whether a target whose kind reaches role `targetRole` stands where `accepted`
+ *  roster kinds are named — by the one acceptance rule: `targetRole` is one of
+ *  the roles beneath one of them. */
+export function acceptsRole(accepted: readonly string[], targetRole: string): boolean {
+  return accepted.some((kind) => rolesUnder(kind).includes(targetRole));
+}
 
-/** The entry points a template body key's target may be entered through: an
- *  `invoke:` target is invoked, a `run:` target run or started, a `provide:`
- *  target provides or is invoked, a `mount:` target mounted. (`targets:` items
- *  are each judged as a boot entry.) */
-export function bodyTargetEntryPoints(key: "invoke" | "run" | "provide" | "mount"): readonly EntryPoint[] {
-  switch (key) {
-    case "invoke":
-      return ["invoke"];
-    case "run":
-      return ["run", "start"];
-    case "provide":
-      return ["provide", "invoke"];
-    case "mount":
-      return ["mount"];
-  }
+/** `'Telo.Operation'`, `'Telo.Service' or 'Telo.Task'` — kinds a message names,
+ *  each quoted, the last joined by `or`. */
+export function quotedKindList(kinds: readonly string[]): string {
+  const quoted = kinds.map((kind) => `'${kind}'`);
+  return quoted.length <= 1 ? (quoted[0] ?? "") : `${quoted.slice(0, -1).join(", ")} or ${quoted[quoted.length - 1]}`;
 }
 
 /** The declarable roles, comma-separated, as `extends:` diagnostics list them. */

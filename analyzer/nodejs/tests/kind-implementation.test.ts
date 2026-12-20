@@ -58,7 +58,7 @@ describe("a kind's template body keys", () => {
       invoke: ref("r"),
     });
     expect(findings([httpRequestKind, both])).toEqual([
-      ["TEMPLATE_DISPATCH_ROLE_MISMATCH", "invoke", "Telo.Definition/Both: 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Operation'"],
+      ["TEMPLATE_DISPATCH_ROLE_MISMATCH", "invoke", "Telo.Definition/Both: 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Component' or 'Telo.Operation'"],
     ]);
   });
 

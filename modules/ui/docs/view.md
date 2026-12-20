@@ -23,8 +23,8 @@ parameters](conditions.md#query-parameters), or under a [`query`
 node](nodes.md#the-query-node) that node's query's — in the browser, typed from
 each place it is drawn in: a read one of them does not declare is
 `CEL_UNKNOWN_FIELD` naming that place. A view
-whose `content` is switched off by its own `when` provides no node, so the
+whose `content` is switched off by its own `when` answers no node, so the
 node that placed it is left out.
 
-A view is what a kind with no controller provides through — see
+A view is what a kind with no controller is drawn through — see
 [Ui.Composite](composite.md).

@@ -13,7 +13,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Screen }
-capability: Telo.Provider
+extends: U.Composite
 schema:
   type: object
   additionalProperties: false
@@ -27,4 +27,4 @@ resources:
     metadata: { name: listing }
     presentation: !ref presentation
     model: !ref Todo
-provide: !ref listing
+invoke: !ref listing

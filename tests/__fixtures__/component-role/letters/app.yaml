@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+imports: { Letters: ./telo.yaml, Assert: ../../../../modules/assert }
+targets:
+  - { name: welcome, invoke: !ref welcome, inputs: { name: Ada } }
+  - { name: check, invoke: !ref drawn, inputs: { actual: !cel "steps.welcome.result", expected: { html: "<p>Hello, Ada</p>" } } }
+---
+kind: Letters.Letter
+metadata: { name: welcome }
+parts: [{ kind: Letters.Greeting }]
+---
+kind: Assert.Equals
+metadata: { name: drawn }

@@ -1,20 +1,28 @@
 # Ui.Composite
 
-The contract a piece of interface with its own configuration provides through.
-An abstract: `Ui.View`, `Ui.Listing`, `Ui.Form`, `Ui.Filters`,
-`Ui.Chat`, `Ui.SplitView` and `Ui.Component` extend it, and so can a kind of your own.
+A piece of interface with its own configuration.
+An abstract `Telo.Component`: `Ui.View`, `Ui.Listing`, `Ui.Form`, `Ui.Filters`,
+`Ui.Chat`, `Ui.SplitView`, `Ui.TimeSeriesChart` and `Ui.Component` extend it, and
+so can a kind of your own.
 
-A composite provides:
+A component is a part of what is shown: whatever places it calls it, and it is
+never a step, a boot target or a request handler (`telo check` reports
+`REFERENCE_KIND_MISMATCH`). A composite is called once, when whatever places it
+is created, with no arguments, so its fields are evaluated once, when it is
+created itself. A kind with a controller implements `invoke()`; one built from
+other resources writes `invoke:`.
+
+A composite answers:
 
 | Field | |
 | --- | --- |
-| `node` | the `Ui.SpecNode` to draw. Optional: a composite with nothing to show provides none, and whoever placed it leaves it out, exactly like a node whose `when` is false. |
+| `node` | the `Ui.SpecNode` to draw. Optional: a composite with nothing to show answers none, and whoever placed it leaves it out, exactly like a node whose `when` is false. |
 | `assets` | the files a browser must load for it: `{ digest, name, file, mediaType }` each, where `digest` is the hex SHA-256 the file is addressed by, `name` its path below that, and `file` its absolute path on the host. |
 
 ## A composite with no controller
 
-A templated kind provides through a view, so a library ships a ready section
-with no code:
+A templated kind invokes a view, so a library ships a ready section with no
+code:
 
 ```yaml
 kind: Telo.Definition
@@ -32,7 +40,7 @@ resources:
       type: stack
       children:
         - { type: text, text: !cel "self.heading", style: heading }
-provide: !ref view
+invoke: !ref view
 ```
 
 An application then places `{ type: composite, ref: { kind: Banners.Banner, heading: Hello } }`.

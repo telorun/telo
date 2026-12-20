@@ -58,7 +58,9 @@ A YAML stream. The first document is the **root**; every later document is one b
    `Telo.Definition` or `Telo.NeedType`, and no document carries `controllers:` — the root's
    kind says once that the runtime implements every kind in the archive. A fragment reference
    stays a reference; the `throws:` allowlist, derived from the roles, is written out, so the archive states which
-   roles may carry `inherit` / `passthrough`. Each role states its `entryPoint`.
+   roles may carry `inherit` / `passthrough`. Each role states its `entryPoint`, and a role
+   whose kinds write a template body states its `dispatchTargets`: each body key its kinds
+   may write, mapped to the roster kinds that key's target may be.
    The `Telo.CelEnvironment` document's `libraries` properties are derived from the function
    catalog: one per library, admitting each version that exists.
 4. **Closure.** Every `telo://manifest#/$defs/<Name>` the archive holds names an entry of

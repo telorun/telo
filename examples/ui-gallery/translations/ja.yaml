@@ -106,7 +106,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "このページ全体は、各アプリケーションが参照によって配置するビューです。下には、配置する場所にインラインで書かれたビューと、コントローラーを持たないこのサンプル独自のコンポジット種別があります。" }
   - { text: A view declared inline at the node that places it., translation: "配置するノードにインラインで宣言されたビューです。" }
   - { text: A callout, translation: "コールアウト" }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Ui.Composite を拡張してビューを提供する種別として一度だけ宣言され、独自のフィールドを指定して配置されます。" }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Ui.Composite を拡張してビューを描画する種別として一度だけ宣言され、独自のフィールドを指定して配置されます。" }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: "タブ" }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "タブに分けられたコンテンツで、一度に 1 つのタブを表示します。選択したタブはページのアドレスの一部なので、再読み込みや共有リンクで同じタブが開きます。" }
