@@ -8,9 +8,9 @@ metadata:
     work ran on its own schedule.
 imports:
   ScheduledJobs: ..
-  CacheMemory: ../../../modules/cache-memory
-  Timer: ../../../modules/timer
-  Assert: ../../../modules/assert
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.13.0#sha256-aF0CtvNEcNVeRZsNoRftgaEnrBYzIgcwxrOWDv09GQY
+  Timer: oci://ghcr.io/telorun/timer@0.11.0#sha256-MHV_Se-SFsG9vfI2v1CUJgJldmMY61TObHzBbka275o
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 targets:
   - !ref test
 ---

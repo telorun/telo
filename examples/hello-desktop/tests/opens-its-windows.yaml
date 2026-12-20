@@ -6,7 +6,7 @@ metadata:
     Runs `examples/hello-desktop` against a fixture desktop host: the one window at
     `/`, the tray with its menu, and Quit
     ending in a `Host.Quit` request.
-imports: { Test: ../../../modules/test }
+imports: { Test: oci://ghcr.io/telorun/test@0.16.0#sha256-hTNQp0S6x2DLNc7P8xyy935BRp33gyIZHXpzWkjo-jQ }
 targets:
   - !ref wrapperUnderHost
 ---

@@ -20,12 +20,12 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Sql: ../../modules/sql
-  Postgres: ../../modules/postgres
-  Console: ../../modules/console
-  Shell: ../../modules/shell
-  RateLimit: ../../modules/rate-limit
-  Durable: ../../modules/durable-local
+  Sql: oci://ghcr.io/telorun/sql@0.34.0#sha256-qq0dAIMOJtQWbUAaYLpJssv4v1jyjD_Db1Kx1X8tX-k
+  Postgres: oci://ghcr.io/telorun/postgres@0.16.0#sha256-VjBj4-JF0nw_nQNwQOOPLbxV2FaTawUl3fGrS8yeHYQ
+  Console: oci://ghcr.io/telorun/console@0.20.0#sha256-zX81WYpldhyd2iPN92iJqvbTj4UkNnONNPuJBlcwfzE
+  Shell: oci://ghcr.io/telorun/shell@0.14.0#sha256-TqeKsYnZRbt8QrPgX2PrBLFsKu5A3HB8rBxbM53iilg
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
+  Durable: oci://ghcr.io/telorun/durable-local@0.9.0#sha256-R6N4OprX9zmC58x99mzSy91vKTaXVe40YhOSg0Pwosk
   Schema:
     source: ./hub-schema.yaml
     resources:

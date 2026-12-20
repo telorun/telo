@@ -9,11 +9,11 @@ metadata:
     tools reach their tables, that each conversation keeps its own history, and
     that an empty message is refused.
 imports:
-  Run: ../../../../modules/run
-  App: ../../../../modules/app
-  Http: ../../../../modules/http-server
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Http: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   scratchDir:
     env: AI_AGENT_SERVICE_TEST_SCRATCH_DIR

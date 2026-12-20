@@ -14,15 +14,15 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  App: ../../modules/app
-  Http: ../../modules/http-server
-  Jose: ../../modules/jose
-  AuthBearer: ../../modules/auth-bearer
-  Authz: ../../modules/authz
-  ApiKey: ../../modules/api-key
-  Keys: ../../modules/api-key-sqlite
-  SQLite: ../../modules/sqlite
-  KvStoreSql: ../../modules/kv-store-sql
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Http: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  Jose: oci://ghcr.io/telorun/jose@0.3.4#sha256-csZA3DGVTX57imBG7Dd5pommsj0QgXjomlAj3iYcAt8
+  AuthBearer: oci://ghcr.io/telorun/auth-bearer@0.7.0#sha256-KdpqARdbDVNRkBx7yNjm_V_qQi3oDLTQ9Dmn5b_N7Mk
+  Authz: oci://ghcr.io/telorun/authz@0.4.0#sha256-b4imhmkO4zd94GheWmYEAL0SLwSs1oWgG-M7Zgosz1g
+  ApiKey: oci://ghcr.io/telorun/api-key@0.4.0#sha256-1ENxp5g6MwWI-L5pofnQADmDzZ75f22XM4YmP3hncTM
+  Keys: oci://ghcr.io/telorun/api-key-sqlite@0.8.0#sha256-Zex6hW3vzZCQqwk7uCWh-gKH7f5dgp5NjqT88P8OveQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.19.0#sha256-2Gh0QoK-L3fMqQn2FDGK8DsSCcrQPo3T_V7Vksi3roE
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.20.0#sha256-_kBik7KYHDAZeaqlVcl0y8MZ3QRKG7f4C_OBpF2pD3k
 variables:
   jwksUrl:
     env: JWKS_URL

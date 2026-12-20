@@ -10,9 +10,9 @@ metadata:
     only the token the grant produced, so a call that reaches it authenticated
     proves the credential sits on the client.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Server: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   # The DIRECTORY the grants files go in; each run keeps its own file.
   stateRoot:

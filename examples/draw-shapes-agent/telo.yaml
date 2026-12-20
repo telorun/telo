@@ -12,13 +12,13 @@ lang: en
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
-  Http: ../../modules/http-server
-  OpenAI: ../../modules/openai
-  HttpClient: ../../modules/http-client
-  Image: ../../modules/image
-  Fs: ../../modules/fs
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  OpenAI: oci://ghcr.io/telorun/openai@0.27.0#sha256-DgP_xz9wYe5bd8XEKP2GU5bP_xY9bpsS0G1EZiTftTM
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Image: oci://ghcr.io/telorun/image@0.12.2#sha256-YbOd1WoaRpVWGSbgyK8VucfCPHb0rOCzZnKTub65Puo
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  Ui: oci://ghcr.io/telorun/ui@0.21.0#sha256-LRrzAcNuS0mzwo4GOtTItMyibo4t5X1ErT1SC01D4ow
+  UiReact: oci://ghcr.io/telorun/ui-react@0.24.0#sha256-JkudvwP8IpKE9geSs8st547r4sqhX5DeC39WxpZ3BKo
 targets:
   - !ref server
   - name: openUi

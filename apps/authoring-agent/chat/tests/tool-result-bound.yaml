@@ -9,7 +9,7 @@ metadata:
     model received — keeps its first 32768 bytes and ends with the truncation
     marker, and its `output` still holds the file whole.
 imports:
-  Mcp: ../../../../modules/mcp-client
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.20.0#sha256-6mYdlFS2OtzNiKdiB3pc1L3UEffsExiR53Od2FgYZ20
   Chat:
     source: ../
     resources:
@@ -20,9 +20,9 @@ imports:
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
-  App: ../../../../modules/app
-  Stream: ../../../../modules/stream
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   scratch:
     env: CHAT_TEST_TOOL_RESULT_BOUND_SCRATCH

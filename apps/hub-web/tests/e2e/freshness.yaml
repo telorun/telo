@@ -9,11 +9,11 @@ metadata:
     reserved for this test — never seeded, never registered by another test.
     Reads hub-web at http://localhost:8050 and the hub at http://localhost:8040.
 imports:
-  Run: ../../../../modules/run
-  Timer: ../../../../modules/timer
-  HttpClient: ../../../../modules/http-client
-  Html: ../../../../modules/html
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Timer: oci://ghcr.io/telorun/timer@0.11.0#sha256-MHV_Se-SFsG9vfI2v1CUJgJldmMY61TObHzBbka275o
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Html: oci://ghcr.io/telorun/html@0.4.1#sha256-mIkBd8Uaf4838k6dva36RpshdRSVlVHl20iy4kWNW4s
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 targets:
   - !ref freshness_RegisteredModuleAppears
 ---

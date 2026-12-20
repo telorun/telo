@@ -13,12 +13,12 @@ metadata:
     spans are `debug` log records, so the agent boots to its startup warning
     at the default level without writing one.
 imports:
-  Run: ../../../../modules/run
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Shell: ../../../../modules/shell
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Shell: oci://ghcr.io/telorun/shell@0.14.0#sha256-TqeKsYnZRbt8QrPgX2PrBLFsKu5A3HB8rBxbM53iilg
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   scratch:
     env: CHAT_TEST_TURN_TRACING_SCRATCH

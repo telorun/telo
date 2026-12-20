@@ -6,7 +6,7 @@ metadata:
     Runs `examples/hello-cli` with no input set, so every default applies, and
     answers its question the way a person would: wait for the prompt, type, read
     the reply, then close the input.
-imports: { App: ../../../modules/app, Assert: ../../../modules/assert }
+imports: { App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A, Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w }
 targets:
   - !ref app
   - !ref test

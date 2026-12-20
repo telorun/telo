@@ -5,7 +5,7 @@ metadata:
   description: >-
     Supplies the starter's name and greeting by name, as its command line would:
     it must greet without asking and go straight to the command prompt.
-imports: { App: ../../../../modules/app, Assert: ../../../../modules/assert }
+imports: { App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A, Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w }
 targets:
   - !ref app
   - !ref test

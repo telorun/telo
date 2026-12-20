@@ -18,8 +18,8 @@ metadata:
     ten-turn branch completes whole while the retention sweep runs over and
     over beside it.
 imports:
-  Run: ../../../../modules/run
-  Mcp: ../../../../modules/mcp-client
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.20.0#sha256-6mYdlFS2OtzNiKdiB3pc1L3UEffsExiR53Od2FgYZ20
   Chat:
     source: ../
     resources:
@@ -30,13 +30,13 @@ imports:
     variables:
       workspaceDir: !cel "variables.libraryScratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
-  SQLite: ../../../../modules/sqlite
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Sse: ../../../../modules/sse-codec
-  Stream: ../../../../modules/stream
-  Assert: ../../../../modules/assert
+  SQLite: oci://ghcr.io/telorun/sqlite@0.19.0#sha256-2Gh0QoK-L3fMqQn2FDGK8DsSCcrQPo3T_V7Vksi3roE
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Sse: oci://ghcr.io/telorun/sse-codec@0.17.0#sha256-kwpxh1yEZvQzp7n63LLiZC_ZBLVPUHKOc6ayHUkXpnw
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   scratch:
     env: CHAT_TEST_CONVERSATION_BRANCH_SCRATCH

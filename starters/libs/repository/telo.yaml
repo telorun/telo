@@ -32,8 +32,8 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     description: The SQLite file the notes are kept in.
 imports:
-  SQLite: ../../../modules/sqlite
-  SqlRepository: ../../../modules/sql-repository
+  SQLite: oci://ghcr.io/telorun/sqlite@0.19.0#sha256-2Gh0QoK-L3fMqQn2FDGK8DsSCcrQPo3T_V7Vksi3roE
+  SqlRepository: oci://ghcr.io/telorun/sql-repository@0.24.0#sha256-5ieWyVnQ29ake1s8u72hrIOPwNtutdcpfU7BKdY9kXQ
 exports: { resources: [migrate, createNote, findNotes, updateNote, deleteNote] }
 ---
 kind: SQLite.Connection

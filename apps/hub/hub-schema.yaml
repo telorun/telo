@@ -24,9 +24,9 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Sql: ../../modules/sql
-  Postgres: ../../modules/postgres
-  Keys: ../../modules/api-key-postgres
+  Sql: oci://ghcr.io/telorun/sql@0.34.0#sha256-qq0dAIMOJtQWbUAaYLpJssv4v1jyjD_Db1Kx1X8tX-k
+  Postgres: oci://ghcr.io/telorun/postgres@0.16.0#sha256-VjBj4-JF0nw_nQNwQOOPLbxV2FaTawUl3fGrS8yeHYQ
+  Keys: oci://ghcr.io/telorun/api-key-postgres@0.7.0#sha256-smTqiakazz3dMsDUUQaQS_aCt9pxxPCBlGGzjavn_YQ
 resources:
   connection:
     kind: Postgres.Connection

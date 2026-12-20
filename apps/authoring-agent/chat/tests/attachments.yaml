@@ -17,7 +17,7 @@ metadata:
     upload. A branch holds its own copy, so deleting the source removes the
     source's bytes and leaves the branch's readable.
 imports:
-  Mcp: ../../../../modules/mcp-client
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.20.0#sha256-6mYdlFS2OtzNiKdiB3pc1L3UEffsExiR53Od2FgYZ20
   Chat:
     source: ../
     resources:
@@ -31,13 +31,13 @@ imports:
       maxAttachmentBytes: 2000
       maxToolResultBytes: 1200
       maxConversationAttachments: 2
-  App: ../../../../modules/app
-  Stream: ../../../../modules/stream
-  Assert: ../../../../modules/assert
-  HttpClient: ../../../../modules/http-client
-  Multipart: ../../../../modules/multipart
-  Octet: ../../../../modules/octet-codec
-  BlobFs: ../../../../modules/blob-fs
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Multipart: oci://ghcr.io/telorun/multipart@0.5.2#sha256-6W4QV3--q4nNE3FJK40HcBI2SXAzVKbYaCvOZhOd2-c
+  Octet: oci://ghcr.io/telorun/octet-codec@0.14.0#sha256-iidIkdgqCqgVx26NQOSSR6MuBY8PPh9j-qrKFb8FvA8
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.4.0#sha256-x-KfURNaxf_rZHxGNaTDBzT4reew6fnB2nKqz24vCVw
 variables:
   scratch:
     env: CHAT_TEST_ATTACHMENTS_SCRATCH

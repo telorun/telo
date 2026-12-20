@@ -7,10 +7,10 @@ metadata:
     run is stopped while the stand-in payment is in flight; the second continues the
     run and ends with exactly one payment row for the expense.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Timer: ../../../modules/timer
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Timer: oci://ghcr.io/telorun/timer@0.11.0#sha256-MHV_Se-SFsG9vfI2v1CUJgJldmMY61TObHzBbka275o
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   stateRoot:
     env: APPROVAL_EXAMPLE_TEST_DIR

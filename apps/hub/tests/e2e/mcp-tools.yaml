@@ -14,10 +14,10 @@ metadata:
     `find_implementations` / `find_instances` / `list_categories` / `suggest_module_refs` mirror
     the hub's keyed-read HTTP routes as tools.
 imports:
-  Run: ../../../../modules/run
-  McpClient: ../../../../modules/mcp-client
-  Assert: ../../../../modules/assert
-  Yaml: ../../../../modules/yaml
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  McpClient: oci://ghcr.io/telorun/mcp-client@0.20.0#sha256-6mYdlFS2OtzNiKdiB3pc1L3UEffsExiR53Od2FgYZ20
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
+  Yaml: oci://ghcr.io/telorun/yaml@0.11.3#sha256-RTHS1UVs_Nwg01KbW7WiVWHnwgbflJHBmQzbjfzPS8o
 targets:
   - !ref searchResources_ReturnsKindHits
   - !ref searchResources_OmitsWhatSaysNothing

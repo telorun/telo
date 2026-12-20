@@ -18,14 +18,14 @@ metadata:
     one turn in the records route that now finished; a finished turn and a turn
     followed by a later one are refused with their reason, a removed one 410.
 imports:
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Sse: ../../../../modules/sse-codec
-  Stream: ../../../../modules/stream
-  SQLite: ../../../../modules/sqlite
-  RecordStreamSql: ../../../../modules/record-stream-sql
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Sse: oci://ghcr.io/telorun/sse-codec@0.17.0#sha256-kwpxh1yEZvQzp7n63LLiZC_ZBLVPUHKOc6ayHUkXpnw
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.19.0#sha256-2Gh0QoK-L3fMqQn2FDGK8DsSCcrQPo3T_V7Vksi3roE
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.14.0#sha256-z-I-2EDZbliAi6rPNu98DCEX1GJkDGdv7gE4FQ4DOkc
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 variables:
   # This test's own workspace, emptied before each run.
   scratch:

@@ -40,14 +40,14 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  DataModel: ../../../modules/data-model
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  DurableLocal: ../../../modules/durable-local
-  Journal: ../../../modules/durable-journal-file
-  SQLite: ../../../modules/sqlite
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  DataModel: oci://ghcr.io/telorun/data-model@0.6.0#sha256-R6VfqWtbZonW26duY6YCWPpWiHQlMtIqeicUxd0G9bs
+  Ui: oci://ghcr.io/telorun/ui@0.21.0#sha256-LRrzAcNuS0mzwo4GOtTItMyibo4t5X1ErT1SC01D4ow
+  UiReact: oci://ghcr.io/telorun/ui-react@0.24.0#sha256-JkudvwP8IpKE9geSs8st547r4sqhX5DeC39WxpZ3BKo
+  DurableLocal: oci://ghcr.io/telorun/durable-local@0.9.0#sha256-R6N4OprX9zmC58x99mzSy91vKTaXVe40YhOSg0Pwosk
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.11.0#sha256-QhsoKBHUdGHlLx9PnIT7sAnPegcdB7pysIrwhScF9eM
+  SQLite: oci://ghcr.io/telorun/sqlite@0.19.0#sha256-2Gh0QoK-L3fMqQn2FDGK8DsSCcrQPo3T_V7Vksi3roE
+  Console: oci://ghcr.io/telorun/console@0.20.0#sha256-zX81WYpldhyd2iPN92iJqvbTj4UkNnONNPuJBlcwfzE
 targets:
   - !ref migrate
   - !ref resumer

@@ -5,7 +5,7 @@ metadata:
   description: >-
     Presses enter at the question of `examples/hello-cli` without typing an
     answer, and checks that it falls back to its default.
-imports: { App: ../../../modules/app, Assert: ../../../modules/assert }
+imports: { App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A, Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w }
 targets:
   - !ref app
   - !ref test

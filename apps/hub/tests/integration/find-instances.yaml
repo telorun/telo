@@ -17,17 +17,17 @@ metadata:
     developer's database. Run only by the hub's own suite through that command. The embedder is a local stand-in returning a fixed
     three-dimension vector, and the manifest bucket is never read.
 imports:
-  Run: ../../../../modules/run
-  Http: ../../../../modules/http-server
-  Sql: ../../../../modules/sql
-  Postgres: ../../../../modules/postgres
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Http: oci://ghcr.io/telorun/http-server@0.50.1#sha256-wIrq_bfOvGF6PVG-gIyp451vf3Yvq3x1PT8r-J1UcpU
+  Sql: oci://ghcr.io/telorun/sql@0.34.0#sha256-qq0dAIMOJtQWbUAaYLpJssv4v1jyjD_Db1Kx1X8tX-k
+  Postgres: oci://ghcr.io/telorun/postgres@0.16.0#sha256-VjBj4-JF0nw_nQNwQOOPLbxV2FaTawUl3fGrS8yeHYQ
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Embedding: ../../../../modules/embedding
-  OpenAI: ../../../../modules/openai
-  HttpClient: ../../../../modules/http-client
-  VectorStore: ../../../../modules/vector-store
-  VectorStorePgvector: ../../../../modules/vector-store-pgvector
-  Assert: ../../../../modules/assert
+  Embedding: oci://ghcr.io/telorun/embedding@0.12.4#sha256-eQw69oNDiur8o7XM5nWZZDC9jFOBJHv0XcDjMlE7dkI
+  OpenAI: oci://ghcr.io/telorun/openai@0.27.0#sha256-DgP_xz9wYe5bd8XEKP2GU5bP_xY9bpsS0G1EZiTftTM
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.11.4#sha256-26iiC6epfIiovJcpaZM0hB5flFebFfeRq3kBFR40gmU
+  VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.23.0#sha256-qalxZSj9Z0fBpX9f-38mrVnK-UPfNxN-2Y4nRjNC6lU
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
   Schema:
     source: ../../hub-schema.yaml
     resources:

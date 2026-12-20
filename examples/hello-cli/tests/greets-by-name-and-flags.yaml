@@ -5,7 +5,7 @@ metadata:
   description: >-
     Starts `examples/hello-cli` with a name, a repeated flag, a greeting and the
     shout switch supplied by name, and checks the greeting lines it prints.
-imports: { App: ../../../modules/app, Assert: ../../../modules/assert }
+imports: { App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A, Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w }
 targets:
   - !ref app
   - !ref test

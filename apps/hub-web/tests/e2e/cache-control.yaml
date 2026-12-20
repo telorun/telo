@@ -7,8 +7,8 @@ metadata:
     http://localhost:8050: a 200 page, a 404, the sitemap index and a shard,
     and `robots.txt`, compared as one table.
 imports:
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  HttpClient: oci://ghcr.io/telorun/http-client@0.27.0#sha256-eGospPH85tFiSo1aALKXk0ZRbou9Ic5YoK4k5YGExZ8
+  Assert: oci://ghcr.io/telorun/assert@0.25.0#sha256-WlTKYCDrq7gSGdnyt6EF9leOH5MZ7J9OAytRVki7t-w
 targets:
   - !ref cacheControl_MatchesPolicy
 ---

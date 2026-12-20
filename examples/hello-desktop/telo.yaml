@@ -11,9 +11,9 @@ metadata:
 requires: { telo: ">=unreleased" }
 lang: en
 imports:
-  App: ../../modules/app
-  Console: ../../modules/console
-  Desktop: ../../modules/desktop
+  App: oci://ghcr.io/telorun/app@0.10.0#sha256-zkJVtEePnYEnfvFolXOR3w6R-lcSQb3Wu5cEvCUHT5A
+  Console: oci://ghcr.io/telorun/console@0.20.0#sha256-zX81WYpldhyd2iPN92iJqvbTj4UkNnONNPuJBlcwfzE
+  Desktop: oci://ghcr.io/telorun/desktop@0.4.0#sha256--7vQYw23Uhg8vvsvdDYZX2jbSFKuVyqcOHpoxXZK9lg
 ports: { http: { env: PORT, protocol: http } }
 needs:
   desktopHost:

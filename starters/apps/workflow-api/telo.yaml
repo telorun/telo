@@ -26,8 +26,8 @@ metadata:
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
 imports:
-  WorkflowApp: ../../../blueprints/workflow-app
-  CacheMemory: ../../../modules/cache-memory
+  WorkflowApp: oci://ghcr.io/telorun/blueprints/workflow-app@0.11.1#sha256-fLVbuJ4B5ZU0m9Z98U5fv9OADU1yPaTrqwhfPnLLmto
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.13.0#sha256-aF0CtvNEcNVeRZsNoRftgaEnrBYzIgcwxrOWDv09GQY
 targets:
   - !ref app
 ports: { http: { env: PORT, protocol: http, default: 8101 } }
