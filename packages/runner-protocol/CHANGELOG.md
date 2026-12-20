@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+### Added
+* The README says a client applies openUrlPort to URLs printed in a run's output, linking a loopback one only at a port the run has an endpoint for.
+* The session origin's route event and refusals are specified.
+  - A `route` event omits `port` and `app` for the session origin, and a `running` status with a `sessionUrl` is sent only once that origin is routed.
+  - The README names the session-origin refusals that mean not served now: 404 unknown_app, 404 host_unrouted and 502 upstream_unreachable, asked again later and never an ending.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * A request body that fails its schema — a member missing, of the wrong type or unknown, or a body that is not JSON — is 400 validation_failed, naming every failing member by JSON pointer, judged before any meaning refusal; invalid_config is only a refused session config. node_modules, .telo and .git as any path segment are outside the workspace contract in every direction: a read, write or delete naming one is 400 invalid_path and a change set holding one is refused whole (this breaks clients that read or wrote those paths through the workspace routes), pinned by new workspace vectors.

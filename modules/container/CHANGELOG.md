@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * The container docs cover session containers on the Kubernetes driver: the engine a session is given there is a `tcp://` address, and a container runs with no capabilities as a numeric user other than 0, so a `user` that is a name or root is refused and an image that runs only as root does not start.

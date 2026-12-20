@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.2 - 2026-12-20
+### Fixed
+* The documentation's example applications name the resource a boot entry invokes with `!ref`, so they no longer fail `telo check` with `INVALID_REFERENCE`.
+
 ## 0.39.1 - 2026-12-13
 ### Fixed
 * The cancellation sources a controller makes for its own work (a run of tool calls or content resolutions, a draft session, a journal reader or sink, the turn runner's shutdown) run on the kernel's clock, `ctx.clock`, the clock `ctx.now()` reads, instead of the host's real time.

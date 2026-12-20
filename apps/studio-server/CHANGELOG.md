@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+### Added
+* A session is reported `running` only once its origin is routed to its front, and a `route` event with no `port` reports the origin's routing state and why.
+
 ## 0.2.0 - 2026-12-13
 ### Added
 * A session's front accepts each DPoP proof once: a proof it took before is 401 invalid_dpop_proof ("the DPoP proof was used before"). Each nonce remembers the proofs it took while it is accepted and is rotated early once it took 4096, so a flood of proofs keeps the front's memory bounded and costs a client in flight at most one use_dpop_nonce retry; outside that window a proof is refused by its nonce. The control plane's own proofs stay judged by nonce alone.

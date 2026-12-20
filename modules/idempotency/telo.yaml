@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Idempotency
-  version: 0.13.2
+  version: 0.14.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Reliability, Coordination]
@@ -15,7 +15,7 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: Arms its claim renewal on the kernel clock, which an older runtime does not provide, so the controller fails.
 imports: { KvStore: ../kv-store }
 exports: { kinds: [Once] }

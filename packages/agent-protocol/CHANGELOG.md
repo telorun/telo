@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+### Added
+* The fake agent's `Script.session_origin` sets the route state and reason it reports for a running session's origin host.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * A session item's `agent` carries `portEnv`, the variable the agent's port is supplied through.

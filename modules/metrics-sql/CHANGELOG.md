@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A stored series is identified by its name, scope, target and attributes: job (service.namespace/service.name) and instance (service.instance.id) are labels of every series, so two replicas of one service are two series and sum(rate(...)) adds them up, and the resource's other attributes are one target_info series per target. A point attribute named like a label the view fills reads as exported_<name>, and an instrument declaring one is refused. maxSeriesPerMetric counts only series with a point in the last hour, and a Metrics.Write sample's optional job and instance labels name the target it is stored under.

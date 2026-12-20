@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: A localhost link printed in a session run's output now opens the app's address,
-  and one to a port the session does not route is plain text.

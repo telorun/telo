@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: Opening a boot-invoked box's panel pans the canvas, briefly animated, to keep the
-  box fully visible instead of cutting it off.

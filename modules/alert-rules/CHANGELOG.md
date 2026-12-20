@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A new module: scheduled alerting and recording rules over any source answering labelled values, such as a metrics query. Rule groups declared in the manifest are evaluated at aligned instants by any number of replicas under leases, with pending and firing state kept on a rule store across restarts, no-data and error handling, alert limits, and resends to any alert manager.

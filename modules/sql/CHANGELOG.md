@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0 - 2026-12-20
+### Added
+* Requires the telo release that provides the kernel clock its timers run on; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.33.0 - 2026-12-13
 ### Added
 * `SqlConnection.runInNestedTransaction` runs statements in a savepoint of the caller's open transaction (rolled back alone on failure) or in a transaction of its own when none is open, and `isUniqueViolation` reads an engine failure as a unique-index violation; both work on SQLite and PostgreSQL. A block holds the open transaction alone from its savepoint to its release: sibling blocks run one at a time, and any other statement on that transaction runs wholly before or after a block, never inside its savepoint, so a block's rollback never discards a sibling step's write.

@@ -1,5 +1,0 @@
-units:
-  packages/language-server: Fixed
-body: A module whose load or analysis fails answers `telo/viewModel` with an error
-  carrying the reason, and a missing `include:` partial is reported at its entry as
-  `telo check` does.

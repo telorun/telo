@@ -1,5 +1,0 @@
-units:
-  modules/osv: Fixed
-  modules/ai: Fixed
-body: The documentation's example applications name the resource a boot entry invokes
-  with `!ref`, so they no longer fail `telo check` with `INVALID_REFERENCE`.

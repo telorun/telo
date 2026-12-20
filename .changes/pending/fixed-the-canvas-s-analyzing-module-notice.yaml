@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: The canvas's "Analyzing module…" notice shows a spinner and no longer adds that
-  the engine is not analysing the module.

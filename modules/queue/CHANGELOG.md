@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Retries and waits run on the application clock, and !cel retry integers no longer crash the backoff.
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+  - A retry policy's `attempts` and `factor` written as `!cel` integers no longer crash the request's backoff.
+
 ## 0.6.1 - 2026-12-13
 ### Fixed
 * Docs name the transactional enqueue by its new kind, `QueueSql.TransactionalEnqueue`, instead of the removed `QueueSql.Enqueue`.

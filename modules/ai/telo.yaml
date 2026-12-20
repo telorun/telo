@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AI
-  version: 0.39.1
+  version: 0.39.2
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [AI]

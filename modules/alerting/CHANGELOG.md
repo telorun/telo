@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * New alerting module: an alert manager inside the application. Alerting.PostAlerts deduplicates alerts by labels; Alerting.StoredManager routes them through a tree of matchers, groups and paces notifications (groupWait, groupInterval, repeatInterval), mutes them with silences, inhibit rules and time windows read in a time zone, and keeps acknowledgements; Alerting.Receiver delivers each notification through named integrations whose inputs are typed CEL over the notification; Alerting.EscalationPolicy tells more receivers while a group goes unacknowledged; Alerting.Dispatcher delivers at least once, in order, with retries, from any number of replicas over one Alerting.Store. Every change is announced as a domain event inside its transaction.

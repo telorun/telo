@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: GraphLayersSql
-  version: 0.7.0
+  version: 0.8.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage, Data]
@@ -13,7 +13,7 @@ metadata:
     atomically with conflict detection, retained revision history with three-way
     merge, layers pinned to revisions of others, keyset paging and cross-layer
     traversal.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.147.0" }
 imports: { Graph: ../graph, GraphLayers: ../graph-layers, Sql: ../sql }
 exports:
   kinds: [Node, Relationship, CurrentStore, DraftedStore, RevisionedStore]
