@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.13.0 - 2026-12-07
 ### Fixed
 * Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.

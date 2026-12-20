@@ -1,5 +1,0 @@
-units:
-  apps/studio: Fixed
-body: A boot step calling an imported instance now draws that instance on the canvas as
-  a box with its boot badge, labelled by its import alias, instead of leaving the canvas
-  empty.

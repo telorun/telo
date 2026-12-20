@@ -1,5 +1,120 @@
 # Changelog
 
+## 0.48.0 - 2026-12-20
+### Added
+* A reference picked on a canvas box (a connection, an entry of a list of tables) has an Edit button that opens the resource it names.
+* A Studio URL with ?open= is no longer indexed by search engines (X-Robots-Tag and a robots meta tag set noindex), and /robots.txt answers as plain text instead of the app page.
+* The canvas draws inline resources as cards, gains Targets and Exports nodes and template roots, drags steps and cards, the explorer collapses to a rail, and dev builds import checkout modules.
+
+  - Inline resources are drawn as cards inside the slot that holds them; a filled slot shows the name and kind it references.
+  - Steps, targets, mounts and list references are blocks that collapse, reorder and remove, with an add button under each list.
+  - An Application's canvas draws a Targets node and a Library's an Exports node; drag from it to a resource, or a resource onto it, to add a target or export it.
+  - A template's canvas draws its root, and lets you drag inline cards, move body rows, and extract a card to a resources: entry.
+  - Drag a step row into an empty branch such as an if without else, or drag an inline card out of its slot to make it a named resource.
+  - The explorer sidebar collapses to a narrow rail with the Collapse button at its bottom, and stays collapsed across reloads.
+  - A development build imports a checkout module by absolute path (/telo/modules/console) and follows each saved edit to it; Add import adds such hub hits.
+  - A created call starts with an empty inputs map, and a named resource's Move inline button says why when disabled.
+  - The details panel leaves references and lists to the canvas and groups the rest as Call and Step or Resource and Contract; a call's inputs follow its target's contract and cannot be cleared.
+  - Clicking the Targets or Exports title opens no detail panel, since the canvas draws the whole list; a row still opens its own form.
+  - Clicking an if, while, switch, try, throw, rethrow or value step opens its own form, where its condition or expression is a CEL field.
+  - A form shows descriptions behind an info icon and its value-tag dropdown joined to the control; a call's inputs sit open, and CEL fields expand and are coloured as the source view is.
+  - A `!cel` or `!interpolate` value with line breaks is written as a block scalar with \n breaks, and a `!cel` field's trailing whitespace is trimmed when you leave it.
+  - Every optional field holding a value has a Clear button that removes its key, including booleans, which show unset or their default instead of false; an emptied number is unset, not null.
+  - The add menu on a step, target or mount list offers Empty and, on a step list, if/else, while, switch, try/catch, throw, rethrow and value, each written with its missing parts flagged.
+  - The add menu has a filter, and creating a resource opens the Create Resource dialog with search over only the kinds that fit the slot, named and linked or written inline.
+  - The Create Resource dialog has a Built-in chip that lists the platform's own kinds, such as Sequence, Value and the sinks.
+  - A field whose value is a union of shapes (a path or `:memory:`) offers them in a submenu of `value` in its tag menu, not as tabs; clicking `value` selects the open shape.
+  - Boxes nothing connects to Targets or Exports are laid out in columns right of all the others, behind a dashed vertical divider, so they are easy to attach.
+  - A shared box is mirrored by a ghost only at calls whose target is more than one column away; a target in the next column gets a real wire.
+  - Edges into one box run on tracks of their own instead of lying on each other.
+  - The Add target menu no longer lists an "invoke" shape beside Empty and Create new and link it…, since linking or creating already writes the right spelling.
+  - The add menu draws its divider only when a list follows the pinned items, and its Create new items carry no + icon.
+  - A new resource, named or inline, starts with its kind's required constants, lists and objects (steps: []), as the engine states them; a kind with no engine answer starts empty.
+  - A box draws its slots and lists in the order its kind's schema declares them, so a fallback such as the HTTP server's Not Found Handler reads last.
+  - The Create dialog takes built-in kinds from the engine's model of the module's own telo version, so Telo.Sequence starts with steps: []; an engine without them keeps the bundled list.
+  - A list of entries with none yet (mounts, steps) shows a dashed "empty" placeholder above its add button.
+  - A drag lifts a copy of the real card, step or entry and dims its original; drop areas light up for a card or a wire in hand, and a wire shows blue or amber as its drop is valid or not.
+### Fixed
+* A boot step calling an imported instance now draws that instance on the canvas as a box with its boot badge, labelled by its import alias, instead of leaving the canvas empty.
+* A boot step's arguments panel labels its chip with the called kind as written (Console.WriteLine) instead of Telo.Application.
+* A localhost link printed in a session run's output now opens the app's address, and one to a port the session does not route is plain text.
+* Clicking a boot-invoked imported box, or its play badge, opens that boot step's arguments.
+* Opening a boot-invoked box's panel pans the canvas, briefly animated, to keep the box fully visible instead of cutting it off.
+* Signing in no longer leaves Run unavailable or ends the debug stream with invalid_dpop_proof.
+* Signing out of or removing a control plane first suspends its workspace session, and a sign-out that fails leaves the session to Try again.
+* The canvas, module bar, forms, run controls and sessions behave correctly across reloads, removal, reordering, extraction and fitting.
+
+  - Extracting an inline declaration proposes a valid name for its kind, with a numeric suffix (designTokens1, designTokens2) when taken, so one click on Extract succeeds.
+  - Extract to a resource from the detail panel on a template entry adds a named entry to the template's resources instead of moving it out of the template.
+  - A module canvas opens fitted at a readable zoom (24 px margin, at least 60%), clear of the Add resource button and overlays, keeps its viewport per tab, and no longer refits when the dock toggles.
+  - A box just created is revealed below the Add resource button, not under it.
+  - A canvas with a step inside a branch list (steps[0].then[].invoke) draws again, and a card in a list inside an entry is drawn under that list's name and in written order.
+  - A form field under a key holding a dot shows its diagnostics, and a slot under it is filled at that key.
+  - A reference held as a schema to an instance, or in a list's entries, is drawn as a slot with its edge, labelled by the list (Items on a navbar's navigation).
+  - Studio's step and target lists, on the canvas and in the detail panel, no longer flag a reference to an imported instance (Console.readLine) as unresolved.
+  - Removing a list entry or reordering a row draws at once, Undo draws it back at once, and removal shows a Removed toast with Undo, with Remove apart in red.
+  - Every list that takes a new entry has a + on its header opening the Link / Create menu (Add step, named step<N>, on a step list); a trailing + row shows only where an entry with no reference fits.
+  - Targets and Exports nodes add an entry by dragging from anywhere on the node, a + circle or the Add target / Add resource button; the node stays pinned and selecting an entry keeps it visible.
+  - Every Targets row shows its entry kind as a chip; the title opens the list form, a row's name its entry's form, and its arguments action the arguments.
+  - The Targets list form draws each entry as the shape its written value matches, instead of a Reference/Inline toggle.
+  - Adding a reference to a tagged list, such as a navigation entry, writes a valid tagged item, and the form edits arrays of tagged object variants (a navbar's Items, Start, End).
+  - The reference picker names an imported instance by its alias and kind, and a Listen-style object field renders its tagged members in their editor.
+  - Object and map forms keep the entry count clear of Clear, and a reference chip truncates from its end with a full-text tooltip.
+  - The form of a kind that inherits through extends shows the inherited fields (a navbar's Navigation and Size), and no form lists fields a tool writes (readOnly) until they hold a value.
+  - Forms offer !cel on a step's if, when, inputs, timeout and retry, not name or invoke, and on a module's own fields only where Telo reads them; name and description no longer do.
+  - Switching a field to !cel or !interpolate keeps its value as an expression and switching back restores a literal; a !cel scalar such as timeZone opens in its CEL editor.
+  - Editing a call's arguments offers each field the mode the analyzer reads there, and the detail panel's step form offers each called step's typed inputs contract.
+  - The module bar lists every property of the module's schema except the list the canvas draws as a node, hiding release-tooling or unread fields unless set.
+  - The module bar's Time zone, Language and Lifecycle open a control to set the value, and the Metadata form and summary list the keys the file holds, such as title, but no loader stamps or defaults.
+  - The Collapse button grays on hover and keyboard focus while the explorer is expanded.
+  - A hot reload or remount of the editor no longer suspends the workspace's session; only closing it, Edit only or another server does.
+  - A reloaded workspace's session connects, resumes and streams at once, and opening a workspace no longer warns that an application's ports could not be read.
+  - Run right after a page reload, on an app whose telo version is still resolving, or on automatic restart waits for the engine's first analysis and starts instead of failing.
+  - Run pressed right after a reload no longer fails with "The session is running." or "The session is starting."; it waits for the session and starts.
+  - After a reload, a live run shows as the app's run with its output and events; Stop ends it, the run bar and dock show it stopped, and runs cleared from the history stay cleared.
+  - A refused debug stream reads the server's own reason, and a session still coming up no longer shows 'The debug stream of <app> ended … HTTP 404'; it opens when the app is served.
+  - Starting or resuming a session no longer raises a debug-stream toast, and a dropped debug stream reconnects from its last frame.
+  - A module the telo engine cannot analyse shows the reason instead of "Analyzing module…" forever, and Run shows it as the dock's blocker.
+  - The run dock no longer shows a green EXITED 0 beside a failed run: a run whose generation failed reads Failed, with the reason as its tooltip.
+  - The dev server follows a rebuilt telo engine without a restart: it reloads onto the new file and answers 404, not the page HTML, for a stale engine file name.
+  - The telo version menu names a pinned local engine "0.144.0 (local)" after a reload too, not "0.144.0+unreleased" until opened.
+  - Removing, reordering and undoing on the canvas draw in the click's own frame, and only the boxes whose drawing changed re-render; layout runs in a background worker.
+  - The canvas draws each Targets and step entry's call as a full-width slot: a reference shows its name and kind, an inline card overhangs the node's edge, and each slot collapses.
+  - Edits made in quick succession (canvas moves and removals, form edits, undo, redo) all land in order and none overwrites another; Redo draws at once, as Undo does.
+  - The canvas draws a declaration written inline in a type slot (`inputType`, `model`) or at an entry's other sites (a mount's `guard`) as a card in that slot; it was not drawn at all.
+  - The run chip, the run dock's generations and header, and the sidebar's app dot now show one status for a run, including a run stopped before or after a reload.
+  - A run Studio did not see start (adopted after a reload or rebuilt from the session's replay) no longer shows the reload time and "0s", but no time at all.
+  - An adopted run's terminal says "Output from before this page loaded is not shown here." instead of "This run produced no output here."
+  - Closing a workspace and reopening it brings back every open tab, in order, with the same one active, as a page reload does.
+  - Step lists nested in a step (`then`, `else`, `do`, a case) show a small header with an "Add step" `+` that appends into that list.
+  - The Link list of a box's Add step menu no longer offers the box itself.
+  - Slots keyed by a dotted name (`font.body`) are labelled `font.body` instead of `["font.body"]`.
+  - A reference slot in a box (such as `UiReact.App` Pages) shows the kind of what it names instead of "unresolved".
+  - A slot or reference field with nothing to link says "No <Kind> to link here. Import a module that provides one."; on the canvas "Find a module…" opens the add-import search for that kind.
+  - A reference field shows the reference as written (`Console.writeLine`, `todosPage`), with its kind as secondary text.
+  - A step's or target's Inputs in its own form are typed by the called kind's input contract, and a sequence's `with:` is drawn as its list of declarations instead of a text box.
+  - A collapsible field's header keeps its title whole at any inspector width; its description gives way first, and its count never overlaps Clear.
+  - A field label focuses its control for keys holding dots, brackets or quotes (`color.background`), and the control has its accessible name.
+  - Tab rows scroll, field columns shrink and the panel header wraps, so nothing is cut at the inspector's right edge at 320 px.
+  - A new list entry is written in the style of its siblings (flow when they are flow), and editing a value inside a flow map keeps it on one line.
+  - A reference a library's shape writes as `Self.<Kind>` (a Navbar item's Icon) lists that kind's candidates and is named as the open module reaches it (`Ui.Icon`).
+  - A rename of a resource no longer overwrites a canvas or form edit made just before it; it is planned on the latest text, or refused naming the file.
+  - A Source-view edit that changes no value (a comment, spacing) is now saved, and one made while a form edit lands keeps the text you typed and shows a notice naming the file.
+  - Deleting a module, or creating, renaming, moving or deleting files in explorer, runs in order with pending edits; an edit to a file deleted or renamed meanwhile is dropped with a notice naming it.
+  - Kinds imported under another name (Http for HttpServer) show their field titles, typed entry forms and required slots on the canvas.
+  - Emptying a slot no longer leaves an empty optional block behind (notFoundHandler: {}), which the server read as a handler.
+  - A canvas slot nested in an object is labelled by its whole path (Create › To, Edit › To), so two slots no longer read the same.
+  - A canvas node opens its panel only from its header, a row from its name or kind chip; a click on a node's body no longer opens it or moves the view.
+  - A diagnostic on the canvas shows on the step, list entry or inline card it points into, and on the node header only when it points at no block.
+  - Every hint in Studio is a styled tooltip, shown on hover and keyboard focus and on disabled buttons too, instead of the browser's own title tooltip.
+  - A picker line holds no empty remove slot in a box without a list, and the + of an empty step branch lines up with the row's remove button.
+  - The Not on the canvas drawer no longer lists the kinds and instances an import brings (From <module>), which buried the module's own providers and types.
+  - A page a link opens (OpenPage's Page) now orders the layout's columns like any reference, so its target is placed right of its source instead of left, with the edge looping back.
+* The canvas's "Analyzing module…" notice shows a spinner and no longer adds that the engine is not analysing the module.
+* The disabled Run button's tooltip, in the run bar and the sidebar, closes when the pointer leaves and no longer covers the top bar.
+* The import search card ends with a +N more chip, its tooltip listing the hidden matches.
+* The top bar no longer offers Try again while signed out.
+
 ## 0.47.0 - 2026-12-16
 ### Fixed
 * The module graph drawn in a configuration shows the reference slots a named shape declares in some configurations only as that configuration holds them, and draws the callsCoReferrers fan-out there.

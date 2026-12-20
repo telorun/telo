@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - 2026-12-20
+### Added
+* The host routes telo/kindSchema and names engine versions for a picker.
+  - describeEngineVersion(version) is exported: the words a picker shows for an engine identity, "X (local)" for an unreleased build, before any version mark is read.
+  - The router routes telo/kindSchema to an owner's engine advertising experimental.telo.kindSchema and answers supportsKindSchema(owner).
+
 ## 0.9.0 - 2026-12-13
 ### Added
 * Routes telo/knownValues to the engine serving the owner

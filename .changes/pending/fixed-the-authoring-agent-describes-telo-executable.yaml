@@ -1,4 +1,0 @@
-units:
-  apps/authoring-agent: Fixed
-body: The authoring agent describes `Telo.Executable` as a slot accepting any kind whose
-  capability is `Telo.Invocable` or `Telo.Runnable`.

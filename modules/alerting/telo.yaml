@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Alerting
-  version: 0.2.1
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Reliability]
@@ -14,7 +14,7 @@ metadata:
     replicas.
 requires: { telo: ">=0.133.0" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: The dispatcher's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
 # One instance per application, so each event is one event whichever module
 # announces it and whichever handles it.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 - 2026-12-20
+### Added
+* Requires the telo release that provides the kernel clock its timers run on; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.9.0 - 2026-12-07
 ### Added
 * Otlp.MetricSink exports the application's metrics over OTLP/HTTP, as protobuf or JSON, optionally gzipped: batched, retried with backoff and Retry-After, dropping the oldest batch when its buffer is full and counting every drop in telo.sink.dropped.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-20
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.5.0 - 2026-12-07
 ### Added
 * `IdempotencySql.Once` requires any `atomic` zone keyed on the ledger's connection instead of a `Sql.Transaction` zone, so a store's change that enlists that connection satisfies it as a transaction does.

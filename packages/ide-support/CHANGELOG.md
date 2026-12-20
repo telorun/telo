@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Added
+* The editor features answer inherited kind schemas, carry display on templated roots and colour a form field's CEL.
+
+  - KindSchemas answers each kind's inherited, self-contained schema with a content digest; view-model graph kinds carry their inherited capability.
+  - A templated kind's module graph root carries display (the definition's kind and name), and an Invocable or Provider kind's root is its invoke: / provide: slot as one row.
+  - `celFieldSemanticTokens` returns the semantic tokens of one tagged scalar's text, so a form field's CEL is coloured by the builder the source view uses.
+  - A kind: completion on a declaration holding only kind and metadata also inserts the kind's required constants, lists and objects, and KindSchemas answers newDeclaration.
+### Fixed
+* buildViewModel tolerates documents without metadata, and completion works under dotted keys.
+  - `buildViewModel` no longer throws for a module document without `metadata`, and carries a `metadata.name` written as a number as text.
+  - Completion of a call's inputs works under a list whose property name holds a dot.
+* Two imported libraries sharing a metadata.name are now judged apart, and a schema $ref reads the shape its writer means.
+  - Each kind, instance and contract resolves in its own library, and messages still print the name.
+  - A written $ref telo:<Name>/<Type> naming its own library, or one it imports, reads that module's shape when another loaded module shares the name.
+  - A $ref in a template body entry is read where the body is written, so telo://Self/<Type> no longer names the consuming module.
+
 ## 0.146.0 - 2026-12-16
 ### Fixed
 * The module graph drawn in a configuration shows the reference slots a named shape declares in some configurations only as that configuration holds them, and draws the callsCoReferrers fan-out there.

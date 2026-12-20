@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A new module: scheduled alert and recording rules kept in the application's own database — rule groups, saved versions, leases and each series' pending and firing state in two tables, shared by any number of replicas, with a change and the handlers it announces in one transaction.

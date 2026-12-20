@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Timer.Delay waits on the application clock: a host stepping time completes it without real waiting, and a run waiting only on a delay is no longer ended early.
+
 ## 0.10.0 - 2026-11-06
 ### Added
 * `Timer.Delay`'s `duration` input is a `Telo.Duration`: `250ms`, `2s`, `1h30m`, `2d` and `1w` are read, a malformed literal is refused by `telo check`, an integer is milliseconds, and a computed value must be a duration (`!cel "duration(string(ms) + 'ms')"`). Breaking for a `duration` computed as a string. Text with a space before the unit (`5 m`) or around the value is now refused. Requires telo >=0.129.0.
