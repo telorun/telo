@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Added
+* A `capability:` is no longer read as an `extends:` parent when a manifest runs.
+
+  - A zone requirement naming a role accepts the same entry kinds as `telo check`.
+* A step's or boot entry's timeout and retry policy accept !cel, and the Rust kernel refuses them on a boot entry.
+  - A step's or boot entry's timeout and retry policy fields holding !cel are evaluated once, when the step's holder is created; an Application boot entry's at load.
+  - The Rust kernel refuses retry: and timeout: on a boot entry with ERR_UNSUPPORTED_MANIFEST_FEATURE instead of running the entry once, unbounded.
+### Fixed
+* telo run waits for pending timers, targets: durations are read, and dotted keys are named by quoted paths.
+  - A Telo.Application targets: entry's literal durations (timeout: 5s, retry delays) are read as durations instead of being refused with ERR_INVALID_VALUE.
+  - An x-telo-eval property whose name holds a dot or a * is evaluated at that key alone, never at a nested key spelled the same.
+  - telo run no longer ends with "ran out of work" while a step retry backoff, a step timeout: or a ctx.clock timer is pending, and work left armed past Kernel.Stopped keeps nothing alive.
+  - The Rust kernel names a place under a key holding a dot or another reserved character by its quoted concrete path (tokens["font.body"]) in a load refusal.
+  - A boot entry's own `timeout:` now cancels its target and fails the run with ERR_STEP_TIMEOUT, instead of waiting on the target past the deadline.
+  - A load refused with `X_TELO_REF_INVALID_PASSES` names a dotted key quoted (`schema.properties["a.b"]`), and lists an `INVALID_REFERENCE_FORM` under such a key once.
+* Two imported libraries sharing a metadata.name now each run their own kinds and instances at telo run; errors, spans, logs, events, the startup profile and meter scopes still show the name.
+
 ## 0.146.0 - 2026-12-16
 ### Fixed
 * A read-only or missing cache root no longer fails telo module sbom or telo sbom: the layer is read from memory, and a failed write is the warning TELO_CACHE_WRITE_FAILED.

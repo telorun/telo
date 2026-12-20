@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Test
-  version: 0.15.0
+  version: 0.16.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Testing]
@@ -16,7 +16,7 @@ restrictions:
     reason: An older runtime ignores isolation and runs every test in this process.
   - requires: { telo: ">=0.145.0" }
     reason: The controller imports formatRuntimeFailure and runtimeFailureCause from @telorun/sdk, which a runtime without them fails to load.
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: The cancelled-reporters budget runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports: { kinds: [GitHubActionsReporter, JUnitReporter, Reporter, Suite], resources: [SuiteResult] }
 ---

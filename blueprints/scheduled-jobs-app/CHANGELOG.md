@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-20
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.3.0 - 2026-11-11
 ### Added
 * Imports of workspace modules are relative paths in the source tree; the published form is written at release.

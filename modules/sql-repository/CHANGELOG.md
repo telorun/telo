@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 - 2026-12-20
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.22.0 - 2026-12-07
 ### Added
 * Docs: a walkthrough of a REST API over one table, with repository kinds as route handlers.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: QueueSql
-  version: 0.7.0
+  version: 0.8.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Reliability, Coordination]
@@ -15,7 +15,7 @@ requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The controllers ask for the enqueue kinds' schema-root zone with the field-less `ctx.requireZone` and need the engine Schema's `currentInstantPlus`, `instantParameter` and `skipLockedClause` members, all first in 0.129.0."
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: An idle claim's wait runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 migrations:
   QUEUE_SQL_ENQUEUE_RENAMED:

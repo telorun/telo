@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-20
+### Added
+* Rebuilding either image from a checkout reuses the crates its previous build on the same machine compiled, so only what changed is compiled again.
+### Fixed
+* A resumed session is no longer reported running with the previous generation's view: a session's report carries the generation its state was observed at.
+
 ## 0.5.0 - 2026-12-16
 ### Security
 * The agent runs lego 5.10.3, built without CVE-2026-97044, CVE-2026-97047, CVE-2026-97048, CVE-2026-97049 and CVE-2026-97053, which the 5.8.2 it ran carries.

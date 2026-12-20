@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2 - 2026-12-20
+### Fixed
+* The Graph view lists traced invocations when spans carry string ids, and its empty state no longer asks for --inspect.
+
 ## 0.7.1 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

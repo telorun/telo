@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-20
+### Added
+* Requires the telo release that provides the kernel clock its timers run on; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.13.2 - 2026-11-01
 ### Fixed
 * Reformatted the manifest to the canonical layout (short lists and maps in flow style); no change in behaviour.

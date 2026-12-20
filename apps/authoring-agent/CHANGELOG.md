@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0 - 2026-12-20
+### Added
+* The authoring agent knows which step fields take an expression, per call or once at start, and that a step's `name` and `invoke` are literals.
+### Fixed
+* The authoring agent describes `Telo.Executable` as a slot accepting any kind whose capability is `Telo.Invocable` or `Telo.Runnable`.
+
 ## 0.46.0 - 2026-12-13
 ### Added
 * The agent knows role-based access: Authz.Permissions, roles and assignments declared or stored, Authz.RbacPolicy, Authorize and GetEffectivePermissions, the bounded role and assignment operations, Http.Authorization inputs, and x-telo-known-values.

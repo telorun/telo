@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+
 ## 0.15.0 - 2026-12-13
 ### Added
 * A suite takes reporters, called once each when the run ends, also when no tests are found or the run is cancelled, with the run as a Test.SuiteResult: the tests, each failed one with its failure, one-line cause and the last 64 KiB of its output. Test.JUnitReporter writes one JUnit XML file per run (file, a host path or null for none) that GitLab, Jenkins and others show; Test.GitHubActionsReporter annotates failed tests at the failing line, within GitHub's ten annotations per step, and fills the job summary, and writes nothing outside GitHub Actions. A FAIL line carries its cause, a multi-test run repeats every failure under the counts, a failing reporter fails the suite with ERR_TEST_REPORTER_FAILED, and a cancelled suite cancels its running tests and still reports.

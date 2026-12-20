@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: OTLP
-  version: 0.9.0
+  version: 0.10.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability]
@@ -13,7 +13,7 @@ metadata:
     logging, tracing and metrics to any OTel-compatible observability backend.
 requires: { telo: ">=0.144.0" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: Arms its export intervals and request timeouts on the kernel clock, which an older runtime does not provide, so the controller fails.
 exports: { kinds: [Sink, TraceSink, MetricSink] }
 ---

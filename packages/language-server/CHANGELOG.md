@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.147.0 - 2026-12-20
+### Added
+* The engine serves telo/kindSchema, and telo/knownValues reads a path string.
+
+  - Breaking: telo/knownValues reads path as a concrete path string and refuses text off the grammar with InvalidParams.
+  - The engine serves telo/kindSchema (advertised as experimental.telo.kindSchema): each kind's inherited, self-contained schema, with its schemaDigest on moduleGraph.kinds.
+  - telo/kindSchema also answers the declarable Telo.* kinds and carries newDeclaration, the required lists and objects a new declaration starts with.
+### Fixed
+* A module whose load or analysis fails answers `telo/viewModel` with an error carrying the reason, and a missing `include:` partial is reported at its entry as `telo check` does.
+
 ## 0.145.0 - 2026-12-13
 ### Added
 * Serves telo/knownValues: the analyzer's known values at a form field, each with its description

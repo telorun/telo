@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.0 - 2026-12-20
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.31.0 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits run on the application clock, and a failed claim renewal or a run another worker holds is logged as a warning.
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+  - A failed claim renewal of a running workflow is now logged as a warning naming the run, instead of being ignored.
+  - A run another worker already holds is logged as a warning instead of being skipped silently.
+
 ## 0.8.0 - 2026-12-13
 ### Added
 * The module re-exports `durable`'s `Sleep`, `Await` and `Value`; applications import a journal, which re-exports this module's kinds with them.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Crawl
-  version: 0.2.1
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Transport]
@@ -13,7 +13,7 @@ metadata:
     scraping, indexing or extraction.
 requires: { telo: ">=unreleased" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: Its retry backoff runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 imports:
   Queue: ../queue

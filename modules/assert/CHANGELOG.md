@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 - 2026-12-20
+### Added
+* Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.
+### Fixed
+* Waits run on the application clock, and Assert.Manifest reports a failing child teardown.
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host stepping its time drives them, and housekeeping timers never keep a finished app alive.
+  - `Assert.Manifest` now reports a child run whose teardown fails, instead of ignoring the failure.
+
 ## 0.24.0 - 2026-12-13
 ### Added
 * Assert.Manifest takes isolation: process, under which its run deadline ends even a fixture stuck on its thread by ending the fixture's process.

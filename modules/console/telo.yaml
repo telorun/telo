@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Console
-  version: 0.19.7
+  version: 0.20.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability]
@@ -15,7 +15,7 @@ requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.82.0" }
     reason: "Its line reader performs a revertible effect (`ctx.effect(...).perform()`), which kernels before 0.82.0 do not provide."
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.147.0" }
     reason: The spinner's frames run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run while it waits.
 exports:
   kinds: [WriteLine, Write, ReadLine, WriteStream, StreamWait]

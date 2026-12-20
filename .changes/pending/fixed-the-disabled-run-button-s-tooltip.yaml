@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: The disabled Run button's tooltip, in the run bar and the sidebar, closes when the
-  pointer leaves and no longer covers the top bar.

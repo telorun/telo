@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-20
+### Added
+* A session is reported `running` only once its origin is routed to its front, and a `route` event with no `port` reports the origin's routing state and why.
+* Rebuilding either image from a checkout reuses the crates its previous build on the same machine compiled, so only what changed is compiled again.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * A cargo feature test-roots, forwarded to telorun-release-signature, lets a development or CI image trust the committed test roots (the agent's Dockerfile takes a CARGO_FEATURES build argument as the control plane's does); the build refuses it beside TELO_REQUIRE_RELEASE_ROOTS=1.
