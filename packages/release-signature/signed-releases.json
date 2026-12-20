@@ -1,8 +1,20 @@
 [
   {
+    "product": "control-plane",
+    "version": "0.6.0",
+    "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
+    "payload": "sha256:8412c7348e1aafa53629119272934c229f63ee291002c7523de1b1f25854a3c3"
+  },
+  {
     "product": "telo",
     "version": "0.146.1",
     "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
     "payload": "sha256:e80055f164fe80680a10db9d8fc2ed738db36ddd5917034eabda5109a613b416"
+  },
+  {
+    "product": "telo",
+    "version": "0.147.0",
+    "keyid": "c91bef9fd95e6fc4a53007ba4a8ac66195121fd8445a6613c5e1a38844a87908",
+    "payload": "sha256:0901d8f07c6563db8595ef4e93b218f837804feb3c57a6576e0750eb3669e850"
   }
 ]
