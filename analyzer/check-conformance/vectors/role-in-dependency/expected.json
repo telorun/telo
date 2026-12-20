@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "EXTENDS_NOT_DECLARABLE",
       "source": "telo-analyzer",
-      "message": "Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "message": "Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
@@ -25,5 +25,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_NOT_DECLARABLE] Imported library 'RoleLib', reached through import 'Lib': Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_NOT_DECLARABLE] Imported library 'RoleLib', reached through import 'Lib': Telo.Definition/Greeter: 'extends: Telo.Executable' names no role a kind declared in a module can be: Anything a flow can run with call arguments: an operation or a task. A reference slot taking either names this once. It is no lifecycle of its own, so no module kind extends it: a kind extends the role it is. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
 }

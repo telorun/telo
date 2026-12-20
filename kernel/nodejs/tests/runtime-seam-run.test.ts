@@ -77,7 +77,7 @@ extends: Telo.Invokable
 
       expect(await refusedStderr(isolation, memory)).toEqual([
         "Manifest validation failed",
-        "  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Thing: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+        "  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Thing: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
         "",
       ]);
     });

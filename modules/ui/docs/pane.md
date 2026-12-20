@@ -1,7 +1,7 @@
 # Panes
 
 A pane is a piece of chrome: a navigation bar, a navigation column, an account
-menu, a footer of links. `Ui.Pane` is the abstract `Telo.Operation` every pane
+menu, a footer of links. `Ui.Pane` is the abstract `Telo.Component` every pane
 kind extends, and a `pane` node places one:
 
 ```yaml

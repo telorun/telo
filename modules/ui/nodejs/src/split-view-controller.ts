@@ -18,7 +18,7 @@ class SplitView implements ResourceInstance {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const { aside, content } = this.resource;
     const owner = `Ui.SplitView '${this.resource.metadata.name}'`;
     const tree = async (node: AuthoredNode, where: string) =>

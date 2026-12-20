@@ -67,7 +67,7 @@ What every field kind has:
 
 A field kind judges its own fit to the model it is placed in: a rule on the
 field kind itself, for `telo check`, and the same answer from the kind's
-`invoke` when the form is first read. `Ui.Field` is a `Telo.Operation`
+`invoke` when the form is first read. `Ui.Field` is a `Telo.Component`
 taking `{ model }` — the JSON Schema of the record as declared, a property
 written as a reference to a named shape kept as `{ $ref: "telo:<Module>/<Shape>" }`,
 the shape's canonical identity, exactly as the rule condition sees it — and answering

@@ -466,10 +466,12 @@ export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
 // The closed role roster, read from the built-in entries for `telo check`, the
 // kernel and the editor support alike.
 export {
+  acceptsRole,
   answersCaller,
-  bodyTargetEntryPoints,
   builtinKindNames,
   declarableRoles,
+  dispatchKeysOf,
+  dispatchTargetsOf,
   entryPointOf,
   extendsNotDeclarableProblem,
   isDispatched,
@@ -480,12 +482,12 @@ export {
   observedStateOf,
   reportingRoles,
   roleDescription,
+  quotedKindList,
   roleRoster,
   rolesUnder,
   slotRoles,
   startsArgumentFree,
   takesCallInputs,
-  templateBodyKeysOf,
   throwsAllowedRoles,
   TEMPLATE_DISPATCH_KEYS,
 } from "./role-roster.js";

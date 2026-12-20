@@ -34,4 +34,4 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content: { type: text, text: !cel "self.text", visible: !cel "self.visible" }
-provide: !ref view
+invoke: !ref view

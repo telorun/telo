@@ -56,6 +56,7 @@ See [capabilities.md](capabilities.md) for the full specification.
 | `Telo.Task`     | The kernel calls `run()` and awaits it. The work is one-shot.                                                                              |
 | `Telo.Service`  | Started at boot or by a target and kept running; never called.                                                                             |
 | `Telo.Provider` | The instance provides values consumed by other resources. All CEL expressions referencing its outputs are fully expanded at compile time. |
+| `Telo.Component` | The instance is a part of a presentation: the resource holding it places it and calls it with what the placement passes. Never a step, a boot target or a request handler. |
 | `Telo.Mount`    | The instance is attached to a service at a declared prefix or path.                                                                        |
 | `Telo.Sink`     | The runtime writes records to it.                                                                                                          |
 | `Telo.Type`     | A pure shape, never instantiated.                                                                                                          |

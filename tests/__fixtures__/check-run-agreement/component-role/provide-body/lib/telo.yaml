@@ -1,0 +1,11 @@
+# A component is entered by invoke(): a template body under it writes `invoke:`.
+kind: Telo.Library
+metadata: { name: ComponentProvideBody, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Callout }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: view }, value: { html: <p>callout</p> } }
+provide: !ref view

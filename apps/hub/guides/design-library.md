@@ -158,7 +158,7 @@ no emit. `telo check` warns at a handler no emit names.
 
 A `Telo.Definition` registers a kind. Its `extends:` chain ends in one built-in
 role (`Telo.Operation`, `Telo.Task`, `Telo.Service`, `Telo.Provider`,
-`Telo.Mount`, …). A flow slot names `Telo.Executable`; a service that is also
+`Telo.Component`, `Telo.Mount`, …). A flow slot names `Telo.Executable`; a service that is also
 called is two kinds.
 
 | Your kind is… | Use |
@@ -171,7 +171,7 @@ called is two kinds.
 ### Templated composition
 
 The kind declares internal `resources:` and forwards its role's entry point to
-one with `invoke:` (operation), `provide:` (provider), `run:` (task or service)
+one with `invoke:` (operation or component), `provide:` (provider), `run:` (task or service)
 or `mount:` (mount).
 `inputs:` and `result:` are top-level siblings: what is passed to the target,
 and how its answer is reshaped.

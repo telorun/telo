@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: [2026-12-19-roles-are-kind-tree-roots.md]
 packages: [sdk, analyzer, kernel, modules/ui, modules/metrics-ui, modules/crud-ui, modules/alert-rules-ui, modules/alerting-ui, modules/ui-react, examples, apps/studio, apps/authoring-agent, apps/hub]
@@ -24,6 +24,7 @@ None.
 **Added**
 
 - `Telo.Component` — built-in role: a part of a presentation that the resource holding it places and calls. Not under `Telo.Executable`.
+- `dispatchTargets` — key on built-in role entries: per template body key, the kinds that key accepts. Not author-writable.
 
 **Changed**
 
@@ -31,6 +32,7 @@ None.
 - Composite kinds — entered by `invoke()` where they were entered by `provide()`; a templated one writes `invoke:`.
 - The slots holding a composite node's `ref`, a table's component column `cell` and a call's `prompt` — `use: call`.
 - A component at a step, target, route, worker or tool — `REFERENCE_KIND_MISMATCH`, and not offered by their pickers.
+- Template `invoke:`, `run:`, `provide:`, `mount:`, `targets:` — accept by kind: a component's `invoke:` takes a component or an operation; an operation's or provider's body refuses a component.
 
 **Removed**
 

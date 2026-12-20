@@ -12,7 +12,7 @@ class View implements ResourceInstance {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const name = this.resource.metadata.name;
     const resolved = await resolveNode(this.resource.content, this.ctx, `Ui.View '${name}' content`);
     return filledProvided(resolved ?? { assets: [] });

@@ -11,7 +11,9 @@
 //! `declarable: false`, so no module kind extends them.
 //!
 //! Everything that would name a role to decide behaviour reads `entryPoint` instead
-//! ([`takes_call_inputs`], [`is_dispatched`]).
+//! ([`takes_call_inputs`], [`is_dispatched`]). What a role's template body may dispatch to is its
+//! `dispatchTargets`: the body keys its kinds write, each accepting its target by kind, as a
+//! reference slot does.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -85,6 +87,45 @@ pub struct RosterEntry {
     /// The roster entry this one extends (`Telo.Executable` for Operation and Task); none for
     /// every other entry.
     pub parent: Option<String>,
+    /// Each template body key a kind of this role may write, in [`TEMPLATE_DISPATCH_KEYS`] order,
+    /// with the roster kinds its target may be. Empty for a role whose kinds write no body key.
+    pub dispatch_targets: Vec<(&'static str, Vec<String>)>,
+}
+
+/// The keys of a template body that name what dispatching the kind enters.
+pub const TEMPLATE_DISPATCH_KEYS: [&str; 5] = ["invoke", "run", "targets", "provide", "mount"];
+
+/// A role's `dispatchTargets` as the roster reads it: an object whose keys are template body
+/// keys, each a non-empty list of distinct roster entries. Anything else is a defect in the
+/// vocabulary itself, so it panics naming the entry.
+fn read_dispatch_targets(file: &str, role: bool, value: Option<&Value>, roster_names: &HashSet<String>) -> Vec<(&'static str, Vec<String>)> {
+    let Some(value) = value else { return Vec::new() };
+    if !role {
+        panic!("sdk/builtins/{file}: 'dispatchTargets' is stated only by a role, one stating 'entryPoint'");
+    }
+    let map = value
+        .as_object()
+        .unwrap_or_else(|| panic!("sdk/builtins/{file}: 'dispatchTargets' maps template body keys to roster kinds; found {value}"));
+    for key in map.keys() {
+        if !TEMPLATE_DISPATCH_KEYS.contains(&key.as_str()) {
+            panic!("sdk/builtins/{file}: a 'dispatchTargets' key is one of {}; found '{key}'", TEMPLATE_DISPATCH_KEYS.join(", "));
+        }
+    }
+    TEMPLATE_DISPATCH_KEYS
+        .into_iter()
+        .filter_map(|key| {
+            let kinds = map.get(key)?;
+            let list: Vec<String> = kinds
+                .as_array()
+                .filter(|items| !items.is_empty())
+                .and_then(|items| items.iter().map(|item| item.as_str().filter(|kind| roster_names.contains(*kind)).map(str::to_string)).collect())
+                .filter(|list: &Vec<String>| list.iter().collect::<HashSet<_>>().len() == list.len())
+                .unwrap_or_else(|| {
+                    panic!("sdk/builtins/{file}: 'dispatchTargets.{key}' is a non-empty list of distinct roster entries; found {kinds}")
+                });
+            Some((key, list))
+        })
+        .collect()
 }
 
 /// The values a role's `observedState` takes.
@@ -95,9 +136,9 @@ const OBSERVED_STATE_TIMINGS: [&str; 3] = ["dispatch", "init", "none"];
 pub fn role_roster() -> &'static [RosterEntry] {
     static ROSTER: OnceLock<Vec<RosterEntry>> = OnceLock::new();
     ROSTER.get_or_init(|| {
-        builtin_entries()
-            .iter()
-            .filter(|entry| entry.kind == "Telo.Abstract" && entry.declarable.is_some())
+        let roster_entries = || builtin_entries().iter().filter(|entry| entry.kind == "Telo.Abstract" && entry.declarable.is_some());
+        let roster_names: HashSet<String> = roster_entries().map(|entry| entry.name.clone()).collect();
+        roster_entries()
             .map(|entry| {
                 let role = entry.data.get("entryPoint").is_some();
                 let entry_point = role.then(|| {
@@ -132,6 +173,7 @@ pub fn role_roster() -> &'static [RosterEntry] {
                     observed_state,
                     description: entry.description.clone(),
                     parent: entry.data.get("extends").and_then(Value::as_str).map(str::to_string),
+                    dispatch_targets: read_dispatch_targets(entry.file, role, entry.data.get("dispatchTargets"), &roster_names),
                 }
             })
             .collect()
@@ -238,31 +280,32 @@ pub fn is_dispatched(entry_point: Option<EntryPoint>) -> bool {
     matches!(entry_point, Some(EntryPoint::Invoke | EntryPoint::Run | EntryPoint::Start))
 }
 
-/// The keys of a template body that name what dispatching the kind enters.
-pub const TEMPLATE_DISPATCH_KEYS: [&str; 5] = ["invoke", "run", "targets", "provide", "mount"];
-
-/// The template body keys a kind entered through `entry_point` may write: the one naming the
-/// entry it dispatches to.
-pub fn template_body_keys_of(entry_point: Option<EntryPoint>) -> &'static [&'static str] {
-    match entry_point {
-        Some(EntryPoint::Invoke) => &["invoke"],
-        Some(EntryPoint::Run | EntryPoint::Start) => &["run", "targets"],
-        Some(EntryPoint::Provide) => &["provide"],
-        Some(EntryPoint::Mount) => &["mount"],
-        Some(EntryPoint::Call | EntryPoint::Write | EntryPoint::None) | None => &[],
-    }
+/// The template body keys role `role`'s kinds may write, in [`TEMPLATE_DISPATCH_KEYS`] order: the
+/// keys of its `dispatchTargets`. Empty for a name that is no role.
+pub fn dispatch_keys_of(role: Option<&str>) -> Vec<&'static str> {
+    role.and_then(entry).map(|entry| entry.dispatch_targets.iter().map(|(key, _)| *key).collect()).unwrap_or_default()
 }
 
-/// The entry points a template body's dispatch key may enter its target through: `invoke` for
-/// `invoke:`, `run` or `start` for `run:`, `provide` or `invoke` for `provide:`, `mount` for
-/// `mount:`; none for any other key.
-pub fn body_target_entry_points(key: &str) -> &'static [EntryPoint] {
-    match key {
-        "invoke" => &[EntryPoint::Invoke],
-        "run" => &[EntryPoint::Run, EntryPoint::Start],
-        "provide" => &[EntryPoint::Provide, EntryPoint::Invoke],
-        "mount" => &[EntryPoint::Mount],
-        _ => &[],
+/// The roster kinds a template body's `key` accepts as its target under role `role`, as written;
+/// none where the role's kinds write no such key.
+pub fn dispatch_targets_of(role: Option<&str>, key: &str) -> Option<&'static [String]> {
+    role.and_then(entry)?.dispatch_targets.iter().find(|(written, _)| *written == key).map(|(_, kinds)| kinds.as_slice())
+}
+
+/// Whether a target whose kind reaches role `target_role` stands where `accepted` roster kinds are
+/// named — by the one acceptance rule: `target_role` is one of the roles beneath one of them.
+pub fn accepts_role(accepted: &[String], target_role: &str) -> bool {
+    accepted.iter().any(|kind| roles_under(kind).iter().any(|role| role == target_role))
+}
+
+/// `'Telo.Operation'`, `'Telo.Service' or 'Telo.Task'` — kinds a message names, each quoted, the
+/// last joined by `or`.
+pub fn quoted_kind_list(kinds: &[String]) -> String {
+    let quoted: Vec<String> = kinds.iter().map(|kind| format!("'{kind}'")).collect();
+    match quoted.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
     }
 }
 
@@ -321,12 +364,35 @@ mod tests {
     fn names_the_declarable_roles_and_only_those() {
         assert_eq!(
             declarable_roles(),
-            ["Telo.Callable", "Telo.Mount", "Telo.Operation", "Telo.Provider", "Telo.Service", "Telo.Sink", "Telo.Task", "Telo.Type"]
+            ["Telo.Callable", "Telo.Component", "Telo.Mount", "Telo.Operation", "Telo.Provider", "Telo.Service", "Telo.Sink", "Telo.Task", "Telo.Type"]
         );
-        assert_eq!(throws_allowed_roles(), ["Telo.Operation", "Telo.Task"]);
+        assert_eq!(throws_allowed_roles(), ["Telo.Component", "Telo.Operation", "Telo.Task"]);
         let not_declarable: Vec<(&str, bool)> =
             role_roster().iter().filter(|entry| !entry.declarable).map(|entry| (entry.name.as_str(), entry.role)).collect();
         assert_eq!(not_declarable, [("Telo.Executable", false), ("Telo.Template", true)]);
+    }
+
+    #[test]
+    fn states_what_every_role_body_dispatches_to() {
+        for row in vectors()["roster"].as_array().expect("roster") {
+            let name = row["name"].as_str().expect("name");
+            let expected: Vec<(String, Vec<String>)> = row["dispatchTargets"]
+                .as_object()
+                .expect("dispatchTargets")
+                .iter()
+                .map(|(key, kinds)| {
+                    (key.clone(), kinds.as_array().expect("kinds").iter().map(|kind| kind.as_str().expect("kind").to_string()).collect())
+                })
+                .collect();
+            let mut stated: Vec<(String, Vec<String>)> = TEMPLATE_DISPATCH_KEYS
+                .into_iter()
+                .filter_map(|key| dispatch_targets_of(Some(name), key).map(|kinds| (key.to_string(), kinds.to_vec())))
+                .collect();
+            let mut expected = expected;
+            stated.sort();
+            expected.sort();
+            assert_eq!(stated, expected, "{name}");
+        }
     }
 
     #[test]

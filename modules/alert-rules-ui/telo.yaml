@@ -947,4 +947,4 @@ resources:
                 - { type: time, header: Active, value: !cel "row.activeAt" }
                 - { type: time, header: Fired, value: !cel "row.firedAt" }
                 - { type: time, header: Resolved, value: !cel "row.resolvedAt" }
-provide: !ref view
+invoke: !ref view

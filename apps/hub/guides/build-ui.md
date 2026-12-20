@@ -8,20 +8,20 @@ Rules:
 - **No frontend code, and no `JS.Script`.** A screen is declared kinds; a
   component of your own is a library's browser entry.
 - **Exact schemas and `imports:` lines**: the hub's `get_kinds`.
-- **The API comes first.** A screen calls routes, never a database.
+- **The API comes first.** A screen calls routes, not a database.
 
 ## When a screen is the answer
 
-Use `ui` when a person browses, filters, edits records or runs an operation.
+Use `ui` when a person browses, filters, edits or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
 renderer and owns the pages. A **library** for a domain's interface imports
-`ui` alone and exports composites, never a renderer.
+`ui` alone and exports composites (writing `invoke:`), never a renderer.
 
 ## The application
 
-`UiReact.App` is a mount, listed in `Http.Server.mounts` after the API
-mounts it calls:
+`UiReact.App` is a mount, in `Http.Server.mounts` after the API mounts it
+calls:
 
 ```yaml
 kind: Telo.Application
@@ -62,7 +62,7 @@ mounts:
   - { path: /admin, mount: !ref admin }
 ```
 
-`UiReact.App` stays named; a composite used once is inline.
+`UiReact.App` stays named; a one-use composite is inline.
 List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
 "resources.site != null ? resources.site.url : resources.server.status.localUrl"`,
 `site` an optional `Telo.PublicUrl` need (`parameters: { port: http }`).

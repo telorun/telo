@@ -63,7 +63,7 @@ expect:
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Panel/compactPopover: reference at 'compact' → 'Ui.Popover' (role 'Telo.Provider') does not implement 'Ui.ViewportOverlay'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.OpenPage/formAsSurface: reference at 'surface' → 'Ui.Form' (role 'Telo.Provider') does not implement 'Ui.Surface'"
+      message: "Ui.OpenPage/formAsSurface: reference at 'surface' → 'Ui.Form' (role 'Telo.Component') does not implement 'Ui.Surface'"
     - code: SCHEMA_VIOLATION
       message: "Ui.Form/legacyPresentation: / must NOT have additional properties ('presentation' is not allowed)"
     - code: SCHEMA_VIOLATION

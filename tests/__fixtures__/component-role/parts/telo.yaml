@@ -1,0 +1,43 @@
+# A board holds parts that answer what it draws. A part's fields are values
+# known once it is created, except one the kind evaluates per call; it takes no
+# arguments, so the board calls each with `{}`.
+kind: Telo.Library
+metadata:
+  name: Parts
+  version: 1.0.0
+  description: Fixture kinds drawing a board from parts evaluated when they are created.
+exports: { kinds: [Part, Badge, Callout, Board] }
+---
+kind: Telo.Abstract
+metadata: { name: Part, description: A part of a board, drawn with no arguments. }
+extends: Telo.Component
+schema:
+  type: object
+  x-telo-eval: compile
+  properties: { label: { type: string }, note: { type: string, x-telo-eval: runtime } }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: Badge, description: Answers its label, and whether its fields were evaluated when it was created. }
+extends: Self.Part
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Badge]
+---
+kind: Telo.Definition
+metadata: { name: Callout, description: Answers its heading through the value its body holds. }
+extends: Self.Part
+schema: { type: object, properties: { heading: { type: string } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: view }, value: { heading: !cel "self.heading" } }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata: { name: Board, description: Calls each of its parts with no arguments and answers what they drew, in order. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Board]
+schema:
+  type: object
+  required: [parts]
+  additionalProperties: false
+  properties:
+    parts: { type: array, items: { x-telo-ref: { kind: Self.Part, use: call } } }

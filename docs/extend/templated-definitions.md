@@ -26,7 +26,7 @@ A templated definition omits `controllers:` and instead supplies:
 
 | Field | Role |
 |---|---|
-| `extends` | required — the role the instance fulfils (`Telo.Operation`, `Telo.Task`, `Telo.Service`, `Telo.Provider`, `Telo.Mount`), or a `Telo.Abstract` / kind that reaches one |
+| `extends` | required — the role the instance fulfils (`Telo.Operation`, `Telo.Component`, `Telo.Task`, `Telo.Service`, `Telo.Provider`, `Telo.Mount`), or a `Telo.Abstract` / kind that reaches one |
 | `schema` | the kind's config; `self` is typed from it |
 | `inputType` / `outputType` | the invocation contract (operations and tasks) |
 | `resources` | internal sub-resources instantiated per outer instance — the kinds the template composes |
@@ -40,14 +40,18 @@ The dispatch field, `inputs`, and `result` are **top-level siblings** on the def
 
 ### Which key a role takes
 
-A body key is legal only for the role that dispatches it (`TEMPLATE_DISPATCH_ROLE_MISMATCH`):
+A body key is legal only for the role that dispatches it (`TEMPLATE_DISPATCH_ROLE_MISMATCH`), and its target must be one of the kinds that role lists for it (`REFERENCE_KIND_MISMATCH`), judged by kind as a reference slot is:
 
-| Key | Kind's role | Dispatch target's role |
+| Key | Kind's role | Dispatch target |
 |---|---|---|
 | `invoke:` | `Telo.Operation` | an operation |
-| `run:` / `targets:` | `Telo.Task`, `Telo.Service` | a task or a service |
+| `invoke:` | `Telo.Component` | a component or an operation |
+| `run:` | `Telo.Task`, `Telo.Service` | a task or a service |
+| `targets:` | `Telo.Task`, `Telo.Service` | an operation, a task or a service |
 | `provide:` | `Telo.Provider` | a provider or an operation |
 | `mount:` | `Telo.Mount` | a mount |
+
+A component is invoked as an operation is, yet an operation's `invoke:`, a provider's `provide:` and a `targets:` list refuse it: a drawn part is only ever called by what holds it.
 
 A `Telo.Type` is a shape, never entered, so its kinds write no body key and need no controller.
 

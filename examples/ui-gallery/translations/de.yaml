@@ -109,7 +109,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "Diese ganze Seite ist eine Ansicht, die jede Anwendung per Referenz platziert. Darunter eine Ansicht, die direkt dort geschrieben ist, wo sie platziert wird, und eine eigene Kompositionsart dieses Beispiels, die keinen Controller hat." }
   - { text: A view declared inline at the node that places it., translation: "Eine direkt im platzierenden Knoten deklarierte Ansicht." }
   - { text: A callout, translation: Ein Hinweiskasten }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Einmal als Art deklariert, die Ui.Composite erweitert und eine Ansicht bereitstellt, und mit eigenen Feldern platziert." }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Einmal als Art deklariert, die Ui.Composite erweitert und eine Ansicht zeichnet, und mit eigenen Feldern platziert." }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: Tabs }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "Inhalt in Tabs, jeweils ein Tab. Der gewählte Tab ist Teil der Seitenadresse, sodass ein Neuladen oder ein geteilter Link ihn wieder öffnet." }

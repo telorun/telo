@@ -138,7 +138,8 @@ A **message** is one operation of the controller contract: either a lifecycle
 entry point the kernel calls on a controller, or an operation a controller may
 ask of the kernel while inside one. The set is the closure of that contract over
 the built-in roles — `Telo.Service`, `Telo.Task`, `Telo.Operation`,
-`Telo.Provider`, `Telo.Mount`, `Telo.Sink`, `Telo.Callable` — and the operations
+`Telo.Component`, `Telo.Provider`, `Telo.Mount`, `Telo.Sink`, `Telo.Callable` —
+and the operations
 the normative specifications in §0.4 already define, plus the host-provided
 facilities a controller reads.
 
@@ -641,7 +642,7 @@ candidate and fetching its bytes happen before this message and are not part of
 the protocol.
 
 **Dispatch is nominal.** Each built-in role declares an `entryPoint` — `invoke`
-(`Telo.Operation`), `run` (`Telo.Task`), `start` (`Telo.Service`), `provide`
+(`Telo.Operation`, `Telo.Component`), `run` (`Telo.Task`), `start` (`Telo.Service`), `provide`
 (`Telo.Provider`), `call` (`Telo.Callable`), `write` (`Telo.Sink`), `mount`
 (`Telo.Mount`) or `none` (`Telo.Type`, `Telo.Template`, never entered) — and the
 kernel enters a kind only
@@ -649,7 +650,11 @@ through that of the role its `extends:` chain reaches. A method a controller
 exposes beyond it MUST NOT be called. A controller that does not implement its
 role's entry point MUST be refused at creation with
 `ERR_CONTROLLER_ENTRY_POINT_MISSING`. A kernel that does not host a role MUST
-refuse it with `ERR_ROLE_UNSUPPORTED`.
+refuse it with `ERR_ROLE_UNSUPPORTED`. The entry point says only how a kind is
+entered; where it may stand is decided by kind: a `Telo.Component` is entered as
+an operation is, and stands only at a slot naming it, never at a step or a boot
+target, and a template body's dispatch key takes the kinds its role's roster
+entry lists for it (`dispatchTargets`).
 
 | `entryPoint` | method | required at creation | takes caller arguments | answers |
 |---|---|---|---|---|

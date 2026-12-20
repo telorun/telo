@@ -124,9 +124,15 @@ import {
   buildPublishedProps,
   diagnoseObservedStateAccess,
 } from "./observed-state.js";
-import { canonicalKindName, isResolvedReference, printKind } from "@telorun/analyzer";
+import { canonicalKindName, isResolvedReference, printKind, rolesUnder } from "@telorun/analyzer";
 import { handleOfInstance } from "./resource-handle.js";
 import { stepBodyCompilePlaces, stepBodyPatterns } from "./step-body-compile-places.js";
+
+/** `a 'Telo.Operation' or a 'Telo.Task'` — the roles a refusal names, each quoted, the last joined by `or`. */
+function rolesPhrase(roles: readonly string[]): string {
+  const quoted = roles.map((role) => `a '${role}'`);
+  return quoted.length <= 1 ? (quoted[0] ?? "") : `${quoted.slice(0, -1).join(", ")} or ${quoted[quoted.length - 1]}`;
+}
 
 export { resourceKey };
 
@@ -2659,7 +2665,7 @@ export class EvaluationContext implements IEvaluationContext {
     throw this.refusedDispatch(
       new RuntimeError(
         "ERR_RESOURCE_NOT_INVOKABLE",
-        `${shown} extends '${role ?? "<no role>"}', which ${entryPoint === undefined || entryPoint === "none" ? "the kernel never enters" : `is entered through ${entryPoint}`} — a call enters a 'Telo.Operation' or a 'Telo.Task'.`,
+        `${shown} extends '${role ?? "<no role>"}', which ${entryPoint === undefined || entryPoint === "none" ? "the kernel never enters" : `is entered through ${entryPoint}`} — a call enters ${rolesPhrase(rolesUnder("Telo.Executable"))}.`,
       ),
       caller,
       ctx,

@@ -77,7 +77,7 @@
           "name": "Seed"
         }
       },
-      "message": "Telo.Definition/Seed: 'invoke:' is not how a 'Telo.Task' is dispatched — write 'run:' or 'targets:', or extend 'Telo.Operation'",
+      "message": "Telo.Definition/Seed: 'invoke:' is not how a 'Telo.Task' is dispatched — write 'run:' or 'targets:', or extend 'Telo.Component' or 'Telo.Operation'",
       "range": {
         "end": {
           "character": 16,
@@ -92,5 +92,5 @@
       "source": "telo-analyzer"
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [TEMPLATE_DISPATCH_ROLE_MISMATCH] Imported library 'LegacyLib', reached through import 'Lib': Telo.Definition/Seed: 'invoke:' is not how a 'Telo.Task' is dispatched — write 'run:' or 'targets:', or extend 'Telo.Operation'"
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [TEMPLATE_DISPATCH_ROLE_MISMATCH] Imported library 'LegacyLib', reached through import 'Lib': Telo.Definition/Seed: 'invoke:' is not how a 'Telo.Task' is dispatched — write 'run:' or 'targets:', or extend 'Telo.Component' or 'Telo.Operation'"
 }

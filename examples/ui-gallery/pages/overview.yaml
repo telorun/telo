@@ -264,7 +264,7 @@ content:
               ref:
                 kind: UiGallery.Callout
                 heading: A callout
-                body: Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.
+                body: Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.
                 tone: accent
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: overview.yaml, anchor: composites } } }
 

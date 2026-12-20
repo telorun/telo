@@ -543,4 +543,4 @@ resources:
                 - { type: time, header: Time, value: !cel "row.time" }
                 - { header: Trace id, value: !cel "row.traceId" }
                 - { header: Trace, value: !cel "row.traceHref" }
-provide: !ref view
+invoke: !ref view

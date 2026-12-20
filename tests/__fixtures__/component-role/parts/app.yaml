@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: PartsBoard, version: 1.0.0 }
+imports: { Parts: ./telo.yaml, Assert: ../../../../modules/assert }
+variables: { greeting: { env: PARTS_GREETING, type: string, default: Hello } }
+targets:
+  - { name: board, invoke: !ref board }
+  - name: check
+    invoke: !ref drawn
+    inputs:
+      actual: !cel "steps.board.result"
+      expected:
+        drawn:
+          - { label: Hello, labelAtCreation: true, noteAtCall: true, note: "Hello!" }
+          - { heading: Welcome }
+---
+kind: Parts.Badge
+metadata: { name: badge }
+label: !cel "variables.greeting"
+note: !cel "variables.greeting + '!'"
+---
+kind: Parts.Callout
+metadata: { name: callout }
+heading: !cel "'Wel' + 'come'"
+---
+kind: Parts.Board
+metadata: { name: board }
+parts: [!ref badge, !ref callout]
+---
+kind: Assert.Equals
+metadata: { name: drawn }

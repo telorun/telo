@@ -111,7 +111,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "Вся эта страница — представление, которое каждое приложение размещает по ссылке. Ниже — представление, записанное прямо там, где оно размещено, и собственный составной вид этого примера, у которого нет контроллера." }
   - { text: A view declared inline at the node that places it., translation: "Представление, объявленное прямо в узле, который его размещает." }
   - { text: A callout, translation: Выноска }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Объявлена один раз как вид, который расширяет Ui.Composite и предоставляет представление, и размещена с собственными полями." }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Объявлена один раз как вид, который расширяет Ui.Composite и рисует представление, и размещена с собственными полями." }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: Вкладки }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "Содержимое на вкладках, по одной вкладке за раз. Выбранная вкладка входит в адрес страницы, поэтому перезагрузка или отправленная кому-то ссылка снова её открывает." }

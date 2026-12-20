@@ -73,6 +73,7 @@ it participates in the lifecycle, and which slots will accept it:
 | `Telo.Task` | `run()` | One-shot jobs: migrations, test suites |
 | `Telo.Operation` | `invoke(inputs)` | Handlers, queries, sequences — things you call |
 | `Telo.Provider` | `init()`, optional `provide()` | Configuration, secret and value sources |
+| `Telo.Component` | `invoke(inputs)` | Pages, panes, fields, columns — parts of a presentation its holder places and calls; never a step or a boot target |
 | `Telo.Callable` | `call(args)`, synchronous | Functions reached from CEL by module name (`Self.fn(x)`) |
 | `Telo.Mount` | mounted into a service | HTTP routers, middleware |
 | `Telo.Sink` | `write(record)`, `flush()` | Log sinks — record-stream destinations |

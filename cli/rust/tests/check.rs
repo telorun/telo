@@ -471,7 +471,7 @@ const VERDICTS: &str = "analyzer/nodejs/tests/__fixtures__/dependency-verdicts";
 /// own line.
 fn role_line() -> String {
     format!(
-        "{VERDICTS}/capability/telo.yaml:8:10  error  Telo.Definition/Gadget: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.  EXTENDS_NOT_DECLARABLE"
+        "{VERDICTS}/capability/telo.yaml:8:10  error  Telo.Definition/Gadget: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.  EXTENDS_NOT_DECLARABLE"
     )
 }
 

@@ -87,7 +87,7 @@ class Chat implements ResourceInstance {
     return nodes;
   }
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const resource = this.resource;
     const owner = `Ui.Chat '${resource.metadata.name}'`;
     const source = this.ctx.resolveRef(resource.source, isConversationSource, () => `'source' of ${owner}`, "Ui.ConversationSource");

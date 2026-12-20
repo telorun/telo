@@ -161,7 +161,9 @@ form makes one submit write and what follows it is one list. See
 
 ## Asking first
 
-`prompt` holds a `Ui.Prompt`, inline or by `!ref`:
+`prompt` holds a `Ui.Prompt`, inline or by `!ref`. It is a `Telo.Component`,
+called once with no arguments when whatever places the call is created, so its
+fields are evaluated once:
 
 | Field | | |
 | --- | --- | --- |

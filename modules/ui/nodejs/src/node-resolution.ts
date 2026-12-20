@@ -85,7 +85,7 @@ export async function resolveNode(
       () => `'ref' of the composite node at ${where}`,
       "Ui.Composite",
     );
-    const provided = await composite.provide();
+    const provided = await composite.invoke({});
     // A composite with nothing to show is left out, like a node switched off.
     if (!provided.node) return undefined;
     return { node: placed(provided.node, node), assets: provided.assets };

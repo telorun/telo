@@ -1,0 +1,14 @@
+{
+  "kind": "Telo.Abstract",
+  "metadata": {
+    "name": "Component",
+    "description": "A part of a presentation — a page, a pane, a form field, a table column — that the resource holding it places and calls with what the placement passes. The runtime enters it through invoke() and checks its input and output contracts at every call; it answers its share of what the holder draws, and is never a step, a boot target or a request handler."
+  },
+  "entryPoint": "invoke",
+  "declarable": true,
+  "throwsAllowed": true,
+  "observedState": "dispatch",
+  "dispatchTargets": {
+    "invoke": ["Telo.Component", "Telo.Operation"]
+  }
+}

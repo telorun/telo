@@ -1,0 +1,22 @@
+# A drawn part is no operation: a step and a boot target refuse it.
+kind: Telo.Application
+metadata: { name: ComponentAtStep, version: 1.0.0 }
+targets:
+  - !ref flow
+  - { name: drawn, invoke: !ref card }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: draw }, value: { html: <p>card</p> } }
+invoke: !ref draw
+---
+kind: Self.Card
+metadata: { name: card }
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - { name: draw, invoke: !ref card }

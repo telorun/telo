@@ -19,7 +19,7 @@ type TimeSeriesChartResource = RuntimeResource & {
 class TimeSeriesChart implements ResourceInstance {
   constructor(private readonly resource: TimeSeriesChartResource) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const { series, label, from, to, mode, stacked, format, unit, zoom } = this.resource;
     return filledProvided({
       node: {

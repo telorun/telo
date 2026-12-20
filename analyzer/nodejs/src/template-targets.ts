@@ -2,7 +2,7 @@ import { localRefName } from "./ref-sentinel-target.js";
 import { isExpansionSentinel, isRefSentinel } from "@telorun/templating";
 import { isResolvedReference } from "./resolved-reference.js";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
-import { entryPointOf, isDispatched } from "./role-roster.js";
+import { acceptsRole, dispatchTargetsOf, quotedKindList } from "./role-roster.js";
 
 /**
  * A templated `Telo.Definition`'s `targets:` — the entries its instance STARTS,
@@ -17,8 +17,9 @@ import { entryPointOf, isDispatched } from "./role-roster.js";
  * emitting either. The expanded body is what is read: an inline target is
  * hoisted into `resources:` under its generated identity
  * (`hoistInlineTargets`, `template-expansion.ts`) and its item becomes the
- * reference to it, judged here by its kind's role. Read on the written
- * definition, a construct is left to the expansion that decides it.
+ * reference to it. Each item's kind is held to the kinds the defining role's
+ * `dispatchTargets.targets` lists, by the one acceptance rule. Read on the
+ * written definition, a construct is left to the expansion that decides it.
  *
  * One reader, shared by `telo check` and the kernel, so the two refuse the same
  * manifests with the same words. Browser-safe.
@@ -71,12 +72,16 @@ export function templateTargetsOf(definition: Record<string, unknown>): Template
 export function templateTargetProblems(
   definition: Record<string, unknown>,
   nearest?: (name: string, candidates: string[]) => string | undefined,
-  /** The role of an inline target's kind, read in the defining module's scope;
-   *  absent, an inline target's kind is not judged. */
+  /** The role of a target's kind, read in the defining module's scope; absent,
+   *  no target's kind is judged. */
   roleOf?: (kind: string) => string | undefined,
   /** The entries the body declares as written, which a message lists and a
    *  suggestion names; by default the entries it holds. */
   written?: readonly string[],
+  /** The definition's own role, whose `dispatchTargets.targets` an item's kind
+   *  is held to; a role not yet known, or one whose kinds write no `targets:`,
+   *  judges no item's kind. */
+  definingRole?: string,
 ): TemplateTargetProblem[] {
   const raw = definition.targets;
   if (raw === undefined || raw === null) return [];
@@ -103,7 +108,21 @@ export function templateTargetProblems(
   }
 
   const entries = Array.isArray(definition.resources) ? definition.resources : [];
+  const accepted = dispatchTargetsOf(definingRole, "targets");
+  /** The refusal of a target at `path` declaring or naming `kind`, or nothing. */
+  const kindProblem = (path: string, kind: string, verb: "declares" | "names"): TemplateTargetProblem | undefined => {
+    const found = accepted ? roleOf?.(kind) : undefined;
+    if (found === undefined || acceptsRole(accepted!, found)) return undefined;
+    return {
+      code: "REFERENCE_KIND_MISMATCH",
+      path,
+      message:
+        `'${path}' ${verb} a ${printWrittenKind(kind, kindScopeOf(definition))}, which extends '${found}', not ` +
+        `${quotedKindList(accepted!)} — a target is entered when the instance runs.`,
+    };
+  };
   const names: string[] = [];
+  const kindOfEntry = new Map<string, string>();
   let anyDynamic = false;
   for (const entry of entries) {
     const metadata = (entry as { metadata?: { name?: unknown; xTeloOrigin?: unknown } } | undefined)
@@ -114,8 +133,11 @@ export function templateTargetProblems(
     // A choice or a family names its declaration on its tag: read on the
     // written definition, that name is an entry the expansion declares.
     const name = metadata?.name;
-    if (typeof name === "string") names.push(name);
-    else if (name !== undefined) anyDynamic = true;
+    if (typeof name === "string") {
+      names.push(name);
+      const kind = (entry as { kind?: unknown }).kind;
+      if (typeof kind === "string") kindOfEntry.set(name, kind);
+    } else if (name !== undefined) anyDynamic = true;
   }
 
   raw.forEach((item, index) => {
@@ -123,17 +145,8 @@ export function templateTargetProblems(
     // A choice or a repeat is judged in the expansion that decides it.
     if (isExpansionSentinel(item)) return;
     if (isResolvedReference(item) || isInlineTarget(item)) {
-      const kind = (item as { kind: string }).kind;
-      const found = roleOf?.(kind);
-      if (found !== undefined && !isDispatched(entryPointOf(found))) {
-        problems.push({
-          code: "REFERENCE_KIND_MISMATCH",
-          path,
-          message:
-            `'${path}' declares a ${printWrittenKind(kind, kindScopeOf(definition))}, which extends '${found}', not ` +
-            `'Telo.Executable' or 'Telo.Service' — a target is entered when the instance runs.`,
-        });
-      }
+      const problem = kindProblem(path, (item as { kind: string }).kind, isResolvedReference(item) ? "names" : "declares");
+      if (problem) problems.push(problem);
       return;
     }
     if (!isRefSentinel(item)) {
@@ -147,6 +160,12 @@ export function templateTargetProblems(
       return;
     }
     const name = localRefName(item);
+    const entryKind = kindOfEntry.get(name);
+    if (entryKind !== undefined) {
+      const problem = kindProblem(path, entryKind, "names");
+      if (problem) problems.push(problem);
+      return;
+    }
     if (names.includes(name) || anyDynamic) return;
     const listed = (written ?? names).filter((each) => each !== name);
     const suggestion = nearest?.(name, listed);

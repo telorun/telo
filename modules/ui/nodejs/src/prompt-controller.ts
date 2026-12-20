@@ -11,11 +11,11 @@ export interface PromptSpec {
 }
 
 export interface PromptInstance {
-  provide(): Promise<PromptSpec>;
+  invoke(inputs: Record<string, never>): Promise<PromptSpec>;
 }
 
 export function isPrompt(candidate: unknown): candidate is PromptInstance {
-  return typeof (candidate as Partial<PromptInstance> | null)?.provide === "function";
+  return typeof (candidate as Partial<PromptInstance> | null)?.invoke === "function";
 }
 
 type PromptResource = RuntimeResource & {
@@ -28,7 +28,7 @@ type PromptResource = RuntimeResource & {
 export async function create(resource: PromptResource, ctx: ResourceContext): Promise<ResourceInstance & PromptInstance> {
   const owner = `Ui.Prompt '${resource.metadata.name}'`;
   return {
-    async provide() {
+    async invoke() {
       const schema = modelSchema(resource.model, ctx, owner);
       const { fields, groups } = await enteredFields(schema, declaredModel(resource.model, ctx, owner), resource.fields, resource.groups, ctx, owner, "model");
       return { schema, fields, groups, size: resource.size ?? null };

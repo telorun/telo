@@ -1,0 +1,20 @@
+# A provider's `provide:` takes a provider or an operation, never a drawn part.
+kind: Telo.Library
+metadata: { name: ComponentProvideTarget, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Component
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Telo.Value, metadata: { name: draw }, value: { html: <p>card</p> } }
+invoke: !ref draw
+---
+kind: Telo.Definition
+metadata: { name: Source }
+extends: Telo.Provider
+schema: { type: object, properties: {} }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+resources:
+  - { kind: Self.Card, metadata: { name: card } }
+provide: !ref card

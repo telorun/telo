@@ -5176,7 +5176,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/scoped-kind-document-choice.yaml",
       "path": "then.with[0].extends",
-      "message": "Telo.Definition 'scoped': 'extends' target 'Telo.Nope' is not a built-in kind. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type. (when variables.flag1 is true)",
+      "message": "Telo.Definition 'scoped': 'extends' target 'Telo.Nope' is not a built-in kind. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true

@@ -124,6 +124,8 @@ CLOSED set:
 `Telo.Operation` (invoke(inputs): called, answers outputs), `Telo.Task` (run,
 one-shot), `Telo.Service` (init + run, long-lived, never called),
 `Telo.Provider` (init, optional provide() of a value; no run),
+`Telo.Component` (invoke(inputs): a drawn part — page, pane, field, column —
+its holder places and calls; never a step, a boot target or a request handler),
 `Telo.Mount` (mounted into a service), `Telo.Type` (pure schema),
 `Telo.Sink` (a record stream the runtime writes to directly),
 `Telo.Callable` (a function called from CEL).
@@ -132,7 +134,15 @@ definition never extends it or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
 There is no `capability:` key and no `Telo.Invocable` / `Telo.Runnable`: write
 `extends: Telo.Operation` / `extends: Telo.Task`. The kernel enters a kind only
 through its role's method, so something both long-running and called is TWO
-kinds. A task takes NO arguments and answers NOTHING: a non-empty `inputs:`
+kinds. Where a kind may STAND is decided by kind: a component is invoked like an
+operation, yet a step, a target or a slot naming `Telo.Operation` /
+`Telo.Executable` refuses it (`REFERENCE_KIND_MISMATCH`); a slot holding one
+names its kind (or its abstract) with `use: call`. A template body's dispatch key
+takes the kinds its role allows: an operation's `invoke:` an operation, a
+component's `invoke:` a component or an operation, a provider's `provide:` a
+provider or an operation, a task's or service's `run:` / `targets:` a task, a
+service (and in `targets:` an operation); a component's body writes `invoke:`,
+never `provide:` (`TEMPLATE_DISPATCH_ROLE_MISMATCH`). A task takes NO arguments and answers NOTHING: a non-empty `inputs:`
 whose target is a task is `REFERENCE_KIND_MISMATCH` (`{}` or omitted is fine),
 its `steps.<name>.result` is `null`, and a resource that needs arguments or
 answers something is a `Telo.Operation`. A concrete kind needs `controllers:`, an inherited controller or a
@@ -227,7 +237,7 @@ Provider's config, such as a database-access fulfilment's URL members:
 That read orders `pg` first; two Providers reading each other at startup are
 `DEPENDENCY_CYCLE`. A service's or task's status there is still
 `OBSERVED_STATE_IN_STARTUP_FIELD` — read it in a step's `inputs:` instead. A `with:` member's own fields cannot read a sibling in `resources` at all; read it in the sequence's steps.
-Only a service, task, operation or provider kind may declare `status:`: a
+Only a service, task, operation, component or provider kind may declare `status:`: a
 `Telo.Mount`, `Telo.Sink`, `Telo.Type` or `Telo.Callable` is never dispatched,
 so its `status:` (own or inherited) is `OBSERVED_STATE_UNREPORTED`.
 A `Telo.Abstract` may declare `status:` to mandate what its
@@ -5618,6 +5628,12 @@ unaffected.)
 
 Where to start:
 
+  - Everything `ui` draws — page, page layout, pane, listing layout, table
+    column, filter, form field, `Ui.Prompt` and every composite (`Ui.View`,
+    `Ui.Listing`, `Ui.Form`, …) — is a `Telo.Component`: name it only where a
+    `ui` or renderer slot holds it, never at a step, a target or a route. A
+    composite kind of your own is `extends: Ui.Composite` with
+    `invoke: !ref <view>` over its `resources:` (never `provide:`).
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
     and edit presses and delete), `Ui.Form` (an object property is entered by a

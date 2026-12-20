@@ -102,7 +102,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
   "severity": 1,
   "code": "EXTENDS_NOT_DECLARABLE",
   "source": "telo-analyzer",
-  "message": "Imported library 'CapLib', reached through import 'Lib': Telo.Definition/M: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+  "message": "Imported library 'CapLib', reached through import 'Lib': Telo.Definition/M: 'extends: Telo.Template' names no role a kind declared in a module can be: The lifecycle of a document that declares rather than runs: an application, a library, an import, a kind or a need type. Read by the kernel while it loads a module, never instantiated, and reserved for the built-in vocabulary — a kind declared in a module never takes this role. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
   "data": {
    "filePath": "telo.yaml",
    "path": "imports.Lib",

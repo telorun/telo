@@ -8,5 +8,9 @@
   "entryPoint": "run",
   "declarable": true,
   "throwsAllowed": true,
-  "observedState": "dispatch"
+  "observedState": "dispatch",
+  "dispatchTargets": {
+    "run": ["Telo.Service", "Telo.Task"],
+    "targets": ["Telo.Executable", "Telo.Service"]
+  }
 }

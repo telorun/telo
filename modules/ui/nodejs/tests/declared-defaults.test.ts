@@ -46,6 +46,9 @@ const ctx = { resolveRef: (value: unknown) => value, lookupSchema: () => undefin
 const resource = (config: Schema = {}) => ({ kind: "Ui.Fixture", metadata: { name: "fixture" }, ...config }) as never;
 const provided = async (controller: { create: (...args: any[]) => Promise<any> }, config?: Schema): Promise<Schema> =>
   (await controller.create(resource(config), ctx)).provide();
+/** What a composite answers its holder, which calls it with no arguments. */
+const drawn = async (controller: { create: (...args: any[]) => Promise<any> }, config?: Schema): Promise<Schema> =>
+  (await controller.create(resource(config), ctx)).invoke({});
 
 const facts = (filters: Schema[] = [], model: Schema = { type: "object", properties: {} }) => ({
   model,
@@ -95,7 +98,7 @@ describe("a default the manifest declares", () => {
 
   it("is what a filter bar carries for a policy member, a field member and a state member left out", async () => {
     const bar = (policy?: Schema) =>
-      provided(FiltersController, {
+      drawn(FiltersController, {
         source: source(
           "/api/todos",
           facts([{ property: "text", operator: "contains" }], { type: "object", properties: { text: { type: "string" } } }),
@@ -206,7 +209,7 @@ describe("a default the manifest declares", () => {
       resource({ source: { basePath: "/api/chat", spec: async () => ({ operations: [] }) }, show: { copy: undefined }, composer: { actions: undefined } }),
       shapes,
     );
-    const { node } = await chat.provide();
+    const { node } = await (chat as unknown as { invoke(inputs: object): Promise<{ node: Schema }> }).invoke({});
     const { show, composer } = defaultsOf(declared("Chat"));
     expect({ show: node.show, composer: node.composer }).toEqual({ show, composer });
     const button = await (await IconButtonController.create(resource({ label: undefined }), ctx)).provide();
@@ -226,12 +229,12 @@ describe("a default the manifest declares", () => {
     });
     expect(filled.toggle).toEqual({ type: "icon", icon: null, label: "hidden", size: null });
     expect(filled.compact).toBeNull();
-    const { node } = await provided(SplitViewController, { aside: written, content: empty });
+    const { node } = await drawn(SplitViewController, { aside: written, content: empty });
     expect(node.aside).toEqual({ ...filled, actions: [], content: { ...empty, press: null, fill: false } });
   });
 
   it("is what a listing carries for a member left out", async () => {
-    const { node } = await provided(ListingController, {
+    const { node } = await drawn(ListingController, {
       source: source("/api/todos"),
       model: { type: "object", properties: {} },
       pageSize: undefined,
@@ -248,7 +251,7 @@ describe("a default the manifest declares", () => {
 
   it("is a table layout's with nothing listed, for a listing that names no layout", async () => {
     const model = { type: "object", properties: { id: { type: "string" }, title: { type: "string" } } };
-    const listing = (layout?: unknown) => provided(ListingController, { source: source("/api/todos"), model, layout });
+    const listing = (layout?: unknown) => drawn(ListingController, { source: source("/api/todos"), model, layout });
     const table = await TableLayoutController.create(resource({ columns: undefined }), ctx);
     expect(JSON.stringify((await listing()).node)).toBe(JSON.stringify((await listing(table)).node));
   });
@@ -281,7 +284,7 @@ describe("a default the manifest declares", () => {
 
   it("is what a form carries for a member left out: the declared lifecycle, no key and no starting record", async () => {
     const collection = { ...facts(), schemas: { create: { type: "object", properties: {} } } };
-    const { node } = await provided(FormController, {
+    const { node } = await drawn(FormController, {
       model: { type: "object", properties: {} },
       record: { source: source("/api/todos", collection) },
     });
@@ -294,7 +297,7 @@ describe("a default the manifest declares", () => {
     const to = { provide: async () => ({ type: "navigate", href: "/new" }) };
     const model = { type: "object", properties: {} };
     const listing = async (config: Schema) =>
-      (await provided(ListingController, { model, source: source("/api/todos"), ...config })).node;
+      (await drawn(ListingController, { model, source: source("/api/todos"), ...config })).node;
     const both = await listing({ create: { to }, edit: { to } });
     expect(both.create).toEqual({ to: await to.provide(), label: { set: "Ui.Translations", key: "create" } });
     expect(both.edit).toEqual({ to: await to.provide(), label: { set: "Ui.Translations", key: "edit" } });

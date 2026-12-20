@@ -372,7 +372,7 @@ class Filters implements ResourceInstance {
     private readonly ctx: ResourceContext,
   ) {}
 
-  async provide(): Promise<Provided> {
+  async invoke(): Promise<Provided> {
     const owner = `Ui.Filters '${this.resource.metadata.name}'`;
     const { basePath, collection, relations } = await sourceAt(this.resource.source, this.ctx, owner);
     const schema = collection.model;

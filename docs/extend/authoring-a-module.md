@@ -192,6 +192,7 @@ The instance implements the method the kind's role is entered by:
 | `Telo.Operation` | `invoke(inputs, ctx?)` | request handlers, queries |
 | `Telo.Task` | `run(ctx?)` | one-shot tasks, pipelines |
 | `Telo.Provider` | `init?()` + `provide()` | config / secret / value sources |
+| `Telo.Component` | `invoke(inputs, ctx?)` | parts of a presentation (pages, panes, fields) its holder places and calls |
 | `Telo.Service` | `init()` + `run()` | long-lived servers, pools |
 | `Telo.Mount` | mounted into a Service | HTTP APIs, middleware |
 | `Telo.Sink` | `write(record)` + `flush()` / `close()` | log and trace record destinations |

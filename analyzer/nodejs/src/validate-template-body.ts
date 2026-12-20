@@ -7,7 +7,7 @@ import { nearestName } from "./nearest-name.js";
 import { describeValue, KIND_AS_TEXT, scopeEntryKindProblem, writesNonTextKind } from "./document-kind-refusal.js";
 import { visitManifest } from "./manifest-visitor.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { effectiveContractField, kindRole, type DefResolver } from "./extends-resolution.js";
+import { definitionKind, effectiveContractField, kindRole, type DefResolver } from "./extends-resolution.js";
 import { templateTargetProblems } from "./template-targets.js";
 import { bodyTargetProblem } from "./template-dispatch-role.js";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -33,11 +33,9 @@ import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
-/** The four slots a `Telo.Definition` names its dispatch target in. Dispatch is
- *  nominal: the kernel enters a target only through its role's entry point, so
- *  an `invoke:` target is an operation, a `run:` target a task or a service, a
- *  `provide:` target a provider or an operation and a `mount:` target a mount
- *  (`bodyTargetEntryPoints`). */
+/** The four slots a `Telo.Definition` names its dispatch target in. Each takes
+ *  the kinds its definition's role lists for it in `dispatchTargets`
+ *  (`bodyTargetProblem`). */
 const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
 
 /**
@@ -58,8 +56,8 @@ const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
  *    `!ref` is looked up verbatim, so a CEL-named sibling is one nothing can name;
  *  - a dispatch slot is `!ref <entry>` naming an entry
  *    (`TEMPLATE_DISPATCH_UNKNOWN`); the legacy spellings are deprecated rather
- *    than refused, since published artifacts carry them; the target's role is
- *    entered through the slot's entry point (`REFERENCE_KIND_MISMATCH`).
+ *    than refused, since published artifacts carry them; the target's kind is
+ *    one the definition's role lists for the slot (`REFERENCE_KIND_MISMATCH`).
  *
  * A reference INSIDE an entry — at a reference slot of the entry's kind, a
  * step's `invoke:`, an expression at or above a slot — is judged by the
@@ -202,6 +200,10 @@ export function validateTemplateBody(
       const target = definitionOf(kind);
       return target ? kindRole(target, resolveDef) : undefined;
     };
+    const definition = m as unknown as ResourceDefinition;
+    const definingRole =
+      registry.effectiveKindOf(registry.resolve(definitionKind(definition)!))?.role ??
+      kindRole(definition, resolveDef);
 
     // --- dispatch slots ---
     for (const slot of DISPATCH_SLOTS) {
@@ -228,6 +230,7 @@ export function validateTemplateBody(
         const problem = bodyTargetProblem(
           slot,
           value.source,
+          definingRole,
           role,
           targetDefinition !== undefined && effectiveContractField(targetDefinition, resolveDef, "outputType") != null,
         );
@@ -250,7 +253,7 @@ export function validateTemplateBody(
     }
 
     // --- targets: the entries a run starts ---
-    for (const problem of templateTargetProblems(m as Record<string, unknown>, nearestName, roleOf, written)) {
+    for (const problem of templateTargetProblems(m as Record<string, unknown>, nearestName, roleOf, written, definingRole)) {
       report(
         problem.code,
         problem.path,

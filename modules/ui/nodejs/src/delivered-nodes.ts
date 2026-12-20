@@ -1,5 +1,5 @@
 import { canonicalTypeSchemaId, type DataValidator, type InvokeContext, type ResourceContext } from "@telorun/sdk";
-import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
+import { isComposite, mergeAssets, type AssetFile, type CompositeInstance, type SpecNode } from "./composite.js";
 import { filledNode } from "./fill-marking.js";
 import {
   deliveredMenu,
@@ -198,13 +198,6 @@ function refuse(node: SpecNode, reason: string, invalid: Invalid): SpecNode {
   );
 }
 
-interface Providing {
-  provide(): Promise<{ node?: SpecNode; assets: AssetFile[] }>;
-}
-
-const provides = (candidate: unknown): candidate is Providing =>
-  typeof (candidate as Providing | null)?.provide === "function";
-
 /** Where a tree's resources are numbered: each composite and each
  *  call in `placed`, each pane in `panes`. */
 interface Numbering {
@@ -213,7 +206,7 @@ interface Numbering {
   panes: PaneInstance[];
   queries: QuerySpec[];
   query(ref: unknown, where: string): QuerySpec;
-  composite(ref: unknown, where: string): Providing;
+  composite(ref: unknown, where: string): CompositeInstance;
   pane(ref: unknown, where: string): PaneInstance;
 }
 
@@ -320,7 +313,7 @@ export class RequestNodes {
       panes: [],
       queries: [],
       query: (ref, at) => queryOf(ref, ctx, `${where}${at}`),
-      composite: (ref, at) => ctx.resolveRef(ref, provides, () => `'ref' of the composite node at ${where}${at}`, "Ui.Composite"),
+      composite: (ref, at) => ctx.resolveRef(ref, isComposite, () => `'ref' of the composite node at ${where}${at}`, "Ui.Composite"),
       pane: (ref, at) => ctx.resolveRef(ref, isPane, () => `'ref' of the pane node at ${where}${at}`, "Ui.Pane"),
     };
     const tree = withCompositesNumbered(authored, numbering, "");
@@ -328,7 +321,7 @@ export class RequestNodes {
     const composites: (SpecNode | null)[] = [];
     const assets: AssetFile[][] = [];
     for (const instance of numbering.placed) {
-      const provided = await (instance as Providing).provide();
+      const provided = await (instance as CompositeInstance).invoke({});
       assets.push(provided.assets);
       composites.push(
         provided.node === undefined

@@ -11,20 +11,23 @@ export function withoutLocations(value) {
   return kept;
 }
 
-// Reads a provider, so a manifest test can assert on what it provides, its
-// expressions' locations left out unless `locations` asks for them.
+// Reads a provider or a component, so a manifest test can assert on what it
+// provides or draws, its expressions' locations left out unless `locations`
+// asks for them.
 export const Read = {
   async create(resource) {
     return {
       invoke: async () => {
-        const provided = await resource.source.provide();
+        const { source } = resource;
+        // `invoke` first: a part is read through the method its holders call.
+        const provided = await (typeof source.invoke === "function" ? source.invoke({}) : source.provide());
         return resource.locations === true ? provided : withoutLocations(provided);
       },
     };
   },
 };
 
-// Invokes a page or any invocable and returns its answer, expression locations left out
+// Invokes an operation or a component and returns its answer, expression locations left out
 // unless `locations` asks for them.
 export const Invoke = {
   async create(resource) {

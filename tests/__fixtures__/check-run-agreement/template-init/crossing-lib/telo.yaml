@@ -10,8 +10,8 @@ schema:
   type: object
   properties: { mode: { type: string, enum: [x, y], x-telo-eval: compile } }
 resources:
-  - { kind: Http.Api, metadata: { name: api }, routes: [] }
-targets: [!ref api]
+  - { kind: Telo.Value, metadata: { name: ready }, value: true }
+targets: [!ref ready]
 ---
 kind: Self.Holder
 metadata: { name: shared }

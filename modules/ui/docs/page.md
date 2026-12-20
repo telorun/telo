@@ -1,7 +1,7 @@
 # Ui.Page
 
 One page of an application: its address, its optional title and its nodes. A
-`Telo.Operation`: a renderer's application lists it, routes the page's path to
+`Telo.Component`: a renderer's application lists it, routes the page's path to
 it, and invokes it once per request with the request; the page answers with
 its nodes as delivered for that request. A page draws its own nodes and
 nothing else: the chrome around it — a header, a sidebar, a footer — is the
@@ -122,7 +122,7 @@ text's values, an address's parameters, a query's `url`, a listing's
 ## Created once, invoked per request
 
 Every composite the page places is resolved when the page is created: what it
-provides is judged against [`Ui.SpecNode`](nodes.md) once and stands for every
+answers is judged against [`Ui.SpecNode`](nodes.md) once and stands for every
 request, and one that is not valid is replaced by an `error` node
 (`ERR_UI_NODE_INVALID`) and logged. A pane the page places in its own tree is
 invoked per request instead, and one inside a composite once, with the

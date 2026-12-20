@@ -1,4 +1,4 @@
-/** The contract every `Ui.Composite` provides: the node a renderer draws and
+/** What every `Ui.Composite` answers: the node a renderer draws and
  *  the files a browser must load for it. */
 
 export type SpecNode = { type: string } & Record<string, unknown>;
@@ -20,11 +20,11 @@ export interface Provided {
 }
 
 export interface CompositeInstance {
-  provide(): Promise<Provided>;
+  invoke(inputs: Record<string, never>): Promise<Provided>;
 }
 
 export function isComposite(candidate: unknown): candidate is CompositeInstance {
-  return typeof (candidate as CompositeInstance | null)?.provide === "function";
+  return typeof (candidate as CompositeInstance | null)?.invoke === "function";
 }
 
 /** One list, each file once. */

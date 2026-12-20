@@ -7,8 +7,11 @@ import type {
   ResourceInstance,
 } from "@telorun/sdk";
 import {
+  acceptsRole,
   celEvalModeAt,
   celEvalSites,
+  dispatchTargetsOf,
+  quotedKindList,
   declaredCelViewAt,
   declaredViewPaths,
   implicitEvalSites,
@@ -31,6 +34,7 @@ import {
   type ReachSite,
   type NamedShapeLookup,
   type EffectiveKind,
+  type TemplateDispatchKey,
 } from "@telorun/analyzer";
 import {
   hostValueOf,
@@ -41,7 +45,7 @@ import {
 } from "@telorun/sdk";
 import { refSentinelTarget } from "@telorun/sdk";
 import { expansionBody, expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
-import { entryPointOfInstance } from "../../instance-entry-point.js";
+import { entryPointOfInstance, roleOfInstance } from "../../instance-entry-point.js";
 import { celSelfView } from "../../evaluation-context.js";
 import {
   provenanceAlong,
@@ -389,10 +393,16 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         return entry;
       };
 
-      const roleError = (entry: any, target: string, slot: string, expected: string): Error => {
+      // A body key accepts its target by kind — the kinds the definition's role
+      // lists for the key — whatever entry point the target is entered through.
+      const definingRole = refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.role;
+      const refuseTargetKind = (entry: any, target: string, slot: Exclude<TemplateDispatchKey, "targets">): void => {
         const targetKind = (entry?.resource?.kind ?? "<unknown-kind>") as string;
-        const targetRole = refPositions.effectiveKindOf(definingContext.getDefinition?.(targetKind))?.role;
-        return new RuntimeError(
+        const targetRole = entry?.instance ? roleOfInstance(entry.instance) : undefined;
+        const accepted = dispatchTargetsOf(definingRole, slot) ?? [];
+        if (targetRole !== undefined && acceptsRole(accepted, targetRole)) return;
+        const expected = quotedKindList(accepted);
+        throw new RuntimeError(
           "ERR_REFERENCE_KIND_MISMATCH",
           `Template '${resource.metadata.name}': '${slot}:' target '${targetKind}/${target}' ` +
             `extends '${targetRole ?? "<no role>"}', not ${expected}. Update '${slot}:' to name a ` +
@@ -717,9 +727,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           invoke: async (inputs: any, invokeCtx?: InvokeContext) => {
             const invokeTarget = requireTarget(invokeTargetName(), "invoke");
             const entry = dispatchEntry(invokeTarget, "invoke");
-            if (entryPointOfInstance(entry.instance) !== "invoke") {
-              throw roleError(entry, invokeTarget, "invoke", "'Telo.Operation'");
-            }
+            refuseTargetKind(entry, invokeTarget, "invoke");
             await startObserving();
             const invokeInputs =
               body.inputs != null ? expand(body.inputs, { self: celSelfView(declaredSelf()), inputs }) : inputs;
@@ -736,10 +744,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           run: async (invokeCtx?: InvokeContext) => {
             const runTarget = requireTarget(runTargetName(), "run");
             const entry = dispatchEntry(runTarget, "run");
-            const entryPoint = entryPointOfInstance(entry.instance);
-            if (entryPoint !== "run" && entryPoint !== "start") {
-              throw roleError(entry, runTarget, "run", "'Telo.Task' or 'Telo.Service'");
-            }
+            refuseTargetKind(entry, runTarget, "run");
             await startObserving();
             await childContext.run(runTarget, invokeCtx);
           },
@@ -765,6 +770,8 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           provide: async () => {
             const provideTarget = requireTarget(provideTargetName(), "provide");
             const entry = dispatchEntry(provideTarget, "provide");
+            refuseTargetKind(entry, provideTarget, "provide");
+            // The entry point chooses how an accepted target is entered.
             const entryPoint = entryPointOfInstance(entry.instance);
             let raw: unknown;
             if (entryPoint === "invoke") {
@@ -785,7 +792,12 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
               }
               raw = await (entry.instance as { provide: () => Promise<unknown> }).provide();
             } else {
-              throw roleError(entry, provideTarget, "provide", "'Telo.Operation' or 'Telo.Provider'");
+              throw new RuntimeError(
+                "ERR_REFERENCE_KIND_MISMATCH",
+                `Template '${resource.metadata.name}': 'provide:' target ` +
+                  `'${entry?.resource?.kind ?? "<unknown-kind>"}/${provideTarget}' is entered through ` +
+                  `${entryPoint ?? "nothing"}, and 'provide:' enters a target through invoke() or provide().`,
+              );
             }
             if (body.result == null) return raw;
             return expand(body.result, { self: celSelfView(declaredSelf()), result: raw });
@@ -800,9 +812,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
           register: (...args: unknown[]) => {
             const mountTarget = requireTarget(mountTargetName(), "mount");
             const entry = dispatchEntry(mountTarget, "mount");
-            if (entryPointOfInstance(entry.instance) !== "mount") {
-              throw roleError(entry, mountTarget, "mount", "'Telo.Mount'");
-            }
+            refuseTargetKind(entry, mountTarget, "mount");
             const mountable = entry.instance as { register?: (...args: unknown[]) => unknown };
             if (typeof mountable.register !== "function") {
               throw new RuntimeError(

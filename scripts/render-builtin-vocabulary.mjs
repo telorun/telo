@@ -12,8 +12,9 @@
 // named at. Every other field is copied unchanged, so the derived entry is the source
 // entry with its marker resolved. The role roster — the built-in `Telo.Abstract`
 // entries carrying `declarable`, a role being one that states its `entryPoint` — is
-// checked here: an entry point is one of the closed set, and every role states when
-// it reports observed state.
+// checked here: an entry point is one of the closed set, every role states when
+// it reports observed state, and a role's `dispatchTargets` maps template body keys
+// to roster entries.
 //
 // From the same derivation it renders the ARCHIVE — the `Telo.Builtins` YAML
 // stream `kernel/specs/builtin-vocabulary.md` specifies, the bytes a telo release
@@ -117,9 +118,30 @@ const roster = documents
 const ENTRY_POINTS = ["invoke", "run", "start", "provide", "call", "write", "mount", "none"];
 // When a resource of a role reports observed state: every role states it.
 const OBSERVED_STATES = ["dispatch", "init", "none"];
+// The keys of a template body that name what dispatching a kind enters.
+const DISPATCH_KEYS = ["invoke", "run", "targets", "provide", "mount"];
+const ROSTER_NAMES = new Set(roster.map((data) => `Telo.${data.metadata.name}`));
 for (const data of roster) {
-  if (!Object.hasOwn(data, "entryPoint")) continue;
   const where = `sdk/builtins/${data.metadata.name}.json`;
+  if (Object.hasOwn(data, "dispatchTargets")) {
+    const targets = data.dispatchTargets;
+    if (!Object.hasOwn(data, "entryPoint")) fail(`${where}: 'dispatchTargets' is stated only by a role, one stating 'entryPoint'.`);
+    if (!targets || typeof targets !== "object" || Array.isArray(targets)) {
+      fail(`${where}: 'dispatchTargets' maps template body keys to roster kinds; found ${JSON.stringify(targets)}.`);
+    }
+    for (const [key, kinds] of Object.entries(targets)) {
+      if (!DISPATCH_KEYS.includes(key)) fail(`${where}: a 'dispatchTargets' key is one of ${DISPATCH_KEYS.join(", ")}; found '${key}'.`);
+      if (
+        !Array.isArray(kinds) ||
+        kinds.length === 0 ||
+        !kinds.every((kind) => ROSTER_NAMES.has(kind)) ||
+        new Set(kinds).size !== kinds.length
+      ) {
+        fail(`${where}: 'dispatchTargets.${key}' is a non-empty list of distinct roster entries; found ${JSON.stringify(kinds)}.`);
+      }
+    }
+  }
+  if (!Object.hasOwn(data, "entryPoint")) continue;
   if (!ENTRY_POINTS.includes(data.entryPoint)) {
     fail(`${where}: 'entryPoint' is one of ${ENTRY_POINTS.join(", ")}; found ${JSON.stringify(data.entryPoint)}.`);
   }

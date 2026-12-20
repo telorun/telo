@@ -106,7 +106,7 @@ texts:
   - { text: "This whole page is a view each application places by reference. Below, a view written inline where it is placed, and a composite kind of this example's own, which has no controller.", translation: "Bu sayfanın tamamı, her uygulamanın referansla yerleştirdiği bir görünümdür. Aşağıda, yerleştirildiği yerde satır içi yazılmış bir görünüm ve bu örneğe özgü, denetleyicisi olmayan bir bileşik türü yer alır." }
   - { text: A view declared inline at the node that places it., translation: "Onu yerleştiren düğümde satır içi bildirilmiş bir görünüm." }
   - { text: A callout, translation: Vurgulu not }
-  - { text: "Declared once as a kind that extends Ui.Composite and provides a view, and placed with fields of its own.", translation: "Ui.Composite türünü genişleten ve bir görünüm sağlayan bir tür olarak bir kez bildirilir ve kendi alanlarıyla yerleştirilir." }
+  - { text: "Declared once as a kind that extends Ui.Composite and draws a view, and placed with fields of its own.", translation: "Ui.Composite türünü genişleten ve bir görünüm çizen bir tür olarak bir kez bildirilir ve kendi alanlarıyla yerleştirilir." }
   # The overview's tabs; `Details` and `Notes` are translated with the forms' labels.
   - { text: Tabs, translation: Sekmeler }
   - { text: "Content under tabs, one tab at a time. The chosen tab is part of the page's address, so a reload or a shared link opens it again.", translation: "Sekmeler altında içerik, her seferinde bir sekme. Seçilen sekme sayfa adresinin parçasıdır, bu yüzden yenileme ya da paylaşılan bir bağlantı onu yeniden açar." }

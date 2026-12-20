@@ -1,7 +1,7 @@
 //! What a template body's dispatch keys name. A PARTIAL twin of
 //! `../../nodejs/src/validate-template-body.ts`: only the target a `!ref` dispatch key names
-//! among the body's literally named `resources:` entries, held to the key's entry point
-//! (`body_target_problem`, the reader the kernel's registration shares) and reported as
+//! among the body's literally named `resources:` entries, held to the kinds the definition's role
+//! lists for the key (`body_target_problem`, the reader the kernel's registration shares) and reported as
 //! `REFERENCE_KIND_MISMATCH` at the key. The entries' names and kinds, the legacy dispatch
 //! spellings, an unknown target and `targets:` have no reader here. Entry-module-scoped, as
 //! Node's is: a dependency's body is judged by its own check and by the kernel's registration.
@@ -11,7 +11,7 @@ use telo_templating::is_tagged_sentinel;
 
 use crate::definition_registration::DefinitionRegistration;
 use crate::entry_ownership::is_entry_owned;
-use crate::extends_resolution::{effective_contract_field, kind_role, DefResolver};
+use crate::extends_resolution::{effective_contract_field, kind_role, role_of, DefResolver};
 use crate::kind_spelling::printed_kind_in;
 use crate::module_alias_scope::definition_in_scope;
 use crate::ref_sentinel_target::ref_sentinel_target;
@@ -37,6 +37,11 @@ pub fn body_target_findings(registration: &DefinitionRegistration) -> Vec<Analys
         let definition_of = |kind: &str| {
             definition_in_scope(registry, kind, registered.module, &registration.aliases, &registration.aliases_by_module)
         };
+        let key = match registered.module.filter(|module| !module.is_empty()) {
+            Some(module) => format!("{module}.{name}"),
+            None => name.to_string(),
+        };
+        let defining_role = role_of(registry.resolve(&key), registry);
         let entries = m.get("resources").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
         for slot in DISPATCH_SLOTS {
             let Some(value) = m.get(slot).filter(|value| !value.is_null()) else { continue };
@@ -51,7 +56,7 @@ pub fn body_target_findings(registration: &DefinitionRegistration) -> Vec<Analys
             let target_definition = kind.and_then(definition_of);
             let role = target_definition.and_then(|definition| kind_role(Some(definition), resolve));
             let provides_output = target_definition.is_some_and(|definition| effective_contract_field(definition, resolve, "outputType").is_some());
-            let Some(problem) = body_target_problem(slot, source, role.as_deref(), provides_output) else { continue };
+            let Some(problem) = body_target_problem(slot, source, defining_role.as_deref(), role.as_deref(), provides_output) else { continue };
             out.push(AnalysisDiagnostic::error(
                 "REFERENCE_KIND_MISMATCH",
                 format!("{}/{name}: {problem}", printed_kind_in("Telo.Definition", registered.module)),

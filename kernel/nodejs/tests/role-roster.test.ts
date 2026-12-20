@@ -70,7 +70,7 @@ describe("a template body key its role does not dispatch, at registration", () =
     expect(refused).toEqual({
       code: "ERR_TEMPLATE_DISPATCH_ROLE_MISMATCH",
       message: expect.stringContaining(
-        "Telo.Definition 'Settings': 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Operation'",
+        "Telo.Definition 'Settings': 'invoke:' is not how a 'Telo.Provider' is dispatched — write 'provide:', or extend 'Telo.Component' or 'Telo.Operation'",
       ),
     });
   }, 60_000);

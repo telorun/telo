@@ -27,6 +27,7 @@ Each role declares an `entryPoint`: the one method the kernel dispatches.
 | `Telo.Task`       | `run`        | One-shot work, started and awaited; returns what undoes it.                 |
 | `Telo.Service`    | `start`      | Long-lived; started at boot or by a target, never called.                   |
 | `Telo.Provider`   | `provide`    | A configuration or value source; fields evaluated at creation.              |
+| `Telo.Component`  | `invoke`     | A part of a presentation its holder places and calls; never a step or target. |
 | `Telo.Mount`      | `mount`      | Mounted into a service at a declared prefix or path.                         |
 | `Telo.Sink`       | `write`      | A record stream the runtime writes to.                                      |
 | `Telo.Type`       | `none`       | A pure shape, never instantiated.                                           |
@@ -35,7 +36,7 @@ Each role declares an `entryPoint`: the one method the kernel dispatches.
 
 `Telo.Executable` is the parent of `Telo.Operation` and `Telo.Task`: a slot naming it takes anything a flow can run. A module kind cannot extend `Telo.Executable` or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
 
-Dispatch is nominal: the kernel enters a kind only through its role's entry point, and a method a controller exposes beyond it is never called. A controller that lacks the method its role's entry point names is refused when the instance is created (`ERR_CONTROLLER_ENTRY_POINT_MISSING`); a mount is reached by its holder, and a role entered through `none` requires nothing.
+Dispatch is nominal: the kernel enters a kind only through its role's entry point, and a method a controller exposes beyond it is never called. Where a kind may STAND is decided by kind, never by entry point: a `Telo.Component` is entered through `invoke` as an operation is, yet a step, a boot target or a slot naming `Telo.Operation` refuses it, and a template body's `invoke:` / `run:` / `targets:` / `provide:` / `mount:` takes the kinds its role lists for the key (the roster's `dispatchTargets`). A controller that lacks the method its role's entry point names is refused when the instance is created (`ERR_CONTROLLER_ENTRY_POINT_MISSING`); a mount is reached by its holder, and a role entered through `none` requires nothing.
 
 ---
 

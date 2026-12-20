@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-use crate::role_roster::{declarable_roles, entry_point_of, is_role, role_roster, EntryPoint};
+use crate::role_roster::{declarable_roles, entry_point_of, is_role, role_roster, roles_under, EntryPoint};
 use crate::kind_declaration::{kind_declaration_of, Definition};
 
 /// The entries, embedded. Listed explicitly because Rust has no glob include —
@@ -27,6 +27,7 @@ const ENTRY_FILES: &[(&str, &str)] = &[
     ("Application.json", include_str!("../../../sdk/builtins/Application.json")),
     ("Callable.json", include_str!("../../../sdk/builtins/Callable.json")),
     ("CelEnvironment.json", include_str!("../../../sdk/builtins/CelEnvironment.json")),
+    ("Component.json", include_str!("../../../sdk/builtins/Component.json")),
     ("ConsoleSink.json", include_str!("../../../sdk/builtins/ConsoleSink.json")),
     ("Definition.json", include_str!("../../../sdk/builtins/Definition.json")),
     ("DesktopHost.json", include_str!("../../../sdk/builtins/DesktopHost.json")),
@@ -167,16 +168,19 @@ pub const BUILTIN_MODULE: &str = "Telo";
 /// run it as something it is not.
 pub const SUPPORTED_ENTRY_POINTS: &[EntryPoint] = &[EntryPoint::Invoke];
 
-/// Whether this kernel hosts role `role`: its entry point is one it implements.
+/// Whether this kernel hosts role `role`: it sits under `Telo.Executable` and its entry point is one
+/// this kernel implements. A role entered otherwise (a component, through `invoke`, is not an
+/// executable) is refused at creation.
 pub fn is_supported_role(role: &str) -> bool {
-    entry_point_of(Some(role)).is_some_and(|entry_point| SUPPORTED_ENTRY_POINTS.contains(&entry_point))
+    roles_under("Telo.Executable").iter().any(|under| under == role)
+        && entry_point_of(Some(role)).is_some_and(|entry_point| SUPPORTED_ENTRY_POINTS.contains(&entry_point))
 }
 
 /// The roles this kernel hosts, lexically sorted.
 pub fn supported_roles() -> Vec<String> {
     role_roster()
         .iter()
-        .filter(|entry| entry.declarable && entry.entry_point.is_some_and(|entry_point| SUPPORTED_ENTRY_POINTS.contains(&entry_point)))
+        .filter(|entry| entry.declarable && is_supported_role(&entry.name))
         .map(|entry| entry.name.clone())
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()

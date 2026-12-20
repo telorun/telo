@@ -49,7 +49,8 @@ is loaded at boot. Which one to load is named by a PURL on the definition.
 ### Role
 
 What a kind is at runtime — `Telo.Operation`, `Telo.Task`, `Telo.Service`,
-`Telo.Provider`, `Telo.Callable`, `Telo.Mount`, `Telo.Sink`, `Telo.Type`. A kind
+`Telo.Provider`, `Telo.Component`, `Telo.Callable`, `Telo.Mount`, `Telo.Sink`,
+`Telo.Type`. A kind
 reaches exactly one through `extends:`, and it decides the one method the kernel
 calls. Reference slots that name a role accept every kind reaching it.
 
