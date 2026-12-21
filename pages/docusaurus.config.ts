@@ -173,6 +173,11 @@ const config: Config = {
         return result;
       }
 
+      if (/\/docs\/authoring-primer\.md$/.test(normalized)) {
+        result.frontMatter.slug = "/build/authoring-primer";
+        return result;
+      }
+
       // The hub's MCP authoring guides, published as-is.
       const hubGuideMatch = normalized.match(/\/apps\/hub\/guides\/(.+)\.md$/);
       if (hubGuideMatch && hubGuideSlugs[hubGuideMatch[1]]) {

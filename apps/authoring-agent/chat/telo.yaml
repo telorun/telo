@@ -238,7 +238,7 @@ variables:
     # spends the budget concludes with what it has found.
     default: 6
 exports:
-  resources: [ensureWorkspace, initSchema, chatStart, createConversation, listConversations, getConversation, updateConversation, deleteConversation, truncateConversation, branchConversation, catchUpProjections, abortTurn, continueTurn, releaseAttempt, journalSource, turnEvents, conversationRecords, rebuildProjection, retentionSweep, turnChanges, revertTurn, author, findKinds, libraryIndex, readWorkspaceFile, runTelo, runManifest, treeSnapshot, syncWorkspace, readiness, promptIdentity, storeAttachment, readAttachment, attachmentTypes, messageAttachmentLimit, CheckReport]
+  resources: [ensureWorkspace, initSchema, chatStart, createConversation, listConversations, getConversation, updateConversation, deleteConversation, truncateConversation, branchConversation, catchUpProjections, abortTurn, continueTurn, releaseAttempt, journalSource, turnEvents, conversationRecords, rebuildProjection, retentionSweep, turnChanges, revertTurn, findKinds, libraryIndex, readWorkspaceFile, runTelo, runManifest, treeSnapshot, syncWorkspace, readiness, promptIdentity, storeAttachment, readAttachment, attachmentTypes, messageAttachmentLimit, CheckReport]
 ---
 kind: SQLite.Connection
 metadata: { name: chatDb }
@@ -2952,8 +2952,26 @@ outputs:
     + (has(steps.workspaceFailure) ? [{'code': 'WORKSPACE_NOT_WRITABLE',
         'message': 'The workspace is not writable.'}] : [])
 ---
-# The agent's prompt identity: the lowercase hex SHA-256 of the primer it runs
-# with, read from the same file `author` embeds, so the two cannot disagree.
+# The system prompt every turn runs with: the Telo half, staged from the
+# published page, then the agent's own.
+kind: Telo.Sequence
+metadata: { name: systemPrompt }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [text]
+    properties: { text: { type: string } }
+steps:
+  - name: telo
+    value: !include-text ./authoring-primer.md
+  - name: agent
+    value: !include-text ./primer.md
+outputs:
+  text: !cel "steps.telo.result + '\\n' + steps.agent.result"
+---
+# The agent's prompt identity: the lowercase hex SHA-256 of that system prompt.
 kind: Telo.Sequence
 metadata: { name: promptIdentity }
 outputType:
@@ -2964,10 +2982,10 @@ outputType:
     required: [id]
     properties: { id: { type: string } }
 steps:
-  - name: primer
-    value: !include-text ./primer.md
+  - name: prompt
+    invoke: !ref systemPrompt
 outputs:
-  id: !cel "sha256(steps.primer.result)"
+  id: !cel "sha256(steps.prompt.result.text)"
 ---
 # The turn journal: every record of every turn, under the turn's id, in the
 # agent's own database. It is the one source of truth — the event stream, the
@@ -6732,10 +6750,8 @@ tools:
 kind: Anthropic.AgentStream
 metadata: { name: author }
 model: !ref model
-# The primer is a file of its own: it is prose, it is hashed as the agent's
-# prompt identity (`promptIdentity`), and a literal block this size made the
-# library unreadable.
-system: !include-text ./primer.md
+# It declares no `system:`: `agentTurn` passes `systemPrompt`'s text on each
+# call, since a resource field cannot read another resource's output.
 # A turn that spends its step budget ends with one more model call that may not
 # use a tool and writes the wrap-up the primer describes, so the turn completes
 # with a readable reply (its `finish` record carries `limit: max-steps`) rather
@@ -8485,9 +8501,12 @@ steps:
           message: The hub's library index could not be read; the turn runs without it.
           attributes:
             error: !cel "error.code + ': ' + error.message"
+  - name: prompt
+    invoke: !ref systemPrompt
   - name: ask
     invoke: !ref author
     inputs:
+      system: !cel "steps.prompt.result.text"
       # What the file tools checkpoint under and whose uploads the resolver
       # reads; never shown to the model.
       context:
@@ -8501,8 +8520,7 @@ steps:
           : null
       # Both blocks are per-turn READINGS: the workspace listing moves whenever
       # the agent writes, and the clock moves always. Neither can ride the
-      # `system:` block, which is a literal resolved once at load — a date
-      # stamped there would be the BOOT date for the life of the process.
+      # system prompt, which is the same text on every turn.
       #
       # APPENDED as a user turn, not prepended as a system one, and that is a
       # cost decision rather than a stylistic one. The provider hoists EVERY

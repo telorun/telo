@@ -1,0 +1,3 @@
+units:
+  packages/release-signature: Added
+body: Releases signed by the platform repository's release key verify.

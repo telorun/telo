@@ -9,7 +9,8 @@ metadata:
     ERR_ORIGIN_NOT_ALLOWED even with the right token, a request with the token
     and no Origin passes, and CORS preflight passes without a token.
     `/health` answers without any header, `/capabilities` reports the auth
-    mode, a prompt id equal to the SHA-256 of `chat/primer.md`, the
+    mode, a prompt id equal to the SHA-256 of `docs/authoring-primer.md` and
+    `chat/primer.md` joined by a newline, the
     conversation features and whether manifest runs are allowed, and `/ready`
     names an empty model key and an unwritable workspace in fixed messages. With no token, one `warn` record at boot names
     the exposure — read from an in-test OTLP collector — and a token-guarded
@@ -26,8 +27,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/boundary-auth
-  primer:
-    env: CHAT_TEST_BOUNDARY_AUTH_PRIMER
+  teloPrimer:
+    env: CHAT_TEST_BOUNDARY_AUTH_TELO_PRIMER
+    type: string
+    x-telo-type: Telo.HostPath
+    default: docs/authoring-primer.md
+  agentPrimer:
+    env: CHAT_TEST_BOUNDARY_AUTH_AGENT_PRIMER
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/primer.md
@@ -209,9 +215,12 @@ steps:
         - name: openReady
           invoke: !ref call
           inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/ready"}
-        - name: primer
+        - name: teloPrimer
           invoke: { kind: Fs.File }
-          inputs: { path: !cel "string(variables.primer)" }
+          inputs: { path: !cel "string(variables.teloPrimer)" }
+        - name: agentPrimer
+          invoke: { kind: Fs.File }
+          inputs: { path: !cel "string(variables.agentPrimer)" }
         # Both agents have started listening — which each logs after its boot
         # targets — so a warning either of them emitted at boot was exported.
         - name: logs
@@ -321,7 +330,7 @@ steps:
               guardedReady: [ 200, { ready: true, reasons: [] } ]
               openCapabilities:
                 agent: { name: AuthoringAgent, versioned: true }
-                prompt: { id: !cel "sha256(steps.primer.result.content)" }
+                prompt: { id: !cel "sha256(steps.teloPrimer.result.content + '\\n' + steps.agentPrimer.result.content)" }
                 auth: none
                 features: [conversations, conversation-truncation, conversation-branching, turn-changes, turn-revert, turn-summary, turn-conclusion, attachments]
                 manifestRuns: false

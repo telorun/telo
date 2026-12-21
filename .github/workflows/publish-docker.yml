@@ -558,6 +558,11 @@ jobs:
           SHORT_SHA: ${{ needs.context.outputs.short-sha }}
         run: node scripts/image-tags.mjs --key apps/authoring-agent --sha "$SHORT_SHA" --suffix -slim
 
+      # The image embeds the Telo half of the prompt, which the install above,
+      # running no script, did not stage into the build context.
+      - name: Stage the authoring primer
+        run: node scripts/stage-authoring-primer.mjs
+
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

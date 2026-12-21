@@ -7,3 +7,6 @@ tmp/
 
 # Workspaces the chat tests boot the agent on.
 chat/tests/.scratch/
+
+# Staged from docs/authoring-primer.md by the root `prepare`.
+chat/authoring-primer.md

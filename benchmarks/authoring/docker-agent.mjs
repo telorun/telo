@@ -17,7 +17,7 @@ export function buildImage({ side, prefix, teloVersion, claudeCodeVersion, hubMc
     if (claudeCodeVersion) args.push("--build-arg", `CLAUDE_CODE_VERSION=${claudeCodeVersion}`);
     if (side === "telo") {
       if (!teloVersion) throw new Error("the telo image needs --telo-version");
-      copyFileSync(join(repoRoot, "apps/authoring-agent/chat/primer.md"), join(context, "primer.md"));
+      copyFileSync(join(repoRoot, "docs/authoring-primer.md"), join(context, "primer.md"));
       writeFileSync(join(context, "mcp.json"), `${JSON.stringify({ mcpServers: { telo: { type: "http", url: hubMcpUrl } } }, null, 2)}\n`);
       args.push("--build-arg", `TELO_VERSION=${teloVersion}`);
     }

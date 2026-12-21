@@ -3,6 +3,8 @@ metadata:
   name: ChatGuideTools
   version: 1.0.0
   description: |
+    The system prompt the agent's model receives is
+    `docs/authoring-primer.md` and `chat/primer.md` joined by a newline.
     The hub's guide tools reach the agent, offline against the provider stub
     and the local hub stand-in, which offers one guide tool, `guide_build_ui`.
     The agent's model is offered it with the hub's description and parameters
@@ -27,6 +29,7 @@ imports:
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       hubPublisher: example.test
   App: ../../../../modules/app
+  Fs: ../../../../modules/fs
   Stream: ../../../../modules/stream
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
@@ -36,6 +39,16 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/guide-tools
+  teloPrimer:
+    env: CHAT_TEST_GUIDE_TOOLS_TELO_PRIMER
+    type: string
+    x-telo-type: Telo.HostPath
+    default: docs/authoring-primer.md
+  agentPrimer:
+    env: CHAT_TEST_GUIDE_TOOLS_AGENT_PRIMER
+    type: string
+    x-telo-type: Telo.HostPath
+    default: apps/authoring-agent/chat/primer.md
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
@@ -111,10 +124,19 @@ steps:
     value: !cel >-
       steps.sent.result.body.requests.filter(r,
         !string(r.instructions).startsWith('You name conversations'))
+  - name: teloPrimer
+    invoke: { kind: Fs.File }
+    inputs: { path: !cel "string(variables.teloPrimer)" }
+  - name: agentPrimer
+    invoke: { kind: Fs.File }
+    inputs: { path: !cel "string(variables.agentPrimer)" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
+        systemPrompt: !cel >-
+          steps.agentRequests.result[0].instructions
+            == steps.teloPrimer.result.content + '\n' + steps.agentPrimer.result.content
         offered: !cel >-
           steps.agentRequests.result[0].tools.filter(t, string(t.name) == 'guide_build_ui')
             .map(t, {'description': t.description, 'parameters': t.input_schema})
@@ -134,6 +156,7 @@ steps:
               && m.content.exists(c, has(c.type) && c.type == 'tool_result'
                 && c.tool_use_id == call)))
       expected:
+        systemPrompt: true
         offered:
           - description: HUB_GUIDE_DESCRIPTION How to write a stub. Read before writing one.
             parameters: { type: object, properties: {}, additionalProperties: false }

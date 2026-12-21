@@ -111,7 +111,7 @@ team does not have to build or remember, each described in detail below:
 - **Visual editing.** Studio shows Topology, Inventory, Source and Deployment views over the YAML on disk, with edits going both ways.
 - **New resources start with their lists and objects.** Creating a resource in Studio, or completing its `kind:` in VS Code, writes the lists and objects the kind requires (`steps: []`), at the telo version the module runs on; scalars and choices are left for you, each marked where it is missing.
 - **Editor and runtime on one version.** The editor runs the exact engine of the telo version the module's `requires: telo:` selects, and a Studio session runs that same release.
-- **Coding agents know the modules.** The hub's MCP server gives agents `search_resources`, `get_kinds` with exact pins and schemas, and authoring guides.
+- **Coding agents know the modules.** The hub's MCP server gives agents `search_resources`, `get_kinds` with exact pins and schemas, and authoring guides; the [authoring primer](../authoring-primer.md), added to a project's standing instructions, teaches them to write Telo.
 
 ## Standard library
 

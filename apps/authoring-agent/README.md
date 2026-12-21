@@ -958,8 +958,8 @@ client no longer seeds history, because the agent keeps it.
 }
 ```
 
-`prompt.id` is the lowercase hex SHA-256 of `chat/primer.md`, the system prompt
-the agent runs with. `features` says which surfaces a client may offer:
+`prompt.id` is the lowercase hex SHA-256 of the system prompt the agent runs
+with: `docs/authoring-primer.md` and `chat/primer.md` joined by a newline. `features` says which surfaces a client may offer:
 `conversations` (the conversation routes, their refusals on `POST /chat`,
 export), `conversation-truncation` (`DELETE /conversations/{id}/turns`: Retry,
 Edit & resend, Delete from here), `conversation-branching`
@@ -1119,7 +1119,9 @@ Without `AGENT_STATE_DIR` (or `TELO_HOST_STATE_DIR`), `telo run` at a terminal
 asks for the state directory, and a non-interactive run refuses to start.
 
 The image is one self-contained artifact built on the Telo CLI image, with every
-controller pre-fetched by `telo install` so boot does no network I/O:
+controller pre-fetched by `telo install` so boot does no network I/O. Its build
+context holds the Telo half of the prompt only once `pnpm install` (or
+`node scripts/stage-authoring-primer.mjs`) has staged it:
 
 ```bash
 docker build -t telorun/authoring-agent apps/authoring-agent
