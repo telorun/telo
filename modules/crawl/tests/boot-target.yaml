@@ -1,0 +1,53 @@
+kind: Telo.Application
+metadata:
+  name: CrawlBootTarget
+  version: 1.0.0
+  description: >-
+    An application crawls its declared site from its boot sequence, invoking the
+    run operation inline with the crawler it names and the site's name, and reads
+    the run's counts in a later entry.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Stack.stack
+  - name: crawl
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref shop }
+    inputs: { name: shop }
+  - invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.crawl.result.skipped, steps.crawl.result.crawled]"
+      expected: [1, 0]
+---
+kind: Crawl.Crawler
+metadata: { name: shop }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeIndexer/1.0 (+https://indexer.acme.example/bot)
+timeout: 1m
+retry: { attempts: 3 }
+---
+# The seed is out of scope, so the run decides it without a request.
+kind: Crawl.Site
+metadata: { name: shopSite }
+crawler: !ref shop
+name: shop
+seeds: { urls: ["https://shop.acme.example/"] }
+scope: { exclude: ["^https://shop\\.acme\\.example/$"] }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

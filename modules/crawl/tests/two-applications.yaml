@@ -1,0 +1,288 @@
+kind: Telo.Application
+metadata:
+  name: CrawlTwoApplications
+  version: 1.0.0
+  description: >-
+    An application holding only a remote crawler saves and activates sites that
+    a separate crawler application crawls over the store both share. With no
+    crawler ever run a save is refused; while a build lacking a handler key is
+    live a save naming it is refused naming that build and the saved site is
+    flagged invalid, and once that build's catalog lapses the save is accepted;
+    a site the crawler application declares is read-only here until its claim
+    lapses after that application stops. The files the crawler application
+    found are listed here by media type.
+imports:
+  Crawl: ../
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref shared }
+  App: ../../app
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+# The directory of the one SQLite file the three applications share; each
+# crawler application declares it again from the path it is handed.
+kind: Telo.DurableDirectory
+metadata: { name: shared }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-two-' + uuidv4())"
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: tests
+sites: !ref CrawlSqlite.sites
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activate }
+crawler: !ref crawler
+---
+kind: Crawl.GetSite
+metadata: { name: get }
+crawler: !ref crawler
+---
+kind: Crawl.GetCatalog
+metadata: { name: catalog }
+crawler: !ref crawler
+---
+# Waits until the crawler application's build has published its catalog.
+kind: Telo.Sequence
+metadata: { name: fullPublished }
+steps:
+  - { name: read, invoke: !ref catalog, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "'article' in steps.read.result.handlers", expected: true }
+---
+# Waits until a build lacking `article` is live beside it.
+kind: Telo.Sequence
+metadata: { name: reducedPublished }
+steps:
+  - { name: read, invoke: !ref catalog, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.handlers.map(k, k)", expected: [page] }
+---
+# Waits until the crawler application has crawled `blog`.
+kind: Telo.Sequence
+metadata: { name: blogCrawled }
+steps:
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.runs.result.runs.map(r, [r.revision, r.outcome, r.counts.handled, r.counts.extracted])"
+      expected: [[1, completed, 2, 2]]
+---
+# Waits until the crawler application has claimed `shop`, which it declares.
+kind: Telo.Sequence
+metadata: { name: shopDeclared }
+steps:
+  - { name: read, invoke: !ref get, inputs: { name: shop } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.declared", expected: true }
+---
+kind: Telo.Sequence
+metadata: { name: withReduced }
+with:
+  - kind: App.Instance
+    metadata: { name: reduced }
+    source: ./__fixtures__/two-applications/reduced-crawler.yaml
+    # A process of its own, as a crawler application runs beside a user-facing one.
+    isolation: process
+    variables: { dir: !cel "resources.shared.path" }
+targets: [!ref reduced]
+steps:
+  - name: published
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref reducedPublished
+  - name: refused
+    try:
+      - name: saveRefused
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          expectedRevision: 1
+          site:
+            name: blog
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+            maxPages: 50
+            pageTypes:
+              - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+    catch:
+      - name: refusedError
+        value: !cel >-
+          [error.code, error.data.issues.map(i, [i.pointer, i.code]),
+           error.data.issues[0].message.matches("^[(]build [0-9a-f]{12}, crawl [^)]+[)] 'article' is not a key of the crawler's handlers [(]page[)]$")]
+  - { name: invalid, invoke: !ref get, inputs: { name: blog } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "steps.refusedError.result"
+        invalid: !cel "[steps.invalid.result.review, steps.invalid.result.issues.map(i, [i.pointer, i.code])]"
+      expected:
+        refused: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]], true]
+        invalid: [[invalid], [[/pageTypes/0/handler, UNRESOLVED_REFERENCE]]]
+---
+kind: Telo.Sequence
+metadata: { name: withFull }
+with:
+  - kind: App.Instance
+    metadata: { name: full }
+    source: ./__fixtures__/two-applications/full-crawler.yaml
+    # A process of its own, as a crawler application runs beside a user-facing one.
+    isolation: process
+    variables:
+      dir: !cel "resources.shared.path"
+      siteUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+    secrets: { warehouseKey: s3cret }
+targets: [!ref full]
+steps:
+  - name: published
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref fullPublished
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes:
+          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: activated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  - name: crawled
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref blogCrawled
+  # The files the crawler application found, listed here by type.
+  - name: pdfs
+    invoke: { kind: Crawl.ListFiles, crawler: !ref crawler }
+    inputs: { name: blog, mediaTypes: [application/pdf] }
+  - name: declared
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref shopDeclared
+  - name: readOnly
+    try:
+      - name: activateShop
+        invoke: !ref activate
+        inputs: { actor: { kind: user, id: ada }, name: shop, revision: 1 }
+    catch:
+      - { name: readOnlyError, value: !cel "error.code" }
+  # Saved here, where `shop` is not declared: a revision for once the claim lapses.
+  - name: savedShop
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 0
+      site:
+        name: shop
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+  - name: elsewhere
+    try:
+      - { name: startShop, invoke: { kind: Crawl.StartRun, crawler: !ref crawler }, inputs: { name: shop } }
+    catch:
+      - { name: elsewhereError, value: !cel "[error.code, error.data.reason]" }
+  - { name: twoBuilds, invoke: !ref withReduced }
+  # Once the reduced build's catalog lapses, only builds holding `article` judge the save.
+  - name: accepted
+    retry: { attempts: 180, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 1
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        maxPages: 50
+        pageTypes:
+          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pdfs: !cel "[steps.pdfs.result.total, steps.pdfs.result.files.map(f, [f.url.endsWith('/report.pdf'), f.mediaType])]"
+        readOnly: !cel "steps.readOnlyError.result"
+        savedShop: !cel "[steps.savedShop.result.revision, steps.savedShop.result.changed]"
+        elsewhere: !cel "steps.elsewhereError.result"
+        accepted: !cel "[steps.accepted.result.revision, steps.accepted.result.changed]"
+      expected:
+        pdfs: [1, [[true, application/pdf]]]
+        readOnly: ERR_CRAWL_SITE_READ_ONLY
+        savedShop: [1, true]
+        elsewhere: [ERR_CRAWL_SITE_NOT_ACTIVE, declaredElsewhere]
+        accepted: [2, true]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><h1>Home</h1><a href=\"/a\">A</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html: { body: "<html><body><h1>A</h1><a href=\"/report.pdf\">Report</a> <a href=\"/notes.txt\">Notes</a></body></html>" }
+      - request: { path: /report.pdf, method: GET }
+        returns: [{ status: 200, content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } } }]
+      - request: { path: /notes.txt, method: GET }
+        returns: [{ status: 200, content: { text/plain: { body: notes } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: unavailable
+    try:
+      - name: saveUnavailable
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: blog
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+    catch:
+      - { name: unavailableError, value: !cel "[error.code, error.data.reason]" }
+  - { name: crawling, invoke: !ref withFull }
+  # The crawler application stopped: its claim on `shop` lapses, and the store's copy can be activated here.
+  - name: released
+    retry: { attempts: 180, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: shop, revision: 1 }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unavailable: !cel "steps.unavailableError.result"
+        released: !cel "[steps.released.result.revision, steps.released.result.changed]"
+      expected: { unavailable: [ERR_CRAWL_CATALOG_UNAVAILABLE, none], released: [1, true] }

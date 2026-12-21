@@ -1,0 +1,75 @@
+# Two sites of one crawler naming one site through a variable: only the run can refuse it.
+kind: Telo.Application
+metadata: { name: CrawlSiteNameDuplicateComputed, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  Stack:
+    source: ./memory-stack
+    needs: { store: !ref stateDir }
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+  copy: { env: CRAWL_TEST_COPY, type: string, default: shop }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+
+---
+kind: Crawl.Site
+metadata: { name: shopCopy }
+crawler: !ref crawler
+name: !cel "variables.copy"
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+# A directory of its own per execution, which the run fails before using.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-static-' + uuidv4())"

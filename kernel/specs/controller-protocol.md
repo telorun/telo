@@ -98,7 +98,8 @@ written into a native controller's PURL as `abi=telo-<n>`.
   readable.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
   message set plus the six meter messages (§9.5), `Schema.Synthesized`
-  (§7.2), `Declaration.Prepare` / `Declaration.Release` (§7.9), the listener
+  (§7.2), `Ref.Contract` (§7.1), `Declaration.Prepare` / `Declaration.Release`
+  with `Declaration.Prepare`'s `standIns` (§7.9), the listener
   claim answering who holds the socket, with its datagram form (§9.4),
   `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
   `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`, and
@@ -313,6 +314,7 @@ One row per message, in the lexical order of the file names in
 | `Need.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Need.Verify` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Ref.CoReferrers` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
+| `Ref.Contract` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Ref.Declaration` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Ref.Ensure` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
 | `Ref.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
@@ -1006,6 +1008,21 @@ caller does with the co-referrers — dispatching each through
 `Dispatch.InvokeResolved`, in order, and what it does with a failure — is the
 calling kind's own.
 
+`Ref.Contract` answers what a process holding no registry needs to judge a slot
+against a target: the kind, the role and the contract of the declaration a
+self-relative JSON Pointer into the asking instance's declaration reaches —
+ending at a reference slot of its own kind or, through one, of a declaration it
+reaches (`/evaluator/sources/metrics`) — as static analysis reads them. `kind`
+is canonical; `inputType` is the target's own, else its kind's nearest along
+`extends`; `outputType` is read the same way, else the key set its value slot
+implies; each is absent when nothing declares one. Each schema is
+**self-contained** — every named shape it reaches held under its own `$defs`,
+each reference to one made a local pointer — and the whole answer is plain
+JSON, so one process may store it and another, running other code, judge a
+stored declaration against it (§7.9's `standIns`). A pointer reaching no
+declaration is `ERR_REF_UNRESOLVED`; one that is no JSON Pointer, or ends where
+no reference slot is, `ERR_INVALID_VALUE`.
+
 `Ref.Declaration` reads the manifest a name was DECLARED with, resolved in the
 context that owns the asking resource. A declaration is readable whether or not
 the target has been constructed, which is what lets a slot wanting a fact about
@@ -1055,6 +1072,14 @@ query or header map — as the schema it was promised says it holds: every slot
 declaring an instance value type with a plain encoding has its text decoded, and
 every declared scalar comes back in its CEL form. Text a slot's encoding does not
 read is refused with `ERR_INPUT_INVALID`, naming the slot and the form.
+
+`from` says how the value arrived: `json` (the default) as the parsed JSON it is,
+whose text is never converted; `text` (a query string, path parameters, headers,
+cookies), whose every string is first read as the type its slot declares in the
+plain schema — `integer` / `number` from its numeric text, `boolean` from `true` /
+`false`, `null` from the empty string, the first declared type reading it winning —
+and whose single value at a list slot becomes a one-item list; nothing else is
+converted.
 
 ### 7.4 Compiled values
 
@@ -1284,6 +1309,22 @@ self-relative JSON Pointer into the asking instance's own declaration.
   what it holds — any `use` of `call`, `detached`, `trigger.inbound` or
   `trigger.consumer`, in any case of a case map (`INVALID_REFERENCE`): what the
   document dispatches comes only from `references`.
+- **A slot may be filled with a stand-in instead.** `standIns` maps a JSON
+  Pointer into the document to a target known only by kind and contract —
+  `{ kind, inputType?, outputType? }`, as `Ref.Contract` answers one, `kind`
+  spelled as the document's is or canonical, each contract self-contained and
+  absent for its kind's. The slot is judged against a declaration of that kind
+  holding that contract as its own: the kind the slot accepts (along
+  `extends`), what its holder passes and feeds it (an `outputTo` sibling's
+  output included), the members its contract requires and the literals of a
+  call's `inputs:`, each finding at the document's own pointer and naming it
+  "the target". A rule reading through the slot sees its kind alone, so a rule
+  comparing its fields or co-referrers is skipped as for a library's
+  kind-only input (`RESOURCE_RULE_SKIPPED`). Nothing is created or dispatched
+  for it, and the handle's `manifest` holds at the slot a reference naming no
+  resource. Judged against the stand-ins `Ref.Contract` answers for the
+  targets the same `references` would reach, a document draws the errors and
+  warnings it draws against those targets.
 - **It may declare inline what a slot only reads.** An inline declaration at a
   slot whose every use, in every case, is `dependency` or `schema` is part of
   the document, at any depth: its `kind:` resolved as the document's is and
@@ -1305,7 +1346,9 @@ self-relative JSON Pointer into the asking instance's own declaration.
 - **Only a malformed request is refused** (`ERR_INVALID_VALUE`: a `text` that is
   no string, a key that is no JSON Pointer into the document, a value that is no
   JSON Pointer, or one naming a place of the asking declaration that holds no
-  reference slot). Everything about the document is answered as `diagnostics`,
+  reference slot; a stand-in that is no map of `kind`, `inputType` and
+  `outputType`, names no resource kind, or holds a contract that is no plain
+  JSON object; a pointer that is a key of both maps). Everything about the document is answered as `diagnostics`,
   `{ pointer?, code, message, severity }`, and the declaration — `handle` and
   `manifest` — is answered exactly when none is an error. `manifest` is the
   document as a controller of its kind receives its own: creation-time fields
@@ -1714,7 +1757,7 @@ codes cross unchanged and are not listed here.
 | `ERR_OUTPUT_INVALID` | a result did not satisfy the resolved `outputType`, or an error's `data` did not satisfy the `data` schema its code declares | `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Controller.Provide`, `Throws.DisplayMessage` |
 | `ERR_CONTRACT_UNRESOLVABLE` | a declared contract resolved to no schema at all | `Controller.Create`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Schema.Resolve` |
 | `ERR_SCHEMA_PROJECTION_UNRESOLVED` | a projected schema could not be resolved | `Schema.Resolve` |
-| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer, or a declaration to prepare is malformed (§7.9) | `Schema.Synthesized`, `Declaration.Prepare` |
+| `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, or a declaration to prepare is malformed (§7.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare` |
 | `ERR_FUNCTION_FAILED` | a module function raised | `Callable.Call`, `Value.Expand` |
 | `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
@@ -1735,7 +1778,7 @@ codes cross unchanged and are not listed here.
 | `ERR_MESSAGE_PLACEHOLDER_UNBOUND` | a text's values lack a name the text reads | `Value.Expand` |
 | `ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` | a text's value is neither a string nor a number, or a selector's is not a number | `Value.Expand` |
 | `ERR_MODULE_FILES_UNAVAILABLE` | a module file could not be staged or is unpinned | `Module.File`, `Module.ControllerFile` |
-| `ERR_REF_UNRESOLVED` | a pointer names no reference slot of the asking instance's kind, one whose target is not a need's fulfilment, or one declaring no `callsCoReferrers`; a `holder` names no earlier answer | `Need.Resolve`, `Need.Verify`, `Ref.CoReferrers`, `Ref.Declaration` |
+| `ERR_REF_UNRESOLVED` | a pointer names no reference slot of the asking instance's kind, one whose target is not a need's fulfilment, or one declaring no `callsCoReferrers`, or reaches no declaration; a `holder` names no earlier answer | `Need.Resolve`, `Need.Verify`, `Ref.CoReferrers`, `Ref.Contract`, `Ref.Declaration` |
 | `ERR_NEED_UNMET` | an observation does not satisfy the outermost need; `data` holds `need`, `type`, `source`, `required` and `actual` | `Need.Verify`, and the entry point whose controller reported it: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |

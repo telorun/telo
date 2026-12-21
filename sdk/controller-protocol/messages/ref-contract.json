@@ -1,0 +1,67 @@
+{
+  "name": "Ref.Contract",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "pointer": {
+        "description": "A self-relative JSON Pointer into the asking instance's declaration, ending at a reference slot — of its own kind, or reached through one.",
+        "type": "string",
+        "pattern": "^(/([^/~]|~[01])*)+$"
+      }
+    },
+    "description": "The kind, role and contract of the declaration the pointer reaches, as static analysis reads them. A pointer reaching no declaration is ERR_REF_UNRESOLVED; one ending where no reference slot is, ERR_INVALID_VALUE.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "pointer": {
+        "$ref": "#/definitions/pointer"
+      }
+    },
+    "required": [
+      "instance",
+      "pointer"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "What a process holding no registry needs to judge a slot against the target (§7.9's standIns): plain JSON, so one process may store it and another, running other code, read it.",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "description": "The target's kind, canonical.",
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "role": {
+        "description": "The built-in role its kind reaches.",
+        "type": "string",
+        "pattern": "^Telo\\.[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "inputType": {
+        "description": "Its input contract — its own, else its kind's nearest along extends — absent when neither declares one. A JSON Schema, self-contained: every named shape it reaches is held under its own `$defs`. Plain JSON.",
+        "type": "object"
+      },
+      "outputType": {
+        "description": "Its output contract, read as inputType is, else the key set its value slot implies. A JSON Schema, self-contained: every named shape it reaches is held under its own `$defs`. Plain JSON.",
+        "type": "object"
+      }
+    },
+    "required": [
+      "kind",
+      "role"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_INVALID_VALUE",
+    "ERR_REF_UNRESOLVED"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

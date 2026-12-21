@@ -254,6 +254,104 @@ from: { kind: App.LocalSource }
     expect((await findings(body("integer"))).map(([code, path]) => [code, path])).toEqual([["CONTRACT_INPUTS_MISMATCH", "from"]]);
   });
 
+  describe("in a list item, fed by an extraction typed through a named shape", () => {
+    // A site's page types: each item's `extract` feeds `record` of its sibling
+    // `handler`, whose holder passes `page` itself.
+    const body = (handlerRecord: string, item: string) => `---
+kind: Telo.JsonSchema
+metadata: { name: Field }
+schema:
+  type: object
+  required: [selector]
+  properties:
+    selector: { type: string }
+    type:
+      type: string
+      enum: [text, number]
+      x-telo-schema-map: { text: { type: string }, number: { type: number } }
+    nullable: { type: boolean, default: false }
+    fields: { type: object, additionalProperties: { $ref: "#" } }
+---
+kind: Telo.Definition
+metadata: { name: Extract }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+x-telo-schema-projection: { entries: /fields, key: type, nullable: nullable, nested: fields }
+outputType:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties: { fields: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  required: [fields]
+  properties: { fields: { type: object, additionalProperties: { $ref: "telo://Self/Field" } } }
+---
+kind: Telo.Definition
+metadata: { name: PageHandler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType:
+  type: object
+  required: [${handlerRecord ? "record, " : ""}page]
+  properties:
+    record: { type: object, required: [title], properties: { title: { type: string } } }
+    page: { type: object }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Site }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    pageTypes: { type: array, items: { $ref: "#/$defs/PageType" } }
+  $defs:
+    PageType:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        handler: { x-telo-ref: { kind: Self.PageHandler, use: call, inputType: { type: object, properties: { page: { type: object } } } } }
+        extract: { x-telo-ref: { kind: Self.Extract, use: dependency, outputTo: { slot: /handler, member: record, from: /fields } } }
+---
+kind: App.PageHandler
+metadata: { name: save }
+---
+kind: App.Site
+metadata: { name: site }
+pageTypes:
+${item}`;
+    const codes = async (handlerRecord: boolean, item: string) =>
+      (await findings(body(handlerRecord ? "record" : "", item))).map(([code, path]) => [code, path]);
+
+    it("accepts an extraction whose output fits the record its sibling handler takes", async () => {
+      const item = `  - name: article
+    handler: !ref save
+    extract: { kind: App.Extract, fields: { title: { selector: h1, type: text } } }
+`;
+      expect(await codes(true, item)).toEqual([]);
+    });
+
+    it("refuses, at the extraction, a field typed other than the record's member", async () => {
+      const item = `  - name: article
+    handler: !ref save
+    extract: { kind: App.Extract, fields: { title: { selector: h1, type: number } } }
+`;
+      expect(await codes(true, item)).toEqual([["CONTRACT_INPUTS_MISMATCH", "pageTypes[0].extract"]]);
+    });
+
+    it("passes the record only where the item holds an extraction", async () => {
+      const alone = `  - name: listing
+    handler: !ref save
+`;
+      expect(await codes(true, alone)).toEqual([["CONTRACT_SLOT_INPUTS_UNSATISFIABLE", "pageTypes[0].handler"]]);
+      expect(await codes(false, alone)).toEqual([]);
+    });
+  });
+
   describe("from", () => {
     const body = (from: string) => `---
 kind: Telo.Definition

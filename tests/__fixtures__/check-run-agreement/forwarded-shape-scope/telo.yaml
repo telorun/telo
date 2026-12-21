@@ -1,0 +1,13 @@
+# A library declaration an exported instance's slot leads to reads the library's
+# own variables, not the importer's.
+kind: Telo.Application
+metadata: { name: ForwardedShapeScope, version: 1.0.0 }
+imports: { Lib: ./lib }
+variables: { other: { type: string, env: FORWARDED_SHAPE_OTHER, default: x } }
+targets:
+  - invoke: !ref Lib.store
+  - invoke: !ref probe
+---
+kind: Telo.Value
+metadata: { name: probe }
+value: !cel "variables.other"

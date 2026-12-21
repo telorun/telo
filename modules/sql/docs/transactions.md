@@ -193,6 +193,11 @@ manifests:
   answers; PostgreSQL `23505`, SQLite `SQLITE_CONSTRAINT_UNIQUE` /
   `SQLITE_CONSTRAINT_PRIMARYKEY`). It is false for any other failure, such as a
   `NOT NULL` violation or a syntax error.
+- `isMissingTable(connection, error)` reads a failure as a statement naming a
+  table that does not exist (PostgreSQL `42P01`; SQLite `SQLITE_ERROR` reporting
+  `no such table`), so a consumer can tell a table its schema has not created yet
+  from a database it cannot reach. It is false for any other failure, a missing
+  column included.
 
 ## Migrations
 

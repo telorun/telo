@@ -1,0 +1,547 @@
+kind: Telo.Library
+metadata:
+  name: CrawlAi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [AI, Data]
+  description: >-
+    AI help for crawling websites with any language model provider: proposes a
+    site's page types, extraction fields and link rules from sample pages, checking
+    the answer into a definition and listing what it got wrong, and judges which of
+    a page's links are worth following from instructions, each link once.
+requires: { telo: ">=unreleased" }
+imports: { Ai: ../ai, Crawl: ../crawl }
+exports: { kinds: [SiteProposer, LinkFilter] }
+---
+kind: Telo.JsonSchema
+metadata: { name: LinkFilterInput }
+schema:
+  type: object
+  required: [links, instructions]
+  properties:
+    links:
+      description: The links a page offered, after every cheaper rule.
+      type: array
+      items: { $ref: "telo:Crawl/Link" }
+    instructions:
+      description: Which links are worth following, in the site's words.
+      type: string
+      minLength: 1
+---
+kind: Telo.JsonSchema
+metadata: { name: LinkFilterOutput }
+schema:
+  type: object
+  additionalProperties: false
+  required: [follow]
+  properties:
+    follow: { type: array, items: { type: string }, description: "The URLs to follow, as text." }
+---
+# What the model answers: a closed object of the plain subset every provider
+# takes in strict mode — every member required, nothing nullable but a leaf.
+kind: Telo.JsonSchema
+metadata: { name: LinkFilterAnswer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [follow]
+  properties:
+    follow:
+      description: The numbers of the links worth following, as listed.
+      type: array
+      items: { type: integer }
+---
+kind: Telo.JsonSchema
+metadata: { name: SiteProposerInput }
+schema:
+  type: object
+  required: [site, instructions, handlers, samples, previous]
+  properties:
+    site: { $ref: "telo:Crawl/SiteDefinition" }
+    instructions: { type: string }
+    handlers: { $ref: "telo:Crawl/HandlerRecords" }
+    samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+    previous:
+      anyOf:
+        - type: object
+          required: [site, issues]
+          properties:
+            site: { $ref: "telo:Crawl/SiteDefinition" }
+            issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata: { name: SiteProposerOutput }
+schema:
+  type: object
+  required: [site, issues]
+  properties:
+    site: { $ref: "telo:Crawl/SiteDefinition" }
+    issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+---
+# What the model answers for a site: page types and their fields as flat lists of
+# records, because no provider takes a map in a structured answer; the proposer
+# turns them into the definition's maps.
+kind: Telo.JsonSchema
+metadata: { name: SiteAnswer }
+schema:
+  type: object
+  additionalProperties: false
+  required: [maxDepth, linkSelector, linkFollow, include, exclude, pageTypes, fields]
+  properties:
+    maxDepth:
+      description: How many links away from a seed a page may be; null for no limit.
+      type: [integer, "null"]
+    linkSelector:
+      description: The CSS selector of the elements whose href is a link to follow; null for every anchor.
+      type: [string, "null"]
+    linkFollow:
+      description: A CEL condition over link, page and pageType keeping the links to follow; null to keep every link.
+      type: [string, "null"]
+    include:
+      description: RE2 patterns over a URL's text, one of which a URL must match to be fetched; empty for none.
+      type: array
+      items: { type: string }
+    exclude:
+      description: RE2 patterns over a URL's text, any of which keeps a URL from being fetched; empty for none.
+      type: array
+      items: { type: string }
+    pageTypes:
+      description: The kinds of page worth reading, most specific first; the first that matches a page wins.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, urls, selector, handler]
+        properties:
+          name: { type: string, description: "A short name for the kind of page, unique among the page types." }
+          urls:
+            description: RE2 patterns over the page's URL, one of which must match; empty to match by selector alone.
+            type: array
+            items: { type: string }
+          selector:
+            description: A CSS selector that must match an element of the page; null for none.
+            type: [string, "null"]
+          handler:
+            description: The handler key the page is given to; null to only classify the page.
+            type: [string, "null"]
+    fields:
+      description: The values read from the pages of each page type, one record per value, listed by page type.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [pageType, name, parent, selector, type, attr, many, nullable]
+        properties:
+          pageType: { type: string, description: The name of the page type that reads the value. }
+          name: { type: string, description: "The value's name, unique within its page type." }
+          parent:
+            description: The name of a field of the same page type that holds this one as a record read from each of its matches, one level deep; null for a top-level field.
+            type: [string, "null"]
+          selector: { type: string, description: "The CSS selector locating the value, relative to each match of the parent." }
+          type:
+            description: What to read - text, html, attr (an attribute as written), url (an attribute as an absolute address), number or integer.
+            type: string
+            enum: [text, html, attr, url, number, integer]
+          attr:
+            description: The attribute to read for attr and url; null otherwise.
+            type: [string, "null"]
+          many: { type: boolean, description: Whether to read every match as a list. }
+          nullable: { type: boolean, description: "Whether the value may be missing, read as null." }
+---
+# One field, as the answer wrote it, as the definition's Html field: a url or
+# attr read needs its attribute, every other type has none; a repeating field
+# is never nullable.
+kind: Telo.Function
+metadata:
+  name: fieldOf
+  description: Builds a definition's field from an answer's record, leaving out what the field leaves unset.
+params:
+  - { name: row, schema: { type: object, additionalProperties: true } }
+returns: { schema: { type: object, additionalProperties: true } }
+body: !cel >-
+  compact({
+    'selector': row.selector,
+    'type': row.type,
+    'attr': row.type == 'attr' || row.type == 'url' ? row.attr : null,
+    'many': row.many ? true : null,
+    'nullable': row.nullable && !row.many ? true : null
+  })
+---
+# A field with fields beneath it is a record read from each of its matches, so it
+# has no type of its own.
+kind: Telo.Function
+metadata:
+  name: recordOf
+  description: Builds a definition's record field from an answer's record and the records placed under it.
+params:
+  - { name: row, schema: { type: object, additionalProperties: true } }
+  - { name: children, schema: { type: array, items: { type: object, additionalProperties: true } } }
+returns: { schema: { type: object, additionalProperties: true } }
+body: !cel >-
+  compact({
+    'selector': row.selector,
+    'many': row.many ? true : null,
+    'nullable': row.nullable && !row.many ? true : null,
+    'fields': children.transformMapEntry(i, c, {c.name: Self.fieldOf(c)})
+  })
+---
+kind: Telo.Definition
+metadata:
+  name: LinkFilter
+  description: >-
+    Decides which of a page's links are worth following by asking a language
+    model with the site's instructions, each link by its address, text and
+    relations. Returns the addresses to follow; a number the model answers that
+    matches no link is ignored. Fails with the model's own error code, naming what
+    to fix.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_MODEL_ACCESS_DENIED:
+      description: The model's endpoint refused the credential; the same key fails the same way.
+      displayMessage: The AI model refused its API key. Check that the key is valid and may use the model, then try again.
+    ERR_MODEL_QUOTA_EXCEEDED:
+      description: The model's account has no credit or plan left.
+      displayMessage: The AI model's account is out of quota. Check the account's credit or plan, then try again.
+    ERR_MODEL_CONTEXT_TOO_LONG:
+      description: The links and instructions do not fit the model's context window.
+      displayMessage: A page offered more links than the AI model can read at once. Lower maxLinksPerPage on the crawler, or shorten the instructions.
+    ERR_MODEL_CONTENT_REFUSED:
+      description: The provider's content policy refused the request.
+      displayMessage: The AI provider refused to read the links on its content policy. Change the instructions, or choose a model with a different policy.
+    ERR_MODEL_REQUEST_REJECTED:
+      description: The endpoint rejected the request as malformed or unsupported for the model.
+      displayMessage: The AI endpoint rejected the request. Check the model id and its options, and that the model can answer in a declared shape.
+    ERR_MODEL_CONTENT_UNSUPPORTED:
+      description: The model cannot take the content sent.
+      displayMessage: The AI model cannot take the request's content. Choose a model that takes text.
+    ERR_AI_STRUCTURED_OUTPUT_REFUSED:
+      description: The model declined to answer.
+      displayMessage: The AI model declined to judge the links. Change the instructions, or choose another model.
+    ERR_MODEL_RATE_LIMITED:
+      description: The endpoint asked the caller to slow down, and the retries ended.
+      displayMessage: The AI provider kept limiting requests. Try again later, or raise the retry attempts of the filter.
+    ERR_MODEL_UNAVAILABLE:
+      description: The provider kept failing on its side, and the retries ended.
+      displayMessage: The AI provider kept failing on its side. Try again later, or raise the retry attempts of the filter.
+    ERR_MODEL_TIMEOUT:
+      description: No complete response arrived in time, and the retries ended.
+      displayMessage: The AI model did not answer in time. Raise the model's timeout or the retry attempts of the filter.
+    ERR_MODEL_UNREACHABLE:
+      description: Nothing answered at the model's endpoint, and the retries ended.
+      displayMessage: The AI endpoint could not be reached. Check the model's base URL and the network, then try again.
+    ERR_MODEL_RESPONSE_INVALID:
+      description: The endpoint answered with something that is not a model response, and the retries ended.
+      displayMessage: The AI endpoint answered with something that is not a model response. Check the model's base URL points at the provider's API.
+    ERR_AI_STRUCTURED_OUTPUT_INVALID:
+      description: Every answer of the model, in each attempt, was not the requested shape.
+      displayMessage: The AI model's answer was never in the requested shape. Raise the model's maxTokens, or choose a more capable model.
+inputType: !ref LinkFilterInput
+outputType: !ref LinkFilterOutput
+schema:
+  type: object
+  additionalProperties: false
+  required: [model]
+  properties:
+    model:
+      title: Model
+      description: The language model that judges the links; any model of any provider.
+      x-telo-ref: { kind: Ai.Model, use: call }
+    retry:
+      title: Retry
+      description: >-
+        How a failed call to the model is re-attempted: a rate limit, an overloaded or unreachable endpoint, a timeout, an invalid response and an answer in the wrong shape. A refused key, an exhausted quota and a rejected or refused request are never re-attempted. 2 attempts when omitted.
+      $ref: telo://manifest#/$defs/RetryPolicy
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: judge }
+    inputType: !ref LinkFilterInput
+    outputType: !ref LinkFilterOutput
+    steps:
+      - name: prompt
+        value: !cel >-
+          'Instructions:\n' + inputs.instructions + '\n\nLinks:\n' +
+          inputs.links.transformList(i, l,
+            string(i) + ': ' + string(l.url) + ' | text: ' + json(l.text) +
+            (size(l.rel) > 0 ? ' | rel: ' + l.rel.join(' ') : '')).join('\n')
+      - name: ask
+        try:
+          - name: answer
+            invoke:
+              kind: Ai.StructuredOutput
+              model: !cel "self.model"
+              repairs: 0
+              schema: !ref LinkFilterAnswer
+            inputs:
+              system: >-
+                You decide which links of a web page a crawler should follow. You are
+                given the site owner's instructions and the page's links, numbered
+                from 0, each with its address, its text and its rel attribute. Judge
+                every link on its own, from the instructions and what the link shows,
+                never from guesses about the rest of the site. Answer only with the
+                numbers of the links to follow, in the shape requested; a link you
+                leave out is not followed.
+              prompt: !cel "steps.prompt.result"
+            retry:
+              attempts: !cel "self.?retry.attempts.orValue(2)"
+              initialDelay: !cel "self.?retry.initialDelay.orValue(duration('250ms'))"
+              factor: !cel "self.?retry.factor.orValue(2.0)"
+              maxDelay: !cel "self.?retry.maxDelay.orValue(duration('32s'))"
+              jitter: !cel "self.?retry.jitter.orValue('full')"
+              retryAfter: !cel "error.data != null && 'retryAfterSeconds' in error.data ? duration(string(error.data.retryAfterSeconds) + 's') : null"
+              nonRetryable: !cel >-
+                ['ERR_MODEL_ACCESS_DENIED', 'ERR_MODEL_QUOTA_EXCEEDED', 'ERR_MODEL_CONTEXT_TOO_LONG', 'ERR_MODEL_CONTENT_REFUSED',
+                  'ERR_MODEL_REQUEST_REJECTED', 'ERR_MODEL_CONTENT_UNSUPPORTED', 'ERR_AI_STRUCTURED_OUTPUT_REFUSED'] +
+                self.?retry.nonRetryable.orValue([])
+        catch:
+          - name: raise
+            if: !cel >-
+              error.code in ['ERR_MODEL_ACCESS_DENIED', 'ERR_MODEL_QUOTA_EXCEEDED', 'ERR_MODEL_CONTEXT_TOO_LONG', 'ERR_MODEL_CONTENT_REFUSED',
+                'ERR_MODEL_REQUEST_REJECTED', 'ERR_MODEL_CONTENT_UNSUPPORTED', 'ERR_AI_STRUCTURED_OUTPUT_REFUSED', 'ERR_MODEL_RATE_LIMITED',
+                'ERR_MODEL_UNAVAILABLE', 'ERR_MODEL_TIMEOUT', 'ERR_MODEL_UNREACHABLE', 'ERR_MODEL_RESPONSE_INVALID', 'ERR_AI_STRUCTURED_OUTPUT_INVALID']
+            then:
+              - name: reraise
+                throw: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          - { name: unchanged, rethrow: {} }
+      - name: indexes
+        value: !cel "steps.answer.result.object.follow"
+    outputs:
+      follow: !cel "steps.indexes.result.filter(i, i >= 0 && i < size(inputs.links)).map(i, string(inputs.links[i].url))"
+invoke: !ref judge
+inputs: !cel "inputs"
+---
+kind: Telo.Definition
+metadata:
+  name: SiteProposer
+  description: >-
+    Proposes how to crawl a website by asking a language model, given the
+    instructions, the handlers on offer and sample pages with their markup: the
+    page types, the fields each reads, the link rules and the scope. Answers a
+    candidate definition and the problems found in what the model wrote; given the
+    problems of an earlier candidate it repairs it. Fails with the model's own
+    error code, naming what to fix.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_MODEL_ACCESS_DENIED:
+      description: The model's endpoint refused the credential; the same key fails the same way.
+      displayMessage: The AI model refused its API key. Check that the key is valid and may use the model, then try again.
+    ERR_MODEL_QUOTA_EXCEEDED:
+      description: The model's account has no credit or plan left.
+      displayMessage: The AI model's account is out of quota. Check the account's credit or plan, then try again.
+    ERR_MODEL_CONTEXT_TOO_LONG:
+      description: The instructions, handlers and sample pages do not fit the model's context window.
+      displayMessage: The sample pages are more than the AI model can read at once. Lower samples or maxMarkupLength of the proposal, or shorten the instructions.
+    ERR_MODEL_CONTENT_REFUSED:
+      description: The provider's content policy refused the sample pages or the instructions.
+      displayMessage: The AI provider refused to read the sample pages on its content policy. Change the instructions or the sample pages, or choose a model with a different policy.
+    ERR_MODEL_REQUEST_REJECTED:
+      description: The endpoint rejected the request as malformed or unsupported for the model.
+      displayMessage: The AI endpoint rejected the request. Check the model id and its options, and that the model can answer in a declared shape.
+    ERR_MODEL_CONTENT_UNSUPPORTED:
+      description: The model cannot take the content sent.
+      displayMessage: The AI model cannot take the request's content. Choose a model that takes text.
+    ERR_AI_STRUCTURED_OUTPUT_REFUSED:
+      description: The model declined to answer.
+      displayMessage: The AI model declined to propose a site. Change the instructions or the sample pages, or choose another model.
+    ERR_MODEL_RATE_LIMITED:
+      description: The endpoint asked the caller to slow down, and the retries ended.
+      displayMessage: The AI provider kept limiting requests. Try again later, or raise the retry attempts of the proposer.
+    ERR_MODEL_UNAVAILABLE:
+      description: The provider kept failing on its side, and the retries ended.
+      displayMessage: The AI provider kept failing on its side. Try again later, or raise the retry attempts of the proposer.
+    ERR_MODEL_TIMEOUT:
+      description: No complete response arrived in time, and the retries ended.
+      displayMessage: The AI model did not answer in time. Raise the model's timeout or the retry attempts of the proposer.
+    ERR_MODEL_UNREACHABLE:
+      description: Nothing answered at the model's endpoint, and the retries ended.
+      displayMessage: The AI endpoint could not be reached. Check the model's base URL and the network, then try again.
+    ERR_MODEL_RESPONSE_INVALID:
+      description: The endpoint answered with something that is not a model response, and the retries ended.
+      displayMessage: The AI endpoint answered with something that is not a model response. Check the model's base URL points at the provider's API.
+    ERR_AI_STRUCTURED_OUTPUT_INVALID:
+      description: Every answer of the model, in each attempt, was not the requested shape.
+      displayMessage: The AI model's answer was never in the requested shape. Raise the model's maxTokens, lower samples or maxMarkupLength of the proposal, or choose a more capable model.
+inputType: !ref SiteProposerInput
+outputType: !ref SiteProposerOutput
+schema:
+  type: object
+  additionalProperties: false
+  required: [model]
+  properties:
+    model:
+      title: Model
+      description: The language model that proposes the definition; any model of any provider that answers in a declared shape.
+      x-telo-ref: { kind: Ai.Model, use: call }
+    retry:
+      title: Retry
+      description: >-
+        How a failed call to the model is re-attempted: a rate limit, an overloaded
+        or unreachable endpoint, a timeout, an invalid response and an answer in the
+        wrong shape. A refused key, an exhausted quota and a rejected or refused
+        request are never re-attempted. 2 attempts when omitted.
+      $ref: telo://manifest#/$defs/RetryPolicy
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: propose }
+    inputType: !ref SiteProposerInput
+    outputType: !ref SiteProposerOutput
+    steps:
+      - name: prompt
+        value: !cel >-
+          'Instructions:\n' + inputs.instructions +
+          '\n\nThe site, as its owner fixed it (keep its name and seeds):\n' + json(inputs.site) +
+          '\n\nHandlers a page type may name, each with the JSON Schema of the record it is given (null when it takes none):\n' + json(inputs.handlers) +
+          '\n\nSample pages:\n\n' +
+          inputs.samples.transformList(i, s,
+            '### Page ' + string(i + 1) + ': ' + s.url + '\nStatus: ' + string(s.status) +
+            '\nPage type matched: ' + (s.pageType == null ? 'none' : s.pageType) +
+            '\nLinks kept: ' + string(size(s.followed)) + ', dropped: ' + string(s.dropped) +
+            (size(s.followed) > 0 ? '\nKept: ' + s.followed.join(' ') : '') +
+            (has(s.record) ? '\nRecord read: ' + json(s.record) : '') +
+            (has(s.error) ? '\nCould not be read: ' + s.error.code + ' ' + s.error.message : '') +
+            '\nMarkup:\n' + (s.markup == null ? '(a file)' : s.markup)).join('\n\n') +
+          (inputs.previous == null ? '' :
+            '\n\nYour previous answer became this definition:\n' + json(inputs.previous.site) +
+            '\n\nIt failed with these problems; correct them:\n' +
+            inputs.previous.issues.map(x, '- ' + x.pointer + ' ' + x.code + ': ' + x.message).join('\n'))
+      - name: ask
+        try:
+          - name: answer
+            invoke:
+              kind: Ai.StructuredOutput
+              model: !cel "self.model"
+              schema: !ref SiteAnswer
+            inputs:
+              system: >-
+                You set up a web crawler for one website. A site definition says where
+                the crawl starts, which URLs it may fetch, how links are followed and
+                what to read from each kind of page. You are given the instructions of
+                the person who runs the crawler, the site as they fixed it, the handlers
+                you may name with the JSON Schema of the record each takes, and pages
+                sampled from the site: each with its address, its status, the page type
+                the current rules matched, the links they kept and dropped, the record
+                read from it and its markup reduced to the elements, text and
+                attributes a selector can read. When an earlier attempt is given, its
+                problems come with it; fix every one without losing what already works.
+
+
+                Answer one definition in the shape requested. Write each page type for
+                a kind of page the instructions ask for: its urls are RE2 patterns over
+                the page address (anchor them to what tells the pages apart, not the
+                whole site), its selector a CSS selector present on those pages and
+                absent from the others, and its handler one of the handler keys given,
+                never another; null when the pages are only to be recognised. List page
+                types most specific first, because the first that matches a page wins.
+                Give each page type's fields so that the record they read satisfies the
+                record schema of its handler: every property it requires, named alike,
+                of the type it declares. A field's selector must match elements in the
+                markup shown; a field nested under a parent runs relative to each match
+                of the parent, so write a selector for a descendant, and nest one level
+                at most. Use many for a repeated value and nullable only for a value
+                some pages lack. Set maxDepth, include and exclude to keep the crawl on
+                the pages the instructions want, and linkSelector and linkFollow only
+                when the default of every anchor needs narrowing. Never invent a
+                selector that the sample markup does not support.
+              prompt: !cel "steps.prompt.result"
+            retry:
+              attempts: !cel "self.?retry.attempts.orValue(2)"
+              initialDelay: !cel "self.?retry.initialDelay.orValue(duration('250ms'))"
+              factor: !cel "self.?retry.factor.orValue(2.0)"
+              maxDelay: !cel "self.?retry.maxDelay.orValue(duration('32s'))"
+              jitter: !cel "self.?retry.jitter.orValue('full')"
+              retryAfter: !cel "error.data != null && 'retryAfterSeconds' in error.data ? duration(string(error.data.retryAfterSeconds) + 's') : null"
+              nonRetryable: !cel >-
+                ['ERR_MODEL_ACCESS_DENIED', 'ERR_MODEL_QUOTA_EXCEEDED', 'ERR_MODEL_CONTEXT_TOO_LONG', 'ERR_MODEL_CONTENT_REFUSED',
+                  'ERR_MODEL_REQUEST_REJECTED', 'ERR_MODEL_CONTENT_UNSUPPORTED', 'ERR_AI_STRUCTURED_OUTPUT_REFUSED'] +
+                self.?retry.nonRetryable.orValue([])
+        catch:
+          - name: raise
+            if: !cel >-
+              error.code in ['ERR_MODEL_ACCESS_DENIED', 'ERR_MODEL_QUOTA_EXCEEDED', 'ERR_MODEL_CONTEXT_TOO_LONG', 'ERR_MODEL_CONTENT_REFUSED',
+                'ERR_MODEL_REQUEST_REJECTED', 'ERR_MODEL_CONTENT_UNSUPPORTED', 'ERR_AI_STRUCTURED_OUTPUT_REFUSED', 'ERR_MODEL_RATE_LIMITED',
+                'ERR_MODEL_UNAVAILABLE', 'ERR_MODEL_TIMEOUT', 'ERR_MODEL_UNREACHABLE', 'ERR_MODEL_RESPONSE_INVALID', 'ERR_AI_STRUCTURED_OUTPUT_INVALID']
+            then:
+              - name: reraise
+                throw: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          - { name: unchanged, rethrow: {} }
+      # The answer's fields are checked in this order: a page type the answer
+      # does not define, a name a page type uses twice, a parent that is not a
+      # top-level field of the same page type. Only fields passing all three
+      # are placed.
+      - name: unknownPageType
+        value: !cel >-
+          steps.answer.result.object.fields.filter(f, !steps.answer.result.object.pageTypes.exists(p, p.name == f.pageType))
+      - name: unique
+        value: !cel >-
+          steps.answer.result.object.fields.filter(f,
+            steps.answer.result.object.pageTypes.exists(p, p.name == f.pageType) &&
+            steps.answer.result.object.fields.exists_one(g, g.pageType == f.pageType && g.name == f.name))
+      - name: duplicated
+        value: !cel >-
+          steps.answer.result.object.fields.filter(f,
+            steps.answer.result.object.pageTypes.exists(p, p.name == f.pageType) &&
+            !steps.answer.result.object.fields.exists_one(g, g.pageType == f.pageType && g.name == f.name))
+      - name: tops
+        value: !cel "steps.unique.result.filter(f, f.parent == null)"
+      - name: orphaned
+        value: !cel >-
+          steps.unique.result.filter(f, f.parent != null &&
+            !steps.tops.result.exists(t, t.pageType == f.pageType && t.name == f.parent))
+      - name: placed
+        value: !cel >-
+          steps.unique.result.filter(f, f.parent == null ||
+            steps.tops.result.exists(t, t.pageType == f.pageType && t.name == f.parent))
+      - name: definition
+        value: !cel >-
+          cel.bind(a, steps.answer.result.object,
+            compact({
+              'name': inputs.site.name,
+              'seeds': inputs.site.seeds,
+              'maxDepth': a.maxDepth,
+              'scope': size(a.include) + size(a.exclude) == 0 ? null : compact({
+                'include': size(a.include) > 0 ? a.include : null,
+                'exclude': size(a.exclude) > 0 ? a.exclude : null
+              }),
+              'links': a.linkSelector == null && a.linkFollow == null ? null : compact({
+                'selector': a.linkSelector,
+                'follow': a.linkFollow
+              }),
+              'pageTypes': a.pageTypes.map(p, compact({
+                'name': p.name,
+                'match': size(p.urls) == 0 && p.selector == null ? null : compact({
+                  'urls': size(p.urls) > 0 ? p.urls : null,
+                  'selector': p.selector
+                }),
+                'extract': !steps.tops.result.exists(f, f.pageType == p.name) ? null : {
+                  'fields': steps.tops.result.filter(f, f.pageType == p.name).transformMapEntry(i, f,
+                    cel.bind(kids, steps.placed.result.filter(c, c.pageType == p.name && c.parent == f.name),
+                      {f.name: size(kids) > 0 ? Self.recordOf(f, kids) : Self.fieldOf(f)}))
+                },
+                'handler': p.handler
+              }))
+            }))
+      - name: issues
+        value: !cel >-
+          steps.unknownPageType.result.map(f, {
+            'pointer': '/pageTypes',
+            'code': 'CRAWL_AI_FIELD_PAGE_TYPE_UNKNOWN',
+            'message': 'The field \'' + f.name + '\' names the page type \'' + f.pageType + '\', which the answer does not define; it was dropped.'
+          }) +
+          steps.duplicated.result.map(f, {
+            'pointer': '/pageTypes/' + string(steps.answer.result.object.pageTypes.transformList(i, p, p.name == f.pageType, i)[0]) + '/extract/fields/' + f.name,
+            'code': 'CRAWL_AI_FIELD_NAME_DUPLICATE',
+            'message': 'The field name \'' + f.name + '\' is used more than once for the page type \'' + f.pageType + '\'; every field of that name was dropped.'
+          }) +
+          steps.orphaned.result.map(f, {
+            'pointer': '/pageTypes/' + string(steps.answer.result.object.pageTypes.transformList(i, p, p.name == f.pageType, i)[0]) + '/extract/fields/' + f.name,
+            'code': 'CRAWL_AI_FIELD_PARENT_UNKNOWN',
+            'message': 'The field \'' + f.name + '\' names the parent \'' + f.parent + '\', which is not a top-level field of the page type \'' + f.pageType + '\'; it was dropped.'
+          })
+    outputs:
+      site: !cel "steps.definition.result"
+      issues: !cel "steps.issues.result"
+invoke: !ref propose
+inputs: !cel "inputs"

@@ -27,7 +27,9 @@ class QueueWorker implements ResourceInstance {
         inverse: this.ctx.acquireHold(`queue worker ${this.resource.metadata.name}`),
       }))
       .effect("delivery loop", async () => {
-        const loop = new WorkerLoop(this.label, this.delivery.policy, this.delivery.host());
+        const loop = new WorkerLoop(this.label, this.delivery.policy, this.delivery.host(), {
+          idPrefix: this.resource.idPrefix,
+        });
         loop.start();
         return { result: undefined, inverse: () => loop.stop() };
       });

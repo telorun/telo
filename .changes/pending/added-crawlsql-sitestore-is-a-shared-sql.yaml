@@ -1,0 +1,4 @@
+units:
+  modules/crawl-sql: Added
+body: CrawlSql.SiteStore is a shared SQL site store, so a SQL backend only supplies its
+  connection and schema.

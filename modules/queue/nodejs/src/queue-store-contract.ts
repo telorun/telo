@@ -1,4 +1,16 @@
-import type { CelDuration, CelTimestamp, InvokeContext } from "@telorun/sdk";
+import {
+  getRefIdentity,
+  InvokeError,
+  type CelDuration,
+  type CelTimestamp,
+  type InvokeContext,
+  type ResourceContext,
+} from "@telorun/sdk";
+
+/** The contract generation this module reads; `abi()` of every store answers it.
+ *  A change a store must honour moves it to `queue_store-2`. */
+export const QUEUE_STORE_ABI = "queue_store-1";
+export const ERR_QUEUE_STORE_ABI_UNSUPPORTED = "ERR_QUEUE_STORE_ABI_UNSUPPORTED";
 
 /**
  * The queue store contract (normative: `docs/store-contract.md`).
@@ -14,6 +26,8 @@ import type { CelDuration, CelTimestamp, InvokeContext } from "@telorun/sdk";
  * handed durations and renders "now plus this" itself.
  */
 export interface QueueStore {
+  /** The contract generation this store implements: `QUEUE_STORE_ABI`. */
+  abi(): string;
   /** What the queue was configured with, as the operations need it. A backend
    *  computes it once at creation — `queueSettingsOf` does that for it. */
   settings(): QueueSettings;
@@ -39,12 +53,11 @@ export interface QueueStore {
    *  claimed again and is kept. */
   kill(claim: string, error: QueueError, ctx?: InvokeContext): Promise<SettleOutcome>;
   /** Counts per state and the age of the oldest pending message. */
-  stats(ctx?: InvokeContext): Promise<QueueStats>;
+  stats(request: StatsRequest, ctx?: InvokeContext): Promise<QueueStats>;
   /** Whether any message is pending, scheduled for later or running — a lapsed
    *  claim included — across every consumer. Always exact: a drain returns on
-   *  the first `false`. Dead, completed and cancelled messages are not work.
-   *  Optional: only a store a drain runs on needs it (`canDrain`). */
-  hasWork?(ctx?: InvokeContext): Promise<boolean>;
+   *  the first `false`. Dead, completed and cancelled messages are not work. */
+  hasWork(request: HasWorkRequest, ctx?: InvokeContext): Promise<boolean>;
 }
 
 /** The addressable level: an id names at most one message until `retention`
@@ -53,8 +66,10 @@ export interface AddressableQueueStore extends QueueStore {
   /** The message under `id`, or absent (a settled message past retention is
    *  absent). */
   get(id: string, ctx?: InvokeContext): Promise<StoredMessageFound | StoredMessageAbsent>;
-  /** A page of the messages in `state`, oldest first. `after` is a tail this
-   *  store returned as `next`; one it cannot read as its own is `cursorInvalid`. */
+  /** A page of the messages in `state`: oldest first, or in id order when
+   *  `idPrefix` is given. `after` is a tail this store returned as `next` for a
+   *  request with the same `idPrefix`; one it cannot read as its own is
+   *  `cursorInvalid`. */
   list(request: ListRequest, ctx?: InvokeContext): Promise<ListOutcome>;
   /** Cancel the message under `id`. */
   cancel(id: string, reason: string | null, ctx?: InvokeContext): Promise<CancelOutcome>;
@@ -106,6 +121,22 @@ export interface ClaimRequest {
   readonly limit: number;
   /** How long each claim holds its message before it lapses. */
   readonly lease: CelDuration;
+  /** Claim only messages whose id starts with this; never empty. */
+  readonly idPrefix?: string;
+}
+
+export interface HasWorkRequest {
+  /** Ask only about messages whose id starts with this; never empty. */
+  readonly idPrefix?: string;
+}
+
+export interface StatsRequest {
+  /** Count only messages whose id starts with this; never empty. */
+  readonly idPrefix?: string;
+  /** Read at most this many rows per state for every figure, at least 1. A count
+   *  reaching it is reported as `limit` with `exact: false`, and `oldestPendingAge`
+   *  is then a lower bound (the oldest among the rows read). */
+  readonly limit?: number;
 }
 
 export interface ClaimOutcome {
@@ -158,7 +189,8 @@ export interface QueueStats {
   readonly running: number;
   readonly dead: number;
   readonly oldestPendingAge: CelDuration | null;
-  /** Whether the counts are exact rather than an estimate. */
+  /** Whether the figures are exact: false for an estimate, or when a count
+   *  reached the request's `limit` (the age is then a lower bound). */
   readonly exact: boolean;
 }
 
@@ -190,6 +222,8 @@ export interface ListRequest {
   readonly state: MessageState;
   readonly limit: number;
   readonly after?: string;
+  /** List only messages whose id starts with this, in id order; never empty. */
+  readonly idPrefix?: string;
 }
 
 export type ListOutcome =
@@ -224,6 +258,7 @@ const QUEUE_METHODS = [
   "release",
   "kill",
   "stats",
+  "hasWork",
 ] as const;
 const ADDRESSABLE_METHODS = ["get", "list", "cancel", "requeue"] as const;
 
@@ -233,18 +268,69 @@ function hasMethods(value: unknown, methods: readonly string[]): boolean {
   return methods.every((method) => typeof candidate[method] === "function");
 }
 
-/** A store is recognised by its methods alone — never by its class or by having
- *  imported this file, since a backend may live in another repository. */
+/** The generation a method-complete store answers, or null when it has no
+ *  `abi()` or answers no text. */
+function answeredAbi(value: object): string | null {
+  const abi = (value as { abi?: unknown }).abi;
+  if (typeof abi !== "function") return null;
+  const answer: unknown = abi.call(value);
+  return typeof answer === "string" ? answer : null;
+}
+
+/** A store is recognised by its methods and the contract generation it answers —
+ *  never by its class or by having imported this file, since a backend may live
+ *  in another repository. */
 export function isQueueStore(value: unknown): value is QueueStore {
-  return hasMethods(value, QUEUE_METHODS);
+  return hasMethods(value, QUEUE_METHODS) && answeredAbi(value as object) === QUEUE_STORE_ABI;
 }
 
 export function isAddressableQueueStore(value: unknown): value is AddressableQueueStore {
-  return hasMethods(value, QUEUE_METHODS) && hasMethods(value, ADDRESSABLE_METHODS);
+  return isQueueStore(value) && hasMethods(value, ADDRESSABLE_METHODS);
 }
 
-/** A store that also answers `hasWork`, which only a drain asks — a store
- *  written before that operation still serves every other kind. */
-export function canDrain(value: unknown): value is QueueStore & Required<Pick<QueueStore, "hasWork">> {
-  return isQueueStore(value) && hasMethods(value, ["hasWork"]);
+export type QueueStoreLevel = "Queue.Queue" | "Queue.AddressableQueue";
+
+/**
+ * The one reader of a queue store at a reference slot. A value lacking a method
+ * of `level` is the reference's refusal; a method-complete store answering
+ * another contract generation, or none, is `ERR_QUEUE_STORE_ABI_UNSUPPORTED`.
+ */
+export function resolveQueueStore(
+  ctx: Pick<ResourceContext, "resolveRef">,
+  value: unknown,
+  describe: () => string,
+  level: "Queue.AddressableQueue",
+): AddressableQueueStore;
+export function resolveQueueStore(
+  ctx: Pick<ResourceContext, "resolveRef">,
+  value: unknown,
+  describe: () => string,
+  level: "Queue.Queue",
+): QueueStore;
+export function resolveQueueStore(
+  ctx: Pick<ResourceContext, "resolveRef">,
+  value: unknown,
+  describe: () => string,
+  level: QueueStoreLevel,
+): QueueStore {
+  const methods = level === "Queue.Queue" ? QUEUE_METHODS : [...QUEUE_METHODS, ...ADDRESSABLE_METHODS];
+  const store = ctx.resolveRef(
+    value,
+    (candidate: unknown): candidate is object => hasMethods(candidate, methods),
+    describe,
+    level,
+  );
+  const abi = answeredAbi(store);
+  if (abi === QUEUE_STORE_ABI) return store as QueueStore;
+  const identity = getRefIdentity(store);
+  const named = identity ? `${identity.kind} "${identity.name}"` : "the referenced resource";
+  throw new InvokeError(
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED,
+    `${describe()}: the queue's storage, ${named}, answers the store contract ` +
+      `${abi === null ? "of no generation (it has no abi())" : `'${abi}'`}, and this queue module reads only ` +
+      `'${QUEUE_STORE_ABI}'. A store of '${QUEUE_STORE_ABI}' honours every member the operations send — ` +
+      `the "Id prefixes" and "stats" sections of the queue module's docs/store-contract.md above all; ` +
+      `use a backend version answering '${QUEUE_STORE_ABI}'.`,
+    { abi, supported: [QUEUE_STORE_ABI] },
+  );
 }

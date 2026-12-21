@@ -1,0 +1,124 @@
+kind: Telo.Application
+metadata:
+  name: UiRepeaterFieldTest
+  version: 1.0.0
+  description: |
+    A form entering a list of records and a map of records, each through nested
+    fields over a model of its own — rows typed by a named shape, a repeater
+    inside a repeater's row, a repeater inside an object field and a map whose
+    rows hold the same map — with the wire spec the renderer receives.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets: [!ref main]
+---
+kind: Telo.JsonSchema
+metadata: { name: Check }
+schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string, title: Name }, level: { enum: [warn, error] } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Step }
+schema:
+  type: object
+  required: [name]
+  properties:
+    name: { type: string, title: Name }
+    retries: { type: integer }
+    checks: { type: array, items: { $ref: "telo://Self/Check" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Pipeline }
+schema:
+  type: object
+  properties:
+    steps: { type: array, title: Steps, items: { $ref: "telo://Self/Step" } }
+    stages: { type: object, additionalProperties: { $ref: "telo://Self/Step" }, propertyNames: { pattern: "^[a-z]+$" } }
+---
+# A shape repeating itself: each rule's children are rules.
+kind: Telo.JsonSchema
+metadata: { name: Rule }
+schema:
+  type: object
+  required: [name]
+  properties:
+    name: { type: string, title: Name }
+    children: { type: object, additionalProperties: { $ref: "telo://Self/Rule" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Ruleset }
+schema: { type: object, properties: { rules: { type: object, additionalProperties: { $ref: "telo://Self/Rule" } } } }
+---
+kind: Ui.Form
+metadata: { name: rules }
+model: !ref Ruleset
+fields:
+  - kind: Ui.RepeaterField
+    property: rules
+    model: !ref Rule
+    fields:
+      - name
+      - { kind: Ui.RepeaterField, property: children, model: !ref Rule, fields: [name] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema: { type: object, properties: { inner: { type: object } } }
+---
+kind: Ui.Form
+metadata: { name: pipeline }
+model: !ref Pipeline
+fields:
+  - kind: Ui.RepeaterField
+    property: steps
+    model: !ref Step
+    groups: [{ name: main, label: Main }]
+    fields:
+      - { kind: Ui.InputField, property: name, group: main }
+      - retries
+      - kind: Ui.RepeaterField
+        property: checks
+        model: !ref Check
+        fields: ["*"]
+  - { kind: Ui.RepeaterField, property: stages, model: !ref Step, fields: [name] }
+---
+kind: Ui.Form
+metadata: { name: nested }
+model: !ref Holder
+fields:
+  - kind: Ui.ObjectField
+    property: inner
+    model: !ref Pipeline
+    fields:
+      - { kind: Ui.RepeaterField, property: steps, model: !ref Step, fields: [name] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: pipeline
+    invoke: { kind: Probe.Read, source: !ref pipeline }
+  - name: nested
+    invoke: { kind: Probe.Read, source: !ref nested }
+  - name: rules
+    invoke: { kind: Probe.Read, source: !ref rules }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        {'fields': steps.pipeline.result.node.fields.map(f, [f.type, f.property, f.keyed]),
+         'row': steps.pipeline.result.node.fields[0].model.required,
+         'inner': steps.pipeline.result.node.fields[0].fields.map(f, [f.type, f.property]),
+         'group': steps.pipeline.result.node.fields[0].fields[0].group,
+         'deep': steps.pipeline.result.node.fields[0].fields[2].fields.map(f, [f.type, f.property]),
+         'map': steps.pipeline.result.node.fields[1].fields.map(f, [f.type, f.property]),
+         'inObject': steps.nested.result.node.fields[0].fields.map(f, [f.type, f.property, f.keyed]),
+         'recursive': steps.rules.result.node.fields.map(f, [f.type, f.property, f.keyed]),
+         'recursiveRow': steps.rules.result.node.fields[0].fields.map(f, [f.type, f.property]),
+         'recursiveDeep': steps.rules.result.node.fields[0].fields[1].fields.map(f, [f.type, f.property])}
+      expected:
+        fields: [[repeater, steps, false], [repeater, stages, true]]
+        row: [name]
+        inner: [[input, name], [input, retries], [repeater, checks]]
+        group: main
+        deep: [[input, name], [input, level]]
+        map: [[input, name]]
+        inObject: [[repeater, steps, false]]
+        recursive: [[repeater, rules, true]]
+        recursiveRow: [[input, name], [repeater, children]]
+        recursiveDeep: [[input, name]]

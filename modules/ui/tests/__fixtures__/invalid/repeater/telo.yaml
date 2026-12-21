@@ -1,0 +1,65 @@
+# Repeater fields refused for a property that is no list or map of records, a
+# row shape the records do not admit, a nested property the row model lacks and
+# a nested property no control enters.
+kind: Telo.Library
+metadata:
+  name: UiInvalidRepeater
+  version: 1.0.0
+  description: Test fixture exporting forms whose repeater field is refused for a property that is no list or map of records, a row model its records do not admit, and nested fields the row model cannot enter.
+imports: { Ui: ../../../../ }
+exports: { resources: [scalar, fixed, scalarItems, mismatch, unknownNested, unsupportedNested] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Outer }
+schema:
+  type: object
+  properties:
+    name: { type: string }
+    fixed: { type: object, properties: { a: { type: object } } }
+    tags: { type: array, items: { type: string } }
+    strict: { type: array, items: { type: object, additionalProperties: false, properties: { a: { type: string } } } }
+    rows: { type: array, items: { type: object } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Row }
+schema: { type: object, properties: { a: { type: string }, pages: { type: array, items: { type: object } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Wider }
+schema: { type: object, properties: { a: { type: string }, b: { type: string } } }
+---
+kind: Ui.Form
+metadata: { name: scalar }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: name, model: !ref Row }
+---
+kind: Ui.Form
+metadata: { name: fixed }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: fixed, model: !ref Row }
+---
+kind: Ui.Form
+metadata: { name: scalarItems }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: tags, model: !ref Row }
+---
+kind: Ui.Form
+metadata: { name: mismatch }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: strict, model: !ref Wider }
+---
+kind: Ui.Form
+metadata: { name: unknownNested }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: rows, model: !ref Row, fields: [missing] }
+---
+kind: Ui.Form
+metadata: { name: unsupportedNested }
+model: !ref Outer
+fields:
+  - { kind: Ui.RepeaterField, property: rows, model: !ref Row, fields: ["*"] }

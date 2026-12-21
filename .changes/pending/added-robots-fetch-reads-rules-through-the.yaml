@@ -1,0 +1,4 @@
+units:
+  modules/robots: Added
+body: Robots.Fetch reads rules through the client's send, honouring proxy and TLS, and a
+  module's code can call fetchRules from @telorun/robots.

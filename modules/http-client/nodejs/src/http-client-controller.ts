@@ -4,41 +4,49 @@ import {
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
-import { Agent, fetch as undiciFetch } from "undici";
+import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
+import {
+  sendRequest,
+  type ClientTransport,
+  type CredentialApplier,
+  type HttpResponse,
+  type RetryPolicy,
+  type SendOptions,
+  type SendRequest,
+} from "./client-send.js";
+import { ProxyDispatcher, type ProxyRoute } from "./proxy-dispatcher.js";
 import { resolveConnectOptions, type TlsSettings } from "./tls-material.js";
 
-/** What a request sends through when its client sets TLS: undici's own fetch
- *  with the client's dispatcher, so settings never touch process-wide state. */
-export interface ClientTransport {
-  fetch: typeof undiciFetch;
-  dispatcher: Agent;
+/** An `Http.Client` instance as another module's code reaches it: it sends. */
+export interface HttpClient {
+  send(request: SendRequest, options?: SendOptions, invokeCtx?: InvokeContext): Promise<HttpResponse>;
 }
 
-/** Applies a credential to one outgoing request. Resolved and dispatched by the
- *  client that declares the slot, so a caller never sees the ref's raw shape. */
-export type CredentialApplier = (
-  inputs: Record<string, unknown>,
-  invokeCtx?: InvokeContext,
-) => Promise<unknown>;
+/** Whether a resolved slot value is a client that sends; recognised by its method. */
+export function isHttpClient(value: unknown): value is HttpClient {
+  return value !== null && typeof value === "object" && typeof (value as HttpClient).send === "function";
+}
 
 interface HttpClientManifest {
+  metadata?: { name?: string };
   baseUrl?: string;
   headers?: Record<string, string>;
   timeout?: number;
   maxRedirects?: number;
   throwOnHttpError?: boolean;
-  retry?: Record<string, unknown>;
+  retry?: RetryPolicy;
   credential?: unknown;
   tls?: TlsSettings;
+  proxy?: (ProxyRoute & { tls?: TlsSettings }) | null;
 }
 
-class HttpClientResource implements ResourceInstance {
-  readonly metadata: { name: string; module: string; [key: string]: any };
+class HttpClientResource implements ResourceInstance, HttpClient {
+  readonly metadata: { name?: string; [key: string]: any };
   private applier?: CredentialApplier | null;
-  private agent?: Agent;
+  private dispatcher?: Dispatcher;
 
   constructor(
-    private readonly manifest: any,
+    private readonly manifest: HttpClientManifest,
     private readonly ctx: ResourceContext,
   ) {
     this.metadata = manifest.metadata ?? {};
@@ -47,14 +55,14 @@ class HttpClientResource implements ResourceInstance {
   /**
    * The credential to apply, resolved in THIS client's context — the slot is the
    * client's, so an aliased ref resolves against the module that authored it
-   * rather than whichever module the request happens to live in.
+   * rather than whichever module the send was called from.
    *
    * Resolved on first use rather than in the constructor, so a client created
    * before its credential is initialized does not race the init order.
    * Deliberately absent from `snapshot()`: value flow publishes what the author
    * configured, and a credential is a live collaborator, not a readable value.
    */
-  credential(): CredentialApplier | undefined {
+  private credential(): CredentialApplier | undefined {
     if (this.applier === undefined) {
       this.applier = this.manifest.credential
         ? resolveInvocableDispatcher(
@@ -67,39 +75,69 @@ class HttpClientResource implements ResourceInstance {
     return this.applier ?? undefined;
   }
 
-  /** Builds the TLS agent, so bad material fails the client's start rather than
-   *  its first request. Absent TLS settings allocate nothing. */
+  /** Builds the dispatcher, so bad material fails the client's start rather than
+   *  its first request. A client with neither TLS nor a proxy allocates nothing. */
   init(ctx: ResourceContext) {
-    const tls = this.manifest.tls as TlsSettings | undefined;
-    if (!tls) return;
-    return ctx.effect("tls agent", async () => {
-      const connect = resolveConnectOptions(tls);
-      if (tls.insecureSkipVerify) {
-        ctx.log.warn("TLS verification is disabled for this client", {
-          "http.client": this.metadata.name ?? "",
-        });
+    const { tls, proxy } = this.manifest;
+    if (!tls && !proxy) return;
+    return ctx.effect("http dispatcher", async () => {
+      const origin = tls ? resolveConnectOptions(tls) : undefined;
+      const toProxy = proxy?.tls ? resolveConnectOptions(proxy.tls, "proxy.tls") : undefined;
+      for (const [at, settings] of [["tls", tls], ["proxy.tls", proxy?.tls]] as const) {
+        if (settings?.insecureSkipVerify) {
+          ctx.log.warn("TLS verification is disabled for this client", {
+            "http.client": this.metadata.name ?? "",
+            "http.client.setting": at,
+          });
+        }
       }
-      const agent = new Agent({ connect });
-      this.agent = agent;
+      const dispatcher = proxy
+        ? new ProxyDispatcher(proxy, origin, toProxy)
+        : new Agent({ connect: origin });
+      this.dispatcher = dispatcher;
       return {
         result: undefined,
         inverse: async () => {
-          this.agent = undefined;
-          await agent.close();
+          this.dispatcher = undefined;
+          await dispatcher.close();
         },
       };
     });
   }
 
-  transport(): ClientTransport | undefined {
-    if (!this.manifest.tls) return undefined;
-    // A client that set TLS never sends without it: no agent means it is not started.
-    if (!this.agent) {
+  private transport(): ClientTransport | undefined {
+    if (!this.manifest.tls && !this.manifest.proxy) return undefined;
+    // A client that set them never sends without them: no dispatcher means it is not started.
+    if (!this.dispatcher) {
       throw new Error(
-        `Http.Client "${this.metadata.name ?? ""}": its TLS agent is not available (the client is not started).`,
+        `Http.Client "${this.metadata.name ?? ""}": its TLS or proxy settings are not available (the client is not started).`,
       );
     }
-    return { fetch: undiciFetch, dispatcher: this.agent };
+    return { fetch: undiciFetch, dispatcher: this.dispatcher };
+  }
+
+  /** Sends one request through this client. Normative: docs/client-contract.md. */
+  send(request: SendRequest, options?: SendOptions, invokeCtx?: InvokeContext): Promise<HttpResponse> {
+    const m = this.manifest;
+    return sendRequest(
+      {
+        name: this.metadata.name ?? null,
+        baseUrl: m.baseUrl,
+        headers: m.headers,
+        timeout: m.timeout,
+        maxRedirects: m.maxRedirects,
+        throwOnHttpError: m.throwOnHttpError,
+        retry: m.retry,
+        credential: this.credential(),
+        transport: this.transport(),
+        log: this.ctx.log,
+        clock: this.ctx.clock,
+        evaluateRetryAfter: (value, error) => this.ctx.expandValue(value, { error }),
+      },
+      request,
+      options,
+      invokeCtx,
+    );
   }
 
   // Policy defaults are published only when DECLARED: `undefined` is what tells a
@@ -117,6 +155,12 @@ class HttpClientResource implements ResourceInstance {
       ...(this.manifest.retry === undefined ? {} : { retry: this.manifest.retry }),
     };
   }
+}
+
+/** A client with no settings, logging and timing on the caller's context: what a
+ *  module sends through where its author named no client. */
+export function defaultClient(ctx: ResourceContext): HttpClient {
+  return new HttpClientResource({}, ctx);
 }
 
 export function register(): void {}

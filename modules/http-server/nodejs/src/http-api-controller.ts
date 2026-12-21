@@ -40,13 +40,7 @@ import { withConnection } from "./request-connection.js";
 import { withLang } from "./request-language.js";
 import { withTimeZone } from "./request-time-zone.js";
 import { liveEntries, liveThrottle, readingOf, ROUTE_ACCESS, type AuthorizationSetting, type RouteAccess } from "./mount-access.js";
-import {
-  plainEncodedIssues,
-  textPartValidator,
-  type RequestLocation,
-} from "./request-validation-problem.js";
-
-const UNION_KEYWORDS: ReadonlySet<string> = new Set(["oneOf", "anyOf"]);
+import { plainEncodedIssues, type RequestLocation } from "./request-validation-problem.js";
 
 const HttpApiRouteManifest = Type.Object({
   request: Type.Object({
@@ -263,12 +257,13 @@ export class HttpServerApi implements ResourceInstance {
     // string-matched `x-telo-ref` before `ref-slot.ts`.
     const streamBody = isLiveSlot(route.request.schema?.body);
 
-    // Fastify validates, and OpenAPI documents, the TEXT a client sends: an
-    // instance-typed slot (`Telo.Timestamp`) is registered as its plain
+    // OpenAPI documents, and the response serializer reads, the TEXT a client
+    // sends: an instance-typed slot (`Telo.Timestamp`) is registered as its plain
     // encoding's schema, and a named shape it references as a shared schema —
-    // its plain twin where it reaches one. Every declared location is then read
-    // as its declaration says before the handler — instances decoded, declared
-    // integers made CEL integers — since `request.*` is read by CEL.
+    // its plain twin where it reaches one. Fastify validates nothing: every
+    // declared part is read and judged by the runtime before the handler —
+    // text read into its declared types, defaults filled, instances decoded,
+    // declared integers made CEL integers — since `request.*` is read by CEL.
     const declaredRequest = new Map<RequestLocation, Record<string, any>>();
     const register = (location: RequestLocation, key: string, declared: unknown) => {
       if (!declared) return;
@@ -282,14 +277,14 @@ export class HttpServerApi implements ResourceInstance {
       schema[key] = plain.schema;
       declaredRequest.set(location, declared as Record<string, any>);
     };
-    register("query", "querystring", route.request.schema?.query);
+    // Judged in this order; the first part refused answers the request.
     register("params", "params", route.request.schema?.params);
     if (!streamBody) register("body", "body", route.request.schema?.body);
-    register("headers", "headers", route.request.schema?.headers);
-    // Fastify reads `cookies` for the OpenAPI document only and validates
-    // nothing, so the route validates them itself, as text like a query.
+    register("query", "querystring", route.request.schema?.query);
+    // A header is named in lower case on the wire, so its declared name is read so.
+    register("headers", "headers", headersInLowerCase(route.request.schema?.headers));
+    // Fastify reads no cookies; the runtime reads them, as text like a query.
     register("cookies", "cookies", route.request.schema?.cookies);
-    const cookiesRefused = schema.cookies ? textPartValidator("cookies", schema.cookies) : undefined;
 
     // OpenAPI operation metadata — @fastify/swagger reads these off the route
     // schema and renders them into the generated document.
@@ -327,19 +322,7 @@ export class HttpServerApi implements ResourceInstance {
       } as never,
       // Replaces the server's `maxBodyBytes` for this route, larger or smaller.
       ...(route.maxBodyBytes === undefined ? {} : { bodyLimit: Number(route.maxBodyBytes) }),
-      // A body refused at a union is answered from the runtime's judged reading
-      // below: the transport's validator reports every branch it tried.
-      attachValidation: true,
       handler: async (request: FastifyRequest, reply: FastifyReply) => {
-        const transportRefusal = request.validationError as
-          | (Error & { validationContext?: string; validation?: Array<{ keyword?: string }> })
-          | undefined;
-        // A union's branches are judged by the runtime, never mapped finding by finding.
-        const bodyRefused =
-          transportRefusal?.validationContext === "body" &&
-          (transportRefusal.validation ?? []).some((finding) => UNION_KEYWORDS.has(finding.keyword ?? ""));
-        // Anything else is answered as the server answers a refused request.
-        if (transportRefusal && !bodyRefused) throw transportRefusal;
         if (!requestScope) {
           // Dispatching without one would root a trace of its own, detached from
           // the request's span and from its cancellation.
@@ -349,20 +332,6 @@ export class HttpServerApi implements ResourceInstance {
           );
         }
         const trace = requestScope.forRequest(request);
-        const refuseInput = (error: unknown, issues: unknown[]) => {
-          trace.reject(error);
-          const data = { issues };
-          const declared = this.ctx.declaredDisplayMessage(ERR_INPUT_INVALID, data);
-          reply.code(400);
-          reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
-          return reply.send(
-            problemDetails(400, {
-              code: ERR_INPUT_INVALID,
-              data,
-              displayMessage: declared && this.ctx.translations.translate(trace.lang, declared),
-            }),
-          );
-        };
         const received: Record<RequestLocation, unknown> = {
           query: request.query,
           params: request.params,
@@ -370,32 +339,27 @@ export class HttpServerApi implements ResourceInstance {
           headers: request.headers,
           cookies: parseCookieHeader(request.headers.cookie),
         };
-        if (bodyRefused) {
-          // The transport stopped at the body, so no later part was read yet.
-          try {
-            this.ctx.readPlainEncoded(received.body, declaredRequest.get("body")!, { validated: false });
-          } catch (err) {
-            if (!isInvokeError(err) || err.code !== ERR_INPUT_INVALID) throw err;
-            return refuseInput(err, plainEncodedIssues("body", err.data));
-          }
-          // Two validators of one schema disagreeing: the transport's refusal stands.
-          throw transportRefusal;
-        }
-        const cookieIssues = cookiesRefused?.(received.cookies);
-        if (cookieIssues) {
-          return refuseInput(
-            new InvokeError(ERR_INPUT_INVALID, `${request.method} ${request.url}: the request's cookies are refused`, {
-              issues: cookieIssues,
-            }),
-            cookieIssues,
-          );
-        }
         for (const [location, declared] of declaredRequest) {
           try {
-            received[location] = this.ctx.readPlainEncoded(received[location], declared);
+            // A body arrives as the JSON it is; every other part as text.
+            received[location] = this.ctx.readPlainEncoded(received[location], declared, {
+              validated: false,
+              from: location === "body" ? "json" : "text",
+            });
           } catch (err) {
             if (!isInvokeError(err) || err.code !== ERR_INPUT_INVALID) throw err;
-            return refuseInput(err, plainEncodedIssues(location, err.data));
+            trace.reject(err);
+            const data = { issues: plainEncodedIssues(location, err.data) };
+            const declaredMessage = this.ctx.declaredDisplayMessage(ERR_INPUT_INVALID, data);
+            reply.code(400);
+            reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
+            return reply.send(
+              problemDetails(400, {
+                code: ERR_INPUT_INVALID,
+                data,
+                displayMessage: declaredMessage && this.ctx.translations.translate(trace.lang, declaredMessage),
+              }),
+            );
           }
         }
         const requestContext = {
@@ -688,4 +652,24 @@ function normalizeHeaders(headers: Record<string, any>): Record<string, any> {
     normalized[key.toLowerCase()] = value;
   }
   return normalized;
+}
+
+/** A headers schema with its own property names and `required` entries in lower
+ *  case, as the request carries them; the schema itself when none changes. */
+function headersInLowerCase(declared: unknown): unknown {
+  if (!declared || typeof declared !== "object") return declared;
+  const schema = declared as Record<string, any>;
+  const properties = schema.properties && typeof schema.properties === "object" ? (schema.properties as Record<string, unknown>) : undefined;
+  const required = Array.isArray(schema.required) ? (schema.required as unknown[]) : undefined;
+  const changes =
+    Object.keys(properties ?? {}).some((name) => name !== name.toLowerCase()) ||
+    (required ?? []).some((name) => typeof name === "string" && name !== name.toLowerCase());
+  if (!changes) return declared;
+  return {
+    ...schema,
+    ...(properties
+      ? { properties: Object.fromEntries(Object.entries(properties).map(([name, member]) => [name.toLowerCase(), member])) }
+      : {}),
+    ...(required ? { required: required.map((name) => (typeof name === "string" ? name.toLowerCase() : name)) } : {}),
+  };
 }

@@ -66,6 +66,83 @@ export function readReferenceMapping(label: string, references: unknown): Refere
   });
 }
 
+/** One stand-in the caller gives: where in the document, and the target as
+ *  given, its kind as written. */
+export interface StandInMapping {
+  readonly at: readonly string[];
+  readonly pointer: string;
+  readonly kind: string;
+  readonly inputType?: Record<string, unknown>;
+  readonly outputType?: Record<string, unknown>;
+}
+
+const STAND_IN_KEYS: ReadonlySet<string> = new Set(["kind", "inputType", "outputType"]);
+
+/** The stand-ins, read; a malformed one refuses the call, as does a pointer the
+ *  references map too. */
+export function readStandIns(label: string, standIns: unknown, references: readonly ReferenceMapping[]): StandInMapping[] {
+  if (standIns === undefined) return [];
+  if (!isPlainMap(standIns)) {
+    throw new RuntimeError("ERR_INVALID_VALUE", `${label}: 'standIns' must be a map of JSON Pointers.`);
+  }
+  const mapped = new Set(references.map(({ at }) => JSON.stringify(at)));
+  return Object.entries(standIns).map(([key, value]) => {
+    const at = pointerSegments(key);
+    if (at === undefined || at.length === 0) {
+      throw new RuntimeError(
+        "ERR_INVALID_VALUE",
+        `${label}: stand-in key '${key}' is not a JSON Pointer to a place inside the document.`,
+      );
+    }
+    if (mapped.has(JSON.stringify(at))) {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: '${key}' is both a reference and a stand-in; a slot is filled once.`);
+    }
+    const refuse = (why: string): never => {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: stand-in '${key}' ${why}.`);
+    };
+    if (!isPlainMap(value)) return refuse("is not a map of 'kind', 'inputType' and 'outputType'");
+    const extra = Object.keys(value).find((member) => !STAND_IN_KEYS.has(member));
+    if (extra !== undefined) refuse(`holds '${extra}', which a stand-in has not: it is 'kind', 'inputType' and 'outputType'`);
+    if (typeof value.kind !== "string" || value.kind.length === 0) refuse("names no kind");
+    const contract: { inputType?: Record<string, unknown>; outputType?: Record<string, unknown> } = {};
+    for (const direction of ["inputType", "outputType"] as const) {
+      const schema = value[direction];
+      if (schema === undefined) continue;
+      if (!isPlainMap(schema)) refuse(`has a '${direction}' that is not a JSON Schema object`);
+      const problem = plainJsonProblem(schema, `/${direction}`);
+      if (problem !== undefined) refuse(`has ${problem}`);
+      contract[direction] = schema as Record<string, unknown>;
+    }
+    return { at, pointer: key, kind: value.kind as string, ...contract };
+  });
+}
+
+/** Why `value` is no plain JSON — a value at `at` that is not a string, a
+ *  finite number, a boolean, null, a list or a plain map — or undefined. */
+export function plainJsonProblem(value: unknown, at = ""): string | undefined {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return undefined;
+  if (typeof value === "number") return Number.isFinite(value) ? undefined : `a number that is not finite at '${at || "/"}'`;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const problem = plainJsonProblem(value[i], `${at}/${i}`);
+      if (problem !== undefined) return problem;
+    }
+    return undefined;
+  }
+  if (!isPlainMap(value)) return `a value that is not plain JSON at '${at || "/"}'`;
+  for (const [key, member] of Object.entries(value)) {
+    const problem = plainJsonProblem(member, `${at}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`);
+    if (problem !== undefined) return problem;
+  }
+  return undefined;
+}
+
+function isPlainMap(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
 /** The caller's declaration of record, as the load's crossing holds it, and
  *  the pointer to the caller inside it (a scope member is held by its holder). */
 export interface CallerRecord {
@@ -123,6 +200,11 @@ export function callerRecord(
   return start ? { start, prefix: [] } : undefined;
 }
 
+/** `pointer`, self-relative to the caller, as a pointer into its record. */
+export function recordPointer(record: CallerRecord, pointer: string): string {
+  return record.prefix.map((key) => `/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`).join("") + pointer;
+}
+
 /** Each mapped reference answered by the crossing from the caller's record. */
 export function mappedReferences(
   label: string,
@@ -131,9 +213,8 @@ export function mappedReferences(
   record: CallerRecord,
   mapping: readonly ReferenceMapping[],
 ): { at: readonly string[]; fill: MappedReference }[] {
-  const prefix = record.prefix.map((key) => `/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
   return mapping.map(({ at, pointer }) => {
-    const answer = crossing.cross(record.start, prefix + pointer);
+    const answer = crossing.cross(record.start, recordPointer(record, pointer));
     if (answer.kind === "malformed") {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: reference '${pointer}': ${answer.reason}.`);
     }

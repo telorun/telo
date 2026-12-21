@@ -1,0 +1,51 @@
+# A parsed-text field in a composite's template body: over a property holding
+# the shape its `valueModel` names, and over one holding another.
+kind: Telo.Library
+metadata:
+  name: UiValueModelInBody
+  version: 1.0.0
+  description: Test fixture whose composites' forms hold a parsed-text field, one naming its property's shape and one another.
+imports: { Ui: ../../../../ }
+exports: { kinds: [Matched, Mismatched] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, required: [width, height], properties: { width: { type: integer }, height: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema: { type: object, properties: { at: { $ref: "telo://Self/Point" } } }
+---
+kind: Telo.Definition
+metadata: { name: Matched }
+extends: Ui.Composite
+schema: { type: object, properties: { basePath: { type: string } } }
+resources:
+  - kind: Ui.Form
+    metadata: { name: direct }
+    model: !ref Shape
+    fields:
+      - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: !cel "self.basePath + '/parse'", format: /format }
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { type: composite, ref: !ref direct }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata: { name: Mismatched }
+extends: Ui.Composite
+schema: { type: object, properties: { basePath: { type: string } } }
+resources:
+  - kind: Ui.Form
+    metadata: { name: direct }
+    model: !ref Shape
+    fields:
+      - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: !cel "self.basePath + '/parse'", format: /format }
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { type: composite, ref: !ref direct }
+invoke: !ref view

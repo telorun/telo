@@ -26,11 +26,7 @@ messages:
   valueCount: "{$label} ({$count})"
   valueMember: "{$name}: {$value}"
   valueSeparator: ", "
-  valueMore:
-    plural: count
-    cases:
-      one: "+{$count} mais"
-      other: "+{$count} mais"
+  valueMore: { plural: count, cases: { one: "+{$count} mais", other: "+{$count} mais" } }
   yes: Sim
   no: Não
   none: Nenhum
@@ -254,6 +250,10 @@ messages:
   removeEntry: "Remover entrada"
   duplicateKey: "Outra entrada tem esta chave"
   emptyKey: "É necessária uma chave"
+  moveEntryUp: "Mover para cima"
+  moveEntryDown: "Mover para baixo"
+  entryNumbered: "Entrada {$number}"
+  entryKeyed: "Entrada {$key}"
   fileChoose: "Escolher arquivo"
   fileChooseMultiple: "Escolher arquivos"
   fileDrop: "Solte o arquivo aqui"

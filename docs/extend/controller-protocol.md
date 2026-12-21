@@ -244,6 +244,21 @@ Node it is `ctx.prepareDeclaration(text, { references })`, answering
 `{ diagnostics, declaration }` with `declaration.manifest`,
 `declaration.expandValue(value, context)` and `declaration.release()`.
 
+A document may also be judged where its targets cannot be reached — by a
+worker that stores a definition another process will run, or against a set of
+handlers recorded earlier. `Ref.Contract` names a pointer into your own
+declaration (`/handlers/article`) and answers what the target there is, as
+plain JSON: its canonical `kind`, its `role`, and its `inputType` and
+`outputType`, each self-contained, every named shape it reaches held under its
+own `$defs`. Store it, and hand it back as a stand-in: `standIns` beside
+`references` maps a pointer into the document to `{ kind, inputType?,
+outputType? }`, and the slot is judged against a target of that kind holding
+that contract — the kind the slot accepts, what its holder passes and feeds it,
+the members the contract requires — exactly as against the target itself,
+each finding at the document's pointer. A rule reading through the slot sees
+the kind alone, and nothing is created or dispatched for it. In Node they are
+`ctx.resolveContract(pointer)` and `ctx.prepareDeclaration(text, { standIns })`.
+
 ## Serving a socket the host owns
 
 A process embedding the kernel may own a port's socket itself — to admit every
@@ -337,8 +352,8 @@ fraction), `6` was `5` plus the two need messages, `7` was `6` with a child run'
 inputs carrying the child's needs and the declared display message, `8` was `7`
 with the translations lookup, `9` was `8` plus `Span.Carrier`, `10` was `9`
 plus `Ref.CoReferrers` and the three listener messages, and `11` is `10` plus the
-six meter messages, `Schema.Synthesized`, the two prepared-declaration messages and the
-listener messages' datagram form. Every handshake in the vectors states `11`, and
+six meter messages, `Schema.Synthesized`, `Ref.Contract`, the two prepared-declaration
+messages with their stand-ins and the listener messages' datagram form. Every handshake in the vectors states `11`, and
 `pnpm run check:controller-protocol` refuses a conformance vector whose handshake
 states another generation.
 

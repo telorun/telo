@@ -190,8 +190,9 @@ export interface PeerBindingFailure {
    *   comparison would run against a placeholder.
    * - `unknown-shape` — the referrer's kind is not resolvable here, so which of
    *   its paths hold references is not known.
-   * - `kind-only` — a reference names a library's `resources:` input, known by its
-   *   kind alone until the importer supplies it, so it has no fields to compare.
+   * - `kind-only` — a reference names an injected declaration — a library's
+   *   `resources:` input or a judgement's target stand-in — known by its kind
+   *   alone, so it has no fields to compare.
    * - `kind-refused` — the slot holding the reference does not accept the kind
    *   the declaration is. The resource is already refused at that very slot
    *   (`REFERENCE_KIND_MISMATCH`), so the rule's subject is a shape it was never
@@ -933,8 +934,9 @@ export function bindingFailureReason(failure: PeerBindingFailure): string {
       );
     case "kind-only":
       return (
-        `a reference at '${failure.at}' names a library's resources: input, known by its ` +
-        "kind alone until the importer supplies it, so there is nothing to compare yet."
+        `a reference at '${failure.at}' names a declaration known by its kind alone — a library's ` +
+        "resources: input until the importer supplies it, or a target a stored declaration is judged " +
+        "against by kind and contract — so there is nothing to compare yet."
       );
     case "dynamic":
       return (

@@ -1,0 +1,16 @@
+# One configuration: the library's internal derived shape types the contract
+# of an export it hands over, and its template body's own input.
+kind: Telo.Application
+metadata: { name: AcmePlain }
+imports: { Lib: ./lib }
+---
+kind: Lib.Apply
+metadata: { name: apply }
+fallback: none
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+steps:
+  - { name: draft, invoke: !ref Lib.draft }
+  - name: label
+    value: !cel "steps.draft.result.?nope.orValue('none')"

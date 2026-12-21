@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_OUTPUT_TO",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Misnamed': x-telo-ref at 'schema.properties.pageTypes.items.properties.extract' declares 'outputTo: { slot: /handlr, member: record, from: /fields }', but the object enclosing the slot declares nothing at '/handlr'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Misnamed"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.pageTypes.items.properties.extract.x-telo-ref.outputTo",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition 'Misnamed': x-telo-ref at '",
+            "after": "' declares 'outputTo: { slot: /handlr, member: record, from: /fields }', but the object enclosing the slot declares nothing at '/handlr'.",
+            "place": "schema.properties.pageTypes.items.properties.extract",
+            "from": 0,
+            "path": "schema.properties.pageTypes.items.properties.extract.x-telo-ref.outputTo",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 55,
+          "character": 82
+        },
+        "end": {
+          "line": 55,
+          "character": 130
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_OUTPUT_TO] Telo.Definition 'Misnamed': x-telo-ref at 'schema.properties.pageTypes.items.properties.extract' declares 'outputTo: { slot: /handlr, member: record, from: /fields }', but the object enclosing the slot declares nothing at '/handlr'."
+}

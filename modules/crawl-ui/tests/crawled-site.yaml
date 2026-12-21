@@ -1,0 +1,206 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiCrawledSite
+  version: 1.0.0
+  description: >-
+    A stored site crawled twice, read through the routes: its runs with their
+    counts and failures, each failure's message written out in the request's
+    language — Polish where the application lists a Polish catalog and the
+    request asks for it, English otherwise, with no placeholder left — and the
+    files it links to, filtered by top-level type, by exact media type and by
+    whether they still answer.
+lang: en
+imports:
+  CrawlUi: ../
+  Crawl: ../../crawl
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: pl
+      texts:
+        - text: "{$url} answered {$status}: the page is gone. Fix the link on the page that links to it, or the seed or sitemap of site {$name}."
+          translation: "{$url} odpowiedział {$status}: strony już nie ma. Popraw link na stronie, która do niej prowadzi, albo seed lub mapę witryny {$name}."
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-crawled-' + uuidv4())"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# Whether the report still answers.
+kind: SQLite.Table
+metadata: { name: report }
+table: report
+columns:
+  name: { type: text, primaryKey: true }
+  gone: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref report]
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: readReport }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+throwOnHttpError: false
+# A hang guard, not a timing expectation: saving a site judges its definition,
+# which takes seconds on a loaded runner, past the client's 10 s default.
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Http.Api
+metadata: { name: site }
+routes:
+  - request: { path: /, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body><a href="/report.pdf">Annual report</a> <a href="/files/notes.docx">Notes</a>
+              <a href="/files/logo.png">Logo</a></body></html>
+  - request: { path: /report.pdf, method: GET }
+    handler: !ref readReport
+    inputs: { sql: !sql "SELECT gone FROM report WHERE name = 'report'" }
+    returns:
+      - status: 404
+        when: !cel "result.rows[0].gone == 1"
+      - status: 200
+        content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Static
+    metadata: { name: files }
+    root: !module-path ./__fixtures__/files
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }
+      - { path: /files, mount: !ref files, authentication: { anonymous: allow } }
+      - { path: /, mount: !ref site, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: answering
+    invoke: !ref write
+    inputs: { sql: "INSERT INTO report (name, gone) VALUES ('report', 0)" }
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: docs, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] } }
+  - { name: activated, invoke: !ref call, inputs: { url: /sites/docs/activate, method: POST, headers: { content-type: application/json }, body: { revision: 1 } } }
+  - { name: run1, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: removed, invoke: !ref write, inputs: { sql: "UPDATE report SET gone = 1" } }
+  - { name: run2, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: english, invoke: !ref call, inputs: { url: !interpolate "/sites/docs/runs/${{ steps.run2.result.run }}" } }
+  - name: polish
+    invoke: !ref call
+    inputs: { url: !interpolate "/sites/docs/runs/${{ steps.run2.result.run }}", headers: { accept-language: pl } }
+  - { name: runs, invoke: !ref call, inputs: { url: "/runs?site=docs" } }
+  - name: listed
+    invoke: !ref call
+    inputs: { url: /sites, headers: { accept-language: pl } }
+  - { name: allFiles, invoke: !ref call, inputs: { url: "/files?site=docs" } }
+  - { name: application, invoke: !ref call, inputs: { url: "/files?site=docs&topLevelType.in=application" } }
+  - { name: pdfImages, invoke: !ref call, inputs: { url: "/files?site=docs&mediaType.in=application/pdf&topLevelType.in=image" } }
+  - { name: stillAnswering, invoke: !ref call, inputs: { url: "/files?site=docs&goneAt.absent=true" } }
+  - { name: goneOnly, invoke: !ref call, inputs: { url: "/files?site=docs&goneAt.absent=false" } }
+  - { name: noRun, invoke: !ref call, inputs: { url: /sites/docs/runs/run_0000000000000000000000 } }
+  - name: base
+    value: !cel "'http://127.0.0.1:' + string(ports.http) + '/'"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        english: !cel >-
+          steps.english.result.body.failures.map(f, [f.code, f.pages, f.displayMessage, f.examples.map(e, [e.linkText, e.displayMessage])])
+        polish: !cel "steps.polish.result.body.failures.map(f, f.displayMessage)"
+        noPlaceholder: !cel "!json(steps.english.result.body).contains('{$') && !json(steps.polish.result.body).contains('{$')"
+        runs: !cel "[steps.runs.result.body.total, steps.runs.result.body.rows.map(r, [r.site, r.outcome, r.counts.identified + r.counts.unchanged])]"
+        listed: !cel "steps.listed.result.body.rows.map(r, [r.name, r.lastOutcome, r.crawled, r.failurePages, r.lastRun.failures.map(f, f.displayMessage.startsWith(steps.base.result + 'report.pdf odpowiedział'))])"
+        files: !cel >-
+          [steps.allFiles.result.body.total,
+           sort(steps.allFiles.result.body.rows.map(f, [f.url.substring(size(steps.base.result)), f.topLevelType, f.site, f.goneAt != null]))]
+        application: !cel "sort(steps.application.result.body.rows.map(f, f.url.substring(size(steps.base.result))))"
+        pdfImages: !cel "[steps.pdfImages.result.body.total, steps.pdfImages.result.body.rows]"
+        stillAnswering: !cel "sort(steps.stillAnswering.result.body.rows.map(f, f.url.substring(size(steps.base.result))))"
+        goneOnly: !cel "steps.goneOnly.result.body.rows.map(f, f.url.substring(size(steps.base.result)))"
+        noRun: !cel "[steps.noRun.result.status, steps.noRun.result.body.code, steps.noRun.result.body.detail]"
+      expected:
+        english:
+          - - ERR_CRAWL_PAGE_NOT_FOUND
+            - 1
+            - !interpolate "http://127.0.0.1:${{ ports.http }}/report.pdf answered 404: the page is gone. Fix the link on the page that links to it, or the seed or sitemap of site docs."
+            - - - Annual report
+                - !interpolate "http://127.0.0.1:${{ ports.http }}/report.pdf answered 404: the page is gone. Fix the link on the page that links to it, or the seed or sitemap of site docs."
+        polish:
+          - !interpolate "http://127.0.0.1:${{ ports.http }}/report.pdf odpowiedział 404: strony już nie ma. Popraw link na stronie, która do niej prowadzi, albo seed lub mapę witryny docs."
+        noPlaceholder: true
+        runs: [2, [[docs, completed, 2], [docs, completed, 3]]]
+        listed: [[docs, completed, 4, 1, [true]]]
+        files:
+          - 3
+          - [[files/logo.png, image, docs, false], [files/notes.docx, application, docs, false], [report.pdf, application, docs, true]]
+        application: [files/notes.docx, report.pdf]
+        pdfImages: [0, []]
+        stillAnswering: [files/logo.png, files/notes.docx]
+        goneOnly: [report.pdf]
+        noRun: [404, ERR_CRAWL_RUN_NOT_FOUND, "Site docs has no run run_0000000000000000000000. Pick one from its runs; runs past the crawler's runHistoryLimit are deleted."]

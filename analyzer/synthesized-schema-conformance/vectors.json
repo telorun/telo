@@ -3860,7 +3860,7 @@
    "refused": [
     {
      "path": "/properties/expr/oneOf/0/x-telo-synthesized-schema",
-     "message": "the expression.stringify must be an object naming one operator (from, schema, pick, omit, add, merge, either, cases, stringify)"
+     "message": "the expression.stringify must be an object naming one operator (from, schema, pick, omit, add, merge, either, cases, stringify, mergePatch)"
     }
    ]
   },
@@ -4288,6 +4288,778 @@
      }
     }
    }
+  },
+  {
+   "id": "mergePatch/optional-nullable-members",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "object",
+       "required": [
+        "name",
+        "schedule"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1
+        },
+        "schedule": {
+         "type": "object",
+         "required": [
+          "every"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "every": {
+           "type": "string"
+          },
+          "jitter": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         }
+        },
+        "note": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "schedule": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "every": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "jitter": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "note": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/list-kept-whole",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "tags": {
+         "type": "array",
+         "default": [],
+         "items": {
+          "type": "string",
+          "default": "x"
+         }
+        },
+        "rules": {
+         "type": "array",
+         "minItems": 1,
+         "items": {
+          "$ref": "#/$defs/Rule"
+         }
+        }
+       }
+      }
+     }
+    },
+    "$defs": {
+     "Rule": {
+      "type": "object",
+      "required": [
+       "match"
+      ],
+      "properties": {
+       "match": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "tags": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rules": {
+      "anyOf": [
+       {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "$ref": "#/$defs/Rule"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "$defs": {
+     "Rule": {
+      "type": "object",
+      "required": [
+       "match"
+      ],
+      "properties": {
+       "match": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/one-of-becomes-any-of",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "target": {
+         "oneOf": [
+          {
+           "type": "object",
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false,
+           "properties": {
+            "url": {
+             "type": "string",
+             "format": "uri"
+            }
+           }
+          },
+          {
+           "type": "object",
+           "required": [
+            "file"
+           ],
+           "properties": {
+            "file": {
+             "type": "string"
+            }
+           }
+          }
+         ]
+        },
+        "limits": {
+         "allOf": [
+          {
+           "type": "object",
+           "properties": {
+            "pages": {
+             "type": "integer"
+            }
+           }
+          },
+          {
+           "type": "object",
+           "required": [
+            "depth"
+           ],
+           "properties": {
+            "depth": {
+             "type": "integer"
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "url": {
+          "anyOf": [
+           {
+            "type": "string",
+            "format": "uri"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "object",
+        "properties": {
+         "file": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "limits": {
+      "anyOf": [
+       {
+        "allOf": [
+         {
+          "type": "object",
+          "properties": {
+           "pages": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          }
+         },
+         {
+          "type": "object",
+          "properties": {
+           "depth": {
+            "anyOf": [
+             {
+              "type": "integer"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           }
+          }
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/defaults-stripped",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "object",
+       "properties": {
+        "retries": {
+         "type": "integer",
+         "default": 3
+        },
+        "fetch": {
+         "type": "object",
+         "default": {},
+         "properties": {
+          "timeout": {
+           "type": "string",
+           "x-telo-type": "Telo.Duration",
+           "default": "30s"
+          },
+          "mode": {
+           "anyOf": [
+            {
+             "type": "string",
+             "enum": [
+              "a",
+              "b"
+             ],
+             "default": "a"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "default": null
+          }
+         }
+        },
+        "default": {
+         "type": "boolean",
+         "default": false
+        }
+       }
+      }
+     }
+    }
+   },
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "retries": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "fetch": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "timeout": {
+          "anyOf": [
+           {
+            "type": "string",
+            "x-telo-type": "Telo.Duration"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "mode": {
+          "anyOf": [
+           {
+            "type": "string",
+            "enum": [
+             "a",
+             "b"
+            ]
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "default": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/recursive-named-shape",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "$ref": "telo:Acme/Field"
+      }
+     }
+    }
+   },
+   "documents": [
+    {
+     "id": "telo:Acme/Field",
+     "schema": {
+      "type": "object",
+      "required": [
+       "name"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "children": {
+        "type": "array",
+        "items": {
+         "$ref": "telo:Acme/Field"
+        }
+       },
+       "next": {
+        "$ref": "telo:Acme/Field"
+       },
+       "options": {
+        "$ref": "#/$defs/Options"
+       }
+      },
+      "$defs": {
+       "Options": {
+        "type": "object",
+        "properties": {
+         "label": {
+          "type": "string"
+         },
+         "parent": {
+          "$ref": "telo:Acme/Field"
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "children": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "$ref": "telo:Acme/Field"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "next": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/Acme.FieldPatch"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "options": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "label": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "parent": {
+          "anyOf": [
+           {
+            "$ref": "#/$defs/Acme.FieldPatch"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "$defs": {
+     "Acme.FieldPatch": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "children": {
+        "anyOf": [
+         {
+          "type": "array",
+          "items": {
+           "$ref": "telo:Acme/Field"
+          }
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "next": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Acme.FieldPatch"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "options": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Acme.Field.OptionsPatch"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     },
+     "Acme.Field.OptionsPatch": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "parent": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Acme.FieldPatch"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/closed-object-stays-closed",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "headers": {
+         "type": "object",
+         "maxProperties": 10,
+         "propertyNames": {
+          "pattern": "^[a-z-]+$"
+         },
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "limits": {
+         "type": "object",
+         "additionalProperties": false,
+         "minProperties": 1,
+         "patternProperties": {
+          "^max": {
+           "type": "integer"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "value": {},
+   "at": [],
+   "yields": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "headers": {
+      "anyOf": [
+       {
+        "type": "object",
+        "propertyNames": {
+         "pattern": "^[a-z-]+$"
+        },
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "limits": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "patternProperties": {
+         "^max": {
+          "anyOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        }
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "mergePatch/non-object-root",
+   "schema": {
+    "type": "object",
+    "x-telo-synthesized-schema": {
+     "mergePatch": {
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "refused": [
+    {
+     "path": "/x-telo-synthesized-schema",
+     "message": "'mergePatch' patches an object, and its operand admits array values, never an object"
+    }
+   ]
   }
  ]
 }

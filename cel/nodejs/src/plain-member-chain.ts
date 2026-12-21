@@ -8,7 +8,7 @@
  * literals, so the receiver needs no binding for them.
  */
 
-import { namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
+import { boundNames, namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
 import { isCelDuration, isCelMap, isCelRecord, isCelTimestamp, isCelUint, type CelMap } from "./cel-value.js";
 import { formatDuration } from "./duration-value.js";
 import { RESERVED_NAMESPACES } from "./namespace-resolution.js";
@@ -272,18 +272,20 @@ function rewriteRootReads(tree: CelNode, name: string, handler: ReadHandler): Ce
       ? namespaceMacroBinding((node.receiver as { name: string }).name, node.name, node.args.length)
       : receiverMacroBinding(node.name, node.args.length);
     const receiver = onNamespace ? node.receiver : map(node.receiver);
-    const variable = binding ? node.args[binding.variableArgument] : undefined;
-    if (!binding || variable?.kind !== "ident") return { ...node, receiver, args: node.args.map(map) };
+    const names = binding ? boundNames(node.args, binding) : undefined;
+    if (!binding || !names) return { ...node, receiver, args: node.args.map(map) };
     const args = node.args.map((argument, at) => {
-      if (at === binding.variableArgument) return argument;
+      if (binding.variables.includes(at)) return argument;
       if (!binding.scopedArguments.includes(at)) return map(argument);
-      bound.set(variable.name, (bound.get(variable.name) ?? 0) + 1);
+      for (const name of names) bound.set(name, (bound.get(name) ?? 0) + 1);
       try {
         return map(argument);
       } finally {
-        const held = bound.get(variable.name)!;
-        if (held === 1) bound.delete(variable.name);
-        else bound.set(variable.name, held - 1);
+        for (const name of names) {
+          const held = bound.get(name)!;
+          if (held === 1) bound.delete(name);
+          else bound.set(name, held - 1);
+        }
       }
     });
     return { ...node, receiver, args };

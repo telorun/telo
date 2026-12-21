@@ -209,10 +209,13 @@ pub use check_diagnostic::{
 };
 pub use checker::{CheckResult, NamespaceFunction};
 pub use comprehension_bindings::{
-    namespace_macro_binding, receiver_macro_binding, ComprehensionBinding, BINDING_FORMS,
+    bound_names, namespace_macro_binding, receiver_macro_binding, ComprehensionBinding, MacroDefinition, MacroForm,
+    MacroLibrary, MacroReceiver, BINDING_FORMS, MACRO_CATALOG_GENERATION, MACRO_DEFINITIONS,
 };
 pub use comprehension_runtime::{
-    cel_all, cel_exists, cel_exists_one, cel_filter, cel_map_comprehension, ComprehensionBody,
+    cel_all, cel_all_pairs, cel_exists, cel_exists_one, cel_exists_one_pairs, cel_exists_pairs, cel_filter,
+    cel_map_comprehension, cel_transform_list, cel_transform_map, cel_transform_map_entry, ComprehensionBody,
+    ComprehensionPairBody,
 };
 pub use declared_chain::{split_declared_chain, DeclaredChain};
 pub use environment::{
@@ -244,7 +247,7 @@ pub use json_schema_type::{
 pub use lexer::quoted_literal_end;
 pub use json_text_scan::{read_json_text, scan_json_prefix, JsonRefusal, JsonTextError};
 pub use json_value::JsonValue;
-pub use member_read::{cel_has, cel_iterable, cel_lookup, cel_read, lookup_absence, lookup_error, HostFields, Lookup};
+pub use member_read::{cel_has, cel_iterable, cel_iterable_pairs, cel_lookup, cel_read, lookup_absence, lookup_error, HostFields, Lookup};
 pub use namespace_resolution::{
     namespace_sets_equal, normalize_namespaces, resolve_namespaces, CelNamespaceError, RESERVED_NAMESPACES,
 };

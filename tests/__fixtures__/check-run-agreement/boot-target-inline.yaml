@@ -1,9 +1,7 @@
-# Boot entries only name resources: an inline declaration in an entry's `invoke:`
-# is refused, with or without `retry:`.
+# A boot entry is a reference or an invoke step: a bare inline declaration as
+# the entry, or at its `ref:`, is refused.
 kind: Telo.Application
 metadata: { name: BootTargetInline }
 targets:
-  - { name: plain, invoke: { kind: Telo.Value, value: 1 } }
-  - name: retried
-    invoke: { kind: Telo.Value, value: 2 }
-    retry: { attempts: 2 }
+  - { kind: Telo.Value, value: 1 }
+  - { ref: { kind: Telo.Value, value: 2 } }

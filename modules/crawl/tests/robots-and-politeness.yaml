@@ -10,26 +10,30 @@ metadata:
     dead-lettered as failed.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Server: ../../http-server
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   down: { env: TELO_TEST_PORT_DOWN, protocol: http, default: 0 }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: pages }
@@ -49,28 +53,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref pages, !ref events]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
----
-kind: CrawlQueue.Queue
-metadata: { name: downFrontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: down
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
----
-kind: KvMemory.Store
-metadata: { name: state }
+tables: [!ref pages, !ref events]
 ---
 kind: Sql.Command
 metadata: { name: log }
@@ -78,44 +61,13 @@ connection: !ref db
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: !ref state
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot/2.0 (+https://acme.example/bot)
-seeds:
-  urls:
-    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
 concurrency: 3
 politeness: { delay: 0s }
-handler:
-  kind: Telo.Sequence
-  inputType:
-    kind: Telo.JsonSchema
-    schema:
-      type: object
-      additionalProperties: false
-      required: [url, fetchedAt]
-      properties: { url: { type: string }, fetchedAt: { type: string } }
-  steps:
-    - name: insert
-      invoke: !ref log
-      inputs:
-        sql: !sql "INSERT INTO pages (url, fetched_at) VALUES (${{ inputs.url }}, ${{ inputs.fetchedAt }})"
-inputs:
-  url: !cel "page.url.path"
-  fetchedAt: !cel "string(page.fetchedAt)"
-timeout: 10s
-retry: { attempts: 0 }
----
-kind: Crawl.Crawler
-metadata: { name: unreachable }
-frontier: !ref downFrontier
-state: !ref state
-userAgent: TestBot
-seeds:
-  urls:
-    - !interpolate "http://127.0.0.1:${{ ports.down }}/page"
-politeness: { delay: 0s }
-handler: { kind: Telo.Sequence, steps: [] }
 timeout: 10s
 retry: { attempts: 1, initialDelay: 10ms }
 onDead:
@@ -134,6 +86,41 @@ onDead:
         inputs:
           sql: !sql "INSERT INTO events (kind, detail) VALUES ('dead', ${{ inputs.code }})"
   inputs: { code: !cel "error.code" }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: insert
+          invoke: !ref log
+          inputs:
+            sql: !sql "INSERT INTO pages (url, fetched_at) VALUES (${{ inputs.page.url.path }}, ${{ string(inputs.page.fetchedAt) }})"
+---
+kind: Crawl.Site
+metadata: { name: down }
+crawler: !ref crawler
+name: down
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.down }}/page"
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
 ---
 # Records a request to the site whose robots.txt fails.
 kind: Telo.Sequence
@@ -207,13 +194,20 @@ targets:
   - !ref downServer
 steps:
   - name: crawl
-    invoke: !ref crawler
+    invoke: !ref crawl
+    inputs: { name: local }
   - name: crawlDown
-    invoke: !ref unreachable
+    invoke: !ref crawl
+    inputs: { name: down }
   - name: handled
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
       sql: !sql "SELECT url, fetched_at AS at FROM pages ORDER BY fetched_at"
+  # A crawl promises no order between pages, so the set is read in url order.
+  - name: crawled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url FROM pages ORDER BY url"
   - name: events
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -222,7 +216,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        pages: !cel "steps.handled.result.rows.map(r, r.url)"
+        pages: !cel "steps.crawled.result.rows.map(r, r.url)"
         spacedByCrawlDelay: !cel >-
           cel.bind(r, steps.handled.result.rows,
             timestamp(r[1].at) - timestamp(r[0].at) >= duration('300ms')
@@ -240,3 +234,9 @@ steps:
         downEvents:
           - { kind: dead, detail: ERR_CRAWL_ROBOTS_UNREACHABLE, times: 1 }
           - { kind: requested, detail: /robots.txt, times: 2 }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

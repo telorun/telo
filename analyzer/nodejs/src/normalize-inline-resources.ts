@@ -40,6 +40,7 @@ import {
   type DeclaredScope,
   type OutsideScope,
 } from "./scope-declarations.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { forEachStep, stepBodiesOf } from "./step-bodies.js";
 import { readStepSlot } from "./step-slot.js";
 
@@ -449,7 +450,9 @@ function normalizeAll<C>(
     const sites = registry.referenceSites(view, aliases, aliasesByModule, resource);
 
     const parentName = resource.metadata.name;
-    const parentModule = moduleOf(view);
+    // A root Application is read in the module it is, which carries no stamp.
+    const application = resource.kind === "Telo.Application";
+    const parentModule = moduleOf(view) ?? (application ? moduleIdentityOfDocument(resource) : undefined);
     const inherit: Provenance = {
       module: parentModule,
       forwarded: current.forwarded,
@@ -547,8 +550,9 @@ function normalizeAll<C>(
       place(manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
 
-    if (SYSTEM_KINDS.has(resource.kind)) continue;
-    extractStepTargets(resource, view, registry, aliases, aliasesByModule, inherit, outsideAt, legacyReference, (m, at, inline) => {
+    // The root Application's `targets:` inline invoke steps are step targets too.
+    if (SYSTEM_KINDS.has(resource.kind) && !application) continue;
+    extractStepTargets(resource, view, registry, aliases, aliasesByModule, inherit, outsideAt, legacyReference, application ? bootEntryStepNameAt : undefined, (m, at, inline) => {
       const written = { root: current.written.root, path: joinPath(current.written.path, at) };
       // A step target named by its author is its own label; any other is its holder's.
       const labelling = (m.metadata as { xTeloOrigin?: Origin }).xTeloOrigin?.named
@@ -596,7 +600,7 @@ function normalizeAll<C>(
       outcomes.set(key, { condition: known ? ops.or(known.condition, side.condition) : side.condition, outcome });
     }
     const parentName = resource.metadata.name;
-    const parentModule = moduleOf(view);
+    const parentModule = moduleOf(view) ?? (resource.kind === "Telo.Application" ? moduleIdentityOfDocument(resource) : undefined);
     const scope = scopes.find((s) => scopeEncloses(s, site.keys));
     const written = { root: current.written.root, path: joinPath(current.written.path, site.path) };
     const only = outcomes.size === 1;
@@ -710,6 +714,8 @@ function extractStepTargets(
   inherit: Provenance,
   outsideAt: (slotKeys: readonly (string | number)[]) => OutsideScope[],
   legacyReference: (value: unknown) => value is Record<string, unknown> & { kind: string; name: string },
+  /** The name a step without one goes by, where the grammar lets it omit one. */
+  unnamedStep: ((stepPath: string) => string | undefined) | undefined,
   /** The extraction, its place in `resource`, and the inline declaration as written. */
   emit: (manifest: ResourceManifest, at: string, inline: Record<string, unknown>) => void,
 ): void {
@@ -744,15 +750,16 @@ function extractStepTargets(
         return;
       }
       if (!isInlineDeclaration(target)) return;
-      // The step grammar requires a name, and a target is named after it; a step
-      // without one is reported by schema validation and left as written.
-      if (typeof step.name !== "string") return;
+      // A target is named after its step; a step without a name is reported by
+      // schema validation and left as written, except a boot entry, which needs none.
+      const stepName = typeof step.name === "string" ? step.name : unnamedStep?.(stepPath);
+      if (stepName === undefined) return;
       const inline = target as Record<string, unknown>;
       const declared = (inline.metadata as { name?: unknown } | undefined)?.name;
       const name =
         typeof declared === "string"
           ? declared
-          : inlineStepTargetName(owner, [root, ...stepPathSegments(stepPath).slice(1)], step.name);
+          : inlineStepTargetName(owner, [root, ...stepPathSegments(stepPath).slice(1)], stepName);
       step[body.invokeField] = resolvedReference(inline.kind as string, name);
       emit(
         buildManifest(
@@ -773,6 +780,18 @@ function extractStepTargets(
       );
     });
   }
+}
+
+/** The step name a boot entry's inline invoke step goes by when it names none:
+ *  what its result is filed under and what its extracted target is named after. */
+export function bootEntryStepName(index: number): string {
+  return `Target${index}`;
+}
+
+/** {@link bootEntryStepName} of a root `targets:` item at `stepPath`. */
+function bootEntryStepNameAt(stepPath: string): string | undefined {
+  const item = /^targets\[(\d+)\]$/.exec(stepPath);
+  return item ? bootEntryStepName(Number(item[1])) : undefined;
 }
 
 /** The runner's step field a `base:` mapping forwards `field` into, when it does

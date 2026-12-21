@@ -219,6 +219,8 @@ unapplied.
 If a second schema resource — an imported library's, or another application's —
 manages tables in the same namespace, give each its own `ledger:` so their
 histories stay apart; two on one connection naming the same one are refused.
+`ledger:` is evaluated when the schema is created, so a library names its ledger
+after one of its variables (`ledger: !cel "variables.name"`).
 
 Foreign keys are described in [Foreign keys](docs/foreign-keys.md). Why the declarations behave as they do — renames, seeds, checks, enums, the native addon — is in [Design notes](docs/design-notes.md).
 

@@ -47,11 +47,11 @@ use crate::backend_runtime::{
     EnvironmentSnapshot, SearchedNameChain,
 };
 use crate::cel_value::literal_value;
-use crate::comprehension_bindings::{namespace_macro_binding, receiver_macro_binding};
+use crate::comprehension_bindings::{bound_names, namespace_macro_binding, receiver_macro_binding};
 use crate::comprehension_runtime::{filter_verdict, ComprehensionFold, ComprehensionMacro};
 use crate::declared_chain::split_declared_chain;
 use crate::macro_check::is_macro_call;
-use crate::member_read::cel_iterable;
+use crate::member_read::{cel_iterable, cel_iterable_pairs};
 use crate::backend_runtime::{HostFailure, NamespaceImplementation};
 use crate::runtime_library::{optional_of_non_zero, CelCallContext};
 use crate::signature::CallForm;
@@ -93,11 +93,13 @@ enum Instruction {
     OptionalOf { non_zero: bool },
     OptionalBind { name: Box<str>, slot: usize, range: SourceRange, target: usize },
     OptionalAnswer { wrap: bool, range: SourceRange },
-    ComprehensionStart { comprehension: ComprehensionMacro, range: SourceRange, target: usize },
-    ComprehensionNext { slot: usize, target: usize },
+    /// `pairs` ranges over a list's indexes and elements, or a map's keys and values.
+    ComprehensionStart { comprehension: ComprehensionMacro, pairs: bool, range: SourceRange, target: usize },
+    /// `second` binds a pair's element or value, beside `slot` binding its index or key.
+    ComprehensionNext { slot: usize, second: Option<usize>, target: usize },
     ComprehensionTest { range: SourceRange, target: usize },
     ComprehensionFilter { range: SourceRange, skip: usize, target: usize },
-    ComprehensionTransform { target: usize },
+    ComprehensionTransform { range: SourceRange, target: usize },
     ComprehensionEnd,
 }
 
@@ -114,7 +116,7 @@ impl Instruction {
             | Self::ComprehensionStart { target, .. }
             | Self::ComprehensionNext { target, .. }
             | Self::ComprehensionTest { target, .. }
-            | Self::ComprehensionTransform { target } => vec![target],
+            | Self::ComprehensionTransform { target, .. } => vec![target],
             Self::ComprehensionFilter { skip, target, .. } => vec![skip, target],
             _ => Vec::new(),
         }
@@ -525,7 +527,7 @@ impl<'a> Compiler<'a, '_, '_> {
         let Some(binding) = namespace_macro_binding("cel", &call.name, call.args.len()) else {
             return Err(compile_error("cel.bind(name, value, body) takes a name, its value and a body"));
         };
-        let CelNode::Ident(name) = &*call.args[binding.variable_argument] else {
+        let CelNode::Ident(name) = &*call.args[binding.variables[0]] else {
             return Err(compile_error("cel.bind binds a name"));
         };
         let slot = self.slot();
@@ -584,17 +586,24 @@ impl<'a> Compiler<'a, '_, '_> {
         let Some(binding) = receiver_macro_binding(&call.name, call.args.len()) else {
             return Err(compile_error(format!("{} is not a comprehension", call.name)));
         };
-        let CelNode::Ident(name) = &*call.args[binding.variable_argument] else {
+        let Some(names) = bound_names(&call.args, binding) else {
             return Err(compile_error(format!("{} binds a name", call.name)));
         };
-        let comprehension = match call.name.as_str() {
-            "all" => ComprehensionMacro::All,
-            "exists" => ComprehensionMacro::Exists,
-            "exists_one" => ComprehensionMacro::ExistsOne,
-            "filter" => ComprehensionMacro::Filter,
+        let pairs = names.len() == 2;
+        if pairs && names[0] == names[1] {
+            return Err(compile_error(format!("{} binds two names, and both are {}", call.name, names[0])));
+        }
+        let comprehension = match (call.name.as_str(), pairs) {
+            ("all", _) => ComprehensionMacro::All,
+            ("exists", _) => ComprehensionMacro::Exists,
+            ("exists_one" | "existsOne", _) => ComprehensionMacro::ExistsOne,
+            ("filter", false) => ComprehensionMacro::Filter,
+            ("transformMap", true) => ComprehensionMacro::TransformMap,
+            ("transformMapEntry", true) => ComprehensionMacro::TransformMapEntry,
             _ => ComprehensionMacro::Map,
         };
         let slot = self.slot();
+        let second = pairs.then(|| self.slot());
         let end = self.label();
         let head = self.label();
         let done = self.label();
@@ -603,31 +612,40 @@ impl<'a> Compiler<'a, '_, '_> {
         let mut tasks = vec![
             Task::Visit(&call.receiver, 0),
             Task::Emit(Instruction::JumpIfError { target: end, discard: 0 }),
-            Task::Emit(Instruction::ComprehensionStart { comprehension, range, target: end }),
-            Task::Bind(&name.name, slot),
-            Task::Place(head),
-            Task::Emit(Instruction::ComprehensionNext { slot, target: done }),
+            Task::Emit(Instruction::ComprehensionStart { comprehension, pairs, range, target: end }),
+            Task::Bind(names[0], slot),
         ];
-        match (comprehension, scoped.as_slice()) {
-            (ComprehensionMacro::Map, [filter, transform]) => tasks.extend([
+        if let Some(second) = second {
+            tasks.push(Task::Bind(names[1], second));
+        }
+        tasks.extend([Task::Place(head), Task::Emit(Instruction::ComprehensionNext { slot, second, target: done })]);
+        let transforms = matches!(
+            comprehension,
+            ComprehensionMacro::Map | ComprehensionMacro::TransformMap | ComprehensionMacro::TransformMapEntry
+        );
+        match (transforms, scoped.as_slice()) {
+            (true, [filter, transform]) => tasks.extend([
                 Task::Visit(filter, 0),
                 Task::Emit(Instruction::ComprehensionFilter { range, skip: head, target: done }),
                 Task::Visit(transform, 0),
-                Task::Emit(Instruction::ComprehensionTransform { target: done }),
+                Task::Emit(Instruction::ComprehensionTransform { range, target: done }),
             ]),
-            (ComprehensionMacro::Map, [transform]) => tasks.extend([
+            (true, [transform]) => tasks.extend([
                 Task::Visit(transform, 0),
-                Task::Emit(Instruction::ComprehensionTransform { target: done }),
+                Task::Emit(Instruction::ComprehensionTransform { range, target: done }),
             ]),
-            (_, [test]) => tasks.extend([
+            (false, [test]) => tasks.extend([
                 Task::Visit(test, 0),
                 Task::Emit(Instruction::ComprehensionTest { range, target: done }),
             ]),
-            _ => unreachable!("the binding table gives a map one or two bodies and every other macro one"),
+            _ => unreachable!("the binding table gives a transform one or two bodies and every other macro one"),
+        }
+        tasks.push(Task::Emit(Instruction::Jump { target: head }));
+        if pairs {
+            tasks.push(Task::Unbind(names[1]));
         }
         tasks.extend([
-            Task::Emit(Instruction::Jump { target: head }),
-            Task::Unbind(&name.name),
+            Task::Unbind(names[0]),
             Task::Place(done),
             Task::Emit(Instruction::ComprehensionEnd),
             Task::Place(end),
@@ -638,17 +656,29 @@ impl<'a> Compiler<'a, '_, '_> {
 
 // --- evaluating --------------------------------------------------------------
 
-/// What a comprehension ranges over.
+/// What a comprehension ranges over: a list's elements, a map's keys, or — for a
+/// two-variable comprehension — each index or key beside its element or value.
 enum Elements {
     List(CelList),
     Keys(Vec<CelValue>),
+    Pairs(Vec<CelValue>, Vec<CelValue>),
 }
 
 impl Elements {
+    /// What one step binds: its element, or a pair's element or value.
     fn items(&self) -> &[CelValue] {
         match self {
             Self::List(list) => list,
             Self::Keys(keys) => keys,
+            Self::Pairs(_, seconds) => seconds,
+        }
+    }
+
+    /// A pair's index or key, and for any other range the element itself.
+    fn firsts(&self) -> &[CelValue] {
+        match self {
+            Self::Pairs(firsts, _) => firsts,
+            _ => self.items(),
         }
     }
 }
@@ -859,8 +889,16 @@ pub(crate) fn run(
                     .into(),
                 });
             }
-            Instruction::ComprehensionStart { comprehension, range, target } => {
+            Instruction::ComprehensionStart { comprehension, pairs, range, target } => {
                 let elements = match pop(&mut stack) {
+                    held if *pairs => match cel_iterable_pairs(&held, Some(*range)) {
+                        Ok((firsts, seconds)) => Some(Elements::Pairs(firsts, seconds)),
+                        Err(error) => {
+                            stack.push(error.into());
+                            next = *target;
+                            None
+                        }
+                    },
                     CelValue::List(list) => Some(Elements::List(list)),
                     other => match cel_iterable(&other, Some(*range)) {
                         Ok(keys) => Some(Elements::Keys(keys.into_owned())),
@@ -875,11 +913,17 @@ pub(crate) fn run(
                     frames.push(Frame { elements, next: 0, fold: ComprehensionFold::new(*comprehension), decided: None });
                 }
             }
-            Instruction::ComprehensionNext { slot, target } => {
+            Instruction::ComprehensionNext { slot, second, target } => {
                 let frame = frames.last_mut().expect(NO_FRAME);
                 match frame.elements.items().get(frame.next) {
                     Some(element) => {
-                        slots[*slot] = element.clone();
+                        match second {
+                            Some(second) => {
+                                slots[*slot] = frame.elements.firsts()[frame.next].clone();
+                                slots[*second] = element.clone();
+                            }
+                            None => slots[*slot] = element.clone(),
+                        }
                         frame.next += 1;
                     }
                     None => next = *target,
@@ -905,10 +949,11 @@ pub(crate) fn run(
                     }
                 }
             }
-            Instruction::ComprehensionTransform { target } => {
+            Instruction::ComprehensionTransform { range, target } => {
                 let value = pop(&mut stack);
                 let frame = frames.last_mut().expect(NO_FRAME);
-                if let Some(error) = frame.fold.transform(value) {
+                let first = &frame.elements.firsts()[frame.next - 1];
+                if let Some(error) = frame.fold.transform(value, first, Some(*range)) {
                     frame.decided = Some(error);
                     next = *target;
                 }

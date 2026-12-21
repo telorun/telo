@@ -28,9 +28,7 @@ messages:
   valueSeparator: ", "
   valueMore:
     plural: count
-    cases:
-      one: "+{$count} weitere"
-      other: "+{$count} weitere"
+    cases: { one: "+{$count} weitere", other: "+{$count} weitere" }
   yes: Ja
   no: Nein
   none: Keine
@@ -242,6 +240,10 @@ messages:
   removeEntry: "Eintrag entfernen"
   duplicateKey: "Ein anderer Eintrag hat diesen Schlüssel"
   emptyKey: "Ein Schlüssel ist erforderlich"
+  moveEntryUp: "Nach oben verschieben"
+  moveEntryDown: "Nach unten verschieben"
+  entryNumbered: "Eintrag {$number}"
+  entryKeyed: "Eintrag {$key}"
   fileChoose: "Datei auswählen"
   fileChooseMultiple: "Dateien auswählen"
   fileDrop: "Datei hier ablegen"

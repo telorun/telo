@@ -366,6 +366,7 @@ targets:
   - !ref timeZoneLiteral
   - !ref timeZoneVariableAtRuntime
   - !ref timeZoneReadsResource
+  - !ref forwardedDeclarationReadsLibraryVariables
   - !ref timeZoneOnLibrary
   - !ref timeZoneOnLibraryAtRuntime
   - !ref targetWhenGated
@@ -1046,6 +1047,18 @@ targets:
   - !ref stepFieldUnknownRoot
   - !ref stepFieldLegacyStepContext
   - !ref bootTargetInline
+  - !ref bootTargetInlineStep
+  - !ref runtimeFieldsAnyRole
+  - !ref runtimeFieldUnmarked
+  - !ref runtimeFieldUnmarkedAtRuntime
+  - !ref runtimePlaceSibling
+  - !ref runtimePlaceSiblingReadsBinding
+  - !ref runtimePlaceSiblingReadsBindingAtRuntime
+  - !ref runtimePlaceAbove
+  - !ref runtimePlaceAboveReadsBinding
+  - !ref runtimePlaceAboveReadsBindingAtRuntime
+  - !ref runtimePlaceUnderCompileContainer
+  - !ref runtimePlaceBaseChild
   - !ref bootTargetDurationLiterals
 ---
 # The two legacy spellings a published artifact may carry. DEPRECATIONS, not
@@ -10962,16 +10975,117 @@ metadata: { name: stepFieldLegacyStepContext }
 source: ./__fixtures__/check-run-agreement/step-field-legacy-step-context.yaml
 expect: { errors: [], runs: true }
 ---
-# An inline declaration in a boot entry's `invoke:` is refused at check and at
-# load, `retry:` or not: a boot entry only names a resource.
+# A bare inline declaration as a boot entry, or at its `ref:`, is refused at
+# check and at load: a boot entry is a reference or an invoke step.
 kind: Assert.Manifest
 metadata: { name: bootTargetInline }
 source: ./__fixtures__/check-run-agreement/boot-target-inline.yaml
 expect:
   errors:
-    - { code: INVALID_REFERENCE, message: "'targets[0].invoke' holds an inline declaration of Telo.Value, but this slot only names a resource" }
-    - { code: INVALID_REFERENCE, message: "'targets[1].invoke' holds an inline declaration of Telo.Value, but this slot only names a resource" }
-  runFails: "[INVALID_REFERENCE] Telo.Application/BootTargetInline: 'targets[1].invoke' holds an inline declaration of Telo.Value"
+    - { code: INVALID_REFERENCE, message: "'targets[0]' holds an inline declaration of Telo.Value, but this slot only names a resource" }
+    - { code: INVALID_REFERENCE, message: "'targets[1].ref' holds an inline declaration of Telo.Value, but this slot only names a resource" }
+  runFails: "[INVALID_REFERENCE] Telo.Application/BootTargetInline: 'targets[1].ref' holds an inline declaration of Telo.Value"
+---
+# An inline invoke step's target is declared inline as a sequence step's is,
+# extracted by the normalization `telo check` and the load share: a templated
+# kind holding a `!ref` slot, called with `inputs:`, and one retried under
+# `retry:` are clean and run.
+kind: Assert.Manifest
+metadata: { name: bootTargetInlineStep }
+source: ./__fixtures__/check-run-agreement/boot-target-inline-step/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A field a kind marks `x-telo-eval: runtime` reads its region's binding in every
+# role, left compiled for its controller: a provider and a service each evaluate
+# it with the binding and report the result.
+kind: Assert.Manifest
+metadata: { name: runtimeFieldsAnyRole }
+source: ./__fixtures__/check-run-agreement/runtime-fields/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A provider's field reading its region's binding without the mark is evaluated
+# when the resource is created, where nothing binds it: refused at the declaring
+# library…
+kind: Assert.Manifest
+metadata: { name: runtimeFieldUnmarked }
+source: ./__fixtures__/check-run-agreement/runtime-fields/unmarked/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "('name' is bound only when the field is evaluated on each occasion its kind's controller chooses; this field is evaluated when the resource is created. A kind marks such a field `x-telo-eval: runtime`.)" }
+---
+# …and refused by the kernel before the resource is created, from a consumer
+# whose check reports the library's finding at its file.
+kind: Assert.Manifest
+metadata: { name: runtimeFieldUnmarkedAtRuntime }
+source: ./__fixtures__/check-run-agreement/runtime-fields/unmarked-app.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acme.UnmarkedGreeter (AcmeRuntimeFields.UnmarkedGreeter)/greeter: !cel: unknown identifier 'name'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Acme.UnmarkedGreeter (AcmeRuntimeFields.UnmarkedGreeter)/greeter: !cel: unknown identifier 'name'"
+---
+# A `runtime` mark covers exactly its own subtree: a provider's field beside it
+# is evaluated when the resource is created and reaches the controller as data.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceSibling }
+source: ./__fixtures__/check-run-agreement/runtime-places/sibling.yaml
+expect: { errors: [], runs: true }
+---
+# The sibling is a creation-time place, where the region's binding does not
+# exist: refused at the declaring library…
+kind: Assert.Manifest
+metadata: { name: runtimePlaceSiblingReadsBinding }
+source: ./__fixtures__/check-run-agreement/runtime-places/reads-binding/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'" }
+---
+# …and by the kernel before the resource is created, from a consumer.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceSiblingReadsBindingAtRuntime }
+source: ./__fixtures__/check-run-agreement/runtime-places/reads-binding-app.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'"
+---
+# An expression written above a runtime field is evaluated when the resource is
+# created; its result fills the runtime field with plain data.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceAbove }
+source: ./__fixtures__/check-run-agreement/runtime-places/container.yaml
+expect: { errors: [], runs: true }
+---
+# Such an expression reads no per-occasion binding: refused at the declaring
+# library…
+kind: Assert.Manifest
+metadata: { name: runtimePlaceAboveReadsBinding }
+source: ./__fixtures__/check-run-agreement/runtime-places/container-reads-binding/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'" }
+---
+# …and by the kernel before the resource is created, from a consumer.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceAboveReadsBindingAtRuntime }
+source: ./__fixtures__/check-run-agreement/runtime-places/container-reads-binding-app.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'" }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Acme.Hook (AcmeRuntimePlaces.Hook)/hook: !cel: unknown identifier 'message'"
+---
+# Under an explicit `x-telo-eval: compile` container of an operation, a field
+# beside a runtime one arrives evaluated.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceUnderCompileContainer }
+source: ./__fixtures__/check-run-agreement/runtime-places/operation.yaml
+expect: { errors: [], runs: true }
+---
+# A `base:` child's own fields beside a runtime one are evaluated when the
+# resource is created and reach the mapping as data.
+kind: Assert.Manifest
+metadata: { name: runtimePlaceBaseChild }
+source: ./__fixtures__/check-run-agreement/runtime-places/base-child.yaml
+expect: { errors: [], runs: true }
 ---
 # A boot entry's duration literals (`timeout: 5s`, a retry delay) are read as
 # durations at load, as they are in a resource.
@@ -10990,3 +11104,10 @@ expect:
   errors:
     - { code: CEL_IN_NON_EVAL_FIELD, message: "Kinds.Echo (QuotedKeyKinds.Echo)/echo: CEL at 'font.body' is never evaluated" }
   runFails: "[CEL_IN_NON_EVAL_FIELD] Kinds.Echo (QuotedKeyKinds.Echo)/echo: CEL at 'font.body' is never evaluated"
+---
+# A library declaration an exported instance's slot leads to is judged in the library's
+# own scope: its `variables` are the library's, never the importing application's.
+kind: Assert.Manifest
+metadata: { name: forwardedDeclarationReadsLibraryVariables }
+source: ./__fixtures__/check-run-agreement/forwarded-shape-scope/telo.yaml
+expect: { errors: [], runs: true }

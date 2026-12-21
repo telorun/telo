@@ -148,14 +148,17 @@ pub fn annotation_declaration_findings(graph: &LoadedGraph, registration: &Defin
             continue;
         }
         let aliases = module_alias_scope(registered.module, &registration.aliases, &registration.aliases_by_module);
+        // Each kind a slot names and every kind assignable to it.
         let slot_schemas = |kinds: &[String]| -> Option<Vec<SchemaPlace>> {
-            kinds
-                .iter()
-                .map(|kind| {
-                    let canonical = aliases.resolve_kind(kind).unwrap_or_else(|| kind.clone());
-                    effective_schema_of(registration.registry.resolve(&canonical)?)
-                })
-                .collect()
+            let mut schemas = Vec::new();
+            for kind in kinds {
+                let canonical = aliases.resolve_kind(kind).unwrap_or_else(|| kind.clone());
+                schemas.push(effective_schema_of(registration.registry.resolve(&canonical)?)?);
+                for assignable in registration.registry.assignable_kinds(&canonical) {
+                    schemas.push(effective_schema_of(assignable)?);
+                }
+            }
+            Some(schemas)
         };
         let root = match (registered.module, name_of(registered.manifest)) {
             (Some(module), Some(name)) if !module.is_empty() => {

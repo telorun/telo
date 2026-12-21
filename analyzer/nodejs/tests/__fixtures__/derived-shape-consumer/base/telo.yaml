@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: AcmeBase }
+exports: { resources: [Item] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, every]
+  properties:
+    name: { type: string }
+    every: { x-telo-type: Telo.Duration }
+    label: { type: string }

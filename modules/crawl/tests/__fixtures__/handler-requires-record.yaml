@@ -1,0 +1,42 @@
+# A handler requiring a record on a page type that extracts none.
+kind: Telo.Application
+metadata: { name: CrawlHandlerRequiresRecord, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: product
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [record, page]
+          properties:
+            record: { type: object, required: [name, price], properties: { name: { type: string }, price: { type: number } } }
+            page: { $ref: "telo:Crawl/Page" }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

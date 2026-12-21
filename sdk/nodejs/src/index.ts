@@ -33,6 +33,7 @@ export * from "./resource-context.js";
 export * from "./prepared-declaration.js";
 export type { NeedConstraints, NeedObservation, NeedResolution } from "./need-resolution.js";
 export type { CoReferrer } from "./co-referrer.js";
+export type { ReferenceContract } from "./reference-contract.js";
 export type {
   ClaimedDatagramListener,
   ClaimedListener,

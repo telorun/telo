@@ -4,7 +4,7 @@
   "spec": "7. Resolution & schema",
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "description": "Judge one stored manifest document as a declaration of the asking instance's module, exactly as static analysis judges one written there, and hand it back compiled. The document names no resource: each of its reference slots is filled through `references`, from a place in the asking instance's own declaration.",
+    "description": "Judge one stored manifest document as a declaration of the asking instance's module, exactly as static analysis judges one written there, and hand it back compiled. The document names no resource: each of its reference slots is filled through `references`, from a place in the asking instance's own declaration, or through `standIns`, with a target known only by kind and contract.",
     "type": "object",
     "properties": {
       "instance": {
@@ -20,6 +20,32 @@
         "type": "object",
         "additionalProperties": {
           "type": "string"
+        }
+      },
+      "standIns": {
+        "description": "A JSON Pointer into the document → a target known only by kind and contract, as `Ref.Contract` answers one: the slot is judged against it, and nothing is created or dispatched for it. A pointer is a key of at most one of `references` and `standIns`.",
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "Spelled as the module declaring the asking instance's kind spells it, or canonical.",
+              "type": "string",
+              "minLength": 1
+            },
+            "inputType": {
+              "description": "Its input contract, self-contained; absent, its kind's.",
+              "type": "object"
+            },
+            "outputType": {
+              "description": "Its output contract, self-contained; absent, its kind's.",
+              "type": "object"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
         }
       }
     },
@@ -74,7 +100,7 @@
             "minLength": 1
           },
           "manifest": {
-            "description": "The document compiled: creation-time fields evaluated, each `Text` its record, per-call fields still compiled, each reference slot holding what its mapping reached, and each inline declaration a reading slot admits prepared in place by its own kind."
+            "description": "The document compiled: creation-time fields evaluated, each `Text` its record, per-call fields still compiled, each reference slot holding what its mapping reached — a stand-in's a reference naming no resource — and each inline declaration a reading slot admits prepared in place by its own kind."
           }
         },
         "required": [

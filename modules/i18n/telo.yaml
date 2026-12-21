@@ -6,14 +6,15 @@ metadata:
   license: MIT
   categories: [Data]
   description: >-
-    Translation of an application's texts into the caller's language: one function
-    formatting a text with its values and plural rules in the language asked for,
-    translated by the application's own translations, falling back through
+    Translation of an application's texts into the caller's language: functions
+    formatting a text written in the manifest, or a message received at run time
+    such as an error's, with its values and plural rules in the language asked
+    for, translated by the application's own translations, falling back through
     regional variants to the source.
 # Reading the application's translations needs the seam of 0.129.0.
 requires: { telo: ">=0.129.0" }
 lang: en
-exports: { kinds: [Catalog], resources: [translate] }
+exports: { kinds: [Catalog], resources: [translate, translateRecord] }
 ---
 kind: Telo.Definition
 metadata:
@@ -58,3 +59,33 @@ schema: { type: object, additionalProperties: false }
 ---
 kind: Self.Translator
 metadata: { name: translate }
+---
+kind: Telo.Definition
+metadata:
+  name: RecordTranslator
+  description: >-
+    Translates a message received at run time, such as an error's display message,
+    into a requested language and formats it with its values. Without a language
+    it uses the application's own; a message an expression produced is formatted
+    as written, never translated.
+extends: Telo.Callable
+deterministic: true
+controllers: [pkg:telo/local/js?path=./nodejs/i18n.mjs&local_path=./nodejs/src/index.ts#RecordTranslator]
+params:
+  - name: record
+    description: The text record to show, as a failure's `displayMessage` carries it.
+    schema: { $ref: "telo://manifest#/$defs/TextRecord" }
+  - name: lang
+    description: The language to translate into, one tag (`pl-PL`); null or omitted for the application's own.
+    optional: true
+    nullable: true
+    schema: { type: string, format: language-tag }
+  - name: values
+    description: The values of the text's placeholders, by name — a failure's `data`.
+    optional: true
+    schema: { type: object }
+returns: { schema: { type: string } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Self.RecordTranslator
+metadata: { name: translateRecord }

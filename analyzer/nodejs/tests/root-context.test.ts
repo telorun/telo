@@ -19,7 +19,7 @@ schema:
     type: object
     properties:
       row: { x-telo-context-from-root: model, x-telo-context-eval: accessor }
-      tenant: { type: string }
+      tenant: { type: string, x-telo-context-eval: [compile, runtime] }
   properties:
     model: { x-telo-ref: { kind: Telo.Type, use: schema } }
     value: { x-telo-eval: accessor }

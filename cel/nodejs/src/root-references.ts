@@ -18,7 +18,7 @@
  * compares two expressions' reads must not see an ordering difference.
  */
 
-import { namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
+import { boundNames, namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
 import { RESERVED_NAMESPACES } from "./namespace-resolution.js";
 import type { CelNode } from "./syntax-tree.js";
 
@@ -111,20 +111,20 @@ function collectCall(
     : receiverMacroBinding(node.name, node.args.length);
   if (!onNamespace) collect(receiver, bound, found);
 
-  const variable = binding ? node.args[binding.variableArgument] : undefined;
-  if (!binding || variable?.kind !== "ident") {
+  const names = binding ? boundNames(node.args, binding) : undefined;
+  if (!binding || !names) {
     for (const argument of node.args) collect(argument, bound, found);
     return;
   }
 
   for (const [at, argument] of node.args.entries()) {
-    if (at === binding.variableArgument || binding.scopedArguments.includes(at)) continue;
+    if (binding.variables.includes(at) || binding.scopedArguments.includes(at)) continue;
     collect(argument, bound, found);
   }
-  bound.bind(variable.name);
+  for (const name of names) bound.bind(name);
   for (const at of binding.scopedArguments) {
     const argument = node.args[at];
     if (argument) collect(argument, bound, found);
   }
-  bound.unbind(variable.name);
+  for (const name of names) bound.unbind(name);
 }

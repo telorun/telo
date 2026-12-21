@@ -20,6 +20,32 @@ const ebml = (docType: string, before = 0) =>
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const OCTETS = "application/octet-stream";
 
+/** A ZIP archive's local file headers and data, stored; `deferred` sets flag
+ *  bit 3, as a writer that streams its output does. */
+function zip(...entries: { name: string; data?: string; deferred?: boolean }[]) {
+  return Buffer.concat(
+    entries.map(({ name, data = "", deferred }) => {
+      const header = Buffer.alloc(30);
+      header.writeUInt32LE(0x04034b50, 0);
+      header.writeUInt16LE(deferred ? 8 : 0, 6);
+      header.writeUInt32LE(deferred ? 0 : data.length, 18);
+      header.writeUInt32LE(deferred ? 0 : data.length, 22);
+      header.writeUInt16LE(name.length, 26);
+      return Buffer.concat([header, ascii(name), ascii(data)]);
+    }),
+  );
+}
+const ooxml = (folder: string, filler = 10) =>
+  zip(
+    { name: "[Content_Types].xml", data: "x".repeat(filler) },
+    { name: "_rels/.rels", data: "x".repeat(10) },
+    { name: `${folder}/document.xml`, data: "x" },
+  );
+const openDocument = (type: string) => zip({ name: "mimetype", data: type }, { name: "content.xml" });
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const ODF = "application/vnd.oasis.opendocument";
+
 const detector = await create({ metadata: { name: "detect" } }, {} as ResourceContext);
 
 async function verdict(input: Uint8Array, declared?: string) {
@@ -104,6 +130,38 @@ it.each([
   expect(await verdict(input)).toEqual({ mediaType: OCTETS, mislabelled: false });
 });
 
+it.each([
+  ["DOCX", ooxml("word"), DOCX],
+  ["XLSX", ooxml("xl"), XLSX],
+  ["PPTX", ooxml("ppt"), PPTX],
+  ["ODT", openDocument(`${ODF}.text`), `${ODF}.text`],
+  ["ODS", openDocument(`${ODF}.spreadsheet`), `${ODF}.spreadsheet`],
+  ["ODP", openDocument(`${ODF}.presentation`), `${ODF}.presentation`],
+  ["ODG", openDocument(`${ODF}.graphics`), `${ODF}.graphics`],
+])("proves %s over its container", async (name, input, mediaType) => {
+  for (const declared of [undefined, OCTETS, "application/zip", mediaType]) {
+    expect(await verdict(input, declared)).toEqual({ mediaType, mislabelled: false });
+  }
+  expect(await verdict(input, "image/png")).toEqual({ mediaType, mislabelled: true });
+});
+
+it.each([
+  ["proof past the window", ooxml("word", 5000)],
+  [
+    "an entry whose size follows its data",
+    zip({ name: "[Content_Types].xml", deferred: true }, { name: "word/document.xml" }),
+  ],
+  ["no content types part", zip({ name: "word/document.xml" })],
+  ["an OpenDocument type the set does not hold", openDocument(`${ODF}.text-template`)],
+])("leaves an archive with %s to its declared type", async (name, input) => {
+  expect(await verdict(input, DOCX)).toEqual({ mediaType: DOCX, mislabelled: false });
+  expect(await verdict(input, OCTETS)).toEqual({ mediaType: "application/zip", mislabelled: false });
+});
+
+it("reports one Office type declared as another as mislabelled", async () => {
+  expect(await verdict(ooxml("xl"), DOCX)).toEqual({ mediaType: XLSX, mislabelled: true });
+});
+
 it("compares the declared type lower-cased and without its parameters", async () => {
   expect(await verdict(TEXT, " Text/Plain ; charset=UTF-8")).toEqual({
     mediaType: "text/plain",
@@ -125,6 +183,10 @@ it("recognises exactly the types of the data file", async () => {
     DOCX,
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.oasis.opendocument.text",
+    "application/vnd.oasis.opendocument.spreadsheet",
+    "application/vnd.oasis.opendocument.presentation",
+    "application/vnd.oasis.opendocument.graphics",
     "audio/mpeg",
     "audio/wav",
     "audio/ogg",

@@ -70,7 +70,7 @@
       "form", "field", "label", "input", "textarea", "select", "checkbox", "options", "option", "tags", "tag",
       "tag-remove", "field-error", "form-error", "form-actions", "submit", "cancel", "field-group",
       "field-group-label", "field-group-description", "field-description", "field-warning", "switch", "slider",
-      "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "held-value"
+      "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "entry-move-up", "entry-move-down", "entry-record", "held-value"
     ],
     "file-input": [
       "files", "files-choose", "files-dropzone", "files-drop", "file", "file-name", "file-size", "file-remove"

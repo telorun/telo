@@ -759,10 +759,13 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `slider-value` | the slider's position as text, after its track |
 | `options-more` | the button reading more options of a choice drawn side by side, while its source has more |
 | `option-hint` | the hint an option source gives beside an option's label |
-| `entries` | a key-value field's rows and the button adding one, inside the field's `field-group` |
-| `entry` | one row: its key box, its value's control or `held-value`, and its `entry-remove` |
+| `entries` | a key-value or repeater field's rows and the button adding one, inside the field's `field-group` |
+| `entry` | one row: its key box, its value's control or `held-value`, and its `entry-remove`; a repeater's holds its `entry-move-up`, `entry-move-down` and `entry-record` as well |
 | `entry-add` | the button adding a row |
 | `entry-remove` | the button removing a row, or a value held read-only |
+| `entry-move-up` | the button moving a repeater field's row one place earlier; disabled on the first |
+| `entry-move-down` | the button moving a repeater field's row one place later; disabled on the last |
+| `entry-record` | a repeater field's row's nested fields, drawn under the row's key and buttons |
 | `held-value` | a value a field holds that its control cannot enter, one of another branch of a union, drawn read-only as its JSON with an `entry-remove` button |
 
 ### File input

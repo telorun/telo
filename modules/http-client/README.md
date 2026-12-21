@@ -29,11 +29,25 @@ tls:
   key: { pem: !cel "secrets.clientKey" }
 ```
 
+## Outbound proxy
+
+`Http.Client` takes `proxy`, per client: `https` servers are tunnelled, `http`
+requests forwarded, `noProxy` hosts reached directly. See
+[docs/proxy.md](docs/proxy.md).
+
+```yaml
+kind: Http.Client
+metadata: { name: outbound }
+proxy:
+  url: http://proxy.acme.internal:3128
+  noProxy: ["*.acme.internal"]
+```
+
 ## Kinds
 
 | Kind | Purpose |
 | --- | --- |
-| `Http.Client` | Long-lived client carrying base URL, default headers, timeout, redirect policy, and an optional credential. |
+| `Http.Client` | Long-lived client carrying base URL, default headers, timeout, redirect policy, TLS, proxy and an optional credential; every request is sent through it. |
 | `Http.Credential` | Abstract: given the request about to be sent, return the headers or query parameters to merge into it. |
 | `Http.BearerToken` | A fixed token in the `Authorization` header — the scheme most APIs accept. |
 | `Http.BasicAuth` | A username and password as `Authorization: Basic …` (RFC 7617, UTF-8); an empty or `:`-bearing username is refused before the app runs (`SCHEMA_VIOLATION`), and a computed one when the credential is created. |
@@ -97,11 +111,12 @@ rather than verbatim — which matters because a credential is a dispatched
 invocable, and invoke outputs ride that wire on every call under `--inspect`.
 
 A response of `401` re-invokes the credential with `forceRefresh: true` and
-retries the call **once**; a second rejection propagates. This lives here rather
-than in each credential kind, because a header is computed before the call and
-cannot react to a token the server has just rejected — so every credential type
-inherits the behaviour. What forcing means is the implementation's own: a token
-credential bypasses its cache and renews, a static API key returns the same header
+retries the call **once**; a second rejection propagates. This lives in the
+client's send rather than in each credential kind, because a header is computed
+before the call and cannot react to a token the server has just rejected — so
+every credential type, and every module sending through a client, inherits the
+behaviour. What forcing means is the implementation's own: a token credential
+bypasses its cache and renews, a static API key returns the same header
 unchanged.
 
 Implementing one is a plain `Telo.Operation` extending the abstract:
@@ -113,11 +128,19 @@ extends: Http.Credential
 controllers: [ ... ]
 ```
 
+## Sending from another module
+
+A module whose kind takes an `Http.Client` sends through it with the client's
+`send`, imported as `@telorun/http-client`, and gets everything above —
+credential, redirects, timeout, retries, proxy, TLS — without writing it. A send
+may name its own credential, which replaces the client's for that request. The
+contract is normative in [docs/client-contract.md](docs/client-contract.md).
+
 ## Example
 
 ```yaml
 kind: Telo.Application
-metadata: { name: fetcher, version: 1.0.0 }
+metadata: { name: Fetcher, version: 1.0.0 }
 imports:
   Http: oci://ghcr.io/telorun/http-client@<version>
 targets: [ !ref GetUser ]
@@ -180,7 +203,7 @@ The output of an `Http.Request` becomes available to the Telo engine (e.g. for m
   - **`json`** (default): if the response media type (`content-type` without its parameters, compared case-insensitively) is `application/json` or carries the `+json` structured-syntax suffix (RFC 6839 — `application/problem+json`, `application/vnd.api+json`), the module MUST attempt to parse the body as JSON. If the response is empty (0 bytes) but claims to be JSON, the module MUST return `null` rather than throw. For any other content type the `body` is a raw string.
   - **`text`**: always a string — the honest name for the old fallback, so a caller that wants text says so rather than getting it by omission.
   - **`bytes`**: the body buffered as raw bytes. Required for any binary payload: reading one as text corrupts it.
-  - **`stream`**: a byte stream, returned as `{ output }` without buffering.
+  - **`stream`**: a byte stream, returned in `body` without buffering.
 
   `responseType` is an INPUT, so a kind wrapping `Http.Request` can vary it per call. The config-level `mode` is deprecated and maps onto it (`buffer` → `json`, `stream` → `stream`) only when a call declares none.
 
@@ -216,7 +239,7 @@ An `Http.Client`'s `retry` is resolved once, when the client is created, so a `r
 
 #### 3.2 Network and engine errors
 
-A request that fails at the network layer raises an `InvokeError` that stops execution unless caught or retried. There are two codes, both declared in the kind's `throws:`; no other code stands for a network failure.
+A request that fails at the network layer raises an `InvokeError` that stops execution unless caught or retried. There are two codes, both declared in the kind's `throws:`; no other code stands for a network failure. A client's proxy failing is its own code, `ERR_HTTP_PROXY_FAILED` ([docs/proxy.md](docs/proxy.md#failures)).
 
 **`ERR_NETWORK_UNREACHABLE`** — the request never reached the peer. `data`:
 
@@ -248,7 +271,7 @@ Cancellation stays `ERR_INVOKE_CANCELLED`.
 
 ### 5. What is logged
 
-A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. Two things log higher, because only the *final* outcome reaches the caller:
+Records are written on the client's resource (on the request's own when it names no client). A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. Two things log higher, because only the *final* outcome reaches the caller:
 
 - a network failure that is **retried** logs at `warn` with `http.request.resend_count` — otherwise a request that failed twice and succeeded on the third attempt is indistinguishable from one that worked first time;
 - the **401 re-acquire-and-retry** logs at `info`, so a credential that has to be refreshed on every call does not look like one that never expires.

@@ -1,0 +1,40 @@
+kind: Telo.Library
+metadata: { name: AcmeLib }
+imports: { Base: ../base }
+exports: { kinds: [Apply], resources: [draft, ItemDraft] }
+---
+kind: Telo.Definition
+metadata: { name: Patch }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema:
+    mergePatch: { omit: { schema: { $ref: "telo:AcmeBase/Item" } }, names: [name] }
+---
+# Internal: named only by the library's own contract and template body.
+kind: Self.Patch
+metadata: { name: ItemPatch }
+---
+kind: Self.Patch
+metadata: { name: ItemDraft }
+---
+kind: Telo.Value
+metadata: { name: draft }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/ItemPatch" } }
+value: { label: x }
+---
+kind: Telo.Definition
+metadata: { name: Apply }
+extends: Telo.Operation
+schema: { type: object, properties: { fallback: { type: string } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: run }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { patch: { $ref: "telo://Self/ItemPatch" } } }
+    steps:
+      - name: label
+        value: !cel "inputs.?patch.?label.orValue(self.fallback)"
+invoke: !ref run

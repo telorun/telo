@@ -141,6 +141,15 @@ export interface DeliveryCounts {
   dead: number;
 }
 
+/** What one loop consumes, and for how long. */
+export interface Consumption {
+  /** Stop claiming and settle `drained` once nothing is in flight here and the
+   *  store answers that no message is pending, scheduled or running. */
+  readonly untilEmpty?: boolean;
+  /** Claim, and ask about, only the messages whose id starts with this. */
+  readonly idPrefix?: string;
+}
+
 /**
  * Queue.Worker's delivery loop: claims while there is room, runs each
  * message's handler under a renewed lease and a per-attempt timeout, and
@@ -155,19 +164,15 @@ export class WorkerLoop {
   private wake: (() => void) | undefined;
   private readonly claimSource: CancellationSource;
   readonly counts: DeliveryCounts = { completed: 0, deferred: 0, retried: 0, dead: 0 };
-  /** Settles once, when `untilEmpty` and the queue held no work. */
+  /** Settles once, when `untilEmpty` and the queue held none of the loop's work. */
   readonly drained: Promise<void>;
   private markDrained!: () => void;
 
-  /**
-   * `untilEmpty`: stop claiming and settle `drained` once nothing is in flight
-   * here and the store answers that no message is pending, scheduled or running.
-   */
   constructor(
     private readonly label: string,
     private readonly policy: WorkerPolicy,
     private readonly host: WorkerHost,
-    private readonly untilEmpty = false,
+    private readonly consumption: Consumption = {},
   ) {
     this.claimSource = host.createCancellationSource();
     this.drained = new Promise((resolve) => (this.markDrained = resolve));
@@ -249,7 +254,7 @@ export class WorkerLoop {
       const claimedAt = this.host.clock.monotonicNow();
       try {
         const outcome = await this.host.store.claim(
-          { limit: room, lease: this.policy.lease },
+          { limit: room, lease: this.policy.lease, ...this.scope },
           this.host.rootContext(this.claimSource),
         );
         claimed = outcome.messages;
@@ -272,7 +277,7 @@ export class WorkerLoop {
         failures = 0;
       }
       if (claimed.length === 0) {
-        if (this.untilEmpty && this.inFlight.size === 0) {
+        if (this.consumption.untilEmpty && this.inFlight.size === 0) {
           if (!(await this.anyWork())) {
             this.markDrained();
             return;
@@ -296,11 +301,18 @@ export class WorkerLoop {
     }
   }
 
+  /** The id scope as a store request carries it. */
+  private get scope(): { idPrefix?: string } {
+    const { idPrefix } = this.consumption;
+    return idPrefix === undefined ? {} : { idPrefix };
+  }
+
   private warnBlocked(): void {
     this.host.log.warn(
       `${this.label}: the queue still holds work but no message can be claimed, so the drain keeps waiting. ` +
         `A message scheduled for later or leased elsewhere ends it by itself; a dead message in a grouped ` +
-        `queue parks its group until it is requeued or cancelled.`,
+        `queue parks its group until it is requeued or cancelled, and so does an older message of the ` +
+        `group outside the drain's idPrefix until another consumer takes it.`,
       { "telo.queue.drain.polls": BLOCKED_DRAIN_POLLS },
       { eventName: "queue.drain.blocked" },
     );
@@ -309,10 +321,8 @@ export class WorkerLoop {
   /** Whether the store holds work; a store failure is reported and counts as
    *  work, so a drain never ends on an answer it did not get. */
   private async anyWork(): Promise<boolean> {
-    const { store } = this.host;
-    if (!store.hasWork) throw new Error(`${this.label}: the store has no hasWork, which a drain needs.`);
     try {
-      return await store.hasWork(this.host.rootContext(this.claimSource));
+      return await this.host.store.hasWork(this.scope, this.host.rootContext(this.claimSource));
     } catch (err) {
       if (!this.stopping) {
         this.host.log.warn(`${this.label}: asking the queue whether work is left failed`, {}, { error: err });

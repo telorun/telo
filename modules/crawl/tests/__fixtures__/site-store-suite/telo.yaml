@@ -1,0 +1,384 @@
+# The site store contract's behaviour, once, for every backend. A run supplies
+# one store whose table holds nothing else; each scenario keeps to a crawler
+# name of its own. The application starts `suite`.
+kind: Telo.Library
+metadata:
+  name: SiteStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the crawl site store contract — sites, revisions, claims,
+    runs, entries, failure groups, files, catalogs and requests — run unchanged
+    by every backend.
+imports: { Crawl: ../../.., Assert: ../../../../assert }
+resources:
+  store:
+    kind: Crawl.SiteStore
+    description: The store under test; its table holds no other rows.
+exports: { resources: [suite] }
+---
+kind: Telo.Definition
+metadata:
+  name: Scenario
+  description: >-
+    Runs one scenario of the site store contract through the store's own
+    methods and answers what it observed, with every instant reduced to a
+    comparison.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/site-store-suite.mjs&local_path=./nodejs/src/index.ts#Scenario]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [scenario]
+    properties:
+      scenario: { enum: [sites, cascade, revisions, declaredClaims, dueClaims, probes, combinedPatches, runs, entries, takes, failures, files, catalogs, requests] }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Crawl.SiteStore, use: dependency } } }
+---
+kind: Self.Scenario
+metadata: { name: exercise }
+store: !ref store
+---
+kind: Telo.Sequence
+metadata: { name: suite }
+steps:
+  # Insert, conditional update, paging by name, lookups by id and name.
+  - { name: sites, invoke: !ref exercise, inputs: { scenario: sites } }
+  - name: verifySites
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.sites.result"
+      expected:
+        inserted: [sit_a, a, true, 0, null, false, null, null, null, { kind: user, id: ada }]
+        disabled: false
+        otherCrawler: sit_other_a
+        duplicate: true
+        stale: true
+        saved: [1, 1, { kind: system, id: suite }]
+        toggled: true
+        firstPage: [a, b]
+        nextPage: [c]
+        named: [a, c]
+        none: 0
+        count: 3
+        countNamed: 1
+        byId: b
+        byName: sit_c
+        otherCrawlerById: true
+  # Deleting a site takes its revisions, runs, failures and files, and no other site's.
+  - { name: cascade, invoke: !ref exercise, inputs: { scenario: cascade } }
+  - name: verifyCascade
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.cascade.result"
+      expected:
+        held: { revisions: 1, runs: 2, files: 1, failures: 1 }
+        refused: false
+        deleted: true
+        again: false
+        left: { site: true, revisions: 0, runs: 0, files: 0, totals: true, failures: 0 }
+        kept: { revisions: 1, runs: 1, files: 1 }
+  # Revisions are immutable, numbered once, read newest first.
+  - { name: revisions, invoke: !ref exercise, inputs: { scenario: revisions } }
+  - name: verifyRevisions
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.revisions.result"
+      expected:
+        all: [[2, d2, bob], [1, d1, ada]]
+        before: [1]
+        latest: [2]
+        none: 0
+        one:
+          - true
+          - { name: shop, seeds: { urls: ["https://shop.example/"] }, schedule: { every: 1h }, pageTypes: [] }
+          - { kind: user, id: ada }
+        taken: true
+        savedInOrder: true
+  # A declared claim creates or takes the row, clears the active revision, keeps
+  # `enabled`, is held, renewed below the threshold, and lapses on the store's clock.
+  - { name: declaredClaims, invoke: !ref exercise, inputs: { scenario: declaredClaims } }
+  - name: verifyDeclaredClaims
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.declaredClaims.result"
+      expected:
+        first:
+          - [fresh, created, sit_fresh, true, true, null, 0, true]
+          - [stored, taken, sit_c-declared_stored, true, true, null, 1, true]
+          - [off, taken, sit_c-declared_off, false, true, null, 1, true]
+        held: [[fresh, held], [stored, held], [off, held]]
+        renewed: [[fresh, renewed], [stored, renewed], [off, renewed]]
+        lapsed: true
+        readOnly: true
+        again: [[fresh, taken, true]]
+        live: true
+  # Due claims: eligibility, fencing tokens, lapse and takeover, the next due wait.
+  - { name: dueClaims, invoke: !ref exercise, inputs: { scenario: dueClaims } }
+  - name: verifyDueClaims
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.dueClaims.result"
+      expected:
+        byA: [[ready, A, 1], [unseeded, A, 1]]
+        byB: [[mine, B, 1]]
+        releasedB: null
+        takenByC: [[ready, C, 2], [unseeded, C, 2]]
+        fencedA: true
+        startedByC: [run_due_ready, false, null]
+        seededByC: [[ready, true, null], [unseeded, true, null]]
+        nextForNone: true
+        nextForMine: 0
+        nextOther: null
+        byD: [[mine, D, 2]]
+        taken: [E, 1]
+        takenAgain: true
+        extended: [E, 1, true]
+  # Probe turns over seeded runs, and the unpreparable stamp.
+  - { name: probes, invoke: !ref exercise, inputs: { scenario: probes } }
+  - name: verifyProbes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.probes.result"
+      expected:
+        first: [[one, run_probe_one, 1], [two, run_probe_two, null]]
+        second: 0
+        afterLapse: 1
+        stamped: true
+        restampedKeepsFirst: true
+        cleared: null
+        clearedAgain: true
+  # Members acting on one claim or run, given together, each assigned once.
+  - { name: combinedPatches, invoke: !ref exercise, inputs: { scenario: combinedPatches } }
+  - name: verifyCombinedPatches
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.combinedPatches.result"
+      expected:
+        claimed: [A, 1, true]
+        released: null
+        seeded: [run_seeded, true, null]
+        stamped: [run_stamped, false, true]
+        cleared: null
+  # Runs: counts from entries, finishing once, listing, pruning with its files.
+  - { name: runs, invoke: !ref exercise, inputs: { scenario: runs } }
+  - name: verifyRuns
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.runs.result"
+      expected:
+        running:
+          totals: &counts
+            handled: 2
+            unchanged: 1
+            extractionFailed: 0
+            identified: 1
+            redirected: 0
+            httpError: 0
+            failed: 0
+            disallowed: 0
+            limited: 0
+            skipped: 0
+            sitemaps: 1
+            extracted: 1
+            filterLimited: 1
+            linksFollowed: 3
+            filterCalls: 1
+            filterCacheHits: 2
+            newFiles: 1
+          listed: [[run_1, running, null, null, 1]]
+        finished: [finished, completed, null, *counts, true]
+        finishedAgain: true
+        totalsAfter: true
+        pruned: 2
+        runs:
+          - [run_6, running, null, null]
+          - [run_5, finished, abandoned, disabled]
+          - [run_4, finished, completed, null]
+          - [run_3, finished, completed, null]
+        firstPage: [run_6, run_5]
+        nextPage: [run_4, run_3]
+        count: 4
+        one: completed
+        gone: true
+        lastFinished: run_5
+        lastCompleted: run_4
+        files: [[kept, run_5]]
+  # An entry's latest delivery is its one contribution; a run's entries are swept once it finished.
+  - { name: entries, invoke: !ref exercise, inputs: { scenario: entries } }
+  - name: verifyEntries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.entries.result"
+      expected:
+        first: true
+        failedFirst: [[ERR_CRAWL_HANDLER_FAILED, DB_DOWN, 1]]
+        redelivered: true
+        stale: false
+        replayed: true
+        otherRun: false
+        totals: [1, 0, 1, 2]
+        failures: 0
+        afterFinish: false
+        sweeps: [{ deleted: 1, more: true }, { deleted: 0, more: false }, { deleted: 0, more: false }]
+        totalsAfterSweep: 1
+  # A run's page and filter call budgets are taken on the run: once per attempt, never handed back, one winner for the last unit.
+  - { name: takes, invoke: !ref exercise, inputs: { scenario: takes } }
+  - name: verifyTakes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.takes.result"
+      expected:
+        fetches: [true, true, true, true, false, true]
+        calls: [true, true, false]
+        otherRunHeld: none
+        afterFinish: [none, none]
+        racing: { fetches: 1, calls: 1 }
+        swept: { deleted: 4, more: false }
+        afterPrune: [true, false]
+        afterDelete: [true, false]
+  # Failure groups: 50 subject groups, the rest folded into their code's group, 10 examples each.
+  - { name: failures, invoke: !ref exercise, inputs: { scenario: failures } }
+  - name: verifyFailures
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.failures.result"
+      expected:
+        groups: 53
+        subjectGroups: 50
+        first:
+          - ERR_CRAWL_HANDLER_FAILED
+          - article
+          - save
+          - C00
+          - 13
+          - { cause: C00, url: aC00 }
+          - [https://shop.example/aC00, https://shop.example/p00, https://shop.example/p01, https://shop.example/p02, https://shop.example/p03, https://shop.example/p04, https://shop.example/p05, https://shop.example/p06, https://shop.example/p07, https://shop.example/p08]
+        firstExample:
+          url: https://shop.example/aC00
+          referrer: https://shop.example/
+          pageType: article
+          linkText: link aC00
+          displayMessage: null
+          data: { cause: C00, url: aC00 }
+        tail:
+          - [ERR_CRAWL_HANDLER_FAILED, C49, 1, 1]
+          - [ERR_CRAWL_HANDLER_FAILED, null, 5, 5]
+          - [ERR_CRAWL_PAGE_DISALLOWED, null, 2, 2]
+          - [ERR_CRAWL_FETCH_FAILED, null, 1, 1]
+        bare: [true, true]
+        recordedSame: true
+        # A run's own failures come last, in the run's order (code, then subject), each with the subject it was given.
+        recordedOwn:
+          - code: ERR_CRAWL_RUN_ABANDONED
+            pageType: null
+            field: null
+            handler: null
+            status: null
+            reason: disabled
+            causeCode: null
+            pages: 0
+            data: { reason: disabled }
+            examples: []
+          - code: ERR_CRAWL_RUN_EMPTY
+            pageType: null
+            field: null
+            handler: null
+            status: null
+            reason: null
+            causeCode: null
+            pages: 0
+            data: { seeds: 1 }
+            examples: []
+        recordedBare: true
+  # Files: first sight per run under redelivery, change detection, gone and back, type filters, paging.
+  - { name: files, invoke: !ref exercise, inputs: { scenario: files } }
+  - name: verifyFiles
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.files.result"
+      expected:
+        first:
+          - true
+          - https://shop.example/files/k1
+          - application/pdf
+          - 100
+          - { url: /files/k1, text: Download, rel: [nofollow], nofollow: true }
+          - null
+          - run_1
+          - run_1
+        redelivered: [true, true]
+        seen: [false, run_2, true, true]
+        changed: ['"e2"', true, true, true]
+        notModified: [run_2, terms.docx, null, true]
+        gone: [true, null, true]
+        notHeld: [true, true, true, true, ['"e2"', 100, run_2, true]]
+        all: { keys: [k3, k2, k1], total: 3 }
+        pdf: { keys: [k1], total: 1 }
+        applications: { keys: [k2, k1], total: 2 }
+        everything: { keys: [k3, k2, k1], total: 3 }
+        nothing: { keys: [], total: 0 }
+        goneOnly: { keys: [k3], total: 1 }
+        present: { keys: [k2, k1], total: 2 }
+        paged: [[k3, k2], [k1]]
+  # Catalogs: published under a lease renewed past its threshold, live until it lapses;
+  # a lapsed one is deleted once a newer one is live, the latest kept while none is.
+  - { name: catalogs, invoke: !ref exercise, inputs: { scenario: catalogs } }
+  - name: verifyCatalogs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.catalogs.result"
+      expected:
+        first:
+          - true
+          - d1
+          - true
+          - { version: 1, crawler: c-catalogs, handlers: { product: { inputType: { type: object } } }, credentials: [], clients: [], proposers: [] }
+        repeat: [false, true]
+        second: true
+        both: [d2, d1]
+        latest: d2
+        lapsed: [d2]
+        republished: [true, true]
+        live: [d1, d2]
+        latestAfter: d1
+        none: true
+        purge: { fallback: [p1, false], latest: [p2, false], republished: [true, true] }
+  # Requests: claim, renew, lapse and takeover under fencing; one proposal in progress per name; counted as listed.
+  - { name: requests, invoke: !ref exercise, inputs: { scenario: requests } }
+  - name: verifyRequests
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.requests.result"
+      expected:
+        preview: [created, prv_1, pending, shop, { site: { name: shop }, digest: x }, { kind: user, id: ada }, null, null]
+        previewAgain: created
+        proposal: [created, prp_1]
+        repeat: [inProgress, prp_1, a]
+        other: created
+        byA: [prp_1, running, A, 1, true]
+        byB: [prp_3, 1]
+        none: true
+        renewed: true
+        renewedWrong: false
+        byD: [prp_1, D, 2, true]
+        staleFinish: false
+        finished: true
+        failed: true
+        read: [completed, { revision: 3 }, null, null, true, true]
+        afterFinish: [created, prp_4]
+        lists:
+          shop: [prp_4, prp_1]
+          all: [prp_4, prp_3, prp_1]
+          paged: [prp_3, prp_1]
+          previews: [prv_1, prv_2]
+          counts: [2, 3, 2, 0]
+        purged: 1
+        purgedGone: true
+        failedKept: { code: ERR_CRAWL_PROPOSAL_UNVERIFIED }
+        previewClaim: prv_1

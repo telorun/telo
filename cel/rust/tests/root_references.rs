@@ -73,7 +73,9 @@ fn excludes_a_namespace_resolved_or_reserved() {
 #[test]
 fn binds_exactly_where_a_listed_form_binds_a_name() {
     assert_roots_as_node(&[
-        ("xs.all(k, v, p)", &[], &["k", "p", "v", "xs"]),
+        ("xs.filter(k, v, p)", &[], &["k", "p", "v", "xs"]),
+        ("xs.all(k, v, p)", &[], &["p", "xs"]),
+        ("m.transformMapEntry(k, v, v > limit, {v: k})", &[], &["limit", "m"]),
         ("xs.map(1, i)", &[], &["i", "xs"]),
         ("xs.map(a.b, i)", &[], &["a", "i", "xs"]),
         ("xs.exists(i, i)", &[], &["xs"]),
@@ -123,25 +125,33 @@ fn sorts_names_as_node_does() {
     }
 }
 
-fn binding(found: Option<ComprehensionBinding>) -> Option<(usize, &'static [usize])> {
-    found.map(|binding| (binding.variable_argument, binding.scoped_arguments))
+fn binding(found: Option<ComprehensionBinding>) -> Option<(&'static [usize], &'static [usize])> {
+    found.map(|binding| (binding.variables, binding.scoped_arguments))
 }
 
 #[test]
 fn lists_the_binding_forms_node_lists() {
-    const NODE_BINDING_FORMS: [&str; 9] = ["all/2", "exists/2", "exists_one/2", "filter/2", "map/2", "map/3", "optMap/2", "optFlatMap/2", "cel.bind/3"];
-    assert_eq!(BINDING_FORMS, NODE_BINDING_FORMS);
-    /// `(the called name, the number of arguments, the bound argument and the arguments it reaches)`.
-    const NODE_RECEIVER: [(&str, usize, Option<(usize, &[usize])>); 18] = [
-        ("all", 2, Some((0, &[1]))),
-        ("exists", 2, Some((0, &[1]))),
-        ("exists_one", 2, Some((0, &[1]))),
-        ("filter", 2, Some((0, &[1]))),
-        ("map", 2, Some((0, &[1]))),
-        ("map", 3, Some((0, &[1, 2]))),
-        ("optMap", 2, Some((0, &[1]))),
-        ("optFlatMap", 2, Some((0, &[1]))),
-        ("all", 3, None),
+    const NODE_BINDING_FORMS: [&str; 19] = [
+        "all/2", "exists/2", "exists_one/2", "filter/2", "map/2", "map/3", "optMap/2", "optFlatMap/2", "all/3", "exists/3",
+        "existsOne/3", "exists_one/3", "transformList/3", "transformList/4", "transformMap/3", "transformMap/4",
+        "transformMapEntry/3", "transformMapEntry/4", "cel.bind/3",
+    ];
+    assert_eq!(*BINDING_FORMS, NODE_BINDING_FORMS);
+    /// `(the called name, the number of arguments, the bound arguments and the arguments they reach)`.
+    const NODE_RECEIVER: [(&str, usize, Option<(&[usize], &[usize])>); 22] = [
+        ("all", 2, Some((&[0], &[1]))),
+        ("exists", 2, Some((&[0], &[1]))),
+        ("exists_one", 2, Some((&[0], &[1]))),
+        ("filter", 2, Some((&[0], &[1]))),
+        ("map", 2, Some((&[0], &[1]))),
+        ("map", 3, Some((&[0], &[1, 2]))),
+        ("optMap", 2, Some((&[0], &[1]))),
+        ("optFlatMap", 2, Some((&[0], &[1]))),
+        ("all", 3, Some((&[0, 1], &[2]))),
+        ("existsOne", 3, Some((&[0, 1], &[2]))),
+        ("transformMapEntry", 4, Some((&[0, 1], &[2, 3]))),
+        ("existsOne", 2, None),
+        ("filter", 3, None),
         ("map", 1, None),
         ("map", 4, None),
         ("map", 20, None),
@@ -155,8 +165,8 @@ fn lists_the_binding_forms_node_lists() {
     for (name, arity, expected) in NODE_RECEIVER {
         assert_eq!(binding(receiver_macro_binding(name, arity)), expected, "{name}/{arity}");
     }
-    const NODE_NAMESPACE: [(&str, &str, usize, Option<(usize, &[usize])>); 9] = [
-        ("cel", "bind", 3, Some((0, &[2]))),
+    const NODE_NAMESPACE: [(&str, &str, usize, Option<(&[usize], &[usize])>); 9] = [
+        ("cel", "bind", 3, Some((&[0], &[2]))),
         ("cel", "bind", 2, None),
         ("cel", "bind", 4, None),
         ("optional", "bind", 3, None),

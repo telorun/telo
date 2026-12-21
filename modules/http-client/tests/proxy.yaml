@@ -1,0 +1,109 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientProxy
+  version: 1.0.0
+  description: |
+    A client's `proxy` as a manifest writes it: an `http` request is forwarded to
+    the proxy with its Basic credentials, a `noProxy` host and a null `proxy` go
+    direct, and `telo check` refuses a proxy it cannot use.
+
+    Offline: one local server stands for both the proxy (the origin's host does
+    not exist) and the direct origin.
+imports:
+  Run: ../../run
+  Http: ../
+  Server: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref refused
+  - !ref accepted
+  - !ref test
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/proxy/refused.yaml
+expect:
+  errors:
+    - { code: URL_INVALID, message: "passwordInUrl" }
+    - { code: URL_INVALID, message: "pathInUrl" }
+    - { code: SCHEMA_VIOLATION, message: "passwordAlone" }
+    - { code: SCHEMA_VIOLATION, message: "tlsOverHttp" }
+    - { code: SCHEMA_VIOLATION, message: "noProxyUrl" }
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/proxy/accepted.yaml
+expect: { errors: [] }
+---
+kind: Http.Client
+metadata: { name: forwarded }
+baseUrl: http://origin.invalid
+proxy:
+  url: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  username: acme
+  password: secret
+---
+# Its proxy listens on nothing, so only a direct request can succeed.
+kind: Http.Client
+metadata: { name: bypassing }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+proxy: { url: "http://127.0.0.1:2", noProxy: [127.0.0.1] }
+---
+kind: Http.Client
+metadata: { name: direct }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+proxy: !cel "null"
+---
+kind: Run.Value
+metadata: { name: noop }
+value: {}
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request:
+          path: /ping
+          method: GET
+          schema:
+            headers:
+              type: object
+              properties: { host: { type: string }, proxy-authorization: { type: string } }
+        handler: !ref noop
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  host: !cel "request.headers['host'].startsWith('127.0.0.1') ? 'local' : request.headers['host']"
+                  authorization: !cel "'proxy-authorization' in request.headers ? request.headers['proxy-authorization'] : 'none'"
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  - name: forwarded
+    invoke: { kind: Http.Request, client: !ref forwarded, url: /ping }
+  - name: bypassing
+    invoke: { kind: Http.Request, client: !ref bypassing, url: /ping }
+  - name: direct
+    invoke: { kind: Http.Request, client: !ref direct, url: /ping }
+  - name: assertRoutes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        forwarded: !cel "steps.forwarded.result.body"
+        bypassing: !cel "steps.bypassing.result.body"
+        direct: !cel "steps.direct.result.body"
+        published: !cel "has(resources.forwarded.proxy)"
+      expected:
+        forwarded: { host: origin.invalid, authorization: Basic YWNtZTpzZWNyZXQ= }
+        bypassing: { host: local, authorization: none }
+        direct: { host: local, authorization: none }
+        published: false

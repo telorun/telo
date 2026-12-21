@@ -9,7 +9,7 @@ metadata:
     Content sniffing for uploads and files: identifies what a value really is
     from its leading bytes, by magic number, and reports whether the media type
     a client declared was contradicted by the content. Recognises PNG, JPEG, GIF,
-    WebP, PDF, ZIP, Office Open XML documents and common audio and video (MP3,
+    WebP, PDF, ZIP, Office Open XML and OpenDocument files and common audio and video (MP3,
     WAV, OGG, FLAC, MP4, M4A, WebM, QuickTime), so an endpoint can validate an
     upload before storing, transcribing or serving it.
 requires: { telo: ">=unreleased" }
@@ -22,7 +22,8 @@ exports: { kinds: [Detector] }
 #
 # The recognised set and the window are data: media-types.json at the module
 # root. A type listed there with `signatures` is proven by its own leading
-# bytes; one listed with `container` is vouched for by its container's.
+# bytes; one that also names a `container` is vouched for by its container's
+# too, which proves it where the more specific signature is out of reach.
 #
 #   declared                      bytes prove          mediaType                  mislabelled
 #   absent / octet-stream / not   P                    P                          false
@@ -30,6 +31,7 @@ exports: { kinds: [Detector] }
 #   absent / octet-stream / not   nothing              application/octet-stream   false
 #     a media type
 #   D                             D, or D's container  D                          false
+#   D, a container of P           P                    P                          false
 #   D                             another type P       P                          true
 #   D, in the set                 nothing              application/octet-stream   true
 #   D, not in the set             nothing              D                          false

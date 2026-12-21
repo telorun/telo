@@ -1,0 +1,70 @@
+kind: Telo.Application
+metadata:
+  name: UiRepeaterRefusalsTest
+  version: 1.0.0
+  description: |
+    What a repeater field refuses — a property that is no list or map of
+    records, a row model its records do not admit, a nested property the row
+    model lacks or no control enters — statically, and again when the form is
+    first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref repeaterRules
+  - !ref repeaterPropertyAtRuntime
+  - !ref repeaterMismatchAtRuntime
+---
+kind: Assert.Manifest
+metadata: { name: repeaterRules }
+source: ./__fixtures__/invalid/repeater/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalar at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/fixed at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalarItems at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[0]': required by Ui.RepeaterField — enters a property whose records its `model` does not fit"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unknownNested_fields_0 at 'fields[0].fields[0]': lists a field for a property the model does not declare"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unsupportedNested_fields_0 at 'fields[0].fields[0]': lists a property no control can enter"
+---
+kind: Assert.Manifest
+metadata: { name: repeaterPropertyAtRuntime }
+source: ./__fixtures__/invalid/repeater-property-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalar at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/fixed at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalarItems at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[0]': required by Ui.RepeaterField — enters a property whose records its `model` does not fit"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unknownNested_fields_0 at 'fields[0].fields[0]': lists a field for a property the model does not declare"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unsupportedNested_fields_0 at 'fields[0].fields[0]': lists a property no control can enter"
+  runFails: "Ui.Form 'scalarItems': 'fields[0]' enters a property that is neither a list of records nor a map of them ('tags')"
+---
+kind: Assert.Manifest
+metadata: { name: repeaterMismatchAtRuntime }
+source: ./__fixtures__/invalid/repeater-mismatch-at-runtime/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalar at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/fixed at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/scalarItems at 'fields[0]': required by Ui.RepeaterField — enters a property that is neither a list of records nor a map of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/mismatch at 'fields[0]': required by Ui.RepeaterField — enters a property whose records its `model` does not fit"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unknownNested_fields_0 at 'fields[0].fields[0]': lists a field for a property the model does not declare"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.RepeaterField/unsupportedNested_fields_0 at 'fields[0].fields[0]': lists a property no control can enter"
+  runFails: "Ui.Form 'mismatch': 'fields[0]' enters a property whose records its 'model' does not fit ('strict')"

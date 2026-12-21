@@ -1,0 +1,60 @@
+# A filter answering the model's indexes, where the crawler wants URLs.
+kind: Telo.Application
+metadata: { name: CrawlAiFilterAnswersIndexes, version: 1.0.0 }
+imports:
+  Crawl: ../../../crawl
+  Stack: ../../../crawl/tests/__fixtures__/memory-stack
+  CrawlAi: ../../
+  OpenAI: ../../../openai
+  Http: ../../../http-client
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: OpenAI.ChatModel
+metadata: { name: model }
+model: gpt-test
+request:
+  kind: Http.Request
+  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:1/v1" }
+---
+kind: Telo.Sequence
+metadata: { name: filter }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [links]
+    properties: { links: { type: array, items: { $ref: "telo:Crawl/Link" } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [follow]
+    properties: { follow: { type: array, items: { type: integer } } }
+steps: []
+outputs: { follow: !cel "[0, 1]" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+linkFilters: { ai: !ref filter }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+links:
+  filter: !ref filter
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

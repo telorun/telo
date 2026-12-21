@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientBaseUrlJoinTest
+  version: 1.0.0
+  description: >-
+    A client whose baseUrl ends in a slash, asked for a url starting with one,
+    sends to the path with exactly one slash between them.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /echo, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { reached: echo }
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  - name: call
+    invoke:
+      kind: Http.Request
+      client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/" }
+      url: /echo
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.call.result.status, 'path': steps.call.result.url.path, 'body': steps.call.result.body}"
+      expected: { status: 200, path: /echo, body: { reached: echo } }

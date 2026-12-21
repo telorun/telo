@@ -206,6 +206,7 @@ export * as FormController from "./form-controller.js";
 export * as MutationController from "./mutation-controller.js";
 export * as PromptController from "./prompt-controller.js";
 export * as ObjectFieldController from "./object-field-controller.js";
+export * as RepeaterFieldController from "./repeater-field-controller.js";
 export * as FiltersController from "./filters-controller.js";
 export * as ComponentController from "./component-controller.js";
 export * as ComponentExportController from "./component-export-controller.js";

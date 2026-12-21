@@ -73,7 +73,8 @@ POST /api/todos   { "text": "Buy milk" }
 
 - a member holding a value sets that property;
 - a member holding `null` clears it, after which it reads as absent (or as
-  `null` where the property admits `null`);
+  `null` where the property admits `null`) — or, where the update shape
+  declares a `default:` for the property, sets that default;
 - an object value merges into the stored one member by member (a `null` member
   removes it), while a list or a scalar replaces the stored value whole;
 - a property the body does not name is unchanged, so a client with a narrower

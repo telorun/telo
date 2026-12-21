@@ -1,0 +1,60 @@
+# One in-memory SQLite database holding a crawl's frontier and site store, and a
+# memory key/value store for its state: the wiring every crawl test shares.
+kind: Telo.Library
+metadata:
+  name: CrawlMemoryStack
+  version: 1.0.0
+  description: >-
+    Test fixture: an in-memory crawl frontier, state and site store, and the
+    target creating their tables.
+imports:
+  Crawl: ../../..
+  CrawlSqlite:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+  Queue: ../../../../queue-sqlite
+  SQLite: ../../../../sqlite
+  KvMemory: ../../../../kv-store-memory
+# Only the kinds of the SQLite crawl stack are used; its ready store wants a directory.
+needs:
+  store: { kind: Telo.DurableDirectory, parameters: { access: single-writer } }
+exports: { resources: [db, frontier, state, sites, stack] }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: CrawlSqlite.Table
+metadata: { name: siteTable }
+table: crawl_sites
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref frontierTable, !ref siteTable]
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref schema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: KvMemory.Store
+metadata: { name: state }
+---
+kind: CrawlSqlite.SiteStore
+metadata: { name: sites }
+connection: !ref db
+schema: !ref schema
+table: !ref siteTable
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref schema]

@@ -21,14 +21,19 @@ async function readPrefix(source: AsyncIterable<unknown>, limit: number): Promis
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
+/** The rules in a byte stream, of which at most `maxBytes` and one more byte are
+ *  read: the one byte past the limit is what tells a cut file from one of exactly that size. */
+export async function parseRobotsStream(source: AsyncIterable<unknown>, maxBytes: number = DEFAULT_MAX_BYTES): Promise<Rules> {
+  return parseRobots(await readPrefix(source, maxBytes + 1), maxBytes);
+}
+
 export function create(resource: ParseResource) {
   const maxBytes = integerInput(resource.maxBytes) ?? DEFAULT_MAX_BYTES;
   return {
     async invoke({ text }: { text: unknown }): Promise<Rules> {
       if (typeof text === "string") return parseRobots(text, maxBytes);
       if (typeof text === "object" && text !== null && Symbol.asyncIterator in text) {
-        // One byte past the limit is what tells a cut file from one of exactly that size.
-        return parseRobots(await readPrefix(text as AsyncIterable<unknown>, maxBytes + 1), maxBytes);
+        return parseRobotsStream(text as AsyncIterable<unknown>, maxBytes);
       }
       throw new InvokeError("ERR_INPUT_INVALID", "Robots.Parse: `text` must be text or a stream of bytes.");
     },

@@ -3,23 +3,43 @@ metadata:
   name: CrawlStaticChecks
   version: 1.0.0
   description: >-
-    telo check refuses a crawler with no seeds, a user agent with no robots.txt
+    telo check refuses a site with no seeds, two sites of one crawler or two
+    crawlers on one site store under one name, a user agent with no robots.txt
     token, a frontier that is not an addressable queue of Crawl.FrontierEntry or
-    that another crawler shares, and handler inputs or a link condition reading
-    what a page or link does not hold, and a normalize that is not a URL
-    normalization; a page's document is nullable only when a listed media type
-    is not HTML; the run refuses each too.
+    that another crawler shares, a normalize that is not a URL normalization, a
+    crawler as a target, a handler or a credential that parks, a link filter
+    requiring the page, an extraction with no handler, a
+    literal saved site of the wrong shape or naming a key the crawler declared
+    here lacks, and a crawler another application runs handed to what crawls,
+    previews or proposes;
+    the run refuses each too, and a name or user agent computed past the check
+    is refused by the run alone. A saved site's keys are not checked against a
+    crawler another application runs.
 imports: { Assert: ../../assert }
 targets:
   - !ref seedsEmpty
+  - !ref siteNameDuplicate
+  - !ref siteNameDuplicateComputed
+  - !ref crawlerNameDuplicate
+  - !ref crawlerNameDuplicateComputed
   - !ref userAgentInvalid
+  - !ref userAgentComputed
   - !ref messageTypeMismatch
   - !ref frontierShared
   - !ref frontierNotAddressable
-  - !ref typingErrors
   - !ref documentTypingClean
-  - !ref documentTypingNullable
   - !ref normalizeMismatch
+  - !ref crawlerAsTarget
+  - !ref handlerSuspends
+  - !ref credentialSuspends
+  - !ref filterRequiresPage
+  - !ref extractionClean
+  - !ref extractWithoutHandler
+  - !ref savedSiteShape
+  - !ref savedSiteUnknownKey
+  - !ref remoteSavedSite
+  - !ref remoteCrawlerRunsNothing
+  - !ref remoteCrawlerNameDuplicate
 ---
 kind: Assert.Manifest
 metadata: { name: seedsEmpty }
@@ -30,12 +50,45 @@ expect:
   runFails: names no seed URL or sitemap
 ---
 kind: Assert.Manifest
+metadata: { name: siteNameDuplicate }
+source: ./__fixtures__/site-name-duplicate.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: names a site another site of the same crawler names" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shopCopy: names a site another site of the same crawler names" }
+  runFails: names a site another site of the same crawler names
+---
+kind: Assert.Manifest
+metadata: { name: siteNameDuplicateComputed }
+source: ./__fixtures__/site-name-duplicate-computed.yaml
+expect: { runFails: "is named 'shop'; give each a name of its own" }
+---
+kind: Assert.Manifest
+metadata: { name: crawlerNameDuplicate }
+source: ./__fixtures__/crawler-name-duplicate.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Crawler/crawler: names a crawler another one on the same site store names" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Crawler/other: names a crawler another one on the same site store names" }
+  runFails: names a crawler another one on the same site store names
+---
+kind: Assert.Manifest
+metadata: { name: crawlerNameDuplicateComputed }
+source: ./__fixtures__/crawler-name-duplicate-computed.yaml
+expect: { runFails: "another crawler on the same site store is named 'shop'" }
+---
+kind: Assert.Manifest
 metadata: { name: userAgentInvalid }
 source: ./__fixtures__/user-agent-invalid.yaml
 expect:
   errors:
     - { code: RESOURCE_RULE_VIOLATED, message: is not a robots.txt token }
   runFails: is not a robots.txt token
+---
+kind: Assert.Manifest
+metadata: { name: userAgentComputed }
+source: ./__fixtures__/user-agent-computed.yaml
+expect: { runFails: does not start with a robots.txt product token }
 ---
 kind: Assert.Manifest
 metadata: { name: messageTypeMismatch }
@@ -60,17 +113,11 @@ source: ./__fixtures__/frontier-not-addressable.yaml
 expect:
   errors:
     - { code: REFERENCE_KIND_MISMATCH, message: "does not implement 'Queues.AddressableQueue'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "forwarded into the Queues.Drain entry 'drain' as 'queue'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "forwarded into the Crawl.SiteRun entry 'siteRun' as 'list.queue'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "forwarded into the Crawl.SiteRun entry 'siteRun' as 'cancel.queue'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "forwarded into the Queues.EnqueueMany entry 'enqueue' as 'queue'" }
   runFails: "does not implement 'Queues.AddressableQueue'"
----
-kind: Assert.Manifest
-metadata: { name: typingErrors }
-source: ./__fixtures__/typing-errors.yaml
-expect:
-  errors:
-    - { code: CEL_UNKNOWN_FIELD, message: "'page.adress' is not defined" }
-    - { code: CEL_TYPE_ERROR, message: "target expects 'integer'" }
-    - { code: CEL_UNKNOWN_FIELD, message: "'link.hots' is not defined" }
-  runFails: "'page.adress' is not defined"
 ---
 kind: Assert.Manifest
 metadata: { name: documentTypingClean }
@@ -78,17 +125,99 @@ source: ./__fixtures__/document-typing-clean.yaml
 expect: {}
 ---
 kind: Assert.Manifest
-metadata: { name: documentTypingNullable }
-source: ./__fixtures__/document-typing-nullable.yaml
-expect:
-  errors:
-    - { code: CEL_NULLABLE_ACCESS, message: page.document }
-  runFails: page.document
----
-kind: Assert.Manifest
 metadata: { name: normalizeMismatch }
 source: ./__fixtures__/normalize-mismatch.yaml
 expect:
   errors:
     - { code: REFERENCE_KIND_MISMATCH, message: "does not match required 'Url.Normalize'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "forwarded into the Crawl.Visitor entry 'visitor' as 'normalize'" }
   runFails: "does not match required 'Url.Normalize'"
+---
+kind: Assert.Manifest
+metadata: { name: crawlerAsTarget }
+source: ./__fixtures__/crawler-as-target.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "'Crawl.Crawler' extends 'Telo.Provider'" }
+  runFails: "'Crawl.Crawler' extends 'Telo.Provider'"
+---
+kind: Assert.Manifest
+metadata: { name: handlerSuspends }
+source: ./__fixtures__/handler-suspends.yaml
+expect:
+  errors:
+    - { code: ZONE_REQUIREMENT_UNSATISFIED, message: "Durable.Sleep requires a Durable.Run zone" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "region that declares 'noSuspend'" }
+  runFails: "Durable.Sleep requires a Durable.Run zone"
+---
+kind: Assert.Manifest
+metadata: { name: credentialSuspends }
+source: ./__fixtures__/credential-suspends.yaml
+expect:
+  errors:
+    - { code: ZONE_REQUIREMENT_UNSATISFIED, message: "crawler.credentials.partner is an inbound trigger registration" }
+    - { code: ZONE_REQUIREMENT_UNSATISFIED, message: "shop.credential is an inbound trigger registration" }
+  runFails: "Durable.Sleep requires a Durable.Run zone"
+---
+kind: Assert.Manifest
+metadata: { name: filterRequiresPage }
+source: ./__fixtures__/filter-requires-page.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "requires 'page', which neither the slot at 'links.filter' passes itself" }
+  runFails: "requires 'page', which neither the slot at 'links.filter' passes itself"
+---
+kind: Assert.Manifest
+metadata: { name: extractionClean }
+source: ./__fixtures__/extraction-clean.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: extractWithoutHandler }
+source: ./__fixtures__/extract-without-handler.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "must have property handler when property extract is present" }
+  runFails: "must have property handler when property extract is present"
+---
+kind: Assert.Manifest
+metadata: { name: savedSiteShape }
+source: ./__fixtures__/saved-site-shape.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "'maxBodyBytes' is not allowed" }
+  runFails: "'maxBodyBytes'"
+---
+kind: Assert.Manifest
+metadata: { name: savedSiteUnknownKey }
+source: ./__fixtures__/saved-site-unknown-key.yaml
+expect:
+  errors:
+    - { code: VALUE_UNKNOWN, message: '"post" is not one of article.' }
+    - { code: VALUE_UNKNOWN, message: '"vpn" is not a known value: the map it is checked against declares no names.' }
+  runFails: VALUE_UNKNOWN
+---
+kind: Assert.Manifest
+metadata: { name: remoteSavedSite }
+source: ./__fixtures__/remote-saved-site.yaml
+expect: { errors: [], runFails: "no crawler named 'shop' has run against this store" }
+---
+kind: Assert.Manifest
+metadata: { name: remoteCrawlerRunsNothing }
+source: ./__fixtures__/remote-crawler-runs-nothing.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Crawl.Worker/worker: reference at 'crawler' → 'Crawl.RemoteCrawler' does not match required 'Crawl.Crawler'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Crawl.CrawlSite/crawl: reference at 'crawler' → 'Crawl.RemoteCrawler' does not match required 'Crawl.Crawler'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Crawl.Preview/preview: reference at 'crawler' → 'Crawl.RemoteCrawler' does not match required 'Crawl.Crawler'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Crawl.ProposeSite/propose: reference at 'crawler' → 'Crawl.RemoteCrawler' does not match required 'Crawl.Crawler'" }
+  runFails: "does not match required 'Crawl.Crawler'"
+---
+kind: Assert.Manifest
+metadata: { name: remoteCrawlerNameDuplicate }
+source: ./__fixtures__/remote-crawler-name-duplicate.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Crawler/crawler: names a crawler another one on the same site store names" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.RemoteCrawler/remote: names a crawler another one on the same site store names" }
+  runFails: names a crawler another one on the same site store names

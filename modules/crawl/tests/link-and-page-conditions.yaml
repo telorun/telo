@@ -1,0 +1,145 @@
+kind: Telo.Application
+metadata:
+  name: CrawlLinkAndPageConditions
+  version: 1.0.0
+  description: >-
+    A declared site's link condition reads each link and its page-type condition
+    reads each page's document: a link it refuses is never fetched, and a page is
+    handed to the first page type whose condition holds.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  pageType: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref pages]
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [page]
+    properties: { page: { $ref: "telo:Crawl/Page" } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO pages (url, pageType) VALUES (${{ inputs.page.url.path }}, ${{ inputs.page.pageType }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot/1.0
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: site }
+crawler: !ref crawler
+name: local
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+links:
+  follow: !cel "link.host == '127.0.0.1' && !link.path.startsWith('/private/')"
+pageTypes:
+  - name: product
+    match:
+      when: !cel "page.document.nodes.exists(n, n.type == 'element' && has(n.attrs) && 'data-product' in n.attrs)"
+    handler: !ref record
+  - name: other
+    handler: !ref record
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: <html><body><a href="/p1">p1</a> <a href="/about">about</a> <a href="/private/secret">secret</a></body></html>
+      - request: { path: /p1, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html data-product><body><a href=\"/\">home</a></body></html>" } }
+      - request: { path: /about, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>about</body></html>" } }
+      - request: { path: /private/secret, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>secret</body></html>" } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawl
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: local }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, pageType FROM pages ORDER BY url"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        counts:
+          handled: !cel "steps.crawl.result.handled"
+          linksFollowed: !cel "steps.crawl.result.linksFollowed"
+      expected:
+        pages:
+          - { url: /, pageType: other }
+          - { url: /about, pageType: other }
+          - { url: /p1, pageType: product }
+        counts: { handled: 3, linksFollowed: 3 }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -8,8 +8,8 @@ metadata:
   description: >-
     Calls HTTP APIs: any method, with query parameters, headers and a JSON or string
     body, returning the status, headers and a parsed body. Shared connection settings
-    — base URL, default headers, timeout, redirect limit — live in a reusable
-    client that individual requests inherit. Redirects are followed up to a limit,
+    — base URL, default headers, timeout, redirect limit, HTTP proxy — live in a
+    reusable client that individual requests inherit. Redirects are followed up to a limit,
     bodies can be streamed and network failures retried.
 requires: { telo: ">=unreleased" }
 restrictions:
@@ -17,7 +17,16 @@ restrictions:
     reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
   - requires: { telo: ">=0.147.0" }
     reason: A request's timeout and retry backoff run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
-exports: { kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request] }
+exports:
+  kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request]
+  resources: [Proxy, Tls]
+  # A client's `send`, `isHttpClient` and `defaultClient` for another module's
+  # controller; normative: docs/client-contract.md.
+  code:
+    - specifier: "@telorun/http-client"
+      format: js
+      path: ./nodejs/http-client.mjs
+      source: ./nodejs/src/index.ts
 migrations:
   HTTP_FOLLOW_REDIRECTS_REPLACED:
     reason: "`followRedirects` is now `maxRedirects`: `false` is `maxRedirects: 0`, and `true` (the default) is no longer written."
@@ -29,6 +38,136 @@ migrations:
       - rewrite: Self.Client
         match: { type: object, required: [followRedirects], properties: { followRedirects: { const: true } } }
         remove: [/followRedirects]
+---
+# TLS towards one peer, the client's server or its proxy.
+kind: Telo.JsonSchema
+metadata:
+  name: Tls
+  description: >-
+    TLS settings towards one peer: a private CA, a client certificate for mutual
+    TLS, a server name override. PEM material is given inline or as a host file.
+schema:
+  type: object
+  additionalProperties: false
+  dependencies: { cert: [key], key: [cert], passphrase: [key] }
+  properties:
+    ca:
+      title: CA certificates
+      type: array
+      items: { $ref: "#/$defs/PemSource" }
+      description: >-
+        Certificate authorities that sign the server's certificate, each a
+        PEM bundle written inline or read from a file. By default they
+        REPLACE the system roots; see `caMode`.
+    caMode:
+      title: CA mode
+      type: string
+      enum: [replace, add]
+      default: replace
+      description: >-
+        `replace` trusts only `ca` — what a Kubernetes API server needs.
+        `add` trusts the system roots as well, for a corporate CA beside
+        public services.
+    cert:
+      title: Client certificate
+      $ref: "#/$defs/PemSource"
+      description: >-
+        Certificate chain presented to the server for mutual TLS. Set
+        together with `key`.
+    key:
+      title: Client private key
+      $ref: "#/$defs/PemSource"
+      description: >-
+        Private key of `cert`, which must match it; never logged or published.
+        Use a secret or a file, not a literal in a committed manifest.
+    passphrase:
+      title: Key passphrase
+      type: string
+      description: Passphrase of an encrypted `key`.
+    serverName:
+      title: Server name
+      type: string
+      description: >-
+        Name used for SNI and for checking the server certificate's host
+        name, instead of the host in the URL. For a server reached by an
+        address its certificate does not list.
+    insecureSkipVerify:
+      title: Insecure skip verify
+      type: boolean
+      default: false
+      description: >-
+        DANGEROUS: accept any server certificate, removing protection against
+        impersonation and interception; for local development only.
+  $defs:
+    PemSource:
+      type: object
+      additionalProperties: false
+      description: PEM text, given inline or as a file on the host. Exactly one of the two.
+      properties:
+        pem: { type: string, description: The PEM text. }
+        file:
+          type: string
+          x-telo-type: Telo.HostPath
+          description: Absolute path of a file holding the PEM text.
+      oneOf:
+        - { required: [pem] }
+        - { required: [file] }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Proxy
+  description: >-
+    An HTTP proxy: its address, the Basic credentials it asks for and the hosts
+    reached without it. `https` servers are tunnelled with CONNECT, `http`
+    requests are forwarded.
+schema:
+  type: object
+  additionalProperties: false
+  required: [url]
+  dependencies: { password: [username] }
+  properties:
+    url:
+      title: URL
+      description: >-
+        The proxy's `http` or `https` address, such as `http://proxy.acme.internal:3128`,
+        with no user, password, path or query.
+      x-telo-type:
+        name: Telo.Url
+        # `https` first: a computed address stands in with the first scheme, which
+        # must satisfy the `tls` condition below.
+        scheme: { enum: [https, http] }
+        user: { not: {} }
+        password: { not: {} }
+        path: { enum: ["/"] }
+        query: { not: {} }
+    username:
+      title: Username
+      type: string
+      minLength: 1
+      pattern: "^[^:]*$"
+      description: User name for the proxy's Basic authentication.
+    password:
+      title: Password
+      type: string
+      x-telo-sensitive: true
+      description: Password for the proxy's Basic authentication. Needs `username`; use a secret.
+    noProxy:
+      title: No proxy
+      type: array
+      items:
+        type: string
+        pattern: '^(\*\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?(:\d{1,5})?|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)/(3[0-2]|[12]?\d)|(([0-9A-Fa-f]{1,4}:){6}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::([0-9A-Fa-f]{1,4}:){5}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|([0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){4}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,1}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){3}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){2}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}:([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})?::)(/(12[0-8]|1[01]\d|[1-9]?\d))?|\[(([0-9A-Fa-f]{1,4}:){6}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::([0-9A-Fa-f]{1,4}:){5}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|([0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){4}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,1}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){3}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){2}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}:([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})?::)\](:\d{1,5})?)$'
+      description: >-
+        Hosts reached directly: `host`, `host:port`, `*.suffix` (any depth, not the
+        suffix itself), an IP address or a CIDR range. Matched against the host
+        written in the URL, on every redirect.
+    tls:
+      title: Proxy TLS
+      $ref: "telo://Self/Tls"
+      description: TLS towards an `https` proxy; the client's `tls` stays the server's.
+  if: { required: [tls] }
+  then:
+    properties: { url: { x-telo-type: { name: Telo.Url, scheme: { const: https } } } }
 ---
 # Invalidation is an input (`forceRefresh`), not a second operation, so this stays
 # one plain invocable any language can implement.
@@ -240,10 +379,10 @@ metadata:
   name: "Client"
   description: >-
     Holds shared HTTP connection settings — base URL, default headers such as
-    Authorization, request timeout and redirect limit — as a reusable
-    resource. It performs no calls itself; Request resources reference it and
-    inherit these defaults, resolving their relative paths against the base URL
-    and merging their own headers over the client's.
+    Authorization, request timeout, redirect limit, retry policy, TLS, HTTP proxy
+    and a credential — as a reusable resource that sends requests. Requests and
+    other modules send through it and inherit these defaults, resolving relative
+    paths against the base URL and merging their own headers over the client's.
 extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#HttpClientController]
 schema:
@@ -266,7 +405,10 @@ schema:
     baseUrl:
       title: Base URL
       type: "string"
-      description: "Base URL for all requests using this client"
+      description: >-
+        The URL a request's relative `url` is joined to, with exactly one `/`
+        between them whatever slashes either side carries; a request URL starting
+        `http://` or `https://` ignores it.
     headers:
       title: Headers
       type: "object"
@@ -309,82 +451,29 @@ schema:
             than the computed delay.
     tls:
       title: TLS
-      type: object
-      additionalProperties: false
-      dependencies: { cert: [key], key: [cert], passphrase: [key] }
+      $ref: "telo://Self/Tls"
       description: >-
-        TLS settings for this client alone: a private CA, a client certificate for
-        mutual TLS, a server name override. Unreadable or mismatched material fails
-        the client when it starts; omitted, requests use the system's public CA roots.
-      properties:
-        ca:
-          title: CA certificates
-          type: array
-          items: { $ref: "#/$defs/PemSource" }
-          description: >-
-            Certificate authorities that sign the server's certificate, each a
-            PEM bundle written inline or read from a file. By default they
-            REPLACE the system roots; see `caMode`.
-        caMode:
-          title: CA mode
-          type: string
-          enum: [replace, add]
-          default: replace
-          description: >-
-            `replace` trusts only `ca` — what a Kubernetes API server needs.
-            `add` trusts the system roots as well, for a corporate CA beside
-            public services.
-        cert:
-          title: Client certificate
-          $ref: "#/$defs/PemSource"
-          description: >-
-            Certificate chain presented to the server for mutual TLS. Set
-            together with `key`.
-        key:
-          title: Client private key
-          $ref: "#/$defs/PemSource"
-          description: >-
-            Private key of `cert`, which must match it; never logged or published.
-            Use a secret or a file, not a literal in a committed manifest.
-        passphrase:
-          title: Key passphrase
-          type: string
-          description: Passphrase of an encrypted `key`.
-        serverName:
-          title: Server name
-          type: string
-          description: >-
-            Name used for SNI and for checking the server certificate's host
-            name, instead of the host in the URL. For a server reached by an
-            address its certificate does not list.
-        insecureSkipVerify:
-          title: Insecure skip verify
-          type: boolean
-          default: false
-          description: >-
-            DANGEROUS: accept any server certificate, removing protection against
-            impersonation and interception; for local development only.
+        TLS settings towards the server, for this client alone: a private CA, a
+        client certificate for mutual TLS, a server name override. Unreadable or
+        mismatched material fails the client when it starts; omitted, requests use
+        the system's public CA roots.
+    proxy:
+      title: Proxy
+      anyOf:
+        - { $ref: "telo://Self/Proxy" }
+        - { type: "null" }
+      description: >-
+        HTTP proxy every request through this client goes by, redirects included.
+        Omitted or null, requests go direct; the `HTTPS_PROXY` and `NO_PROXY`
+        environment variables are not read.
     credential:
       title: Credential
       x-telo-ref: { kind: Self.Credential, use: call }
       description: >-
-        Authenticates every request made through this client, overriding the
-        client's default headers but not the request's own. A 401 response
-        re-consults it with `forceRefresh` and retries once.
-  $defs:
-    PemSource:
-      type: object
-      additionalProperties: false
-      description: PEM text, given inline or as a file on the host. Exactly one of the two.
-      properties:
-        pem: { type: string, description: The PEM text. }
-        file:
-          type: string
-          x-telo-type: Telo.HostPath
-          description: Absolute path of a file holding the PEM text.
-      oneOf:
-        - { required: [pem] }
-        - { required: [file] }
+        Authenticates every request sent through this client, overriding the
+        client's default headers but not the request's own; a module sending
+        through the client may name another credential, which replaces this one.
+        A 401 response re-consults it with `forceRefresh` and resends once.
 ---
 kind: "Telo.Definition"
 metadata:
@@ -406,8 +495,8 @@ inputType:
       url:
         type: string
         description: >-
-          Absolute URL, or a path resolved against the client's base URL. A fragment is
-          never sent.
+          An `http://` or `https://` URL used as written, or a path joined to the
+          client's base URL with exactly one `/` between them. A fragment is never sent.
       method: { type: string, description: HTTP method. Defaults to GET. }
       query:
         type: object
@@ -458,6 +547,25 @@ throws:
         A retry, a credential re-send or a redirect needed the request body a second
         time and it was a consumed stream. Raised rather than re-sending nothing,
         which would succeed against an empty payload.
+    ERR_HTTP_PROXY_FAILED:
+      description: >-
+        The client's proxy could not be reached or refused the request. Retried
+        under `retry` when it was not reached or answered 429 or a 5xx; any other
+        refusal is terminal. On a forwarded `http` request only a 407 is the proxy's.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, proxy, reason, status, cause, resource, setting]
+        properties:
+          url: { type: string, description: "The URL being requested, userinfo redacted." }
+          proxy: { type: string, description: "The proxy's host and port." }
+          reason: { type: string, enum: [unreachable, tls, refused] }
+          status: { type: [integer, "null"], description: "The proxy's answer; null unless it refused." }
+          cause:
+            type: [string, "null"]
+            description: The portable network reason; null when the proxy answered.
+          resource: { type: [string, "null"], description: The client's name. }
+          setting: { type: string, description: The client field to check. }
     ERR_HTTP_URL_INVALID:
       description: >-
         The assembled request URL is not a URL, so nothing was sent. Terminal. Names

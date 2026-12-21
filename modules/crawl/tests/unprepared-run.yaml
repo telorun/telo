@@ -1,0 +1,143 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUnpreparedRun
+  version: 1.0.0
+  description: >-
+    A saved site whose active revision names a handler this build of the crawler
+    lacks has its run abandoned as unprepared, so a site crawl answers
+    ERR_CRAWL_RUN_ABANDONED instead of an empty completed run, and its run
+    history shows the abandoned run with the failure telling an admin what to do.
+    A start of a site another application declares is refused even while that
+    site has a run in progress.
+imports:
+  Crawl: ../
+  Full:
+    source: ../../crawl-sqlite
+    needs: { store: !ref shared }
+  Reduced:
+    source: ../../crawl-sqlite
+    needs: { store: !ref sharedAgain }
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Full.stack
+  - !ref Reduced.stack
+  - !ref test
+---
+# The one SQLite file both builds of the crawler share.
+kind: Telo.DurableDirectory
+metadata: { name: shared }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"
+---
+kind: Telo.DurableDirectory
+metadata: { name: sharedAgain }
+fields:
+  path: !cel "resources.shared.path"
+---
+# The build that saved the site: it holds the `article` handler.
+kind: Crawl.Crawler
+metadata: { name: full }
+name: tests
+frontier: !ref Full.frontier
+state: !ref Full.state
+sites: !ref Full.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+# The build that crawls it: no `article`.
+kind: Crawl.Crawler
+metadata: { name: reduced }
+name: tests
+frontier: !ref Reduced.frontier
+state: !ref Reduced.state
+sites: !ref Reduced.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref reduced
+name: shop
+seeds: { urls: ["https://shop.example/"] }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref full }
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds: { urls: ["https://blog.example/"] }
+        pageTypes: [{ name: post, handler: article }]
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref full }
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  - name: crawl
+    try:
+      - name: attempt
+        invoke: { kind: Crawl.CrawlSite, crawler: !ref reduced }
+        inputs: { name: blog }
+    catch:
+      - { name: refused, value: !cel "[error.code, error.data.reason]" }
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref reduced }
+    inputs: { name: blog }
+  - name: site
+    invoke: { kind: Crawl.GetSite, crawler: !ref reduced }
+    inputs: { name: blog }
+  # `shop` is claimed as declared by the reduced build, with a run recorded in progress.
+  - name: startShop
+    invoke: { kind: Crawl.StartRun, crawler: !ref reduced }
+    inputs: { name: shop }
+  - name: startShopElsewhere
+    try:
+      - name: attemptElsewhere
+        invoke: { kind: Crawl.StartRun, crawler: !ref full }
+        inputs: { name: shop }
+    catch:
+      - { name: refusedElsewhere, value: !cel "[error.code, error.data.reason]" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "steps.refused.result"
+        runs: !cel "steps.runs.result.runs.map(r, [r.outcome, r.counts.crawled, r.failures.map(f, [f.code, f.reason, f.pages])])"
+        total: !cel "steps.runs.result.total"
+        current: !cel "steps.site.result.currentRun"
+        elsewhere: !cel "steps.refusedElsewhere.result"
+      expected:
+        refused: [ERR_CRAWL_RUN_ABANDONED, unprepared]
+        runs: [[abandoned, 0, [[ERR_CRAWL_RUN_ABANDONED, unprepared, 0]]]]
+        total: 1
+        current: null
+        elsewhere: [ERR_CRAWL_SITE_NOT_ACTIVE, declaredElsewhere]

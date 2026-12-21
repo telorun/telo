@@ -11,7 +11,7 @@ onto it from outside. The rule is checkable by grep: no file under `cel/nodejs` 
 schema-annotation key, nor a host type prefix. That is what keeps this package portable to another
 runtime and auditable as "it implements CEL".
 
-**The function catalog is the one thing that LOOKS like an exception and is not.** Telo's own 69
+**The function catalog is the one thing that LOOKS like an exception and is not.** Telo's own 70
 functions ship here, as data and implementations (below), and every one of their signatures is written
 over CEL's own types alone — `string`, `int`, `list`, `map`, `bytes`,
 `google.protobuf.Timestamp`. A value TYPE never appears in one: a port is typed as the host's own named
@@ -192,7 +192,8 @@ nothing, so a literal the lexer refuses for a bad escape still ends where the la
 that matters, and pins the prefix rule's explicit rows (a raw marker before a line break), which that
 enumeration cannot reach; the two agree on every row the test holds, not beyond it.
 
-**Two cel-go libraries ship and the rest do not.** The **optional** library enters whole under
+**Three cel-go libraries ship and the rest do not**: optional (under `enableOptionalTypes`), bindings and
+two-variable comprehensions (always). The **optional** library enters whole under
 `enableOptionalTypes` — **whole including its presence reading**: cel-go answers "not found" for a
 receiver that is neither a mapper, a lister nor an indexer whenever the read is a presence test, and
 its error reading is an explicitly named opt-in (`EnableErrorOnBadPresenceTest`) which Telo
@@ -205,6 +206,19 @@ for.
 
 `cel.bind` — cel-go's *bindings* extension — is always here too, because a name
 for one value is how an expression stops repeating itself and its eight rows are compared like any other.
+
+cel-go's **two-variable comprehensions** (`ext.TwoVarComprehensions`) are always here, whole and identical in
+both engines: `all`, `exists`, `existsOne` and its alias `exists_one` with three arguments, `transformList`,
+`transformMap` and `transformMapEntry` with three or four (the fourth form's extra argument a `bool` filter).
+A list binds its index (`int`) and element, a map its key and value, a schema record its member name and the
+union of its member types, a union receiver every member. `all` / `exists` short-circuit as their one-variable
+forms do and `existsOne` does not; `transformList` answers a list, `transformMap` a map from the receiver's
+keys (`map<int, T>` over a list), and `transformMapEntry` the map its transform answers — a record joining as
+`map<string, …>`, anything else `CEL_TYPE_ERROR` — inserting every entry, a key two entries share (map-key
+identity, so `1` and `1u`) being `duplicate_map_key` worded `transformMapEntry: …`. Two equal names are the
+macro-shape pass's `CEL_INVALID_ARGUMENT`. Results keep receiver order. Its `macros2` rows carry no deviation,
+and `telo/twoVariableComprehension/*` pins what cel-spec leaves open.
+
 Every other extension library (`strings`, `math`, `lists`, `encoders`, `sets`, `blocks`, …) is absent: a
 call into one is an unknown function. The string members this library declares beyond CEL's own are not
 that library — they are its own compatibility members, each saying so in its declaration.
@@ -309,7 +323,12 @@ google.protobuf.Timestamp`, which two conformance rows read. Dropping it would m
 with no replacement.
 
 **Signature data is the contract a port reads** (`src/signatures/standard-library.json`, documented in
-`docs/signature-data.md`, validated by `pnpm --filter @telorun/cel run check:signatures`). A library
+`docs/signature-data.md`, validated by `pnpm --filter @telorun/cel run check:signatures`). So is the **macro
+catalog** (`src/signatures/macros.json`): one entry per macro form the engines expand, by name and arity —
+`form`, `namespace`, `variables` (the positions that declare a name), `scoped` (the positions evaluated with
+them), `receivers`, display `signatures`, `library`, `summary` — from which both engines derive their binding
+table (`comprehension-bindings.ts`; Rust through `include_str!`), and which `definitions().macros` lists,
+the optional library's only under `enableOptionalTypes`. A library
 written as registration calls becomes a second library the day a port is written; written as data it is
 one artifact both read. That includes what a call COSTS (`cost`, below).
 
@@ -333,15 +352,15 @@ record for them — the engine's own answer, since cel-spec is silent about a me
 
 ## The function catalog: the dialect, registered as a host registers one
 
-**Telo's 69 functions are data plus implementations, and nothing about them is privileged.**
-`src/signatures/function-catalog.json` declares them (88 signatures, documented in
+**Telo's 70 functions are data plus implementations, and nothing about them is privileged.**
+`src/signatures/function-catalog.json` declares them (89 signatures, documented in
 `docs/signature-data.md`), `src/catalog-runtime.ts` is what each one does, keyed by the same dispatch
 key, and `registerFunctionCatalog(environment, { handlers })` registers them through the **public**
 `CelEnvironment.registerFunction` — literally the surface a host uses, so the catalog can be left out,
 replaced function by function, or removed by name, and no code path in the engine behaves differently
 for it. A default environment has no catalog: a consumer that wants the dialect asks for it.
 
-**Nothing in it is cel-spec's, declared once for the file** rather than 69 times. The counterpart of
+**Nothing in it is cel-spec's, declared once for the file** rather than 70 times. The counterpart of
 that is the rule the validator enforces: a catalog signature answering the same call as a standard
 one would **replace** it silently, so none may — and `string(timestamp)`, `string(duration)` and
 `int(timestamp)`, which the catalog carried while the language did not declare them, are deliberately
@@ -874,7 +893,8 @@ outright by a later concrete argument, as before: `optional.none().orValue(42)` 
 **A comprehension over a union iterates every member**: where each is a list or a map (a record
 included), the bound name is the union of each list's element and each map's key; a member that is
 neither is refused, naming it (`a comprehension reads a list or a map, and string, a member of
-list<int>|string, is neither`). The engine has no two-variable comprehension form to extend.
+list<int>|string, is neither`). A two-variable form binds, beside it, the union of each member's index or
+key and of each member's element or value.
 
 **A read that yields an optional (`.?f`, `[?k]`, or any select or index whose operand is an optional) is typed `optional<held>`, and an optional held value is NOT flattened** — `{'a': optional.of(1)}.?a` is `optional<optional<int>>`, as the runtime nests it. A chain `a.?b.c` still does not nest, because each step reads through exactly **one** optional layer of its operand; an operand that would be read through more than one optional layer — `optional<optional<…>>`, or an optional branch of a union beneath an optional — is refused naming the whole operand ("is read through one optional only; unwrap the inner optional …"), as the runtime refuses it. A dotted declaration's segments follow the same rule as a select.
 
@@ -1302,7 +1322,8 @@ wording:
 3. a **member read**, every form — `a.b`, `a['b']`, `a[expr]`, `.?`, `[?]` — checked where the read
    ANSWERS rather than where the value is later used. `resources.<name>.status.<field>` is the shape a
    host actually hands over;
-4. an **element entering a comprehension body** — all six macros, in `comprehension-runtime.ts` so both
+4. an **element entering a comprehension body** — every comprehension macro, both values of a two-variable
+   one, in `comprehension-runtime.ts` so both
    backends inherit it rather than each remembering to;
 5. the **value a name is bound to** (`cel.bind`), refused once at the binding rather than at every read
    of the name;
@@ -1487,9 +1508,9 @@ dependency**, and it costs the browser bundle about 420 KB.
 
 The vectors are the cross-engine contract, and this package drives the files a Node engine alone answers (`CEL_CONFORMANCE_DIR`, below): `language.json` whole, and `catalog.json` / `types.json` through a projection. Three drivers live in `conformance/`, and each states its blind spot in its header. There is no list of rows answered otherwise anywhere: a row is the engine's answer, or the run fails.
 
-**`language.json`: one table-free whole-row driver** (`conformance/language-replay.ts`). `languageAnswer` computes the whole `expect` of a row — the check half in the environment with the row's types, declarations and functions (`diagnostics` with ranges, `type` only when clean, every call the checker lowered, resolved or not), the evaluation half in the environment with the types and functions alone, which checks first and records a refusal as the first diagnostic's `CEL_*` code with its range, and otherwise evaluates with the bindings — and the driver deep-compares it with the row. Beside it: the row-key gates (`divergence` refused by name), the two classes (the cel-spec import, then authored `telo/` rows with neither `provenance` nor `deviation`), the `celCode` membership check (`conformance-error.ts` holds the vocabulary, the engine-error codes held complete by their type; no new export from this package), the `deviation` checks above, and the round trip of every source that reads — it writes back and reads again to an equal tree. `LANGUAGE_ROWS` pins the count (2,199). A row's `types` — type definitions as data, in registration order, with no builder — are registered before its declarations and functions in both halves. The error classifier reads the error that left the seam: an evaluation error or an engine error gives `celCode`, an `ERR_*` gives `code`, no code gives both null — which in `language.json` is the engine failing, never an answer, and fails the row — and any other code fails the row naming it.
+**`language.json`: one table-free whole-row driver** (`conformance/language-replay.ts`). `languageAnswer` computes the whole `expect` of a row — the check half in the environment with the row's types, declarations and functions (`diagnostics` with ranges, `type` only when clean, every call the checker lowered, resolved or not), the evaluation half in the environment with the types and functions alone, which checks first and records a refusal as the first diagnostic's `CEL_*` code with its range, and otherwise evaluates with the bindings — and the driver deep-compares it with the row. Beside it: the row-key gates (`divergence` refused by name), the two classes (the cel-spec import, then authored `telo/` rows with neither `provenance` nor `deviation`), the `celCode` membership check (`conformance-error.ts` holds the vocabulary, the engine-error codes held complete by their type; no new export from this package), the `deviation` checks above, and the round trip of every source that reads — it writes back and reads again to an equal tree. `LANGUAGE_ROWS` pins the count (2,227). A row's `types` — type definitions as data, in registration order, with no builder — are registered before its declarations and functions in both halves. The error classifier reads the error that left the seam: an evaluation error or an engine error gives `celCode`, an `ERR_*` gives `code`, no code gives both null — which in `language.json` is the engine failing, never an answer, and fails the row — and any other code fails the row naming it.
 
-**`catalog.json` and `types.json`: the table-free projection driver** (`conformance/dialect-replay.ts`). These files hold the `cel` tag engine's whole answer, which the templating package's test reproduces; this driver computes the part this engine gives by itself — the projection: the check's diagnostics (`code`, `message`, `fix`, `severity`, in order, no range) and its type when none is an error, then the row's value or its error (`code`, `celCode`, `message`) — and deep-compares it with the same projection of the row. Before that a row is held to the **input gate**: the tag `cel`, no `context`, `explain`, `rootsDeclared`, `couldNameModule`, `modules` or `functions`, a source that reads, and only the engine's own errors (`code: null`, a `celCode`). Its static half checks in the dialect environment plus the host's types plus the row's declarations; its runtime half evaluates unchecked in the dialect environment plus the host's types, **without** the declarations, with the bindings — so a row can record a refusal at check and a value at evaluation (`p + 1` over a port). Every conversion and member a host type declares is bound at runtime to a conformance implementation answering `<name>(<conformance text of each argument>)`, the handler set's rule, and the ten host-backed functions answer by the handler set (by declared result: `string` the text rule, `map` the one-entry map of the function's name to its arguments as received). `CATALOG_ROWS` (221) and `TYPES_ROWS` (75) pin the counts. **Its blind spot:** it sees nothing outside the projection — calls, regions, refs, volatility, a site's context — which only the templating test holds, and its deep equality pins whatever this engine answered.
+**`catalog.json` and `types.json`: the table-free projection driver** (`conformance/dialect-replay.ts`). These files hold the `cel` tag engine's whole answer, which the templating package's test reproduces; this driver computes the part this engine gives by itself — the projection: the check's diagnostics (`code`, `message`, `fix`, `severity`, in order, no range) and its type when none is an error, then the row's value or its error (`code`, `celCode`, `message`) — and deep-compares it with the same projection of the row. Before that a row is held to the **input gate**: the tag `cel`, no `context`, `explain`, `rootsDeclared`, `couldNameModule`, `modules` or `functions`, a source that reads, and only the engine's own errors (`code: null`, a `celCode`). Its static half checks in the dialect environment plus the host's types plus the row's declarations; its runtime half evaluates unchecked in the dialect environment plus the host's types, **without** the declarations, with the bindings — so a row can record a refusal at check and a value at evaluation (`p + 1` over a port). Every conversion and member a host type declares is bound at runtime to a conformance implementation answering `<name>(<conformance text of each argument>)`, the handler set's rule, and the ten host-backed functions answer by the handler set (by declared result: `string` the text rule, `map` the one-entry map of the function's name to its arguments as received). `CATALOG_ROWS` (235) and `TYPES_ROWS` (75) pin the counts. **Its blind spot:** it sees nothing outside the projection — calls, regions, refs, volatility, a site's context — which only the templating test holds, and its deep equality pins whatever this engine answered.
 
 **The host's vocabulary is a PARAMETER, never a name written here.** The driver takes `NominalTypeDefinition`s (`CEL_CONFORMANCE_HOST_TYPES`), which `scripts/check-cel-conformance.mjs` derives from `sdk/value-types/*.json` by rule and naming no type: a `json` entry with no `celType` is a brand over its `base` (its base conversion and `string(Self)`); `fromHost` adds `Self.joinPath(string): Self`; `members` become fields plus `string(Self)`; and `Stream` over `dyn`. The driver fails naming any type a row declares that the list does not carry, which is what lets the gate be driven by the host's rows while the package stays free of a host type name.
 
@@ -1517,8 +1538,8 @@ driver reported **0 disagreements** over all the rows then in the file (1,814) w
 the first run. (Swapping `map/3`'s transform and filter behaves the same way.) So the two gates are
 complementary and neither is redundant: `tests/backend-identity.test.ts`'s completeness is over the
 grammar's node kinds (a `Record` over `CelNode["kind"]`, so a new node kind fails to compile until a case
-exists for it) plus every binding form the engine enumerates and every one of the **301** calls the
-registry holds over the two libraries — 214 of CEL's own and 87 of the catalog's
+exists for it) plus every binding form the engine enumerates and every one of the **303** calls the
+registry holds over the two libraries — 214 of CEL's own and 89 of the catalog's
 (`tests/standard-library-identity.test.ts`, generated from each environment's listing rather than written
 out; a volatile call is compared by the TYPE of its answer, since two calls made a moment apart would
 differ for a reason that is not a disagreement).
@@ -1657,9 +1678,10 @@ filter is a result waiting to be re-derived by hand.
   `src/value-equality.ts`, `src/value-text.ts`, `src/timestamp-value.ts`, `src/duration-value.ts`,
   `src/regular-expression.ts`
 - A macro's meaning, as a function of its body → `src/comprehension-runtime.ts`
-- Which forms bind a value into a body → `src/comprehension-bindings.ts` (`BINDING_FORMS`,
-  `receiverMacroBinding`, `namespaceMacroBinding` — exported, because a host walking a tree needs the
-  engine's own enumeration rather than a list of comprehension method names kept in step with it)
+- Which forms bind a value into a body → `src/comprehension-bindings.ts` over the macro catalog
+  `src/signatures/macros.json` (`BINDING_FORMS`, `receiverMacroBinding`, `namespaceMacroBinding`,
+  `boundNames`, `MACRO_DEFINITIONS` — exported, because a host walking a tree needs the engine's own
+  enumeration rather than a list of comprehension method names kept in step with it)
 - What a value that must be awaited becomes, wherever one enters → `asyncValueRefused` in `src/cel-value.ts`
 - Tree to closures, and macro lowering → `src/closure-backend.ts`; tree to JavaScript source →
   `src/js-emitter.ts`; what both backends do at a site (a host value, a member read, a bool operand, a

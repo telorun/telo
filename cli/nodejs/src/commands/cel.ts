@@ -42,6 +42,30 @@ function builtins(): CelBuiltinInfo[] {
   }));
 }
 
+/** One signature of a macro: a construct written as a call that is not a
+ *  function, so neither half above holds it. `receiver` is what it is written
+ *  on, null for a global form and for one on a reserved namespace, whose `name`
+ *  says so (`cel.bind`). */
+interface CelMacroInfo {
+  name: string;
+  signature: string;
+  category: "macro";
+  receiver: string | null;
+  summary: string;
+}
+
+function macros(): CelMacroInfo[] {
+  return buildCelEnvironment().definitions().macros.flatMap((macro) =>
+    macro.signatures.map((signature) => ({
+      name: macro.namespace ? `${macro.namespace}.${macro.name}` : macro.name,
+      signature,
+      category: "macro" as const,
+      receiver: macro.receivers.find((receiver) => signature.startsWith(`${receiver}<`)) ?? null,
+      summary: macro.summary,
+    })),
+  );
+}
+
 /** A function a manifest can call through a module — its own through `Self`, an
  *  import's exported ones through the alias — with its derived determinism. The
  *  flags are absent when the analysis derived none: a listing states what was
@@ -103,12 +127,12 @@ export function moduleFunctionListing(
   return out;
 }
 
-/** The `--json` document: Telo's catalog followed by CEL's built-ins. Exported
+/** The `--json` document: Telo's catalog, CEL's built-ins, the macros. Exported
  *  for tests — the listing is what every new CEL diagnostic points a reader at,
  *  so "does it contain the functions those diagnostics are about" is worth
  *  asserting without spawning a CLI. */
-export function functionListing(): (CelFunctionInfo | CelBuiltinInfo)[] {
-  return [...celFunctionCatalog(), ...builtins()];
+export function functionListing(): (CelFunctionInfo | CelBuiltinInfo | CelMacroInfo)[] {
+  return [...celFunctionCatalog(), ...builtins(), ...macros()];
 }
 
 /**
@@ -175,9 +199,9 @@ async function printFunctions(asJson: boolean, manifestPath: string | undefined)
   }
   // `--json` predates the global flag and is an alias for it. The array IS the
   // contract, so it is emitted bare rather than inside an envelope. Built-ins
-  // are appended rather than merged into a new shape: a consumer reading
-  // `signature` and `name` keeps working, and one reading `category` sees a
-  // new value rather than a changed one. A manifest's own functions lead, under
+  // and macros are appended rather than merged into a new shape: a consumer
+  // reading `signature` and `name` keeps working, and one reading `category`
+  // sees a new value rather than a changed one. A manifest's own functions lead, under
   // the `module` category.
   if (asJson || out.isJson) {
     out.document([...moduleFunctions, ...functionListing()]);
@@ -230,6 +254,12 @@ async function printFunctions(asJson: boolean, manifestPath: string | undefined)
   for (const [receiver, signatures] of [...byReceiver].sort(([a], [b]) => a.localeCompare(b))) {
     out.line(`  ${receiver === "" ? "global functions" : `on ${receiver}`}`);
     for (const signature of signatures.sort()) out.line(`      ${signature}`);
+  }
+
+  out.line("\nmacros");
+  for (const macro of buildCelEnvironment().definitions().macros) {
+    for (const signature of macro.signatures) out.line(`  ${signature}`);
+    out.line(`      ${macro.summary}`);
   }
   out.line();
 }

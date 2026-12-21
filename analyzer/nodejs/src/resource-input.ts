@@ -76,8 +76,10 @@ export function readSuppliedResources(importDoc: unknown): Record<string, unknow
   return raw as Record<string, unknown>;
 }
 
-/** True when `manifest` is a synthesized kind-only declaration standing in for a
- *  library's `resources:` entry rather than a resource the author declared. */
+/** True when `manifest` is a synthesized kind-only declaration standing in for
+ *  what is supplied from outside — a library's `resources:` entry, a need, a
+ *  judgement's target stand-in (`target-stand-in.ts`) — rather than a resource
+ *  the author declared. */
 export function isInjectedDeclaration(manifest: ResourceManifest | undefined): boolean {
   return (manifest?.metadata as Record<string, unknown> | undefined)?.[INJECTED] === true;
 }

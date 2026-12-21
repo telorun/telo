@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readBody } from "../src/http-request-controller.js";
+import { readBody } from "../src/client-send.js";
 
 const read = (contentType: string, body: string) =>
   readBody(new Response(body), "json", { "content-type": contentType }, () => {});

@@ -234,9 +234,11 @@ export interface EvaluationContext {
     bindings: Record<string, unknown> | undefined,
     scope: Record<string, unknown>,
   ): Record<string, unknown>;
+  /** `value` with every place `paths` names expanded; `holes` are left as
+   *  written wherever they sit, everything beside one still expanded. */
   expandPaths(
     value: Record<string, unknown>,
     paths: string[],
-    excludePaths?: string[],
+    holes?: readonly string[],
   ): Record<string, unknown>;
 }

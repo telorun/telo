@@ -104,7 +104,14 @@ function testContext(behaviours: Record<string, (inputs: any, context: InvokeCon
     ensureKindRef: (value: { kind: string; name: string }) => value,
     moduleContext: { expandWith },
     validateSchema: () => {},
-    readPlainEncoded: (value: unknown) => value,
+    // The runtime's reading, as far as these routes declare: a required member left out is refused.
+    readPlainEncoded: (value: unknown, schema: { required?: string[] }) => {
+      const missing = (schema.required ?? []).find((name) => !Object.hasOwn(Object(value), name));
+      if (missing === undefined) return value;
+      throw new InvokeError("ERR_INPUT_INVALID", `missing ${missing}`, {
+        issues: [{ pointer: `/${missing}`, keyword: "required", params: { missingProperty: missing } }],
+      });
+    },
     createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext, opts: Record<string, unknown>) => {

@@ -1,0 +1,61 @@
+kind: Telo.Application
+metadata:
+  name: I18nRecordTranslationTest
+  version: 1.0.0
+  description: |
+    `I18n.translateRecord(record, lang?, values?)` over a text record received at
+    run time: the application's language when none is asked for, a Polish catalog
+    translating the record with every placeholder filled, a computed record
+    formatted as written, and a record missing a value refused.
+lang: en
+imports: { I18n: ../, Assert: ../../assert }
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: pl
+      texts:
+        - { text: "Site {$name} has no run {$run}.", translation: "Witryna {$name} nie ma przebiegu {$run}." }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: notFound
+    value: { text: "Site {$name} has no run {$run}.", context: null, lang: en, computed: false }
+
+  - name: computed
+    value: { text: "Site {$name} has no run {$run}.", context: null, lang: en, computed: true }
+
+  - name: assertApplicationLanguage
+    inputs:
+      actual: !cel "I18n.translateRecord(steps.notFound.result, null, {'name': 'docs', 'run': 7})"
+      expected: Site docs has no run 7.
+    invoke: !ref Assert.equals
+
+  - name: assertTranslatedEveryPlaceholderFilled
+    inputs:
+      actual:
+        pl: !cel "I18n.translateRecord(steps.notFound.result, 'pl', {'name': 'docs', 'run': 1234})"
+        regional: !cel "I18n.translateRecord(steps.notFound.result, 'pl-PL', {'name': 'docs', 'run': 7})"
+      expected: { pl: "Witryna docs nie ma przebiegu 1234.", regional: "Witryna docs nie ma przebiegu 7." }
+    invoke: !ref Assert.equals
+
+  - name: assertComputedNotTranslated
+    inputs:
+      actual: !cel "I18n.translateRecord(steps.computed.result, 'pl', {'name': 'docs', 'run': 7})"
+      expected: Site docs has no run 7.
+    invoke: !ref Assert.equals
+
+  - name: missingValue
+    try:
+      - name: format
+        value: !cel "I18n.translateRecord(steps.notFound.result, 'pl', {'name': 'docs'})"
+      - name: notRefused
+        throw: { code: ERR_TEST_NOT_REFUSED, message: the missing value was not refused }
+    catch:
+      - name: assertRefused
+        inputs:
+          actual: { code: !cel "error.code", names: !cel "error.message.contains('no value is given for run')" }
+          expected: { code: ERR_FUNCTION_FAILED, names: true }
+        invoke: !ref Assert.equals

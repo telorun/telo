@@ -131,7 +131,7 @@ pub fn module_name_bindings(root: &CelNode, module_names: Option<&HashSet<String
     let Some(names) = module_names.filter(|names| !names.is_empty()) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
     for node in walk_tree(root) {
-        if let Some(bound) = bound_name_of(node) {
+        for bound in bound_names_of(node) {
             if names.contains(bound) && !out.iter().any(|held| held == bound) {
                 out.push(bound.into());
             }
@@ -140,19 +140,24 @@ pub fn module_name_bindings(root: &CelNode, module_names: Option<&HashSet<String
     out
 }
 
-/// The name a binding form introduces, asked of the engine's binding table by name and
+/// The names a binding form introduces, asked of the engine's binding table by name and
 /// arity. `cel` is a reserved namespace, so `cel.bind(c, …)` is a receiver call on the
 /// identifier `cel`, never a qualified call.
-fn bound_name_of(node: &CelNode) -> Option<&str> {
-    let CelNode::ReceiverCall(call) = node else { return None };
+fn bound_names_of(node: &CelNode) -> Vec<&str> {
+    let CelNode::ReceiverCall(call) = node else { return Vec::new() };
     let binding = match &*call.receiver {
         CelNode::Ident(receiver) if receiver.name == "cel" => {
             namespace_macro_binding("cel", &call.name, call.args.len())
         }
         _ => receiver_macro_binding(&call.name, call.args.len()),
-    }?;
-    match call.args.get(binding.variable_argument).map(|arg| &**arg) {
-        Some(CelNode::Ident(held)) => Some(&held.name),
-        _ => None,
-    }
+    };
+    let Some(binding) = binding else { return Vec::new() };
+    binding
+        .variables
+        .iter()
+        .filter_map(|at| match call.args.get(*at).map(|arg| &**arg) {
+            Some(CelNode::Ident(held)) => Some(held.name.as_str()),
+            _ => None,
+        })
+        .collect()
 }

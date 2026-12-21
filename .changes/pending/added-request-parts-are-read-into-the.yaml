@@ -1,0 +1,11 @@
+units:
+  modules/http-server: Added
+body: >-
+  Request parts are read into the type their schema declares, cookies included, and
+  judged by the runtime's validator.
+
+  - A query, path, header or cookie value reads as integer, number or boolean per its
+  schema.
+
+  - A request schema accepts Telo formats such as css-selector and typed members such as
+  Telo.Duration.

@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSqliteSiteStoreSuite
+  version: 1.0.0
+  description: >-
+    The site store contract suite on the ready `sites` store of one `CrawlSqlite`
+    import, its table created by the exported `stack`.
+imports:
+  CrawlStore:
+    source: ..
+    needs: { store: !ref stateDir }
+  Suite:
+    source: ../../crawl/tests/__fixtures__/site-store-suite
+    resources: { store: !ref CrawlStore.sites }
+variables:
+  stateRoot:
+    env: CRAWL_SQLITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref CrawlStore.stack
+  - !ref Suite.suite
+---
+# A directory of its own per execution, so no earlier run's sites are read.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-sqlite-sites-' + uuidv4())"

@@ -167,14 +167,14 @@ function exactRegex(pattern: string): RegExp {
 
 /**
  * The single containment rule for `x-telo-eval` paths, shared by every matcher so
- * the analyzer's coverage decision and the kernel's expansion/exclusion can't
+ * the analyzer's coverage decision and the kernel's expansion and holes can't
  * drift. True when `target` lies in the subtree rooted at `evalPath`: `"**"`
  * covers everything; a path covers itself and any descendant — `"handler"`
  * covers `handler`, `handler.body`, `handler[0]`, and `"fields.*.selector"`
  * covers `fields.title.selector`. Targets use `walkCelExpressions` form
- * (`a.b[0].c`). Consumers: the analyzer's `evalPathsCover`, the kernel's
- * `isExcluded` (applied in both directions), and — through
- * {@link concreteEvalPaths} — the kernel's expansion.
+ * (`a.b[0].c`). Consumers: the analyzer's `evalPathsCover` (and through it
+ * {@link celEvalModeAt}) and — through {@link concreteEvalPaths} — the
+ * kernel's expansion.
  */
 export function evalPathCovers(evalPath: string, target: string): boolean {
   if (evalPath === "**") return true;
@@ -714,12 +714,15 @@ function walk(
   const stepBody = isSharedStepBody(schema);
   if (stepBody) out.steps.push(path);
   if (isContextNode(schema)) out.contexts.push({ path, schema: contextOf(schema, document, state) });
-  // A node's own annotation wins over whatever its `$ref` leads to; nothing
-  // below it is an eval site, while regions and contexts below it still are.
+  // A node's own annotation wins over whatever its `$ref` leads to. Below a
+  // runtime, accessor or delegated field nothing is an eval site; below a
+  // compile one a mark of another mode still carves out its own subtree, as
+  // under a root `**` (`celEvalModeAt`). Regions and contexts are read below
+  // every annotation.
   const declared = evalAnnotationOf(schema);
   if (declared && !underEval) {
     out.eval.push({ mode: declared, path });
-    underEval = true;
+    if (declared !== "compile") underEval = true;
   }
   // Beneath a step body only the step fragments' own annotations decide.
   if (stepBody) underEval = false;
@@ -1279,15 +1282,17 @@ export function governedCelEvalSites(
  * An annotated field wins over the region it sits in — a field's own annotation
  * is more specific than an enclosing one, and a region resolves to `runtime`
  * because that is what a region IS, a per-invocation scope naming what its
- * expressions can read. Between the two annotations, `runtime` wins wherever
- * they OVERLAP and `compile` answers everywhere else.
+ * expressions can read.
  *
- * That overlap rule is the kernel's, read back: its compile expansion skips any
- * compile path a runtime path contains or is contained by, and under a root
- * `**` it skips per top-level key — so a runtime-annotated field under an
- * implicit compile root stays runtime, here as at dispatch. An accessor or a
- * delegated field is skipped by itself: everything beside it under the same
- * compile path is still evaluated.
+ * Decided per place: a `runtime` mark covers exactly its own subtree, under
+ * every kind of compile path (an explicit `compile`, a provider's implicit
+ * `**`, a `base:` child's). A place is `compile` iff some compile path covers
+ * it and no runtime path does — a field beside a runtime one, and an
+ * expression written ABOVE one (whose result fills it with plain data), are
+ * compile. The kernel's creation-time expansion reads the same rule: each
+ * runtime place is a hole it leaves as written, everything else a compile path
+ * covers is evaluated. An accessor or a delegated field is skipped by itself
+ * the same way. Vectors: `analyzer/eval-mode-conformance/`.
  *
  * Inside a step body of the shared grammar ({@link stepBodyAt}) only the sites
  * declared beneath it count: an enclosing region, a region or `x-telo-eval` on
@@ -1300,13 +1305,8 @@ export function celEvalModeAt(sites: CelEvalSites, path: string): CelEvalMode | 
   const own = body === undefined ? sites : sitesInsideStepBody(sites, path, body);
   if (accessorSiteAt(own, path)) return "accessor";
   if (delegatedSiteAt(own, path)) return "delegated";
-  const compiled = own.compile.some((p) => {
-    if (!evalPathCovers(p, path)) return false;
-    const effective = p === "**" ? topLevelKey(path) : p;
-    return !own.runtime.some((rp) => evalPathCovers(rp, effective) || evalPathCovers(effective, rp));
-  });
-  if (compiled) return "compile";
   if (evalPathsCover(own.runtime, path)) return "runtime";
+  if (evalPathsCover(own.compile, path)) return "compile";
   if (own.regions.some((scope) => pathMatchesScope(path, scope))) return "runtime";
   return null;
 }
@@ -1417,7 +1417,3 @@ export function delegatedFieldAt(sites: CelEvalSites, path: string): DelegatedSi
   return sites.delegated?.find((site) => evalPathIs(site.path, path));
 }
 
-function topLevelKey(path: string): string {
-  const end = path.search(/[.[]/);
-  return end === -1 ? path : path.slice(0, end);
-}

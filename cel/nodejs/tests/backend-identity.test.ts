@@ -374,7 +374,34 @@ const CASES: readonly Case[] = [
   { source: "held.optMap(v, v)" },
   { source: "held.optFlatMap(v, optional.of(v))" },
   { source: "cel.bind(v, awaited.p, 1)" },
+  { source: "thenables.all(i, e, true)" },
+  { source: "thenables.exists(i, e, false)" },
+  { source: "thenables.existsOne(i, e, true)" },
+  { source: "thenables.exists_one(i, e, true)" },
+  { source: "thenables.transformList(i, e, e)" },
+  { source: "thenables.transformList(i, e, true, e)" },
+  { source: "thenables.transformMap(i, e, e)" },
+  { source: "thenables.transformMap(i, e, true, e)" },
+  { source: "thenables.transformMapEntry(i, e, {i: e})" },
+  { source: "thenables.transformMapEntry(i, e, true, {i: e})" },
   { source: "typed + 1u" },
+
+  // the two-variable comprehensions: over a list and a map, filtered, and each refusal
+  { source: "xs.all(i, e, e > i)" },
+  { source: "xs.exists(i, e, i == 2 && e == 3)" },
+  { source: "xs.existsOne(i, e, e % 2 == 1)" },
+  { source: "x.deep.exists_one(k, v, v == 1)" },
+  { source: "xs.transformList(i, e, i * e)" },
+  { source: "xs.transformList(i, e, i != 1, e)" },
+  { source: "x.transformList(k, v, k)" },
+  { source: "xs.transformMap(i, e, e * 2)" },
+  { source: "x.deep.transformMap(k, v, k == 'k', v + 1)" },
+  { source: "xs.transformMapEntry(i, e, {string(e): i})" },
+  { source: "xs.transformMapEntry(i, e, e > 1, {e: i, -e: i})" },
+  { source: "xs.transformMapEntry(i, e, {'k': e})" },
+  { source: "xs.transformMapEntry(i, e, dyn(e))" },
+  { source: "xs.transformList(i, e, e / (i - 1))" },
+  { source: "xs.all(i, e, cel.bind(i, e, i > 0))" },
 
   // constructions: built, read, compared, an optional field, and each runtime refusal
   { source: "Place{street: 'Main', number: 4}", on: "constructed" },
@@ -449,7 +476,7 @@ describe("the emitter and the closure backend answer identically", () => {
   });
 
   it("refuses the same trees at compile, with the same message", () => {
-    const refused = ["has(1)", "1 +", "optional.of()", "xs.map(1, 1)"];
+    const refused = ["has(1)", "1 +", "optional.of()", "xs.map(1, 1)", "xs.all(i, i, true)", "xs.transformList(i, 1, i)"];
     for (const source of refused) {
       const environment = SOURCES.base!;
       const closure = refusal(() => environment.compile(source));
@@ -472,6 +499,16 @@ describe("the emitter and the closure backend answer identically", () => {
       "map/3": "thenables.map(e, true, e)",
       "optMap/2": "held.optMap(v, v)",
       "optFlatMap/2": "held.optFlatMap(v, optional.of(v))",
+      "all/3": "thenables.all(i, e, true)",
+      "exists/3": "thenables.exists(i, e, false)",
+      "existsOne/3": "thenables.existsOne(i, e, true)",
+      "exists_one/3": "thenables.exists_one(i, e, true)",
+      "transformList/3": "thenables.transformList(i, e, e)",
+      "transformList/4": "thenables.transformList(i, e, true, e)",
+      "transformMap/3": "thenables.transformMap(i, e, e)",
+      "transformMap/4": "thenables.transformMap(i, e, true, e)",
+      "transformMapEntry/3": "thenables.transformMapEntry(i, e, {i: e})",
+      "transformMapEntry/4": "thenables.transformMapEntry(i, e, true, {i: e})",
       "cel.bind/3": "cel.bind(v, awaited.p, 1)",
     };
     expect(Object.keys(probes).sort()).toEqual([...BINDING_FORMS].sort());

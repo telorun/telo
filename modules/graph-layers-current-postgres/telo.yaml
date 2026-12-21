@@ -89,6 +89,9 @@ schema:
                 - { required: [identity] }
             then: { properties: { nullable: { default: false } } }
             else: { properties: { nullable: { default: true } } }
+          # Only a textual type has a collation.
+          - if: { required: [collation] }
+            then: { properties: { type: { enum: [text, varchar, char, citext] } } }
         properties:
           type:
             title: Type
@@ -146,6 +149,14 @@ schema:
             description: Fractional digits for `numeric`.
             type: integer
             minimum: 0
+          collation:
+            title: Collation
+            description: >-
+              The collation a `text`, `varchar`, `char` or `citext` column
+              compares and sorts by, named as PostgreSQL names it (`C` for code
+              point order). Omitted, the database's default.
+            type: string
+            minLength: 1
           array:
             title: Array
             description: Declares the column as a one-dimensional array of `type`. Multi-dimensional
@@ -399,6 +410,9 @@ schema:
                 - { required: [identity] }
             then: { properties: { nullable: { default: false } } }
             else: { properties: { nullable: { default: true } } }
+          # Only a textual type has a collation.
+          - if: { required: [collation] }
+            then: { properties: { type: { enum: [text, varchar, char, citext] } } }
         properties:
           type:
             title: Type
@@ -456,6 +470,14 @@ schema:
             description: Fractional digits for `numeric`.
             type: integer
             minimum: 0
+          collation:
+            title: Collation
+            description: >-
+              The collation a `text`, `varchar`, `char` or `citext` column
+              compares and sorts by, named as PostgreSQL names it (`C` for code
+              point order). Omitted, the database's default.
+            type: string
+            minLength: 1
           array:
             title: Array
             description: Declares the column as a one-dimensional array of `type`. Multi-dimensional

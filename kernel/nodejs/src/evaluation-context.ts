@@ -39,12 +39,11 @@ import {
   type CelTimestamp,
 } from "@telorun/sdk";
 import { carryFailureFrames, errorTypeOf, membersEntryOfValue, moveFailureFrames, RuntimeError } from "@telorun/sdk";
-import { appendConcreteKey, type ConcretePathKey } from "@telorun/sdk";
+import { type ConcretePathKey } from "@telorun/sdk";
 import { entryPointOfInstance } from "./instance-entry-point.js";
 import {
   celResourceReads,
   concreteEvalPaths,
-  evalPathCovers,
   normalizeDeclaredScalars,
   reportsFromInit,
   startupObservedStateReads,
@@ -3761,26 +3760,26 @@ export class EvaluationContext implements IEvaluationContext {
 
 /**
    * Expand specific dot-paths within an object. '**' expands the entire object.
-   * Paths `excludePaths` overlap are left untouched (runtime takes precedence).
-   * `holes` are fields left as written wherever they sit — an accessor field is
-   * named, never evaluated — while everything beside one is still expanded.
+   * `holes` are fields left as written wherever they sit — a runtime or an
+   * accessor field is never evaluated here — while everything beside one is
+   * still expanded, and a compiled node above one is expanded whole.
    * Always throws if an expression cannot be resolved.
    */
   expandPaths(
     value: Record<string, unknown>,
     paths: string[],
-    excludePaths: string[] = [],
     holes: readonly string[] = [],
   ): Record<string, unknown> {
     // Every path of one resource is one pass, so its fields read one instant.
-    return this.inOnePass(() => this.expandEachPath(value, paths, excludePaths, holes));
+    return this.inOnePass(() => this.expandEachPath(value, paths, holes));
   }
 
   /**
    * A resource's creation-time fields, expanded in one pass: every compile site
-   * of `sites`, stopping at each step body of the shared grammar, then the
-   * compile places inside step bodies. `holes` are left as written wherever
-   * they sit.
+   * of `sites`, stopping at each runtime place and each step body of the shared
+   * grammar, then the compile places inside step bodies. `holes` are left as
+   * written wherever they sit. The places evaluated are those
+   * `celEvalModeAt` answers `compile` for.
    */
   expandCreationFields(
     value: Record<string, unknown>,
@@ -3788,8 +3787,9 @@ export class EvaluationContext implements IEvaluationContext {
     holes: readonly string[],
   ): Record<string, unknown> {
     return this.inOnePass(() => {
-      const outer = this.expandEachPath(value, [...sites.compile], [...sites.runtime], [
+      const outer = this.expandEachPath(value, [...sites.compile], [
         ...holes,
+        ...sites.runtime,
         ...stepBodyPatterns(sites),
       ]);
       const places = stepBodyCompilePlaces(outer, sites);
@@ -3808,22 +3808,20 @@ export class EvaluationContext implements IEvaluationContext {
   private expandEachPath(
     value: Record<string, unknown>,
     paths: string[],
-    excludePaths: string[],
     holes: readonly string[],
   ): Record<string, unknown> {
+    // A root runtime mark leaves the whole value as written.
+    if (holes.includes("**")) return { ...value };
     const around = holes.length > 0 ? holesIn(value, holes) : undefined;
     const expandAt = (node: unknown, parts: readonly ConcretePathKey[]): unknown =>
       around ? this.expandAround(node, parts, around) : this.expand(node);
     if (paths.includes("**")) {
       const result: Record<string, unknown> = {};
-      for (const [key, v] of Object.entries(value)) {
-        result[key] = isExcluded(appendConcreteKey("", key), excludePaths) ? v : expandAt(v, [key]);
-      }
+      for (const [key, v] of Object.entries(value)) result[key] = expandAt(v, [key]);
       return result;
     }
     const result = { ...value };
     for (const path of paths) {
-      if (isExcluded(path, excludePaths)) continue;
       for (const parts of concreteEvalPaths(result, path, isCompiledValue)) {
         const current = getNestedValue(result, parts);
         if (current !== undefined) {
@@ -3881,14 +3879,6 @@ function holesIn(value: Record<string, unknown>, patterns: readonly string[]): H
     above,
     under: (key) => holes.some((hole) => key.startsWith(`${hole}${HOLE_SEPARATOR}`)),
   };
-}
-
-/** A compile path is excluded from compile-time expansion when it overlaps a
- *  runtime path in either direction — the runtime path is a descendant of it, or
- *  vice versa. Both directions go through the shared {@link evalPathCovers}
- *  containment rule so this stays in lockstep with the analyzer's coverage check. */
-function isExcluded(path: string, excludePaths: string[]): boolean {
-  return excludePaths.some((ep) => evalPathCovers(ep, path) || evalPathCovers(path, ep));
 }
 
 function getNestedValue(obj: Record<string, unknown>, parts: readonly ConcretePathKey[]): unknown {

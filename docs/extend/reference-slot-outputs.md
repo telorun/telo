@@ -66,8 +66,10 @@ await ctx.invoke(record.kind, record.name, resource.inputs ?? {}, { holderInputs
 ```
 
 So a required member the author's `inputs:` map leaves out is no
-`CONTRACT_SLOT_INPUTS_UNSATISFIABLE` when `outputTo` fills it, and the map writing
-it is `CONTRACT_INPUTS_MISMATCH` at the map's key — the call would carry it twice.
+`CONTRACT_SLOT_INPUTS_UNSATISFIABLE` when `outputTo` fills it — where the object
+holding the slot (the item, for a slot in a list) holds a value at the source slot;
+with the source absent or `null` nothing fills it — and the map writing it is
+`CONTRACT_INPUTS_MISMATCH` at the map's key — the call would carry it twice.
 
 ## Handing over part of the output
 

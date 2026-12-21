@@ -31,7 +31,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/write-order.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/repeater.json, conformance/file-admission.json, conformance/file-extensions.json, conformance/presentation.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -125,7 +125,7 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField, FileField]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
   resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
@@ -2469,6 +2469,7 @@ schema:
         - { $ref: "#/$defs/DateRangeField" }
         - { $ref: "#/$defs/ParsedTextField" }
         - { $ref: "#/$defs/ObjectField" }
+        - { $ref: "#/$defs/RepeaterField" }
         - { $ref: "#/$defs/KeyValueField" }
         - { $ref: "#/$defs/FileField" }
     # A field drawn in a record's cell or beside its row actions: any field of a form but a file,
@@ -2482,6 +2483,7 @@ schema:
         - { $ref: "#/$defs/DateRangeField" }
         - { $ref: "#/$defs/ParsedTextField" }
         - { $ref: "#/$defs/ObjectField" }
+        - { $ref: "#/$defs/RepeaterField" }
         - { $ref: "#/$defs/KeyValueField" }
     # Entered with a control: derived from the property (`auto`) or the one named.
     InputField:
@@ -2576,6 +2578,26 @@ schema:
         label: { $ref: "#/$defs/Text" }
         description: { $ref: "#/$defs/Description" }
         labels: { $ref: "#/$defs/Labels" }
+        # How the property's value is drawn on the button of an inline field.
+        present: { $ref: "#/$defs/Presentation" }
+        model: { type: object }
+        fields: { type: array, items: { $ref: "#/$defs/Field" } }
+        groups: { type: array, items: { $ref: "#/$defs/Group" } }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # A list or a map of records, each entered as a nested record of its own
+    # fields held to `model`; `keyed` is true for a map, whose rows also enter a key.
+    RepeaterField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, labels, keyed, model, fields, groups, present]
+      properties:
+        type: { const: repeater }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        labels: { $ref: "#/$defs/Labels" }
+        keyed: { type: boolean }
         # How the property's value is drawn on the button of an inline field.
         present: { $ref: "#/$defs/Presentation" }
         model: { type: object }
@@ -9256,6 +9278,177 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
+  name: RepeaterField
+  description: >-
+    A form field entering a list or a map of records, each a nested record of
+    its own fields over a model of its own: rows are added, removed and moved,
+    a map's rows also enter a key checked against the key pattern, each record
+    is sent whole and members no nested field enters are kept as read. Suits
+    ordered rules, steps and named entries.
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#RepeaterFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [model]
+  properties:
+    model:
+      title: Model
+      description: The shape of one row, which the property's records admit; it holds no file, since a file is sent only at the top of the record.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: true
+    fields:
+      title: Fields
+      description: >-
+        The fields of each row, top to bottom: a property name or a
+        field kind, `*` entering every property no other entry enters. Omitted,
+        every property of `model` a control can enter.
+      type: array
+      x-telo-context:
+        type: object
+        properties:
+          values:
+            x-telo-context-from-root: "model"
+            x-telo-context-eval: delegated
+            x-telo-context-item-fills: ["", "/property"]
+      items:
+        anyOf:
+          - title: Property
+            description: A property, entered with the control its schema calls for.
+            type: string
+          - title: Field
+            description: A field kind entering one property.
+            x-telo-ref: { kind: Self.Field, use: call, passes: { model: 2/model } }
+    groups:
+      title: Groups
+      description: Labelled sections of the row's fields, named by `group`, listed one after another.
+      type: array
+      x-telo-context:
+        type: object
+        properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
+      items: { $ref: "telo://Self/FieldGroup" }
+  x-telo-resource-rules:
+    - resolve: [/model, /fields]
+      in: /fields
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          (type(this) == string && this == '*')
+          || (has(m.properties) && (type(this) == string ? this : this.property) in m.properties))
+      code: UI_FIELD_UNKNOWN_PROPERTY
+      message: >-
+        lists a field for a property the model does not declare. Use a property
+        of `model`, or add this one to it.
+    - resolve: [/model, /fields]
+      in: /fields
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          type(this) != string || !has(m.properties)
+          || (this == '*'
+              ? m.properties.all(p,
+                  self.fields.exists(e, !(type(e) == string && e == '*') && (type(e) == string ? e : e.property) == p)
+                  || Self.controlFits('auto', m.properties[p], null))
+              : (!(this in m.properties) || Self.controlFits('auto', m.properties[this], null))))
+      code: UI_FIELD_UNSUPPORTED
+      message: >-
+        lists a property no control can enter. A property name enters a
+        string, a number, a boolean, one of an `enum`, or a list of those, a value type as the JSON it is written in; a value with no plain JSON form (a stream) cannot be entered:
+        remove it, give `model` a property of such a type, or name a field
+        kind that enters it.
+    - resolve: [/model, /fields]
+      condition: !cel >-
+        !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.required) || m.required.all(r,
+            has(self.fields)
+              ? self.fields.exists(e, (type(e) == string ? e : e.property) == r)
+                || (has(m.properties) && r in m.properties && self.fields.exists(e, type(e) == string && e == '*'))
+              : has(m.properties) && r in m.properties && Self.controlFits('auto', m.properties[r], null)))
+      code: UI_FIELD_REQUIRED_NOT_ENTERED
+      message: >-
+        leaves a property the model requires with no field, so a valid record
+        could never be sent. List a field for every required property, or leave
+        `fields` out where each one is a scalar or a list of scalars.
+    - resolve: [/fields]
+      in: /fields
+      condition: !cel >-
+        cel.bind(p, type(this) == string ? (this == '*' ? [] : [this]) : [this.property],
+          self.fields.filter(e, (type(e) == string ? (e == '*' ? [] : [e]) : [e.property]) == p).size() == 1)
+      code: UI_FIELD_DUPLICATE
+      message: >-
+        enters a property another field enters too. Each property is entered by
+        one field: remove one of the two.
+    - resolve: [/fields]
+      in: /fields
+      condition: !cel >-
+        type(this) == string || !('group' in this)
+        || (has(self.groups) && self.groups.exists(g, g.name == this.group))
+      code: UI_FIELD_GROUP_UNKNOWN
+      message: >-
+        names a group `groups` does not declare. Declare it under `groups`, or
+        correct the name.
+    - in: /groups
+      condition: !cel "self.groups.exists_one(g, g.name == this.name)"
+      code: UI_FIELD_GROUP_DUPLICATE
+      message: >-
+        has the name of another group. A field names its group: give each its
+        own.
+    - resolve: [/fields]
+      in: /groups
+      condition: !cel >-
+        !has(self.fields) || cel.bind(gs, self.fields.map(e, type(e) != string && 'group' in e ? e.group : ''),
+          enumerate(gs).filter(p, p.value == this.name && (p.index == 0 || gs[p.index - 1] != this.name)).size() <= 1)
+      code: UI_FIELD_GROUP_SPLIT
+      message: >-
+        is named by fields that are not listed one after another. A group is
+        drawn where its fields are: list them together.
+  x-telo-referrer-rules:
+    - resolveInputs: [/model]
+      condition: !cel >-
+        cel.bind(m, inputs.model,
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(p, m.properties[self.property],
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+               pt.size() == 0
+               || (pt == ['array'] && 'items' in p && (type(p.items) == map && (!('type' in p.items) ? ('$ref' in p.items || 'properties' in p.items) : (type(p.items.type) == list ? p.items.type : [p.items.type]).filter(t, t != 'null') == ['object'])))
+               || (pt == ['object'] && (!('properties' in p) || size(p.properties) == 0)
+                   && 'additionalProperties' in p && (type(p.additionalProperties) == map && (!('type' in p.additionalProperties) ? ('$ref' in p.additionalProperties || 'properties' in p.additionalProperties) : (type(p.additionalProperties.type) == list ? p.additionalProperties.type : [p.additionalProperties.type]).filter(t, t != 'null') == ['object']))))))
+      code: UI_REPEATER_PROPERTY_INVALID
+      message: >-
+        enters a property that is neither a list of records nor a map of them:
+        an array whose `items` are an object, or an object with no `properties`
+        whose `additionalProperties` are one.
+    - resolveInputs: [/model]
+      resolveSelf: [/model]
+      condition: !cel >-
+        cel.bind(m, inputs.model,
+        cel.bind(o, (has(self.model.schema) ? self.model.schema : self.model),
+          !has(m.properties) || !(self.property in m.properties) || type(m.properties[self.property]) != map
+          || cel.bind(q, m.properties[self.property],
+             cel.bind(qt, !('type' in q) ? [] : (type(q.type) == list ? q.type : [q.type]).filter(t, t != 'null'),
+             cel.bind(p, qt == ['array'] ? ('items' in q && type(q.items) == map ? q.items : {})
+                         : (qt == ['object'] && 'additionalProperties' in q && type(q.additionalProperties) == map ? q.additionalProperties : {}),
+             cel.bind(pt, !('type' in p) ? [] : (type(p.type) == list ? p.type : [p.type]).filter(t, t != 'null'),
+             cel.bind(pp, ('properties' in p && type(p.properties) == map) ? p.properties : {},
+             cel.bind(op, ('properties' in o && type(o.properties) == map) ? o.properties : {},
+               (!('required' in p) || p.required.all(r, 'required' in o && r in o.required))
+               && (!('additionalProperties' in p && type(p.additionalProperties) == bool && !p.additionalProperties) || op.all(n, n in pp))
+               && op.all(n, !(n in pp) || type(op[n]) != map || type(pp[n]) != map
+                    || !('type' in op[n]) || !('type' in pp[n])
+                    || cel.bind(have, (type(op[n].type) == list ? op[n].type : [op[n].type]).filter(t, t != 'null'),
+                       cel.bind(want, (type(pp[n].type) == list ? pp[n].type : [pp[n].type]).filter(t, t != 'null'),
+                         have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))))))
+      code: UI_FIELD_MODEL_MISMATCH
+      message: >-
+        enters a property whose records its `model` does not fit: each record
+        must be an object, and `model` must declare a type for each member the
+        records type alike, require every member the records require and add
+        none a closed record refuses. Give the records the shape of `model`, or
+        `model` a shape the records admit.
+---
+kind: Telo.Definition
+metadata:
   name: KeyValueField
   description: >-
     A form field entering a map property as rows of a typed key and a value: the
@@ -10314,12 +10507,16 @@ keys:
   chartNoValue: { message: No value, description: A series' value in a chart's readout where it has none at that time. }
   chartSeriesUntitled: { message: "Series {$number}", values: { number: { type: integer } }, description: Names a series of a time series chart that has no labels. }
   chartResetZoom: { message: Reset zoom, description: Returns a time series chart to the whole range. }
-  entryKey: { message: Key, description: Names the key box of one row of a key-value field. }
+  entryKey: { message: Key, description: Names the key box of one row of a key-value or repeater field. }
   entryValue: { message: Value, description: Names the value control of one row of a key-value field. }
-  addEntry: { message: Add entry, description: The button adding a row to a key-value field. }
-  removeEntry: { message: Remove entry, description: "The button removing a row of a key-value field, or a value a field holds but cannot edit." }
-  duplicateKey: { message: Another entry has this key, description: Said under a key-value field where two rows share a key. }
-  emptyKey: { message: A key is required, description: Said under a key-value field where a row has no key. }
+  addEntry: { message: Add entry, description: The button adding a row to a key-value or repeater field. }
+  removeEntry: { message: Remove entry, description: "The button removing a row of a key-value or repeater field, or a value a field holds but cannot edit." }
+  duplicateKey: { message: Another entry has this key, description: Said under a key-value or repeater field where two rows share a key. }
+  emptyKey: { message: A key is required, description: Said under a key-value or repeater field where a row has no key. }
+  moveEntryUp: { message: Move up, description: The button moving a row of a repeater field one place earlier. }
+  moveEntryDown: { message: Move down, description: The button moving a row of a repeater field one place later. }
+  entryNumbered: { message: "Entry {$number}", values: { number: { type: integer } }, description: Names a row of a repeater field over a list by its position counted from 1. }
+  entryKeyed: { message: "Entry {$key}", values: { key: { type: string } }, description: Names a row of a repeater field over a map by the key entered for it. }
   fileChoose: { message: Choose file, description: The button of a file field taking one file. }
   fileChooseMultiple: { message: Choose files, description: The button of a file field taking several files. }
   fileDrop: { message: Drop file here, description: Shown on a file field taking one file while files are dragged over the page. }

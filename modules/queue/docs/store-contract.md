@@ -36,18 +36,46 @@ carrying one of two codes, which the operation passes through unchanged:
 
 A cancellation, and a coded error a backend's own operation kind raises before
 calling the store (`ERR_ZONE_REQUIRED`), also pass through unchanged. A store
-raises no other code: the operations declare only these.
+raises no other code: the operations declare only these, and
+`ERR_QUEUE_STORE_ABI_UNSUPPORTED`, which the reader raises before any method is
+called (below).
 
 ## Recognition
 
-A store is recognised by its methods alone — never by its class, and never by
-having imported `@telorun/queue`, since a backend may live in another
-repository. `isQueueStore` checks the eight base methods (`hasWork` is asked only by `Queue.Drain`, which refuses a store without it); `isAddressableQueueStore`
-the twelve. The contract grows only additively.
+A store is recognised by its methods and by the contract generation it answers —
+never by its class, and never by having imported `@telorun/queue`, since a
+backend may live in another repository. Every store implements `abi()`,
+answering `"queue_store-1"` (`QUEUE_STORE_ABI` in `@telorun/queue`), beside the
+nine base methods (`isQueueStore`) or the thirteen of the addressable level
+(`isAddressableQueueStore`); both guards hold a store to its methods and to that
+answer. Every store implements all of them, id-prefix scoping included — there
+is no capability to declare.
+
+Every operation, `Queue.Worker`, `Queue.Drain` and any other module resolving a
+store at a reference slot goes through one reader, `resolveQueueStore(ctx,
+value, describe, "Queue.Queue" | "Queue.AddressableQueue")`. A value missing a
+method of the level is the reference's own refusal; a store with every method
+that answers no `abi()`, or another generation, is refused as
+`ERR_QUEUE_STORE_ABI_UNSUPPORTED`, with data `{ abi, supported }` — the
+generation answered (`null` for none) and `["queue_store-1"]` — and a message
+naming the resource and its kind. It is terminal: the backend needs a version
+answering the generation this module reads.
 
 Every method takes the calling invocation's context (`InvokeContext`) last, so a
 remote call can be cancelled with it and a backend can find a zone the caller
 opened (`ctx.zonesFor`). A local store may ignore it.
+
+## How the contract changes
+
+The generation `abi()` answers says which rules a store honours. A change that a
+store may ignore — an optional request member whose absence or neglect breaks no
+guarantee here — keeps the generation. A member a store must honour (as an
+`idPrefix` scope or a `stats` `limit` must be), a changed method signature or
+outcome, or a new required method moves the contract to the next generation,
+`queue_store-2`; the operations then read only stores answering it, and a store
+of an older generation is refused at its first resolution rather than mis-served
+— a store that ignored `idPrefix` would hand a scoped worker every message of the
+queue.
 
 ## Settings
 
@@ -65,6 +93,23 @@ from then on. A backend whose storage holds less may declare a lower maximum for
 identity of its own (a `name` key) adds it as `name`, so a consumer keeping state
 about the queue keys it by that rather than by the resource's name; a backend
 with none leaves it out.
+
+## Id prefixes
+
+`claim`, `hasWork`, `stats` and `list` take an optional `idPrefix`, a non-empty
+string: the method then sees only the messages whose id starts with it, and
+nothing else about it changes. The match is exact in code points — case and
+punctuation included, under no locale's collation. A store that keeps ids in an
+ordered index selects them as one range, `id >= idPrefix AND id < end`, under a
+binary collation, where `end` is `idPrefixEnd(idPrefix)` from `@telorun/queue`:
+the last code point incremented, surrogates stepped over and `U+10FFFF` carried
+into the one before; a prefix of nothing but `U+10FFFF` has no upper bound.
+
+A scoped `claim` takes the due messages of the prefix in id order (code points) —
+lapsed claims first, then pending messages — rather than by due time, so a store
+holding ids in an ordered index reads its `limit` messages from the prefix's
+range; a message not yet due is still never claimed, and the group rules are
+unchanged.
 
 ## Instants, durations and precision
 
@@ -121,13 +166,15 @@ of any process.
   returned, one read of the stored digest settles duplicate versus conflict.
   Dead messages never expire.
 
-### `claim({ limit, lease }, ctx) → { messages }`
+### `claim({ limit, lease, idPrefix? }, ctx) → { messages }`
 
 Claims up to `limit` visible messages — pending, or running with a lease that
 has lapsed — each under a lease expiring at now + `lease`, and answers them as
 `ClaimedMessage`s (`id`, an opaque `claim` token, `body`, `generation`,
 `attempt`, `enqueuedAt`, `lapsed`, `dying?`, `traceparent?`, `tracestate?`).
-No visible message is an empty answer, never an error.
+No visible message is an empty answer, never an error. Under `idPrefix` the
+group rules below still read the whole queue, so a message whose group has an
+older unsettled message outside the prefix waits for that one.
 
 A store may wait inside `claim` for a message to become visible (a wake-up
 channel), but never longer than a sixth of `lease`: the worker dates the lease
@@ -187,17 +234,23 @@ cancel clears it.
 Settles a held claim as dead, recording `error` as its last error. A dead
 message is never claimed again and is kept, whatever `retention` says.
 
-### `stats(ctx) → { pending, scheduled, running, dead, oldestPendingAge, exact }`
+### `stats({ idPrefix?, limit? }, ctx) → { pending, scheduled, running, dead, oldestPendingAge, exact }`
 
 Counts per state — `scheduled` is not yet visible (delayed or backing off),
 `running` is claimed under an unexpired lease — and how long the oldest pending
 message has been visible (`null` when none is). `exact: false` when the counts
 are an estimate (a backend may estimate a large table rather than scan it).
 
-### `hasWork(ctx) → boolean`
+With `limit` (at least 1) a store reads at most `limit` rows per state for every
+figure, `oldestPendingAge` included: a count reaching it is reported as `limit`,
+with `exact: false`, and `oldestPendingAge` is then a lower bound (the age of the
+oldest message read). It is exact while no pending count reaches `limit`, and
+`null` only when none is pending.
 
-Whether any message is pending, scheduled for later or running — a lapsed claim
-included — across every consumer of the queue. Always exact: `Queue.Drain`
+### `hasWork({ idPrefix? }, ctx) → boolean`
+
+Whether any message — under `idPrefix`, when given — is pending, scheduled for
+later or running, a lapsed claim included, across every consumer of the queue. Always exact: `Queue.Drain`
 returns on the first `false`. Completed, cancelled and dead messages are not
 work. A store answering `false` while a message of the queue is unsettled makes a
 drain return early, and one answering `true` forever makes it hang, so an
@@ -215,14 +268,16 @@ cancelled; a settled message past retention is treated as absent everywhere.
 `running`, `completed`, `dead` or `cancelled`), `attempts`, `enqueuedAt`,
 `visibleAt?`, `settledAt?`, `lastError?`, `reason?`, `body`, `generation`.
 
-### `list({ state, limit, after? }, ctx) → page { messages, next? } | cursorInvalid`
+### `list({ state, limit, after?, idPrefix? }, ctx) → page { messages, next? } | cursorInvalid`
 
-Up to `limit` messages in `state`, oldest first by enqueue order, without
-`body`. `next` is a **tail** — text this store alone reads — present only when
+Up to `limit` messages in `state`, without `body`: oldest first by enqueue
+order, or in id order (code points) under `idPrefix`. `next` is a **tail** — text this store alone reads — present only when
 more exist. `after` is a tail this store returned: it is untrusted on every
 call, it never becomes statement text or widens the read, and one the store
 cannot read as its own is `cursorInvalid` before any read is made. The public
-cursor wraps the tail in an envelope the operation owns and binds to the state.
+cursor wraps the tail in an envelope the operation owns and binds to the state
+and the `idPrefix`, so a tail only ever returns with the request shape that
+produced it.
 
 ### `cancel(id, reason, ctx) → cancelled | requested | unchanged { state } | absent`
 

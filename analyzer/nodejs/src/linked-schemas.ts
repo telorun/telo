@@ -90,6 +90,12 @@ const LINKED_KEY = "telo-linked:";
 const LINKED_REF = `#/$defs/${LINKED_KEY}`;
 const SCHEMA_FROM = "x-telo-schema-from";
 
+/** The `$defs` key a document hoisted by linking is held under, `label` naming
+ *  what it is (`<Module>.<Type>`). */
+export function linkedDefKey(label: string): string {
+  return `${LINKED_KEY}${label}`;
+}
+
 /** Whether a `$defs` key holds a document linking hoisted, rather than one the
  *  schema's author wrote. */
 export function isLinkedDefKey(key: string): boolean {

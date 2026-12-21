@@ -950,6 +950,20 @@
       }
     },
     {
+      "name": "mergePatch",
+      "signature": "mergePatch(map, map): map",
+      "signatures": [
+        "mergePatch(map, map): map"
+      ],
+      "category": "collection",
+      "summary": "Apply a JSON merge patch (RFC 7396) to a map: a nested map is merged member by member, a null member removes the key, and any other value, a list included, replaces it.",
+      "deterministic": true,
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
+    },
+    {
       "name": "uuidv1",
       "signature": "uuidv1(): string",
       "signatures": [

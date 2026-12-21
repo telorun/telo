@@ -1,0 +1,188 @@
+kind: Telo.Application
+metadata:
+  name: CrawlWorkers
+  version: 1.0.0
+  description: >-
+    Two workers over one crawler run a declared site that is due: they record one
+    run, seed it once and fetch each page once between them, and the run is
+    completed once nothing of it is left, its counts equal to the frontier's
+    entries by outcome though a failed handler made one entry delivered twice.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Queue: ../../queue
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  deliveries: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref pages]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s, concurrency: 2 }
+concurrency: 2
+timeout: 10s
+retry: { attempts: 1, initialDelay: 10ms }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: insert
+          invoke: { kind: Sql.Command, connection: !ref db }
+          inputs:
+            sql: !sql >-
+              INSERT INTO pages (url, deliveries) VALUES (${{ inputs.page.url.path }}, 1)
+              ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
+        # The first delivery of /a fails, so it is delivered again.
+        - name: delivered
+          invoke: { kind: Sql.Query, connection: !ref db }
+          inputs:
+            sql: !sql "SELECT deliveries FROM pages WHERE url = ${{ inputs.page.url.path }}"
+        - name: failFirst
+          if: !cel "inputs.page.url.path == '/a' && steps.delivered.result.rows[0].deliveries == 1"
+          then:
+            - name: fail
+              throw: { code: ACME_FLAKY, message: The first delivery of /a fails. }
+---
+# Waits until the site's run is recorded complete.
+kind: Telo.Sequence
+metadata: { name: completed }
+steps:
+  - name: runs
+    invoke: { kind: Sql.Query, connection: !ref Stack.db }
+    inputs:
+      sql: !sql >-
+        SELECT outcome, handled, unchanged, failed FROM crawl_sites WHERE row_kind = 'run' ORDER BY started_at
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.runs.result.rows"
+      expected:
+        - { outcome: completed, handled: 3, unchanged: 0, failed: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/a\">A</a> <a href=\"/b\">B</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><a href=\"/b\">B</a></body></html>" } } }
+      - request: { path: /b, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>b</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+  - { kind: Crawl.Worker, metadata: { name: worker }, crawler: !ref crawler }
+  - { kind: Crawl.Worker, metadata: { name: replica }, crawler: !ref crawler }
+targets:
+  - !ref siteServer
+  - !ref worker
+  - !ref replica
+steps:
+  - name: done
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref completed
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, deliveries FROM pages ORDER BY url"
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: siteId
+    invoke: { kind: Sql.Query, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "SELECT public_id AS id FROM crawl_sites WHERE row_kind = 'site' AND name = 'shop'"
+  - name: entries
+    invoke: { kind: Queue.List, queue: !ref Stack.frontier }
+    inputs:
+      state: completed
+      idPrefix: !cel "steps.siteId.result.rows[0].id + '/' + steps.runs.result.runs[0].run + '/'"
+  - name: deadEntries
+    invoke: { kind: Queue.List, queue: !ref Stack.frontier }
+    inputs:
+      state: dead
+      idPrefix: !cel "steps.siteId.result.rows[0].id + '/' + steps.runs.result.runs[0].run + '/'"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        # Every entry the frontier settled is counted once, under its latest delivery.
+        counted: !cel >-
+          [steps.runs.result.runs[0].counts.handled + steps.runs.result.runs[0].counts.failed,
+           size(steps.entries.result.messages) + size(steps.deadEntries.result.messages)]
+        byOutcome: !cel "[steps.runs.result.runs[0].counts.handled, steps.runs.result.runs[0].counts.failed, size(steps.deadEntries.result.messages)]"
+        attempts: !cel "steps.entries.result.messages.map(m, int(m.attempts)).filter(a, a > 1)"
+        failures: !cel "steps.runs.result.runs[0].failures"
+      expected:
+        pages:
+          - { url: /, deliveries: 1 }
+          - { url: /a, deliveries: 2 }
+          - { url: /b, deliveries: 1 }
+        counted: [3, 3]
+        byOutcome: [3, 0, 0]
+        attempts: [2]
+        failures: []
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

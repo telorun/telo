@@ -1,0 +1,40 @@
+# A site saved through a crawler another application runs: its keys are the
+# other application's, so only its shape is checked here, and with no crawler
+# ever run against the store the save is refused.
+kind: Telo.Application
+metadata: { name: CrawlRemoteSavedSite, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  Stack:
+    source: ./memory-stack
+    needs: { store: !ref stateDir }
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Stack.stack
+  - invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: journal
+        seeds: { urls: ["https://journal.acme.example/"] }
+        pageTypes:
+          - { name: post, handler: post }
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: shop
+sites: !ref Stack.sites
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

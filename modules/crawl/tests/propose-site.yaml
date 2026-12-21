@@ -1,0 +1,293 @@
+kind: Telo.Application
+metadata:
+  name: CrawlProposeSite
+  version: 1.0.0
+  description: >-
+    A proposal samples the caller's site, asks a proposer written as a sequence,
+    verifies its candidate on real pages and feeds the problems back: a page
+    type matching no verified page is repaired and the passing candidate saved
+    as a draft keeping the caller's name, schedule and hosts. A candidate naming
+    a handler the proposal may not use, or missing a required field on a page,
+    is never saved, and a proposer's own failure is the proposal's.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: asked }
+table: asked
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  site: { type: text, nullable: false }
+  previous: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref asked]
+---
+# Answers one candidate per call, recording what it was told of the last one.
+# `blog`: a page type matching nothing first, the right one once told so.
+# `wire`: always a handler the proposal may not use. `field`: always a field no page holds.
+kind: Telo.Sequence
+metadata: { name: stubProposer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, instructions, handlers, samples, previous]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      instructions: { type: string }
+      handlers: { $ref: "telo:Crawl/HandlerRecords" }
+      samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+      previous:
+        anyOf:
+          - type: object
+            required: [site, issues]
+            properties:
+              site: { $ref: "telo:Crawl/SiteDefinition" }
+              issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, issues]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO asked (site, previous) VALUES (${{ inputs.site.name }},
+        ${{ inputs.previous == null ? 'none' : inputs.previous.issues.map(i, i.code + ' ' + i.pointer).join(',') }})
+  - name: down
+    if: !cel "inputs.site.name == 'broken'"
+    then:
+      - { name: refuse, throw: { code: ACME_PROPOSER_DOWN, message: The proposer is down. } }
+  - name: urls
+    value: !cel >-
+      inputs.site.name == 'blog' && inputs.previous != null ? '/20[0-9][0-9]/' : inputs.site.name == 'blog' ? '/nothing/' : '/20[0-9][0-9]/'
+outputs:
+  site:
+    name: hijacked
+    seeds: !cel "inputs.site.seeds"
+    schedule: { every: !cel "duration('1m')" }
+    links: { selector: "main a[href]" }
+    pageTypes:
+      - name: article
+        match: { urls: [!cel "steps.urls.result"] }
+        extract:
+          fields:
+            title: { selector: !cel "inputs.site.name == 'field' ? '.missing' : 'h1'", type: text }
+        handler: !cel "inputs.site.name == 'wire' ? 'page' : 'article'"
+  issues: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+proposers:
+  stub: !ref stubProposer
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: "<html><body><main><a href=\"/2026/a\">A</a> <a href=\"/2026/b\">B</a> <a href=\"/about\">About</a></main></body></html>"
+      - request: { path: /2026/a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><h1>A</h1></main></body></html>" } } }]
+      - request: { path: /2026/b, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><h1>B</h1></main></body></html>" } } }]
+      - request: { path: /about, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><p>About</p></main></body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: host
+    value: !interpolate "127.0.0.1:${{ ports.http }}"
+  - name: proposed
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      samples: 2
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        scope: { hosts: [!cel "steps.host.result"] }
+        schedule: { every: !cel "duration('1h')" }
+      instructions: Articles only.
+      handlers: [article]
+  - name: draft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: wire
+    try:
+      - name: proposeWire
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: stub
+          repairs: 1
+          site:
+            name: wire
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+          instructions: Articles only.
+          handlers: [article]
+    catch:
+      - name: wireError
+        value: !cel "[error.code, error.data.repairs, error.data.issues.map(i, [i.pointer, i.code])]"
+  - name: field
+    try:
+      - name: proposeField
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: stub
+          repairs: 0
+          samples: 2
+          site:
+            name: field
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+          instructions: Articles only.
+          handlers: [article]
+    catch:
+      - name: fieldError
+        value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]"
+  - name: broken
+    try:
+      - name: proposeBroken
+        invoke: !ref propose
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: stub
+          samples: 1
+          site:
+            name: broken
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+          instructions: Articles only.
+          handlers: [article]
+    catch:
+      - { name: brokenError, value: !cel "error.code" }
+  - name: saved
+    invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+    inputs: {}
+  - name: calls
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT site, previous FROM asked ORDER BY id"
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        proposed: !cel "[steps.proposed.result.name, steps.proposed.result.revision, steps.proposed.result.review]"
+        verified: !cel "steps.proposed.result.verification.map(s, [replace(s.url, steps.base.result, ''), s.pageType])"
+        draft: !cel >-
+          steps.draft.result.definition == null ? [] :
+          [steps.draft.result.activeRevision, steps.draft.result.latestRevision, steps.draft.result.definition.name,
+           steps.draft.result.definition.schedule.every == duration('1h'),
+           steps.draft.result.definition.scope.hosts == [steps.host.result],
+           steps.draft.result.definition.pageTypes.map(p, p.match.urls)]
+        wire: !cel "steps.wireError.result"
+        field: !cel "steps.fieldError.result"
+        broken: !cel "steps.brokenError.result"
+        saved: !cel "steps.saved.result.sites.map(s, s.name)"
+        calls: !cel "steps.calls.result.rows.map(r, [r.site, r.previous])"
+      expected:
+        proposed: [blog, 1, [draft]]
+        verified: [[/, null], [/2026/a, article], [/2026/b, article], [/about, null]]
+        draft: [null, 1, blog, true, true, [["/20[0-9][0-9]/"]]]
+        wire:
+          - ERR_CRAWL_PROPOSAL_UNVERIFIED
+          - 1
+          # The candidate's own finding first: `page` takes no record.
+          - [[/pageTypes/0/handler, CONTRACT_SLOT_INPUTS_UNDECLARED], [/pageTypes/0/handler, CRAWL_PROPOSAL_HANDLER_MISSING], [/pageTypes, CRAWL_PROPOSAL_HANDLER_MISSING]]
+        field:
+          - ERR_CRAWL_PROPOSAL_UNVERIFIED
+          # One per verified page of the type.
+          - [[/pageTypes/0/extract/fields/title, ERR_CRAWL_EXTRACTION_FAILED], [/pageTypes/0/extract/fields/title, ERR_CRAWL_EXTRACTION_FAILED]]
+        broken: ACME_PROPOSER_DOWN
+        saved: [blog]
+        calls:
+          - [blog, none]
+          - [blog, CRAWL_PAGE_TYPE_UNMATCHED /pageTypes/0]
+          - [wire, none]
+          - [wire, "CONTRACT_SLOT_INPUTS_UNDECLARED /pageTypes/0/handler,CRAWL_PROPOSAL_HANDLER_MISSING /pageTypes/0/handler,CRAWL_PROPOSAL_HANDLER_MISSING /pageTypes"]
+          - [field, none]
+          - [broken, none]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

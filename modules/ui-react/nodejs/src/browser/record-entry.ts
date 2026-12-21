@@ -145,7 +145,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
   const record = enteredRecord(schema, shown, values, {}, roots);
   const live = fieldFindings(schema, shown, record, values, say, roots);
   const errors: Record<string, string> = {};
-  for (const place of placeKeys(shown)) {
+  for (const place of placeKeys(shown, [], values)) {
     const message = served[place] ?? (touched.has(place) ? live[place] : undefined);
     if (message !== undefined) errors[place] = message;
   }
@@ -229,7 +229,7 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     /** Hold the record to the model before it is sent: every field counts as
      *  touched, and a hidden required property blocks it under the form. */
     check(held: Record<string, unknown> = {}): { ok: true; record: Record<string, unknown> } | { ok: false } {
-      setTouched(new Set(placeKeys(fields)));
+      setTouched(new Set(placeKeys(fields, [], values)));
       const hidden = fields.filter((field) => !shown.includes(field));
       const sent = enteredRecord(schema, shown, values, held, roots);
       const invalid = fieldFindings(schema, shown, sent, values, say, roots);
@@ -244,7 +244,15 @@ export function useRecordEntry(entry: EntrySpec, initial?: Record<string, unknow
     },
     /** A refusal: the issues naming a field land on it, the rest under the form. */
     refuse(byField: Record<string, string>, other: string[]) {
-      setServed(byField);
+      // An issue naming a row or a nested field no longer drawn is said on the nearest place that is.
+      const drawn = new Set(placeKeys(shown, [], values));
+      const placed: Record<string, string> = {};
+      for (const [place, message] of Object.entries(byField)) {
+        const segments = place.split("/");
+        while (segments.length > 1 && !drawn.has(segments.join("/"))) segments.pop();
+        placed[segments.join("/")] ??= message;
+      }
+      setServed(placed);
       setFormError(other.length > 0 ? other.join(" ") : undefined);
     },
     /** The values the form starts from with neither the address nor the store:

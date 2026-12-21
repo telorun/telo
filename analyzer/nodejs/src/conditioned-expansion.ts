@@ -33,6 +33,7 @@ import {
   type ExpansionSentinel,
 } from "@telorun/templating";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
+import { inheritSchemaPlace } from "./schema-provenance.js";
 import { branchKeys, branchValue, declaresNoResource, STAND_IN, type Decisions } from "./choice-reading.js";
 import { withBranchStamps } from "./chosen-scoped-import.js";
 import { declaredMetadata, isChoice, relocatePath, STAND_IN_MARK, STAND_IN_SOURCE } from "./choice-expansion.js";
@@ -763,7 +764,7 @@ export function expandUnion(
         if (own && items.length !== i) mappings.push({ from: [...to, items.length], to: [...own, i] });
         items.push(r.value);
       });
-      return { present: true, value: items, taken };
+      return { present: true, value: inheritSchemaPlace(items, value), taken };
     }
     const record: Record<string, unknown> = {};
     for (const [key, field] of Object.entries(value)) {
@@ -772,7 +773,7 @@ export function expandUnion(
       if (r.present) record[key] = r.value;
     }
     carryAuthoredSchemaRef(value, record);
-    return { present: true, value: record, taken };
+    return { present: true, value: inheritSchemaPlace(record, value), taken };
   };
 
   const projectWith = (value: unknown, selection: Selection): Projected => {

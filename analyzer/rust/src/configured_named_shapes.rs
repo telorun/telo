@@ -2,8 +2,10 @@
 //! canonical in its declaring module, its `extends` parents folded, the imported libraries'
 //! shapes beside. A PARTIAL twin of `../../nodejs/src/configured-named-shapes.ts`: a shape's
 //! schema keeps the kinds its annotations name as written (`shapeSchemaWithCanonicalKinds` has
-//! no reader here, since nothing here compares a shape's slots), and the forward views' lookup
-//! (`viewShapeLookup`) and `namedShapesAmong` have no reader.
+//! no reader here, since nothing here compares a shape's slots), the forward views' lookup
+//! (`viewShapeLookup`) and `namedShapesAmong` have no reader, and a derived shape — a declaration
+//! writing no schema whose kind's root synthesizes one — is not folded, there being no
+//! synthesis reader here.
 
 use std::collections::HashSet;
 

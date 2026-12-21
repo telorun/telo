@@ -16,6 +16,13 @@
       },
       "schema": {
         "description": "The schema it was promised against."
+      },
+      "from": {
+        "description": "How the value arrived: `json`, as the parsed JSON it is (the default), or `text`, every scalar text by transport and read as the type its slot declares before it is decoded.",
+        "enum": [
+          "json",
+          "text"
+        ]
       }
     },
     "required": [

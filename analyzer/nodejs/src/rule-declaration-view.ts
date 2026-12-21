@@ -28,7 +28,10 @@
  * Each reference a forwarded declaration writes is resolved here in the scope of
  * the module that declared it; one that resolves to nothing is left as written.
  * Its kind is read there too, so a library's `kind: Self.<Kind>` names the
- * library's kind, whatever the reading module calls its own.
+ * library's kind, whatever the reading module calls its own. A `!ref` an
+ * analysed module's declaration still holds — a template body's entry, which no
+ * pass resolves — is resolved the same way, in the scope the rule reads names
+ * in.
  *
  * One instance per analysis: a view is built once per declaration, and a
  * declaration with nothing to replace is returned by identity.
@@ -75,6 +78,15 @@ export type ForwardedReference = (
   writer: Record<string, unknown>,
 ) => ResolvedReference | undefined;
 
+/** What a reference an analysed module's declaration still writes as `!ref` —
+ *  `holder` the declaration holding it, written in `module` — names, in the
+ *  form a resolved local reference takes; or nothing, when no name answers it. */
+export type LocalReference = (
+  target: RefSentinelTarget,
+  module: string,
+  holder: Record<string, unknown>,
+) => ResolvedReference | undefined;
+
 /** Each view's accessor and delegated fields, by concrete path from the view's
  *  own root. */
 const deliveredPaths = new WeakMap<object, ReadonlySet<string>>();
@@ -113,6 +125,9 @@ export class RuleDeclarationViews {
      *  without the forwarding stamps — what a library keeps to itself — are
      *  read in its scope too. Without it only stamped ones are. */
     private readonly isDependency?: (module: string) => boolean,
+    /** Resolves a `!ref` an analysed module's declaration still holds. Without
+     *  it such a reference is read as written. */
+    private readonly localReference?: LocalReference,
   ) {}
 
   of<T extends ResourceManifest>(declaration: T): T {
@@ -148,13 +163,17 @@ export class RuleDeclarationViews {
     );
     const written = new Set([...fields, ...delegated].map((field) => field.path));
     // Inline declarations beneath it, each through its own kind.
-    const resolve =
-      writer && typeof module === "string" ? this.forwardedReference : undefined;
+    const resolve: ((target: RefSentinelTarget) => ResolvedReference | undefined) | undefined =
+      typeof module !== "string"
+        ? undefined
+        : writer
+          ? this.forwardedReference && ((target) => this.forwardedReference!(target, module, writer))
+          : this.localReference && ((target) => this.localReference!(target, module, declaration));
     const walk = (node: unknown, path: string): unknown => {
       if (written.has(path)) return node;
       if (resolve) {
         const target = refSentinelTarget(node);
-        if (target) return resolve(target, module as string, writer!) ?? node;
+        if (target) return resolve(target) ?? node;
       }
       if (!isPlainContainer(node)) return node;
       if (Array.isArray(node)) {

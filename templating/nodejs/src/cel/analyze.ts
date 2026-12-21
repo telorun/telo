@@ -1,4 +1,5 @@
 import {
+  boundNames,
   childNodes,
   namespaceMacroBinding,
   RESERVED_NAMESPACES,
@@ -66,32 +67,35 @@ function bindCall(node: CelNode): { name: string; init: CelNode; body: CelNode }
   if (node.receiver.kind !== "ident" || node.receiver.name !== "cel") return null;
   const binding = namespaceMacroBinding("cel", node.name, node.args.length);
   if (!binding) return null;
-  const nameNode = node.args[binding.variableArgument];
+  const nameNode = node.args[binding.variables[0]!];
   if (nameNode?.kind !== "ident") return null;
   const scoped = binding.scopedArguments;
   // `cel.bind(name, init, body)`: the body is scoped, everything else before it is not.
   const body = node.args[scoped[scoped.length - 1]!];
   const init = node.args.find(
-    (unused, at) => at !== binding.variableArgument && !scoped.includes(at),
+    (unused, at) => !binding.variables.includes(at) && !scoped.includes(at),
   );
   if (!init || !body) return null;
   return { name: nameNode.name, init, body };
 }
 
-/** A comprehension macro's iteration variable and the arguments it scopes, from the
- *  engine's own binding table rather than a list of method names kept in step with it. */
+/** A comprehension macro's iteration variables and the arguments it scopes, from the
+ *  engine's own binding table rather than a list of method names kept in step with it.
+ *  `bound` is the variable holding each element (a two-variable form's second, its value);
+ *  `others` are the names it binds beside it — a list's index, a map's key. */
 function comprehension(
   node: CelNode,
-): { receiver: CelNode; bound: string; scoped: readonly CelNode[] } | null {
+): { receiver: CelNode; bound: string; others: readonly string[]; scoped: readonly CelNode[] } | null {
   if (node.kind !== "receiverCall") return null;
   if (node.receiver.kind === "ident" && node.receiver.name === "cel") return null;
   const binding = receiverMacroBinding(node.name, node.args.length);
   if (!binding) return null;
-  const nameNode = node.args[binding.variableArgument];
-  if (nameNode?.kind !== "ident") return null;
+  const names = boundNames(node.args, binding);
+  if (!names) return null;
   return {
     receiver: node.receiver,
-    bound: nameNode.name,
+    bound: names[names.length - 1]!,
+    others: names.slice(0, -1),
     scoped: binding.scopedArguments.flatMap((at) => (node.args[at] ? [node.args[at]!] : [])),
   };
 }
@@ -139,7 +143,7 @@ function visitNode(
   if (macro) {
     // The receiver is evaluated outside the binding; only the scoped arguments see it.
     visitNode(macro.receiver, chains, boundVars, onModuleCall);
-    const inner = new Set(boundVars).add(macro.bound);
+    const inner = new Set([...boundVars, ...macro.others, macro.bound]);
     for (const arg of macro.scoped) visitNode(arg, chains, inner, onModuleCall);
     return;
   }
@@ -348,7 +352,9 @@ function visitReads(node: CelNode, chains: string[][], bound: BoundRanges, value
     const range = readChainOf(macro.receiver, bound);
     if (range !== null) chains.push([...range, EACH_SEGMENT]);
     else visitReads(macro.receiver, chains, bound, valueReads);
-    const inner = new Map(bound).set(macro.bound, range && { chain: range, each: true, used: false });
+    const inner = new Map(bound);
+    for (const other of macro.others) inner.set(other, null);
+    inner.set(macro.bound, range && { chain: range, each: true, used: false });
     for (const arg of macro.scoped) visitReads(arg, chains, inner, valueReads);
     return;
   }

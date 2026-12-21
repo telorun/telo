@@ -1,0 +1,233 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSavedSiteRuns
+  version: 1.0.0
+  description: >-
+    A saved site runs only once a revision is active, each run pinned to the
+    revision active when it started: a revision saved mid-run leaves the run on
+    its own, activating another stops it as replaced, and a run whose pages fail
+    extraction past the site's review ratio flags it for review.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: seen }
+table: seen
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  site: { type: text, nullable: false }
+  page_type: { type: text }
+  revision: { type: integer }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref seen]
+---
+kind: Sql.Command
+metadata: { name: record }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps:
+      - name: insert
+        invoke: !ref record
+        inputs:
+          sql: !sql "INSERT INTO seen (site, page_type, revision) VALUES (${{ inputs.page.site.name }}, ${{ inputs.page.pageType }}, ${{ inputs.page.site.revision }})"
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps:
+      - name: insert
+        invoke: !ref record
+        inputs:
+          sql: !sql "INSERT INTO seen (site, page_type, revision) VALUES (${{ inputs.page.site.name }}, ${{ inputs.page.pageType }}, ${{ inputs.page.site.revision }})"
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activate }
+crawler: !ref crawler
+---
+kind: Crawl.StartRun
+metadata: { name: start }
+crawler: !ref crawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.ListRuns
+metadata: { name: runs }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><h1>Home</h1><a href=\"/a\">A</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes:
+          - { name: v1, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: draft
+    try:
+      - { name: startDraft, invoke: !ref start, inputs: { name: blog } }
+    catch:
+      - { name: draftError, value: !cel "[error.code, error.data.reason]" }
+  - name: missingRevision
+    try:
+      - name: activateMissing
+        invoke: !ref activate
+        inputs: { actor: { kind: user, id: ada }, name: blog, revision: 9 }
+    catch:
+      - { name: missingRevisionError, value: !cel "error.code" }
+  - name: activated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  - name: pinned
+    invoke: !ref start
+    inputs: { name: blog }
+  # Saved while the run is in progress, never activated: the run keeps revision 1.
+  - name: editedMidRun
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 1
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes:
+          - { name: v2, handler: page }
+  - { name: crawled, invoke: !ref crawl, inputs: { name: blog } }
+  - name: pinnedPages
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT page_type, revision FROM seen WHERE site = 'blog' ORDER BY id" }
+  - { name: completed, invoke: !ref runs, inputs: { name: blog } }
+  - name: second
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 2 }
+  - { name: replacedRun, invoke: !ref start, inputs: { name: blog } }
+  - name: rolledBack
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  - { name: replaced, invoke: !ref runs, inputs: { name: blog } }
+  - name: failing
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: shop
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        review: { maxExtractionFailureRatio: 0.5 }
+        pageTypes:
+          - { name: product, extract: { fields: { title: { selector: ".none", type: text } } }, handler: article }
+  - name: activateFailing
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: shop, revision: 1 }
+  - { name: crawledFailing, invoke: !ref crawl, inputs: { name: shop } }
+  - name: flagged
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        draft: !cel "steps.draftError.result"
+        missingRevision: !cel "steps.missingRevisionError.result"
+        activated: !cel "[steps.activated.result.revision, steps.activated.result.changed]"
+        crawled: !cel "[steps.crawled.result.run == steps.pinned.result.run, steps.crawled.result.handled, steps.crawled.result.extracted]"
+        pinnedPages: !cel "steps.pinnedPages.result.rows.map(r, [r.page_type, r.revision])"
+        completed: !cel "steps.completed.result.runs.map(r, [r.revision, r.outcome])"
+        replaced: !cel >-
+          [steps.replaced.result.runs[0].run == steps.replacedRun.result.run, steps.replaced.result.runs[0].revision,
+           steps.replaced.result.runs[0].outcome, steps.replaced.result.runs[0].failures.map(f, [f.code, f.reason])]
+        rolledBack: !cel "[steps.rolledBack.result.revision, steps.rolledBack.result.changed]"
+        failing: !cel "[steps.crawledFailing.result.handled, steps.crawledFailing.result.extractionFailed]"
+        flagged: !cel "[steps.flagged.result.review, steps.flagged.result.activeRevision, steps.flagged.result.lastRun == null ? null : steps.flagged.result.lastRun.outcome]"
+      expected:
+        draft: [ERR_CRAWL_SITE_NOT_ACTIVE, draft]
+        missingRevision: ERR_CRAWL_REVISION_NOT_FOUND
+        activated: [1, true]
+        crawled: [true, 2, 2]
+        pinnedPages: [[v1, 1], [v1, 1]]
+        completed: [[1, completed]]
+        replaced: [true, 2, abandoned, [[ERR_CRAWL_RUN_ABANDONED, replaced]]]
+        rolledBack: [1, true]
+        failing: [0, 2]
+        flagged: [[extractionFailing], 1, completed]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

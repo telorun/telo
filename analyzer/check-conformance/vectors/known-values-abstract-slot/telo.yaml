@@ -1,0 +1,56 @@
+kind: Telo.Application
+metadata: { name: KnownAbstractApp }
+---
+kind: Telo.Abstract
+metadata: { name: Registry }
+extends: Telo.Provider
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: LocalRegistry }
+extends: Self.Registry
+controllers: ["pkg:cargo/acme-local?local_path=./rust#local"]
+schema:
+  type: object
+  properties:
+    label: { type: string }
+    handlers: { type: object, default: {}, additionalProperties: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: RemoteRegistry }
+extends: Self.Registry
+controllers: ["pkg:cargo/acme-remote?local_path=./rust#remote"]
+schema: { type: object, properties: { label: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Save }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-save?local_path=./rust#save"]
+schema:
+  type: object
+  properties:
+    registry: { x-telo-ref: { kind: Self.Registry, use: dependency } }
+    handler: { type: string, x-telo-known-values: { keysOf: /registry/handlers } }
+---
+kind: Self.LocalRegistry
+metadata: { name: local }
+handlers: { article: {}, product: {} }
+---
+kind: Self.RemoteRegistry
+metadata: { name: remote }
+---
+kind: Self.Save
+metadata: { name: toLocal }
+registry: !ref local
+handler: article
+---
+kind: Self.Save
+metadata: { name: toRemote }
+registry: !ref remote
+handler: anything
+---
+# The Rust analyzer reads no merge-form kind's map, so the row writes no unknown
+# value; a misspelled `extends:` refuses the load in both kernels on that alone.
+kind: Telo.Definition
+metadata: { name: Unrun }
+extends: Telo.Invokable

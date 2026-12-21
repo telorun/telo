@@ -3,30 +3,34 @@ metadata:
   name: CrawlRecrawl
   version: 1.0.0
   description: >-
-    Running a crawl again under the same run resumes it and fetches nothing new; a
-    new run sends each page's stored validators, treats a 304 as unchanged without
-    calling the handler while still covering the page's links, and skips a sitemap
-    entry whose lastmod is not after the last fetch without requesting it.
+    A site's next run sends each page's stored validators, treats a 304 as
+    unchanged without calling the handler while still covering the page's links,
+    and skips a sitemap entry whose lastmod is not after the last fetch without
+    requesting it.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Server: ../../http-server
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: events }
@@ -40,16 +44,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref events]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
+tables: [!ref events]
 ---
 kind: Sql.Command
 metadata: { name: log }
@@ -72,19 +67,42 @@ steps:
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: { kind: KvMemory.Store }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
 seeds:
   urls:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/"
   sitemaps:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/sitemap.xml"
-politeness: { delay: 0s }
-handler: !ref record
-inputs: { kind: handled, path: !cel "page.url.path", detail: !cel "page.run" }
-timeout: 10s
-retry: { attempts: 0 }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: handle
+          invoke: !ref record
+          inputs: { kind: handled, path: !cel "inputs.page.url.path", detail: !cel "inputs.page.site.name" }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -140,45 +158,41 @@ targets:
   - !ref siteServer
 steps:
   - name: first
-    invoke: !ref crawler
-    inputs: { run: first }
-  - name: resumed
-    invoke: !ref crawler
-    inputs: { run: first }
+    invoke: !ref crawl
+    inputs: { name: local }
   - name: second
-    invoke: !ref crawler
-    inputs: { run: second }
+    invoke: !ref crawl
+    inputs: { name: local }
   - name: events
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
-      sql: !sql "SELECT kind, path, detail FROM events ORDER BY id"
+      # A crawl promises no order between pages, so each page's events are read
+      # together, in the order they happened.
+      sql: !sql "SELECT kind, path, detail FROM events ORDER BY path, id"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
         events: !cel "steps.events.result.rows"
-        first: !cel "steps.first.result"
-        resumed: !cel "steps.resumed.result == steps.first.result"
-        second: !cel "[steps.second.result.handled, steps.second.result.unchanged]"
+        first: !cel "[steps.first.result.handled, steps.first.result.unchanged, steps.first.result.sitemaps, steps.first.result.crawled]"
+        second: !cel "[steps.second.result.handled, steps.second.result.unchanged, steps.second.result.sitemaps, steps.second.result.crawled]"
+        newRun: !cel "steps.second.result.run != steps.first.result.run"
       expected:
         events:
           - { kind: requested, path: /, detail: "" }
-          - { kind: handled, path: /, detail: first }
-          - { kind: requested, path: /a, detail: "" }
-          - { kind: handled, path: /a, detail: first }
-          - { kind: requested, path: /s, detail: "" }
-          - { kind: handled, path: /s, detail: first }
+          - { kind: handled, path: /, detail: local }
           - { kind: requested, path: /, detail: "\"home-1\"" }
+          - { kind: requested, path: /a, detail: "" }
+          - { kind: handled, path: /a, detail: local }
           - { kind: requested, path: /a, detail: "\"a-1\"" }
-        first:
-          run: first
-          handled: 3
-          unchanged: 0
-          skipped: 0
-          disallowed: 0
-          httpError: 0
-          limited: 0
-          failed: 0
-          redirected: 0
-        resumed: true
-        second: [0, 3]
+          - { kind: requested, path: /s, detail: "" }
+          - { kind: handled, path: /s, detail: local }
+        first: [3, 0, 1, 3]
+        second: [0, 3, 1, 3]
+        newRun: true
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

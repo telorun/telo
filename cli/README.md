@@ -781,7 +781,7 @@ Inspect and evaluate Telo's CEL environment — useful for checking an expressio
 
 | Subcommand | What it does |
 | --- | --- |
-| `functions` | Lists the CEL standard-library functions available in manifests |
+| `functions [manifest]` | Lists the CEL functions and macros available in manifests — and, given a manifest, the module functions it can call. A macro carries `"category": "macro"` and the `receiver` it is written on under `--json` |
 | `eval <expression>` | Evaluates an expression — the body of a `!cel` scalar |
 
 ```bash

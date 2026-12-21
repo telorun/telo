@@ -28,12 +28,19 @@ import {
   celAll,
   celExists,
   celExistsOne,
+  celExistsOnePairs,
+  celExistsPairs,
+  celAllPairs,
   celFilter,
   celMapComprehension,
+  celTransformList,
+  celTransformMap,
+  celTransformMapEntry,
+  type ComprehensionPairBody,
 } from "./comprehension-runtime.js";
-import { namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
+import { boundNames, namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
 import { isMacroCall } from "./macro-check.js";
-import { celIterable } from "./member-read.js";
+import { celIterable, celIterablePairs } from "./member-read.js";
 import type { CelStep, CompileTarget, MemberReads } from "./backend-runtime.js";
 import {
   boolOperand,
@@ -478,7 +485,7 @@ class Compiler {
     if (!binding) {
       throw new CelCompileError("cel.bind(name, value, body) takes a name, its value and a body");
     }
-    const name = node.args[binding.variableArgument]!;
+    const name = node.args[binding.variables[0]!]!;
     if (name.kind !== "ident") throw new CelCompileError("cel.bind binds a name");
     const value = this.compile(node.args[1]!, scope);
     const slot = this.slots++;
@@ -551,11 +558,12 @@ class Compiler {
   ): CelStep {
     const binding = receiverMacroBinding(node.name, node.args.length);
     if (!binding) throw new CelCompileError(`${node.name} is not a comprehension`);
-    const name = node.args[binding.variableArgument]!;
-    if (name.kind !== "ident") throw new CelCompileError(`${node.name} binds a name`);
+    const names = boundNames(node.args, binding);
+    if (!names) throw new CelCompileError(`${node.name} binds a name`);
+    if (names.length === 2) return this.pairComprehensionStep(node, names, binding.scopedArguments, scope);
     const receiver = this.compile(node.receiver, scope);
     const slot = this.slots++;
-    const inner: Binding = { name: name.name, slot, outer: scope };
+    const inner: Binding = { name: names[0]!, slot, outer: scope };
     const scoped = binding.scopedArguments.map((at) => this.compile(node.args[at]!, inner));
     const { range } = node;
     const macro = node.name;
@@ -582,6 +590,54 @@ class Compiler {
           return scoped.length === 2
             ? celMapComprehension(elements, run(scoped[1]!), run(scoped[0]!), range, costBudget)
             : celMapComprehension(elements, run(scoped[0]!), undefined, range, costBudget);
+      }
+    };
+  }
+
+  /** A two-variable comprehension: an index and element, or a key and value, per step. */
+  private pairComprehensionStep(
+    node: Extract<CelNode, { kind: "receiverCall" }>,
+    names: readonly string[],
+    scopedArguments: readonly number[],
+    scope: Binding | undefined,
+  ): CelStep {
+    if (names[0] === names[1]) throw new CelCompileError(`${node.name} binds two names, and both are ${names[0]}`);
+    const receiver = this.compile(node.receiver, scope);
+    const first = this.slots++;
+    const second = this.slots++;
+    const inner: Binding = { name: names[1]!, slot: second, outer: { name: names[0]!, slot: first, outer: scope } };
+    const scoped = scopedArguments.map((at) => this.compile(node.args[at]!, inner));
+    const { range } = node;
+    const macro = node.name;
+    return (frame) => {
+      const held = receiver(frame);
+      if (isCelError(held)) return held;
+      const pairs = celIterablePairs(held, range);
+      if (isCelError(pairs)) return pairs;
+      const run =
+        (step: CelStep): ComprehensionPairBody =>
+        (key, value) => {
+          frame.slots[first] = key;
+          frame.slots[second] = value;
+          return step(frame);
+        };
+      const { costBudget } = frame;
+      const transform = run(scoped.at(-1)!);
+      const filter = scoped.length === 2 ? run(scoped[0]!) : undefined;
+      switch (macro) {
+        case "all":
+          return celAllPairs(pairs, transform, range, costBudget);
+        case "exists":
+          return celExistsPairs(pairs, transform, range, costBudget);
+        case "existsOne":
+        case "exists_one":
+          return celExistsOnePairs(pairs, transform, range, costBudget);
+        case "transformList":
+          return celTransformList(pairs, transform, filter, range, costBudget);
+        case "transformMap":
+          return celTransformMap(pairs, transform, filter, range, costBudget);
+        default:
+          return celTransformMapEntry(pairs, transform, filter, range, costBudget);
       }
     };
   }

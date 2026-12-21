@@ -1,17 +1,20 @@
 import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { ConsumerDelivery, type ConsumerResource } from "./consumer-delivery.js";
-import { canDrain } from "./queue-store-contract.js";
-import { WorkerLoop } from "./worker-loop.js";
+import { WorkerLoop, type DeliveryCounts } from "./worker-loop.js";
+
+interface DrainInput {
+  idPrefix?: string;
+}
 
 /**
- * Queue.Drain — a task: `run()` takes a kernel hold, delivers under the
- * worker's rules and returns once the store answers that no message is pending,
- * scheduled or running; a message the handler enqueued meanwhile is delivered
- * first. A cancelled run hands unfinished work back as a worker's shutdown does.
- * Everything `run()` acquires it releases before returning, so it hands back no
- * effect chain (one would not be executed when a step invokes the task).
+ * Queue.Drain — an operation: `invoke()` takes a kernel hold, delivers under
+ * the worker's rules and returns once the store answers that no message is
+ * pending, scheduled or running; a message the handler enqueued meanwhile is
+ * delivered first. With an `idPrefix` input both the claims and that question
+ * cover only the ids starting with it. The call answers its own counts. A
+ * cancelled call hands unfinished work back as a worker's shutdown does.
  */
-class QueueDrain implements ResourceInstance {
+class QueueDrain implements ResourceInstance<DrainInput, DeliveryCounts> {
   private readonly label: string;
   private readonly delivery: ConsumerDelivery;
 
@@ -23,8 +26,11 @@ class QueueDrain implements ResourceInstance {
     this.delivery = new ConsumerDelivery(this.label, resource, ctx);
   }
 
-  async run(invokeCtx?: InvokeContext): Promise<void> {
-    const loop = new WorkerLoop(this.label, this.delivery.policy, this.delivery.host(canDrain), true);
+  async invoke(inputs: DrainInput, invokeCtx?: InvokeContext): Promise<DeliveryCounts> {
+    const loop = new WorkerLoop(this.label, this.delivery.policy, this.delivery.host(), {
+      untilEmpty: true,
+      idPrefix: inputs?.idPrefix,
+    });
     const release = this.ctx.acquireHold(`queue drain ${this.resource.metadata.name}`);
     let unsubscribe: (() => void) | undefined;
     try {
@@ -39,7 +45,7 @@ class QueueDrain implements ResourceInstance {
       await loop.stop();
       release();
     }
-    await this.ctx.setStatus({ ...loop.counts });
+    return { ...loop.counts };
   }
 
   snapshot(): Record<string, unknown> {

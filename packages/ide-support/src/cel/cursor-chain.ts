@@ -56,3 +56,56 @@ export function celCursorChain(
   const parts = run.split(".");
   return { prefix: parts.slice(0, -1), token: parts[parts.length - 1], member: parts.length > 1 };
 }
+
+/**
+ * The postfix expression `source` ends with — a name, a literal or a bracketed
+ * group, with the member reads, calls and indexes after it. Undefined where it
+ * ends in an operator or inside a string literal. Textual for the same reason as
+ * the chain: the expression around it is unfinished.
+ */
+export function celTrailingOperand(source: string): string | undefined {
+  type Frame = { start?: number };
+  const outer: Frame[] = [];
+  let start: number | undefined;
+  let last: "operand" | "access" | "other" = "other";
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i]!;
+    if (/\s/.test(c)) continue;
+    if (/[A-Za-z0-9_"']/.test(c)) {
+      // A new operand, unless it names a member of the one before it.
+      if (last !== "access") start = i;
+      if (c === '"' || c === "'") {
+        for (i++; i < source.length && source[i] !== c; i++) {
+          if (source[i] === "\\") i++;
+        }
+        if (i >= source.length) return undefined;
+      } else {
+        while (i + 1 < source.length && /[A-Za-z0-9_]/.test(source[i + 1]!)) i++;
+      }
+      last = "operand";
+    } else if (c === "." && last === "operand") {
+      last = "access";
+    } else if (c === "?" && last === "access") {
+      continue;
+    } else if (c === "(" || c === "[" || c === "{") {
+      // After an operand this is its call or index; otherwise it opens one.
+      outer.push({ start: last === "operand" ? start : i });
+      start = undefined;
+      last = "other";
+    } else if (c === ")" || c === "]" || c === "}") {
+      start = outer.pop()?.start;
+      last = start === undefined ? "other" : "operand";
+    } else {
+      start = undefined;
+      last = "other";
+    }
+  }
+  return last === "operand" && start !== undefined ? source.slice(start).trim() : undefined;
+}
+
+/** The expression whose member is being typed at the end of `before`: what
+ *  stands before the last `.`, ahead of the partial name. */
+export function celMemberReceiver(before: string): string | undefined {
+  const head = before.replace(/[A-Za-z_][A-Za-z0-9_]*$/, "").trimEnd();
+  return head.endsWith(".") ? celTrailingOperand(head.slice(0, -1)) : undefined;
+}

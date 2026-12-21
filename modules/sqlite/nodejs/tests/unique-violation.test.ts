@@ -44,3 +44,21 @@ describe("sqliteDialect.isUniqueViolation", () => {
     expect(sqliteDialect.isUniqueViolation({ code: "23505" })).toBe(false);
   });
 });
+
+describe("sqliteDialect.isMissingTable", () => {
+  it("is true for a read of a table that does not exist", () => {
+    expect(sqliteDialect.isMissingTable(failure("CREATE TABLE t (id INTEGER)", "SELECT * FROM absent"))).toBe(true);
+  });
+
+  it("is true for a write to a table that does not exist", () => {
+    expect(sqliteDialect.isMissingTable(failure("CREATE TABLE t (id INTEGER)", "UPDATE absent SET id = id WHERE 1 = 0"))).toBe(true);
+  });
+
+  it("is false for a missing column", () => {
+    expect(sqliteDialect.isMissingTable(failure("CREATE TABLE t (id INTEGER)", "SELECT absent FROM t"))).toBe(false);
+  });
+
+  it("is false for another engine's code", () => {
+    expect(sqliteDialect.isMissingTable({ code: "42P01" })).toBe(false);
+  });
+});

@@ -1,6 +1,6 @@
 import type { ResourceDefinition } from "@telorun/sdk";
-import { inheritSchemaPlaces } from "./schema-provenance.js";
-import { carryMintedSchemaRef, holdsMintedSchemaRef, markMintedSchemaRef, recordAuthoredSchemaRef } from "./authored-schema-refs.js";
+import { inheritSchemaPlace, inheritSchemaPlaces } from "./schema-provenance.js";
+import { carryAuthoredSchemaRef, carryMintedSchemaRef, holdsMintedSchemaRef, markMintedSchemaRef, recordAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { writtenModuleIdentity, type WrittenModuleAnswer } from "./written-schema-id.js";
 import { kindRole } from "./extends-resolution.js";
 import type { ResourceManifest } from "@telorun/sdk";
@@ -10,7 +10,7 @@ import { isTaggedSentinel } from "@telorun/templating";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { schemaReferenceParts } from "./schema-reference.js";
-import { isResolvedReference, RESOLVED_REFERENCE_MARKER } from "./resolved-reference.js";
+import { isResolvedReference, referenceBindingOf, RESOLVED_REFERENCE_MARKER } from "./resolved-reference.js";
 import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
 import { isModuleKind } from "./module-kinds.js";
 
@@ -308,8 +308,10 @@ function stampShapeReferences(
     if ((Array.isArray(value.indexes) && value.indexes.length > 0) || !namesShape(value.kind)) return;
     // Stamped already, in its writer's scope: the id travels with the reference.
     if (parseCanonicalTypeSchemaId((value as { $ref?: unknown }).$ref)) return;
+    // A bound reference names its declaration whatever scope reads it.
+    const bound = referenceBindingOf(value)?.module;
     const module =
-      value.alias === undefined || value.alias === "Self" ? ownModule : resolveAuthority(value.alias, value.name);
+      bound ?? (value.alias === undefined || value.alias === "Self" ? ownModule : resolveAuthority(value.alias, value.name));
     if (module) {
       (value as unknown as Record<string, unknown>).$ref = canonicalTypeSchemaId(module, value.name);
       markMintedSchemaRef(value);
@@ -471,10 +473,13 @@ export function withCanonicalRefSentinels(
     if (!module) return value;
     const minted = { $ref: canonicalTypeSchemaId(module, target.name) };
     markMintedSchemaRef(minted);
-    return minted;
+    return inheritSchemaPlace(minted, value as object);
   }
   if (Array.isArray(value)) {
-    return value.map((item) => withCanonicalRefSentinels(item, ownModule, resolveModule));
+    return inheritSchemaPlace(
+      value.map((item) => withCanonicalRefSentinels(item, ownModule, resolveModule)),
+      value,
+    );
   }
   if (value === null || typeof value !== "object") return value;
   const prototype = Object.getPrototypeOf(value);
@@ -483,8 +488,8 @@ export function withCanonicalRefSentinels(
   for (const [key, child] of Object.entries(value)) {
     out[key] = withCanonicalRefSentinels(child, ownModule, resolveModule);
   }
-  carryMintedSchemaRef(value, out);
-  return out;
+  carryAuthoredSchemaRef(value, out);
+  return inheritSchemaPlace(out, value);
 }
 
 /**

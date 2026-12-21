@@ -8,25 +8,29 @@ metadata:
     keeping its turn, and a cold site's robots.txt is fetched once for all of them.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Server: ../../http-server
   Timer: ../../timer
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: hits }
@@ -39,18 +43,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref hits]
----
-# Named: the crawler forwards it to several body entries, each of which would
-# otherwise read an inline queue as one of its own.
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: lanes
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
+tables: [!ref hits]
 ---
 # Records a request as the server receives it, then answers after 300ms.
 kind: Telo.Sequence
@@ -74,9 +67,20 @@ steps:
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: { kind: KvMemory.Store }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot
+concurrency: 5
+politeness: { delay: 1s, concurrency: 2 }
+timeout: 60s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
 seeds:
   urls:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/p1"
@@ -84,11 +88,10 @@ seeds:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/p3"
     - !interpolate "http://127.0.0.1:${{ ports.http }}/p4"
     - !interpolate "http://127.0.0.1:${{ ports.http }}/p5"
-concurrency: 5
-politeness: { delay: 1s, concurrency: 2 }
-handler: { kind: Telo.Sequence, steps: [] }
-timeout: 60s
-retry: { attempts: 0 }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -128,7 +131,8 @@ targets:
   - !ref siteServer
 steps:
   - name: crawl
-    invoke: !ref crawler
+    invoke: !ref crawl
+    inputs: { name: local }
   - name: pages
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -156,3 +160,9 @@ steps:
         robotsFetched: 1
         spacedByDelay: true
         withinDelays: true
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -71,6 +71,23 @@ message: !cel >-
   }[?inputs.code].orValue(I18n.translate('Something went wrong', inputs.lang))
 ```
 
+## `I18n.translateRecord`
+
+A text that arrives at run time — a failure's `displayMessage`, a message another module answers with its `data` — is already a text record, not a text written at the call, so `I18n.translate` cannot take it. `I18n.translateRecord` shows it:
+
+```yaml
+!cel "I18n.translateRecord(error.displayMessage, request.lang, error.data)"
+!cel "I18n.translateRecord(run.failure.displayMessage, null, run.failure.data)"
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `record` | The text record: `{ text, context, lang, computed }`, as a failure's `displayMessage` carries it. |
+| `lang` | Optional: one language tag, usually `request.lang`. Null or omitted, the application's own `lang:`. |
+| `values` | Optional: the values of the text's placeholders, by name — usually the failure's `data`. A string or a number fills a placeholder; any other member is left out. |
+
+The call answers a string. The record is looked up exactly as `I18n.translate` looks a text up — by its text and context, the requested tag matched against the served languages by dropping subtags, through the built-in translations and then each listed catalog in order — and formatted in the language reached, else formatted as written in the record's own `lang`. A record with `computed: true` (a message an expression produced, such as a handler's own) is never looked up: it is formatted as written. A placeholder the values do not fill fails the call (`ERR_FUNCTION_FAILED`, naming the placeholder), as a display message whose `data` lacks a value does.
+
 ## What is checked
 
 | When | Refused |

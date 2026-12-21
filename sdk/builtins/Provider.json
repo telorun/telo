@@ -2,7 +2,7 @@
   "kind": "Telo.Abstract",
   "metadata": {
     "name": "Provider",
-    "description": "A source of configuration, secrets or values, resolved when it is created: init() acquires what it needs and an optional provide() hands over the value. Every field is evaluated once at load, and it reports observed state as soon as it is built."
+    "description": "A source of configuration, secrets or values, resolved when it is created: init() acquires what it needs and an optional provide() hands over the value. Every field is evaluated once at load, except one its kind marks for evaluation on each occasion, and it reports observed state as soon as it is built."
   },
   "entryPoint": "provide",
   "declarable": true,

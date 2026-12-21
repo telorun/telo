@@ -468,9 +468,10 @@ beside them is refused, since nothing on the other side holds it.
 
 - An accessor field's whole value is one path or one literal. A map of accessors
   annotates the map's values (`additionalProperties`), a list its `items`.
-- Under a provider's implicit compile-eval, only the field itself is left unevaluated: an expression beside it under the same top-level property is
-  evaluated at creation. A `runtime` field still keeps its whole top-level
-  property from being evaluated there.
+- Under a provider's implicit compile-eval, only the field itself is left
+  unevaluated: an expression beside it under the same top-level property is
+  evaluated at creation. A `runtime` field is left the same way — exactly its
+  own subtree.
 - A kind that only forwards such a value into a template body does not annotate
   its own field — the entry that finally holds it does. Annotating both would
   deliver a binding into a field that then reads it as a literal.

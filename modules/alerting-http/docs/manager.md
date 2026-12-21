@@ -16,8 +16,9 @@ client: !ref remote
 url: /
 ```
 
-The client carries the address, credential, headers and timeout; `url` is an
-absolute URL or a path joined to the client's `baseUrl`.
+Every request is sent through the client, so its address, credential (re-asked
+once on a `401`), headers, TLS, proxy, timeout, redirect limit and retry policy
+apply; `url` is an absolute URL or a path joined to the client's `baseUrl`.
 
 - Posting alerts answers each alert's id as its fingerprint.
 - `Acknowledge` and `Unacknowledge` need the acknowledgements extension: a server without it (`404`, `405`, `501`) gives `ACKNOWLEDGEMENT_UNSUPPORTED`. The acknowledging actor is the one the server derives from the request, not the one the caller names.

@@ -26,11 +26,7 @@ messages:
   valueCount: "{$label} ({$count})"
   valueMember: "{$name}: {$value}"
   valueSeparator: ", "
-  valueMore:
-    plural: count
-    cases:
-      one: "+{$count} और"
-      other: "+{$count} और"
+  valueMore: { plural: count, cases: { one: "+{$count} और", other: "+{$count} और" } }
   yes: हाँ
   no: नहीं
   none: कोई नहीं
@@ -254,6 +250,10 @@ messages:
   removeEntry: "प्रविष्टि हटाएँ"
   duplicateKey: "किसी अन्य प्रविष्टि की यही कुंजी है"
   emptyKey: "कुंजी आवश्यक है"
+  moveEntryUp: "ऊपर ले जाएँ"
+  moveEntryDown: "नीचे ले जाएँ"
+  entryNumbered: "प्रविष्टि {$number}"
+  entryKeyed: "प्रविष्टि {$key}"
   fileChoose: "फ़ाइल चुनें"
   fileChooseMultiple: "फ़ाइलें चुनें"
   fileDrop: "फ़ाइल यहाँ छोड़ें"

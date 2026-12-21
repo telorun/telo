@@ -274,6 +274,109 @@ describe("an inline declaration a stored document holds", () => {
   });
 });
 
+describe("the contract of a target at a caller's reference site", () => {
+  const contract = (caller: string, pointer: string) => callers()[caller]!.resolveContract!(pointer);
+
+  it("is its kind, role and contract, each named shape held under the schema's own $defs", () => {
+    const answer = contract("timed", "/source");
+    expect(answer).toEqual({
+      kind: "Telo.Value",
+      role: "Telo.Operation",
+      inputType: {
+        type: "object",
+        properties: { window: { $ref: "#/$defs/telo-linked:PreparedApp.Window" } },
+        $defs: { "telo-linked:PreparedApp.Window": { type: "object", properties: { span: { "x-telo-type": "Telo.Duration" } } } },
+      },
+    });
+    expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
+    expect(contract("app", "/board")).toEqual({ kind: "Acme.Board", role: "Telo.Provider" });
+  });
+
+  it("is refused for a pointer reaching no declaration, and for one no reference slot ends", () => {
+    expect(() => contract("router", "/handlers/none")).toThrow(expect.objectContaining({ code: "ERR_REF_UNRESOLVED" }));
+    expect(() => contract("app", "/label")).toThrow(expect.objectContaining({ code: "ERR_INVALID_VALUE" }));
+    expect(() => contract("app", "source")).toThrow(expect.objectContaining({ code: "ERR_INVALID_VALUE" }));
+  });
+});
+
+describe("a stored declaration judged against stand-ins", () => {
+  /** The stand-ins of a mapping: each document slot given the kind and contract of what the caller's own pointer reaches. */
+  const standInsOf = (caller: string, mapping: Record<string, string>) => ({
+    standIns: Object.fromEntries(
+      Object.entries(mapping).map(([slot, own]) => {
+        const { kind, inputType, outputType } = callers()[caller]!.resolveContract!(own);
+        return [slot, { kind, ...(inputType ? { inputType } : {}), ...(outputType ? { outputType } : {}) }];
+      }),
+    ),
+  });
+  /** What refuses or warns; a rule through a stand-in is skipped, which is information. */
+  const verdict = (result: PreparedDeclarationResult) =>
+    result.diagnostics
+      .filter((d) => d.severity === "error" || d.severity === "warning")
+      .map((d) => `${d.severity} ${d.code} ${d.pointer ?? "(elsewhere)"}`)
+      .sort();
+  const page = (name: string) =>
+    `kind: Acme.Page\nmetadata: { name: ${name} }\nname: ${name}\nextract: { kind: Acme.Extraction }\n`;
+  const timedGroup = (name: string, span: string) =>
+    `kind: Acme.Group\nmetadata: { name: ${name} }\nname: ${name}\nitems:\n` +
+    `  - { kind: Acme.Item, name: a, timerArgs: { window: { span: "${span}" } } }\n`;
+  const cases: [string, string, string, Record<string, string>, string[]][] = [
+    ["nothing", "app", rule("standing"), MAPPED.references, []],
+    ["a member the target requires and nothing passes", "library", rule("required"), MAPPED.references, [
+      "error CONTRACT_SLOT_INPUTS_UNSATISFIABLE /source",
+    ]],
+    ["a literal the target's contract refuses", "timed", timedGroup("refused", "5 minutes"), { "/board": "/board", "/items/0/timer": "/source" }, [
+      "error CONTRACT_INPUTS_MISMATCH /items/0/timerArgs/window/span",
+    ]],
+    ["a target of a kind the slot does not take", "app", rule("misboarded"), { "/source": "/source", "/board": "/source" }, [
+      "error REFERENCE_KIND_MISMATCH /board",
+    ]],
+    ["an output the target cannot take as the member it is fed", "router", page("misfed"), { "/handler": "/handlers/misfit" }, [
+      "error CONTRACT_INPUTS_MISMATCH /extract",
+    ]],
+    ["a fed member the target does not declare", "router", page("unfed"), { "/handler": "/handlers/closed" }, [
+      "error CONTRACT_SLOT_INPUTS_UNDECLARED /handler",
+    ]],
+    ["an output that fits the member it is fed", "router", page("fed"), { "/handler": "/handlers/fits" }, []],
+  ];
+
+  it.each(cases)("finds what it finds against the targets themselves: %s", async (_, caller, text, mapping, expected) => {
+    const real = await prepare(caller, text, { references: mapping });
+    const stood = await prepare(caller, text, standInsOf(caller, mapping));
+    expect(verdict(real)).toEqual(expected);
+    expect(verdict(stood)).toEqual(expected);
+    for (const d of stood.diagnostics) expect(d.message).not.toMatch(/targetStandIn/);
+    await real.declaration?.release();
+    await stood.declaration?.release();
+  });
+
+  it("has a call's literals read against a stand-in's contract", async () => {
+    const result = await prepare("timed", timedGroup("timedStandIn", "300s"), standInsOf("timed", { "/board": "/board", "/items/0/timer": "/source" }));
+    expect(verdict(result)).toEqual([]);
+    const span = (result.declaration!.manifest.items as Record<string, any>[])[0]!.timerArgs.window.span;
+    expect(isCelDuration(span) && formatDuration(span)).toBe("300s");
+    await result.declaration!.release();
+  });
+
+  it("is refused when a stand-in is malformed", async () => {
+    const malformed: unknown[] = [
+      { "/board": { kind: "Acme.Nothing" } },
+      { "/board": { kind: "Acme.Board", extra: true } },
+      { "/board": { kind: "Acme.Board", inputType: "object" } },
+      { "/board": "Acme.Board" },
+      { board: { kind: "Acme.Board" } },
+    ];
+    for (const standIns of malformed) {
+      await expect(prepare("app", rule("x"), { references: { "/source": "/source" }, standIns })).rejects.toMatchObject({
+        code: "ERR_INVALID_VALUE",
+      });
+    }
+    await expect(prepare("app", rule("x"), { references: MAPPED.references, standIns: { "/board": { kind: "Acme.Board" } } })).rejects.toMatchObject({
+      code: "ERR_INVALID_VALUE",
+    });
+  });
+});
+
 describe("a malformed call", () => {
   it("is refused", async () => {
     await expect(prepare("app", 7 as unknown as string)).rejects.toMatchObject({ code: "ERR_INVALID_VALUE" });

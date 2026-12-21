@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata:
+  name: AcmeRelay
+  version: 1.0.0
+  description: Fixture kind that passes the name it is called with on to the operation it names.
+exports: { kinds: [Relay] }
+---
+kind: Telo.Definition
+metadata: { name: Relay, description: Calls `target` with the `name` it is called with. }
+extends: Telo.Operation
+schema:
+  type: object
+  required: [target]
+  properties: { target: { x-telo-ref: { kind: Telo.Operation, use: call } } }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [name], properties: { name: { type: string } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: relay }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [name], properties: { name: { type: string } } }
+    steps:
+      - name: call
+        invoke: !cel "self.target"
+        inputs: { name: !cel "inputs.name" }
+invoke: !ref relay
+inputs: { name: !cel "inputs.name" }

@@ -708,7 +708,8 @@ export function isExportTarget(r: ResourceManifest): boolean {
   return !!r.metadata?.name && !isKindDocument(r) && isForwardedExport(r) && moduleOfManifest(r) !== undefined;
 }
 
-const moduleOfManifest = (r: ResourceManifest): string | undefined => (r.metadata as { module?: string } | undefined)?.module;
+// A module document reads names in the module it is, which carries no stamp.
+const moduleOfManifest = (r: ResourceManifest): string | undefined => moduleIdentityOfDocument(r);
 
 /**
  * Modules whose import subtree was actually loaded in this analysis. A resolved

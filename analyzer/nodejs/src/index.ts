@@ -301,6 +301,7 @@ export {
 export type { SchemaReferenceParts, SchemaReferenceTarget } from "./schema-reference.js";
 export { authoredSchemaRef } from "./authored-schema-refs.js";
 export { isLinkedDefKey, isLinkedReference, schemaReferenceLabel, SchemaLinker } from "./linked-schemas.js";
+export { selfContainedSchema } from "./self-contained-schema.js";
 export type { SchemaModule, SiblingSchema } from "./linked-schemas.js";
 export { readSchemaFrom, type SchemaFromAnchor } from "./schema-from-sites.js";
 export type { CompletedWhenProblem } from "./completed-when-slot.js";
@@ -769,7 +770,7 @@ export {
   type TemplateExpander,
 } from "./template-expansion.js";
 export { holdsTemplateConstructs } from "./template-definition-check.js";
-export { normalizeInlineResources } from "./normalize-inline-resources.js";
+export { bootEntryStepName, normalizeInlineResources } from "./normalize-inline-resources.js";
 export {
   bodyEntryStamps,
   METADATA_RESERVED_FIELD,
@@ -788,6 +789,8 @@ export {
   type PreparedDocumentHost,
   type PreparedDocumentReading,
   type PreparedInline,
+  type PreparedStandIn,
+  type TargetContract,
 } from "./prepared-document.js";
 export { readTemplateConsumers } from "./template-consumers.js";
 export {

@@ -1,0 +1,270 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiSitesApi
+  version: 1.0.0
+  description: >-
+    The site routes over a crawler: a site created and read with its latest
+    revision as the ETag and its schedule in its JSON form, merged by a patch
+    that keeps what it does not name, clears what it sets to null and reads a
+    schedule as a duration, a patch naming the site refused, refused with 412
+    under a stale If-Match storing nothing and with 409 for a name taken,
+    refused with its problems at body pointers, activated, disabled, enabled,
+    started and deleted, its revisions listed and labelled by number, a list
+    asked for with no site refused, a proposal naming who asks refused, and the
+    crawler's keys offered as option lists.
+imports:
+  CrawlUi: ../
+  Crawl: ../../crawl
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref stateDir }
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-sites-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+throwOnHttpError: false
+# A hang guard, not a timing expectation: saving a site judges its definition,
+# which takes seconds on a loaded runner, past the client's 10 s default.
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }]
+targets: [!ref server]
+steps:
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: blog, seeds: { urls: ["https://blog.acme.example/"] }, maxPages: 50, schedule: { every: 1h } }
+  - name: taken
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: blog, seeds: { urls: ["https://blog.acme.example/"] } }
+  - name: invalid
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        name: journal
+        seeds: { urls: ["https://journal.acme.example/"] }
+        pageTypes: [{ name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: post }]
+  - name: badSelector
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: journal, seeds: { urls: ["https://journal.acme.example/"] }, links: { selector: "div[" } }
+  - { name: invalidStored, invoke: !ref call, inputs: { url: /sites/journal } }
+  - { name: read, invoke: !ref call, inputs: { url: /sites/blog } }
+  - name: patched
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json, if-match: '"1"' }
+      body: { maxPages: 10, schedule: null, scope: { hosts: [blog.acme.example] } }
+  - name: rescheduled
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { maxDepth: 3 }
+  - name: hourly
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { schedule: { every: 1h } }
+  - name: renamed
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { name: x }
+  - name: stale
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json, if-match: '"1"' }
+      body: { maxDepth: 2 }
+  - name: cleared
+    invoke: !ref call
+    inputs:
+      url: /sites/blog
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { seeds: null }
+  - { name: afterStale, invoke: !ref call, inputs: { url: /sites/blog } }
+  - { name: first, invoke: !ref call, inputs: { url: "/sites/blog?revision=1" } }
+  - name: staleDelete
+    invoke: !ref call
+    inputs: { url: /sites/blog, method: DELETE, headers: { if-match: '"1"' } }
+  - name: activated
+    invoke: !ref call
+    inputs: { url: /sites/blog/activate, method: POST, headers: { content-type: application/json }, body: { revision: 3 } }
+  - { name: disabled, invoke: !ref call, inputs: { url: /sites/blog/disable, method: POST } }
+  - { name: startDisabled, invoke: !ref call, inputs: { url: /sites/blog/runs, method: POST } }
+  - { name: enabled, invoke: !ref call, inputs: { url: /sites/blog/enable, method: POST } }
+  - { name: started, invoke: !ref call, inputs: { url: /sites/blog/runs, method: POST } }
+  - { name: state, invoke: !ref call, inputs: { url: /sites/blog } }
+  - { name: revisions, invoke: !ref call, inputs: { url: "/revisions?site=blog&limit=1" } }
+  - { name: chosenRevisions, invoke: !ref call, inputs: { url: "/revisions?site=blog&revision.in=2&revision.in=9" } }
+  - name: proposedWithActor
+    invoke: !ref call
+    inputs:
+      url: /proposals
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        proposer: ai
+        site: { name: blog, seeds: { urls: ["https://blog.acme.example/"] } }
+        instructions: Articles only.
+        handlers: [article]
+        actor: { kind: user, id: mallory }
+  - { name: noSite, invoke: !ref call, inputs: { url: /runs } }
+  - { name: handlers, invoke: !ref call, inputs: { url: /handlers } }
+  - { name: chosenHandlers, invoke: !ref call, inputs: { url: "/handlers?key.in=nope" } }
+  - { name: credentials, invoke: !ref call, inputs: { url: /credentials } }
+  - name: parsed
+    invoke: !ref call
+    inputs: { url: /json/parse, method: POST, headers: { content-type: application/json }, body: { text: '{"instructions": "Articles only."}' } }
+  - name: unparsed
+    invoke: !ref call
+    inputs: { url: /json/parse, method: POST, headers: { content-type: application/json }, body: { text: "{nope" } }
+  - name: formatted
+    invoke: !ref call
+    inputs: { url: /json/format, method: POST, headers: { content-type: application/json }, body: { value: { instructions: Articles only. } } }
+  - { name: deleted, invoke: !ref call, inputs: { url: /sites/blog, method: DELETE } }
+  - { name: gone, invoke: !ref call, inputs: { url: /sites/blog } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.created.result.status, steps.created.result.headers.etag, steps.created.result.body.name, steps.created.result.body.latestRevision, steps.created.result.body.review]"
+        taken: !cel "[steps.taken.result.status, steps.taken.result.headers['content-type'].startsWith('application/problem+json'), steps.taken.result.body.code, steps.taken.result.body.detail]"
+        invalid: !cel "[steps.invalid.result.status, steps.invalid.result.body.code, steps.invalid.result.body.data.issues.map(i, [i.pointer, i.keyword, i.params.code, i.params.message != ''])]"
+        badSelector: !cel "[steps.badSelector.result.status, steps.badSelector.result.body.code, steps.badSelector.result.body.data.issues.map(i, [i.pointer, i.keyword])]"
+        invalidStored: !cel "[steps.invalidStored.result.status, steps.invalidStored.result.body.code, steps.invalidStored.result.body.detail]"
+        read: !cel "[steps.read.result.status, steps.read.result.headers.etag, steps.read.result.body.definition]"
+        patched: !cel "[steps.patched.result.status, steps.patched.result.headers.etag, steps.patched.result.body.definition]"
+        rescheduled: !cel "[steps.rescheduled.result.status, steps.rescheduled.result.headers.etag, steps.rescheduled.result.body.definition.maxDepth, steps.rescheduled.result.body.definition.maxPages]"
+        hourly: !cel "[steps.hourly.result.status, steps.hourly.result.headers.etag, steps.hourly.result.body.definition.schedule, steps.hourly.result.body.definition.maxDepth]"
+        renamed: !cel "[steps.renamed.result.status, steps.renamed.result.body.code, steps.renamed.result.body.data.issues.map(i, [i.pointer, i.keyword, i.params])]"
+        stale: !cel "[steps.stale.result.status, steps.stale.result.body.code, steps.stale.result.body.detail != '']"
+        cleared: !cel "[steps.cleared.result.status, steps.cleared.result.body.code, steps.cleared.result.body.data.issues]"
+        afterStale: !cel "[steps.afterStale.result.body.latestRevision, steps.afterStale.result.body.definition.maxDepth]"
+        first: !cel "[steps.first.result.body.revision, steps.first.result.body.definition.schedule]"
+        staleDelete: !cel "[steps.staleDelete.result.status, steps.staleDelete.result.body.code]"
+        switched: !cel "[steps.activated.result.status, steps.disabled.result.status, steps.startDisabled.result.status, steps.startDisabled.result.body.code, steps.startDisabled.result.body.detail, steps.enabled.result.status]"
+        started: !cel "[steps.started.result.status, steps.started.result.body.run.startsWith('run_')]"
+        state: !cel "[steps.state.result.body.enabled, steps.state.result.body.activeRevision, steps.state.result.body.currentRun != null]"
+        revisions: !cel "[steps.revisions.result.body.total, steps.revisions.result.body.rows.map(r, [r.site, r.revision, r.savedBy]), steps.revisions.result.body.next != null]"
+        chosenRevisions: !cel "[steps.chosenRevisions.result.body.total, steps.chosenRevisions.result.body.rows.map(r, r.revision), steps.chosenRevisions.result.body.next]"
+        proposedWithActor: !cel "[steps.proposedWithActor.result.status, steps.proposedWithActor.result.body.code, steps.proposedWithActor.result.body.data.issues.map(i, [i.pointer, i.keyword, i.params])]"
+        noSite: !cel "[steps.noSite.result.status, steps.noSite.result.body.code, steps.noSite.result.body.data.issues.map(i, [i.pointer, i.keyword])]"
+        handlers: !cel "[steps.handlers.result.body, steps.chosenHandlers.result.body, steps.credentials.result.body]"
+        json: !cel "[steps.parsed.result.body, steps.unparsed.result.status, steps.unparsed.result.body.data.issues, steps.formatted.result.body.text]"
+        deleted: !cel "[steps.deleted.result.status, steps.gone.result.status, steps.gone.result.body.code, steps.gone.result.body.detail]"
+      expected:
+        created: [201, '"1"', blog, 1, [draft]]
+        taken: [409, true, ERR_CRAWL_REVISION_CONFLICT, "A site named blog already exists, or has changed since it was read. Creating a site: choose another name, or edit that site. Editing it: reload it and apply your change again."]
+        invalid: [400, ERR_CRAWL_SITE_INVALID, [[/body/pageTypes/0/handler, invalid, UNRESOLVED_REFERENCE, true]]]
+        badSelector: [400, ERR_INPUT_INVALID, [[/body/links/selector, format]]]
+        invalidStored: [404, ERR_CRAWL_SITE_NOT_FOUND, There is no site named journal. Check the name in the site list.]
+        read:
+          - 200
+          - '"1"'
+          - { name: blog, seeds: { urls: ["https://blog.acme.example/"] }, maxPages: 50, schedule: { every: 3600s } }
+        patched:
+          - 200
+          - '"2"'
+          - { name: blog, seeds: { urls: ["https://blog.acme.example/"] }, maxPages: 10, scope: { hosts: [blog.acme.example] } }
+        rescheduled: [200, '"3"', 3, 10]
+        hourly: [200, '"4"', { every: 3600s }, 3]
+        renamed: [400, ERR_INPUT_INVALID, [[/body/name, additionalProperties, { additionalProperty: name }]]]
+        stale: [412, ERR_CRAWL_REVISION_CONFLICT, true]
+        cleared: [400, ERR_INPUT_INVALID, [{ pointer: /body/seeds, keyword: required, params: { missingProperty: seeds } }]]
+        afterStale: [4, 3]
+        first: [1, { every: 3600s }]
+        staleDelete: [412, ERR_CRAWL_REVISION_CONFLICT]
+        switched: [204, 204, 409, ERR_CRAWL_SITE_DISABLED, "Site blog is disabled. Enable it, then start the run again.", 204]
+        started: [201, true]
+        state: [true, 3, true]
+        revisions: [4, [[blog, 4, { kind: system, id: ui }]], true]
+        chosenRevisions: [1, [2], null]
+        proposedWithActor: [400, ERR_INPUT_INVALID, [[/body/actor, additionalProperties, { additionalProperty: actor }]]]
+        noSite: [400, ERR_INPUT_INVALID, [[/query/site, required]]]
+        handlers:
+          - rows: [{ key: article, record: { type: object, required: [title], properties: { title: { type: string } } } }]
+            total: 1
+            next: null
+          - { rows: [], total: 0, next: null }
+          - { rows: [], total: 0, next: null }
+        json: [{ value: { instructions: Articles only. } }, 400, [{ pointer: /body/text, keyword: invalid, params: {} }], '{"instructions":"Articles only."}']
+        deleted: [204, 404, ERR_CRAWL_SITE_NOT_FOUND, There is no site named blog. Check the name in the site list.]

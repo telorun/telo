@@ -10,6 +10,17 @@ const MONEY = {
   description: "an amount in the smallest unit",
 };
 
+describe("the macro listing", () => {
+  it("lists every macro the environment expands, the optional library's only where optional types are on", () => {
+    const forms = (environment: CelEnvironment) =>
+      environment.definitions().macros.map((macro) => `${macro.namespace ? `${macro.namespace}.` : ""}${macro.name}/${macro.arity}`);
+    const optional = ["optMap/2", "optFlatMap/2"];
+    const withOptional = forms(new CelEnvironment({ enableOptionalTypes: true }));
+    expect(withOptional).toEqual(expect.arrayContaining([...optional, "transformMapEntry/4", "has/1", "cel.bind/3"]));
+    expect(forms(new CelEnvironment())).toEqual(withOptional.filter((form) => !optional.includes(form)));
+  });
+});
+
 describe("registration", () => {
   it("registers a function, overrides one signature exactly, and removes one", () => {
     const environment = new CelEnvironment();

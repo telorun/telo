@@ -1,0 +1,125 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPostgresOwnTable
+  version: 1.0.0
+  description: |
+    An application declaring its own PostgreSQL schema and table beside the crawl stack keeps both in
+    one database: the crawl stack's tables and the application's own table coexist, and each schema keeps its own migration ledger.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Crawl: ../../../crawl
+  CrawlStore:
+    source: ../..
+    resources: { connection: !ref db }
+  Postgres: ../../../postgres
+  Sql: ../../../sql
+  Server: ../../../http-server
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref CrawlStore.stack
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Table
+metadata: { name: notes }
+table: notes
+columns: { id: { type: text, primaryKey: true }, body: { type: text, nullable: false } }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref notes]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: TestBot/1.0
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: insert
+          invoke: { kind: Sql.Command, connection: !ref db }
+          inputs:
+            sql: !sql >-
+              INSERT INTO notes (id, body) VALUES (${{ inputs.page.url.path }}, 'seen')
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>home</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawled
+    invoke: !ref crawl
+    inputs: { name: local }
+  - name: notesRows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT id, body FROM notes ORDER BY id"
+  - name: tables
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' ORDER BY table_name
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        crawled: !cel "[steps.crawled.result.handled, steps.crawled.result.crawled]"
+        notes: !cel "steps.notesRows.result.rows"
+        tables: !cel "steps.tables.result.rows.map(r, r.table_name)"
+      expected:
+        crawled: [1, 1]
+        notes: [{ id: /, body: seen }]
+        tables: [crawl_frontier, crawl_sites, crawl_state, notes, telo_schema_crawl_migrations, telo_schema_crawl_tombstones, telo_schema_crawl_versions, telo_schema_migrations, telo_schema_tombstones, telo_schema_versions]

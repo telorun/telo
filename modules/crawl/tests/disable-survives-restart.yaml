@@ -1,0 +1,68 @@
+kind: Telo.Application
+metadata:
+  name: CrawlDisableSurvivesRestart
+  version: 1.0.0
+  description: >-
+    A declared site disabled by the application declaring it stays disabled when
+    that application boots again over the same store: its declared claim never
+    turns it back on, and a run of it is refused.
+imports:
+  App: ../../app
+  Run: ../../run
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+# One boot, then the next once it exited.
+targets:
+  - !ref disabling
+  - !ref awaitDisabling
+  - !ref verifying
+  - !ref awaitVerifying
+  - !ref test
+---
+# A directory of its own per execution. Each boot is handed the same store
+# inside it, as a restarted application is: one after the other, never both.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-restart-' + uuidv4())"
+---
+kind: App.Instance
+metadata: { name: disabling }
+source: ./__fixtures__/declared-site-boot/telo.yaml
+variables: { mode: disable }
+needs: { store: { path: !cel "resources.scratch.path.joinPath('store')" } }
+---
+kind: Run.Loop
+metadata: { name: awaitDisabling }
+condition: !cel "resources.disabling.status.exitCode == null"
+maxIterations: 1000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: App.Instance
+metadata: { name: verifying }
+source: ./__fixtures__/declared-site-boot/telo.yaml
+variables: { mode: verify }
+needs: { store: { path: !cel "resources.scratch.path.joinPath('store')" } }
+---
+kind: Run.Loop
+metadata: { name: awaitVerifying }
+condition: !cel "resources.verifying.status.exitCode == null"
+maxIterations: 1000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[resources.disabling.status.exitCode, resources.verifying.status.exitCode]"
+      expected: [0, 0]

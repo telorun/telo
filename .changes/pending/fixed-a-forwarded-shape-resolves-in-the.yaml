@@ -1,0 +1,5 @@
+units:
+  kernel: Fixed
+body: A forwarded shape resolves in the right scope and the kernel root no longer
+  over-narrows a kind, so an app that passes telo check no longer fails at boot on
+  either.

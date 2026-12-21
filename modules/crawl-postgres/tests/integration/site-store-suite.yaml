@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPostgresSiteStoreSuite
+  version: 1.0.0
+  description: |
+    The site store contract suite on the ready `sites` store of one `CrawlPostgres`
+    import, its table created by the exported `stack`, against a real PostgreSQL.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  CrawlStore:
+    source: ../..
+    resources: { connection: !ref db }
+  Suite:
+    source: ../../../crawl/tests/__fixtures__/site-store-suite
+    resources: { store: !ref CrawlStore.sites }
+  Postgres: ../../../postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref CrawlStore.stack
+  - !ref Suite.suite
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess

@@ -1,12 +1,21 @@
 import catalog from "../../media-types.json" with { type: "json" };
+import { zipEntryNames } from "./zip-entry-names.js";
 
 /** One run of bytes a signature expects: at one offset, or anywhere inside a
  *  window `[start, end)` of the leading bytes. */
-interface SignaturePart {
+interface ByteRun {
   readonly start: number;
   readonly end: number;
   readonly bytes: Uint8Array;
 }
+
+/** A ZIP entry a signature expects among the leading ones: a whole name, or its
+ *  beginning. */
+interface ZipEntryPart {
+  readonly zipEntry: { readonly name?: string; readonly prefix?: string };
+}
+
+type SignaturePart = ByteRun | ZipEntryPart;
 
 /** A type the leading bytes can prove: any one alternative, every part of it. */
 interface ProvableType {
@@ -14,9 +23,16 @@ interface ProvableType {
   readonly alternatives: readonly (readonly SignaturePart[])[];
 }
 
+interface CatalogPart {
+  offset?: number;
+  within?: number[];
+  hex?: string;
+  zipEntry?: { name?: string; prefix?: string };
+}
+
 interface CatalogEntry {
   mediaType: string;
-  signatures?: { offset?: number; within?: number[]; hex: string }[][];
+  signatures?: CatalogPart[][];
   container?: string;
 }
 
@@ -30,7 +46,17 @@ export const UNKNOWN: string = catalog.unknown;
 
 export const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
 
-const provable: ProvableType[] = entries.flatMap((entry) =>
+/** A type built on a container → that container. */
+const containerOf = new Map<string, string>(
+  entries.flatMap((entry) => (entry.container ? [[entry.mediaType, entry.container]] : [])),
+);
+
+/** Types built on a container come first: their bytes prove the container too,
+ *  and the more specific answer wins. */
+const provable: ProvableType[] = [
+  ...entries.filter((entry) => entry.container !== undefined),
+  ...entries.filter((entry) => entry.container === undefined),
+].flatMap((entry) =>
   entry.signatures === undefined
     ? []
     : [
@@ -43,14 +69,21 @@ const provable: ProvableType[] = entries.flatMap((entry) =>
       ],
 );
 
-/** Reads one data-file run; a run with both or neither of `offset` and `within`,
- *  or a malformed window, is a defect in the data file and fails at load. */
+/** Reads one data-file part; a ZIP entry naming both or neither of `name` and
+ *  `prefix`, a run with both or neither of `offset` and `within`, or a malformed
+ *  window, is a defect in the data file and fails at load. */
 function signaturePart(
   mediaType: string,
-  { offset, within, hex }: { offset?: number; within?: number[]; hex: string },
+  { offset, within, hex = "", zipEntry }: CatalogPart,
 ): SignaturePart {
-  const bytes = Buffer.from(hex, "hex");
   const where = `media-types.json: ${mediaType}`;
+  if (zipEntry !== undefined) {
+    if (!zipEntry.name === !zipEntry.prefix) {
+      throw new Error(`${where}: a "zipEntry" declares exactly one of "name" and "prefix"`);
+    }
+    return { zipEntry };
+  }
+  const bytes = Buffer.from(hex, "hex");
   if (bytes.byteLength === 0 || bytes.byteLength * 2 !== hex.length) {
     throw new Error(`${where}: "hex" must be a non-empty run of whole bytes`);
   }
@@ -77,11 +110,7 @@ function signaturePart(
   return { start, end, bytes };
 }
 
-/** A recognised type → the type whose signature vouches for it: itself, or the
- *  container it is built on. */
-const vouchedBy = new Map<string, string>(
-  entries.map((entry) => [entry.mediaType, entry.container ?? entry.mediaType]),
-);
+const recognised = new Set(entries.map((entry) => entry.mediaType));
 
 export interface Detection {
   mediaType: string;
@@ -90,8 +119,15 @@ export interface Detection {
 
 /** The type the leading bytes prove, if any. */
 export function provenType(leading: Uint8Array): string | undefined {
+  let names: string[] | undefined;
+  const entryHolds = ({ zipEntry: { name, prefix } }: ZipEntryPart) =>
+    (names ??= zipEntryNames(leading)).some((entry) =>
+      name === undefined ? entry.startsWith(prefix!) : entry === name,
+    );
   return provable.find(({ alternatives }) =>
-    alternatives.some((parts) => parts.every((part) => holds(leading, part))),
+    alternatives.some((parts) =>
+      parts.every((part) => ("zipEntry" in part ? entryHolds(part) : holds(leading, part))),
+    ),
   )?.mediaType;
 }
 
@@ -110,19 +146,21 @@ export function detect(leading: Uint8Array, claim: string | undefined): Detectio
   if (declared === undefined || declared === UNKNOWN) {
     return { mediaType: proven ?? UNKNOWN, mislabelled: false };
   }
-  const voucher = vouchedBy.get(declared);
   if (proven === undefined) {
     // A declared type the set could have proven, and did not.
-    return voucher === undefined
-      ? { mediaType: declared, mislabelled: false }
-      : { mediaType: UNKNOWN, mislabelled: true };
+    return recognised.has(declared)
+      ? { mediaType: UNKNOWN, mislabelled: true }
+      : { mediaType: declared, mislabelled: false };
   }
-  return proven === voucher
-    ? { mediaType: declared, mislabelled: false }
-    : { mediaType: proven, mislabelled: true };
+  // A type and its container do not contradict each other: the more specific of
+  // the two is the answer.
+  if (proven === declared || containerOf.get(declared) === proven) {
+    return { mediaType: declared, mislabelled: false };
+  }
+  return { mediaType: proven, mislabelled: containerOf.get(proven) !== declared };
 }
 
-function holds(leading: Uint8Array, { start, end, bytes }: SignaturePart): boolean {
+function holds(leading: Uint8Array, { start, end, bytes }: ByteRun): boolean {
   const last = Math.min(end, leading.byteLength) - bytes.byteLength;
   for (let at = start; at <= last; at++) {
     if (bytes.every((byte, index) => leading[at + index] === byte)) return true;

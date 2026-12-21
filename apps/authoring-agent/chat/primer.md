@@ -123,7 +123,8 @@ change further down (`KIND_ROLE_MISSING` if it reaches none). The roles are a
 CLOSED set:
 `Telo.Operation` (invoke(inputs): called, answers outputs), `Telo.Task` (run,
 one-shot), `Telo.Service` (init + run, long-lived, never called),
-`Telo.Provider` (init, optional provide() of a value; no run),
+`Telo.Provider` (init, optional provide() of a value; no run; every field
+evaluated at creation except those its kind marks `x-telo-eval: runtime`),
 `Telo.Component` (invoke(inputs): a drawn part — page, pane, field, column —
 its holder places and calls; never a step, a boot target or a request handler),
 `Telo.Mount` (mounted into a service), `Telo.Type` (pure schema),
@@ -271,6 +272,12 @@ A route's `request.schema` may name a declared shape instead of repeating it
 imports of the module that wrote the route: the request is typed, validated
 and decoded through the shape — a `Telo.Duration` in it sent as `"300s"`
 arrives as a duration — and the OpenAPI document lists the shape once.
+Every declared part (`body`, `query`, `params`, `headers`, `cookies`) is
+judged by the runtime's own validator, so a Telo format (`format:
+css-selector`) holds there as in a manifest and each `default:` the request
+leaves out is filled. Query, path, header and cookie values are text: each is
+read into its declared type (`?limit=5` at `type: integer` is `5`, `?a=x` at
+`type: array` is `["x"]`), while a JSON body is never converted.
 
 A SHAPE a kind's `schema:` describes can be declared once and referenced,
 which is how a recursive or reused vocabulary is written — a document node
@@ -316,6 +323,14 @@ In a `oneOf` / `anyOf`, a property two branches declare carries the same
 differ): an accessor `text` in one branch and a plain `text` in another, or a
 region on `children` in one branch and none in another, is
 `EVAL_MODE_BRANCH_CONFLICT` — give the other meaning another name.
+
+A FIELD ITS CONTROLLER EVALUATES ON EACH OCCASION (a dead-letter hook's inputs,
+a link condition) is `x-telo-eval: runtime`, with an `x-telo-context` naming
+what it reads; it is never evaluated at creation, in any role — a provider's
+too — and the controller expands it with `ctx.expandValue(value, bindings)`.
+The mark covers exactly that field's subtree: a field beside it, and an
+expression written above it, are evaluated at creation, where a region's
+binding does not exist (`CEL_UNKNOWN_IDENTIFIER`).
 
 A FIELD WHOSE CEL A CONSUMER OUTSIDE THE KERNEL EVALUATES (a page's conditions,
 column values, request bodies, which the browser runs) is
@@ -420,7 +435,7 @@ of the target in the sibling slot `slot`; a `from` the output does not declare,
 or may lack where the member is required, is a mismatch too; one
 that cannot fit is `CONTRACT_INPUTS_MISMATCH` at the source; a stream is compared
 by its `of:` item (a list-or-stream member by its stream branch). The member is
-one the holder passes (its controller hands the output over in `holderInputs`):
+one the holder passes where the source slot beside it holds a value (its controller hands the output over in `holderInputs`):
 the author's `inputs:` map leaves it out, and writing it is `CONTRACT_INPUTS_MISMATCH`.
 `slot` must point at a sibling reference slot and `from` be a JSON Pointer
 (`X_TELO_REF_INVALID_OUTPUT_TO`);
@@ -449,6 +464,9 @@ A tree-shaped value (a query, a projection) says what its result looks like with
 `x-telo-synthesized-schema` on each node shape — `{ from: 0/expr }`,
 `{ pick: { from: 0/expr }, names: { at: 0/by } }`, `omit`, `add`, `merge`,
 `either`, `cases`, `stringify` (every property as text, a text-only one kept),
+`mergePatch` (an RFC 7396 merge-patch body of an object: every member optional
+and its own patch or `null`, lists and leaves whole — type a `PATCH` body as a
+`Telo.Type` whose root is `{ mergePatch: { schema: { $ref: … } } }`),
 pointers relative to the node's value, `{ from: 0/source/inputType }` reading
 the contract the referenced resource resolves to — and a contract node
 `x-telo-value-schema-from: /expr` is typed from it; `x-telo-property-name-of:
@@ -1453,8 +1471,12 @@ chain, its declared type and the slot: `reads 'variables.flag', declared
 shapes apart (`type(c) == list ? … : …`, `u.k == 'a' ? u.p : 0`); a plain read is
 `CEL_UNKNOWN_FIELD` naming `.?m`. `.?m` answers an optional: unwrap it with
 `.orValue(default)`, or `.value()` where it is known to be present. A comprehension
-reads a list or a map (`map` also takes a filter: `xs.map(x, x > 0, x * 2)`), and
-`string(x)` over a `T | null` value is refused — guard it. A member read off a
+reads a list or a map (`map` also takes a filter: `xs.map(x, x > 0, x * 2)`; the
+two-variable forms bind (index, element) or (key, value): `all`, `exists`,
+`existsOne`, `transformList`, `transformMap` and `transformMapEntry`, which turns a
+list into a map: `rows.transformMapEntry(i, r, {r.name: r.value})`);
+`mergePatch(current, patch)` (core) applies an RFC 7396 merge patch: recursive, a
+`null` member removes, a list replaces; and `string(x)` over a `T | null` value is refused — guard it. A member read off a
 `Telo.Stream` is refused: hand the stream to a step that consumes it. In a
 `Telo.Import`'s `variables:` / `secrets:`, `resources` and `ports` are not in scope
 (`CEL_UNKNOWN_IDENTIFIER`): an import's inputs are configuration, evaluated before
@@ -2230,10 +2252,12 @@ import it as `Queue` and every kind below reads `Queue.<Kind>`. (The SQL
 modules' own docs import `queue` as `Queues` and the ENGINE as `Queue` — when
 you copy from them, keep one alias per module.) Kinds:
 `Queue.Worker` (a Service — list it in `targets:`), `Queue.Enqueue` /
-`Queue.EnqueueMany`, `Queue.Stats`, and on an addressable queue (every SQL one)
-`Queue.Status` / `List` / `Cancel` / `Requeue`; `Queue.Drain` (a task: the
-worker's delivery rules until nothing is pending, scheduled or running, then it
-returns — a one-shot job or a test); `defer` on `Queue.Worker` / `Queue.Drain`
+`Queue.EnqueueMany`, `Queue.Stats` (takes `{ idPrefix?, limit? }`), and on an
+addressable queue (every SQL one) `Queue.Status` / `Cancel` / `Requeue` and
+`Queue.List` (takes `idPrefix`); `Queue.Drain` is an operation running the
+worker's delivery rules until nothing is pending, scheduled or running, answering
+its counts — its input `idPrefix` scopes it, while `Queue.Worker` takes `idPrefix`
+as a field; `defer` on `Queue.Worker` / `Queue.Drain`
 (a CEL value over `result`, `message`, `delivery`: a duration or instant makes
 the message visible again then, without counting an attempt, null completes
 it); `Queue.TransactionalEnqueue` /
@@ -2429,7 +2453,7 @@ permission catalog, a flag set) while a computed value stays a question answered
 time is annotated `x-telo-known-values: { keysOf: <JSON Pointer>, description?: <JSON
 Pointer> }`. `keysOf` is an absolute RFC 6901 pointer from the root of the declaration
 holding the annotation (the resource for a kind's `schema:`, the callee for its input
-contract) to a map, crossing reference slots on the way; the member names are the known
+contract) to a map, crossing reference slots on the way (into every kind the slot's kind admits — a map only some of them declare is accepted, and one without it checks nothing); the member names are the known
 values. `description` points from each member's value to its description. A literal
 outside the names is `VALUE_UNKNOWN` (`"notes.raed" is not one of notes.read,
 notes.write.`); a `!cel` value is never refused, a pointer that cannot be followed checks
@@ -2699,7 +2723,11 @@ through the route's `inputs:` — there is no ambient locale, and `values` a map
 for its placeholders and plural selectors. Choose a message by a value with a CEL
 map of literal calls,
 `{'A': I18n.translate('…', lang), 'B': I18n.translate('…', lang)}[?code].orValue(I18n.translate('…', lang))`
-— never a computed text.
+— never a computed text. A text that arrives at run time — a failure's
+`displayMessage` record — is shown with `I18n.translateRecord(record, lang?, values?)`:
+pass `request.lang` (null or omitted is the application's `lang:`) and the
+failure's `data` as `values`; a record an expression produced is formatted as
+written, never translated.
 
 ## Typing a collection of entries — schema projections
 
@@ -3191,25 +3219,89 @@ detected); `robots` (`Robots.Fetch` of any URL on the site plus `userAgent`,
 optional `client`, `timeout`, `retry`; `Robots.Parse`, and the CEL functions
 `Robots.allows(rules, userAgent, url)` and `Robots.crawlDelay(rules, userAgent)`).
 
-`Crawl.Crawler` (module `crawl`, a task) crawls until the site is covered
-and returns the counts: `frontier` and `state` (take them from `crawl-sqlite`,
-on a `Telo.DurableDirectory` need `store`, or `crawl-postgres`, on a connection
-input — each exports `frontier`, `state` and `stack`; list `!ref
-CrawlStore.stack` in `targets:` before the crawler), `userAgent` (required),
-`seeds` `{ urls, sitemaps, sitemapsFromRobots }`, `scope`, `maxDepth`,
-`maxPages`, `politeness` `{ delay, concurrency }` per host across replicas,
-`links.follow` (CEL over `link`, a `Telo.Url`), `handler` + `inputs` (CEL over
-`page`: `id`, `url`, `status`, `mediaType`, `body`, `document`, `depth`, …;
-delivery is at least once, so write by `page.id`), `timeout`, `retry`. It
-fetches with `maxRedirects: 0`: a redirect is outcome `redirected` and its
-target is crawled through `scope`. `page.document` is non-null while every
-`mediaTypes` entry is HTML. Resume with the same `run` input, recrawl changes
-with a new one. While it runs `resources.<name>.status` holds the counts
-(`handled`, `unchanged`, `skipped`, `disallowed`, `httpError`, `redirected`,
-`limited`, `failed`). Its rule failures are `RESOURCE_RULE_VIOLATED` naming the
-code; `ERR_CRAWL_FETCH_FAILED` wraps only the two network codes, and an
-unreachable robots.txt fails the page with `ERR_CRAWL_ROBOTS_UNREACHABLE`
-(retried under `retry`, then dead-lettered as `failed`).
+`Crawl.Crawler` (module `crawl`) is a `Telo.Provider` holding what every site
+shares — never in `targets:`, never invoked: `name` (its durable identity in the
+site store), `frontier`, `state` and `sites` (take all three from
+`crawl-sqlite`, on a `Telo.DurableDirectory` need `store`, or `crawl-postgres`,
+on a connection input — each exports `frontier`, `state`, `sites` and `stack`;
+list `!ref CrawlStore.stack` in `targets:`), `userAgent` (required),
+`politeness` `{ delay, concurrency }` (the floor every host gets), `fetch`,
+`statuses`, `maxBodyBytes`, `maxLinksPerPage`, `concurrency`, `timeout`,
+`retry`, `onDead`, `runHistoryLimit`. Each website is a `Crawl.Site` naming it
+(`crawler: !ref crawler`, `name` unique per crawler): `seeds`
+`{ urls, sitemaps, sitemapsFromRobots }`, `scope`, `maxDepth`, `maxPages`,
+`politeness` (only tightens the crawler's), `links` `{ selector, follow,
+filter, inputs, maxFilterCalls }` (`follow` CEL over `link`, a `Telo.Url`,
+`page` and `pageType`; `filter` a `Telo.Operation` given `links`
+(`Crawl.Link[]`) plus the keys of `inputs` and answering `{ follow: [url] }`,
+never given the page, called only for links with no saved decision and at
+most `maxFilterCalls` times a run; a failing filter dead-letters the page as
+`ERR_CRAWL_LINK_FILTER_FAILED`), `client` (the `Http.Client` the site is
+fetched through, with its proxy; else the crawler's `fetch.client`),
+`credential` (an `Http.Credential` replacing the client's own),
+`schedule.every` and `pageTypes` — an ordered list, first match wins, each
+`{ name, match: { urls, selector, when }, extract?, handler? }`: `handler` is a
+`Telo.Operation` whose `inputType` takes `page` (`$ref: "telo:Crawl/Page"`:
+`id`, `site`, `pageType`, `url`, `document`, `depth`, …; delivery is at least
+once, so write by `page.id`), and `record` too when `extract` (an inline
+`Html.Extraction`) is given — `telo check` holds the extraction's fields to that
+`record`. Only HTML is a page; another response is a file, identified from
+its first 4 KiB and kept per site — `Crawl.ListFiles` (`crawler:`; `{ name,
+mediaTypes?, gone?, cursor?, limit? }` → `{ files, total, next? }`, `mediaTypes`
+taking ranges like `image/*`) lists them as `Crawl.File`. Run a
+site with a named `Crawl.CrawlSite` (`crawler:`; invoke with `inputs: { name }`,
+answers the run's counts) or in the background with a `Crawl.Worker`
+(`crawler:`, in `targets:`), which starts runs as `schedule.every` makes them
+due; `Crawl.StartRun` (`inputs: { name }` → `{ run }`) asks for one now. A
+redirect is outcome `redirected` and its target is crawled through `scope`.
+Rule failures are `RESOURCE_RULE_VIOLATED` naming the code
+(`CRAWL_SEEDS_EMPTY`, `CRAWL_SITE_NAME_DUPLICATE`, `CRAWL_NAME_DUPLICATE`, …);
+`ERR_CRAWL_FETCH_FAILED` wraps the two network codes and a proxy failure
+(`reason: proxy`), and an unreachable robots.txt fails the page with
+`ERR_CRAWL_ROBOTS_UNREACHABLE` (retried under `retry`, then dead-lettered as
+`failed`). Every slot a frontier delivery dispatches (handlers, filters,
+credentials) may not park: `Durable.Sleep` there is
+`ZONE_REQUIREMENT_UNSATISFIED`. Screens managing sites are `crawl-ui`: mount a
+`CrawlUi.Api` (`crawler:` a crawler, or a `Crawl.RemoteCrawler` over the crawler
+application's store) and place `{ kind: CrawlUi.Admin, api, basePath }` on a page.
+
+SAVED SITES: the same site is also data, a `Crawl.SiteDefinition`, saved while
+the app runs. `Crawl.Crawler` then lists the keys a saved site may name —
+`handlers`, `linkFilters`, `credentials`, `clients`, `proposers` — and a
+definition writes the key where a declared site writes a `!ref` (`handler:
+article`, `links.filter: noise`, `client: residential`), `extract: { fields }`
+for an extraction and its CEL (`links.follow`, `match.when`) as a string.
+`Crawl.SaveSite` (`{ actor, site, expectedRevision? }` → `{ site, revision,
+changed }`; without `expectedRevision` it only creates) stores an immutable
+revision, judged as `telo check` judges a declared site and refused as
+`ERR_CRAWL_SITE_INVALID` with `data.issues`; `Crawl.ActivateSite` (`{ actor,
+name, revision }`) makes a revision the one runs use, `Crawl.SetSiteEnabled`,
+`Crawl.DeleteSite`, `Crawl.GetSite`, `ListSites`, `ListRevisions`, `ListRuns`,
+`GetRun` read and change them; a site a running application declares cannot be
+activated or deleted (`ERR_CRAWL_SITE_READ_ONLY`), and other applications save
+drafts only. `Crawl.Preview` (`{ site, samples | urls }`)
+runs a draft on real pages and writes nothing. A site's `review` lists `draft`,
+`invalid`, `extractionFailing`.
+LINK FILTER: `links.filter` is the chain's last tier, called only for links
+`scope`, `follow`, `maxDepth` and `maxLinksPerPage` kept and no saved decision
+covers; `CrawlAi.LinkFilter` (`model`, `retry`; instructions in `links.inputs`)
+makes it a model's judgement over any `Ai` model provider, never a module per
+provider.
+PROPOSER: `Crawl.ProposeSite` (`{ actor, proposer, site, instructions,
+handlers, samples?, repairs? }`) asks a proposer — `CrawlAi.SiteProposer`
+(`model`, `retry`), or any operation fitting the `proposers` slot — for page
+types and selectors, verifies the candidate on sampled pages and saves a passing
+one as a DRAFT, never active (`ERR_CRAWL_PROPOSAL_UNVERIFIED` otherwise).
+TWO APPLICATIONS: the crawler application holds handlers, secrets, proxies and
+model keys and runs a `Crawl.Worker`; the managing one declares a
+`Crawl.RemoteCrawler { name, sites }` of the same `name` over the same store and
+calls the site operations (only the crawler application targets the store's
+`stack`; until it has booted, calls fail `ERR_CRAWL_STORE_UNAVAILABLE` with
+`reason: tableMissing`), `Crawl.StartPreview` / `StartProposal` queue what
+`Preview` / `ProposeSite` (which need the crawler itself) run. A saved site is
+judged against every live catalog the crawler builds publish
+(`ERR_CRAWL_CATALOG_UNAVAILABLE` until one has run). Failures of a run are
+grouped records with a `displayMessage`; show one with `I18n.translateRecord`.
 
 Sanitize untrusted markup with a preset — `invoke: !ref Html.basicFormatting`
 (also `Html.stripAll`, `Html.richContent`) — or a literal `Html.SafeTree` policy
@@ -3367,8 +3459,10 @@ call. Only a literal that is not text is CONTRACT_INPUTS_MISMATCH.
 
 The recognised set is closed: `image/png`, `image/jpeg`, `image/gif`,
 `image/webp`, `application/pdf`, `application/zip`, and the Office Open XML
-types for `.docx`, `.xlsx` and `.pptx`, which are vouched for only as far as
-their ZIP container — any ZIP declared as a `.docx` is reported as that type.
+types for `.docx`, `.xlsx` and `.pptx` and the OpenDocument types (`.odt`,
+`.ods`, `.odp`, `.odg`), each proved from the ZIP entries within the first
+4 KiB — a DOCX sent as `application/zip` is reported as a DOCX; one whose
+entries lie past the window is vouched for only as far as its ZIP container.
 The rule:
 
   - nothing declared (or not a media type): `mediaType` is what the bytes prove, else
@@ -3821,6 +3915,12 @@ wrapper" resource around `Http.Request`. Authentication attaches to the CLIENT:
   baseUrl: https://sheets.googleapis.com/v4
   credential: !ref googleAuth
 
+`proxy: { url, username?, password?, noProxy? }` on an `Http.Client` (also
+`OpenAI.Client` and `Anthropic.Client`) sends its requests through an HTTP
+proxy, tunnelling `https`; a refusal is `ERR_HTTP_PROXY_FAILED` naming the
+setting to fix. A module author sends through a client with its `send(request,
+options, invokeCtx)` (`@telorun/http-client`), never its transport.
+
 Every `Http.Request` through that client is then authenticated by construction,
 and there is no unauthenticated inner resource for anything to invoke and bypass
 it with. `credential:` takes any kind extending the `Http.Credential` abstract
@@ -4094,8 +4194,8 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   host (`--no-input`, CI) only logs. It
   never fails the app and never blocks the targets after it. Declare it as a
   NAMED resource and list a step AFTER the server in `targets:` (an inline
-  `invoke: { kind: … }` is not allowed in an Application's `targets:`):
-  `targets: [!ref server, { invoke: !ref openBrowser, inputs: { url: !cel
+  `invoke: { kind: Telo.OpenUrl }` there works too; a bare `{ kind: … }` item
+  does not): `targets: [!ref server, { invoke: !ref openBrowser, inputs: { url: !cel
   "resources.site != null ? resources.site.url :
   resources.server.status.localUrl" } }]` with `kind: Telo.OpenUrl, metadata:
   { name: openBrowser }`, over an optional `Telo.PublicUrl` need named `site`
@@ -5637,7 +5737,7 @@ Where to start:
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
     and edit presses and delete), `Ui.Form` (an object property is entered by a
-    `Ui.ObjectField` as a nested record over its own `model` and `fields`, a map by a `Ui.KeyValueField` as key–value rows, a file or several by a `Ui.FileField` — `display: button | dropzone`, `mediaTypes` (`text/csv`, `image/*`; never `.csv`) and `maxBytes` checked in the browser, one file or a list by the model's property being a byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or an array of them, never a `multiple` key; a file dropped anywhere on the window reaches the page's field; a `Ui.Mutation` whose input holds a file is sent as `multipart/form-data` automatically (one part per file, named by the property), a file is never kept in the address or a `state` store and never sits in `pathParams` / `queryParams`, a nested file is `SCHEMA_NOT_SERIALIZABLE`, the route's `maxBodyBytes` and the decoder's limits are set by hand at least as high as the field's), `Ui.Filters` (a filter bar over the listings
+    `Ui.ObjectField` as a nested record over its own `model` and `fields`, a list or a map of records by a `Ui.RepeaterField` (`model` the row shape, `fields`, `groups` as on an object field; rows added, removed and moved, a map's rows also entering a key checked against `propertyNames`, each row sent whole with the members no nested field enters kept as read; a repeater may sit in a row), a map by a `Ui.KeyValueField` as key–value rows, a file or several by a `Ui.FileField` — `display: button | dropzone`, `mediaTypes` (`text/csv`, `image/*`; never `.csv`) and `maxBytes` checked in the browser, one file or a list by the model's property being a byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or an array of them, never a `multiple` key; a file dropped anywhere on the window reaches the page's field; a `Ui.Mutation` whose input holds a file is sent as `multipart/form-data` automatically (one part per file, named by the property), a file is never kept in the address or a `state` store and never sits in `pathParams` / `queryParams`, a nested file is `SCHEMA_NOT_SERIALIZABLE`, the route's `maxBodyBytes` and the decoder's limits are set by hand at least as high as the field's), `Ui.Filters` (a filter bar over the listings
     inside it), `Ui.Mutation` (a write declared once — a request to a route — run from a
     button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `query` nodes) and `Ui.View` (a
     node tree placed wherever it is needed), each reading `Telo.JsonSchema`
@@ -6522,7 +6622,7 @@ Every tool result is TEXT, never a JSON document:
     arguments; `exit 1` means the command ran and its work failed. Add
     `-o json` when you want to parse the result. Reach for it when you need a fact about the toolchain
     rather than about a file:
-      - `cel functions` — every CEL function with its signature and CALL FORM.
+      - `cel functions` — every CEL function and macro with its signature and CALL FORM.
         Check here before guessing whether something is `upper(s)` or
         `s.upper()`; the signature's shape IS the call form.
       - `cel eval "<expr>"` — evaluate an expression to see what it returns.

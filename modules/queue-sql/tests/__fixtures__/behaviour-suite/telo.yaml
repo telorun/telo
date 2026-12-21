@@ -56,7 +56,7 @@ resources:
     kind: QueueSql.Queue
     description: Named `shortLived`, retention 50ms, the `jobs` message type. No worker serves it.
 exports:
-  resources: [jobScenarios, groupScenarios, typedValues, invalidBody, inspection, dedupe]
+  resources: [jobScenarios, groupScenarios, typedValues, invalidBody, inspection, dedupe, prefixScope, prefixOrder]
 ---
 kind: Sql.Command
 metadata: { name: write }
@@ -1036,3 +1036,198 @@ steps:
           - { id: u-2, enqueued: true }
           - { id: u-2, enqueued: false }
           - { id: u-3, enqueued: true }
+---
+# Polls the scoped worker's prefix until nothing of it is left, for at most
+# about fifteen seconds.
+kind: Run.Loop
+metadata: { name: awaitWorked }
+condition: !cel >-
+  previous == null || previous.stats.result.pending + previous.stats.result.running > 0
+maxIterations: 600
+steps:
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
+  - name: stats
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sw/ }
+---
+# ------------------------------------------------- id prefixes, on `shortLived`
+# A prefix is exact in code points: beside `sc/` sit an id in another case, the
+# one sorting just before it and the one just after. A scoped count, listing,
+# drain and worker see the prefix's messages alone.
+kind: Run.Sequence
+metadata: { name: prefixScope }
+with:
+  - kind: Queues.Worker
+    metadata: { name: scopedWorker }
+    queue: !ref shortLived
+    idPrefix: sw/
+    timeout: 30s
+    shutdownGrace: 0s
+    invoke: !ref handleJob
+    inputs:
+      messageId: !cel "delivery.messageId"
+      attempt: !cel "delivery.attempt"
+      key: !cel "message.key"
+      behaviour: !cel "message.behaviour"
+    retry: { attempts: 0 }
+targets:
+  - !ref scopedWorker
+steps:
+  - name: batch
+    invoke: { kind: Queues.EnqueueMany, queue: !ref shortLived }
+    inputs:
+      messages:
+        - { id: Sc/1, message: { key: other, behaviour: ok } }
+        - { id: sc.1, message: { key: other, behaviour: ok } }
+        - { id: sc0, message: { key: other, behaviour: ok } }
+        - { id: sc/2, message: { key: two, behaviour: ok } }
+        - { id: sc/1, message: { key: one, behaviour: ok } }
+        - { id: sc/3, message: { key: three, behaviour: ok }, after: 1500ms }
+  - name: all
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/ }
+  - name: reached
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/, limit: 2 }
+  - name: under
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/, limit: 3 }
+  # The bounded age is a lower bound read from at most `limit` rows; the
+  # unbounded one is read after it, so it is never the smaller.
+  - name: boundedAge
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/, limit: 1 }
+  - name: exactAge
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/ }
+  - name: roomyAge
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/, limit: 10 }
+  - name: onlyScheduled
+    invoke: { kind: Queues.Enqueue, queue: !ref shortLived }
+    inputs: { id: only-sched/1, message: { key: later, behaviour: ok }, after: 1h }
+  - name: scheduledAge
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: only-sched/, limit: 1 }
+  - name: firstPage
+    invoke: { kind: Queues.List, queue: !ref shortLived }
+    inputs: { state: pending, idPrefix: sc/, limit: 1 }
+  - name: secondPage
+    invoke: { kind: Queues.List, queue: !ref shortLived }
+    inputs: { state: pending, idPrefix: sc/, limit: 1, cursor: !cel "steps.firstPage.result.next" }
+  - name: drain
+    invoke:
+      kind: Queues.Drain
+      queue: !ref shortLived
+      timeout: 30s
+      invoke: !ref handleJob
+      inputs:
+        messageId: !cel "delivery.messageId"
+        attempt: !cel "delivery.attempt"
+        key: !cel "message.key"
+        behaviour: !cel "message.behaviour"
+      retry: { attempts: 0 }
+    inputs: { idPrefix: sc/ }
+  - name: drained
+    invoke: { kind: Queues.Stats, queue: !ref shortLived }
+    inputs: { idPrefix: sc/ }
+  - name: delivered
+    invoke: !ref read
+    inputs:
+      sql: SELECT message_id FROM queue_deliveries WHERE message_id LIKE 'sc/%' ORDER BY message_id
+  - name: forWorker
+    invoke: { kind: Queues.Enqueue, queue: !ref shortLived }
+    inputs: { id: sw/1, message: { key: worked, behaviour: ok } }
+  - name: worked
+    invoke: !ref awaitWorked
+  - name: untouched
+    invoke: !ref read
+    inputs:
+      sql: >-
+        SELECT message_id, state, attempts FROM queue_messages
+        WHERE queue_name = 'shortLived' AND message_id IN ('Sc/1', 'sc.1', 'sc0')
+        ORDER BY message_id
+  - name: verify
+    invoke: !ref check
+    inputs:
+      actual:
+        all: !cel "[steps.all.result.pending, steps.all.result.scheduled, steps.all.result.exact]"
+        reached: !cel "[steps.reached.result.pending, steps.reached.result.scheduled, steps.reached.result.exact]"
+        under: !cel "[steps.under.result.pending, steps.under.result.scheduled, steps.under.result.exact]"
+        ages: !cel >-
+          [steps.boundedAge.result.exact, steps.boundedAge.result.oldestPendingAge != null,
+           steps.boundedAge.result.oldestPendingAge != null && steps.exactAge.result.oldestPendingAge != null &&
+           steps.boundedAge.result.oldestPendingAge <= steps.exactAge.result.oldestPendingAge,
+           steps.exactAge.result.exact, steps.roomyAge.result.exact, steps.roomyAge.result.oldestPendingAge != null,
+           steps.scheduledAge.result.scheduled, steps.scheduledAge.result.oldestPendingAge == null]
+        pages: !cel >-
+          [steps.firstPage.result.messages.map(m, m.id), steps.secondPage.result.messages.map(m, m.id)]
+        lastPage: !cel "!has(steps.secondPage.result.next)"
+        drained: !cel "[steps.drained.result.pending, steps.drained.result.scheduled, steps.drained.result.running]"
+        delivered: !cel "steps.delivered.result.rows.map(r, r.message_id)"
+        untouched: !cel "steps.untouched.result.rows.map(r, [r.message_id, r.state, r.attempts])"
+      expected:
+        all: [2, 1, true]
+        reached: [2, 1, false]
+        under: [2, 1, true]
+        pages: [[sc/1], [sc/2]]
+        ages: [false, true, true, true, true, true, 1, true]
+        lastPage: true
+        drained: [0, 0, 0]
+        delivered: [sc/1, sc/2, sc/3]
+        untouched: [[Sc/1, pending, 0], [sc.1, pending, 0], [sc0, pending, 0]]
+---
+# A scoped claim takes the prefix's due messages lowest id first, whatever order
+# they became due in, and never one of another prefix — even an id sorting
+# before the prefix's.
+kind: Run.Sequence
+metadata: { name: prefixOrder }
+steps:
+  - name: third
+    invoke: { kind: Queues.Enqueue, queue: !ref shortLived }
+    inputs: { id: so/3, message: { key: three, behaviour: ok } }
+  - name: second
+    invoke: { kind: Queues.Enqueue, queue: !ref shortLived }
+    inputs: { id: so/2, message: { key: two, behaviour: ok } }
+  - name: first
+    invoke: { kind: Queues.Enqueue, queue: !ref shortLived }
+    inputs: { id: so/1, message: { key: one, behaviour: ok } }
+  - name: others
+    invoke: { kind: Queues.EnqueueMany, queue: !ref shortLived }
+    inputs:
+      messages:
+        - { id: sn/0, message: { key: other, behaviour: ok } }
+        - { id: sp/0, message: { key: other, behaviour: ok } }
+  - name: drain
+    invoke:
+      kind: Queues.Drain
+      queue: !ref shortLived
+      timeout: 30s
+      invoke: !ref handleJob
+      inputs:
+        messageId: !cel "delivery.messageId"
+        attempt: !cel "delivery.attempt"
+        key: !cel "message.key"
+        behaviour: !cel "message.behaviour"
+      retry: { attempts: 0 }
+    inputs: { idPrefix: so/ }
+  - name: delivered
+    invoke: !ref read
+    inputs:
+      sql: SELECT message_id FROM queue_deliveries WHERE message_id LIKE 'so/%' ORDER BY id
+  - name: untouched
+    invoke: !ref read
+    inputs:
+      sql: >-
+        SELECT message_id, state, attempts FROM queue_messages
+        WHERE queue_name = 'shortLived' AND message_id IN ('sn/0', 'sp/0')
+        ORDER BY message_id
+  - name: verify
+    invoke: !ref check
+    inputs:
+      actual:
+        delivered: !cel "steps.delivered.result.rows.map(r, r.message_id)"
+        untouched: !cel "steps.untouched.result.rows.map(r, [r.message_id, r.state, r.attempts])"
+      expected:
+        delivered: [so/1, so/2, so/3]
+        untouched: [[sn/0, pending, 0], [sp/0, pending, 0]]

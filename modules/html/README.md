@@ -45,8 +45,13 @@ Every kind but `JsonTree` takes `{ document: <Parsed> }` — write
 | Name | What it is |
 | --- | --- |
 | `Html.Node`, `Html.Parsed` | The value shapes, for a contract of your own (`!ref Html.Parsed`). |
+| `Html.Field` | One extraction field, for a contract taking a field map (`$ref: "telo://Html/Field"`). |
 | `Html.escape(text)`, `Html.unescape(text)` | CEL functions: encode `& < > " '` / decode character references. |
 | `Html.stripAll`, `Html.basicFormatting`, `Html.richContent` | Sanitize presets, invoked with `invoke: !ref Html.basicFormatting`. |
+
+## Code
+
+The code specifier `@telorun/html` gives another module's controller the extraction `Html.Extraction` runs: `extractFields(fields, document)`, `isExtraction(instance)` and the `Field` type. See [Extraction](./docs/extraction.md#extracting-from-another-modules-code).
 
 ## Example
 

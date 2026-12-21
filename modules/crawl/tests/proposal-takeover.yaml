@@ -1,0 +1,199 @@
+kind: Telo.Application
+metadata:
+  name: CrawlProposalTakeover
+  version: 1.0.0
+  description: >-
+    A worker stopped while it runs a proposal leaves it running under a claim
+    that lapses; another application's worker then takes the proposal over and
+    completes it, and the site holds the one draft it saved.
+imports:
+  Crawl: ../
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref shared }
+  App: ../../app
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+# The directory of the one SQLite file both applications share.
+kind: Telo.DurableDirectory
+metadata: { name: shared }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-takeover-' + uuidv4())"
+---
+# Answers one candidate at once.
+kind: Telo.Sequence
+metadata: { name: stubProposer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, instructions, handlers, samples, previous]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      instructions: { type: string }
+      handlers: { $ref: "telo:Crawl/HandlerRecords" }
+      samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+      previous:
+        anyOf:
+          - type: object
+            required: [site, issues]
+            properties:
+              site: { $ref: "telo:Crawl/SiteDefinition" }
+              issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, issues]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+steps: []
+outputs:
+  site:
+    name: !cel "inputs.site.name"
+    seeds: !cel "inputs.site.seeds"
+    pageTypes:
+      - name: article
+        match: { urls: ["/20[0-9][0-9]/"] }
+        extract: { fields: { title: { selector: h1, type: text } } }
+        handler: article
+  issues: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+proposers:
+  stub: !ref stubProposer
+---
+kind: Crawl.GetProposal
+metadata: { name: getProposal }
+crawler: !ref crawler
+---
+# Waits until a proposal is in `state`.
+kind: Telo.Sequence
+metadata: { name: proposalIn }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [proposal, state]
+    properties: { proposal: { type: string }, state: { type: string } }
+steps:
+  - { name: read, invoke: !ref getProposal, inputs: { proposal: !cel "inputs.proposal" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.state", expected: !cel "inputs.state" }
+---
+kind: Telo.Sequence
+metadata: { name: withStalled }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [proposal], properties: { proposal: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: stalled }
+    source: ./__fixtures__/proposal-takeover/stalled-worker.yaml
+    isolation: process
+    variables: { dir: !cel "resources.shared.path" }
+targets: [!ref stalled]
+steps:
+  - name: taken
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref proposalIn
+    inputs: { proposal: !cel "inputs.proposal", state: running }
+---
+kind: Telo.Sequence
+metadata: { name: withWorker }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [proposal], properties: { proposal: { type: string } } }
+with:
+  - { kind: Crawl.Worker, metadata: { name: worker }, crawler: !ref crawler }
+targets: [!ref worker]
+steps:
+  # The stalled worker's claim lapses 30 s after its last renewal; this waits past that.
+  - name: completed
+    retry: { attempts: 240, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref proposalIn
+    inputs: { proposal: !cel "inputs.proposal", state: completed }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><a href=\"/2026/a\">A</a></body></html>" } } }]
+      - request: { path: /2026/a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: started
+    invoke: { kind: Crawl.StartProposal, crawler: !ref crawler }
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      samples: 2
+      site:
+        name: wire
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+      instructions: Articles only.
+      handlers: [article]
+  - name: stalled
+    invoke: !ref withStalled
+    inputs: { proposal: !cel "steps.started.result.proposal" }
+  - name: takenOver
+    invoke: !ref withWorker
+    inputs: { proposal: !cel "steps.started.result.proposal" }
+  - { name: proposal, invoke: !ref getProposal, inputs: { proposal: !cel "steps.started.result.proposal" } }
+  - name: revisions
+    invoke: { kind: Crawl.ListRevisions, crawler: !ref crawler }
+    inputs: { name: wire }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        proposal: !cel "[steps.proposal.result.state, steps.proposal.result.revision, steps.proposal.result.review]"
+        revisions: !cel "[steps.revisions.result.total, steps.revisions.result.revisions.map(r, r.savedBy)]"
+      expected:
+        proposal: [completed, 1, [draft]]
+        revisions: [1, [{ kind: user, id: ada }]]

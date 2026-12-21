@@ -102,7 +102,9 @@ Three things a call cannot do:
   `resources` scope.
 
 `telo cel functions <manifest>` lists the functions a manifest can call, with
-their signatures and derived determinism.
+their signatures and derived determinism, ahead of the built-in listing: the
+function catalog, CEL's built-ins and the macros (`"category": "macro"` under
+`--json`, with the `receiver` each is written on).
 
 ## How a call resolves
 

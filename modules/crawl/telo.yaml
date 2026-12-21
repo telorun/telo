@@ -6,15 +6,22 @@ metadata:
   license: MIT
   categories: [Data, Transport]
   description: >-
-    Crawls websites politely and resumably: starts from seed pages and sitemaps,
-    follows links within a declared scope and depth, honours robots.txt and
-    per-host delays across every worker, deduplicates URLs, skips unchanged pages
-    on a recrawl, and hands each fetched page to your own processing step for
-    scraping, indexing or extraction.
+    Crawls websites politely and resumably on a schedule: each site starts from
+    seed pages and sitemaps, follows links within its scope and depth, honours
+    robots.txt and per-host delays across every worker, skips unchanged pages on
+    a recrawl, extracts typed fields per page type and hands each page to your
+    own processing step. Sites are declared or saved at run time, checked and
+    versioned, and managed from another application.
 requires: { telo: ">=unreleased" }
+lang: en
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: Its retry backoff runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
+  - requires: { telo: ">=unreleased" }
+    reason: >-
+      A crawler's and a site's per-occasion conditions and dead-letter inputs are fields an older
+      runtime refuses when the resource is created, and an older runtime hands the fields beside
+      them to the controller unevaluated.
 imports:
   Queue: ../queue
   KvStore: ../kv-store
@@ -23,21 +30,301 @@ imports:
   Sitemap: ../sitemap
   Html: ../html
   Url: ../url
-exports: { kinds: [Crawler], resources: [Page, FrontierEntry] }
+  MediaType: ../media-type
+exports:
+  kinds: [SiteRegistry, Crawler, RemoteCrawler, Site, Worker, CrawlSite, StartRun, ListRuns, GetRun, ListFiles, SetSiteEnabled, SaveSite, ActivateSite, DeleteSite, GetSite, ListSites, ListRevisions, GetCatalog, Preview, StartPreview, GetPreview, ListPreviews, ProposeSite, StartProposal, GetProposal, ListProposals, SiteStore]
+  resources: [Page, FrontierEntry, Link, RunCounts, Run, Failure, File, Actor, Seeds, Scope, Politeness, Schedule, Review, PageTypeMatch, ExtractionDefinition, PageTypeDefinition, LinkFilterInputs, LinkRulesDefinition, SiteDefinition, Issue, HandlerRecords, PreviewSample, Revision, SiteSummary, ReviewReasons, PreviewInput, PreviewResult, ProposalSite, ProposalInput, RequestFailure, PreviewRequest, ProposalRequest]
+  # The site store contract a backend implements; docs/store-contract.md.
+  code:
+    - specifier: "@telorun/crawl"
+      format: js
+      path: ./nodejs/crawl-code.mjs
+      source: ./nodejs/src/site-store-contract.ts
+---
+kind: Telo.Abstract
+metadata:
+  name: SiteStore
+  description: >-
+    Durable storage for crawled websites: each site's settings and saved
+    revisions, its schedule and fenced claims, run history with counts and
+    failure groups, the files it links to, published crawler catalogs and
+    queued preview and proposal requests, shared by every replica.
+extends: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.Abstract
+metadata:
+  name: SiteRegistry
+  description: >-
+    A named set of crawled websites kept in a site store, which site operations
+    act on — a crawler run here or one another application runs. Its name is its
+    durable identity in the store, unique per store.
+extends: Telo.Provider
+# The failures a run records, each with the values its message reads. A run's
+# record answers every failure with this message; docs/failures.md.
+throws:
+  codes:
+    ERR_CRAWL_PAGE_DISALLOWED:
+      description: robots.txt refuses the page to the crawler's user agent.
+      displayMessage: "robots.txt refuses {$url} to the user agent {$userAgent}, so site {$name} skips it. Drop the URL from the site's seeds or scope, or ask the site's owner to allow {$userAgent}."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, userAgent]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          userAgent: { type: string, description: The robots.txt token of the crawler's user agent. }
+    ERR_CRAWL_PAGE_NOT_FOUND:
+      description: The page answered 404 or 410.
+      displayMessage: "{$url} answered {$status}: the page is gone. Fix the link on the page that links to it, or the seed or sitemap of site {$name}."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, status]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          status: { type: integer, description: The status it answered. }
+    ERR_CRAWL_PAGE_FORBIDDEN:
+      description: The page answered 401, 403 or 407.
+      displayMessage: "{$url} answered {$status}: site {$name} may not read it. Check the site's credential, and that the server accepts the crawler's user agent {$userAgent}."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, status, userAgent]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          status: { type: integer, description: The status it answered. }
+          userAgent: { type: string, description: The robots.txt token of the crawler's user agent. }
+    ERR_CRAWL_PAGE_RATE_LIMITED:
+      description: The page answered 429.
+      displayMessage: "{$url} answered 429: its server asks site {$name} to send fewer requests. Raise the site's or the crawler's politeness.delay."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+    ERR_CRAWL_PAGE_SERVER_ERROR:
+      description: The page answered a 5xx status.
+      displayMessage: "{$url} answered {$status}, an error of its server. Retry later, or contact the owner of site {$name}."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, status]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          status: { type: integer, description: The status it answered. }
+    ERR_CRAWL_PAGE_STATUS_REFUSED:
+      description: The page answered another status outside the crawler's `statuses`.
+      displayMessage: "{$url} answered {$status}, a status the crawler does not work. Add {$status} to the crawler's statuses, or exclude the URL in the scope of site {$name}."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, status]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          status: { type: integer, description: The status it answered. }
+    ERR_CRAWL_PAGE_TOO_LARGE:
+      description: The page's body is larger than the crawler's `maxBodyBytes`.
+      displayMessage: "{$url} is larger than the crawler's maxBodyBytes of {$maxBodyBytes} bytes, so site {$name} skips it. Raise maxBodyBytes, or add the URL to the site's scope.exclude."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, maxBodyBytes]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          maxBodyBytes: { type: integer, description: The crawler's limit. }
+    ERR_CRAWL_EXTRACTION_FAILED:
+      description: A required field of the page's page type matched nothing, or nothing of its type.
+      displayMessage: "{$url} has no value for field '{$field}' of page type '{$pageType}' (selector {$selector}): nothing matched, or what matched is not of the field's type. Fix the field's selector in site {$name}, checking it with Crawl.Preview, or make the field nullable."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, pageType, field, selector]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          pageType: { type: string, description: The page type. }
+          field: { type: string, description: "The field's dotted path, `offer.price` for a nested field." }
+          selector: { type: string, description: The field's selector. }
+    ERR_CRAWL_HANDLER_FAILED:
+      description: The page type's handler failed and its retries ran out, or the page's attempts ended before its handling did.
+      displayMessage:
+        plural: unfinished
+        cases:
+          "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, or the site store was unavailable. Raise the crawler's timeout, check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
+          other: "The handler {$handler} of page type '{$pageType}' failed on {$url} with {$causeCode}. Act on that error; the crawl's error log record for the page in run {$run} holds its message. The next run of site {$name} retries the page, or call Crawl.StartRun to retry now."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, pageType, handler, causeCode, unfinished]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          pageType: { type: string, description: "The page type; empty when the attempt ended before its handling." }
+          handler: { type: string, description: "The handler's name, or its key for a saved site; empty when the attempt ended before its handling." }
+          causeCode: { type: string, description: "The handler's error code, or the code the attempt ended with: `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED` or `ERR_CRAWL_STORE_UNAVAILABLE`." }
+          unfinished: { type: integer, description: "1 when the attempt ran past the crawler's timeout, its worker stopped or the site store failed; 0 when the handler failed." }
+          displayLang: { type: string, description: "The language of the handler's own message, when it gave one." }
+    ERR_CRAWL_LINK_FILTER_FAILED:
+      description: The site's link filter failed on the page's links.
+      displayMessage: "The link filter of site {$name} failed on the links of {$url} with {$causeCode}. Act on the filter's own message in the crawl's error log record for the page in run {$run}; the next run retries the page, or call Crawl.StartRun to retry now."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, causeCode]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          causeCode: { type: string, description: The filter's error code. }
+          displayLang: { type: string, description: "The language of the filter's own message, when it gave one." }
+    ERR_CRAWL_FETCH_FAILED:
+      description: The page could not be fetched after the fetch's own retries.
+      displayMessage:
+        plural: proxyStatus
+        cases:
+          "=407": "Proxy {$proxy} of client {$client} refused {$url} for site {$name} with 407: it did not accept the proxy credentials. Check the client's proxy.username and proxy.password, or choose another client for the site."
+          "=403": "Proxy {$proxy} of client {$client} refused {$url} for site {$name} with 403. Ask the proxy's administrator to allow {$host}, add {$host} to the client's proxy.noProxy, or choose another client for the site."
+          "=0": "{$url} could not be fetched for site {$name} through client {$client} ({$reason}). Check that {$host} resolves and answers with a valid certificate, or raise the crawler's fetch.timeout; when the reason is proxy, proxy {$proxy} did not answer: check the client's proxy.url and proxy.tls, or choose another client for the site."
+          other: "Proxy {$proxy} of client {$client} answered {$proxyStatus} for {$url} of site {$name}. Retry later, or choose another client for the site."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, host, reason, client, proxy, proxyStatus]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          host: { type: string, description: The host requested. }
+          reason:
+            type: string
+            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, other]
+            description: Why the request failed.
+          client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
+          proxy: { type: string, description: "The proxy's `host:port` when the proxy failed; empty otherwise." }
+          proxyStatus: { type: integer, description: The status the proxy refused with; 0 when no proxy answered. }
+    ERR_CRAWL_ROBOTS_UNREACHABLE:
+      description: The host's robots.txt could not be read, so nothing on it is fetched yet.
+      displayMessage:
+        plural: proxyStatus
+        cases:
+          "=407": "Proxy {$proxy} of client {$client} refused the robots.txt of {$origin} with 407, so site {$name} fetches nothing there yet, {$url} included. Check the client's proxy.username and proxy.password, or choose another client for the site."
+          "=403": "Proxy {$proxy} of client {$client} refused the robots.txt of {$origin} with 403, so site {$name} fetches nothing there yet, {$url} included. Ask the proxy's administrator to allow the host, add it to the client's proxy.noProxy, or choose another client for the site."
+          "=0": "The robots.txt of {$origin} could not be read through client {$client} ({$reason}), so site {$name} fetches nothing there yet, {$url} included. Check that the host is up and answers /robots.txt; when the reason is proxy, proxy {$proxy} did not answer: check the client's proxy.url and proxy.tls, or choose another client for the site."
+          other: "Proxy {$proxy} of client {$client} answered {$proxyStatus} for the robots.txt of {$origin}, so site {$name} fetches nothing there yet, {$url} included. Retry later, or choose another client for the site."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, origin, reason, client, proxy, proxyStatus]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page waiting for it. }
+          origin: { type: string, description: The host whose robots.txt failed. }
+          reason: { type: string, enum: [unreachable, proxy], description: Why it could not be read. }
+          client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
+          proxy: { type: string, description: "The proxy's `host:port` when the proxy failed; empty otherwise." }
+          proxyStatus: { type: integer, description: The status the proxy refused with; 0 when no proxy answered. }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl's state store failed while the page was worked.
+      displayMessage: "The crawl's state store failed while site {$name} worked {$url}. Check the state store's database; the page is retried under the crawler's retry, then by the next run."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+    ERR_CRAWL_RUN_EMPTY:
+      description: The run crawled no page.
+      displayMessage: "Run {$run} of site {$name} crawled no page. Check the site's seeds, and the run's other failures."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+    ERR_CRAWL_RUN_ABANDONED:
+      description: The run was stopped before it completed.
+      displayMessage: "Run {$run} of site {$name} was stopped before it completed ({$reason}). disabled: enable the site to crawl it again. replaced: another revision was activated, and its own runs follow. unprepared: no replica could prepare the run's configuration; deploy a build that can, then start a run."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, reason]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          reason: { type: string, enum: [disabled, replaced, unprepared], description: Why it was stopped. }
+schema:
+  type: object
+  required: [name, sites]
+  properties:
+    name:
+      title: Name
+      description: The crawler's durable identity in the site store; renaming it starts over with no sites.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    sites:
+      title: Sites
+      description: The store the crawler's sites, schedules and run history are kept in.
+      x-telo-ref: { kind: Self.SiteStore, use: dependency }
+  x-telo-resource-rules:
+    - coReferrers: /sites
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: CRAWL_NAME_DUPLICATE
+      message: names a crawler another one on the same site store names; give each a name of its own.
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Link
+  description: >-
+    A link as a page offered it: its resolved address, its text, the relations
+    its `rel` attribute lists and whether one of them is `nofollow`.
+schema:
+  type: object
+  additionalProperties: false
+  required: [url, text, rel, nofollow]
+  properties:
+    url: { x-telo-type: Telo.Url, description: "The link's address, resolved against the page and normalized." }
+    text: { type: string, description: "The link's text, cut at 500 characters." }
+    rel: { type: array, items: { type: string }, description: "The `rel` attribute's relations, lower-cased." }
+    nofollow: { type: boolean, description: "Whether `rel` lists `nofollow`." }
 ---
 kind: Telo.JsonSchema
 metadata:
   name: FrontierEntry
   description: >-
-    One URL waiting to be crawled: the run it belongs to, whether it is a page or
-    a sitemap, its address, how many links away from a seed it was found, the page
-    that led to it and the last-modified time a sitemap stated for it.
+    One URL waiting to be crawled: the site and run it belongs to, whether it is
+    a page or a sitemap, its address, how many links away from a seed it was
+    found, the page and link that led to it and the last-modified time a sitemap
+    stated for it.
 schema:
   type: object
   additionalProperties: false
-  required: [run, type, url, depth, referrer, lastmod]
+  required: [site, run, type, url, depth, referrer, lastmod, link]
   properties:
-    run: { type: string, description: The crawl run this entry belongs to. }
+    site: { type: string, description: "The site's public id (`sit_…`)." }
+    run: { type: string, description: "The run this entry belongs to (`run_…`)." }
     type: { type: string, enum: [page, sitemap], description: Whether the URL is a page to fetch or a sitemap to read. }
     url: { x-telo-type: Telo.Url, description: The normalized address. }
     depth: { type: integer, minimum: 0, description: Links followed from a seed; 0 for a seed or a sitemap entry. }
@@ -51,22 +338,46 @@ schema:
       anyOf:
         - { x-telo-type: Telo.Timestamp }
         - { type: "null" }
+    link:
+      description: The link the entry was first enqueued from, kept across redirects; null for a seed or a sitemap entry.
+      anyOf:
+        - { $ref: "telo://Self/Link" }
+        - { type: "null" }
 ---
 kind: Telo.JsonSchema
 metadata:
   name: Page
   description: >-
-    A fetched web page as a crawl hands it to its processing step: a stable id,
-    the address, status, headers, media type and body, the parsed document for
-    HTML, how deep it was found and from where, and when it was fetched.
+    A fetched HTML page as a crawl hands it to its processing step: a stable id,
+    the site and page type it belongs to, the address, status, headers and body,
+    the parsed document, how deep it was found and from where, and when it was
+    fetched.
 schema:
   type: object
   additionalProperties: false
-  required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
+  required: [id, site, pageType, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
   properties:
     id:
       type: string
       description: The page's frontier id, the same on every delivery of it in one run; key a write by it to make it idempotent.
+    site:
+      type: object
+      additionalProperties: false
+      required: [id, name, revision]
+      description: The site the page was crawled for.
+      properties:
+        id: { type: string, description: "The site's public id (`sit_…`)." }
+        name: { type: string, description: "The site's name." }
+        revision:
+          description: The revision the run is pinned to; null for a site declared in a manifest.
+          anyOf:
+            - { type: integer }
+            - { type: "null" }
+    pageType:
+      description: The name of the first page type the page matched; null when it matched none.
+      anyOf:
+        - { type: string }
+        - { type: "null" }
     run: { type: string, description: The crawl run that fetched the page. }
     url: { x-telo-type: Telo.Url, description: The address the body came from. }
     status: { type: integer, description: The HTTP status. }
@@ -76,11 +387,7 @@ schema:
       description: The response headers, keys lower-cased.
     mediaType: { type: string, description: "The response's media type without parameters, lower-cased (`text/html`)." }
     body: { x-telo-type: Telo.Bytes, description: The response body as received. }
-    document:
-      description: The parsed page when the media type is HTML; null otherwise.
-      anyOf:
-        - { $ref: "telo://Html/Parsed" }
-        - { type: "null" }
+    document: { $ref: "telo://Html/Parsed", description: The parsed page. }
     depth: { type: integer, minimum: 0, description: Links followed from a seed to reach the page. }
     referrer:
       description: The page or sitemap that led here; null for a seed.
@@ -89,128 +396,761 @@ schema:
         - { type: "null" }
     fetchedAt: { x-telo-type: Telo.Timestamp, description: When the response arrived. }
 ---
-# What a run did to its pages, counted across every replica.
 kind: Telo.JsonSchema
 metadata:
   name: RunCounts
   description: >-
-    How many pages of one crawl run ended each way: handled, unchanged, skipped,
-    disallowed by robots.txt, answered with an unaccepted status, over the page
-    limit, dead after failures, or redirected elsewhere.
+    How the entries of one crawl run ended, counted exactly across every replica
+    and redelivery: pages handled, unchanged, failing extraction, identified as
+    files, redirected, refused or failed, plus extracted records, links followed
+    and how many pages count as crawled.
 schema:
   type: object
   additionalProperties: false
-  required: [run, handled, unchanged, skipped, disallowed, httpError, limited, failed, redirected]
+  required: [run, handled, unchanged, extractionFailed, identified, redirected, httpError, failed, disallowed, limited, skipped, sitemaps, extracted, filterLimited, linksFollowed, filterCalls, filterCacheHits, newFiles, crawled]
   properties:
     run: { type: string, description: The run counted. }
-    handled: { type: integer, description: Pages fetched and given to the handler. }
-    unchanged: { type: integer, description: Pages the server or a sitemap reported unchanged since the last fetch. }
-    skipped: { type: integer, description: Pages refused for their media type or size. }
-    disallowed: { type: integer, description: Pages robots.txt refused. }
-    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
-    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
-    failed: { type: integer, description: Pages dead-lettered after their failures. }
-    redirected: { type: integer, description: Pages answered with a redirect. }
+    handled: { type: integer, description: HTML pages fetched and worked through their page type. }
+    unchanged: { type: integer, description: Entries the server or a sitemap reported unchanged since the last fetch. }
+    extractionFailed: { type: integer, description: Pages whose page type's extraction found a required field missing or unconvertible. }
+    identified: { type: integer, description: "Responses that were not HTML, identified as files." }
+    redirected: { type: integer, description: Entries answered with a redirect. }
+    httpError: { type: integer, description: Entries answered with a status outside `statuses`. }
+    failed: { type: integer, description: Entries dead-lettered after their failures. }
+    disallowed: { type: integer, description: Entries robots.txt refused. }
+    limited: { type: integer, description: Entries not fetched because `maxPages` was reached. }
+    skipped: { type: integer, description: "Entries out of scope, or with a body larger than `maxBodyBytes`." }
+    sitemaps: { type: integer, description: Sitemaps read. }
+    extracted: { type: integer, description: Pages whose page type's extraction produced a record. }
+    filterLimited: { type: integer, description: Pages whose links were left undecided by a spent filter budget. }
+    linksFollowed: { type: integer, description: "Links kept from pages, before the frontier's dedupe." }
+    filterCalls: { type: integer, description: Link filter calls made. }
+    filterCacheHits: { type: integer, description: Links answered from a saved filter decision. }
+    newFiles: { type: integer, description: Files first seen in this run. }
+    crawled: { type: integer, description: "Entries that were fetched or decided by a fetch: every one not disallowed, limited, skipped or a sitemap." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Failure
+  description: >-
+    Why pages of a crawl run failed, grouped by cause: the failure code and its
+    subject — page type, field, handler, status, reason or error code — how many
+    pages it hit, a message telling an admin what to change, and the first pages
+    as examples with where each was linked from.
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, pageType, field, handler, status, reason, causeCode, pages, displayMessage, data, examples]
+  properties:
+    code: { type: string, description: "The failure's code (`ERR_CRAWL_PAGE_NOT_FOUND`)." }
+    pageType: { type: [string, "null"], description: "The page type, for an extraction or handler failure." }
+    field: { type: [string, "null"], description: "The field, for an extraction failure." }
+    handler: { type: [string, "null"], description: "The handler, for a handler failure." }
+    status: { type: [integer, "null"], description: "The status, for a status the crawler does not work." }
+    reason: { type: [string, "null"], description: "Why a fetch, robots.txt or the run itself failed." }
+    causeCode: { type: [string, "null"], description: The handler's or filter's own error code. }
+    pages: { type: integer, minimum: 0, description: Pages in the group; 0 for a failure of the run itself. }
+    displayMessage:
+      $ref: "telo://manifest#/$defs/TextRecord"
+      description: What happened and what to change, formatted with `data`.
+    data: { type: object, additionalProperties: true, description: "The values `displayMessage` reads: the group's first page's." }
+    examples:
+      type: array
+      maxItems: 10
+      description: The group's first pages, oldest first.
+      items:
+        type: object
+        additionalProperties: false
+        required: [url, referrer, pageType, linkText, displayMessage, data]
+        properties:
+          url: { type: string, description: "The page, without userinfo, cut at 2048 characters." }
+          referrer: { type: [string, "null"], description: The page or sitemap that linked to it; null for a seed. }
+          pageType: { type: [string, "null"], description: "Its page type, when it was classified." }
+          linkText: { type: [string, "null"], description: "The text of the link it was found by, cut at 500 characters." }
+          displayMessage:
+            $ref: "telo://manifest#/$defs/TextRecord"
+            description: The handler's own message for a handler failure that gave one, else the code's, formatted with `data`.
+          data: { type: object, additionalProperties: true, description: The values the code's message reads for this page. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: File
+  description: >-
+    A document a crawled website links to, identified without downloading it:
+    its address, media type proven from its first bytes, size, file name and
+    last modification as the server states them, the page and link it was found
+    by, when it was first and last seen and last changed, and when it went away.
+schema:
+  type: object
+  additionalProperties: false
+  required: [url, mediaType, size, fileName, lastModified, referrer, link, firstSeenAt, lastSeenAt, lastRun, changedAt, goneAt]
+  properties:
+    url: { type: string, description: The file's address after redirects. }
+    mediaType: { type: string, description: "Its media type as its first 4 KiB prove it, else as the server declared it (`application/pdf`)." }
+    size: { type: [integer, "null"], description: "Its length in bytes, from `Content-Length` or a body that ended within 4 KiB; null when unknown." }
+    fileName: { type: [string, "null"], description: "The file name its `Content-Disposition` gives; null when none." }
+    lastModified:
+      description: "When the server says it last changed (`Last-Modified`); null when it says nothing."
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    referrer: { type: [string, "null"], description: The page or sitemap that led to it; null for a seed. }
+    link:
+      description: The link it was reached by, its text cut at 500 characters; null for a seed or a sitemap entry.
+      anyOf:
+        - { $ref: "telo://Self/Link" }
+        - { type: "null" }
+    firstSeenAt: { x-telo-type: Telo.Timestamp, description: When a run first found it. }
+    lastSeenAt: { x-telo-type: Telo.Timestamp, description: When a run last found it. }
+    lastRun: { type: string, description: The run that last found it. }
+    changedAt: { x-telo-type: Telo.Timestamp, description: "When it was first found, or last found with another ETag, `Last-Modified` or size." }
+    goneAt:
+      description: When it first answered 404 or 410 since it last answered; null while it answers.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Run
+  description: >-
+    One crawl run of a site: the revision it ran, whether it completed or was
+    stopped, when it started and finished, its counts and its failures grouped
+    by cause, each with a message an admin can act on.
+schema:
+  type: object
+  additionalProperties: false
+  required: [run, revision, outcome, startedAt, finishedAt, counts, failures]
+  properties:
+    run: { type: string, description: "The run's id (`run_…`)." }
+    revision: { type: [integer, "null"], description: The revision it ran; null for a site declared in a manifest. }
+    outcome:
+      description: How it ended; null while it runs.
+      anyOf:
+        - { type: string, enum: [completed, abandoned] }
+        - { type: "null" }
+    startedAt: { x-telo-type: Telo.Timestamp, description: When it started. }
+    finishedAt:
+      description: When it ended; null while it runs.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    counts: { $ref: "telo:Crawl/RunCounts", description: "How its entries ended; so far, while it runs." }
+    failures:
+      type: array
+      description: Its failure groups, in the order they opened, a failure of the run itself last.
+      items: { $ref: "telo:Crawl/Failure" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Actor
+  description: Who made a change to a crawled site — a person, or the system on its own behalf — as recorded with the change.
+schema:
+  type: object
+  additionalProperties: false
+  required: [kind, id]
+  properties:
+    kind: { type: string, enum: [user, system], description: "A person, or the system." }
+    id: { type: string, minLength: 1, description: "The person's subject, or the system's name (`ui`)." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Seeds
+  description: Where a crawl of a website starts — pages fetched first and sitemaps read first, and whether the sitemaps robots.txt lists are read too.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    urls:
+      description: Pages fetched first, at depth 0.
+      type: array
+      items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+    sitemaps:
+      description: Sitemaps or sitemap indexes whose in-scope entries are crawled at depth 0.
+      type: array
+      items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+    sitemapsFromRobots:
+      description: Also read the sitemaps the seed hosts' robots.txt lists.
+      type: boolean
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Scope
+  description: Which URLs a website's crawl may fetch — the hosts allowed and patterns a URL must match or must not match.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    hosts:
+      description: Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers every subdomain. Omitted, the hosts of the seeds.
+      type: array
+      items: { type: string, minLength: 1 }
+    include:
+      description: RE2 patterns over the URL's text; when present, a URL must match one.
+      type: array
+      items: { type: string, format: regex }
+    exclude:
+      description: RE2 patterns over the URL's text; a URL matching one is not fetched.
+      type: array
+      items: { type: string, format: regex }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Politeness
+  description: How gently a website's hosts are crawled — the wait between requests and how many are in flight at once.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    delay:
+      description: The wait after a response before that slot of the host makes its next request.
+      x-telo-type: { name: Telo.Duration, minimum: 0s }
+    concurrency:
+      description: Requests in flight to one host at once.
+      type: integer
+      minimum: 1
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Schedule
+  description: How often a website is crawled again, as the time from one run's start to the next's.
+schema:
+  type: object
+  additionalProperties: false
+  required: [every]
+  properties:
+    every:
+      description: The time from one run's start to the next's; a run that takes longer is followed at once.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Review
+  description: When a crawled website is flagged for an admin's review, by the share of its last run's pages that failed extraction.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    maxExtractionFailureRatio:
+      description: Flags the site when more than this share of its last completed run's pages failed extraction.
+      type: number
+      minimum: 0
+      maximum: 1
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PageTypeMatch
+  description: What a crawled page must satisfy to be of a saved page type — URL patterns, a CSS selector and a condition over the page, all of them.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    urls:
+      description: RE2 patterns over the page's URL; one must match.
+      type: array
+      items: { type: string, format: regex }
+    selector:
+      description: A CSS selector that must match an element of the page.
+      type: string
+      format: css-selector
+    when:
+      description: "CEL source of a condition over `page`, judged when the site is saved (`page.depth > 0`)."
+      type: string
+      minLength: 1
+---
+kind: Telo.JsonSchema
+metadata:
+  name: ExtractionDefinition
+  description: The typed fields a saved page type reads from each matching page with CSS selectors, handed to its handler as one record.
+schema:
+  type: object
+  additionalProperties: false
+  required: [fields]
+  properties:
+    fields:
+      description: The values to read, by name.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "telo://Html/Field" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PageTypeDefinition
+  description: >-
+    One kind of page of a saved website: what it matches, the fields read from it
+    and the handler, by its key in the crawler's handlers, the page is given to.
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  # An extraction feeds a handler's `record`; with no handler it reads for nothing.
+  dependencies: { extract: [handler] }
+  properties:
+    name:
+      description: The page type's name, given to the handler and the link condition as `pageType`.
+      type: string
+      minLength: 1
+    match: { $ref: "telo://Self/PageTypeMatch", description: What a page must satisfy; empty or omitted matches every page. }
+    extract: { $ref: "telo://Self/ExtractionDefinition", description: "The fields read from a matching page, handed to the handler as `record`." }
+    handler:
+      description: The key, in the crawler's handlers, of the operation a matching page is given to.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/handlers }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: LinkFilterInputs
+  description: The arguments a website hands its link filter beside the links themselves, such as instructions for a model.
+schema: { type: object, additionalProperties: true }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: LinkRulesDefinition
+  description: >-
+    Which links of a saved website's HTML pages are followed: the elements read
+    as links, a condition each link must meet, the link filter judging the rest
+    by its key in the crawler, its arguments and how many filter calls a run may make.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    selector:
+      title: Link selector
+      description: "The CSS selector of elements whose `href` is a link; omitted, `a[href], area[href]`."
+      type: string
+      format: css-selector
+    follow:
+      title: Follow when
+      description: "CEL source of a condition over `link`, `page` and `pageType`, judged when the site is saved."
+      type: string
+      minLength: 1
+    filter:
+      title: Link filter
+      description: The key, in the crawler's link filters, of the filter judging the links the other rules keep.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/linkFilters }
+    inputs: { title: Link filter inputs, $ref: "telo:Crawl/LinkFilterInputs", description: The filter's other arguments. }
+    maxFilterCalls: { title: Filter calls per run, description: The most filter calls one run makes., type: integer, minimum: 0 }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SiteDefinition
+  description: >-
+    A website to crawl as saved at run time: seeds, scope, depth and page limits,
+    politeness, link rules, schedule and page types, with handlers, link filters,
+    credentials and clients named by their keys in the crawler, so it holds no
+    secret and can be edited, versioned and checked before it runs.
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, seeds]
+  properties:
+    name:
+      description: The site's identity in its crawler's store.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    seeds: { $ref: "telo://Self/Seeds", description: Where a run starts. }
+    scope: { $ref: "telo://Self/Scope", description: Which URLs the site's runs may fetch. }
+    maxDepth: { type: integer, minimum: 0, description: "How many links away from a seed a page may be. Omitted, no limit." }
+    maxPages: { type: integer, minimum: 1, description: "Fetches allowed in one run across every replica. Omitted, no limit." }
+    politeness: { $ref: "telo://Self/Politeness", description: Pacing the site asks of every host; it can only make the crawler's floor stricter. }
+    links: { $ref: "telo:Crawl/LinkRulesDefinition", description: Which links of an HTML page are followed. }
+    credential:
+      description: The key, in the crawler's credentials, of the credential the site's requests carry.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/credentials }
+    client:
+      description: The key, in the crawler's clients, of the HTTP client the site is fetched through.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/clients }
+    schedule: { $ref: "telo://Self/Schedule", description: "How often the site is crawled again; omitted, runs start only when asked for." }
+    pageTypes:
+      description: How a page is classified, in order; the first that matches wins.
+      type: array
+      items: { $ref: "telo://Self/PageTypeDefinition" }
+    review: { $ref: "telo://Self/Review", description: When the site is flagged for review. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Issue
+  description: One problem found in a website's definition — where it is, as a JSON Pointer, its code and a message saying what is wrong.
+schema:
+  type: object
+  additionalProperties: false
+  required: [pointer, code, message]
+  properties:
+    pointer: { type: string, description: "Where the problem is, a JSON Pointer (`/pageTypes/0/handler`)." }
+    code: { type: string, description: "The finding's code (`UNRESOLVED_REFERENCE`)." }
+    message: { type: string, description: What is wrong. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: HandlerRecords
+  description: The handlers a crawler offers websites, by key, each with the JSON Schema of the record it takes, or null for one that takes none.
+schema:
+  type: object
+  additionalProperties:
+    type: object
+    additionalProperties: false
+    required: [record]
+    properties:
+      record:
+        description: The schema of the `record` member the handler's input takes; null when it takes none.
+        anyOf:
+          - { type: object }
+          - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PreviewSample
+  description: >-
+    One page of a website fetched to try its definition: its address and status,
+    the page type it matched, the record read or the error, the links kept and
+    dropped, and its markup reduced to what selectors read.
+schema:
+  type: object
+  additionalProperties: false
+  required: [url, status, pageType, followed, dropped, markup]
+  properties:
+    url: { type: string, description: The page's address. }
+    status: { type: integer, description: The HTTP status it answered. }
+    pageType: { type: [string, "null"], description: "The page type it matched; null for none, or for a file." }
+    record: { type: object, additionalProperties: true, description: The record its page type's extraction read. }
+    error: { $ref: "telo://Self/Issue", description: Why the page could not be read as its page type. }
+    followed: { type: array, items: { type: string }, description: The links the site's rules keep. }
+    dropped: { type: integer, minimum: 0, description: How many links the rules dropped. }
+    markup: { type: [string, "null"], description: "The page's elements, text and the attributes selectors read; null for a file." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Revision
+  description: One saved revision of a crawled website — its number, when it was saved and by whom.
+schema:
+  type: object
+  additionalProperties: false
+  required: [revision, savedAt, savedBy]
+  properties:
+    revision: { type: integer, minimum: 1, description: The revision's number. }
+    savedAt: { x-telo-type: Telo.Timestamp, description: When it was saved. }
+    savedBy: { $ref: "telo://Self/Actor", description: Who saved it. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SiteSummary
+  description: >-
+    A crawled website at a glance: whether it is enabled and declared in a
+    manifest, its active and latest revisions, why it needs review, the run in
+    progress and the last finished run with its counts and failures.
+schema:
+  type: object
+  additionalProperties: false
+  required: [site, name, enabled, declared, activeRevision, latestRevision, review, currentRun, lastRun]
+  properties:
+    site: { type: string, description: "The site's id (`sit_…`)." }
+    name: { type: string, description: The site's name. }
+    enabled: { type: boolean, description: Whether the site is crawled. }
+    declared: { type: boolean, description: Whether a running application declares the site in its manifest. }
+    activeRevision: { type: [integer, "null"], description: The revision runs use; null for none. }
+    latestRevision: { type: integer, minimum: 0, description: The highest revision saved; 0 for none. }
+    review: { $ref: "telo://Self/ReviewReasons" }
+    currentRun:
+      description: The run in progress; null for none.
+      anyOf:
+        - type: object
+          additionalProperties: false
+          required: [run, revision, startedAt]
+          properties:
+            run: { type: string, description: "The run's id (`run_…`)." }
+            revision: { type: [integer, "null"], description: The revision it runs; null for a declared site. }
+            startedAt: { x-telo-type: Telo.Timestamp, description: When it started. }
+        - { type: "null" }
+    lastRun:
+      description: The newest finished run, its failures without examples; null for none.
+      anyOf:
+        - { $ref: "telo://Self/Run" }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: ReviewReasons
+  description: Why a crawled website needs an admin's review — a draft revision waits, its configuration no longer prepares, or too many pages failed extraction.
+schema:
+  type: array
+  description: "Why the site needs review: `draft`, `invalid`, `extractionFailing`; empty when it does not."
+  items: { type: string, enum: [draft, invalid, extractionFailing] }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PreviewInput
+  description: What a website preview tries — the definition, how many pages, which pages first, and how much markup per page.
+schema:
+  type: object
+  additionalProperties: false
+  required: [site]
+  properties:
+    site: { $ref: "telo://Self/SiteDefinition", description: "The definition tried, as it would be saved." }
+    samples:
+      description: "Pages fetched in all, at least every URL of `urls`, the rest links they keep, breadth first; 1 when omitted."
+      type: integer
+      minimum: 1
+      maximum: 20
+    urls:
+      description: Pages fetched first, in or out of scope; omitted, the definition's seed pages.
+      type: array
+      maxItems: 20
+      items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+    maxMarkupLength: { type: integer, minimum: 0, description: "The most code points of markup answered per page; 20,000 when omitted." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PreviewResult
+  description: What a website preview found — the definition's problems, the record each handler takes, and each page fetched.
+schema:
+  type: object
+  additionalProperties: false
+  required: [findings, handlers, samples]
+  properties:
+    findings: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why a running build would refuse the definition, each pointer under `/site`." }
+    handlers: { $ref: "telo://Self/HandlerRecords", description: Every handler key of the crawler with the record it takes. }
+    samples: { type: array, items: { $ref: "telo://Self/PreviewSample" }, description: "The pages fetched, in the order they were." }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: ProposalSite
+  description: >-
+    What the caller of a website proposal fixes of the site — its name, seeds,
+    hosts, page limit, politeness, credential, client, link filter, schedule and
+    review threshold — leaving page types, link rules, scope patterns and depth
+    to the proposal.
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, seeds]
+  properties:
+    name:
+      title: Name
+      description: The site's identity in its crawler's store.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    seeds: { title: Seeds, $ref: "telo:Crawl/Seeds", description: Where a run starts and sampling begins. }
+    scope:
+      title: Scope
+      description: The hosts the site may fetch.
+      type: object
+      additionalProperties: false
+      properties:
+        hosts:
+          description: Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers every subdomain. Omitted, the hosts of the seeds.
+          type: array
+          items: { type: string, minLength: 1 }
+    maxPages: { title: Pages per run, type: integer, minimum: 1, description: "Fetches allowed in one run across every replica. Omitted, no limit." }
+    politeness: { title: Politeness, $ref: "telo:Crawl/Politeness", description: Pacing the site asks of every host. }
+    credential:
+      title: Credential
+      description: The key, in the crawler's credentials, of the credential the site's requests carry.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/credentials }
+    client:
+      title: Client
+      description: The key, in the crawler's clients, of the HTTP client the site is fetched through.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/clients }
+    links:
+      title: Links
+      description: The site's link filter, its arguments and budget.
+      type: object
+      additionalProperties: false
+      properties:
+        filter:
+          description: The key, in the crawler's link filters, of the filter judging links.
+          type: string
+          minLength: 1
+          x-telo-known-values: { keysOf: /crawler/linkFilters }
+        inputs: { title: Link filter inputs, $ref: "telo:Crawl/LinkFilterInputs", description: The filter's other arguments. }
+        maxFilterCalls: { type: integer, minimum: 0, description: The most filter calls one run makes. }
+    schedule: { title: Schedule, $ref: "telo:Crawl/Schedule", description: How often the site is crawled again. }
+    review: { title: Review, $ref: "telo:Crawl/Review", description: When the site is flagged for review. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: ProposalInput
+  description: >-
+    What a website proposal is asked: who asks, which proposer answers, the site
+    settings the caller fixes, instructions, the handlers a page type may use,
+    and how many pages, how much markup and how many repairs.
+schema:
+  type: object
+  additionalProperties: false
+  required: [actor, proposer, site, instructions, handlers]
+  properties:
+    actor: { $ref: "telo://Self/Actor", description: "Who asks, recorded with the draft saved." }
+    proposer:
+      description: The key, in the crawler's proposers, of the operation answering candidates.
+      type: string
+      minLength: 1
+      x-telo-known-values: { keysOf: /crawler/proposers }
+    site: { $ref: "telo:Crawl/ProposalSite", description: "What the caller fixes of the site; a proposal answers its page types, link rules, scope patterns and depth." }
+    instructions: { type: string, description: "What the site's page types should capture, handed to the proposer." }
+    handlers:
+      description: The handler keys a proposed page type may name; at least one page type must name one.
+      type: array
+      minItems: 1
+      items:
+        type: string
+        minLength: 1
+        x-telo-known-values: { keysOf: /crawler/handlers }
+    samples: { type: integer, minimum: 1, maximum: 20, description: Pages sampled for the proposer; 5 when omitted. }
+    maxMarkupLength: { type: integer, minimum: 0, description: "The most code points of markup per sampled page; 20,000 when omitted." }
+    repairs: { type: integer, minimum: 0, maximum: 10, description: Candidates asked again with the last one's problems; 2 when omitted. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: RequestFailure
+  description: Why a queued website preview or proposal failed — its code, a message a person can act on, and the values it reads.
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, displayMessage, data]
+  properties:
+    code: { type: string, description: "The failure's code (`ERR_CRAWL_PROPOSAL_UNVERIFIED`)." }
+    displayMessage:
+      description: What happened and what to change; null when the failure carries no such message.
+      anyOf:
+        - { $ref: "telo://manifest#/$defs/TextRecord" }
+        - { type: "null" }
+    data: { description: The values the failure carries; null when none. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PreviewRequest
+  description: >-
+    A website preview queued for the crawler's workers: its id, whether it is
+    pending, running, completed or failed, when it was asked for, started and
+    finished, and why it failed.
+schema:
+  type: object
+  additionalProperties: false
+  required: [preview, state, createdAt, startedAt, finishedAt, failure]
+  properties:
+    preview: { type: string, description: "The preview's id (`prv_…`)." }
+    state: { type: string, enum: [pending, running, completed, failed], description: Where the preview is. }
+    createdAt: { x-telo-type: Telo.Timestamp, description: When it was asked for. }
+    startedAt:
+      description: When a worker first took it; null while pending.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    finishedAt:
+      description: When it completed or failed; null before.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    failure:
+      description: Why it failed; null unless it did.
+      anyOf:
+        - { $ref: "telo://Self/RequestFailure" }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: ProposalRequest
+  description: >-
+    A website proposal queued for the crawler's workers: its id and site, who
+    asked, whether it is pending, running, completed or failed, when it was asked
+    for, started and finished, the draft revision it saved, and why it failed.
+schema:
+  type: object
+  additionalProperties: false
+  required: [proposal, name, state, actor, createdAt, startedAt, finishedAt, revision, failure]
+  properties:
+    proposal: { type: string, description: "The proposal's id (`prp_…`)." }
+    name: { type: string, description: The site proposed. }
+    state: { type: string, enum: [pending, running, completed, failed], description: Where the proposal is. }
+    actor: { $ref: "telo://Self/Actor", description: Who asked for it. }
+    createdAt: { x-telo-type: Telo.Timestamp, description: When it was asked for. }
+    startedAt:
+      description: When a worker first took it; null while pending.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    finishedAt:
+      description: When it completed or failed; null before.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    revision: { type: [integer, "null"], description: The draft revision it saved; null unless it completed. }
+    failure:
+      description: Why it failed; null unless it did.
+      anyOf:
+        - { $ref: "telo://Self/RequestFailure" }
+        - { type: "null" }
 ---
 kind: Telo.Definition
 metadata:
   name: Crawler
   description: >-
-    Crawls a website from seed URLs and sitemaps until every in-scope page is
-    covered, then returns the run's counts. Pages are fetched politely under
-    robots.txt and per-host delays shared by every replica, links are followed
-    within scope and depth, and each page is handed to a handler; a failure is
-    retried, then dead-lettered.
-extends: Telo.Operation
-throws: { inherit: true }
+    The shared wiring every crawled site of one crawler uses: its URL queue, its
+    pacing state, its site store, the user agent, fetch settings, per-page time
+    limit and retries, and the politeness floor every host gets. Sites name it;
+    a worker or a site crawl runs it, so it is never started or called itself.
+extends: Self.SiteRegistry
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Crawler]
 schema:
   type: object
   additionalProperties: false
-  required: [frontier, state, seeds, userAgent, handler, timeout, retry]
+  required: [name, sites, frontier, state, userAgent, timeout, retry]
   properties:
+    name:
+      title: Name
+      description: The crawler's durable identity in the site store; renaming it starts over with no sites.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    sites:
+      title: Sites
+      description: The store the crawler's sites, schedules and run history are kept in.
+      x-telo-ref: { kind: Self.SiteStore, use: dependency }
     frontier:
       title: Frontier
       description: >-
-        The queue of URLs to crawl and the record of those seen, of message type
+        The queue of URLs to crawl for every site, of message type
         `Crawl.FrontierEntry`. Its retention must outlast the longest run.
       x-telo-ref: { kind: Queue.AddressableQueue, use: dependency }
     state:
       title: State
-      description: Where per-host pacing, cached robots rules, recrawl validators and run counts are kept, shared by every replica.
+      description: Where per-host pacing, cached robots rules, recrawl validators and link filter decisions are kept, shared by every replica.
       x-telo-ref: { kind: KvStore.Store, use: dependency }
-    seeds:
-      title: Seeds
-      description: Where a run starts.
-      type: object
-      additionalProperties: false
-      x-telo-eval: compile
-      properties:
-        urls:
-          description: Pages fetched first, at depth 0.
-          type: array
-          default: []
-          items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
-        sitemaps:
-          description: Sitemaps or sitemap indexes whose in-scope entries are crawled at depth 0.
-          type: array
-          default: []
-          items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
-        sitemapsFromRobots:
-          description: Also read the sitemaps the seed hosts' robots.txt lists.
-          type: boolean
-          default: false
-    scope:
-      title: Scope
-      description: Which URLs the crawl may fetch, applied to every link, redirect target and sitemap found and to every entry before it is fetched.
-      type: object
-      additionalProperties: false
-      default: {}
-      properties:
-        hosts:
-          description: >-
-            Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers
-            every subdomain. Omitted, the hosts of the seeds.
-          type: array
-          items: { type: string, minLength: 1 }
-        include:
-          description: RE2 patterns over the URL's text; when present, a URL must match one.
-          type: array
-          items: { type: string, format: regex }
-        exclude:
-          description: RE2 patterns over the URL's text; a URL matching one is not fetched.
-          type: array
-          items: { type: string, format: regex }
-    maxDepth:
-      title: Max depth
-      description: How many links away from a seed a page may be. Omitted, no limit.
-      type: integer
-      minimum: 0
-    maxPages:
-      title: Max pages
-      description: Page fetches allowed in one run across every replica; a page past it is `limited`. Omitted, no limit.
-      type: integer
-      minimum: 1
     maxBodyBytes:
       title: Max body bytes
-      description: The largest page body read; a larger one is skipped.
+      description: The largest HTML body read; a larger page is skipped. A file is never read past its first 4 KiB.
       type: integer
       minimum: 1
       default: 10485760
     maxLinksPerPage:
       title: Max links per page
-      description: The most links followed from one page.
+      description: The most links of one page offered to its site's link filter and followed, counted after the scope and the follow condition.
       type: integer
       minimum: 0
       default: 1000
     concurrency:
       title: Concurrency
-      description: How many pages this process works on at once.
+      description: How many entries one process works on at once.
       type: integer
       minimum: 1
       default: 1
     politeness:
       title: Politeness
-      description: The pacing every host gets across all replicas; a robots.txt Crawl-delay raises `delay`.
+      description: >-
+        The floor every host gets across all replicas; a site's own politeness or
+        a robots.txt Crawl-delay can only make it stricter.
       type: object
       additionalProperties: false
       default: {}
@@ -230,17 +1170,9 @@ schema:
         groups are matched by (`AcmeBot/1.0 (+https://acme.example/bot)`).
       type: string
       minLength: 1
-    mediaTypes:
-      title: Media types
-      description: The media types fetched, also sent as the Accept header; a body of another type is abandoned unread.
-      type: array
-      x-telo-eval: compile
-      minItems: 1
-      default: [text/html, application/xhtml+xml]
-      items: { type: string, pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+$" }
     statuses:
       title: Statuses
-      description: The statuses whose pages are handled, codes or classes (`2xx`); another is `httpError`.
+      description: The statuses whose pages are worked, codes or classes (`2xx`); another is `httpError`.
       type: array
       minItems: 1
       default: [2xx]
@@ -248,27 +1180,12 @@ schema:
         anyOf:
           - { type: integer, minimum: 100, maximum: 599 }
           - { type: string, pattern: "^[1-5]xx$" }
-    links:
-      title: Links
-      description: Which links of an HTML page are followed.
-      type: object
-      additionalProperties: false
-      default: {}
-      properties:
-        selector:
-          description: The CSS selector of elements whose `href` is a link.
-          type: string
-          format: css-selector
-          default: "a[href], area[href]"
-        follow:
-          description: >-
-            A condition over `link` (the normalized URL) and `page` deciding whether a
-            link in scope is followed. Omitted, every one is.
-          type: boolean
     normalize:
       title: Normalize
       description: The URL normalization deciding when two links are one page. Omitted, `Url.normalize`.
-      x-telo-ref: { kind: Url.Normalize, use: call }
+      x-telo-ref: { kind: Url.Normalize, use: trigger.inbound }
+      x-telo-provides-zone:
+        noSuspend: a frontier delivery holds its lease only while this process works it, so nothing it runs may park
     conditionalRequests:
       title: Conditional requests
       description: >-
@@ -283,7 +1200,7 @@ schema:
       additionalProperties: false
       properties:
         client:
-          description: The HTTP client requests go through.
+          description: The HTTP client a site that picks none is fetched through; omitted, one with no settings.
           x-telo-ref: { kind: Http.Client, use: dependency }
         timeout:
           description: The time one request may take, in milliseconds, redirects included.
@@ -292,350 +1209,99 @@ schema:
         retry:
           description: How a network failure or a retryable status is re-attempted before the page fails.
           $ref: telo://manifest#/$defs/RetryPolicy
-    handler:
-      title: Handler
-      description: What runs for each fetched page; failing re-attempts the page under `retry`.
-      x-telo-ref: { kind: Telo.Executable, use: call }
-    inputs:
-      title: Inputs
-      description: The handler's inputs, evaluated per page over `page`.
+    handlers:
+      title: Handlers
+      description: Operations a site saved at run time names by key as a page type's handler.
       type: object
-      additionalProperties: true
       default: {}
+      additionalProperties:
+        x-telo-ref: { kind: Telo.Operation, use: trigger.inbound }
+        x-telo-provides-zone:
+          noSuspend: a frontier delivery holds its lease only while this process works it, so a handler that parked would resume after the entry was redelivered
+    linkFilters:
+      title: Link filters
+      description: Link filters a saved site names by key at `links.filter`, each given the links offered and the site's `links.inputs`.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref:
+          kind: Telo.Operation
+          use: trigger.inbound
+          restInputs: data
+          inputType: { type: object, properties: { links: { type: array, items: { $ref: "telo://Self/Link" } } } }
+          outputType:
+            type: object
+            required: [follow]
+            properties: { follow: { type: array, items: { type: string } } }
+        x-telo-provides-zone:
+          noSuspend: a frontier delivery holds its lease only while this process works it, so a filter that parked would resume after the entry was redelivered
+    credentials:
+      title: Credentials
+      description: Credentials a saved site names by key at `credential`, so no secret is stored with a site.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref: { kind: Http.Credential, use: trigger.inbound }
+        x-telo-provides-zone:
+          noSuspend: a frontier delivery holds its lease only while this process works it, so a credential that parked would resume after the entry was redelivered
+    clients:
+      title: Clients
+      description: HTTP clients a saved site names by key at `client`, each with its own proxy, TLS and headers.
+      type: object
+      default: {}
+      additionalProperties: { x-telo-ref: { kind: Http.Client, use: dependency } }
+    proposers:
+      title: Proposers
+      description: Operations a site proposal names by key, each answering one candidate definition for a site from sample pages.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref:
+          kind: Telo.Operation
+          use: trigger.inbound
+          inputType:
+            type: object
+            properties:
+              site: { $ref: "telo://Self/SiteDefinition" }
+              instructions: { type: string }
+              handlers: { $ref: "telo://Self/HandlerRecords" }
+              samples: { type: array, items: { $ref: "telo://Self/PreviewSample" } }
+              previous:
+                anyOf:
+                  - type: object
+                    required: [site, issues]
+                    properties:
+                      site: { $ref: "telo://Self/SiteDefinition" }
+                      issues: { type: array, items: { $ref: "telo://Self/Issue" } }
+                  - { type: "null" }
+          outputType:
+            type: object
+            required: [site, issues]
+            properties:
+              site: { $ref: "telo://Self/SiteDefinition" }
+              issues: { type: array, items: { $ref: "telo://Self/Issue" } }
+        x-telo-provides-zone:
+          noSuspend: a request lease is held only while this process works it, so a proposer that parked would resume after the request was claimed again
     timeout:
       title: Timeout
-      description: How long one attempt at a page may run, fetch and handler included.
+      description: How long one attempt at an entry may run, fetch and handler included.
       x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
     retry:
       title: Retry
       description: >-
-        How a failed page is re-attempted; a fetch that failed after the fetch's own
+        How a failed entry is re-attempted; a fetch that failed after the fetch's own
         retries is dead-lettered at once.
       $ref: telo://manifest#/$defs/RetryPolicy
       required: [attempts]
+    runHistoryLimit:
+      title: Run history limit
+      description: How many finished runs are kept per site; older ones are deleted as a run completes.
+      type: integer
+      minimum: 1
+      default: 100
     onDead:
       title: On dead
-      description: What runs before a page is dead-lettered, over `message`, `delivery` and `error`.
-      type: object
-      additionalProperties: false
-      required: [invoke]
-      properties:
-        invoke:
-          description: What runs for a page about to be dead-lettered.
-          x-telo-ref: { kind: Telo.Executable, use: call }
-        inputs:
-          description: Its inputs, over `message`, `delivery` and `error`.
-          type: object
-          additionalProperties: true
-          default: {}
-  x-telo-resource-rules:
-    - condition: !cel "size(self.seeds.?urls.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0"
-      code: CRAWL_SEEDS_EMPTY
-      message: names no seed URL or sitemap, so a run has nowhere to start.
-    - condition: !cel "self.userAgent.matches('^[A-Za-z_-]+(/|\\\\s|$)')"
-      code: CRAWL_USER_AGENT_TOKEN_INVALID
-      message: >-
-        has a user agent whose first product name is not a robots.txt token (letters,
-        `-` and `_`), so no robots.txt group could name it.
-    - resolve: [/frontier/messageType]
-      # A frontier with no message type is no queue; the reference check reports it.
-      condition: !cel >-
-        !self.frontier.?messageType.hasValue()
-          || (self.frontier.?messageType.?metadata.?name.orValue('') == 'FrontierEntry'
-            && self.frontier.?messageType.?metadata.?module.orValue('Crawl') == 'Crawl')
-      code: CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH
-      message: has a frontier whose message type is not `Crawl.FrontierEntry`.
-    - coReferrers: /frontier
-      condition: !cel "coReferrers.size() == 0"
-      code: CRAWL_FRONTIER_SHARED
-      message: shares its frontier with another crawler; give each crawler a frontier of its own.
-  examples:
-    - frontier: !ref frontier
-      state: !ref state
-      userAgent: AcmeBot/1.0 (+https://acme.example/bot)
-      seeds: { urls: ["https://acme.example/"] }
-      handler: !ref indexPage
-      inputs: { url: !cel "page.url" }
-      timeout: 1m
-      retry: { attempts: 3 }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    properties:
-      run:
-        type: string
-        minLength: 1
-        default: default
-        description: The crawl generation every frontier id is scoped by; the same run resumes, a new one recrawls.
-outputType: !ref RunCounts
-status:
-  type: object
-  properties:
-    run: { type: string, description: The run reported. }
-    handled: { type: integer, description: Pages fetched and given to the handler. }
-    unchanged: { type: integer, description: Pages reported unchanged since the last fetch. }
-    skipped: { type: integer, description: Pages refused for their media type or size. }
-    disallowed: { type: integer, description: Pages robots.txt refused. }
-    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
-    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
-    failed: { type: integer, description: Pages dead-lettered after their failures. }
-    redirected: { type: integer, description: Pages answered with a redirect. }
-observed: !cel "resources.progress.status"
-resources:
-  - kind: Http.Request
-    metadata: { name: request }
-    client: !cel "self.fetch.client"
-    timeout: !cel "self.fetch.timeout"
-    retry: !cel "self.fetch.retry"
-    maxRedirects: 0
-  - kind: Robots.Fetch
-    metadata: { name: robots }
-    client: !cel "self.fetch.client"
-    timeout: !cel "self.fetch.timeout"
-    retry: !cel "self.fetch.retry"
-  - { kind: Self.Progress, metadata: { name: progress } }
-  - { kind: Sitemap.Parse, metadata: { name: sitemap } }
-  - { kind: Html.JsonTree, metadata: { name: tree } }
-  - kind: Html.Extraction
-    metadata: { name: extract }
-    fields:
-      links: { selector: !cel "self.links.selector", type: attr, attr: href, many: true }
-  - kind: Queue.EnqueueMany
-    metadata: { name: enqueue }
-    queue: !cel "self.frontier"
-  - kind: Self.Visit
-    metadata: { name: visit }
-    frontier: !cel "self.frontier"
-    state: !cel "self.state"
-    request: !ref request
-    robots: !ref robots
-    allows: !ref Robots.allows
-    crawlDelay: !ref Robots.crawlDelay
-    sitemap: !ref sitemap
-    tree: !ref tree
-    extract: !ref extract
-    enqueue: !ref enqueue
-    normalize: !if { if: !cel "has(self.normalize)", then: !cel "self.normalize", else: !ref Url.normalize }
-    progress: !ref progress
-    handler: !cel "self.handler"
-    inputs: !cel "self.inputs"
-    follow: !cel "self.links.follow"
-    onDead: !cel "self.onDead"
-    seeds: !cel "self.seeds"
-    scope: !cel "self.scope"
-    maxDepth: !cel "self.maxDepth"
-    maxPages: !cel "self.maxPages"
-    maxBodyBytes: !cel "self.maxBodyBytes"
-    maxLinksPerPage: !cel "self.maxLinksPerPage"
-    politeness: !cel "self.politeness"
-    userAgent: !cel "self.userAgent"
-    mediaTypes: !cel "self.mediaTypes"
-    statuses: !cel "self.statuses"
-    conditionalRequests: !cel "self.conditionalRequests"
-    timeout: !cel "self.timeout"
-  - kind: Queue.Drain
-    metadata: { name: drain }
-    queue: !cel "self.frontier"
-    invoke: !ref visit
-    inputs: { op: page, message: !cel "message", delivery: !cel "delivery" }
-    defer: !cel "result.deferUntil"
-    concurrency: !cel "self.concurrency"
-    timeout: !cel "self.timeout"
-    retry:
-      attempts: !cel "self.retry.attempts"
-      initialDelay: !cel "self.retry.initialDelay"
-      factor: !cel "self.retry.factor"
-      maxDelay: !cel "self.retry.maxDelay"
-      jitter: !cel "self.retry.jitter"
-      retryAfter: !cel "self.retry.retryAfter"
-      # A fetch already exhausted its own retries; a second layer would repeat them.
-      nonRetryable: !cel "self.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED']"
-    onDead:
-      invoke: !ref visit
-      inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
-  - kind: Telo.Sequence
-    metadata: { name: crawl }
-    inputType:
-      kind: Telo.JsonSchema
-      schema:
-        type: object
-        additionalProperties: false
-        properties: { run: { type: string, minLength: 1, default: default } }
-    outputType: !ref RunCounts
-    steps:
-      - name: start
-        invoke: !ref progress
-      - name: seed
-        invoke: !ref visit
-        inputs: { op: seed, run: !cel "inputs.run" }
-      - name: drain
-        invoke: !ref drain
-      - name: counts
-        invoke: !ref visit
-        inputs: { op: counts, run: !cel "inputs.run" }
-    outputs: !cel "steps.counts.result.counts"
-invoke: !ref crawl
-inputs:
-  run: !cel "inputs.run"
----
-# The per-page pipeline behind Crawl.Crawler: what the step grammar cannot say —
-# host slots and the page budget by compare-and-set, robots and validator caches,
-# run counters — lives in this controller.
-kind: Telo.Definition
-metadata:
-  name: Visit
-  description: >-
-    Works one crawl frontier entry: checks robots.txt, waits for the host's turn,
-    fetches the page or sitemap, follows its links and runs the page handler; also
-    seeds a run and reads its counts.
-extends: Telo.Operation
-controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Visit]
-throws:
-  inherit: true
-  codes:
-    ERR_CRAWL_FETCH_FAILED:
-      description: >-
-        A page or sitemap could not be fetched — the network failed or the request
-        timed out — after the fetch's own retries. The page is dead-lettered.
-      data:
-        type: object
-        additionalProperties: false
-        required: [url, code]
-        properties:
-          url: { type: string, description: The URL that could not be fetched. }
-          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE` or `ERR_NETWORK_TIMEOUT`." }
-    ERR_CRAWL_ROBOTS_UNREACHABLE:
-      description: >-
-        The site's robots.txt could not be read — a 5xx answer, a network failure or a
-        timeout after the fetch's own retries — so nothing on it may be fetched yet. The
-        page is re-attempted under `retry`, then dead-lettered.
-      data:
-        type: object
-        additionalProperties: false
-        required: [origin, url]
-        properties:
-          origin: { type: string, description: "The site whose robots.txt failed (`https://acme.example`)." }
-          url: { type: string, description: The robots.txt address requested. }
-    ERR_CRAWL_STATE_UNAVAILABLE:
-      description: The crawl state store could not be read or written. The page is re-attempted under `retry`.
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [op]
-    properties:
-      op:
-        type: string
-        enum: [seed, page, dead, counts]
-        description: "`seed` enqueues a run's seeds, `page` works one entry, `dead` counts a dead one, `counts` reads a run's counts."
-      run: { type: string, description: "The run, for `seed` and `counts`." }
-      message:
-        description: The frontier entry, for `page` and `dead`; null when a dead entry did not decode.
-        anyOf:
-          - { $ref: "telo://Self/FrontierEntry" }
-          - { type: "null" }
-      delivery: { type: object, additionalProperties: true, description: "The queue delivery, for `page` and `dead`." }
-      error: { type: object, additionalProperties: true, description: "Why the entry is dead, for `dead`." }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [deferUntil]
-    properties:
-      outcome:
-        type: string
-        enum: [handled, unchanged, skipped, disallowed, httpError, limited, redirected, sitemap, dead]
-        description: How a worked entry ended.
-        x-telo-span-attribute: telo.crawl.outcome
-      deferUntil:
-        description: When the entry's host has a slot for it, or null when it was worked.
-        anyOf:
-          - { x-telo-type: Telo.Timestamp }
-          - { type: "null" }
-      counts: { $ref: "telo://Self/RunCounts" }
-schema:
-  type: object
-  additionalProperties: false
-  required: [frontier, state, request, robots, allows, crawlDelay, sitemap, tree, extract, enqueue, normalize, progress, seeds, userAgent, timeout]
-  properties:
-    frontier: { x-telo-ref: { kind: Queue.AddressableQueue, use: dependency } }
-    state: { x-telo-ref: { kind: KvStore.Store, use: dependency } }
-    request: { x-telo-ref: { kind: Http.Request, use: call } }
-    robots: { x-telo-ref: { kind: Robots.Fetch, use: call } }
-    allows: { x-telo-ref: { kind: Robots.Allows, use: call } }
-    crawlDelay: { x-telo-ref: { kind: Robots.CrawlDelay, use: call } }
-    sitemap: { x-telo-ref: { kind: Sitemap.Parse, use: call } }
-    tree: { x-telo-ref: { kind: Html.JsonTree, use: call } }
-    extract: { x-telo-ref: { kind: Html.Extraction, use: call } }
-    enqueue: { x-telo-ref: { kind: Queue.EnqueueMany, use: call } }
-    normalize:
-      description: The URL normalization deciding when two links are one page.
-      x-telo-ref: { kind: Url.Normalize, use: call }
-    progress:
-      description: Where the run's counts are reported as observed state.
-      x-telo-ref: { kind: Self.Progress, use: dependency }
-    handler:
-      description: What runs for each fetched page.
-      x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
-    inputs:
-      description: The handler's inputs over `page`.
-      type: object
-      additionalProperties: true
-      default: {}
-      x-telo-context:
-        type: object
-        properties:
-          page:
-            type: object
-            additionalProperties: false
-            required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
-            properties:
-              id: { type: string }
-              run: { type: string }
-              url: { x-telo-type: Telo.Url }
-              status: { type: integer }
-              headers: { type: object, additionalProperties: { type: string } }
-              mediaType: { type: string }
-              body: { x-telo-type: Telo.Bytes }
-              document: { $ref: "telo://Html/Parsed", x-telo-context-nullable-when: { at: "0/mediaTypes", matches: { contains: { not: { enum: [text/html, application/xhtml+xml] } } }, absent: false } }
-              depth: { type: integer, minimum: 0 }
-              referrer:
-                anyOf:
-                  - { x-telo-type: Telo.Url }
-                  - { type: "null" }
-              fetchedAt: { x-telo-type: Telo.Timestamp }
-    follow:
-      description: Whether a link in scope is followed, over `link` and `page`.
-      type: boolean
-      x-telo-eval: runtime
-      x-telo-context:
-        type: object
-        properties:
-          link: { x-telo-type: Telo.Url, description: The normalized link. }
-          page:
-            type: object
-            additionalProperties: false
-            required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
-            properties:
-              id: { type: string }
-              run: { type: string }
-              url: { x-telo-type: Telo.Url }
-              status: { type: integer }
-              headers: { type: object, additionalProperties: { type: string } }
-              mediaType: { type: string }
-              body: { x-telo-type: Telo.Bytes }
-              document: { $ref: "telo://Html/Parsed" }
-              depth: { type: integer, minimum: 0 }
-              referrer:
-                anyOf:
-                  - { x-telo-type: Telo.Url }
-                  - { type: "null" }
-              fetchedAt: { x-telo-type: Telo.Timestamp }
-    onDead:
+      description: What runs before an entry is dead-lettered, over `message`, `delivery` and `error`.
       type: object
       additionalProperties: false
       required: [invoke]
@@ -661,64 +1327,2168 @@ schema:
             required: [code, message]
             properties: { code: { type: string }, message: { type: string }, data: {} }
       properties:
-        invoke: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }
-        inputs: { type: object, additionalProperties: true, default: {} }
-    seeds:
-      type: object
-      additionalProperties: false
-      properties:
-        urls: { type: array, items: { x-telo-type: Telo.Url } }
-        sitemaps: { type: array, items: { x-telo-type: Telo.Url } }
-        sitemapsFromRobots: { type: boolean }
-    scope:
-      type: object
-      additionalProperties: false
-      properties:
-        hosts: { type: array, items: { type: string } }
-        include: { type: array, items: { type: string } }
-        exclude: { type: array, items: { type: string } }
-    maxDepth: { type: integer, minimum: 0 }
-    maxPages: { type: integer, minimum: 1 }
-    maxBodyBytes: { type: integer, minimum: 1 }
-    maxLinksPerPage: { type: integer, minimum: 0 }
-    politeness:
-      type: object
-      additionalProperties: false
-      properties:
-        delay: { x-telo-type: { name: Telo.Duration, minimum: 0s } }
-        concurrency: { type: integer, minimum: 1 }
-    userAgent: { type: string, minLength: 1 }
-    mediaTypes: { type: array, items: { type: string }, x-telo-eval: compile }
-    statuses:
-      type: array
-      items:
-        anyOf:
-          - { type: integer }
-          - { type: string }
-    conditionalRequests: { type: boolean }
-    timeout: { x-telo-type: Telo.Duration }
+        invoke:
+          description: What runs for an entry about to be dead-lettered.
+          x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
+          x-telo-provides-zone:
+            noSuspend: a frontier delivery holds its lease only while this process works it, so nothing it runs may park
+        inputs:
+          description: Its inputs, over `message`, `delivery` and `error`.
+          type: object
+          additionalProperties: true
+          default: {}
+          x-telo-eval: runtime
+  x-telo-resource-rules:
+    - condition: !cel "self.userAgent.matches('^[A-Za-z_-]+(/|\\\\s|$)')"
+      code: CRAWL_USER_AGENT_TOKEN_INVALID
+      message: >-
+        has a user agent whose first product name is not a robots.txt token (letters,
+        `-` and `_`), so no robots.txt group could name it.
+    - resolve: [/frontier/messageType]
+      # A frontier with no message type is no queue; the reference check reports it.
+      condition: !cel >-
+        !self.frontier.?messageType.hasValue()
+          || (self.frontier.?messageType.?metadata.?name.orValue('') == 'FrontierEntry'
+            && self.frontier.?messageType.?metadata.?module.orValue('Crawl') == 'Crawl')
+      code: CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH
+      message: has a frontier whose message type is not `Crawl.FrontierEntry`.
+    - coReferrers: /frontier
+      condition: !cel "coReferrers.size() == 0"
+      code: CRAWL_FRONTIER_SHARED
+      message: shares its frontier with another crawler; give each crawler a frontier of its own.
+  examples:
+    - name: shop
+      frontier: !ref frontier
+      state: !ref state
+      sites: !ref sites
+      userAgent: AcmeBot/1.0 (+https://acme.example/bot)
+      timeout: 1m
+      retry: { attempts: 3 }
 ---
-# Visit reports the run's counts here, so a started resource sets them as observed state.
 kind: Telo.Definition
 metadata:
-  name: Progress
+  name: Site
   description: >-
-    Holds the counts of the crawl run in progress as observed state, replacing
-    them with each report. Running it marks the crawler started so reports are
-    accepted; a report whose counts sum below the one before it, in the same run,
-    is dropped.
-extends: Telo.Task
-controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Progress]
-schema: { type: object, additionalProperties: false, properties: {} }
-status:
+    One website a crawler crawls: where it starts, which URLs are in scope, how
+    deep and how many pages, how politely, how often, and per page type what is
+    extracted and which operation receives the page. Its name is its identity,
+    unique per crawler.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Site]
+schema:
   type: object
+  additionalProperties: false
+  required: [crawler, name, seeds]
   properties:
-    run: { type: string, description: The run reported. }
-    handled: { type: integer, description: Pages fetched and given to the handler. }
-    unchanged: { type: integer, description: Pages reported unchanged since the last fetch. }
-    skipped: { type: integer, description: Pages refused for their media type or size. }
-    disallowed: { type: integer, description: Pages robots.txt refused. }
-    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
-    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
-    failed: { type: integer, description: Pages dead-lettered after their failures. }
-    redirected: { type: integer, description: Pages answered with a redirect. }
+    crawler:
+      title: Crawler
+      description: The crawler whose wiring, queue and site store the site is crawled through.
+      x-telo-ref: { kind: Self.Crawler, use: dependency }
+    name:
+      title: Name
+      description: The site's identity in its crawler's store, kept across renames of the resource.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    seeds: { title: Seeds, description: Where a run starts., $ref: "telo://Self/Seeds" }
+    scope:
+      title: Scope
+      description: Which URLs the site's runs may fetch, applied to every link, redirect target and sitemap entry found and to every entry before it is fetched.
+      $ref: "telo://Self/Scope"
+    maxDepth:
+      title: Max depth
+      description: How many links away from a seed a page may be. Omitted, no limit.
+      type: integer
+      minimum: 0
+    maxPages:
+      title: Max pages
+      description: Fetches allowed in one run across every replica; an entry past it is `limited`. Omitted, no limit.
+      type: integer
+      minimum: 1
+    politeness:
+      title: Politeness
+      description: Pacing the site asks of every host it crawls; it can only make the crawler's floor stricter.
+      $ref: "telo://Self/Politeness"
+    credential:
+      title: Credential
+      description: The credential the site's requests carry, in place of its client's.
+      x-telo-ref: { kind: Http.Credential, use: trigger.inbound }
+      x-telo-provides-zone:
+        noSuspend: a frontier delivery holds its lease only while this process works it, so a credential that parked would resume after the entry was redelivered
+    client:
+      title: Client
+      description: The HTTP client the site is fetched through, in place of the crawler's `fetch.client`.
+      x-telo-ref: { kind: Http.Client, use: dependency }
+    links:
+      title: Links
+      description: Which links of an HTML page are followed.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        selector:
+          description: The CSS selector of elements whose `href` is a link.
+          type: string
+          format: css-selector
+          default: "a[href], area[href]"
+        follow:
+          description: >-
+            A condition over `link` (the normalized URL), `page` and `pageType`
+            deciding whether a link in scope is followed. Omitted, every one is.
+          type: boolean
+          x-telo-eval: runtime
+          x-telo-context:
+            type: object
+            properties:
+              link: { x-telo-type: Telo.Url, description: The normalized link. }
+              page: { $ref: "telo://Self/Page" }
+              pageType:
+                description: The page's page type; null when it matched none.
+                anyOf:
+                  - { type: string }
+                  - { type: "null" }
+        filter:
+          description: The link filter judging, per link, the links the other rules keep; it is given `links` and `inputs`.
+          x-telo-ref:
+            kind: Telo.Operation
+            use: trigger.inbound
+            inputs: /inputs
+            inputType: { type: object, properties: { links: { type: array, items: { $ref: "telo://Self/Link" } } } }
+            outputType:
+              type: object
+              required: [follow]
+              properties: { follow: { type: array, items: { type: string } } }
+          x-telo-provides-zone:
+            noSuspend: a frontier delivery holds its lease only while this process works it, so a filter that parked would resume after the entry was redelivered
+        inputs:
+          description: The filter's other arguments.
+          $ref: "telo://Self/LinkFilterInputs"
+          default: {}
+        maxFilterCalls: { description: The most filter calls one run makes., type: integer, minimum: 0 }
+    schedule:
+      title: Schedule
+      description: How often the site is crawled again. Omitted, a run starts only when one is asked for.
+      $ref: "telo://Self/Schedule"
+    pageTypes:
+      title: Page types
+      description: >-
+        How a page is classified, in order; the first that matches wins. A page
+        matching none still has its links followed.
+      type: array
+      default: []
+      items: { $ref: "#/$defs/PageType" }
+    review:
+      title: Review
+      description: When the site is flagged for review.
+      $ref: "telo://Self/Review"
+  $defs:
+    PageType:
+      type: object
+      additionalProperties: false
+      required: [name]
+      # An extraction feeds a handler's `record`; with no handler it reads for nothing.
+      dependencies: { extract: [handler] }
+      properties:
+        name:
+          description: The page type's name, given to the handler and the link condition as `pageType`.
+          type: string
+          minLength: 1
+        match:
+          description: What a page must satisfy; every condition given must hold. Empty matches every page.
+          type: object
+          additionalProperties: false
+          default: {}
+          properties:
+            urls:
+              description: RE2 patterns over the page's URL; one must match.
+              type: array
+              items: { type: string, format: regex }
+            selector:
+              description: A CSS selector that must match an element of the page.
+              type: string
+              format: css-selector
+            when:
+              description: A condition over `page`.
+              type: boolean
+              x-telo-eval: runtime
+              x-telo-context: { type: object, properties: { page: { $ref: "telo://Self/Page" } } }
+        extract:
+          description: The typed fields read from a matching page, handed to the handler as `record`.
+          x-telo-ref: { kind: Html.Extraction, use: dependency, outputTo: { slot: /handler, member: record, from: /fields } }
+        handler:
+          description: The operation a matching page is handed to as `page`, with `record` when an extraction is given.
+          x-telo-ref:
+            kind: Telo.Operation
+            use: trigger.inbound
+            inputType: { type: object, properties: { page: { $ref: "telo://Self/Page" } } }
+          x-telo-provides-zone:
+            noSuspend: a frontier delivery holds its lease only while this process works it, so a handler that parked would resume after the entry was redelivered
+  x-telo-resource-rules:
+    - condition: !cel "size(self.seeds.?urls.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0"
+      code: CRAWL_SEEDS_EMPTY
+      message: names no seed URL or sitemap, so a run has nowhere to start.
+    - coReferrers: /crawler
+      condition: !cel "!coReferrers.exists(o, o.name == self.name)"
+      code: CRAWL_SITE_NAME_DUPLICATE
+      message: names a site another site of the same crawler names; give each a name of its own.
+  examples:
+    - crawler: !ref crawler
+      name: shop
+      seeds: { urls: ["https://shop.acme.example/"] }
+      pageTypes:
+        - { name: page, handler: !ref indexPage }
+---
+kind: Telo.Definition
+metadata:
+  name: RemoteCrawler
+  description: >-
+    Manages the websites of a crawler that another application runs, through the
+    site store both share: save, activate, enable, start and read sites and their
+    runs without holding the crawler's handlers, credentials, proxies or model keys.
+    Saved sites are checked against what the running crawler offers.
+extends: Self.SiteRegistry
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#RemoteCrawler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, sites]
+  properties:
+    name:
+      title: Name
+      description: The `name` of the crawler the other application runs.
+      type: string
+      pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+      maxLength: 100
+    sites:
+      title: Sites
+      description: The site store the crawler application keeps its sites in.
+      x-telo-ref: { kind: Self.SiteStore, use: dependency }
+  examples:
+    - name: shops
+      sites: !ref sites
+---
+kind: Telo.Definition
+metadata:
+  name: SaveSite
+  description: >-
+    Saves a website definition as a new revision after checking it as the running
+    crawler would — its rules, conditions, extraction against its handler's record,
+    and every key it names. Creates the site, or with an expected revision replaces
+    its latest; the revision is a draft until activated. Fails naming each problem.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#SaveSite]
+throws:
+  codes:
+    ERR_CRAWL_SITE_INVALID:
+      description: The definition does not prepare; `data.issues` names each problem, its pointer under `/site`.
+      displayMessage: Site {$name} cannot be saved as written. Fix each problem listed and save again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, issues]
+        properties:
+          name: { type: string }
+          # The shape of Crawl.Issue, written out: a code's data names no shape.
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    ERR_CRAWL_REVISION_CONFLICT:
+      description: The site's latest revision is not `expectedRevision`, or a site of that name exists and none was expected.
+      displayMessage: "A site named {$name} already exists, or has changed since it was read. Creating a site: choose another name, or edit that site. Editing it: reload it and apply your change again."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, expected, latest]
+        properties:
+          name: { type: string }
+          expected: { type: [integer, "null"], description: The revision expected; null when the call only creates. }
+          latest: { type: integer, minimum: 0, description: The site's latest revision; 0 when it has none. }
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: An expected revision was given and the crawler has no site of that name.
+      displayMessage: There is no site named {$name}. Check the name in the site list.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_READ_ONLY:
+      description: This application declares the site in its manifest, where it is changed.
+      displayMessage: Site {$name} is declared in this application's manifest. Change it there.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the definition cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, so the site cannot be checked. Start the crawler application, then save again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties:
+          crawler: { type: string }
+          reason: { type: string, enum: [none, unreadable], description: "`none`: no catalog was ever published; `unreadable`: one of a newer crawl." }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [actor, site]
+    properties:
+      actor: { $ref: "telo://Self/Actor", description: "Who saves it, recorded with the revision." }
+      site: { $ref: "telo://Self/SiteDefinition", description: The site as it is to be crawled. }
+      expectedRevision:
+        type: integer
+        minimum: 0
+        description: The site's latest revision as last read, 0 for a site with none; omitted, the call only creates.
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [site, revision, changed]
+    properties:
+      site: { type: string, description: "The site's id (`sit_…`)." }
+      revision: { type: integer, minimum: 1, description: "The revision saved, or the latest when nothing changed." }
+      changed: { type: boolean, description: False when the definition equals the latest revision's. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is saved, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ActivateSite
+  description: >-
+    Makes one saved revision of a website the one its runs use — a newer one or
+    an older one to roll back — and makes the site due now. A run of another
+    revision in progress is stopped and recorded as replaced. Fails for an unknown
+    site or revision, or a site a running application declares.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ActivateSite]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: There is no site named {$name}. Check the name in the site list.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_REVISION_NOT_FOUND:
+      description: The site has no such revision.
+      displayMessage: Site {$name} has no revision {$revision}. Pick one from its revisions.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, revision]
+        properties: { name: { type: string }, revision: { type: integer } }
+    ERR_CRAWL_SITE_READ_ONLY:
+      description: A running application declares the site in its manifest; its claim lapses 30 s after that application stops.
+      displayMessage: Site {$name} is declared by a running application. Change its manifest, or stop it and retry after 30 seconds.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [actor, name, revision]
+    properties:
+      actor: { $ref: "telo://Self/Actor", description: "Who activates it, recorded with the change." }
+      name: { type: string, minLength: 1, description: The site's name. }
+      revision: { type: integer, minimum: 1, description: The revision to activate. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [site, revision, changed]
+    properties:
+      site: { type: string, description: "The site's id (`sit_…`)." }
+      revision: { type: integer, description: The active revision. }
+      changed: { type: boolean, description: False when it already was the active one. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is activated, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: DeleteSite
+  description: >-
+    Deletes a saved website with its revisions, run history and file inventory in
+    one step; its pending pages are skipped. With an expected revision it deletes
+    only an unchanged site. Fails for an unknown site or one a running application
+    declares.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#DeleteSite]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: There is no site named {$name}. Check the name in the site list.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_READ_ONLY:
+      description: A running application declares the site in its manifest; its claim lapses 30 s after that application stops.
+      displayMessage: Site {$name} is declared by a running application. Change its manifest, or stop it and retry after 30 seconds.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_REVISION_CONFLICT:
+      description: The site's latest revision is not `expectedRevision`.
+      displayMessage: Site {$name} has changed since it was read. Reload it before deleting it.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, expected, latest]
+        properties:
+          name: { type: string }
+          expected: { type: [integer, "null"] }
+          latest: { type: integer, minimum: 0 }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      expectedRevision: { type: integer, minimum: 0, description: "The site's latest revision as last read; omitted, the site is deleted whatever it holds." }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [site]
+    properties: { site: { type: string, description: "The deleted site's id (`sit_…`)." } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is deleted, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: GetSite
+  description: >-
+    Reads one crawled website: whether it is enabled or declared in a manifest,
+    its active and latest revisions and a revision's definition, the run in
+    progress and the last finished run, and why it needs review with each problem
+    of its configuration. Fails for an unknown site or revision.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#GetSite]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: There is no site named {$name}. Check the name in the site list.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_REVISION_NOT_FOUND:
+      description: The site has no such revision.
+      displayMessage: Site {$name} has no revision {$revision}. Pick one from its revisions.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, revision]
+        properties: { name: { type: string }, revision: { type: integer } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: A crawler of this name published a catalog of a newer crawl, which this one cannot read.
+      displayMessage: The crawler {$crawler} runs a newer crawl than this application. Upgrade this application's crawl module.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      revision: { type: integer, minimum: 1, description: "The revision whose definition is read; omitted, the latest." }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, currentRun, lastRun, review, issues]
+    properties:
+      site: { type: string, description: "The site's id (`sit_…`)." }
+      name: { type: string, description: The site's name. }
+      enabled: { type: boolean, description: Whether the site is crawled. }
+      declared: { type: boolean, description: Whether a running application declares the site in its manifest. }
+      activeRevision: { type: [integer, "null"], description: The revision runs use; null for none. }
+      latestRevision: { type: integer, minimum: 0, description: The highest revision saved; 0 for none. }
+      revision: { type: [integer, "null"], description: The revision `definition` holds; null for a site with none saved. }
+      definition:
+        description: That revision's definition; null for a site with none saved, such as one only declared in a manifest.
+        anyOf:
+          - { $ref: "telo://Self/SiteDefinition" }
+          - { type: "null" }
+      currentRun:
+        description: The run in progress with its counts and failures so far; null for none.
+        anyOf:
+          - { $ref: "telo://Self/Run" }
+          - { type: "null" }
+      lastRun:
+        description: The newest finished run; null for none.
+        anyOf:
+          - { $ref: "telo://Self/Run" }
+          - { type: "null" }
+      review: { $ref: "telo://Self/ReviewReasons" }
+      issues: { type: array, items: { $ref: "telo://Self/Issue" }, description: "Why the active or running revision no longer prepares, each at its pointer." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is read, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListSites
+  description: >-
+    Lists a crawler's websites by name, a page at a time, each with whether it is
+    enabled or declared, its revisions, why it needs review, the run in progress
+    and the last finished run with its counts. Fails for a cursor this listing
+    did not answer.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListSites]
+throws:
+  codes:
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one this listing answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: A crawler of this name published a catalog of a newer crawl, which this one cannot read.
+      displayMessage: The crawler {$crawler} runs a newer crawl than this application. Upgrade this application's crawl module.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      names: { type: array, maxItems: 100, items: { type: string, minLength: 1 }, description: Only these sites. }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most sites one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [sites, total]
+    properties:
+      sites: { type: array, items: { $ref: "telo://Self/SiteSummary" }, description: "The page, by name." }
+      total: { type: integer, description: The sites listed across every page. }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose sites are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListRevisions
+  description: >-
+    Lists a crawled website's saved revisions, newest first, a page at a time,
+    or only the numbers asked for, each with when it was saved and by whom.
+    Fails for an unknown site or a cursor this listing did not answer.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListRevisions]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: There is no site named {$name}. Check the name in the site list.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one a listing of this site's revisions answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      revisions: { type: array, maxItems: 100, items: { type: integer, minimum: 1 }, description: "Only these revisions; a number the site lacks is left out." }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most revisions one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [revisions, total]
+    properties:
+      revisions: { type: array, items: { $ref: "telo://Self/Revision" }, description: "The page, newest first." }
+      total: { type: integer, description: "The site's revisions; with `revisions`, those of them it has." }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site's revisions are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: GetCatalog
+  description: >-
+    Reads what a crawler offers saved websites — its handler keys with the record
+    each takes, and its link filter, credential, client and proposer keys — as
+    every running build of it offers them. Fails when no crawler of that name has
+    ever run against the store.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#GetCatalog]
+throws:
+  codes:
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store. Start the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: {} }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [handlers, linkFilters, credentials, clients, proposers]
+    properties:
+      handlers: { $ref: "telo://Self/HandlerRecords", description: "The handler keys, each with the record it takes." }
+      linkFilters: { type: array, items: { type: string }, description: The link filter keys. }
+      credentials: { type: array, items: { type: string }, description: The credential keys. }
+      clients: { type: array, items: { type: string }, description: The client keys. }
+      proposers: { type: array, items: { type: string }, description: The proposer keys. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose catalog is read, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Worker
+  description: >-
+    Runs a crawler's sites in the background: starts each run when its site is
+    due or asked for, seeds it, works the shared URL queue with every other
+    replica, records each run once nothing of it is left, and runs queued site
+    previews and proposals. Stops claiming on shutdown and hands unfinished work
+    back.
+extends: Telo.Service
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose sites this works.
+      x-telo-ref: { kind: Self.Crawler, use: dependency }
+resources:
+  - kind: Self.Visit
+    metadata: { name: visit }
+    crawler: !cel "self.crawler"
+  - kind: Self.Previewer
+    metadata: { name: previewer }
+    crawler: !cel "self.crawler"
+    tree: { kind: Html.JsonTree }
+    allows: !ref Robots.allows
+    crawlDelay: !ref Robots.crawlDelay
+    normalize: !cel "self.crawler.normalize"
+    defaultNormalize: !ref Url.normalize
+  - kind: Self.SiteProposal
+    metadata: { name: proposal }
+    crawler: !cel "self.crawler"
+    previewer: !ref previewer
+  - kind: Self.Scheduler
+    metadata: { name: scheduler }
+    crawler: !cel "self.crawler"
+    visit: !ref visit
+    previewer: !ref previewer
+    proposal: !ref proposal
+    stats: { kind: Queue.Stats, queue: !cel "self.crawler.frontier" }
+    list: { kind: Queue.List, queue: !cel "self.crawler.frontier" }
+    cancel: { kind: Queue.Cancel, queue: !cel "self.crawler.frontier" }
+  - kind: Queue.Worker
+    metadata: { name: consumer }
+    queue: !cel "self.crawler.frontier"
+    invoke: !ref visit
+    inputs: { op: page, message: !cel "message", delivery: !cel "delivery" }
+    defer: !cel "result.deferUntil"
+    concurrency: !cel "self.crawler.concurrency"
+    timeout: !cel "self.crawler.timeout"
+    retry:
+      attempts: !cel "self.crawler.retry.attempts"
+      initialDelay: !cel "self.crawler.retry.initialDelay"
+      factor: !cel "self.crawler.retry.factor"
+      maxDelay: !cel "self.crawler.retry.maxDelay"
+      jitter: !cel "self.crawler.retry.jitter"
+      retryAfter: !cel "self.crawler.retry.retryAfter"
+      # A fetch already exhausted its own retries, and a failed filter dead-letters its page at once.
+      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
+    onDead:
+      invoke: !ref visit
+      inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
+targets: [!ref scheduler, !ref consumer]
+---
+kind: Telo.Definition
+metadata:
+  name: CrawlSite
+  description: >-
+    Crawls one site of a crawler in the calling process until its run is done
+    and returns the run's counts: starts a run, or resumes the one in progress,
+    works only that run's URLs and records the run. Fails when the site is
+    unknown, disabled, not runnable here, or its run is abandoned.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name, or it was deleted while it was crawled.
+      displayMessage: "There is no site named {$name}, or it was deleted while it was crawled. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_DISABLED:
+      description: The site is disabled.
+      displayMessage: "Site {$name} is disabled. Enable it, then start the run again."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_NOT_ACTIVE:
+      description: The site cannot run here — it has no active revision, or another application declares it.
+      displayMessage: "Site {$name} cannot run here ({$reason}). draft: activate one of its revisions. declaredElsewhere: another application declares it in its manifest; start the run from that application."
+      data:
+        type: object
+        required: [name, reason]
+        properties: { name: { type: string }, reason: { enum: [draft, declaredElsewhere] } }
+    ERR_CRAWL_RUN_ABANDONED:
+      description: The run was stopped before it completed.
+      displayMessage: "Run {$run} of site {$name} was stopped before it completed ({$reason}). disabled: enable the site to crawl it again. replaced: another revision was activated, and its own runs follow. unprepared: no replica could prepare the run's configuration; deploy a build that can, then start a run."
+      data:
+        type: object
+        required: [name, run, reason]
+        properties: { name: { type: string }, run: { type: string }, reason: { type: string } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string, minLength: 1, description: The site's name. } }
+outputType: !ref RunCounts
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is crawled.
+      x-telo-ref: { kind: Self.Crawler, use: dependency }
+resources:
+  - kind: Self.Visit
+    metadata: { name: visit }
+    crawler: !cel "self.crawler"
+  - kind: Queue.Drain
+    metadata: { name: drain }
+    queue: !cel "self.crawler.frontier"
+    invoke: !ref visit
+    inputs: { op: page, message: !cel "message", delivery: !cel "delivery" }
+    defer: !cel "result.deferUntil"
+    concurrency: !cel "self.crawler.concurrency"
+    timeout: !cel "self.crawler.timeout"
+    retry:
+      attempts: !cel "self.crawler.retry.attempts"
+      initialDelay: !cel "self.crawler.retry.initialDelay"
+      factor: !cel "self.crawler.retry.factor"
+      maxDelay: !cel "self.crawler.retry.maxDelay"
+      jitter: !cel "self.crawler.retry.jitter"
+      retryAfter: !cel "self.crawler.retry.retryAfter"
+      # A fetch already exhausted its own retries, and a failed filter dead-letters its page at once.
+      nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
+    onDead:
+      invoke: !ref visit
+      inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
+  - kind: Self.SiteRun
+    metadata: { name: siteRun }
+    crawler: !cel "self.crawler"
+    visit: !ref visit
+    drain: !ref drain
+    list: { kind: Queue.List, queue: !cel "self.crawler.frontier" }
+    cancel: { kind: Queue.Cancel, queue: !cel "self.crawler.frontier" }
+invoke: !ref siteRun
+inputs: { name: !cel "inputs.name" }
+---
+kind: Telo.Definition
+metadata:
+  name: StartRun
+  description: >-
+    Starts a run of one site now, to be worked by the crawler's workers, and
+    returns its id; answers the run in progress when there is one. Fails when
+    the site is unknown, disabled or not runnable here.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#StartRun]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: "There is no site named {$name}. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_DISABLED:
+      description: The site is disabled.
+      displayMessage: "Site {$name} is disabled. Enable it, then start the run again."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_NOT_ACTIVE:
+      description: The site cannot run here — it has no active revision, or another application declares it.
+      displayMessage: "Site {$name} cannot run here ({$reason}). draft: activate one of its revisions. declaredElsewhere: another application declares it in its manifest; start the run from that application."
+      data:
+        type: object
+        required: [name, reason]
+        properties: { name: { type: string }, reason: { enum: [draft, declaredElsewhere] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string, minLength: 1, description: The site's name. } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [run]
+    properties:
+      run: { type: string, description: "The run started, or the one already in progress (`run_…`)." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is run.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListRuns
+  description: >-
+    Lists a crawled site's runs, newest first, a page at a time: each with its
+    revision, outcome, start and finish, counts and failures grouped by cause
+    with examples and what to change. Fails when the site is unknown or the
+    cursor is not one this listing answered.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListRuns]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: "There is no site named {$name}. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one a listing of this site's runs answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most runs one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [runs, total]
+    properties:
+      runs: { type: array, items: { $ref: "telo://Self/Run" }, description: "The page, newest first, the run in progress included." }
+      total: { type: integer, description: "The site's runs kept, up to the crawler's runHistoryLimit and the one in progress." }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site's runs are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: GetRun
+  description: >-
+    Reads one run of a crawled site, finished or in progress: its revision,
+    outcome, start and finish, counts and failures grouped by cause with
+    examples and what to change. Fails when the site or the run is unknown.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#GetRun]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: "There is no site named {$name}. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_RUN_NOT_FOUND:
+      description: The site has no such run, or it was pruned past the crawler's runHistoryLimit.
+      displayMessage: "Site {$name} has no run {$run}. Pick one from its runs; runs past the crawler's runHistoryLimit are deleted."
+      data: { type: object, required: [name, run], properties: { name: { type: string }, run: { type: string } } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name, run]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      run: { type: string, minLength: 1, description: "The run's id (`run_…`)." }
+outputType: !ref Run
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site's run is read, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListFiles
+  description: >-
+    Lists the documents a crawled site links to, newest first, a page at a time,
+    optionally only those of some media types or type ranges such as all images,
+    or only those gone or still answering.
+    Each answers its address, type, size, name, where it was linked from and
+    when it was seen, changed or went away. Fails when the site is unknown or the
+    cursor is not one this listing answered.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListFiles]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: "There is no site named {$name}. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one a listing of this site's files with these filters answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      mediaTypes:
+        description: "Only files of these media types or ranges (`application/pdf`, `image/*`, `*/*`); omitted, every type."
+        type: array
+        items:
+          type: string
+          pattern: "^(\\*/\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/(\\*|[a-z0-9][a-z0-9!#$&^_.+-]{0,126}))$"
+      gone: { type: boolean, description: "True lists only files that went away, false only those still answering; omitted, both." }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most files one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [files, total]
+    properties:
+      files: { type: array, items: { $ref: "telo://Self/File" }, description: "The page, newest first seen first." }
+      total: { type: integer, description: "The site's files the filters match, across every page." }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site's files are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: SetSiteEnabled
+  description: >-
+    Turns crawling of one site on or off, whether it is declared in a manifest
+    or saved at run time, from any application sharing the store. Turning it off
+    stops its run at once, recorded as abandoned with its counts so far; turning
+    it on makes it due now. Fails when the site is unknown.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#SetSiteEnabled]
+throws:
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name.
+      displayMessage: "There is no site named {$name}. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [actor, name, enabled]
+    properties:
+      actor: { $ref: "telo://Self/Actor", description: "Who makes the change, recorded with it." }
+      name: { type: string, minLength: 1, description: The site's name. }
+      enabled: { type: boolean, description: Whether the site is crawled. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [site, enabled, changed]
+    properties:
+      site: { type: string, description: "The site's id (`sit_…`)." }
+      enabled: { type: boolean, description: Whether the site is crawled now. }
+      changed: { type: boolean, description: False when it already was. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose site is turned on or off, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: Preview
+  description: >-
+    Tries a website definition on real pages without saving anything: checks it
+    as a save would, fetches sample pages politely through the crawler, and
+    answers per page its status, page type, the record read or the error, the
+    links kept and dropped, and markup reduced for writing selectors.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written.
+      displayMessage: "The crawl's state store could not be read or written. Check its database, then try again."
+inputType: { $ref: "telo://Self/PreviewInput" }
+outputType: { $ref: "telo://Self/PreviewResult" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose wiring, robots.txt cache, host pacing and clients the pages are fetched through.
+      x-telo-ref: { kind: Self.Crawler, use: dependency }
+resources:
+  - kind: Self.Previewer
+    metadata: { name: previewer }
+    crawler: !cel "self.crawler"
+    tree: { kind: Html.JsonTree }
+    allows: !ref Robots.allows
+    crawlDelay: !ref Robots.crawlDelay
+    normalize: !cel "self.crawler.normalize"
+    defaultNormalize: !ref Url.normalize
+invoke: !ref previewer
+inputs: !cel "inputs"
+---
+kind: Telo.Definition
+metadata:
+  name: StartPreview
+  description: >-
+    Queues a website preview for the crawler's workers and returns its id at
+    once, so no request waits on fetching. Checks the definition against what the
+    running crawler offers first, storing nothing when it fails, naming each
+    problem.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#StartPreview]
+throws:
+  codes:
+    ERR_CRAWL_SITE_INVALID:
+      description: The input does not prepare; `data.issues` names each problem, its pointer into the input (`/site/…`, `/proposer`, `/handlers/0`).
+      displayMessage: The request for site {$name} cannot run as written. Fix each problem listed and try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, issues]
+        properties:
+          name: { type: string }
+          # The shape of Crawl.Issue, written out: a code's data names no shape.
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType: { $ref: "telo://Self/PreviewInput" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [preview]
+    properties: { preview: { type: string, description: "The preview's id (`prv_…`)." } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose workers run the preview, here or in another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: GetPreview
+  description: >-
+    Reads a queued website preview: whether it is pending, running, completed or
+    failed, when it ran, and its pages once completed or its failure. Fails for an
+    unknown or purged preview.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#GetPreview]
+throws:
+  codes:
+    ERR_CRAWL_PREVIEW_NOT_FOUND:
+      description: No preview of that id is kept; a finished one is kept 30 days.
+      displayMessage: There is no preview {$preview}. Start the preview again.
+      data: { type: object, additionalProperties: false, required: [preview], properties: { preview: { type: string } } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [preview]
+    properties: { preview: { type: string, minLength: 1, description: "The preview's id (`prv_…`)." } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [preview, state, createdAt, startedAt, finishedAt, result, failure]
+    properties:
+      preview: { type: string, description: "The preview's id (`prv_…`)." }
+      state: { type: string, enum: [pending, running, completed, failed], description: Where the preview is. }
+      createdAt: { x-telo-type: Telo.Timestamp, description: When it was asked for. }
+      startedAt:
+        description: When a worker first took it; null while pending.
+        anyOf:
+          - { x-telo-type: Telo.Timestamp }
+          - { type: "null" }
+      finishedAt:
+        description: When it completed or failed; null before.
+        anyOf:
+          - { x-telo-type: Telo.Timestamp }
+          - { type: "null" }
+      result:
+        description: What the preview found; null until it completed.
+        anyOf:
+          - { $ref: "telo://Self/PreviewResult" }
+          - { type: "null" }
+      failure:
+        description: Why it failed; null unless it did.
+        anyOf:
+          - { $ref: "telo://Self/RequestFailure" }
+          - { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose preview is read, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListPreviews
+  description: >-
+    Lists the queued previews of one website, newest first, a page at a time,
+    each with its state, when it ran and its failure, without the pages found.
+    Fails for a cursor this listing did not answer.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListPreviews]
+throws:
+  codes:
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one a listing of this site's previews answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: { type: string, minLength: 1, description: The site's name. }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most previews one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [previews, total]
+    properties:
+      previews: { type: array, items: { $ref: "telo://Self/PreviewRequest" }, description: "The page, newest first." }
+      total: { type: integer, description: The site's previews kept. }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose previews are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ProposeSite
+  description: >-
+    Sets a website up from sample pages: asks a proposer for page types, fields
+    and link rules, verifies each candidate on real pages and feeds its problems
+    back, and saves a passing one as a draft revision for review. Fails, saving
+    nothing, when no candidate passes.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CRAWL_SITE_INVALID:
+      description: The input does not prepare; `data.issues` names each problem, its pointer into the input (`/site/…`, `/proposer`, `/handlers/0`).
+      displayMessage: The request for site {$name} cannot run as written. Fix each problem listed and try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, issues]
+        properties:
+          name: { type: string }
+          # The shape of Crawl.Issue, written out: a code's data names no shape.
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    ERR_CRAWL_PROPOSAL_UNVERIFIED:
+      description: No candidate passed verification within the repairs allowed; nothing was saved. `data.issues` are the last candidate's problems.
+      displayMessage: No proposal for site {$name} passed verification after {$repairs} repairs. Check that the site holds such pages, or raise samples or repairs.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, repairs, issues, verification]
+        properties:
+          name: { type: string }
+          repairs: { type: integer }
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+          verification: { type: array, items: { type: object, additionalProperties: true }, description: The last candidate's verified pages. }
+    ERR_CRAWL_SITE_READ_ONLY:
+      description: This application declares the site in its manifest, where it is changed.
+      displayMessage: Site {$name} is declared in this application's manifest. Change it there.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_REVISION_CONFLICT:
+      description: The site was saved again, or created, while the proposal ran; nothing was saved.
+      displayMessage: Site {$name} changed while it was proposed. Propose it again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, expected, latest]
+        properties: { name: { type: string }, expected: { type: [integer, "null"] }, latest: { type: integer, minimum: 0 } }
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The site was deleted while the proposal ran.
+      displayMessage: Site {$name} was deleted while it was proposed. Propose it again.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written.
+      displayMessage: "The crawl's state store could not be read or written. Check its database, then try again."
+inputType: { $ref: "telo://Self/ProposalInput" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name, revision, review, verification]
+    properties:
+      name: { type: string, description: The site saved. }
+      revision: { type: integer, minimum: 1, description: The draft revision saved; never active until activated. }
+      review: { $ref: "telo://Self/ReviewReasons" }
+      verification: { type: array, items: { $ref: "telo://Self/PreviewSample" }, description: The pages the saved definition was verified on. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose proposer, handlers and wiring the proposal uses, and whose store the draft is saved in.
+      x-telo-ref: { kind: Self.Crawler, use: dependency }
+resources:
+  - kind: Self.Previewer
+    metadata: { name: previewer }
+    crawler: !cel "self.crawler"
+    tree: { kind: Html.JsonTree }
+    allows: !ref Robots.allows
+    crawlDelay: !ref Robots.crawlDelay
+    normalize: !cel "self.crawler.normalize"
+    defaultNormalize: !ref Url.normalize
+  - kind: Self.SiteProposal
+    metadata: { name: proposal }
+    crawler: !cel "self.crawler"
+    previewer: !ref previewer
+invoke: !ref proposal
+inputs: !cel "inputs"
+---
+kind: Telo.Definition
+metadata:
+  name: StartProposal
+  description: >-
+    Queues a website proposal for the crawler's workers and returns its id at
+    once; one proposal per site runs at a time, and asking again with the same
+    input answers the one running. Checks the input against what the running
+    crawler offers first, storing nothing when it fails.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#StartProposal]
+throws:
+  codes:
+    ERR_CRAWL_SITE_INVALID:
+      description: The input does not prepare; `data.issues` names each problem, its pointer into the input (`/site/…`, `/proposer`, `/handlers/0`).
+      displayMessage: The request for site {$name} cannot run as written. Fix each problem listed and try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, issues]
+        properties:
+          name: { type: string }
+          # The shape of Crawl.Issue, written out: a code's data names no shape.
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    ERR_CRAWL_PROPOSAL_IN_PROGRESS:
+      description: Another proposal of the site, with other input, is pending or running.
+      displayMessage: A proposal for {$name} is already running ({$proposal}). Wait for it to finish.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, proposal]
+        properties: { name: { type: string }, proposal: { type: string } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType: { $ref: "telo://Self/ProposalInput" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [proposal]
+    properties: { proposal: { type: string, description: "The proposal's id (`prp_…`), or the one running with equal input." } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose workers run the proposal, here or in another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: GetProposal
+  description: >-
+    Reads a queued website proposal: whether it is pending, running, completed or
+    failed, who asked and when it ran, the draft revision it saved with the
+    site's review and the pages it was verified on, or its failure. Fails for an
+    unknown or purged proposal.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#GetProposal]
+throws:
+  codes:
+    ERR_CRAWL_PROPOSAL_NOT_FOUND:
+      description: No proposal of that id is kept; a finished one is kept 30 days.
+      displayMessage: There is no proposal {$proposal}. Start the proposal again.
+      data: { type: object, additionalProperties: false, required: [proposal], properties: { proposal: { type: string } } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [proposal]
+    properties: { proposal: { type: string, minLength: 1, description: "The proposal's id (`prp_…`)." } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [proposal, name, state, actor, createdAt, startedAt, finishedAt, revision, review, verification, failure]
+    properties:
+      proposal: { type: string, description: "The proposal's id (`prp_…`)." }
+      name: { type: string, description: The site proposed. }
+      state: { type: string, enum: [pending, running, completed, failed], description: Where the proposal is. }
+      actor: { $ref: "telo://Self/Actor", description: Who asked for it. }
+      createdAt: { x-telo-type: Telo.Timestamp, description: When it was asked for. }
+      startedAt:
+        description: When a worker first took it; null while pending.
+        anyOf:
+          - { x-telo-type: Telo.Timestamp }
+          - { type: "null" }
+      finishedAt:
+        description: When it completed or failed; null before.
+        anyOf:
+          - { x-telo-type: Telo.Timestamp }
+          - { type: "null" }
+      revision: { type: [integer, "null"], description: The draft revision it saved; null unless it completed. }
+      review:
+        description: Why the site needs review now; null unless the proposal completed and the site still exists.
+        anyOf:
+          - { $ref: "telo://Self/ReviewReasons" }
+          - { type: "null" }
+      verification:
+        description: The pages the saved definition was verified on; null unless it completed.
+        anyOf:
+          - { type: array, items: { $ref: "telo://Self/PreviewSample" } }
+          - { type: "null" }
+      failure:
+        description: Why it failed; null unless it did.
+        anyOf:
+          - { $ref: "telo://Self/RequestFailure" }
+          - { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose proposal is read, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ListProposals
+  description: >-
+    Lists queued website proposals, newest first, a page at a time — every site's
+    or one site's — each with its state, who asked, when it ran, the draft
+    revision it saved and its failure. Fails for a cursor this listing did not
+    answer.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#ListProposals]
+throws:
+  codes:
+    ERR_CRAWL_CURSOR_INVALID:
+      description: The cursor is not one this listing of proposals answered.
+      displayMessage: "This page cursor does not belong to this list or its filters. Read the list again from its first page."
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      name: { type: string, minLength: 1, description: Only this site's proposals. }
+      cursor: { type: string, description: The `next` of the previous page. }
+      limit: { type: integer, minimum: 1, maximum: 100, default: 25, description: The most proposals one page holds. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [proposals, total]
+    properties:
+      proposals: { type: array, items: { $ref: "telo://Self/ProposalRequest" }, description: "The page, newest first." }
+      total: { type: integer, description: "The proposals kept, every site's or the one site's." }
+      next: { type: string, description: The cursor of the next page; absent on the last. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose proposals are listed, run here or by another application.
+      x-telo-ref: { kind: Self.SiteRegistry, use: dependency }
+---
+# The per-entry pipeline behind Crawl.Worker and Crawl.CrawlSite, with the
+# robots, sitemap, parsing and type detection resources it dispatches to; the
+# visitor sends through each site's own client.
+kind: Telo.Definition
+metadata:
+  name: Visit
+  description: >-
+    Works one crawl frontier entry, seeds a site's run or records a dead entry,
+    through the crawler's fetch settings.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CRAWL_FETCH_FAILED: { description: A page or sitemap could not be fetched after the fetch's own retries. }
+    ERR_CRAWL_ROBOTS_UNREACHABLE: { description: The host's robots.txt could not be read. }
+    ERR_CRAWL_LINK_FILTER_FAILED: { description: The site's link filter failed on a page's links. }
+    ERR_CRAWL_STATE_UNAVAILABLE: { description: The crawl state store could not be read or written. }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType: { $ref: "telo://Self/VisitInput" }
+outputType: { $ref: "telo://Self/VisitOutput" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  properties: { crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } } }
+resources:
+  - { kind: Sitemap.Parse, metadata: { name: sitemap } }
+  - { kind: Html.JsonTree, metadata: { name: tree } }
+  - { kind: MediaType.Detector, metadata: { name: detect } }
+  - kind: Queue.EnqueueMany
+    metadata: { name: enqueue }
+    queue: !cel "self.crawler.frontier"
+  - kind: Self.Visitor
+    metadata: { name: visitor }
+    crawler: !cel "self.crawler"
+    detect: !ref detect
+    allows: !ref Robots.allows
+    crawlDelay: !ref Robots.crawlDelay
+    sitemap: !ref sitemap
+    tree: !ref tree
+    enqueue: !ref enqueue
+    normalize: !cel "self.crawler.normalize"
+    defaultNormalize: !ref Url.normalize
+invoke: !ref visitor
+inputs: !cel "inputs"
+---
+kind: Telo.JsonSchema
+metadata: { name: VisitInput, description: What one visit works on. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [op]
+  properties:
+    op:
+      type: string
+      enum: [seed, page, dead]
+      description: "`seed` enqueues a run's seeds, `page` works one entry, `dead` records a dead one."
+    site: { type: string, description: "The site's public id, for `seed`." }
+    run: { type: string, description: "The run, for `seed`." }
+    message:
+      description: The frontier entry, for `page` and `dead`; null when a dead entry did not decode.
+      anyOf:
+        - { $ref: "telo://Self/FrontierEntry" }
+        - { type: "null" }
+    delivery: { type: object, additionalProperties: true, description: "The queue delivery, for `page` and `dead`." }
+    error: { type: object, additionalProperties: true, description: "Why the entry is dead, for `dead`." }
+---
+kind: Telo.JsonSchema
+metadata: { name: VisitOutput, description: How one visit ended. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [deferUntil]
+  properties:
+    outcome:
+      type: string
+      enum: [handled, unchanged, extractionFailed, identified, redirected, httpError, failed, disallowed, limited, skipped, sitemap, parked]
+      description: How a worked entry ended.
+      x-telo-span-attribute: telo.crawl.outcome
+    deferUntil:
+      description: When the entry is to be worked again, or null when it was worked.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+---
+kind: Telo.Definition
+metadata:
+  name: Visitor
+  description: >-
+    The code behind a visit: checks the site still runs the entry's run, robots.txt
+    and the host's turn, fetches through the site's client, classifies and
+    extracts a page, runs its handler, judges and follows its links, records a
+    file, and settles the entry in the site store.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Visitor]
+throws:
+  inherit: true
+  codes:
+    ERR_CRAWL_FETCH_FAILED:
+      description: >-
+        A page or sitemap could not be fetched — the network or the client's proxy
+        failed, or the request timed out — after the fetch's own retries. The entry
+        is dead-lettered.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, code, reason, client]
+        properties:
+          url: { type: string, description: The URL that could not be fetched. }
+          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED`." }
+          reason:
+            type: string
+            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, other]
+            description: Why the request failed.
+          client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
+          proxy: { type: string, description: "The proxy's `host:port`, when the proxy failed." }
+          proxyStatus: { type: [integer, "null"], description: "The proxy's refusal status, when the proxy failed; null when it did not answer." }
+    ERR_CRAWL_ROBOTS_UNREACHABLE:
+      description: >-
+        The site's robots.txt could not be read — a 5xx answer, a network or proxy
+        failure or a timeout after the fetch's own retries — so nothing on it may be
+        fetched yet. The entry is re-attempted under `retry`, then dead-lettered.
+      data:
+        type: object
+        additionalProperties: false
+        required: [origin, url, reason, client]
+        properties:
+          origin: { type: string, description: "The host whose robots.txt failed (`https://acme.example`)." }
+          url: { type: string, description: The robots.txt address requested. }
+          reason: { type: string, enum: [unreachable, proxy], description: Why it could not be read. }
+          client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
+          proxy: { type: string, description: "The proxy's `host:port`, when the proxy failed." }
+          proxyStatus: { type: [integer, "null"], description: "The proxy's refusal status, when the proxy failed; null when it did not answer." }
+    ERR_CRAWL_LINK_FILTER_FAILED:
+      description: The site's link filter failed on the page's links. The entry is dead-lettered at once.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, causeCode]
+        properties:
+          url: { type: string, description: The page whose links were offered. }
+          causeCode: { type: string, description: The filter's error code. }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written. The entry is re-attempted under `retry`.
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written. The entry is re-attempted under `retry`.
+inputType: { $ref: "telo://Self/VisitInput" }
+outputType: { $ref: "telo://Self/VisitOutput" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler, detect, allows, crawlDelay, sitemap, tree, enqueue, defaultNormalize]
+  properties:
+    crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    detect: { x-telo-ref: { kind: MediaType.Detector, use: call } }
+    allows: { x-telo-ref: { kind: Robots.Allows, use: call } }
+    crawlDelay: { x-telo-ref: { kind: Robots.CrawlDelay, use: call } }
+    sitemap: { x-telo-ref: { kind: Sitemap.Parse, use: call } }
+    tree: { x-telo-ref: { kind: Html.JsonTree, use: call } }
+    enqueue: { x-telo-ref: { kind: Queue.EnqueueMany, use: call } }
+    normalize:
+      description: The crawler's own URL normalization, when it names one.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+    defaultNormalize:
+      description: The normalization used when the crawler names none.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+---
+kind: Telo.Definition
+metadata:
+  name: Scheduler
+  description: >-
+    The background half of a worker: keeps the crawler's declared sites claimed,
+    starts and seeds due runs, completes finished ones and sweeps what they left,
+    and runs queued previews and proposals.
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Scheduler]
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler, visit, stats, list, cancel, previewer, proposal]
+  properties:
+    crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    visit: { x-telo-ref: { kind: Self.Visit, use: call } }
+    stats: { x-telo-ref: { kind: Queue.Stats, use: call } }
+    list: { x-telo-ref: { kind: Queue.List, use: call } }
+    cancel: { x-telo-ref: { kind: Queue.Cancel, use: call } }
+    previewer: { x-telo-ref: { kind: Self.Previewer, use: call } }
+    proposal: { x-telo-ref: { kind: Self.SiteProposal, use: call } }
+---
+kind: Telo.Definition
+metadata:
+  name: SiteRun
+  description: >-
+    The code behind a site crawl: starts or resumes one site's run, drains only
+    that run's entries, completes it and answers its counts.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#SiteRun]
+throws:
+  inherit: true
+  codes:
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The crawler has no site of that name, or it was deleted while it was crawled.
+      displayMessage: "There is no site named {$name}, or it was deleted while it was crawled. Check the name in the site list."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_DISABLED:
+      description: The site is disabled.
+      displayMessage: "Site {$name} is disabled. Enable it, then start the run again."
+      data: { type: object, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_SITE_NOT_ACTIVE:
+      description: The site cannot run here — it has no active revision, or another application declares it.
+      displayMessage: "Site {$name} cannot run here ({$reason}). draft: activate one of its revisions. declaredElsewhere: another application declares it in its manifest; start the run from that application."
+      data:
+        type: object
+        required: [name, reason]
+        properties: { name: { type: string }, reason: { enum: [draft, declaredElsewhere] } }
+    ERR_CRAWL_RUN_ABANDONED:
+      description: The run was stopped before it completed.
+      displayMessage: "Run {$run} of site {$name} was stopped before it completed ({$reason}). disabled: enable the site to crawl it again. replaced: another revision was activated, and its own runs follow. unprepared: no replica could prepare the run's configuration; deploy a build that can, then start a run."
+      data:
+        type: object
+        required: [name, run, reason]
+        properties: { name: { type: string }, run: { type: string }, reason: { type: string } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties: { name: { type: string, minLength: 1 } }
+outputType: !ref RunCounts
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler, visit, drain, list, cancel]
+  properties:
+    crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    visit: { x-telo-ref: { kind: Self.Visit, use: call } }
+    drain: { x-telo-ref: { kind: Queue.Drain, use: call } }
+    list: { x-telo-ref: { kind: Queue.List, use: call } }
+    cancel: { x-telo-ref: { kind: Queue.Cancel, use: call } }
+---
+kind: Telo.Definition
+metadata:
+  name: Previewer
+  description: >-
+    The code behind a preview: judges the definition, fetches the pages through
+    the crawler's robots.txt cache, host pacing and the definition's client, and
+    reads each as a run would.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Previewer]
+throws:
+  inherit: true
+  codes:
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written.
+      displayMessage: "The crawl's state store could not be read or written. Check its database, then try again."
+inputType: { $ref: "telo://Self/PreviewInput" }
+outputType: { $ref: "telo://Self/PreviewResult" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler, tree, allows, crawlDelay, defaultNormalize]
+  properties:
+    crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    tree: { x-telo-ref: { kind: Html.JsonTree, use: call } }
+    allows: { x-telo-ref: { kind: Robots.Allows, use: call } }
+    crawlDelay: { x-telo-ref: { kind: Robots.CrawlDelay, use: call } }
+    normalize:
+      description: The crawler's own URL normalization, when it names one.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+    defaultNormalize:
+      description: The normalization used when the crawler names none.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+---
+kind: Telo.Definition
+metadata:
+  name: SiteProposal
+  description: >-
+    The code behind a site proposal: samples pages, asks the proposer, verifies
+    each candidate and saves a passing one as a draft.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#SiteProposal]
+throws:
+  inherit: true
+  codes:
+    ERR_CRAWL_SITE_INVALID:
+      description: The input does not prepare; `data.issues` names each problem, its pointer into the input (`/site/…`, `/proposer`, `/handlers/0`).
+      displayMessage: The request for site {$name} cannot run as written. Fix each problem listed and try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, issues]
+        properties:
+          name: { type: string }
+          # The shape of Crawl.Issue, written out: a code's data names no shape.
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+    ERR_CRAWL_PROPOSAL_UNVERIFIED:
+      description: No candidate passed verification within the repairs allowed; nothing was saved. `data.issues` are the last candidate's problems.
+      displayMessage: No proposal for site {$name} passed verification after {$repairs} repairs. Check that the site holds such pages, or raise samples or repairs.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, repairs, issues, verification]
+        properties:
+          name: { type: string }
+          repairs: { type: integer }
+          issues:
+            type: array
+            items:
+              type: object
+              additionalProperties: false
+              required: [pointer, code, message]
+              properties: { pointer: { type: string }, code: { type: string }, message: { type: string } }
+          verification: { type: array, items: { type: object, additionalProperties: true }, description: The last candidate's verified pages. }
+    ERR_CRAWL_SITE_READ_ONLY:
+      description: This application declares the site in its manifest, where it is changed.
+      displayMessage: Site {$name} is declared in this application's manifest. Change it there.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_REVISION_CONFLICT:
+      description: The site was saved again, or created, while the proposal ran; nothing was saved.
+      displayMessage: Site {$name} changed while it was proposed. Propose it again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, expected, latest]
+        properties: { name: { type: string }, expected: { type: [integer, "null"] }, latest: { type: integer, minimum: 0 } }
+    ERR_CRAWL_SITE_NOT_FOUND:
+      description: The site was deleted while the proposal ran.
+      displayMessage: Site {$name} was deleted while it was proposed. Propose it again.
+      data: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    ERR_CRAWL_CATALOG_UNAVAILABLE:
+      description: No crawler of this name has published what it offers, so the input cannot be checked; or its catalog is of a newer crawl.
+      displayMessage: The crawler {$crawler} has not run against this store, or runs a newer crawl. Start or upgrade the crawler application, then try again.
+      data:
+        type: object
+        additionalProperties: false
+        required: [crawler, reason]
+        properties: { crawler: { type: string }, reason: { type: string, enum: [none, unreadable] } }
+    ERR_CRAWL_STORE_UNAVAILABLE:
+      description: The site store could not be read or written.
+      displayMessage: "The crawl's site store could not be used ({$reason}). unreachable: check that its database is reachable, then try again. tableMissing: start the crawler application, which creates the table when it boots."
+      data:
+        type: object
+        additionalProperties: false
+        required: [reason]
+        properties:
+          reason: { type: string, enum: [unreachable, tableMissing], description: "`unreachable`: the store failed; `tableMissing`: its table does not exist yet." }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written.
+      displayMessage: "The crawl's state store could not be read or written. Check its database, then try again."
+inputType: { $ref: "telo://Self/ProposalInput" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [name, revision, review, verification]
+    properties:
+      name: { type: string }
+      revision: { type: integer, minimum: 1 }
+      review: { $ref: "telo://Self/ReviewReasons" }
+      verification: { type: array, items: { $ref: "telo://Self/PreviewSample" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler, previewer]
+  properties:
+    crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
+    previewer: { x-telo-ref: { kind: Self.Previewer, use: call } }

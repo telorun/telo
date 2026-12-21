@@ -9,7 +9,7 @@ import {
   type InvokeStepContext,
   type ResourceInstance,
 } from "@telorun/sdk";
-import { isResolvedReference } from "@telorun/analyzer";
+import { bootEntryStepName, isResolvedReference } from "@telorun/analyzer";
 import type { EvaluationContext } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
 import { recordDispatchExit } from "./failure-trace.js";
@@ -100,7 +100,7 @@ export async function startBootEntries(
         // Spread, so every field the dispatch-site shape carries is forwarded.
         const step: InvokeStep = {
           ...(target as InlineInvokeTarget),
-          name: target.name ?? `Target${i}`,
+          name: target.name ?? bootEntryStepName(i),
           invoke: target.invoke,
         };
         dispatched = true;

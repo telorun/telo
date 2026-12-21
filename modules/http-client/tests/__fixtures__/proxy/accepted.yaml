@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: AcceptedProxies, version: 1.0.0 }
+imports: { Http: ../../../ }
+variables: { proxyUrl: { env: PROXY_URL, type: string } }
+secrets: { proxyPassword: { env: PROXY_PASSWORD, type: string } }
+---
+kind: Http.Client
+metadata: { name: full }
+proxy:
+  url: https://proxy.acme.internal:8443
+  username: acme
+  password: !cel "secrets.proxyPassword"
+  noProxy: [intra, "intra:8080", "*.acme.internal", 10.0.0.0/8, 192.168.0.1, "::1", "[::1]:81", "fd00::/8"]
+  tls: { serverName: gateway.acme.internal }
+---
+kind: Http.Client
+metadata: { name: computed }
+proxy:
+  url: !cel "variables.proxyUrl"
+  tls: { serverName: gateway.acme.internal }
+---
+kind: Http.Client
+metadata: { name: direct }
+proxy: null

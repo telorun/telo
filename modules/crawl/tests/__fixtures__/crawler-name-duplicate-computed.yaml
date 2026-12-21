@@ -1,0 +1,93 @@
+# Two crawlers on one site store naming one crawler through a variable: only the run can refuse it.
+kind: Telo.Application
+metadata: { name: CrawlNameDuplicateComputed, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  Stack:
+    source: ./memory-stack
+    needs: { store: !ref stateDir }
+  Queue: ../../../queue-sqlite
+  SQLite: ../../../sqlite
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+  other: { env: CRAWL_TEST_OTHER, type: string, default: shop }
+targets:
+  - !ref Stack.stack
+  - !ref otherSchema
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Crawler
+metadata: { name: other }
+name: !cel "variables.other"
+frontier: !ref frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+
+---
+kind: Queue.Table
+metadata: { name: otherTable }
+table: other_frontier
+
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref Stack.db
+tables: [!ref otherTable]
+ledger: other_schema_versions
+
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref Stack.db
+schema: !ref otherSchema
+table: !ref otherTable
+name: other
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+# A directory of its own per execution, which the run fails before using.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-static-' + uuidv4())"

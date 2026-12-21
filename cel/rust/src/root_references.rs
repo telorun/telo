@@ -21,7 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::comprehension_bindings::{namespace_macro_binding, receiver_macro_binding};
+use crate::comprehension_bindings::{bound_names, namespace_macro_binding, receiver_macro_binding};
 use crate::namespace_resolution::RESERVED_NAMESPACES;
 use crate::syntax_tree::{CelNode, CelReceiverCallNode};
 
@@ -134,25 +134,22 @@ fn push_call<'a>(node: &'a CelReceiverCallNode, pending: &mut Vec<Step<'a>>) {
         pending.push(Step::Collect(&node.receiver));
     }
 
-    let bound = binding.and_then(|binding| match node.args.get(binding.variable_argument).map(|argument| &**argument) {
-        Some(CelNode::Ident(variable)) => Some((binding, variable.name.as_str())),
-        _ => None,
-    });
-    let Some((binding, variable)) = bound else {
+    let bound = binding.and_then(|binding| bound_names(&node.args, binding).map(|names| (binding, names)));
+    let Some((binding, names)) = bound else {
         pending.extend(node.args.iter().map(|argument| Step::Collect(argument)));
         return;
     };
 
     for (at, argument) in node.args.iter().enumerate() {
-        if at != binding.variable_argument && !binding.scoped_arguments.contains(&at) {
+        if !binding.variables.contains(&at) && !binding.scoped_arguments.contains(&at) {
             pending.push(Step::Collect(argument));
         }
     }
-    pending.push(Step::Bind(variable));
+    pending.extend(names.iter().map(|name| Step::Bind(name)));
     for at in binding.scoped_arguments {
         if let Some(argument) = node.args.get(*at) {
             pending.push(Step::Collect(argument));
         }
     }
-    pending.push(Step::Unbind(variable));
+    pending.extend(names.iter().map(|name| Step::Unbind(name)));
 }

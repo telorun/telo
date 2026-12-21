@@ -214,6 +214,8 @@ one does:
 | `baseUrl` | string | no (`https://api.openai.com/v1`) | The endpoint — OpenAI's, Azure's, a gateway's or a self-hosted server's. |
 | `timeout` | integer ≥ 1 | no (`600000`) | Milliseconds a call may take. A complete answer or a generated image must arrive within it; a streamed answer must start within it. |
 | `headers` | map | no | Headers added to every call (an organization or project id, a gateway's own). |
+| `proxy` | object or null | no | HTTP proxy every call goes by, as on `Http.Client`. A 407 or 403 from it is `ERR_MODEL_REQUEST_REJECTED`, any other proxy failure `ERR_MODEL_UNREACHABLE`. |
+| `tls` | object | no | TLS towards the endpoint: a private CA or a client certificate. |
 
 The key is declared once for every OpenAI kind in the app, and the `401`
 re-acquire-and-retry comes with it rather than being re-implemented per provider. A plain

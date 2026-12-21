@@ -300,7 +300,7 @@ record's key; `fields` left out is one field per enterable property. An entry is
 (the rest), a property name (control from the model) or a **field kind**: `Ui.InputField` (`control: select | options |
 toggle | slider | tags`), `Ui.ChoiceField` / `Ui.PickerField` over an option
 source, `Ui.DateRangeField`, `Ui.ParsedTextField` (a `valueModel` as text via
-`parse` / `format`), `Ui.ObjectField` (a nested record over its own `model` and `fields`), `Ui.KeyValueField` (a map as key–value rows). `telo check` refuses a misfit control. A value type is entered as its JSON (a duration as `5m`).
+`parse` / `format`), `Ui.ObjectField` / `Ui.RepeaterField` (a record, or a list or map of records), `Ui.KeyValueField` (a key–value map). `telo check` refuses a misfit control. A value type is entered as its JSON (a duration as `5m`).
 
 ```yaml
 fields: [title, { kind: Ui.PickerField, property: ownerId, options: !ref people, group: who }, { kind: Ui.DateRangeField, property: period }]

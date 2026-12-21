@@ -133,6 +133,19 @@ describe("a rejection of the injected request", () => {
       data: {},
     });
 
+    // A proxy refusing the sign-in or the host fails until the client changes.
+    for (const [status, code] of [
+      [407, "ERR_MODEL_REQUEST_REJECTED"],
+      [403, "ERR_MODEL_REQUEST_REJECTED"],
+      [503, "ERR_MODEL_UNREACHABLE"],
+      [null, "ERR_MODEL_UNREACHABLE"],
+    ] as const) {
+      const failed = new InvokeError("ERR_HTTP_PROXY_FAILED", "proxy gw:8080 refused", { status });
+      const raised = await rejects(failed);
+      expect(raised).toMatchObject({ code, cause: failed });
+      expect(raised.message).toContain("proxy gw:8080");
+    }
+
     // What is not a model failure is never re-coded.
     for (const passes of [
       new InvokeError("ERR_INPUT_INVALID", "inputs"),

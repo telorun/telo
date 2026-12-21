@@ -4,7 +4,7 @@ Read robots.txt the way RFC 9309 defines it, so a crawler stays inside what a si
 
 ## Why use this
 
-- **The RFC's outcomes, not yours to remember** — a 4xx answer or more than five redirects means the site has no rules and everything is allowed; a 5xx answer or a failed connection means nothing is allowed. `Robots.Fetch` returns that as `availability`, so every caller gets the same behaviour.
+- **The RFC's outcomes, not yours to remember** — a 4xx answer or more than five redirects means the site has no rules and everything is allowed; a 5xx answer or a failed connection, proxy or timeout means nothing is allowed. Another module's controller gets the same rule as `fetchRules` from `@telorun/robots`. `Robots.Fetch` returns that as `availability`, so every caller gets the same behaviour.
 - **Matching as the RFC specifies** — the group naming your product token (case-insensitive, every group naming it merged) or `*`, the longest matching path pattern wins, `allow` wins a tie, `*` and `$` work in patterns, and percent-encoded and plain spellings of a path are the same path.
 - **Plain, cacheable data** — `Robots.Rules` serializes to JSON; `Robots.allows` takes it back as it comes from a cache.
 - **Crawl-delay and Sitemap lines** — read into a `Telo.Duration` and `Telo.Url` values; lines that were not understood are listed with their number and reason, never silently dropped.

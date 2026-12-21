@@ -62,14 +62,20 @@ import {
 } from "./backend-runtime.js";
 import {
   celAll,
+  celAllPairs,
   celExists,
   celExistsOne,
+  celExistsOnePairs,
+  celExistsPairs,
   celFilter,
   celMapComprehension,
+  celTransformList,
+  celTransformMap,
+  celTransformMapEntry,
 } from "./comprehension-runtime.js";
 import { ENGINE_VERSION } from "./engine-version.js";
 import { ModuleEmitter, RUNTIME_BINDINGS, textSource, type RuntimeBinding } from "./js-emitter.js";
-import { celIterable } from "./member-read.js";
+import { celIterable, celIterablePairs } from "./member-read.js";
 import { optionalOfNonZero } from "./runtime-library.js";
 import { sha256OfText } from "./sha256.js";
 import type { CelNode } from "./syntax-tree.js";
@@ -92,7 +98,7 @@ import type { CelNode } from "./syntax-tree.js";
  * code the emitter writes for a corpus drawn from the package's own total enumerations, beside
  * this number, so a change to that text fails naming the bump it owes.
  */
-export const EMITTER_FORMAT_GENERATION = 5;
+export const EMITTER_FORMAT_GENERATION = 6;
 
 /** The prefix of the one line a stored module's header is read from. */
 const HEADER_PREFIX = "//@telo.cel ";
@@ -435,13 +441,20 @@ export function emitterRuntime(target: CompileTarget): EmittedRuntime {
     callSite: (name: string, form: "global" | "receiver", range: [number, number]) =>
       callSiteOf(target, name, form, range),
     celAll,
+    celAllPairs,
     celError,
     celExists,
     celExistsOne,
+    celExistsOnePairs,
+    celExistsPairs,
     celFilter,
     celIterable,
+    celIterablePairs,
     celMapComprehension,
     celMapFromEntries,
+    celTransformList,
+    celTransformMap,
+    celTransformMapEntry,
     celSome,
     celUint,
     constants: target.constants,

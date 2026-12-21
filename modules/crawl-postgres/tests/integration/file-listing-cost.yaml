@@ -1,0 +1,113 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPostgresFileListingCost
+  version: 1.0.0
+  description: |
+    A site's files split by whether they still answer, each kind of page read
+    from an index of its own, against a real PostgreSQL: over 10,000 answering
+    files and 3 gone ones, the gone files are listed a page at a time with the
+    cursor keeping the split, the answering ones and both together each from
+    their first page, and the statement a page of gone files runs, executed
+    after `ANALYZE`, scans the gone files' index in its own order, reading at
+    most a page and one more row, with no sort.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Crawl: ../../../crawl
+  CrawlStore:
+    source: ../..
+    resources: { connection: !ref db }
+  Postgres: ../../../postgres
+  Sql: ../../../sql
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref CrawlStore.stack
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: TestBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.ListFiles
+metadata: { name: files }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: system, id: test }
+      site: { name: docs, seeds: { urls: ["https://docs.acme.example/"] } }
+  # 10,000 files still answering, seen after the 3 that went away.
+  - name: seeded
+    invoke: !ref write
+    inputs:
+      sql: >-
+        INSERT INTO crawl_sites (id, row_kind, crawler, site_id, url_key, url, media_type, doc, first_seen_at,
+          last_seen_at, run_id, first_run_id, changed_at, gone_at, created_at, updated_at)
+        SELECT 'file-' || i, 'file', 'tests', (SELECT public_id FROM crawl_sites WHERE row_kind = 'site' AND name = 'docs'),
+          'k' || lpad(i::text, 5, '0'), 'https://docs.acme.example/f' || i || '.pdf', 'application/pdf', '{"link":null}',
+          CASE WHEN i <= 3 THEN timestamptz '2020-01-01Z' ELSE timestamptz '2026-01-01Z' END + i * interval '1 second',
+          timestamptz '2026-06-01Z', 'run_a', 'run_a', timestamptz '2026-01-01Z',
+          CASE WHEN i <= 3 THEN timestamptz '2026-06-01Z' END, timestamptz '2026-01-01Z', timestamptz '2026-01-01Z'
+        FROM generate_series(1, 10003) i
+  - { name: analyzed, invoke: !ref write, inputs: { sql: ANALYZE crawl_sites } }
+  - { name: gone1, invoke: !ref files, inputs: { name: docs, gone: true, limit: 2 } }
+  - { name: gone2, invoke: !ref files, inputs: { name: docs, gone: true, limit: 2, cursor: !cel "steps.gone1.result.next" } }
+  - { name: answering, invoke: !ref files, inputs: { name: docs, gone: false, limit: 2 } }
+  - { name: both, invoke: !ref files, inputs: { name: docs, limit: 2 } }
+  - name: site
+    invoke: !ref read
+    inputs: { sql: "SELECT public_id AS id FROM crawl_sites WHERE row_kind = 'site' AND name = 'docs'" }
+  # The statement a page of gone files runs, as the store writes it, executed.
+  - name: plan
+    invoke: !ref read
+    inputs:
+      sql: >-
+        EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM crawl_sites WHERE row_kind = 'file'
+        AND site_id = $1 AND crawler = 'tests' AND gone_at IS NOT NULL
+        ORDER BY first_seen_at DESC, url_key DESC LIMIT 3
+      bindings: [!cel "steps.site.result.rows[0].id"]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        gone: !cel "[steps.gone1.result.total, steps.gone1.result.files.map(f, f.url), steps.gone2.result.files.map(f, f.url), has(steps.gone2.result.next)]"
+        answering: !cel "[steps.answering.result.total, steps.answering.result.files.map(f, [f.url, f.goneAt == null])]"
+        both: !cel "[steps.both.result.total, steps.both.result.files.map(f, f.url)]"
+        plan: !cel >-
+          cel.bind(scan, steps.plan.result.rows[0]['QUERY PLAN'][0].Plan.Plans[0],
+            [scan['Node Type'], scan['Index Name'], scan['Actual Rows'] <= 3, json(steps.plan.result.rows[0]['QUERY PLAN']).contains('"Node Type":"Sort"')])
+      expected:
+        gone: [3, [https://docs.acme.example/f3.pdf, https://docs.acme.example/f2.pdf], [https://docs.acme.example/f1.pdf], false]
+        answering: [10000, [[https://docs.acme.example/f10003.pdf, true], [https://docs.acme.example/f10002.pdf, true]]]
+        both: [10003, [https://docs.acme.example/f10003.pdf, https://docs.acme.example/f10002.pdf]]
+        plan: [Index Scan, crawl_crawl_sites_file_gone, true, false]

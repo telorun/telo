@@ -1,56 +1,41 @@
+# A link condition reading the parsed document, which every page has, and the page type.
 kind: Telo.Application
 metadata: { name: CrawlDocumentTypingClean, version: 1.0.0 }
-imports:
-  Crawl: ../../
-  CrawlQueue: ../../../queue-sqlite
-  SQLite: ../../../sqlite
-  KvMemory: ../../../kv-store-memory
-targets: [!ref appSchema, !ref crawler]
----
-kind: SQLite.Connection
-metadata: { name: db }
-file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
----
-kind: SQLite.Schema
-metadata: { name: appSchema }
-connection: !ref db
-tables: [!ref frontierTable]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
----
-kind: KvMemory.Store
-metadata: { name: state }
----
-kind: Telo.Sequence
-metadata: { name: index }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [count]
-    properties: { count: { type: integer } }
-steps: []
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: !ref state
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: AcmeBot/1.0
-seeds: { urls: ["https://acme.example/"] }
-handler: !ref index
-inputs: { count: !cel "size(page.document.nodes)" }
-links: { follow: !cel "size(page.document.nodes) >= 0" }
 timeout: 10s
 retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+links: { follow: !cel "size(page.document.nodes) >= 0 && pageType != 'feed' && link.host != ''" }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

@@ -206,6 +206,12 @@ export class DeclarationCrossing {
     return this.found(this.bound(reference.name, reference.bound));
   }
 
+  /** Every declaration of the module instance holding `declaration`, one the
+   *  crossing holds: its own, extracted, scope members and forward views. */
+  declarationsBeside(declaration: ResourceManifest): readonly ResourceManifest[] {
+    return this.populationOf(this.held(declaration)).declarations;
+  }
+
   /**
    * The declaration of record of the body entry `entries` names — its forward
    * view for `consumer`, a module's own declaration, followed one nested

@@ -1069,6 +1069,40 @@
       }
     },
     {
+      "message": "Ref.Contract",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "pointer": "/handlers/article"
+      }
+    },
+    {
+      "message": "Ref.Contract",
+      "part": "response",
+      "body": {
+        "kind": "Acme.Handler",
+        "role": "Telo.Operation",
+        "inputType": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "$ref": "#/$defs/telo-linked:Acme.Article"
+            }
+          },
+          "$defs": {
+            "telo-linked:Acme.Article": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "message": "Ref.Declaration",
       "part": "request",
       "body": {
@@ -1487,6 +1521,27 @@
     },
     {
       "message": "Declaration.Prepare",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": "kind: Acme.Page\nmetadata: { name: article }\nextract: { kind: Acme.Extraction }\n",
+        "standIns": {
+          "/handler": {
+            "kind": "Telo.Operation",
+            "inputType": {
+              "type": "object",
+              "properties": {
+                "record": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "message": "Declaration.Prepare",
       "part": "response",
       "body": {
         "diagnostics": [],
@@ -1853,6 +1908,25 @@
         "schema": {
           "type": "object"
         }
+      }
+    },
+    {
+      "message": "Value.Decode",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "value": {
+          "limit": "5"
+        },
+        "schema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer"
+            }
+          }
+        },
+        "from": "text"
       }
     },
     {
@@ -2658,6 +2732,16 @@
       "pointer": "/coReferrers/0"
     },
     {
+      "name": "a contract asked for at a pointer that is not a JSON Pointer",
+      "message": "Ref.Contract",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "pointer": "handlers/article"
+      },
+      "pointer": "/pointer"
+    },
+    {
       "name": "an observation reporting something no need constrains",
       "message": "Need.Verify",
       "part": "request",
@@ -2815,6 +2899,23 @@
         }
       },
       "pointer": "/references/~1source"
+    },
+    {
+      "name": "a stand-in naming no kind",
+      "message": "Declaration.Prepare",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "text": "kind: Acme.Page\n",
+        "standIns": {
+          "/handler": {
+            "inputType": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "pointer": "/standIns/~1handler"
     },
     {
       "name": "a release naming no declaration",

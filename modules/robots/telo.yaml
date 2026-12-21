@@ -16,6 +16,12 @@ imports: { Http: ../http-client }
 exports:
   kinds: [Parse, Fetch, Allows, CrawlDelay]
   resources: [Rules, StoredRules, allows, crawlDelay]
+  # `fetchRules` for another module's controller; see docs/robots-rules.md.
+  code:
+    - specifier: "@telorun/robots"
+      format: js
+      path: ./nodejs/robots.mjs
+      source: ./nodejs/src/index.ts
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -184,9 +190,10 @@ metadata:
     Fetches the robots.txt of the site a URL belongs to, identifying itself as the
     given user agent, and returns its rules. A 2xx answer is parsed; a 4xx answer
     or more than five redirects means the site has no rules and everything is
-    allowed; a 5xx answer, a connection failure or a timeout, after any retries,
-    means nothing is allowed.
+    allowed; a 5xx answer, or a connection, proxy or timeout failure after any
+    retries, means nothing is allowed.
 extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#Fetch]
 throws:
   codes:
     ERR_ROBOTS_URL_INVALID:
@@ -227,84 +234,6 @@ inputType:
         description: Any http or https URL on the site; its origin names the robots.txt.
       userAgent: { type: string, minLength: 1, description: "The crawler's user agent, sent as the request's User-Agent." }
 outputType: !ref Rules
-resources:
-  - { kind: Self.Parse, metadata: { name: parse } }
-  - kind: Telo.Sequence
-    metadata: { name: fetch }
-    inputType:
-      kind: Telo.JsonSchema
-      schema:
-        type: object
-        additionalProperties: false
-        required: [url, userAgent]
-        properties:
-          url: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
-          userAgent: { type: string }
-    outputType: !ref Rules
-    steps:
-      - name: robotsUrl
-        value: !cel "inputs.url.resolve('/robots.txt')"
-      # An http or https URL always resolves; the type cannot say so, so a miss is raised.
-      - name: robotsUrlResolved
-        if: !cel "steps.robotsUrl.result == null"
-        then:
-          - name: unresolved
-            throw: { code: ERR_ROBOTS_URL_INVALID, message: The URL has no robots.txt address. }
-      - name: fetch
-        try:
-          - name: http
-            invoke:
-              kind: Http.Request
-              client: !cel "self.client"
-              timeout: !cel "self.timeout"
-              retry: !cel "self.retry"
-              maxRedirects: 5
-              throwOnHttpError: true
-              # Any other status is a failure too, so a body is only ever left unread by
-              # an error, which drains and closes it.
-              success: !cel "status >= 200 && status < 300"
-            inputs:
-              url: !cel "string(dyn(steps.robotsUrl.result))"
-              method: GET
-              headers: { User-Agent: !cel "inputs.userAgent" }
-              responseType: stream
-        catch:
-          # Only what RFC 9309 §2.3.1 classifies is caught; any other failure is a
-          # fault of the call and is rethrown.
-          - name: unexpected
-            if: !cel "!(error.code in ['ERR_HTTP_STATUS', 'ERR_NETWORK_UNREACHABLE', 'ERR_NETWORK_TIMEOUT', 'ERR_HTTP_REDIRECT_INVALID', 'ERR_HTTP_TOO_MANY_REDIRECTS'])"
-            then: [{ name: again, rethrow: {} }]
-          # A 4xx, and a redirect chain past five hops (§2.3.1.2), mean the file is absent.
-          - name: failure
-            value: !cel >-
-              error.code == 'ERR_HTTP_TOO_MANY_REDIRECTS' ||
-              (error.code == 'ERR_HTTP_STATUS' && int(error.data.status) >= 400 && int(error.data.status) < 500)
-                ? 'unavailable'
-                : 'unreachable'
-      - name: status
-        value: !cel "'http' in steps ? steps.http.result.status : 0"
-      - name: read
-        if: !cel "steps.status.result >= 200 && steps.status.result < 300"
-        then:
-          - name: rules
-            invoke: !ref parse
-            inputs: { text: !cel "steps.http.result.body" }
-    outputs: !cel >-
-      'rules' in steps
-        ? steps.rules.result
-        : {
-            'availability': 'failure' in steps
-              ? steps.failure.result
-              : (steps.status.result >= 400 && steps.status.result < 500 ? 'unavailable' : 'unreachable'),
-            'groups': [],
-            'sitemaps': [],
-            'ignored': [],
-            'truncated': false
-          }
-invoke: !ref fetch
-inputs:
-  url: !cel "inputs.url"
-  userAgent: !cel "inputs.userAgent"
 ---
 kind: Telo.Definition
 metadata:

@@ -1,12 +1,20 @@
 {
-  "name": "@telorun/html-build",
+  "name": "@telorun/html",
   "version": "0.4.1",
   "license": "MIT",
   "private": true,
-  "description": "Build-only package for the std/html module's bundled controller. Never published — the controller ships inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
+  "description": "Telo html module's controllers and the extraction code another module's controller imports through the module's exports.code specifier @telorun/html. Never published: both ship inside the module artifact as pkg:telo/local/js bundles.",
   "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/html-code.ts",
+      "bun": "./src/html-code.ts",
+      "import": "./src/html-code.ts"
+    }
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json"
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@exodus/bytes": "^1.16.0",
@@ -28,6 +36,7 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "^20.0.0",
     "esbuild": "catalog:",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
   }
 }

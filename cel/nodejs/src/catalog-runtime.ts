@@ -604,6 +604,35 @@ function compacted(value: CelValue | undefined): CelValue {
   );
 }
 
+/**
+ * RFC 7396's merge patch: each member of `patch` replaces the target's, a `null` member removes
+ * it, and a member that is a map is merged into the target's (into an empty map where the
+ * target's is not one) by the same rule. Order is the target's, then the keys the patch adds.
+ * The result is a typed-key map where either side is one, else a plain map.
+ */
+function mergePatched(target: CelValue | undefined, patch: CelValue | undefined): CelValue {
+  const merged = new Map<CelMapKey, CelMapValueEntry>();
+  for (const [key, value] of mapEntries("mergePatch", target)) merged.set(mapKeyIdentity(key)!, { key, value });
+  for (const [key, value] of mapEntries("mergePatch", patch)) {
+    const identity = mapKeyIdentity(key)!;
+    if (value === null) {
+      merged.delete(identity);
+      continue;
+    }
+    if (isCelMap(value) || isCelRecord(value)) {
+      const held = merged.get(identity)?.value;
+      const base = held !== undefined && (isCelMap(held) || isCelRecord(held)) ? held : (Object.create(null) as CelRecord);
+      merged.set(identity, { key, value: mergePatched(base, value) });
+      continue;
+    }
+    merged.set(identity, { key, value });
+  }
+  if (isCelMap(target) || isCelMap(patch)) return celMapOf(merged) as CelMap;
+  const out = Object.create(null) as Record<string, CelValue>;
+  for (const entry of merged.values()) out[entry.key as string] = entry.value;
+  return out as CelRecord;
+}
+
 // --- the table -------------------------------------------------------------
 
 const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
@@ -640,6 +669,7 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
       mapOfEntries(a, [...mapEntries("merge", a), ...mapEntries("merge", b)]),
     ),
   ],
+  ["mergePatch(map<dyn, dyn>, map<dyn, dyn>)", own((ctx, a, b) => mergePatched(a, b))],
   // One body over the three: the overloads exist so that a statically wrong receiver is a
   // type error, and at runtime a `dyn` receiver reaches whichever of them resolved first, so
   // the VALUE decides what is sliced.

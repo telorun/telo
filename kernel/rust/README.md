@@ -86,3 +86,5 @@ A failure leaving a dispatch carries frames (`kernel/specs/invocation-contract.m
 Polyglot debt: `watchGeneration` (`kernel/specs/watch-generation.md`) is owed once this kernel hosts `--watch`.
 
 Polyglot debt: the one cache-writability rule (`kernel/specs/runtime-seam.md` §9: an absent root judged by its nearest existing ancestor, `TELO_CACHE_WRITE_FAILED` for a write that fails on a root judged writable) is owed wherever this kernel writes a cache, and with the layer store (`kernel/specs/module-artifact.md` §5.2) it already owes.
+
+Polyglot debt: when a field's CEL is evaluated is the rule `analyzer/eval-mode-conformance/` pins — a `runtime` mark covers exactly its own subtree under every compile path, and creation leaves each runtime, accessor and delegated place as a hole while evaluating everything else a compile path covers. Neither this kernel nor `analyzer/rust` reads eval sites today (this kernel refuses CEL); a Rust kernel or analyzer that hosts CEL runs both row kinds of those vectors.

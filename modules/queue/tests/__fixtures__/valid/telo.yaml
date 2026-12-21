@@ -54,6 +54,15 @@ steps:
       queue: !ref orders
     inputs:
       id: !cel "steps.enqueue.result.id"
+  - name: backlog
+    invoke: { kind: Queue.Stats, queue: !ref orders }
+    inputs: { idPrefix: acme/, limit: 100 }
+  - name: dead
+    invoke: { kind: Queue.List, queue: !ref orders }
+    inputs: { state: dead, idPrefix: acme/ }
+  - name: drain
+    invoke: !ref backfill
+    inputs: { idPrefix: acme/ }
 ---
 kind: Run.Sequence
 metadata: { name: fulfil }
@@ -82,6 +91,7 @@ steps:
 kind: Queue.Worker
 metadata: { name: fulfilment }
 queue: !ref orders
+idPrefix: acme/
 concurrency: 4
 lease: 30s
 timeout: 2m

@@ -1,0 +1,168 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRunHistory
+  version: 1.0.0
+  description: >-
+    Five runs of a site with a page whose handler always fails keep the three
+    newest under `runHistoryLimit: 3`, listed newest first a page at a time and
+    read one by one; a pruned run, an unknown site and a foreign cursor are
+    refused; and only the last run's dead entry is left on the frontier.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Queue: ../../queue
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+runHistoryLimit: 3
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: broken
+    match: { urls: ["/broken$"] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: refuse
+          throw: { code: ACME_BROKEN, message: The page cannot be indexed. }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.ListRuns
+metadata: { name: runs }
+crawler: !ref crawler
+---
+kind: Crawl.GetRun
+metadata: { name: run }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><a href=\"/broken\">Broken</a></body></html>" } } }
+      - request: { path: /broken, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>broken</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: first, invoke: !ref crawl, inputs: { name: shop } }
+  - { name: second, invoke: !ref crawl, inputs: { name: shop } }
+  - { name: third, invoke: !ref crawl, inputs: { name: shop } }
+  - { name: fourth, invoke: !ref crawl, inputs: { name: shop } }
+  - { name: fifth, invoke: !ref crawl, inputs: { name: shop } }
+  - { name: page, invoke: !ref runs, inputs: { name: shop, limit: 2 } }
+  - { name: rest, invoke: !ref runs, inputs: { name: shop, limit: 2, cursor: !cel "steps.page.result.next" } }
+  - { name: newest, invoke: !ref run, inputs: { name: shop, run: !cel "steps.fifth.result.run" } }
+  - name: pruned
+    try:
+      - { name: readPruned, invoke: !ref run, inputs: { name: shop, run: !cel "steps.first.result.run" } }
+    catch:
+      - { name: prunedCode, value: !cel "[error.code, error.data]" }
+  - name: unknown
+    try:
+      - { name: listUnknown, invoke: !ref runs, inputs: { name: journal } }
+    catch:
+      - { name: unknownCode, value: !cel "error.code" }
+  - name: foreign
+    try:
+      - { name: listForeign, invoke: !ref runs, inputs: { name: shop, cursor: nonsense } }
+    catch:
+      - { name: foreignCode, value: !cel "error.code" }
+  - name: siteId
+    invoke: { kind: Sql.Query, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "SELECT public_id AS id FROM crawl_sites WHERE row_kind = 'site' AND name = 'shop'"
+  - name: dead
+    invoke: { kind: Queue.List, queue: !ref Stack.frontier }
+    inputs: { state: dead, idPrefix: !cel "steps.siteId.result.rows[0].id + '/'" }
+  - name: superseded
+    invoke: { kind: Queue.List, queue: !ref Stack.frontier }
+    inputs: { state: cancelled, idPrefix: !cel "steps.siteId.result.rows[0].id + '/'" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        total: !cel "steps.page.result.total"
+        order: !cel "steps.page.result.runs.map(r, r.run) + steps.rest.result.runs.map(r, r.run)"
+        lastPage: !cel "has(steps.rest.result.next)"
+        each: !cel >-
+          (steps.page.result.runs + steps.rest.result.runs).map(r,
+            [r.outcome, r.revision, r.counts.handled, r.counts.failed, r.counts.crawled,
+             r.failures.map(f, [f.code, f.handler, f.causeCode, f.pages])])
+        newestRead: !cel "steps.newest.result == steps.page.result.runs[0]"
+        finished: !cel "steps.newest.result.finishedAt != null"
+        pruned: !cel "steps.prunedCode.result"
+        unknown: !cel "steps.unknownCode.result"
+        foreign: !cel "steps.foreignCode.result"
+        dead: !cel "steps.dead.result.messages.map(m, m.id.startsWith(steps.siteId.result.rows[0].id + '/' + steps.fifth.result.run + '/'))"
+        superseded: !cel "size(steps.superseded.result.messages)"
+      expected:
+        total: 3
+        order:
+          - !cel "steps.fifth.result.run"
+          - !cel "steps.fourth.result.run"
+          - !cel "steps.third.result.run"
+        lastPage: false
+        each:
+          - [completed, null, 1, 1, 2, [[ERR_CRAWL_HANDLER_FAILED, shop_pageTypes_broken_handler, ACME_BROKEN, 1]]]
+          - [completed, null, 1, 1, 2, [[ERR_CRAWL_HANDLER_FAILED, shop_pageTypes_broken_handler, ACME_BROKEN, 1]]]
+          - [completed, null, 1, 1, 2, [[ERR_CRAWL_HANDLER_FAILED, shop_pageTypes_broken_handler, ACME_BROKEN, 1]]]
+        newestRead: true
+        finished: true
+        pruned:
+          - ERR_CRAWL_RUN_NOT_FOUND
+          - { name: shop, run: !cel "steps.first.result.run" }
+        unknown: ERR_CRAWL_SITE_NOT_FOUND
+        foreign: ERR_CRAWL_CURSOR_INVALID
+        dead: [true]
+        superseded: 4
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

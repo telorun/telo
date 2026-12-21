@@ -192,7 +192,7 @@ export class PostgresSchemaDriver implements SchemaDriver {
     if (tables.length === 0) return [];
     const columns = await this.connection.execute<Record<string, unknown>>(
       `SELECT table_name, column_name, udt_name, is_nullable, column_default, ` +
-        `character_maximum_length, numeric_precision, numeric_scale ` +
+        `character_maximum_length, numeric_precision, numeric_scale, collation_name ` +
         `FROM information_schema.columns WHERE table_schema = $1 ORDER BY ordinal_position`,
       [schema],
     );
@@ -441,7 +441,8 @@ export class PostgresSchemaDriver implements SchemaDriver {
       const scale = column.params.scale == null ? 0 : Number(column.params.scale);
       signature += `(${Number(column.params.precision)},${scale})`;
     }
-    return column.array ? `_${signature}` : signature;
+    if (column.array) signature = `_${signature}`;
+    return withCollation(signature, column.params.collation);
   }
 
   /** PostgreSQL cannot alter an index, so it is dropped and recreated. */
@@ -564,7 +565,11 @@ export class PostgresSchemaDriver implements SchemaDriver {
       const scale = column.params.scale == null ? 0 : Number(column.params.scale);
       sql += `(${Number(column.params.precision)},${scale})`;
     }
-    return column.array ? `${sql}[]` : sql;
+    if (column.array) sql += "[]";
+    const { collation } = column.params;
+    // Written as part of the type, so altering a column without one resets it
+    // to the default.
+    return collation == null ? sql : `${sql} COLLATE ${this.quote(String(collation))}`;
   }
 
   #defaultSql(column: DeclaredColumn): string {
@@ -821,7 +826,17 @@ function quoted(text: string): string {
   return `'${text.replace(/'/g, "''")}'`;
 }
 
+/** A type signature with the column's collation; the default collation, which
+ *  the catalogue reports as none, adds nothing. */
+function withCollation(signature: string, collation: unknown): string {
+  return collation == null ? signature : `${signature} collate ${String(collation)}`;
+}
+
 function liveSignature(row: Record<string, unknown>): string {
+  return withCollation(liveType(row), row.collation_name);
+}
+
+function liveType(row: Record<string, unknown>): string {
   const udt = String(row.udt_name);
   if (row.character_maximum_length != null) return `${udt}(${Number(row.character_maximum_length)})`;
   if (udt === "numeric" && row.numeric_precision != null) {
@@ -861,7 +876,8 @@ function balanced(text: string): boolean {
 }
 
 function baseType(signature: string): string {
-  const bare = signature.startsWith("_") ? signature.slice(1) : signature;
+  const type = signature.split(" collate ")[0]!;
+  const bare = type.startsWith("_") ? type.slice(1) : type;
   const paren = bare.indexOf("(");
   return paren < 0 ? bare : bare.slice(0, paren);
 }

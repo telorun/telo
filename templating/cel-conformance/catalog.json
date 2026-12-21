@@ -8616,6 +8616,284 @@
       }
     },
     {
+      "id": "catalog/mergePatch/rfc7396_example",
+      "tag": "cel",
+      "source": "mergePatch({'a': 'b', 'c': {'d': 'e', 'f': 'g'}}, {'a': 'z', 'c': {'f': null}})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 79,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 79
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "a": "z",
+          "c": {
+            "d": "e"
+          }
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/null_removes",
+      "tag": "cel",
+      "source": "mergePatch({'a': 1, 'b': 2}, {'a': null, 'c': null})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 52,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 52
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "b": {
+            "$telo": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/list_replaces",
+      "tag": "cel",
+      "source": "mergePatch({'a': [1, 2]}, {'a': [3]})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 37,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 37
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "a": [
+            {
+              "$telo": "int",
+              "value": "3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/map_replaces_scalar",
+      "tag": "cel",
+      "source": "mergePatch({'a': 1}, {'a': {'b': null, 'c': 2}})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 48,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 48
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "a": {
+            "c": {
+              "$telo": "int",
+              "value": "2"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/scalar_replaces_map",
+      "tag": "cel",
+      "source": "mergePatch({'a': {'b': 1}}, {'a': 2})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 37,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 37
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/int_keys",
+      "tag": "cel",
+      "source": "mergePatch({1: 'a', 2: 'b'}, {2u: 'c', 3: 'd'})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 47,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 47
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": {
+          "$telo": "map",
+          "value": [
+            [
+              {
+                "$telo": "int",
+                "value": "1"
+              },
+              "a"
+            ],
+            [
+              {
+                "$telo": "int",
+                "value": "3"
+              },
+              "d"
+            ],
+            [
+              {
+                "$telo": "uint",
+                "value": "2"
+              },
+              "c"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "catalog/mergePatch/list_argument",
+      "tag": "cel",
+      "source": "mergePatch([1], {'a': 1})",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "no overload of \"mergePatch\" takes mergePatch(list<int>, map<string, int>): mergePatch(map<dyn, dyn>, map<dyn, dyn>): map<dyn, dyn>"
+            }
+          ],
+          "calls": [
+            {
+              "name": "mergePatch",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 25
+            }
+          ],
+          "readTypes": [],
+          "regions": [
+            {
+              "start": 0,
+              "end": 25
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "error": {
+          "code": null,
+          "celCode": "no_matching_overload",
+          "message": "no overload of \"mergePatch\" takes (list, map)"
+        }
+      }
+    },
+    {
       "id": "catalog/uuidv1/version",
       "tag": "cel",
       "source": "uuidVersion(uuidv1()) == 1",

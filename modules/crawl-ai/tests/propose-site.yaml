@@ -1,0 +1,157 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiProposeSite
+  version: 1.0.0
+  description: >-
+    A crawler whose proposer is a CrawlAi.SiteProposer over a stub OpenAI model
+    runs Crawl.ProposeSite against a local site: the model's answer becomes a
+    definition that is verified on the site's pages and saved as a draft that
+    keeps the caller's name, schedule and hosts.
+imports:
+  Crawl: ../../crawl
+  CrawlAi: ../
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  OpenAI: ../../openai
+  Http: ../../http-client
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: OpenAI.ChatModel
+metadata: { name: model }
+model: gpt-proposer
+request:
+  kind: Http.Request
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+proposers:
+  ai:
+    kind: CrawlAi.SiteProposer
+    model: !ref model
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: '<html><body><main><a href="/2026/a">A</a> <a href="/2026/b">B</a> <a href="/about">About</a></main></body></html>'
+      - request: { path: /2026/a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><h1>A</h1></main></body></html>" } } }]
+      - request: { path: /2026/b, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><h1>B</h1></main></body></html>" } } }]
+      - request: { path: /about, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><main><p>About</p></main></body></html>" } } }]
+  - kind: Server.Api
+    metadata: { name: modelApi }
+    routes:
+      - request:
+          path: /chat/completions
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices:
+                    - message:
+                        content: >-
+                          {"maxDepth":null,"linkSelector":"main a[href]","linkFollow":null,"include":[],"exclude":[],
+                          "pageTypes":[{"name":"article","urls":["/20[0-9][0-9]/"],"selector":null,"handler":"article"}],
+                          "fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false}]}
+                      finish_reason: stop
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /v1, mount: !ref modelApi }
+      - { path: /, mount: !ref site }
+targets:
+  - !ref server
+steps:
+  - name: host
+    value: !interpolate "127.0.0.1:${{ ports.http }}"
+  - name: proposed
+    invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: ai
+      samples: 2
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        scope: { hosts: [!cel "steps.host.result"] }
+        schedule: { every: !cel "duration('1h')" }
+      instructions: Articles only.
+      handlers: [article]
+  - name: draft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        proposed: !cel "[steps.proposed.result.name, steps.proposed.result.revision, steps.proposed.result.review]"
+        verified: !cel "steps.proposed.result.verification.map(s, [replace(s.url, steps.base.result, ''), s.pageType])"
+        draft: !cel >-
+          steps.draft.result.definition == null ? [] :
+          [steps.draft.result.activeRevision, steps.draft.result.latestRevision, steps.draft.result.definition.name,
+           steps.draft.result.definition.schedule.every == duration('1h'),
+           steps.draft.result.definition.scope.hosts == [steps.host.result],
+           steps.draft.result.definition.pageTypes.map(p, [p.name, p.match.urls, p.handler])]
+      expected:
+        proposed: [blog, 1, [draft]]
+        verified: [[/, null], [/2026/a, article], [/2026/b, article], [/about, null]]
+        draft: [null, 1, blog, true, true, [[article, ["/20[0-9][0-9]/"], article]]]
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

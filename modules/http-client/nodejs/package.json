@@ -1,10 +1,17 @@
 {
-  "name": "@telorun/http-client-build",
+  "name": "@telorun/http-client",
   "version": "0.27.0",
   "license": "MIT",
   "private": true,
-  "description": "Build-only package for the std/http-client module's bundled controllers. Never published — the controller ships inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
+  "description": "Telo http-client module's controllers and the client contract another module's controller sends through, imported by the module's exports.code specifier @telorun/http-client. Never published: both ship inside the module artifact as a pkg:telo/local/js bundle.",
   "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.lib.json",
     "test": "vitest run"

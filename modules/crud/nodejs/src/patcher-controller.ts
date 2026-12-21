@@ -1,6 +1,14 @@
-import { InvokeError, integerInput, jsonPointerSegment, valueIssue, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
-import { Ajv, type ValidateFunction } from "ajv";
-import addFormats from "ajv-formats";
+import {
+  ERR_INPUT_INVALID,
+  InvokeError,
+  integerInput,
+  isInvokeError,
+  valueIssue,
+  type InvokeContext,
+  type ResourceContext,
+  type ResourceInstance,
+  type ValueIssue,
+} from "@telorun/sdk";
 import { mergePatch } from "./merge-patch.js";
 import { lockStatement, replaceStatement } from "./collection-statement.js";
 import { decodeRow, type JsonSchema } from "./model-properties.js";
@@ -33,7 +41,7 @@ interface Patched {
  * patch leaves out is untouched.
  */
 class Patcher extends Writer implements ResourceInstance {
-  private validator?: ValidateFunction;
+  private updateShape?: JsonSchema;
 
   async invoke(inputs: PatchInputs, invokeCtx?: InvokeContext): Promise<Patched> {
     const connection = this.connection();
@@ -77,24 +85,25 @@ class Patcher extends Writer implements ResourceInstance {
     return merged;
   }
 
+  /** Holds `candidate` to the update shape through the runtime's validator and
+   *  copies into it each top-level member the reading filled from a declared
+   *  `default:` — so a member the patch cleared takes its default; a refusal
+   *  names each finding under `/body`. */
   private requireValid(candidate: Record<string, unknown>, owner: string): void {
-    this.validator ??= compile(modelSchema(this.resource.model, this.ctx, owner));
-    if (this.validator(candidate)) return;
-    const issues = (this.validator.errors ?? []).map((finding) => {
-      const params = finding.params as Record<string, unknown>;
-      const named =
-        finding.keyword === "required"
-          ? params.missingProperty
-          : finding.keyword === "additionalProperties"
-            ? params.additionalProperty
-            : undefined;
-      return valueIssue(
-        `/body${finding.instancePath}${typeof named === "string" ? `/${jsonPointerSegment(named)}` : ""}`,
-        finding.keyword,
-        params,
-      );
-    });
-    throw new InvokeError(PATCH_INVALID, `${owner}: the patched record is not valid against the update shape.`, { issues });
+    this.updateShape ??= modelSchema(this.resource.model, this.ctx, owner);
+    let read: unknown;
+    try {
+      read = this.ctx.readPlainEncoded(candidate, this.updateShape, { validated: false });
+    } catch (error) {
+      if (!isInvokeError(error) || error.code !== ERR_INPUT_INVALID) throw error;
+      const found = (error.data as { issues?: ValueIssue[] } | null | undefined)?.issues ?? [];
+      const issues = found.map((issue) => ({ ...issue, pointer: `/body${issue.pointer}` }));
+      throw new InvokeError(PATCH_INVALID, `${owner}: the patched record is not valid against the update shape.`, { issues });
+    }
+    if (read === null || typeof read !== "object") return;
+    for (const [name, value] of Object.entries(read)) {
+      if (!Object.hasOwn(candidate, name)) candidate[name] = value;
+    }
   }
 }
 
@@ -105,13 +114,6 @@ function readPatch(data: unknown, owner: string): Record<string, unknown> {
     });
   }
   return data as Record<string, unknown>;
-}
-
-function compile(schema: JsonSchema): ValidateFunction {
-  // The options the server validates a `PUT` body with.
-  const ajv = new Ajv({ useDefaults: true, removeAdditional: false, addUsedSchema: false, allErrors: false });
-  addFormats.default(ajv);
-  return ajv.compile(schema);
 }
 
 export async function create(resource: WriterResource, ctx: ResourceContext): Promise<ResourceInstance> {

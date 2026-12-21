@@ -40,15 +40,15 @@ Both the path and each pattern are first brought to one spelling (RFC 9309 secti
 | 2xx | `available`, the body parsed |
 | 4xx | `unavailable` |
 | 5xx, any other status | `unreachable` |
-| connection, DNS, TLS or timeout failure | `unreachable` |
+| connection, DNS, TLS, proxy or timeout failure | `unreachable` |
 | more than five redirects (RFC 9309 §2.3.1.2) | `unavailable` |
 | a redirect to a URL that is not an http or https address | `unreachable` |
 
-The request follows up to five redirects (301, 302, 303, 307 and 308) as `Http.Request` does with `maxRedirects: 5`; an answer that is neither a 2xx nor a followed redirect is `unavailable` when it is a 4xx and `unreachable` otherwise. An unavailable or unreachable result carries no groups, sitemaps or ignored lines.
+The request goes through the client's send and follows up to five redirects (301, 302, 303, 307 and 308); an answer that is neither a 2xx nor a followed redirect is `unavailable` when it is a 4xx and `unreachable` otherwise. An unavailable or unreachable result carries no groups, sitemaps or ignored lines.
 
 `Robots.Fetch` reports an unreachable file as a result and does not throw; it fails only on what is not a fetch outcome, such as a cancelled call. The body is read as a byte stream and only its first 512,000 bytes (one more, to tell a cut file from one of exactly that size) are taken: the rest is never read and the connection is closed, so an oversized file costs no more than the limit and `truncated` is true. `url` must be an http or https URL; any other scheme is refused by `telo check`.
 
-Three keys shape the request, each passed to its `Http.Request` as written:
+Three keys shape the request, each passed to the client's send as written:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -57,6 +57,10 @@ Three keys shape the request, each passed to its `Http.Request` as written:
 | `retry` | the client's | A retry policy (`attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter`, `retryAfter`, `nonRetryable`, `honorRetryAfter`): a network failure, a timeout or a 408, 429, 500, 502, 503 or 504 is re-attempted before the file counts as `unreachable`. |
 
 So `retry: { attempts: 2 }` reads a file whose server answered 503 once and then the file as `available`; a server that keeps failing is still `unreachable` after the last attempt.
+
+### From another module's code
+
+The same rule is `fetchRules(client, { url, userAgent }, { credential, timeout, retry, retryAfter }, invokeCtx)`, exported as `@telorun/robots` to a module that imports `robots`; `Robots.Fetch` is that call with its own `client` (or `defaultClient(ctx)` from `@telorun/http-client`), `timeout` and `retry`. `url` is a `Telo.Url` or its text; one that is not an http or https URL with a `/robots.txt` address is `ERR_ROBOTS_URL_INVALID`. A `credential` replaces the client's for this fetch, as the http-client module's client contract describes, so a crawler fetches each site's file with that site's credential. Any failure outside the table — a cancellation, a credential's own failure — is thrown.
 
 ## Caching
 

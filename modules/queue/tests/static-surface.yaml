@@ -19,6 +19,7 @@ targets:
   - !ref deadMessageNullable
   - !ref statusMessageReads
   - !ref deferTypo
+  - !ref idPrefixMisuse
 ---
 kind: Assert.Manifest
 metadata: { name: documentedUse }
@@ -93,3 +94,12 @@ expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
       message: "'result.retryAfterr' is not defined (available: retryAfter)"
+---
+kind: Assert.Manifest
+metadata: { name: idPrefixMisuse }
+source: ./__fixtures__/id-prefix/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/idPrefix is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "/idPrefix must NOT have fewer than 1 characters" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/limit must be >= 1" }

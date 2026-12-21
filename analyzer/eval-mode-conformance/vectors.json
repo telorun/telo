@@ -1,0 +1,154 @@
+{
+  "modes": [
+    {
+      "id": "provider-root/runtime-leaf",
+      "sites": { "compile": ["**"], "runtime": ["onFailure.text"], "regions": ["$.onFailure"] },
+      "places": {
+        "name": "compile",
+        "onFailure": "compile",
+        "onFailure.label": "compile",
+        "onFailure.text": "runtime",
+        "onFailure.text.prefix": "runtime"
+      }
+    },
+    {
+      "id": "provider-root/runtime-pattern",
+      "sites": { "compile": ["**"], "runtime": ["links.follow", "pageTypes[*].match.when"], "regions": [] },
+      "places": {
+        "links": "compile",
+        "links.selector": "compile",
+        "links.follow": "runtime",
+        "pageTypes": "compile",
+        "pageTypes[0]": "compile",
+        "pageTypes[0].name": "compile",
+        "pageTypes[0].match": "compile",
+        "pageTypes[0].match.when": "runtime",
+        "pageTypes[3].match.when": "runtime"
+      }
+    },
+    {
+      "id": "compile-container/runtime-leaf",
+      "sites": { "compile": ["onFailure"], "runtime": ["onFailure.text"], "regions": [] },
+      "places": {
+        "name": null,
+        "onFailure": "compile",
+        "onFailure.label": "compile",
+        "onFailure.text": "runtime"
+      }
+    },
+    {
+      "id": "runtime-container/compile-leaf",
+      "sites": { "compile": ["handler.timeout"], "runtime": ["handler"], "regions": [] },
+      "places": {
+        "handler": "runtime",
+        "handler.timeout": "runtime",
+        "handler.body": "runtime"
+      }
+    },
+    {
+      "id": "runtime-root/compile-field",
+      "sites": { "compile": ["label"], "runtime": ["**"], "regions": [] },
+      "places": { "label": "runtime", "other": "runtime" }
+    },
+    {
+      "id": "region/no-compile-path",
+      "sites": { "compile": [], "runtime": [], "regions": ["$.route"] },
+      "places": { "route": "runtime", "route.when": "runtime", "name": null }
+    },
+    {
+      "id": "region/under-compile-root",
+      "sites": { "compile": ["**"], "runtime": [], "regions": ["$.onFailure"] },
+      "places": { "onFailure": "compile", "onFailure.label": "compile" }
+    },
+    {
+      "id": "accessor-beside-runtime",
+      "sites": {
+        "compile": ["**"],
+        "runtime": ["rows[*].when"],
+        "regions": [],
+        "accessor": ["rows[*].value"],
+        "delegated": [{ "path": "rows[*].shown", "environment": "Acme.Renderer" }]
+      },
+      "places": {
+        "rows[0].value": "accessor",
+        "rows[0].shown": "delegated",
+        "rows[0].when": "runtime",
+        "rows[0].label": "compile"
+      }
+    }
+  ],
+  "expansions": [
+    {
+      "id": "provider-root/runtime-leaf",
+      "sites": { "compile": ["**"], "runtime": ["onFailure.text"], "regions": [] },
+      "value": {
+        "name": { "$cel": "'hub'" },
+        "onFailure": { "label": { "$cel": "'hi ' + 'ada'" }, "text": { "$cel": "'msg'" } }
+      },
+      "expanded": { "/name": "hub", "/onFailure/label": "hi ada" },
+      "left": ["/onFailure/text"]
+    },
+    {
+      "id": "provider-root/expression-above-runtime-leaf",
+      "sites": { "compile": ["**"], "runtime": ["onFailure.text"], "regions": [] },
+      "value": { "onFailure": { "$cel": "{'label': 'a', 'text': 'b'}" } },
+      "expanded": { "/onFailure": { "label": "a", "text": "b" } },
+      "left": []
+    },
+    {
+      "id": "provider-root/runtime-pattern",
+      "sites": { "compile": ["**"], "runtime": ["links.follow", "pageTypes[*].match.when"], "regions": [] },
+      "value": {
+        "links": { "selector": { "$cel": "'a'" }, "follow": { "$cel": "true" } },
+        "pageTypes": [
+          { "name": { "$cel": "'post'" }, "match": { "selector": { "$cel": "'main'" }, "when": { "$cel": "true" } } }
+        ]
+      },
+      "expanded": { "/links/selector": "a", "/pageTypes/0/name": "post", "/pageTypes/0/match/selector": "main" },
+      "left": ["/links/follow", "/pageTypes/0/match/when"]
+    },
+    {
+      "id": "provider-root/list-above-runtime-pattern",
+      "sites": { "compile": ["**"], "runtime": ["pageTypes[*].match.when"], "regions": [] },
+      "value": { "pageTypes": { "$cel": "[{'name': 'post'}]" } },
+      "expanded": { "/pageTypes": [{ "name": "post" }] },
+      "left": []
+    },
+    {
+      "id": "compile-container/runtime-leaf",
+      "sites": { "compile": ["onFailure"], "runtime": ["onFailure.text"], "regions": [] },
+      "value": {
+        "other": { "$cel": "'x'" },
+        "onFailure": { "label": { "$cel": "'a'" }, "text": { "$cel": "'b'" } }
+      },
+      "expanded": { "/onFailure/label": "a" },
+      "left": ["/onFailure/text", "/other"]
+    },
+    {
+      "id": "runtime-container/compile-leaf",
+      "sites": { "compile": ["handler.timeout"], "runtime": ["handler"], "regions": [] },
+      "value": { "handler": { "timeout": { "$cel": "'5s'" } } },
+      "expanded": {},
+      "left": ["/handler/timeout"]
+    },
+    {
+      "id": "runtime-root/under-compile-root",
+      "sites": { "compile": ["**"], "runtime": ["**"], "regions": [] },
+      "value": { "label": { "$cel": "'a'" }, "nested": { "text": { "$cel": "'b'" } } },
+      "expanded": {},
+      "left": ["/label", "/nested/text"]
+    },
+    {
+      "id": "accessor-beside-runtime",
+      "sites": {
+        "compile": ["**"],
+        "runtime": ["rows[*].when"],
+        "regions": [],
+        "accessor": ["rows[*].value"]
+      },
+      "value": { "rows": [{ "value": { "$cel": "'v'" }, "when": { "$cel": "true" }, "label": { "$cel": "'l'" } }] },
+      "expanded": { "/rows/0/label": "l" },
+      "left": ["/rows/0/value", "/rows/0/when"]
+    }
+  ]
+}

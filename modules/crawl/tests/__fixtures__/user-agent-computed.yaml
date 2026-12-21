@@ -1,0 +1,57 @@
+# A computed user agent with no robots.txt token: only the run can refuse it.
+kind: Telo.Application
+metadata: { name: CrawlUserAgentComputed, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  Stack:
+    source: ./memory-stack
+    needs: { store: !ref stateDir }
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+  agent: { env: CRAWL_TEST_AGENT, type: string, default: Acme.Bot/1.0 }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: !cel "variables.agent"
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+# A directory of its own per execution, which the run fails before using.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-static-' + uuidv4())"

@@ -9,25 +9,29 @@ metadata:
     and the dead-letter handler sees each.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Server: ../../http-server
   Timer: ../../timer
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: events }
@@ -41,16 +45,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref events]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
+tables: [!ref events]
 ---
 kind: Sql.Command
 metadata: { name: log }
@@ -58,35 +53,13 @@ connection: !ref db
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: { kind: KvMemory.Store }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot
-seeds:
-  urls:
-    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
 politeness: { delay: 0s }
 fetch: { timeout: 3000 }
-# Fails for /broken after recording the attempt.
-handler:
-  kind: Telo.Sequence
-  inputType:
-    kind: Telo.JsonSchema
-    schema:
-      type: object
-      additionalProperties: false
-      required: [url]
-      properties: { url: { type: string } }
-  steps:
-    - name: record
-      invoke: !ref log
-      inputs:
-        sql: !sql "INSERT INTO events (kind, url, detail) VALUES ('handled', ${{ inputs.url }}, '')"
-    - name: refuse
-      if: !cel "inputs.url == '/broken'"
-      then:
-        - name: fail
-          throw: { code: ACME_BROKEN, message: The page cannot be indexed. }
-inputs: { url: !cel "page.url.path" }
 timeout: 10s
 retry: { attempts: 1, initialDelay: 10ms }
 onDead:
@@ -107,6 +80,47 @@ onDead:
   inputs:
     url: !cel "message == null ? '' : message.url.path"
     code: !cel "error.code"
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    # Fails for /broken after recording the attempt.
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: handle
+          invoke:
+            kind: Telo.Sequence
+            inputType:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url]
+                properties: { url: { type: string } }
+            steps:
+              - name: record
+                invoke: !ref log
+                inputs:
+                  sql: !sql "INSERT INTO events (kind, url, detail) VALUES ('handled', ${{ inputs.url }}, '')"
+              - name: refuse
+                if: !cel "inputs.url == '/broken'"
+                then:
+                  - name: fail
+                    throw: { code: ACME_BROKEN, message: The page cannot be indexed. }
+          inputs: { url: !cel "inputs.page.url.path" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -144,7 +158,8 @@ targets:
   - !ref siteServer
 steps:
   - name: crawl
-    invoke: !ref crawler
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: local }
   - name: events
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -163,3 +178,9 @@ steps:
           - { kind: handled, url: /broken, detail: "", times: 2 }
           - { kind: requested, url: /slow, detail: "", times: 1 }
         counts: [1, 2]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

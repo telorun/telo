@@ -325,7 +325,7 @@ function forwardedContractShapes(
     }),
   );
   if (carriesGlobals && libDoc) queue.push({ manifest: libDoc, fields: ["variables", "secrets"] });
-  return closeOverOwnShapes(moduleManifests, libDoc, present, queue, []);
+  return closeOverOwnShapes(moduleManifests, libDoc, present, queue, [], carriesGlobals ? readModuleGlobals(libDoc) : undefined);
 }
 
 /** A document whose `fields` name shapes of its module. */
@@ -345,12 +345,15 @@ function closeOverOwnShapes(
   present: Set<string>,
   queue: ShapeWalk[],
   seedIds: readonly string[],
+  moduleGlobals: ModuleGlobals | undefined,
 ): ResourceManifest[] {
   const ownNames = ownModuleNames(libDoc);
   const byName = new Map<string, ResourceManifest>();
+  const kinds = new Map<string, ResourceManifest>();
   for (const m of moduleManifests) {
     const name = m.metadata?.name;
     if (typeof name !== "string" || isModuleKind(m.kind)) continue;
+    if (isKindDocument(m)) kinds.set(name, m);
     if (declaresKindOrImport(m)) continue;
     byName.set(name, m);
   }
@@ -361,12 +364,17 @@ function closeOverOwnShapes(
       const shape = byName.get(name);
       if (!shape) continue;
       // A schema id names a shape only: a resource of that name declaring no
-      // schema of its own is not one.
-      if (!names.includes(name) && !isShapeDocument(shape)) continue;
+      // schema of its own, nor one its kind's root may derive, is not one.
+      if (!names.includes(name) && !isShapeDocument(shape) && !mayDeriveShape(shape, kinds, ownNames)) continue;
       present.add(name);
       out.push({
         ...shape,
-        metadata: { ...shape.metadata, forwardedShape: true } as ResourceManifest["metadata"],
+        // Its expressions read the declaring library's own `variables` / `secrets`.
+        metadata: {
+          ...shape.metadata,
+          forwardedShape: true,
+          ...(moduleGlobals ? { moduleGlobals } : {}),
+        } as ResourceManifest["metadata"],
       });
       queue.push({ manifest: shape, fields: ["schema"] });
     }
@@ -411,6 +419,32 @@ function isShapeDocument(manifest: ResourceManifest): boolean {
     return !!schema && typeof schema === "object" && !Array.isArray(schema);
   };
   return holds(manifest);
+}
+
+/** Whether `manifest` writes no `schema` and its kind may be a `Telo.Type` — a
+ *  derived shape, whose kind's schema root synthesizes the shape: a kind the
+ *  module declares whose `extends` chain there reaches `Telo.Type`, or one it
+ *  spells through an import, whose role the analysis reads. */
+function mayDeriveShape(
+  manifest: ResourceManifest,
+  kinds: ReadonlyMap<string, ResourceManifest>,
+  ownNames: ReadonlySet<string>,
+): boolean {
+  if (manifest.schema !== undefined) return false;
+  const seen = new Set<string>();
+  let kind: unknown = manifest.kind;
+  while (typeof kind === "string") {
+    const dot = kind.indexOf(".");
+    if (dot < 0) return false;
+    const prefix = kind.slice(0, dot);
+    const name = kind.slice(dot + 1);
+    if (prefix === "Telo") return name === "Type";
+    if (!ownNames.has(prefix)) return true;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    kind = (kinds.get(name) as { extends?: unknown } | undefined)?.extends;
+  }
+  return false;
 }
 
 /** The names of the library's own shapes a `$ref` under `value` names by id —
@@ -665,7 +699,7 @@ function importedShapes(
         const present = new Set(
           selection.selected.filter((m) => !isModuleKind(m.kind)).map((m) => m.metadata?.name as string),
         );
-        out.set(key, closeOverOwnShapes(selection.manifests, libDoc, present, [], [...names]));
+        out.set(key, closeOverOwnShapes(selection.manifests, libDoc, present, [], [...names], readModuleGlobals(libDoc)));
       }
       read = [...selection.selected, ...(out.get(key) ?? [])];
     }

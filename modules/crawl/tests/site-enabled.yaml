@@ -1,0 +1,198 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSiteEnabled
+  version: 1.0.0
+  description: >-
+    Disabling a site while its run is worked lets the delivery in flight finish
+    and makes no further request: the run is recorded abandoned with the failure
+    `ERR_CRAWL_RUN_ABANDONED` (`disabled`), and starting or crawling the site is
+    refused until it is enabled again, when it is crawled whole.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: requests }
+table: requests
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref requests]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.SetSiteEnabled
+metadata: { name: setEnabled }
+crawler: !ref crawler
+---
+# The home page's first visit disables the site, from inside the delivery in flight.
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: home
+    match: { urls: ["/$"] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: visits
+          invoke: { kind: Sql.Query, connection: !ref db }
+          inputs:
+            sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM requests WHERE path = '/'"
+        - name: firstVisit
+          if: !cel "steps.visits.result.rows[0].n == 1"
+          then:
+            - name: disable
+              invoke: !ref setEnabled
+              inputs: { actor: { kind: user, id: ada }, name: shop, enabled: false }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Sql.Command
+metadata: { name: record }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: record
+              invoke: !ref record
+              inputs: { sql: !sql "INSERT INTO requests (path) VALUES ('/')" }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/a\">A</a> <a href=\"/b\">B</a></body></html>" } }
+      - request: { path: "/{page}", method: GET }
+        inputs: { page: !cel "request.params.page" }
+        handler:
+          kind: Telo.Sequence
+          inputType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [page], properties: { page: { type: string } } }
+          steps:
+            - name: record
+              invoke: !ref record
+              inputs: { sql: !sql "INSERT INTO requests (path) VALUES (${{ '/' + inputs.page }})" }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>page</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  # The run is stopped under the crawl: it answers the abandonment.
+  - name: stopped
+    try:
+      - { name: crawlStopped, invoke: !ref crawl, inputs: { name: shop } }
+    catch:
+      - { name: stoppedError, value: !cel "[error.code, error.data.reason]" }
+  - name: requestsWhileStopped
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path FROM requests ORDER BY id" }
+  - name: abandoned
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: refusedStart
+    try:
+      - { name: start, invoke: { kind: Crawl.StartRun, crawler: !ref crawler }, inputs: { name: shop } }
+    catch:
+      - { name: startError, value: !cel "error.code" }
+  - name: refusedCrawl
+    try:
+      - { name: crawlDisabled, invoke: !ref crawl, inputs: { name: shop } }
+    catch:
+      - { name: crawlError, value: !cel "error.code" }
+  - name: disableAgain
+    invoke: !ref setEnabled
+    inputs: { actor: { kind: user, id: ada }, name: shop, enabled: false }
+  - name: enable
+    invoke: !ref setEnabled
+    inputs: { actor: { kind: user, id: ada }, name: shop, enabled: true }
+  - { name: whole, invoke: !ref crawl, inputs: { name: shop } }
+  - name: unknown
+    try:
+      - name: enableUnknown
+        invoke: !ref setEnabled
+        inputs: { actor: { kind: user, id: ada }, name: journal, enabled: true }
+    catch:
+      - { name: unknownError, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stopped: !cel "steps.stoppedError.result"
+        requestsWhileStopped: !cel "steps.requestsWhileStopped.result.rows.map(r, r.path)"
+        abandoned: !cel >-
+          [steps.abandoned.result.runs[0].outcome, steps.abandoned.result.runs[0].counts.handled,
+           steps.abandoned.result.runs[0].failures.map(f, [f.code, f.reason, f.pages, f.data.reason])]
+        abandonedMessage: !cel "steps.abandoned.result.runs[0].failures[0].displayMessage.text"
+        refused: !cel "[steps.startError.result, steps.crawlError.result]"
+        toggles: !cel "[steps.disableAgain.result.changed, steps.enable.result.changed, steps.enable.result.enabled]"
+        whole: !cel "[steps.whole.result.handled, steps.whole.result.crawled]"
+        unknown: !cel "steps.unknownError.result"
+      expected:
+        stopped: [ERR_CRAWL_RUN_ABANDONED, disabled]
+        requestsWhileStopped: [/robots.txt, /]
+        abandoned: [abandoned, 0, [[ERR_CRAWL_RUN_ABANDONED, disabled, 0, disabled]]]
+        abandonedMessage: "Run {$run} of site {$name} was stopped before it completed ({$reason}). disabled: enable the site to crawl it again. replaced: another revision was activated, and its own runs follow. unprepared: no replica could prepare the run's configuration; deploy a build that can, then start a run."
+        refused: [ERR_CRAWL_SITE_DISABLED, ERR_CRAWL_SITE_DISABLED]
+        toggles: [false, true, true]
+        whole: [3, 3]
+        unknown: ERR_CRAWL_SITE_NOT_FOUND
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

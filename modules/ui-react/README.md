@@ -116,6 +116,11 @@ by a React renderer this module ships prebuilt.
   taken, and the form is sent as `multipart/form-data` when its mutation says so.
 - **Lists are entered, not just shown.** A list property is a group of options
   or typed tags, in every form.
+- **Lists and maps of records are entered row by row.** A repeater field draws each
+  record as a row of its own fields, with buttons to add, remove and move rows and,
+  for a map, a key box that is checked and never empty or repeated; a member no
+  field enters is sent back as it was read, and a refusal naming a row's field
+  is drawn on it. In a record's cell it opens in a popover like any other nested field.
 - **Served in the viewer's language.** Every text — page titles, labels, a
   model's titles and enumeration labels, the renderer's own texts — is
   translated on the server through the application's `translations:` block, in

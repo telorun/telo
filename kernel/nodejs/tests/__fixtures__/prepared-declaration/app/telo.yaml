@@ -79,3 +79,22 @@ metadata: { name: timedEvaluator }
 label: timed
 source: !ref appTimed
 board: !ref appBoard
+---
+# Handlers a page's record fits, misfits, and one whose closed contract takes no record.
+kind: Acme.TitleHandler
+metadata: { name: appTitled }
+---
+kind: Acme.CountHandler
+metadata: { name: appCounted }
+---
+kind: Telo.Value
+metadata: { name: appClosed }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { other: { type: string } } }
+value: !cel "inputs"
+---
+kind: Acme.Router
+metadata: { name: router }
+label: router
+handlers: { fits: !ref appTitled, misfit: !ref appCounted, closed: !ref appClosed }

@@ -50,6 +50,15 @@ only while this process runs the handler, so a handler that parked would resume
 after the message was redelivered elsewhere. `telo check` refuses a durable wait
 inside them.
 
+## Scoping by id
+
+A `Queue.Worker` with `idPrefix` claims only the messages whose id starts with
+it, compared code point by code point, so workers can share one queue by giving
+ids a prefix each (a minted id starts with `msg_`). A scoped worker takes the
+messages that are due in id order, not in the order they became due. On a
+grouped queue a message still waits for the older messages of its group, whoever
+consumes them.
+
 ## Outcomes
 
 | What happened | What the worker does |
@@ -87,8 +96,9 @@ never deferred, and a `defer` that yields anything else fails the attempt with
 
 ## Draining a queue
 
-`Queue.Drain` is a `Telo.Task` with every key of `Queue.Worker`, a `Telo.Service` (both
-take the delivery rules from the named shape `Queue.Consumer`, which holds them once). It starts claiming and
+`Queue.Drain` is a `Telo.Operation` with every key of `Queue.Worker`, a `Telo.Service`,
+but `idPrefix` (both take the delivery rules from the named shape `Queue.Consumer`,
+which holds them once). It starts claiming and
 returns when this process has nothing in flight and the store answers that the
 queue holds no message pending, scheduled for later (a retry's backoff or a
 `defer` included) or running — on any replica. A message the handler enqueues
@@ -96,9 +106,20 @@ while it runs is processed before the drain returns; a drain that finds the
 queue empty returns at once. It holds the kernel while it runs, and a
 cancellation hands unfinished work back as a worker's shutdown does.
 
+Its one call input, `idPrefix`, scopes the call: only messages whose id starts
+with it are claimed, and the drain returns once none of those is pending,
+scheduled or running, whatever else the queue holds.
+
+```yaml
+- name: finishTenant
+  invoke: !ref backfill
+  inputs: { idPrefix: acme/ }
+```
+
 Name it as a target, or invoke it from a step, to run a finite job. When it
-returns, `resources.<name>.status` reports `completed`, `deferred`, `retried`
-and `dead` — the outcomes this run settled. A dead message is not work, so it does not hold a drain open. A message parked
+returns, its output reports `completed`, `deferred`, `retried` and `dead` — the
+outcomes of that call's own run, so concurrent calls on one drain each count
+only their own. A dead message is not work, so it does not hold a drain open. A message parked
 behind a dead one in a grouped queue is still pending to the store, so a drain
 of a grouped queue holding a dead message waits until it is requeued or
 cancelled. A drain that keeps finding work left with nothing it can claim (fifteen idle polls in a row, some twelve seconds) logs one warning, event `queue.drain.blocked`, saying so and naming that cause; it keeps waiting.

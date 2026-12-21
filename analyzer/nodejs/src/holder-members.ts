@@ -30,6 +30,7 @@ import { analyzerContractScope, resolveContract } from "./invocation-contract.js
 import { holderInputNames } from "./ref-slot.js";
 import type { ReachSite } from "./reach-sites.js";
 import { isInjectedDeclaration } from "./resource-input.js";
+import { isTargetStandIn } from "./target-stand-in.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { asking, type ConditionJudge, type Judgement } from "./schema-comparison.js";
@@ -146,7 +147,7 @@ export function undeclaredHolderMemberIssuesAt(
   const reference = site.data;
   if (!holder || !isResolvedReference(reference)) return [];
   const target = resolveTarget(reference as Record<string, any>, site.path);
-  if (!target || isInjectedDeclaration(target as ResourceManifest)) return [];
+  if (!target || (isInjectedDeclaration(target as ResourceManifest) && !isTargetStandIn(target))) return [];
   const contractScope = analyzerContractScope(defs, aliases, scopes, types, conditions);
   const readingModule = (manifest.metadata as { module?: string } | undefined)?.module;
   const definition = contractScope.resolveIn((reference as Record<string, any>).kind, readingModule) as ResourceDefinition | undefined;

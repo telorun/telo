@@ -275,6 +275,8 @@ button[data-telo-part="options-more"] { align-self: flex-start; height: var(--ui
 /* A key-value field: a row holds the key's input, the value's control and a button removing it. */
 [data-telo-part="entries"] { display: flex; flex-direction: column; gap: var(--telo-space-sm); align-items: flex-start; }
 [data-telo-part="entry"] { display: flex; flex-wrap: wrap; gap: var(--telo-space-sm); align-items: center; }
+[data-telo-part="entry-record"] { flex: 1 0 100%; }
+[data-telo-part="entry-move-up"], [data-telo-part="entry-move-down"] { color: var(--telo-color-muted); }
 [data-telo-part="held-value"] { display: inline-flex; gap: var(--telo-space-sm); align-items: center; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
 
 /* Picker */

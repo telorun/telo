@@ -1,0 +1,4 @@
+units:
+  modules/sqlite: Added
+body: 'Schema.ledger is evaluated at creation, so a library can name its ledger from a
+  variable (ledger: !cel "variables.name").'

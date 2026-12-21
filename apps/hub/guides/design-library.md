@@ -1,8 +1,8 @@
 # Designing a library
 
 A `Telo.Library` is Telo's unit of reuse: an importable manifest with its own
-scope, its own input contract (`variables`, `secrets`, `resources`) and an
-explicit list of what importers may see (`exports`). A library inside another
+scope, its own input contract (`variables`, `secrets`, `resources`) and a
+list of what importers may see (`exports`). A library inside another
 module's directory is private to it and ships in its artifact.
 
 The exact schema of every kind and each module's `imports:` line (version and
@@ -22,12 +22,12 @@ controller in a module of its own.
   reads no environment (an `env:` key in a library is
   `LIBRARY_ENV_KEY_REJECTED`) and is given every value by whoever imports it.
 
-Put behaviour in libraries and keep the application thin wiring, so the
-library's test exercises what the application runs.
+Keep behaviour in libraries and the application thin wiring, so a library's
+test exercises what the application runs.
 
-A **starter** is a working manifest copied once into a workspace, then the
-user's; a **blueprint** a library that is a whole application, updated by
-bumping the import; a **template** only a definition's body (below).
+A **starter** is a manifest copied once into a workspace, then the
+user's; a **blueprint** a whole-application library, updated by bumping
+the import; a **template** only a definition's body (below).
 
 `include:` splits a long file into partials: one scope, no contract. A
 library is for what should be reusable, configurable or opaque.
@@ -39,6 +39,8 @@ library is for what should be reusable, configurable or opaque.
   `resources.<Alias>.<name>.<field>`. Entries are plain names.
 - **`exports.kinds` — types the importer instantiates.** "Here is a kind;
   declare your own." Importers write `kind: <Alias>.<Kind>`.
+- **A named shape** is exported in `exports.resources`, used as
+  `$ref: "telo:<Alias>/<Shape>"`.
 
 Choose by who configures it:
 

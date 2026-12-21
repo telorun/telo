@@ -25,6 +25,28 @@ fn money() -> NominalTypeDefinition {
 }
 
 #[test]
+fn lists_every_macro_the_environment_expands_the_optional_librarys_only_where_optional_types_are_on() {
+    let forms = |enable_optional_types: bool| -> Vec<String> {
+        CelEnvironment::new(CelEnvironmentOptions { enable_optional_types, ..Default::default() })
+            .definitions()
+            .macros
+            .into_iter()
+            .map(|macro_| match &macro_.namespace {
+                Some(namespace) => format!("{namespace}.{}/{}", macro_.name, macro_.arity),
+                None => format!("{}/{}", macro_.name, macro_.arity),
+            })
+            .collect()
+    };
+    let optional = ["optMap/2", "optFlatMap/2"];
+    let with_optional = forms(true);
+    for form in optional.iter().chain(&["transformMapEntry/4", "has/1", "cel.bind/3"]) {
+        assert!(with_optional.iter().any(|held| held == form), "{form}");
+    }
+    let without: Vec<String> = with_optional.into_iter().filter(|form| !optional.contains(&form.as_str())).collect();
+    assert_eq!(forms(false), without);
+}
+
+#[test]
 fn registers_a_function_overrides_one_signature_exactly_and_removes_one() {
     let mut environment = CelEnvironment::default();
     assert_eq!(environment.check("duration('30d')").type_name, "google.protobuf.Duration");

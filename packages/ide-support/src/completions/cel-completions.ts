@@ -7,9 +7,17 @@
  * node, a permissive contract, a live value) nothing is offered, which is the
  * honest answer rather than a guess.
  */
-import type { CelScopeQuery, CelSegment } from "@telorun/analyzer";
+import type { CelScope, CelScopeQuery, CelSegment } from "@telorun/analyzer";
+import type { MacroDefinition, MacroReceiver } from "@telorun/cel";
 import type { CompletionResult, ReplaceRange } from "../types.js";
-import { celCursorChain } from "../cel/cursor-chain.js";
+import { bodyStart, celCursorChain, celMemberReceiver } from "../cel/cursor-chain.js";
+import {
+  globalMacros,
+  macroReceiversOf,
+  macroSignatures,
+  namespaceMacros,
+  receiverMacros,
+} from "../cel/macros.js";
 import { describeFunction, functionSignature } from "../cel/module-calls.js";
 import { celFunctions, celMemberSymbols, celRootSymbols, type CelSymbol } from "../cel/symbols.js";
 
@@ -39,12 +47,48 @@ function toResult(symbol: CelSymbol, replaceRange?: ReplaceRange): CompletionRes
 }
 
 /**
+ * One candidate per macro name, its forms folded in as overloads are. After a
+ * member dot they sort behind the fields, which `~` does for any field name; at
+ * a root position they sit among the built-ins.
+ */
+function macroResults(
+  macros: readonly MacroDefinition[],
+  sortPrefix: "~" | "z",
+  receivers?: readonly MacroReceiver[],
+): CompletionResult[] {
+  const byName = new Map<string, MacroDefinition[]>();
+  for (const macro of macros) byName.set(macro.name, [...(byName.get(macro.name) ?? []), macro]);
+  return [...byName].map(([name, forms]) => {
+    const signatures = forms.flatMap((m) => macroSignatures(m, receivers));
+    return {
+      label: name,
+      kind: "value",
+      detail:
+        signatures.length > 1
+          ? `${signatures[0]}  (+${signatures.length - 1} overloads)`
+          : signatures[0],
+      documentation: describeOverloads(signatures, forms[0]!.summary),
+      sortText: `${sortPrefix}${name}`,
+    };
+  });
+}
+
+/** The macros offered after `<receiver>.`, by what the receiver is. */
+function memberMacros(scope: CelScope, receiver: string): CompletionResult[] {
+  const namespaced = namespaceMacros(scope, receiver);
+  if (namespaced.length > 0) return macroResults(namespaced, "~");
+  const receivers = macroReceiversOf(scope, receiver);
+  return macroResults(receiverMacros(scope, receivers), "~", receivers);
+}
+
+/**
  * Candidates for the cursor inside `segment`.
  *
- * A member position (`req.|`) offers only what the prefix declares — no
- * functions, since a receiver-style call is rare next to a field access and
- * mixing them buries the fields. A root position offers the scope's names
- * first, then the global functions the environment declares.
+ * A member position (`req.|`) offers what the prefix declares, then the macros
+ * its type takes — no functions, since a receiver-style call is rare next to a
+ * field access and mixing them buries the fields. After a computed receiver
+ * (`[1, 2].|`) only the macros apply. A root position offers the scope's names
+ * first, then the global functions and macros the environment declares.
  *
  * In an accessor field's `!path` only a plain chain rooted at one of the field's
  * bindings is accepted, so only those bindings and their members are offered:
@@ -78,6 +122,15 @@ export function celCompletions(
       : [];
   }
 
+  const start = bodyStart(text, segment);
+  const receiver = celMemberReceiver(
+    segment.source.slice(0, Math.max(0, Math.min(offset - start, segment.source.length))),
+  );
+  // Only a plain dotted chain names members the scope can list.
+  if (receiver !== undefined && !/^[A-Za-z_]\w*(\s*\.\s*[A-Za-z_]\w*)*$/.test(receiver)) {
+    return memberMacros(scope, receiver);
+  }
+
   if (chain?.member) {
     // `<Module>.` offers the functions that module makes callable here — its own
     // through `Self` or its name, an import's exported ones through the alias.
@@ -93,7 +146,8 @@ export function celCompletions(
         };
       });
     }
-    return celMemberSymbols(scope, prefix).map((s) => toResult(s));
+    const members = celMemberSymbols(scope, prefix).map((s) => toResult(s));
+    return receiver === undefined ? members : [...members, ...memberMacros(scope, receiver)];
   }
 
   const roots = celRootSymbols(scope);
@@ -137,5 +191,6 @@ export function celCompletions(
       sortText: `z${fn.name}`,
     });
   }
+  results.push(...macroResults(globalMacros(scope), "z"));
   return results;
 }

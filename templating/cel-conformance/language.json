@@ -26892,43 +26892,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 39
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 39
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 39
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -26941,43 +26909,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 40
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -26990,43 +26926,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 38
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 38
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 38
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27039,43 +26943,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 46
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 46
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 46
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27088,43 +26960,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 47
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 47
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 47
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27137,35 +26977,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 35
+            "start": 23,
+            "end": 28
           }
         }
       }
@@ -27180,43 +27002,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 33
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 33
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 33
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27229,43 +27019,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 56
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 56
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 56
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27278,43 +27036,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 1,
-                "end": 57
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 1,
-                "end": 57
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 1,
-            "end": 57
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27327,43 +27053,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 0,
-                "end": 47
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 47
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 0,
-            "end": 47
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27376,43 +27070,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"exists\" is registered",
-              "range": {
-                "start": 1,
-                "end": 48
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "exists",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 1,
-                "end": 48
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"exists\" is registered",
-          "range": {
-            "start": 1,
-            "end": 48
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27425,43 +27087,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 36
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27474,43 +27104,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27523,43 +27121,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27572,43 +27138,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 41
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 41
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 41
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27621,43 +27155,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 35
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27670,35 +27172,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 35
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
+          "celCode": "no_matching_overload",
+          "message": "no overload of \"%\" takes (string, int)",
           "range": {
-            "start": 0,
-            "end": 35
+            "start": 24,
+            "end": 29
           }
         }
       }
@@ -27713,43 +27197,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27762,35 +27214,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 32
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 32
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 32
+            "start": 20,
+            "end": 25
           }
         }
       }
@@ -27805,43 +27239,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 29
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 29
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 29
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -27854,43 +27256,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"all\" is registered",
-              "range": {
-                "start": 0,
-                "end": 53
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "all",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 53
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"all\" is registered",
-          "range": {
-            "start": 0,
-            "end": 53
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27903,43 +27273,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 36
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -27952,43 +27290,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -28001,43 +27307,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -28050,43 +27324,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 41
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 41
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 41
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -28099,43 +27341,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 37
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 37
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -28148,43 +27358,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 43
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 43
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 43
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -28197,16 +27375,8 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 69
-              }
-            }
-          ],
+          "diagnostics": [],
+          "type": "bool",
           "calls": [
             {
               "name": "startsWith",
@@ -28220,33 +27390,10 @@
               "returns": "bool",
               "deterministic": true,
               "hostBacked": false
-            },
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 69
-              }
             }
           ]
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 69
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": false
-        },
-        "reason": "extension-library"
+        "value": false
       }
     },
     {
@@ -28259,35 +27406,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 39
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 39
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 39
+            "start": 29,
+            "end": 34
           }
         }
       }
@@ -28302,43 +27431,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"existsOne\" is registered",
-              "range": {
-                "start": 0,
-                "end": 78
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "existsOne",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 78
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"existsOne\" is registered",
-          "range": {
-            "start": 0,
-            "end": 78
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": true
-        },
-        "reason": "extension-library"
+        "value": true
       }
     },
     {
@@ -28351,43 +27448,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 29
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 29
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 29
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": []
-        },
-        "reason": "extension-library"
+        "value": []
       }
     },
     {
@@ -28400,43 +27465,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 36
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": []
-        },
-        "reason": "extension-library"
+        "value": []
       }
     },
     {
@@ -28449,48 +27482,16 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 34
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 34
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 34
+        "value": [
+          {
+            "$telo": "int",
+            "value": "9"
           }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": [
-            {
-              "$telo": "int",
-              "value": "9"
-            }
-          ]
-        },
-        "reason": "extension-library"
+        ]
       }
     },
     {
@@ -28503,48 +27504,16 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 52
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 52
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 52
+        "value": [
+          {
+            "$telo": "int",
+            "value": "9"
           }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": [
-            {
-              "$telo": "int",
-              "value": "9"
-            }
-          ]
-        },
-        "reason": "extension-library"
+        ]
       }
     },
     {
@@ -28557,56 +27526,24 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 40
+        "value": [
+          {
+            "$telo": "int",
+            "value": "1"
+          },
+          {
+            "$telo": "int",
+            "value": "3"
+          },
+          {
+            "$telo": "int",
+            "value": "5"
           }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": [
-            {
-              "$telo": "int",
-              "value": "1"
-            },
-            {
-              "$telo": "int",
-              "value": "3"
-            },
-            {
-              "$telo": "int",
-              "value": "5"
-            }
-          ]
-        },
-        "reason": "extension-library"
+        ]
       }
     },
     {
@@ -28619,52 +27556,20 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 58
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 58
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
-          "range": {
-            "start": 0,
-            "end": 58
+        "value": [
+          {
+            "$telo": "int",
+            "value": "1"
+          },
+          {
+            "$telo": "int",
+            "value": "5"
           }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": [
-            {
-              "$telo": "int",
-              "value": "1"
-            },
-            {
-              "$telo": "int",
-              "value": "5"
-            }
-          ]
-        },
-        "reason": "extension-library"
+        ]
       }
     },
     {
@@ -28677,35 +27582,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 36
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 36
+            "start": 30,
+            "end": 35
           }
         }
       }
@@ -28720,35 +27607,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformList\" is registered",
-              "range": {
-                "start": 0,
-                "end": 43
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformList",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 43
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformList\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 43
+            "start": 30,
+            "end": 35
           }
         }
       }
@@ -28763,43 +27632,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 28
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 28
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<dyn, int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 28
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {}
-        },
-        "reason": "extension-library"
+        "value": {}
       }
     },
     {
@@ -28812,43 +27649,11 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 54
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 54
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<dyn, int>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 54
-          }
-        }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {}
-        },
-        "reason": "extension-library"
+        "value": {}
       }
     },
     {
@@ -28861,45 +27666,13 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 40
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 40
-          }
+        "value": {
+          "foo": "foobar"
         }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {
-            "foo": "foobar"
-          }
-        },
-        "reason": "extension-library"
       }
     },
     {
@@ -28912,45 +27685,13 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 66
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 66
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 66
-          }
+        "value": {
+          "foo": "foobar"
         }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {
-            "foo": "foobar"
-          }
-        },
-        "reason": "extension-library"
       }
     },
     {
@@ -28963,47 +27704,15 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 72
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 72
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 72
-          }
+        "value": {
+          "baz": "bazbux",
+          "foo": "foobar",
+          "hello": "helloworld"
         }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {
-            "baz": "bazbux",
-            "foo": "foobar",
-            "hello": "helloworld"
-          }
-        },
-        "reason": "extension-library"
       }
     },
     {
@@ -29016,46 +27725,14 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 98
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 98
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": []
         },
-        "error": {
-          "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
-          "range": {
-            "start": 0,
-            "end": 98
-          }
+        "value": {
+          "foo": "foobar",
+          "hello": "helloworld"
         }
-      },
-      "deviation": {
-        "celSpec": {
-          "value": {
-            "foo": "foobar",
-            "hello": "helloworld"
-          }
-        },
-        "reason": "extension-library"
       }
     },
     {
@@ -29068,35 +27745,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 56
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 3,
-              "range": {
-                "start": 0,
-                "end": 56
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 56
+            "start": 50,
+            "end": 55
           }
         }
       }
@@ -29111,35 +27770,17 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [
-            {
-              "code": "CEL_UNKNOWN_FUNCTION",
-              "message": "no function named \"transformMap\" is registered",
-              "range": {
-                "start": 0,
-                "end": 78
-              }
-            }
-          ],
-          "calls": [
-            {
-              "name": "transformMap",
-              "form": "receiver",
-              "arity": 4,
-              "range": {
-                "start": 0,
-                "end": 78
-              }
-            }
-          ]
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
         },
         "error": {
           "code": null,
-          "celCode": "CEL_UNKNOWN_FUNCTION",
-          "message": "no function named \"transformMap\" is registered",
+          "celCode": "division_by_zero",
+          "message": "division by zero",
           "range": {
-            "start": 0,
-            "end": 78
+            "start": 64,
+            "end": 69
           }
         }
       }
@@ -102053,6 +100694,877 @@
             "end": 18
           }
         }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_list",
+      "source": "['a', 'b'].transformMapEntry(i, v, {v: i})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "0"
+          },
+          "b": {
+            "$telo": "int",
+            "value": "1"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_list_filter",
+      "source": "['a', 'b', 'c'].transformMapEntry(i, v, i != 1, {v: i})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "0"
+          },
+          "c": {
+            "$telo": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_map",
+      "source": "{'a': 1, 'b': 2}.transformMapEntry(k, v, {v: k})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<int, string>",
+          "calls": []
+        },
+        "value": {
+          "$telo": "map",
+          "value": [
+            [
+              {
+                "$telo": "int",
+                "value": "1"
+              },
+              "a"
+            ],
+            [
+              {
+                "$telo": "int",
+                "value": "2"
+              },
+              "b"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_map_filter",
+      "source": "{'a': 1, 'b': 2}.transformMapEntry(k, v, v > 1, {k + k: v})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
+        },
+        "value": {
+          "bb": {
+            "$telo": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_several_entries",
+      "source": "['a', 'b'].transformMapEntry(i, v, {v: i, v + v: i * 2})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, int>",
+          "calls": []
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "0"
+          },
+          "aa": {
+            "$telo": "int",
+            "value": "0"
+          },
+          "b": {
+            "$telo": "int",
+            "value": "1"
+          },
+          "bb": {
+            "$telo": "int",
+            "value": "2"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_duplicate_key",
+      "source": "['x', 'y'].transformMapEntry(i, v, {'k': v})",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "duplicate_map_key",
+          "message": "transformMapEntry: the key \"k\" is answered twice",
+          "range": {
+            "start": 0,
+            "end": 44
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_duplicate_int_uint",
+      "source": "[{1: 'a'}, {1u: 'b'}].transformMapEntry(i, m, m)",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<dyn, string>",
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "duplicate_map_key",
+          "message": "transformMapEntry: the key 1u is answered twice",
+          "range": {
+            "start": 0,
+            "end": 48
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_not_a_map",
+      "source": "[1, 2].transformMapEntry(i, v, [v])",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "transformMapEntry's transform must answer a map, and it answers list<int>",
+              "range": {
+                "start": 31,
+                "end": 34
+              }
+            }
+          ],
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_TYPE_ERROR",
+          "message": "transformMapEntry's transform must answer a map, and it answers list<int>",
+          "range": {
+            "start": 31,
+            "end": 34
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMapEntry_dyn_not_a_map",
+      "source": "[1].transformMapEntry(i, v, dyn([v]))",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map",
+          "calls": [
+            {
+              "name": "dyn",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 28,
+                "end": 36
+              },
+              "signature": "dyn(A): dyn",
+              "returns": "dyn",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "no_matching_overload",
+          "message": "transformMapEntry: the transform must answer a map, and it answered list",
+          "range": {
+            "start": 0,
+            "end": 37
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/transformMap_list_keys",
+      "source": "['a', 'b'].transformMap(i, v, v + string(i))",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<int, string>",
+          "calls": [
+            {
+              "name": "string",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 34,
+                "end": 43
+              },
+              "signature": "string(int): string",
+              "returns": "string",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ]
+        },
+        "value": {
+          "$telo": "map",
+          "value": [
+            [
+              {
+                "$telo": "int",
+                "value": "0"
+              },
+              "a0"
+            ],
+            [
+              {
+                "$telo": "int",
+                "value": "1"
+              },
+              "b1"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/equal_variable_names",
+      "source": "[1].all(x, x, x > 0)",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_INVALID_ARGUMENT",
+              "message": "all binds two names, and both are x: write two different names",
+              "range": {
+                "start": 11,
+                "end": 12
+              }
+            }
+          ],
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_INVALID_ARGUMENT",
+          "message": "all binds two names, and both are x: write two different names",
+          "range": {
+            "start": 11,
+            "end": 12
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/variable_not_a_name",
+      "source": "[1].transformList(i, 1, i)",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_INVALID_ARGUMENT",
+              "message": "transformList binds a name here, and this is not a name",
+              "range": {
+                "start": 21,
+                "end": 22
+              }
+            }
+          ],
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_INVALID_ARGUMENT",
+          "message": "transformList binds a name here, and this is not a name",
+          "range": {
+            "start": 21,
+            "end": 22
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/exists_one_three_arguments",
+      "source": "[1, 2, 3].exists_one(i, v, v == 2)",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/exists_one_three_arguments_many",
+      "source": "{'a': 1, 'b': 1}.exists_one(k, v, v == 1)",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": []
+        },
+        "value": false
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/predicate_not_bool",
+      "source": "[1].exists(i, v, v)",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "exists's test must be bool, and it is int",
+              "range": {
+                "start": 17,
+                "end": 18
+              }
+            }
+          ],
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_TYPE_ERROR",
+          "message": "exists's test must be bool, and it is int",
+          "range": {
+            "start": 17,
+            "end": 18
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/record_receiver",
+      "source": "r.transformMap(k, v, string(v))",
+      "declarations": {
+        "r": {
+          "fields": {
+            "a": "int",
+            "b": "string"
+          }
+        }
+      },
+      "bindings": {
+        "r": {
+          "a": {
+            "$telo": "int",
+            "value": "1"
+          },
+          "b": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<string, string>",
+          "calls": [
+            {
+              "name": "string",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 21,
+                "end": 30
+              },
+              "signature": "string(int): string",
+              "returns": "string",
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "string",
+              "form": "global",
+              "arity": 1,
+              "range": {
+                "start": 21,
+                "end": 30
+              },
+              "signature": "string(string): string",
+              "returns": "string",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ]
+        },
+        "value": {
+          "a": "1",
+          "b": "x"
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/union_receiver",
+      "source": "u.transformList(k, v, v + 1)",
+      "declarations": {
+        "u": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "u": [
+          {
+            "$telo": "int",
+            "value": "1"
+          },
+          {
+            "$telo": "int",
+            "value": "2"
+          }
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "u",
+              "pointer": ""
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/items"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/additionalProperties"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 28
+              },
+              "type": "list<int>"
+            }
+          ]
+        },
+        "value": [
+          {
+            "$telo": "int",
+            "value": "2"
+          },
+          {
+            "$telo": "int",
+            "value": "3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/union_receiver_keys",
+      "source": "u.transformMap(k, v, v)",
+      "declarations": {
+        "u": {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "bindings": {
+        "u": {
+          "a": {
+            "$telo": "int",
+            "value": "3"
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "map<int|string, int>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "u",
+              "pointer": ""
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/0/items"
+            },
+            {
+              "document": "u",
+              "pointer": "/anyOf/1/additionalProperties"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 23
+              },
+              "type": "map<int|string, int>"
+            }
+          ]
+        },
+        "value": {
+          "a": {
+            "$telo": "int",
+            "value": "3"
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/receiver_not_iterable",
+      "source": "'abc'.all(i, v, true)",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_TYPE_ERROR",
+              "message": "a comprehension reads a list or a map, and string is neither",
+              "range": {
+                "start": 0,
+                "end": 5
+              }
+            }
+          ],
+          "calls": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_TYPE_ERROR",
+          "message": "a comprehension reads a list or a map, and string is neither",
+          "range": {
+            "start": 0,
+            "end": 5
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/rebinding_drops_the_proof",
+      "source": "x != null ? xs.transformList(i, x, x) : []",
+      "declarations": {
+        "x": {
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "xs": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "bindings": {
+        "x": "a",
+        "xs": [
+          {
+            "$telo": "int",
+            "value": "1"
+          },
+          null
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "list<int|null>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "x",
+              "pointer": ""
+            },
+            {
+              "document": "xs",
+              "pointer": ""
+            },
+            {
+              "document": "xs",
+              "pointer": "/items"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 12,
+                "end": 37
+              },
+              "type": "list<int|null>"
+            },
+            {
+              "range": {
+                "start": 40,
+                "end": 42
+              },
+              "type": "list"
+            }
+          ]
+        },
+        "value": [
+          {
+            "$telo": "int",
+            "value": "1"
+          },
+          null
+        ]
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/nullable_value_read",
+      "source": "ms.transformList(i, m, m.code.n)",
+      "declarations": {
+        "ms": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "n": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "ms": [
+          {
+            "code": {
+              "n": {
+                "$telo": "int",
+                "value": "1"
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"m.code\" may be null — guard it (e.g. 'm.code != null && …' or 'm.code == null ? … : m.code.n') before reading .n",
+              "range": {
+                "start": 30,
+                "end": 31
+              },
+              "schemaNode": {
+                "document": "ms",
+                "pointer": "/items/properties/code"
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "ms",
+              "pointer": ""
+            },
+            {
+              "document": "ms",
+              "pointer": "/items"
+            },
+            {
+              "document": "ms",
+              "pointer": "/items/properties/code"
+            },
+            {
+              "document": "ms",
+              "pointer": "/items/properties/code/properties/n"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 32
+              },
+              "type": "list<int>"
+            }
+          ]
+        },
+        "value": [
+          {
+            "$telo": "int",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "telo/twoVariableComprehension/guarded_value_read",
+      "source": "ms.transformList(i, m, m.code != null, m.code.n)",
+      "declarations": {
+        "ms": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "n": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "ms": [
+          {
+            "code": {
+              "n": {
+                "$telo": "int",
+                "value": "1"
+              }
+            }
+          },
+          {
+            "code": null
+          }
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "list<int>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "ms",
+              "pointer": ""
+            },
+            {
+              "document": "ms",
+              "pointer": "/items"
+            },
+            {
+              "document": "ms",
+              "pointer": "/items/properties/code"
+            },
+            {
+              "document": "ms",
+              "pointer": "/items/properties/code/properties/n"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 48
+              },
+              "type": "list<int>"
+            }
+          ]
+        },
+        "value": [
+          {
+            "$telo": "int",
+            "value": "1"
+          }
+        ]
       }
     }
   ]

@@ -18,6 +18,7 @@
  * any host's type names.
  */
 
+import { MACRO_DEFINITIONS, type MacroDefinition } from "./comprehension-bindings.js";
 import type { CelActivation } from "./activation.js";
 import { BoundedCache } from "./bounded-cache.js";
 import type { CelExpression } from "./cel-expression.js";
@@ -178,6 +179,8 @@ export interface Definitions {
   readonly functions: readonly FunctionDefinition[];
   readonly types: readonly TypeDefinitionListing[];
   readonly namespaces: readonly NamespaceListing[];
+  /** Every macro this environment expands, in the macro catalog's order: the optional library's only under `enableOptionalTypes`. */
+  readonly macros: readonly MacroDefinition[];
 }
 
 /**
@@ -879,6 +882,7 @@ export class CelEnvironment {
           return schema ? { declaration, resultType: held.returns } : { declaration };
         }),
       })),
+      macros: MACRO_DEFINITIONS.filter((macro) => macro.library !== "optional" || this.options.enableOptionalTypes),
     };
   }
 

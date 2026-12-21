@@ -4,7 +4,7 @@ kind: Telo.Library
 metadata: { name: Acme }
 lang: en
 exports:
-  kinds: [Source, RegionalSource, Board, Rule, Item, Group, Evaluator, Outer]
+  kinds: [Source, RegionalSource, Board, Rule, Item, Group, Evaluator, Outer, Extraction, Page, Router, TitleHandler, CountHandler]
   resources: [libraryEvaluator]
 resources: { borrowed: { kind: Telo.Value } }
 ---
@@ -129,6 +129,66 @@ schema:
     label: { type: string }
     source: { x-telo-ref: { kind: Telo.Operation, use: call } }
     board: { x-telo-ref: { kind: Self.Board, use: dependency } }
+---
+# A page hands the record its extraction reads to its handler.
+kind: Telo.Definition
+metadata: { name: Extraction }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+outputType:
+  type: object
+  required: [fields]
+  properties:
+    fields: { type: object, required: [title], properties: { title: { type: string } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Rule]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name: { type: string }
+    extract:
+      x-telo-ref:
+        kind: Self.Extraction
+        use: dependency
+        outputTo: { slot: /handler, member: record, from: /fields }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: TitleHandler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Source]
+inputType:
+  type: object
+  properties: { record: { type: object, properties: { title: { type: string } } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: CountHandler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Source]
+inputType:
+  type: object
+  properties: { record: { type: object, required: [title], properties: { title: { type: number } } } }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+# An evaluator holding its handlers by key.
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Evaluator]
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, handlers]
+  properties:
+    label: { type: string }
+    handlers: { type: object, additionalProperties: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 ---
 kind: Telo.Definition
 metadata: { name: Inner }

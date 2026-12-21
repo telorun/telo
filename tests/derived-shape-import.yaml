@@ -1,0 +1,31 @@
+kind: Telo.Application
+metadata:
+  name: DerivedShapeImport
+  version: 1.0.0
+  description: |
+    A library's derived named shape types a value read at run: the duration a
+    patch holds is decoded from both its forms, through the exported shape at a
+    consumer's own call and through the library's internal one in its template.
+imports: { Lib: ./__fixtures__/derived-shape-import/lib, Assert: ../modules/assert }
+targets:
+  - !ref verifyDerivedShape
+---
+kind: Telo.Sequence
+metadata: { name: verifyDerivedShape }
+steps:
+  - name: exported
+    invoke:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [draft], properties: { draft: { $ref: "telo://Lib/ItemDraft" } } }
+      value: !cel "cel.bind(every, inputs.draft.?every.orValue(null), every != null ? string(every) : 'none')"
+    inputs: { draft: { every: 5400000 } }
+  - name: internal
+    invoke: { kind: Lib.Apply }
+    inputs: { patch: { every: 1h30m, label: null } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.exported.result", !cel "steps.internal.result"]
+      expected: [5400s, 5400s]

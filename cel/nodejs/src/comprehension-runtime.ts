@@ -34,14 +34,19 @@
  * the body runs; spending past the budget throws, so no decided answer outranks it.
  */
 
-import type { CelValue } from "./cel-value.js";
-import { asyncValueRefused, celError, isCelError, type CelError } from "./cel-value.js";
+import { celMapFromEntries, celMapOf, describeMapKey, mapKeyIdentity } from "./cel-map-value.js";
+import type { CelMapKey, CelMapValueEntry, CelValue } from "./cel-value.js";
+import { asyncValueRefused, celError, celTypeNameOf, isCelError, isCelMap, isCelRecord, type CelError } from "./cel-value.js";
 import type { CelCostBudget } from "./evaluation-cost.js";
 import { chargeOne } from "./evaluation-cost.js";
+import type { CelIterablePairs } from "./member-read.js";
 import type { SourceRange } from "./syntax-tree.js";
 
 /** The body of a comprehension: the value its expression answers for one element. */
 export type ComprehensionBody = (element: CelValue) => CelValue;
+
+/** The body of a two-variable comprehension: its answer for one index and element, or key and value. */
+export type ComprehensionPairBody = (first: CelValue, second: CelValue) => CelValue;
 
 function notBool(value: CelValue, range?: SourceRange): CelError {
   return celError(
@@ -169,4 +174,190 @@ export function celMapComprehension(
     out.push(value);
   }
   return out;
+}
+
+// --- the two-variable comprehensions -----------------------------------------
+//
+// cel-go's two-variable comprehension library, over the same rules: `all` and `exists`
+// short-circuit as their one-variable forms do, `existsOne` answers the first error, and every
+// transform answers the first error. Both values of a pair enter the body, so both are doors.
+
+/** Whether either value of a pair entering a body is one that must be awaited. */
+function pairAwaited(first: CelValue, second: CelValue, range?: SourceRange): CelError | undefined {
+  return awaited(first, range) ?? awaited(second, range);
+}
+
+function testPair(body: ComprehensionPairBody, first: CelValue, second: CelValue, range?: SourceRange): boolean | CelError {
+  const answered = body(first, second);
+  if (isCelError(answered)) return answered;
+  if (typeof answered !== "boolean") return notBool(answered, range);
+  return answered;
+}
+
+export function celAllPairs(
+  pairs: CelIterablePairs,
+  body: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const { firsts, seconds } = pairs;
+  let failure: CelError | undefined;
+  for (let at = 0; at < firsts.length; at += 1) {
+    chargeOne(costBudget);
+    const refused = pairAwaited(firsts[at]!, seconds[at]!, range);
+    if (refused) return refused;
+    const answered = testPair(body, firsts[at]!, seconds[at]!, range);
+    if (answered === false) return false;
+    if (answered !== true && !failure) failure = answered;
+  }
+  return failure ?? true;
+}
+
+export function celExistsPairs(
+  pairs: CelIterablePairs,
+  body: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const { firsts, seconds } = pairs;
+  let failure: CelError | undefined;
+  for (let at = 0; at < firsts.length; at += 1) {
+    chargeOne(costBudget);
+    const refused = pairAwaited(firsts[at]!, seconds[at]!, range);
+    if (refused) return refused;
+    const answered = testPair(body, firsts[at]!, seconds[at]!, range);
+    if (answered === true) return true;
+    if (answered !== false && !failure) failure = answered;
+  }
+  return failure ?? false;
+}
+
+/** Exactly one pair satisfies the test. An error anywhere leaves no count to trust. */
+export function celExistsOnePairs(
+  pairs: CelIterablePairs,
+  body: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const { firsts, seconds } = pairs;
+  let found = 0;
+  for (let at = 0; at < firsts.length; at += 1) {
+    chargeOne(costBudget);
+    const refused = pairAwaited(firsts[at]!, seconds[at]!, range);
+    if (refused) return refused;
+    const answered = testPair(body, firsts[at]!, seconds[at]!, range);
+    if (isCelError(answered)) return answered;
+    if (answered) found += 1;
+  }
+  return found === 1;
+}
+
+/**
+ * Each pair the filter keeps, handed to `keep` with the transform's answer; the first error
+ * ends the comprehension and is its answer.
+ */
+function transformPairs(
+  pairs: CelIterablePairs,
+  transform: ComprehensionPairBody,
+  filter: ComprehensionPairBody | undefined,
+  keep: (first: CelValue, value: CelValue) => CelError | undefined,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelError | undefined {
+  const { firsts, seconds } = pairs;
+  for (let at = 0; at < firsts.length; at += 1) {
+    chargeOne(costBudget);
+    const first = firsts[at]!;
+    const second = seconds[at]!;
+    const refused = pairAwaited(first, second, range);
+    if (refused) return refused;
+    if (filter) {
+      const answered = testPair(filter, first, second, range);
+      if (isCelError(answered)) return answered;
+      if (!answered) continue;
+    }
+    const value = transform(first, second);
+    if (isCelError(value)) return value;
+    const failed = keep(first, value);
+    if (failed) return failed;
+  }
+  return undefined;
+}
+
+/** `transformList`: the transform of each pair the filter keeps, in order. */
+export function celTransformList(
+  pairs: CelIterablePairs,
+  transform: ComprehensionPairBody,
+  filter?: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const out: CelValue[] = [];
+  const failed = transformPairs(pairs, transform, filter, (first, value) => void out.push(value), range, costBudget);
+  return failed ?? out;
+}
+
+/** `transformMap`: each kept index or key, to the transform of its pair, in order. */
+export function celTransformMap(
+  pairs: CelIterablePairs,
+  transform: ComprehensionPairBody,
+  filter?: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const flat: CelValue[] = [];
+  const failed = transformPairs(pairs, transform, filter, (first, value) => void flat.push(first, value), range, costBudget);
+  return failed ?? celMapFromEntries(flat, range);
+}
+
+/**
+ * `transformMapEntry`: every entry of the map the transform answers for each kept pair, in
+ * order. A key two entries share — by map-key identity, so `1` and `1u` are one key — is the
+ * `duplicate_map_key` error, and an answer that is not a map is `no_matching_overload`.
+ */
+export function celTransformMapEntry(
+  pairs: CelIterablePairs,
+  transform: ComprehensionPairBody,
+  filter?: ComprehensionPairBody,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelValue {
+  const entries = new Map<CelMapKey, CelMapValueEntry>();
+  const insert = (key: CelValue, value: CelValue): CelError | undefined => {
+    const identity = mapKeyIdentity(key)!;
+    if (entries.has(identity)) {
+      return celError("duplicate_map_key", `transformMapEntry: the key ${describeMapKey(key)} is answered twice`, range);
+    }
+    entries.set(identity, { key, value });
+    return undefined;
+  };
+  const failed = transformPairs(
+    pairs,
+    transform,
+    filter,
+    (first, answered) => {
+      if (isCelMap(answered)) {
+        for (const entry of answered.entries.values()) {
+          const duplicate = insert(entry.key, entry.value);
+          if (duplicate) return duplicate;
+        }
+        return undefined;
+      }
+      if (isCelRecord(answered)) {
+        for (const key of Object.keys(answered)) {
+          const duplicate = insert(key, (answered as Record<string, CelValue>)[key]!);
+          if (duplicate) return duplicate;
+        }
+        return undefined;
+      }
+      return celError(
+        "no_matching_overload",
+        `transformMapEntry: the transform must answer a map, and it answered ${celTypeNameOf(answered) ?? "no CEL value"}`,
+        range,
+      );
+    },
+    range,
+    costBudget,
+  );
+  return failed ?? celMapOf(entries);
 }

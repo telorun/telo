@@ -1,0 +1,279 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPreview
+  version: 1.0.0
+  description: >-
+    A preview fetches a definition's seed and the pages it keeps, breadth first,
+    paced by the definition's politeness: each page answers its page type, the
+    record read or why not, the links the rules keep and drop, and markup reduced
+    to what selectors read, a file answering none; asked pages are fetched first,
+    robots.txt is honoured, the link filter is never called, every handler's
+    record schema is answered, and a definition naming an unknown key answers its
+    findings and fetches nothing.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+  at: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hits]
+---
+# Records a request as the server receives it.
+kind: Telo.Sequence
+metadata: { name: serve }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties: { path: { type: string } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO hits (path, at) VALUES (${{ inputs.path }}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps:
+      - { name: never, throw: { code: ACME_HANDLER_CALLED, message: A preview called a handler. } }
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+linkFilters:
+  # A preview never calls a link filter; one that did would fail the preview.
+  noisy:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [links]
+        properties: { links: { type: array, items: { $ref: "telo:Crawl/Link" } } }
+    outputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [follow], properties: { follow: { type: array, items: { type: string } } } }
+    steps:
+      - { name: never, throw: { code: ACME_FILTER_CALLED, message: A preview called the link filter. } }
+    outputs: { follow: [] }
+---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns: [{ status: 200, content: { text/plain: { body: "User-agent: *\nDisallow: /private\n" } } }]
+      - request: { path: /, method: GET }
+        handler: !ref serve
+        inputs: { path: / }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><head><title>Blog</title><script>var x = 1;</script><style>p { color: red }</style></head>
+                  <body><main><!-- nav --><h1 class="title">Blog</h1><a href="/2026/launch">Launch</a>
+                  <a href="/about" rel="Author">About</a> <a href="/tag/x">Tag</a> <a href="https://elsewhere.example/">Out</a>
+                  <a href="/manual.pdf">Manual</a><br></main></body></html>
+      - request: { path: /2026/launch, method: GET }
+        handler: !ref serve
+        inputs: { path: /2026/launch }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><main><h1 class=\"title\">Launch day</h1><a href=\"/2026/roadmap\">Roadmap</a></main></body></html>" } } }
+      - request: { path: /2026/roadmap, method: GET }
+        handler: !ref serve
+        inputs: { path: /2026/roadmap }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><main><p>Soon</p></main></body></html>" } } }
+      - request: { path: /about, method: GET }
+        handler: !ref serve
+        inputs: { path: /about }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><p id=\"who\">Us</p></body></html>" } } }
+      - request: { path: /manual.pdf, method: GET }
+        handler: !ref serve
+        inputs: { path: /manual.pdf }
+        returns:
+          - { status: 200, content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } } }
+      - request: { path: /private, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>private</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: sampled
+    invoke: !ref preview
+    inputs:
+      samples: 4
+      maxMarkupLength: 2000
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        politeness: { delay: !cel "duration('500ms')" }
+        links: { follow: "link.path != '/tag/x'", filter: noisy }
+        pageTypes:
+          - name: article
+            match: { urls: ["/20[0-9][0-9]/"] }
+            extract: { fields: { title: { selector: h1, type: text } } }
+            handler: article
+  - name: asked
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/2026/roadmap"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/private"
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes:
+          - name: article
+            match: { urls: ["/20[0-9][0-9]/"] }
+            extract: { fields: { title: { selector: h1, type: text } } }
+            handler: article
+  - name: shortMarkup
+    invoke: !ref preview
+    inputs:
+      maxMarkupLength: 12
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/about"]
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+  - name: unknownKey
+    invoke: !ref preview
+    inputs:
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes: [{ name: home, handler: page }, { name: other, handler: !cel "'prod' + 'uct'" }]
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: pages
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT path, at FROM hits ORDER BY id"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        findings: !cel "steps.sampled.result.findings"
+        handlers: !cel "steps.sampled.result.handlers"
+        sampled: !cel >-
+          steps.sampled.result.samples.map(s, {
+            'url': replace(s.url, steps.base.result, ''), 'status': s.status, 'pageType': s.pageType,
+            'record': s.?record.orValue(null), 'error': s.?error.orValue(null),
+            'followed': s.followed.map(f, replace(f, steps.base.result, '')), 'dropped': s.dropped,
+            'markup': s.markup})
+        asked: !cel >-
+          steps.asked.result.samples.map(s, [replace(s.url, steps.base.result, ''), s.status, s.pageType,
+            s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).pointer, s.?error.orValue({'pointer': '', 'code': '', 'message': ''}).code])
+        shortMarkup: !cel "steps.shortMarkup.result.samples.map(s, s.markup)"
+        unknownKey: !cel "[steps.unknownKey.result.findings.map(f, [f.pointer, f.code]), size(steps.unknownKey.result.samples)]"
+        fetched: !cel "steps.pages.result.rows.map(r, r.path)"
+        # The first preview's four pages of one host each wait the definition's delay after the one before.
+        paced: !cel >-
+          cel.bind(s, steps.pages.result.rows.map(r, timestamp(r.at)),
+            [0, 1, 2].all(i, s[i + 1] - s[i] >= duration('500ms')))
+      expected:
+        findings: []
+        handlers:
+          article: { record: { type: object, required: [title], properties: { title: { type: string } } } }
+          page: { record: null }
+        sampled:
+          - url: /
+            status: 200
+            pageType: null
+            record: null
+            error: null
+            followed: [/2026/launch, /about, /manual.pdf]
+            dropped: 2
+            markup: <html><head><title>Blog</title></head><body><main><h1 class="title">Blog</h1><a href="/2026/launch">Launch</a><a href="/about" rel="Author">About</a><a href="/tag/x">Tag</a><a href="https://elsewhere.example/">Out</a><a href="/manual.pdf">Manual</a></main></body></html>
+          - url: /2026/launch
+            status: 200
+            pageType: article
+            record: { title: Launch day }
+            error: null
+            followed: [/2026/roadmap]
+            dropped: 0
+            markup: <html><body><main><h1 class="title">Launch day</h1><a href="/2026/roadmap">Roadmap</a></main></body></html>
+          - { url: /about, status: 200, pageType: null, record: null, error: null, followed: [], dropped: 0, markup: <html><body><p id="who">Us</p></body></html> }
+          - { url: /manual.pdf, status: 200, pageType: null, record: null, error: null, followed: [], dropped: 0, markup: null }
+        asked:
+          - [/2026/roadmap, 200, article, /site/pageTypes/0/extract/fields/title, ERR_CRAWL_EXTRACTION_FAILED]
+          - [/private, 0, null, "", ERR_CRAWL_PAGE_DISALLOWED]
+        shortMarkup: [<html><body>]
+        unknownKey: [[[/site/pageTypes/1/handler, UNRESOLVED_REFERENCE]], 0]
+        fetched: [/, /2026/launch, /about, /manual.pdf, /2026/roadmap, /about]
+        paced: true
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -1,0 +1,78 @@
+# Two crawlers on one site store naming one crawler.
+kind: Telo.Application
+metadata: { name: CrawlNameDuplicate, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  Stack: ./memory-stack
+  Queue: ../../../queue-sqlite
+  SQLite: ../../../sqlite
+targets:
+  - !ref Stack.stack
+  - !ref otherSchema
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Crawler
+metadata: { name: other }
+name: shop
+frontier: !ref frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+
+---
+kind: Queue.Table
+metadata: { name: otherTable }
+table: other_frontier
+
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref Stack.db
+tables: [!ref otherTable]
+ledger: other_schema_versions
+
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref Stack.db
+schema: !ref otherSchema
+table: !ref otherTable
+name: other
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

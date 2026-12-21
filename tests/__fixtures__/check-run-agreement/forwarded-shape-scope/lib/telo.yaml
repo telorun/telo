@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata: { name: ForwardedShapeLib, version: 1.0.0 }
+variables: { name: { type: string, default: crawl } }
+exports: { resources: [store] }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties: { schema: { x-telo-ref: { kind: Telo.Value, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: real }, value: ok }
+invoke: !ref real
+---
+kind: Telo.Value
+metadata: { name: ledger }
+value: !cel "variables.name"
+---
+kind: Self.Store
+metadata: { name: store }
+schema: !ref ledger

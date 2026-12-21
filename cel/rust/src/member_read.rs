@@ -181,6 +181,17 @@ pub fn cel_iterable(container: &CelValue, range: Option<SourceRange>) -> Result<
     }
 }
 
+/// The pairs a two-variable comprehension ranges over: a list's indexes beside its elements,
+/// a map's keys beside its values, in order.
+pub fn cel_iterable_pairs(container: &CelValue, range: Option<SourceRange>) -> Result<(Vec<CelValue>, Vec<CelValue>), CelError> {
+    match container {
+        CelValue::List(list) => Ok(((0..list.len()).map(|at| CelValue::Int(at as i64)).collect(), list.to_vec())),
+        CelValue::Map(map) => Ok(map.iter().map(|(key, value)| (key.clone(), value.clone())).unzip()),
+        CelValue::Record(record) => Ok(record.iter().map(|(key, value)| (CelValue::String(key.into()), value.clone())).unzip()),
+        _ => Err(cel_error(CelEvaluationCode::UnsupportedContainer, "a comprehension reads a list or a map", range)),
+    }
+}
+
 /// A value named in CEL's terms, where no wording of its own names it.
 pub(crate) fn cel_terms(value: &CelValue) -> String {
     match value {

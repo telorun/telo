@@ -1,0 +1,50 @@
+kind: Telo.Library
+metadata:
+  name: CrawlSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Storage]
+  description: >-
+    Crawled websites kept in the application's own database: each site's
+    settings and saved revisions, its schedule and claims, run history with
+    counts and failures, the files it links to and queued preview requests, in
+    one table that crawler replicas and the applications managing sites share.
+requires: { telo: ">=unreleased" }
+imports: { Sql: ../sql, Crawl: ../crawl }
+exports:
+  kinds: [SiteStore]
+  # The controller every engine module re-exports under its own SiteStore, so
+  # the implementation is one module scope across engines.
+  code:
+    - specifier: "@telorun/crawl-sql"
+      format: js
+      path: ./nodejs/crawl-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# A site store over a connection, a schema and one table. The table is listed in
+# the engine Schema, which creates and migrates it, so the store issues no DDL.
+kind: Telo.Abstract
+metadata:
+  name: SiteStore
+  description: >-
+    A durable site store in one table of the application's own database,
+    judged on the database's clock, so every replica and every application on
+    that database agrees on claims, due instants and expiries.
+extends: Crawl.SiteStore
+schema:
+  type: object
+  required: [connection, schema, table]
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The engine schema that lists the store's table. It creates and migrates it and renders its name and instants; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table holding every row of the store, declared with the engine module's own table kind.
+      x-telo-ref: { kind: Sql.Table, use: dependency }

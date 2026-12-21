@@ -1,0 +1,202 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiLinkFilter
+  version: 1.0.0
+  description: >-
+    A crawl whose site names a CrawlAi.LinkFilter over a stub OpenAI model calls
+    it once for a page's links and follows only the ones the model numbers, and a
+    model that refuses its key fails the page as a link filter failure whose cause
+    is the model's code and whose message is the filter's own.
+imports:
+  Crawl: ../../crawl
+  CrawlAi: ../
+  Stack:
+    source: ../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  OpenAI: ../../openai
+  Http: ../../http-client
+  Server: ../../http-server
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: seen }
+table: seen
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref seen]
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Http.Request
+metadata: { name: request }
+client:
+  kind: Http.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+---
+kind: OpenAI.ChatModel
+metadata: { name: chooser }
+model: gpt-filter
+request: !ref request
+---
+kind: OpenAI.ChatModel
+metadata: { name: denied }
+model: gpt-denied
+request: !ref request
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps:
+      - name: insert
+        invoke: !ref write
+        inputs:
+          sql: !sql "INSERT INTO seen (path) VALUES (${{ inputs.page.site.name + ':' + inputs.page.url.path }})"
+linkFilters:
+  ai:
+    kind: CrawlAi.LinkFilter
+    model: !ref chooser
+  refused:
+    kind: CrawlAi.LinkFilter
+    model: !ref denied
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activate }
+crawler: !ref crawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: '<html><body><a href="/a">A</a> <a href="/tag/x">x</a></body></html>' } } }]
+      - request: { path: /a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }]
+      - request: { path: /tag/x, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>tag</body></html>" } } }]
+  - kind: Server.Api
+    metadata: { name: modelApi }
+    routes:
+      - request:
+          path: /chat/completions
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        returns:
+          - status: 401
+            when: !cel "request.body.model == 'gpt-denied'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { error: { message: bad key } }
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"follow":[0]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /v1, mount: !ref modelApi }
+      - { path: /, mount: !ref site }
+targets:
+  - !ref server
+steps:
+  - name: chosenSaved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: chosen
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        links: { filter: ai, inputs: { instructions: Skip tag pages. } }
+        pageTypes: [{ name: page, handler: page }]
+  - name: chosenActivated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: chosen, revision: 1 }
+  - { name: chosenRun, invoke: !ref crawl, inputs: { name: chosen } }
+  - name: refusedSaved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: refused
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        links: { filter: refused, inputs: { instructions: Skip tag pages. } }
+        pageTypes: [{ name: page, handler: page }]
+  - name: refusedActivated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: refused, revision: 1 }
+  - { name: refusedRun, invoke: !ref crawl, inputs: { name: refused } }
+  - name: refusedRecord
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: refused, run: !cel "steps.refusedRun.result.run" }
+  - name: pagesSeen
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path FROM seen ORDER BY path" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        chosen: !cel "[steps.chosenRun.result.handled, steps.chosenRun.result.filterCalls, steps.chosenRun.result.linksFollowed]"
+        seen: !cel "steps.pagesSeen.result.rows.map(r, r.path)"
+        refused: !cel "[steps.refusedRun.result.failed, steps.refusedRecord.result.failures.map(f, [f.code, f.causeCode, f.examples[0].displayMessage.text])]"
+      expected:
+        chosen: [2, 1, 1]
+        seen: [chosen:/, chosen:/a, "refused:/"]
+        refused:
+          - 1
+          - - [ERR_CRAWL_LINK_FILTER_FAILED, ERR_MODEL_ACCESS_DENIED, "The AI model refused its API key. Check that the key is valid and may use the model, then try again."]
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

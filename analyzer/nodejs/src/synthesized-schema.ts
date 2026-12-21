@@ -2,7 +2,7 @@
  * `x-telo-synthesized-schema: <S>` — on a schema node: the JSON Schema a value
  * of the node stands for, computed from the value by a schema expression `<S>`
  * (`from`, `schema`, `pick` / `omit`, `add`, `merge`, `either`, `cases`,
- * `stringify`). A tree
+ * `stringify`, `mergePatch`). A tree
  * kind states, per node shape, the schema its value yields — the labels a query
  * keeps, the columns a projection selects — and one reader folds the tree.
  *
@@ -26,6 +26,7 @@
 import { isCompiledValue, parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { readRelativePointer, type RelativePointer } from "./element-from-item.js";
+import { MergePatchSchema, mergePatchRootProblem, renameDefinitions } from "./merge-patch-schema.js";
 import { isRefSlot } from "./ref-slot.js";
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 
@@ -74,7 +75,7 @@ export type SynthesisExpression =
       readonly required: boolean;
     }
   | { readonly op: "merge" | "either"; readonly operands: readonly SynthesisExpression[] }
-  | { readonly op: "stringify"; readonly operand: SynthesisExpression }
+  | { readonly op: "stringify" | "mergePatch"; readonly operand: SynthesisExpression }
   | {
       readonly op: "cases";
       readonly cases: readonly { readonly when: SynthesisWhen; readonly then: SynthesisExpression }[];
@@ -83,7 +84,7 @@ export type SynthesisExpression =
 
 export type SynthesisRead = { readonly expression: SynthesisExpression } | { readonly invalid: string };
 
-const OPERATORS = ["from", "schema", "pick", "omit", "add", "merge", "either", "cases", "stringify"] as const;
+const OPERATORS = ["from", "schema", "pick", "omit", "add", "merge", "either", "cases", "stringify", "mergePatch"] as const;
 
 const KEYS: Record<(typeof OPERATORS)[number], readonly string[]> = {
   from: ["from"],
@@ -95,6 +96,7 @@ const KEYS: Record<(typeof OPERATORS)[number], readonly string[]> = {
   either: ["either"],
   cases: ["cases", "otherwise"],
   stringify: ["stringify"],
+  mergePatch: ["mergePatch"],
 };
 
 function readPointer(raw: unknown, what: string): RelativePointer | string {
@@ -163,8 +165,9 @@ export function readSynthesisExpression(raw: unknown, where = "the expression"):
       if ("required" in raw && typeof raw.required !== "boolean") return { invalid: `${where}: 'required' must be true or false` };
       return { expression: { op, operand: operand.expression, name, schema: raw.schema, required: raw.required !== false } };
     }
-    case "stringify": {
-      const operand = sub(raw.stringify, "stringify");
+    case "stringify":
+    case "mergePatch": {
+      const operand = sub(raw[op], op);
       return "invalid" in operand ? operand : { expression: { op, operand: operand.expression } };
     }
     case "merge":
@@ -230,6 +233,7 @@ export function expressionPointers(
         ...("at" in expression.name ? [{ at: expression.name.at, written: expression.name.written, role: "name" as const }] : []),
       ];
     case "stringify":
+    case "mergePatch":
       return expressionPointers(expression.operand);
     case "merge":
     case "either":
@@ -243,6 +247,47 @@ export function expressionPointers(
         ...expressionPointers(expression.otherwise),
       ];
   }
+}
+
+/** The expressions `expression` is built from directly. */
+function operandsOf(expression: SynthesisExpression): readonly SynthesisExpression[] {
+  switch (expression.op) {
+    case "from":
+    case "schema":
+      return [];
+    case "pick":
+    case "omit":
+    case "add":
+    case "stringify":
+    case "mergePatch":
+      return [expression.operand];
+    case "merge":
+    case "either":
+      return expression.operands;
+    case "cases":
+      return [...expression.cases.map(({ then }) => then), expression.otherwise];
+  }
+}
+
+/** The literal schemas an expression may stand for as written: a `schema`,
+ *  or one a case yields. */
+function literalRoots(expression: SynthesisExpression): readonly Schema[] {
+  if (expression.op === "schema") return [expression.schema];
+  if (expression.op === "cases") return operandsOf(expression).flatMap(literalRoots);
+  return [];
+}
+
+/** Why each `mergePatch` in `expression` cannot patch its operand: a literal
+ *  schema at its root, read in `document`, that admits no object. */
+function mergePatchProblems(expression: SynthesisExpression, document: Schema, shapes: NamedShapeLookup | undefined): string[] {
+  const own =
+    expression.op === "mergePatch"
+      ? literalRoots(expression.operand).flatMap((schema) => {
+          const problem = mergePatchRootProblem(followSchemaReferences(schema, document, shapes).node);
+          return problem === undefined ? [] : [`'mergePatch' patches an object, and its operand ${problem}`];
+        })
+      : [];
+  return [...own, ...operandsOf(expression).flatMap((operand) => mergePatchProblems(operand, document, shapes))];
 }
 
 // ---------------------------------------------------------------------------
@@ -486,6 +531,7 @@ export function schemaExpressionProblems(
       const problem = relativePointerProblem(site.levels, pointer.at, pointer.written, pointer.role, shapes, rootIsResource);
       if (problem !== undefined) push(at, problem);
     }
+    for (const problem of mergePatchProblems(read.expression, site.document, shapes)) push(at, problem);
   }
   return out;
 }
@@ -505,15 +551,22 @@ export function synthesizedSchemaProblems(
 interface PropertyEntry {
   readonly schema: Schema;
   readonly required: boolean;
+  /** The document a local reference inside `schema` resolves against, where
+   *  it is known. */
+  readonly document?: Schema;
 }
 
 /** An object schema as the operators see it: its properties, which it
  *  requires, whether it admits others and, when it does, their schema (`rest`,
- *  absent where an undeclared member may be anything). */
+ *  absent where an undeclared member may be anything, `restDocument` the
+ *  document its local references resolve against), and the `$defs` its member
+ *  schemas reference (`defs`). */
 export interface SynthesizedObject {
   readonly open: boolean;
   readonly rest?: Schema;
+  readonly restDocument?: Schema;
   readonly properties: ReadonlyMap<string, PropertyEntry>;
+  readonly defs?: Readonly<Record<string, Schema>>;
 }
 
 const OPEN: SynthesizedObject = { open: true, properties: new Map() };
@@ -533,6 +586,7 @@ export function synthesizedObjectSchema(model: SynthesizedObject): Schema {
     ...(model.properties.size > 0 ? { properties } : {}),
     ...(required.length > 0 ? { required } : {}),
     ...(!model.open ? { additionalProperties: false } : model.rest ? { additionalProperties: model.rest } : {}),
+    ...(model.defs && Object.keys(model.defs).length > 0 ? { $defs: model.defs } : {}),
   };
 }
 
@@ -550,15 +604,15 @@ export function objectModelOf(schema: Schema | undefined, document: Schema | und
   const properties = new Map<string, PropertyEntry>();
   for (const [name, member] of Object.entries(isSchema(node.properties) ? node.properties : {})) {
     const resolved = !isSchema(member)
-      ? {}
+      ? { node: {}, document: doc }
       : namesShape(member)
-        ? member
-        : followSchemaReferences(member, doc, shapes).node;
-    properties.set(name, { schema: resolved, required: required.has(name) });
+        ? { node: member, document: doc }
+        : followSchemaReferences(member, doc, shapes);
+    properties.set(name, { schema: resolved.node, required: required.has(name), document: resolved.document ?? doc });
   }
   // A member a pattern may also claim has no one schema.
-  const rest = isSchema(additional) && !isSchema(node.patternProperties) ? followSchemaReferences(additional, doc, shapes).node : undefined;
-  return { open: additional !== false, ...(rest ? { rest } : {}), properties };
+  const rest = isSchema(additional) && !isSchema(node.patternProperties) ? followSchemaReferences(additional, doc, shapes) : undefined;
+  return { ...withRest(additional !== false, rest?.node, rest?.document ?? doc), properties };
 }
 
 /** A member naming a named shape by its canonical id, kept as the reference:
@@ -581,12 +635,65 @@ function unionOf(schemas: readonly (Schema | undefined)[]): Schema | undefined {
   return distinct.length === 1 ? distinct[0] : { anyOf: distinct };
 }
 
-/** The schema of an undeclared member of every open operand together. */
-function restOf(operands: readonly SynthesizedObject[]): Schema | undefined {
-  return unionOf(operands.filter((o) => o.open).map((o) => o.rest));
+/** The one document every schema of a union resolves against, or undefined
+ *  where they differ. */
+function sharedDocument(documents: readonly (Schema | undefined)[]): Schema | undefined {
+  const [first, ...others] = documents;
+  return others.every((document) => document === first) ? first : undefined;
 }
 
-const withRest = (open: boolean, rest: Schema | undefined) => (open && rest ? { open, rest } : { open });
+/** The schema of an undeclared member of every open operand together. */
+function restOf(operands: readonly SynthesizedObject[]): { rest: Schema | undefined; restDocument: Schema | undefined } {
+  const open = operands.filter((o) => o.open);
+  return { rest: unionOf(open.map((o) => o.rest)), restDocument: sharedDocument(open.map((o) => o.restDocument)) };
+}
+
+const withRest = (open: boolean, rest: Schema | undefined, restDocument: Schema | undefined) =>
+  open && rest ? { open, rest, ...(restDocument ? { restDocument } : {}) } : { open };
+
+const defsOf = (model: SynthesizedObject) => (model.defs ? { defs: model.defs } : {});
+
+/** The operands with one set of `$defs` between them: an operand whose
+ *  definitions disagree with an earlier one's under a key has each of its keys
+ *  another holds renamed, its references with them. */
+function joinDefinitions(operands: readonly SynthesizedObject[]): { operands: SynthesizedObject[]; defs?: Record<string, Schema> } {
+  const defs: Record<string, Schema> = {};
+  const joined = operands.map((operand) => {
+    if (!operand.defs) return operand;
+    const own = operand.defs;
+    const clashes = Object.keys(own).some((key) => key in defs && !sameSchema(defs[key]!, own[key]!));
+    let renamed = operand;
+    if (clashes) {
+      const renames = new Map<string, string>();
+      for (const key of Object.keys(own)) {
+        if (!(key in defs)) continue;
+        let index = 2;
+        while (`${key}${index}` in defs || `${key}${index}` in own) index++;
+        renames.set(key, `${key}${index}`);
+      }
+      renamed = renameModel(operand, renames);
+    }
+    Object.assign(defs, renamed.defs);
+    return renamed;
+  });
+  return { operands: joined, ...(Object.keys(defs).length > 0 ? { defs } : {}) };
+}
+
+function renameModel(model: SynthesizedObject, renames: ReadonlyMap<string, string>): SynthesizedObject {
+  const defs = Object.fromEntries(
+    Object.entries(model.defs ?? {}).map(([key, schema]) => [renames.get(key) ?? key, renameDefinitions(schema, renames) as Schema]),
+  );
+  const document = { $defs: defs };
+  const moved = (at: Schema | undefined) => (at?.$defs === model.defs ? document : at);
+  const properties = new Map(
+    [...model.properties].map(([name, entry]) => [
+      name,
+      { ...entry, schema: renameDefinitions(entry.schema, renames) as Schema, document: moved(entry.document) },
+    ]),
+  );
+  const rest = model.rest ? (renameDefinitions(model.rest, renames) as Schema) : undefined;
+  return { ...withRest(model.open, rest, moved(model.restDocument)), properties, defs };
+}
 
 function pick(operand: SynthesizedObject, names: readonly string[] | undefined): SynthesizedObject {
   if (names === undefined) return OPEN;
@@ -594,44 +701,74 @@ function pick(operand: SynthesizedObject, names: readonly string[] | undefined):
   for (const name of names) {
     const entry = operand.properties.get(name);
     if (entry) properties.set(name, entry);
-    else if (operand.open) properties.set(name, { schema: operand.rest ?? {}, required: false });
+    else if (operand.open) properties.set(name, { schema: operand.rest ?? {}, required: false, document: operand.restDocument });
   }
-  return { open: false, properties };
+  return { open: false, properties, ...defsOf(operand) };
 }
 
 function omit(operand: SynthesizedObject, names: readonly string[] | undefined): SynthesizedObject {
   if (names === undefined) {
     return {
-      ...withRest(true, operand.rest),
+      ...withRest(true, operand.rest, operand.restDocument),
       properties: new Map([...operand.properties].map(([n, e]) => [n, { ...e, required: false }])),
+      ...defsOf(operand),
     };
   }
   const properties = new Map(operand.properties);
   for (const name of names) properties.delete(name);
-  return { ...withRest(operand.open, operand.rest), properties };
+  return { ...withRest(operand.open, operand.rest, operand.restDocument), properties, ...defsOf(operand) };
 }
 
-function merge(operands: readonly SynthesizedObject[]): SynthesizedObject {
+function merge(written: readonly SynthesizedObject[]): SynthesizedObject {
+  const { operands, defs } = joinDefinitions(written);
   const properties = new Map<string, PropertyEntry>();
   for (const operand of operands) {
     for (const [name, entry] of operand.properties) {
       const known = properties.get(name);
-      properties.set(name, { schema: entry.schema, required: entry.required || (known?.required ?? false) });
+      properties.set(name, { ...entry, required: entry.required || (known?.required ?? false) });
     }
   }
-  return { ...withRest(operands.some((o) => o.open), restOf(operands)), properties };
+  const { rest, restDocument } = restOf(operands);
+  return { ...withRest(operands.some((o) => o.open), rest, restDocument), properties, ...(defs ? { defs } : {}) };
 }
 
-function either(operands: readonly SynthesizedObject[]): SynthesizedObject {
+function either(written: readonly SynthesizedObject[]): SynthesizedObject {
+  const { operands, defs } = joinDefinitions(written);
   const names = new Set(operands.flatMap((o) => [...o.properties.keys()]));
   const properties = new Map<string, PropertyEntry>();
   for (const name of names) {
     const entries = operands.map((o) => o.properties.get(name));
     // An operand that may hold any property may hold this one as its undeclared members are.
-    const schemas = entries.flatMap((e, i) => (e ? [e.schema] : operands[i]!.open ? [operands[i]!.rest] : []));
-    properties.set(name, { schema: unionOf(schemas) ?? {}, required: entries.every((e) => e?.required === true) });
+    const held = entries.flatMap((e, i) =>
+      e ? [{ schema: e.schema, document: e.document }] : operands[i]!.open ? [{ schema: operands[i]!.rest, document: operands[i]!.restDocument }] : [],
+    );
+    const document = sharedDocument(held.map((h) => h.document));
+    properties.set(name, {
+      schema: unionOf(held.map((h) => h.schema)) ?? {},
+      required: entries.every((e) => e?.required === true),
+      ...(document ? { document } : {}),
+    });
   }
-  return { ...withRest(operands.some((o) => o.open), restOf(operands)), properties };
+  const { rest, restDocument } = restOf(operands);
+  return { ...withRest(operands.some((o) => o.open), rest, restDocument), properties, ...(defs ? { defs } : {}) };
+}
+
+/** The object a merge patch of the operand is: every member optional, its
+ *  patch or `null` (`merge-patch-schema.ts`); closedness and the schema of an
+ *  undeclared member, patched, kept. */
+function mergePatch(operand: SynthesizedObject, shapes: NamedShapeLookup | undefined): SynthesizedObject {
+  const patcher = new MergePatchSchema(shapes);
+  const document = { $defs: patcher.definitions };
+  const properties = new Map<string, PropertyEntry>();
+  for (const [name, entry] of operand.properties) {
+    properties.set(name, { schema: patcher.member(entry.schema, entry.document) as Schema, required: false, document });
+  }
+  const rest = operand.open && operand.rest ? (patcher.member(operand.rest, operand.restDocument) as Schema) : undefined;
+  return {
+    ...withRest(operand.open, rest, document),
+    properties,
+    ...(Object.keys(patcher.definitions).length > 0 ? { defs: patcher.definitions } : {}),
+  };
 }
 
 /** Whether every value `schema` admits is a JSON string, with no value type
@@ -655,8 +792,8 @@ function admitsOnlyText(schema: Schema): boolean {
 function stringify(operand: SynthesizedObject): SynthesizedObject {
   const text = (schema: Schema | undefined): Schema => (schema && admitsOnlyText(schema) ? schema : TEXT);
   const properties = new Map<string, PropertyEntry>();
-  for (const [name, entry] of operand.properties) properties.set(name, { schema: text(entry.schema), required: entry.required });
-  return { ...withRest(operand.open, text(operand.rest)), properties };
+  for (const [name, entry] of operand.properties) properties.set(name, { ...entry, schema: text(entry.schema) });
+  return { ...withRest(operand.open, text(operand.rest), operand.restDocument), properties, ...defsOf(operand) };
 }
 
 // ---------------------------------------------------------------------------
@@ -985,14 +1122,18 @@ export class SchemaSynthesis {
         const names = this.names(expression.name, at);
         // A name not known may be any member: the added one, or one the operand has.
         if (names === undefined) {
-          return { ...withRest(true, unionOf([expression.schema, ...(operand.open ? [operand.rest] : [])])), properties: operand.properties };
+          const rest = unionOf([expression.schema, ...(operand.open ? [operand.rest] : [])]);
+          const restDocument = sharedDocument([at.document, ...(operand.open ? [operand.restDocument] : [])]);
+          return { ...withRest(true, rest, restDocument), properties: operand.properties, ...defsOf(operand) };
         }
         const properties = new Map(operand.properties);
-        for (const name of names) properties.set(name, { schema: expression.schema, required: expression.required });
-        return { ...withRest(operand.open, operand.rest), properties };
+        for (const name of names) properties.set(name, { schema: expression.schema, required: expression.required, document: at.document });
+        return { ...withRest(operand.open, operand.rest, operand.restDocument), properties, ...defsOf(operand) };
       }
       case "stringify":
         return stringify(this.evaluate(expression.operand, at));
+      case "mergePatch":
+        return mergePatch(this.evaluate(expression.operand, at), this.host.shapesFor(at.declaration));
       case "merge":
         return merge(expression.operands.map((operand) => this.evaluate(operand, at)));
       case "either":

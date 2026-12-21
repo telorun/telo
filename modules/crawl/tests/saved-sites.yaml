@@ -1,0 +1,256 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSavedSites
+  version: 1.0.0
+  description: >-
+    A site whose condition reads a field the page does not hold is refused with
+    nothing stored; saved revisions are created, replaced only while the
+    expected revision is the latest, read back, listed (all, or only the
+    numbers asked for) and deleted; the catalog
+    answers the crawler's keys with each handler's record.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.GetSite
+metadata: { name: get }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: misspelt
+    try:
+      - name: saveMisspelt
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: blog, seeds: { urls: ["https://blog.acme.example/"] }, links: { follow: "page.titel == 'x'" } }
+    catch:
+      - { name: misspeltError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: nothingStored
+    try:
+      - { name: getMissing, invoke: !ref get, inputs: { name: blog } }
+    catch:
+      - { name: missingError, value: !cel "error.code" }
+  - name: created
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        pageTypes:
+          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: createdAgain
+    try:
+      - name: saveAgain
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: blog, seeds: { urls: ["https://blog.acme.example/"] } }
+    catch:
+      - { name: createdAgainError, value: !cel "[error.code, error.data.expected, error.data.latest]" }
+  - name: unchanged
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: grace }
+      expectedRevision: 1
+      site:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        pageTypes:
+          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: edited
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: grace }
+      expectedRevision: 1
+      site:
+        name: blog
+        seeds: { urls: ["https://blog.acme.example/"] }
+        schedule: { every: 1h }
+        pageTypes:
+          - { name: story, match: { when: "page.depth > 0" }, handler: page }
+  - name: stale
+    try:
+      - name: saveStale
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          expectedRevision: 1
+          site: { name: blog, seeds: { urls: ["https://blog.acme.example/"] } }
+    catch:
+      - { name: staleError, value: !cel "[error.code, error.data.expected, error.data.latest]" }
+  - { name: latest, invoke: !ref get, inputs: { name: blog } }
+  - { name: first, invoke: !ref get, inputs: { name: blog, revision: 1 } }
+  - name: noRevision
+    try:
+      - { name: getNoRevision, invoke: !ref get, inputs: { name: blog, revision: 9 } }
+    catch:
+      - { name: noRevisionError, value: !cel "[error.code, error.data.revision]" }
+  - name: newest
+    invoke: { kind: Crawl.ListRevisions, crawler: !ref crawler }
+    inputs: { name: blog, limit: 1 }
+  - name: older
+    invoke: { kind: Crawl.ListRevisions, crawler: !ref crawler }
+    inputs: { name: blog, limit: 1, cursor: !cel "steps.newest.result.next" }
+  - name: chosenRevisions
+    invoke: { kind: Crawl.ListRevisions, crawler: !ref crawler }
+    inputs: { name: blog, revisions: [1, 9] }
+  - name: other
+    invoke: !ref save
+    inputs:
+      actor: { kind: system, id: onboarding }
+      site: { name: news, seeds: { urls: ["https://news.acme.example/"] } }
+  - name: listed
+    invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+    inputs: { limit: 1 }
+  - name: listedNext
+    invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+    inputs: { limit: 1, cursor: !cel "steps.listed.result.next" }
+  - name: badCursor
+    try:
+      - name: listBadCursor
+        invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+        inputs: { cursor: nonsense }
+    catch:
+      - { name: badCursorError, value: !cel "error.code" }
+  - name: catalog
+    invoke: { kind: Crawl.GetCatalog, crawler: !ref crawler }
+    inputs: {}
+  - name: staleDelete
+    try:
+      - name: deleteStale
+        invoke: { kind: Crawl.DeleteSite, crawler: !ref crawler }
+        inputs: { name: blog, expectedRevision: 1 }
+    catch:
+      - { name: staleDeleteError, value: !cel "[error.code, error.data.latest]" }
+  - name: deleted
+    invoke: { kind: Crawl.DeleteSite, crawler: !ref crawler }
+    inputs: { name: blog, expectedRevision: 2 }
+  - name: gone
+    try:
+      - { name: getGone, invoke: !ref get, inputs: { name: blog } }
+    catch:
+      - { name: goneError, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        misspelt: !cel "steps.misspeltError.result"
+        nothingStored: !cel "steps.missingError.result"
+        created: !cel "[steps.created.result.site.startsWith('sit_'), steps.created.result.revision, steps.created.result.changed]"
+        createdAgain: !cel "steps.createdAgainError.result"
+        unchanged: !cel "[steps.unchanged.result.revision, steps.unchanged.result.changed]"
+        edited: !cel "[steps.edited.result.site == steps.created.result.site, steps.edited.result.revision, steps.edited.result.changed]"
+        stale: !cel "steps.staleError.result"
+        latest:
+          - !cel "steps.latest.result.latestRevision"
+          - !cel "steps.latest.result.activeRevision"
+          - !cel "steps.latest.result.revision"
+          - !cel "steps.latest.result.definition == null ? null : [steps.latest.result.definition.pageTypes, steps.latest.result.definition.?schedule.every.orValue(duration('0s')) == duration('1h')]"
+          - !cel "steps.latest.result.review"
+          - !cel "steps.latest.result.issues"
+          - !cel "steps.latest.result.declared"
+          - !cel "steps.latest.result.currentRun"
+        first: !cel "[steps.first.result.revision, steps.first.result.definition == null ? null : steps.first.result.definition.pageTypes]"
+        noRevision: !cel "steps.noRevisionError.result"
+        revisions:
+          - !cel "steps.newest.result.revisions.map(r, [r.revision, r.savedBy.id])"
+          - !cel "steps.older.result.revisions.map(r, [r.revision, r.savedBy.id])"
+          - !cel "[steps.newest.result.total, has(steps.older.result.next)]"
+          - !cel "[steps.chosenRevisions.result.revisions.map(r, [r.revision, r.savedBy.id]), steps.chosenRevisions.result.total, has(steps.chosenRevisions.result.next)]"
+        listed:
+          - !cel "steps.listed.result.sites.map(s, [s.name, s.latestRevision, s.review])"
+          - !cel "steps.listedNext.result.sites.map(s, [s.name, s.latestRevision, s.review])"
+          - !cel "[steps.listed.result.total, has(steps.listedNext.result.next)]"
+        badCursor: !cel "steps.badCursorError.result"
+        catalog: !cel "steps.catalog.result"
+        staleDelete: !cel "steps.staleDeleteError.result"
+        deleted: !cel "steps.deleted.result.site == steps.created.result.site"
+        gone: !cel "steps.goneError.result"
+      expected:
+        misspelt: [ERR_CRAWL_SITE_INVALID, [[/site/links/follow, CEL_UNKNOWN_FIELD]]]
+        nothingStored: ERR_CRAWL_SITE_NOT_FOUND
+        created: [true, 1, true]
+        createdAgain: [ERR_CRAWL_REVISION_CONFLICT, null, 1]
+        unchanged: [1, false]
+        edited: [true, 2, true]
+        stale: [ERR_CRAWL_REVISION_CONFLICT, 1, 2]
+        latest:
+          - 2
+          - null
+          - 2
+          - [[{ name: story, match: { when: "page.depth > 0" }, handler: page }], true]
+          - [draft]
+          - []
+          - false
+          - null
+        # A field's defaults are filled when the site is saved.
+        first: [1, [{ name: post, extract: { fields: { title: { selector: h1, type: text, many: false, nullable: false } } }, handler: article }]]
+        noRevision: [ERR_CRAWL_REVISION_NOT_FOUND, 9]
+        revisions: [[[2, grace]], [[1, ada]], [2, false], [[[1, ada]], 1, false]]
+        listed: [[[blog, 2, [draft]]], [[news, 1, [draft]]], [2, false]]
+        badCursor: ERR_CRAWL_CURSOR_INVALID
+        catalog:
+          handlers:
+            article: { record: { type: object, required: [title], properties: { title: { type: string } } } }
+            page: { record: null }
+          linkFilters: []
+          credentials: []
+          clients: []
+          proposers: []
+        staleDelete: [ERR_CRAWL_REVISION_CONFLICT, 2]
+        deleted: true
+        gone: ERR_CRAWL_SITE_NOT_FOUND
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

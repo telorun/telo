@@ -62,7 +62,7 @@ interface Failure {
   error?: ErrorSpec;
 }
 
-/** One inline field's control, sending a one-member merge patch of its record when it is committed or changed; an object or key-value field's is a button whose popover holds the field, sending when it closes. */
+/** One inline field's control, sending a one-member merge patch of its record when it is committed or changed; an object, repeater or key-value field's is a button whose popover holds the field, sending when it closes. */
 function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
   const host = useHost();
   const runner = useContext(MutationRunnerContext);
@@ -83,7 +83,7 @@ function InlineControl({ field, site }: { field: Field; site: InlineSite }) {
   const trigger = useRef<HTMLButtonElement | null>(null);
   const onTrigger = useHeldInside();
   const control = useControls();
-  const nested = field.type === "object" || field.type === "keyValue";
+  const nested = field.type === "object" || field.type === "repeater" || field.type === "keyValue";
   const writing = useRef({ outstanding: 0, seq: 0, failed: false, answered: false, uncommitted: false, typed: undefined as unknown, sent: undefined as Record<string, unknown> | undefined, failure: undefined as Failure | undefined });
   const latest = useRef({ site, say });
   latest.current = { site, say };

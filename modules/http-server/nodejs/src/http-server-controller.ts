@@ -17,7 +17,6 @@ import {
   type RequestTrace,
 } from "@telorun/http-dispatch";
 import {
-  ERR_INPUT_INVALID,
   errorTypeOf,
   deriveContext,
   InvokeError,
@@ -79,7 +78,7 @@ import { publishRequestHost, requestHostReader, type RequestHostReader } from ".
 import { headerReads, type HeaderReads } from "./request-header-reads.js";
 import { acceptedLanguages, RequestLanguage, withLang } from "./request-language.js";
 import { RequestTimeZone, TIME_ZONE_COOKIE, withTimeZone } from "./request-time-zone.js";
-import { fastifyValidationIssues, requestValidation } from "./request-validation-problem.js";
+import { requestValidation } from "./request-validation-problem.js";
 import { accessRefusalOf } from "./access-refusal.js";
 import type { CredentialRequest } from "./credential-source.js";
 import { metadataPath, protectedResourceDocument, type ProtectedResourceSetting } from "./protected-resource.js";
@@ -402,14 +401,8 @@ class HttpServer implements ResourceInstance {
       // addresses its browser entries); Fastify's 10 s default failed it on a
       // loaded host.
       pluginTimeout: MOUNT_START_TIMEOUT_MS,
-      // `removeAdditional: false` overrides Fastify's default, which STRIPS a
-      // property the schema does not declare. A request body declaring
-      // `additionalProperties: false` then answered 201 with the undeclared
-      // field silently discarded — the author wrote a refusal, the client was
-      // told it succeeded, and the data was dropped between them. A misspelled
-      // field name is the common case, and it is indistinguishable from success
-      // until someone reads the row back. The declaration decides now: a schema
-      // that closes the object refuses, an open one accepts as before.
+      // Fastify validates nothing: each route reads its request through the
+      // runtime's validator, which never strips an undeclared property.
       ...requestValidation,
     });
   }
@@ -1212,15 +1205,6 @@ class HttpServer implements ResourceInstance {
     this.app.setErrorHandler(async (error, request, reply) => {
       // The server's own answer, ahead of every `catches:` list.
       if (isRequestBodyOverLimit(error)) return this.answerBodyTooLarge(request, reply);
-      const issues = fastifyValidationIssues(error);
-      if (issues) {
-        const refusal = new InvokeError(ERR_INPUT_INVALID, (error as Error).message, { issues });
-        this.reportDecidingError(request, refusal);
-        reply.log.info({ err: refusal }, refusal.message);
-        reply.code(400);
-        reply.header("Content-Type", PROBLEM_MEDIA_TYPE);
-        return reply.send(this.refusalProblem(400, refusal, this.languageOf(request, reply)));
-      }
       this.reportDecidingError(request, error);
       if (!isInvokeError(error)) return this.answerUncoded(error, reply);
 

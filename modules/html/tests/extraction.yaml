@@ -84,11 +84,11 @@ steps:
         inputs:
           actual: !cel "error.code"
           expected: ERR_HTML_FIELD_MISSING
-      - name: assertPath
-        invoke: { kind: Assert.Matches }
+      - name: assertField
+        invoke: { kind: Assert.Equals }
         inputs:
-          actual: !cel "error.message"
-          pattern: "field 'page\\.title'"
+          actual: !cel "error.data"
+          expected: { field: page.title }
 ---
 kind: Telo.Sequence
 metadata: { name: conversionFailure }
@@ -109,6 +109,11 @@ steps:
         inputs:
           actual: !cel "error.code"
           expected: ERR_HTML_FIELD_CONVERSION
+      - name: assertData
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.data"
+          expected: { field: count, text: 12 items }
 ---
 # An `html` field over a subtree no markup expresses is refused, naming the
 # field and the node — here a void element given a child.

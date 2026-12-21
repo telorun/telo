@@ -56,11 +56,24 @@ function shapeOf(node: CelNode): MacroShapeFinding | undefined {
       node.args.length,
     );
   if (!binding) return undefined;
-  const variable = node.args[binding.variableArgument]!;
-  if (variable.kind === "ident") return undefined;
-  return {
-    code: "CEL_INVALID_ARGUMENT",
-    message: `${node.name} binds a name here, and this is not a name`,
-    range: variable.range,
-  };
+  const names = new Set<string>();
+  for (const at of binding.variables) {
+    const variable = node.args[at]!;
+    if (variable.kind !== "ident") {
+      return {
+        code: "CEL_INVALID_ARGUMENT",
+        message: `${node.name} binds a name here, and this is not a name`,
+        range: variable.range,
+      };
+    }
+    if (names.has(variable.name)) {
+      return {
+        code: "CEL_INVALID_ARGUMENT",
+        message: `${node.name} binds two names, and both are ${variable.name}: write two different names`,
+        range: variable.range,
+      };
+    }
+    names.add(variable.name);
+  }
+  return undefined;
 }

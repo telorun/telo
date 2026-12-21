@@ -1,0 +1,41 @@
+# A link filter whose contract requires the page: a filter is given only links and its inputs.
+kind: Telo.Application
+metadata: { name: CrawlFilterRequiresPage, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+links:
+  filter:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [links, page]
+        properties:
+          links: { type: array, items: { $ref: "telo:Crawl/Link" } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+    outputs: { follow: !cel "[]" }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

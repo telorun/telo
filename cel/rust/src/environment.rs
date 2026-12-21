@@ -63,6 +63,7 @@ use crate::json_schema_type::{
     SchemaTypeResolver, UnjudgedSchemaNode,
 };
 use crate::namespace_resolution::{normalize_namespaces, CelNamespaceError};
+use crate::comprehension_bindings::{MacroDefinition, MacroLibrary, MACRO_DEFINITIONS};
 use crate::nominal_type::{
     build_registered_type, nominal_operators, nominal_signatures, registration_error, with_arguments,
     CelTypeRegistrationError, NominalTypeDefinition, RegisterTypeOptions, RegisteredType,
@@ -368,6 +369,9 @@ pub struct Definitions {
     pub types: Vec<TypeDefinitionListing>,
     /// By name.
     pub namespaces: Vec<NamespaceListing>,
+    /// Every macro this environment expands, in the macro catalog's order: the optional
+    /// library's only under `enable_optional_types`.
+    pub macros: Vec<MacroDefinition>,
 }
 
 /// What converting one registration's schema could not judge.
@@ -1427,6 +1431,11 @@ impl CelEnvironment {
                         .collect(),
                     name,
                 })
+                .collect(),
+            macros: MACRO_DEFINITIONS
+                .iter()
+                .filter(|macro_| macro_.library != MacroLibrary::Optional || self.options.enable_optional_types)
+                .cloned()
                 .collect(),
         }
     }

@@ -31,10 +31,12 @@ import { readModuleGlobals } from "./flatten-for-analyzer.js";
 import { isModuleKind } from "./module-kinds.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { refSentinelsIn } from "./contract-shapes.js";
-import { isResolvedReference, referenceBindingOf } from "./resolved-reference.js";
+import type { PreparedStandIn } from "./prepared-document.js";
+import { isResolvedReference, referenceBindingOf, resolvedReference } from "./resolved-reference.js";
 import { moduleCallNamesByModule, moduleCallNamesOf, SELF_ALIAS } from "./module-call-names.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { declaredResourceRules } from "./resource-rule.js";
+import { targetStandInDeclaration } from "./target-stand-in.js";
 import { parseKeys } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
@@ -449,13 +451,24 @@ function holdsExpansion(value: unknown): boolean {
 
 let generatedNames = 0;
 
+/** A name no declaration of the load's set holds. */
+function freshName(load: JudgedLoad, prefix: string, taken: ReadonlySet<string> = new Set()): string {
+  const names = populationOf(load).byName;
+  let name: string;
+  do name = `${prefix}${++generatedNames}`;
+  while (names.has(name) || taken.has(name));
+  return name;
+}
+
 /** The copy of `document` the analysis judges, as a declaration of
- *  `placement`, and the name it was given when it wrote none. */
+ *  `placement`, the name it was given when it wrote none, and the stand-in of
+ *  each target `standIns` gives its slot, which the copy's slot references. */
 export function judgedCopy(
   load: JudgedLoad,
   document: ResourceManifest,
   placement: DeclarationPlacement,
-): { judged: ResourceManifest; generated?: string } {
+  standIns: readonly PreparedStandIn[] = [],
+): { judged: ResourceManifest; generated?: string; standIns: ResourceManifest[] } {
   if (typeof document?.kind !== "string" || !isModuleInstanceDeclaration({ ...document, metadata: { name: "_" } } as ResourceManifest)) {
     throw new Error("A declaration judgement takes a resource declaration: a document with a kind that is no module, import or kind document.");
   }
@@ -464,12 +477,22 @@ export function judgedCopy(
   }
   const copy = structuredClone(document) as ResourceManifest;
   const written = copy.metadata?.name;
-  let generated: string | undefined;
-  if (typeof written !== "string") {
-    const names = populationOf(load).byName;
-    do generated = `judgedDeclaration${++generatedNames}`;
-    while (names.has(generated));
-  }
+  const generated = typeof written !== "string" ? freshName(load, "judgedDeclaration") : undefined;
+  const taken = new Set<string>(generated === undefined ? [] : [generated]);
+  const declarations = standIns.map((standIn) => {
+    const name = freshName(load, "targetStandIn", taken);
+    taken.add(name);
+    const parent = standIn.keys.slice(0, -1).reduce<unknown>((at, key) => (at as Record<string, unknown>)?.[key], copy);
+    if (parent === null || typeof parent !== "object") {
+      throw new Error(`A stand-in's slot '${standIn.keys.join("/")}' has no place in the judged document.`);
+    }
+    const slot = standIn.keys[standIn.keys.length - 1]!;
+    if (standIn.keys.some((key) => key === "__proto__" || key === "constructor" || key === "prototype")) {
+      throw new Error(`A stand-in's slot '${standIn.keys.join("/")}' names a key no document may hold.`);
+    }
+    Object.defineProperty(parent, slot, { value: resolvedReference(standIn.kind, name), enumerable: true, writable: true, configurable: true });
+    return targetStandInDeclaration(standIn, name, placement);
+  });
   const judged = {
     ...copy,
     metadata: {
@@ -483,7 +506,7 @@ export function judgedCopy(
       [JUDGED_DECLARATION_STAMP]: true,
     },
   } as ResourceManifest;
-  return generated === undefined ? { judged } : { judged, generated };
+  return generated === undefined ? { judged, standIns: declarations } : { judged, generated, standIns: declarations };
 }
 
 /** A library instance's declarations type their CEL against its inputs, which
@@ -496,21 +519,29 @@ function moduleGlobalsOf(load: JudgedLoad, placement: DeclarationPlacement): Rec
 }
 
 /** `text` with a generated name left out, as every message about an extracted
- *  declaration leaves its own out. */
-function withoutGenerated(text: string, generated: string | undefined): string {
-  if (generated === undefined) return text;
-  return text.replaceAll(`/${generated}`, "").replaceAll(`'${generated}'`, "the declaration").replaceAll(generated, "the declaration");
+ *  declaration leaves its own out, and a stand-in's said to be the target. */
+function withoutGenerated(text: string, generated: string | undefined, standIns: readonly string[]): string {
+  let out = text;
+  if (generated !== undefined) {
+    out = out.replaceAll(`/${generated}`, "").replaceAll(`'${generated}'`, "the declaration").replaceAll(generated, "the declaration");
+  }
+  for (const name of [...standIns].sort((a, b) => b.length - a.length)) out = out.replaceAll(`'${name}'`, "the target").replaceAll(name, "the target");
+  return out;
 }
 
 /** The findings of a judgement: every one at the judged declaration, with its
  *  pointer, and every one a relation it took part in reports elsewhere. */
-export function judgementFindings(found: readonly AnalysisDiagnostic[], generated: string | undefined): DeclarationFinding[] {
+export function judgementFindings(
+  found: readonly AnalysisDiagnostic[],
+  generated: string | undefined,
+  standIns: readonly string[] = [],
+): DeclarationFinding[] {
   const out: DeclarationFinding[] = [];
   for (const diagnostic of found) {
     const { [JUDGED_RELATION]: elsewhere, ...data } = (diagnostic.data ?? {}) as Record<string, unknown>;
     const at = data.filePath === JUDGED_DECLARATION_SOURCE;
     if (!at && elsewhere !== true) continue;
-    const message = withoutGenerated(diagnostic.message, generated);
+    const message = withoutGenerated(diagnostic.message, generated, standIns);
     const path = typeof data.path === "string" ? data.path : "";
     const pointer = parseKeys(path)
       .map((key) => `/${String(key).replaceAll("~", "~0").replaceAll("/", "~1")}`)
