@@ -1,0 +1,113 @@
+kind: Telo.Application
+metadata:
+  name: UiFilterOtherEntriesTest
+  version: 1.0.0
+  description: |
+    A `*` entry of a filter bar stands for every accepted filter no other entry
+    covers, in the collection's order: a listed pair is not repeated, and a
+    filter kind covers the comparisons of its property. A bar holding it keeps
+    the collection's search, and a preset may set what it derives. `*` twice,
+    and a preset setting a comparison a filter kind covers, are refused
+    statically and again when the bar is first read.
+imports: { Probe: ./__fixtures__/probe, Ui: ../, DataModel: ../../data-model, Assert: ../../assert }
+targets:
+  - !ref main
+  - !ref rules
+  - !ref twiceAtRuntime
+  - !ref claimedAtRuntime
+---
+kind: Ui.CollectionSource
+metadata: { name: tasks }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  model:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        dueOn: { type: string, format: date }
+        status: { type: string, enum: [todo, done] }
+  query:
+    filters:
+      - { property: title, operator: contains }
+      - { property: status, operator: eq }
+      - { property: dueOn, operator: gte }
+      - { property: dueOn, operator: lte }
+      - { property: dueOn, operator: absent }
+    sort: []
+    search: { properties: [title] }
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+children:
+  - type: composite
+    ref: { kind: Ui.Filters, source: !ref tasks, fields: ["*"], content: { type: text, text: Tasks } }
+  - type: composite
+    ref:
+      kind: Ui.Filters
+      source: !ref tasks
+      fields:
+        - { property: status, operator: eq, pinned: true }
+        - "*"
+        - { kind: Ui.DateRangeFilter, property: dueOn }
+      presets:
+        - { label: Open, values: [{ property: title, operator: contains, value: a }] }
+      policy:
+        placement: { kind: Ui.CollapsiblePlacement }
+        state: { key: tasks, address: true, fields: [title, search] }
+      content: { type: text, text: Tasks }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref page }
+    inputs: { request: { headers: {} } }
+  - name: expanded
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        alone: !cel "steps.page.result.children[0].fields.map(f, [f.type, f.property, has(f.operator) ? f.operator : ''])"
+        mixed: !cel "steps.page.result.children[1].fields.map(f, [f.type, f.property, has(f.operator) ? f.operator : ''])"
+        searched: !cel "steps.page.result.children.map(c, has(c.search))"
+      expected:
+        alone:
+          - [value, title, contains]
+          - [value, status, eq]
+          - [value, dueOn, gte]
+          - [value, dueOn, lte]
+          - [value, dueOn, absent]
+        mixed:
+          - [value, status, eq]
+          - [value, title, contains]
+          - [value, dueOn, absent]
+          - [dateRange, dueOn, ""]
+        searched: [true, true]
+---
+kind: Assert.Manifest
+metadata: { name: rules }
+source: ./__fixtures__/invalid/filter-other-entries/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/twice at 'fields[0]': lists a property and operator another field already has" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/twice at 'fields[1]': lists a property and operator another field already has" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/claimed at 'presets[0]': sets a property and operator the bar does not show" }
+---
+kind: Assert.Manifest
+metadata: { name: twiceAtRuntime }
+source: ./__fixtures__/invalid/filter-other-entries-twice/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/twice at 'fields[0]': lists a property and operator another field already has" }]
+  runFails: "Ui.Filters 'twice': 'fields[1]' writes '*' a second time"
+---
+kind: Assert.Manifest
+metadata: { name: claimedAtRuntime }
+source: ./__fixtures__/invalid/filter-other-entries-claimed/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Filters/claimed at 'presets[0]': sets a property and operator the bar does not show" }]
+  runFails: "Ui.Filters 'claimed': 'presets[0]' sets a property and operator the bar does not show ('lte' on 'dueOn')"

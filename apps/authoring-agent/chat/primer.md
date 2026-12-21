@@ -5784,6 +5784,11 @@ Where to start:
     inline fields of one property are no conflict. `telo check` refuses a layout whose filter
     the collection does not accept. `Ui.Collection`, `Ui.Table` and `Crud.Ui`
     no longer exist.
+    In a bar's `fields`, the entry `"*"` stands for every filter the collection
+    accepts that no other entry covers, in declaration order (a listed pair, or
+    a comparison of a property a filter kind filters, is covered), and keeps the
+    derived search. `CrudUi.Admin.filters` takes the bar's `fields`, `search`,
+    `presets` and `policy`, each as on `Ui.Filters`.
     A `Ui.Filters` bar's `policy` is `{ placement, apply, state }`; the display
     options `show` (`all` | `chosen`), `controls` (`direct` | `chips`) and
     `summary` (`none` | `chips`) sit on the placement that draws controls

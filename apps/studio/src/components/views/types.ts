@@ -31,6 +31,8 @@ export interface ViewProps {
   /** What the active module's structured views can read: the view model its
    *  engine serves, or why there is none yet. */
   viewModelStatus: ViewModelStatus;
+  /** Whether the ready model was read from the documents the editor holds. */
+  modelIsCurrent?: () => boolean;
   /** Reads the view model again after a failed read; absent where retrying
    *  cannot help (no language session runs). */
   onRetryViewModel?: () => void;

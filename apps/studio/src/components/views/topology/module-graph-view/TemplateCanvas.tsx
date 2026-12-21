@@ -200,7 +200,7 @@ export function TemplateCanvas({
         const next = isRoot({ kind, name })
           ? withBootSequence(body, bootSequenceOf(fields))
           : withEntryFields(body, entryAddress(body, name), fields);
-        onUpdateResource(definitionRef.kind, definitionRef.name, next);
+        return onUpdateResource(definitionRef.kind, definitionRef.name, next);
       }),
     [body, isRoot, onUpdateResource, definitionRef],
   );
@@ -234,7 +234,7 @@ export function TemplateCanvas({
     (host: { kind: string; name: string }, pointer: string, name: string, fill?: RefWrite) =>
       refusing(() => {
         const extraction = withExtractedEntry(body, host, pointer, name, isRoot, shadowed, fill);
-        onUpdateResource(definitionRef.kind, definitionRef.name, extraction.fields, extraction.place);
+        return onUpdateResource(definitionRef.kind, definitionRef.name, extraction.fields, extraction.place);
       }),
     [body, isRoot, shadowed, onUpdateResource, definitionRef],
   );
@@ -266,10 +266,9 @@ export function TemplateCanvas({
         ? (writes: RefWrite[]) =>
             refusing(() => {
               if (!writesFields(body, writes, isRoot)) {
-                onWriteRef(entryRefWrites(body, writes, isRoot));
-                return;
+                return onWriteRef(entryRefWrites(body, writes, isRoot));
               }
-              onUpdateResource(
+              return onUpdateResource(
                 definitionRef.kind,
                 definitionRef.name,
                 withCreatedEntries(
@@ -413,9 +412,9 @@ export function TemplateCanvas({
  * A refusal is the body saying the write has no single place to land; any
  * other failure is not one, and is rethrown as it came.
  */
-function refusing(write: () => void): void {
+function refusing<T>(write: () => T): T | undefined {
   try {
-    write();
+    return write();
   } catch (error) {
     if (!(error instanceof TemplateWriteRefused)) throw error;
     toast.error("Edit not applied", { description: error.message });

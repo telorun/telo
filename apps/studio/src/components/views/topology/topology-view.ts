@@ -65,7 +65,7 @@ export interface TopologyViewProps {
     name: string,
     fields: Record<string, unknown>,
     place?: { pointer: string; toIndex: number },
-  ) => void;
+  ) => void | Promise<unknown>;
   /** Creates a resource of `createKind` and writes `buildFields(newName)` back
    *  to `target` in one workspace mutation — what a ref slot offers when its
    *  kind has no instance yet. Required: a picker offers its create entries from
@@ -79,7 +79,7 @@ export interface TopologyViewProps {
   onDeleteResource?: (kind: string, name: string) => void;
   /** Node ids of resources just deleted, not to be drawn while the model catches up. */
   justDeleted?: ReadonlySet<string>;
-  onWriteRef?: (writes: RefWrite[]) => void;
+  onWriteRef?: (writes: RefWrite[]) => void | Promise<unknown>;
   /** Reorders one item of a sequence field on a resource. Optional for the same
    *  reason `onWriteRef` is: it is an operation only some views can perform, not
    *  a fact every view is owed. */
@@ -95,7 +95,7 @@ export interface TopologyViewProps {
     pointer: string,
     toPointer: string,
     toIndex: number,
-  ) => void;
+  ) => void | Promise<unknown>;
   /** Removes one item of a sequence field. Optional with `onMoveField`; `label`
    *  names what went, for the notice that offers its undo. */
   onRemoveField?: (target: { kind: string; name: string }, pointer: string, label?: string) => void;
@@ -110,16 +110,24 @@ export interface TopologyViewProps {
     pointer: string,
     name: string,
     fill?: RefWrite,
-  ) => void;
+  ) => void | Promise<unknown>;
   /** The inverse: folds the resource referenced at `pointer` back into that
    *  slot and removes its document. Absent on a canvas that cannot write it. */
-  onInlineReference?: (host: { kind: string; name: string }, pointer: string) => void;
+  onInlineReference?: (
+    host: { kind: string; name: string },
+    pointer: string,
+    /** Asked from the canvas: nothing is selected or opened by the move. */
+    options?: { keepSelection?: boolean },
+  ) => void | Promise<unknown>;
   onCreateResource?: () => void;
   /** Opens the add-import dialog, from the empty canvas. Absent with `onCreateResource`. */
   onRequestAddImport?: () => void;
   /** Opens the add-import dialog searching for `query` — what a slot with nothing to fill it offers. */
   onFindModule?: (query: string) => void;
   onBackgroundClick: () => void;
+  /** Whether the engine's model was read from the documents the editor holds;
+   *  absent where there is no engine to wait for. */
+  modelIsCurrent?: () => boolean;
   /** False where the root's boot sequence cannot be written from this canvas —
    *  a template body whose kind starts nothing. Defaults to true. */
   bootWritable?: boolean;

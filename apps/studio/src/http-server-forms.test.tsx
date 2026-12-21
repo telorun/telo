@@ -71,7 +71,7 @@ it("draws a route's matcher as its method, path and request schemas", async () =
   const route = fields.routes[0];
   await open("/routes/0/request", (items) => items.properties.request, route.request);
   expect(screen.getByDisplayValue("/hello")).toBeTruthy();
-  expect(screen.getByDisplayValue("GET")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: /^Method/ }).textContent).toContain("GET");
   await userEvent.click(screen.getByRole("button", { name: /^Schema/ }));
   expect(screen.getByDisplayValue("age")).toBeTruthy();
 });

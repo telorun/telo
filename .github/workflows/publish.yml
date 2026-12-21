@@ -805,8 +805,9 @@ jobs:
 
   # Studio publishes at the final: its desktop builds, web image and chart, and
   # its web build (an asset of the release, and the pages) — a candidate carries an
-  # rc version and publishes none of it. The desktop builds ship the Studio server's release, so a
-  # release that moved the server waits for its job and is skipped when that job did not succeed.
+  # rc version and publishes none of it. The desktop builds ship the Studio server's release, so they
+  # wait for its job but do not depend on its result: a step after the release is published may fail,
+  # and the build itself fails where the release is not published.
   studio:
     name: Studio
     needs: [release, artifact-check, studio-server]
@@ -814,9 +815,7 @@ jobs:
       ${{ always() && needs.release.result == 'success' &&
       (needs.release.outputs.channel == 'final' || needs.release.outputs.channel == 'patch') &&
       contains(fromJSON(needs.release.outputs.units).*.key, 'apps/studio') &&
-      needs.artifact-check.result == 'success' &&
-      (needs.studio-server.result == 'success' ||
-      !contains(fromJSON(needs.release.outputs.units).*.key, 'apps/studio-server')) }}
+      needs.artifact-check.result == 'success' }}
     permissions:
       contents: read
     uses: $/.github/workflows/studio-release.yml

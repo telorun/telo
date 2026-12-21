@@ -1,5 +1,6 @@
 import { KnownValueInput } from "./known-value-input";
 import { useKnownValues } from "./use-known-values";
+import { ChoiceSelect } from "./choice-select";
 import { CodeField } from "./code-field";
 import { useControlAttributes } from "./field-naming";
 import { isUndescribedValue, UndescribedValue } from "./undescribed-value";
@@ -37,23 +38,16 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
     const options = prop.enum.map((option) => String(option));
     const selected = value == null ? "" : String(value);
     return (
-      <select
+      <ChoiceSelect
         {...naming}
         value={selected}
-        onChange={(e) => onValueChange(e.target.value)}
+        onValueChange={onValueChange}
         onBlur={onBlur}
         disabled={readOnly}
-        className={INPUT_CLASS}
-      >
-        <option value="" disabled>
-          Select…
-        </option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+        placeholder="Select…"
+        choices={options.map((option) => ({ value: option, label: option }))}
+        className="w-full"
+      />
     );
   }
 

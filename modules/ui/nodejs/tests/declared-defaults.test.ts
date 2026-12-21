@@ -116,7 +116,7 @@ describe("a default the manifest declares", () => {
       expect([type, placement]).toEqual(["above", { ...defaultsOf(declared("AbovePlacement")), ...displayDefaults }]);
       expect(node.state).toEqual({ address: false, store: { type: "memory" }, fields: ["text"] });
       const { pinned, control, values } = node.fields[0];
-      expect({ pinned, control, values }).toEqual(defaultsOf(declared("Filters").properties.fields.items.anyOf[0]));
+      expect({ pinned, control, values }).toEqual(defaultsOf(declared("FilterBar").properties.fields.items.anyOf[0]));
     }
     const store = { provide: async () => ({ type: "local" }) };
     const { node } = await bar({ state: { key: "todos", address: undefined, store } });

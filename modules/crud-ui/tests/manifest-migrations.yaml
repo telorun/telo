@@ -6,7 +6,10 @@ metadata:
     A `CrudUi.Admin` written with `relations` loads: they move onto an inline
     source that takes the admin's collection and address, and each relation's
     own source, inline or named in the application, becomes an inline endpoint.
+    One writing `placement`, `apply` and `state` directly under `filters` loads
+    with them under `filters.policy`.
 targets:
+  - !ref adminFilterPolicy
   - !ref adminRelations
   - !ref adminRelationsNamedSource
 imports: { Assert: ../../assert }
@@ -29,4 +32,13 @@ expect:
   warnings:
     - { code: CRUD_UI_ADMIN_RELATIONS_MOVED }
     - { code: UI_COLLECTION_PRESENTATION_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: adminFilterPolicy }
+source: ./__fixtures__/manifest-migrations/crud-ui-admin-filter-policy-moved/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: CRUD_UI_ADMIN_FILTER_POLICY_MOVED }
   runs: true

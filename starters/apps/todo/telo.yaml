@@ -164,8 +164,9 @@ children:
       # The bar shows only the filters chosen, as chips, kept in the address
       # and the browser.
       filters:
-        placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
-        state: { key: todos, address: true, store: { kind: Ui.LocalStore } }
+        policy:
+          placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
+          state: { key: todos, address: true, store: { kind: Ui.LocalStore } }
       create:
         # A drawer, and a full-size dialog on a narrow screen.
         to:

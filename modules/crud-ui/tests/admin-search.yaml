@@ -74,12 +74,12 @@ basePath: /api/plain-posts
 kind: CrudUi.Admin
 metadata: { name: searchableAdmin }
 source: !ref searchableSource
-filters: { placement: { kind: Ui.SearchBoxPlacement } }
+filters: { policy: { placement: { kind: Ui.SearchBoxPlacement } } }
 ---
 kind: CrudUi.Admin
 metadata: { name: plainAdmin }
 source: !ref plainSource
-filters: { placement: { kind: Ui.SearchBoxPlacement } }
+filters: { policy: { placement: { kind: Ui.SearchBoxPlacement } } }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

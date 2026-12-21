@@ -1,0 +1,44 @@
+# Filter bars writing `*` that break one rule each. `telo check` reports every
+# one here; each is refused again when the bar is first read.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFilterOtherEntries
+  version: 1.0.0
+  description: >-
+    Test fixture exporting filter bars whose `*` entry is written twice, or
+    whose preset sets a comparison a filter kind beside `*` covers.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [twice, claimed] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasks }
+basePath: /api/tasks
+collection:
+  kind: DataModel.Collection
+  model:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [id]
+      properties: { id: { type: string }, dueOn: { type: string, format: date } }
+  query:
+    filters:
+      - { property: dueOn, operator: gte }
+      - { property: dueOn, operator: lte }
+    sort: []
+---
+kind: Ui.Filters
+metadata: { name: twice }
+source: !ref tasks
+fields: ["*", "*"]
+content: { type: text, text: Tasks }
+---
+kind: Ui.Filters
+metadata: { name: claimed }
+source: !ref tasks
+fields:
+  - { kind: Ui.DateRangeFilter, property: dueOn }
+  - "*"
+presets:
+  - { label: Overdue, values: [{ property: dueOn, operator: lte, value: "2026-10-31" }] }
+content: { type: text, text: Tasks }

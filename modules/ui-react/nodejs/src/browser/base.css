@@ -232,7 +232,7 @@
      is the control's own, in its mechanics. */
   [data-telo-part="range-control"] { display: inline-flex; align-items: center; min-width: 0; }
   [data-telo-part="range-trigger"] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  [data-telo-part="range-panel"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; min-width: min(calc(var(--ui-react-control-height) * 15.5), calc(100vw - calc(var(--ui-react-control-height) * 1.5))); }
+  [data-telo-part="range-panel"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: start; min-width: min(calc(var(--ui-react-control-height) * 12.5), calc(100vw - calc(var(--ui-react-control-height) * 1.5))); }
   [data-telo-part="range-pinned"] { display: flex; flex-direction: column; grid-column: 1; grid-row: 1; }
   [data-telo-part="range-all-toggle"] { grid-column: 1; grid-row: 2; }
   [data-telo-part="range-panel"] > :not([data-telo-part="range-pinned"], [data-telo-part="range-all-toggle"]) { grid-column: 2; }
@@ -256,7 +256,8 @@
      Pinned filters, the toggle of a folded bar and its Apply and Reset share a
      line above the fold. */
   [data-telo-part="filters"] { display: flex; flex-wrap: wrap; align-items: flex-end; }
-  [data-telo-part="filters"] > :not([data-telo-part="filter"], [data-telo-part="filter-chip"], [data-telo-part="filters-toggle"], [data-telo-part="filters-apply"], [data-telo-part="filters-reset"]) { flex-basis: 100%; }
+  [data-telo-part="filters"] > :not([data-telo-part="filter"], [data-telo-part="filter-chip"], [data-telo-part="filters-toggle"], [data-telo-part="filters-apply"], [data-telo-part="filters-reset"], [data-telo-part="listing-toolbar"]) { flex-basis: 100%; }
+  [data-telo-part="filters"] > [data-telo-part="listing-toolbar"] { margin-inline-start: auto; }
   [data-telo-part="filters-content"] { min-width: 0; }
   [data-telo-part="filters-bar"] { display: flex; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
   [data-telo-part="filters-bar"][data-state="closed"] { display: none; }

@@ -49,6 +49,11 @@ export const RecordLinkContext = createContext(false);
 
 const NO_FILTERS: Param[] = [];
 
+/** Where a listing draws its toolbar when the folded filter bar holding it takes
+ *  it into its own row: `null` until that place exists, `undefined` when the
+ *  listing draws its own. */
+export const ListingToolbarContext = createContext<HTMLElement | null | undefined>(undefined);
+
 /** The filters every table inside a filter bar obeys. */
 export const FilterContext = createContext<Param[]>(NO_FILTERS);
 

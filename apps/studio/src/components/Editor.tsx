@@ -1968,7 +1968,11 @@ export function Editor() {
    * a host — the slot says so (`acceptsInline`): inlining into one would write a
    * manifest the loader rejects.
    */
-  async function handleInlineReference(host: { kind: string; name: string }, pointer: string) {
+  async function handleInlineReference(
+    host: { kind: string; name: string },
+    pointer: string,
+    options?: { keepSelection?: boolean },
+  ) {
     if (!state.workspace || !state.activeModulePath) return;
     const modulePath = state.activeModulePath;
     const manifest = state.workspace.modules.get(modulePath);
@@ -2060,7 +2064,7 @@ export function Editor() {
       const ws = setResourceFields(current, modulePath, host.kind, host.name, holder.fields, plan.hostFields);
       return removeResourceViaAst(ws, modulePath, declared.kind, declared.name);
     });
-    if (!inlined) return;
+    if (!inlined || options?.keepSelection) return;
     // Land on the slot the declaration now lives in — the resource that held it
     // no longer exists under its own name.
     handleSelectResource(host.kind, host.name);
@@ -2493,6 +2497,7 @@ export function Editor() {
                         setState((s) => ({ ...s, activeView: "source" as ViewId })),
                       structuredModel,
                       moduleGraph: activeModuleGraph,
+                      modelIsCurrent: () => !!activeModel && !!viewModels?.isCurrent(activeModel),
                       templateGraphFor: templateGraphByKind,
                       isEditableModule: isEditableModuleName,
                       selectedResource: state.selectedResource,

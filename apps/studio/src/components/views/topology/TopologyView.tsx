@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   isModuleRootKind,
   moduleRootResource,
@@ -17,6 +17,7 @@ import { ConfigurationPicker } from "./ConfigurationPicker";
 import { ModuleBar } from "./ModuleBar";
 import { PreviewNotice } from "./PreviewNotice";
 import { StructuredModelNotice } from "./StructuredModelNotice";
+import { useDetailPanelWidth } from "./use-detail-panel-width";
 import { useJustDeleted } from "./useJustDeleted";
 import type { TopologyViewProps } from "./topology-view";
 
@@ -38,6 +39,7 @@ export function TopologyView({
   readOnly,
   viewData,
   viewModelStatus,
+  modelIsCurrent,
   onRetryViewModel,
   onPickConfiguration,
   onOpenSourceView,
@@ -74,6 +76,9 @@ export function TopologyView({
   manifestCacheUrl,
   topology,
 }: ViewProps) {
+  const detailFrame = useRef<HTMLDivElement | null>(null);
+  const { width: detailWidth, startDrag: startDetailDrag, reset: resetDetailWidth } =
+    useDetailPanelWidth(detailFrame);
   // The synthesized module root, which `buildModuleViewData` puts in the
   // resource list so every surface finds it through the same lookups.
   const root = viewData.manifest.resources.find((r) => isModuleRootKind(r.kind)) ?? null;
@@ -213,6 +218,7 @@ export function TopologyView({
           onExtractInline,
           onInlineReference,
           onBackgroundClick: onClearSelection,
+          modelIsCurrent,
           onOpenTemplate: openTemplate,
         }
       : null;
@@ -241,9 +247,11 @@ export function TopologyView({
         structuredModel={structuredModel}
       />
       {/* `min-w-0` so an oversized canvas clips rather than pushing the row
-          wider; the floor that keeps the content from being squeezed to nothing
-          is the detail panel's `flex-1` cap, not a width here. */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          wider. Beside a dragged panel its basis is what it keeps while the panel
+          shrinks first. */}
+      <div
+        className={`flex min-w-0 flex-1 flex-col overflow-hidden ${detailWidth === null ? "" : "basis-90"}`}
+      >
         <PreviewNotice />
         {viewModelStatus.state === "ready" && viewModelStatus.model.configurations && onPickConfiguration ? (
           <ConfigurationPicker
@@ -297,10 +305,31 @@ export function TopologyView({
           </RegionErrorBoundary>
         </div>
       </div>
+      <div
+        ref={detailFrame}
+        // Natural width until dragged: it shares the row with the canvas, capped at the
+        // size the panel has always had. Dragged, it is that many pixels where the
+        // row has them. No box while the panel draws nothing (no selection), and none
+        // at phone width, where the panel covers the editor.
+        className={`relative hidden min-w-80 md:has-[>:nth-child(2)]:flex max-md:has-[>:nth-child(2)]:contents ${
+          detailWidth === null ? "max-w-xl flex-1" : "grow-0 shrink-[999] basis-auto"
+        }`}
+        style={detailWidth === null ? undefined : { width: detailWidth }}
+      >
+      <div
+        onPointerDown={startDetailDrag}
+        onDoubleClick={resetDetailWidth}
+        // Overhangs the border on both sides: a 1px hit area is a border, not a handle.
+        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none hover:bg-blue-400/60 max-md:hidden"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the detail panel"
+        data-tooltip="Drag to resize — double-click to reset"
+      />
       <RegionErrorBoundary
         region="detail panel"
         resetKey={selection}
-        className="w-80 flex-none border-l border-zinc-200 dark:border-zinc-800"
+        className="min-w-0 flex-1 border-l border-zinc-200 dark:border-zinc-800"
       >
       <DetailPanel
         selectedResource={selectedResource}
@@ -337,6 +366,7 @@ export function TopologyView({
         }
       />
       </RegionErrorBoundary>
+      </div>
     </div>
   );
 }

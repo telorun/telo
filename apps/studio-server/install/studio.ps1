@@ -33,8 +33,8 @@ function Install-TeloStudioServer {
         return
     }
 
-    $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
-    $arch = switch ($architecture) { 'x64' { 'amd64' } 'arm64' { 'arm64' } default { $architecture } }
+    # The machine's value: a process's own names what it was built for, and RuntimeInformation can answer null.
+    $arch = ([string][Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')).ToLowerInvariant()
     if ($arch -ne 'amd64' -and $arch -ne 'arm64') {
         Stop-Install "no $name for windows-$arch. Builds exist for linux, darwin and windows on amd64 and arm64."
         return

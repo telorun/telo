@@ -4,6 +4,7 @@ import { useState } from "react";
 import { isRecord } from "../../lib/utils";
 import { isRefSentinel } from "@telorun/templating";
 import { refValueText, resolveRefCandidates, type RefResolver } from "./ref-candidates";
+import { ChoiceSelect } from "./choice-select";
 import { ReferenceSelectField } from "./reference-select-field";
 import { ScalarField } from "./scalar-field";
 import type { JsonSchemaProperty, ResolvedResourceOption } from "./types";
@@ -82,9 +83,6 @@ function kindLabel(kind: string, kinds: readonly string[]): string {
   return ambiguous ? kind : own.toLowerCase();
 }
 
-const selectClass =
-  "rounded border border-zinc-300 bg-white px-2 py-1 text-xs outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
-
 interface ValueOrReferenceFieldProps {
   prop: JsonSchemaProperty;
   value: unknown;
@@ -143,45 +141,34 @@ export function ValueOrReferenceField({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
+      <ChoiceSelect
         {...naming}
         value={activeMode}
-        onChange={(e) => {
-          const next = e.target.value;
-          setPendingMode(next || null);
+        onValueChange={(next) => {
+          setPendingMode(next.startsWith(REF_MODE_PREFIX) || next === VALUE_MODE ? next : null);
           if (next.startsWith(REF_MODE_PREFIX)) {
             // A value belongs to the mode being left; a reference already in
             // place is kept, so re-picking the same entry is not a clear.
             if (!isReference) onValueChange(undefined);
             return;
           }
-          if (next === VALUE_MODE || next === "") {
+          if (next === VALUE_MODE) {
             if (isReference) onValueChange(undefined);
             return;
           }
           onValueChange(next);
         }}
         onBlur={onBlur}
-        className={selectClass}
-      >
-        <option value="">Set…</option>
-        {shape?.closed
-          ? shape.options.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))
-          : shape && (
-              <option key={VALUE_MODE} value={VALUE_MODE}>
-                value
-              </option>
-            )}
-        {kinds.map((kind) => (
-          <option key={kind} value={`${REF_MODE_PREFIX}${kind}`}>
-            {kindLabel(kind, kinds)}
-          </option>
-        ))}
-      </select>
+        placeholder="Set…"
+        choices={[
+          ...(shape?.closed
+            ? shape.options.map((option) => ({ value: option, label: option }))
+            : shape
+              ? [{ value: VALUE_MODE, label: "value" }]
+              : []),
+          ...kinds.map((kind) => ({ value: `${REF_MODE_PREFIX}${kind}`, label: kindLabel(kind, kinds) })),
+        ]}
+      />
       {activeKind !== null && (
         <ReferenceSelectField
           prop={prop}

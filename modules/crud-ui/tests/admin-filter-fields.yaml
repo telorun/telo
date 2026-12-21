@@ -1,0 +1,108 @@
+kind: Telo.Application
+metadata:
+  name: CrudUiAdminFilterFieldsTest
+  version: 1.0.0
+  description: |
+    An admin hands its bar `filters.fields`, `presets` and `search` as written:
+    a date range listed beside `*` replaces the two date filters and keeps the
+    rest derived, a bar preset sets the range by a name its presets hold, and an
+    admin writing no `filters` derives every one.
+imports:
+  CrudUi: ../
+  Crud: ../../crud
+  SQLite: ../../sqlite
+  Ui: ../../ui
+  Probe: ../../ui/tests/__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+  due_on: { type: text }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties: { title: { type: string }, dueOn: { type: string, format: date } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref Task
+table: !ref tasksTable
+schemas: { list: !ref Task, create: !ref TaskDraft, update: !ref TaskDraft }
+query:
+  filters:
+    - { property: title, operator: contains }
+    - { property: dueOn, operator: gte }
+    - { property: dueOn, operator: lte }
+  sort: [{ property: title }]
+  search: { properties: [title] }
+---
+kind: CrudUi.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.DateRangePresets
+metadata: { name: periods }
+items:
+  - { name: thisWeek, label: This week, from: { period: week }, to: { period: week } }
+---
+kind: CrudUi.Admin
+metadata: { name: ranged }
+source: !ref tasksSource
+filters:
+  fields:
+    - { kind: Ui.DateRangeFilter, property: dueOn, presets: !ref periods }
+    - "*"
+  presets:
+    - { label: Due this week, values: [{ property: dueOn, value: thisWeek }] }
+  policy: { placement: { kind: Ui.CollapsiblePlacement } }
+---
+kind: CrudUi.Admin
+metadata: { name: derived }
+source: !ref tasksSource
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: ranged
+    invoke: { kind: Probe.Read, source: !ref ranged }
+  - name: derived
+    invoke: { kind: Probe.Read, source: !ref derived }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ranged:
+          fields: !cel "steps.ranged.result.node.fields.map(f, [f.type, f.property, has(f.operator) ? f.operator : ''])"
+          range: !cel "steps.ranged.result.node.fields[0].presets.items.map(i, i.name)"
+          presets: !cel "steps.ranged.result.node.presets.map(p, p.values)"
+          placement: !cel "steps.ranged.result.node.placement.type"
+          searched: !cel "has(steps.ranged.result.node.search)"
+        derived:
+          fields: !cel "steps.derived.result.node.fields.map(f, [f.property, f.operator])"
+          placement: !cel "steps.derived.result.node.placement.type"
+      expected:
+        ranged:
+          fields: [[dateRange, dueOn, ""], [value, title, contains]]
+          range: [thisWeek]
+          presets: [[{ property: dueOn, value: [thisWeek] }]]
+          placement: collapsible
+          searched: true
+        derived:
+          fields: [[title, contains], [dueOn, gte], [dueOn, lte]]
+          placement: above

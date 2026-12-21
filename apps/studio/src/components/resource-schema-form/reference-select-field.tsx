@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "./choice-select";
 import { Box, FileInput, FileOutput } from "lucide-react";
 import { useControlAttributes } from "./field-naming";
 import {
@@ -154,22 +155,16 @@ export function ReferenceSelectField({
           </button>
         )}
         {(hasOptions || canCreate) && (
-          <select
+          <ChoiceSelect
             {...naming}
-            value={selectedKey}
-            onChange={(e) => {
-              const next = e.target.value;
+            // A name no candidate carries shows the placeholder, not a blank trigger.
+            value={options.some((option) => toRefString(option) === selectedKey) ? selectedKey : ""}
+            onValueChange={(next) => {
               // Replacing an inline declaration discards it — the slot is the
               // only place it exists. Confirmed rather than refused, because
               // "clear it first" would mean deleting it to reach the same state.
-              if (inlineKind && !confirmDiscard(inlineKind)) {
-                e.target.value = selectedKey;
-                return;
-              }
-              if (!next) {
-                onValueChange(undefined);
-                return;
-              }
+              // The select is controlled, so a refusal leaves it as it was.
+              if (inlineKind && !confirmDiscard(inlineKind)) return;
               if (next.startsWith(CREATE_REF_OPTION_PREFIX)) {
                 // Reported as a marker, not applied here: creating the resource
                 // and linking it has to be one workspace mutation (see
@@ -182,27 +177,25 @@ export function ReferenceSelectField({
               onValueChange(toRefValue(option));
             }}
             onBlur={onBlur}
-            className="min-w-0 max-w-full rounded border border-zinc-300 bg-white px-2 py-1 text-xs outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:disabled:bg-zinc-800"
-          >
-            <option value="">{selected ? "(change)" : "Set…"}</option>
-            {options.map((option) => {
-              const refValue = toRefString(option);
-              return (
-                <option key={refValue} value={refValue}>
-                  {option.name} ({option.kind})
-                </option>
-              );
-            })}
-            {canCreate && (
-              <optgroup label="Create">
-                {createKinds.map((kind) => (
-                  <option key={kind} value={`${CREATE_REF_OPTION_PREFIX}${kind}`}>
-                    New {kind}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
+            placeholder="Set…"
+            choices={[
+              ...options.map((option) => ({
+                value: toRefString(option),
+                label: `${option.name} (${option.kind})`,
+              })),
+              ...(canCreate
+                ? [
+                    {
+                      label: "Create",
+                      choices: createKinds.map((kind) => ({
+                        value: `${CREATE_REF_OPTION_PREFIX}${kind}`,
+                        label: `New ${kind}`,
+                      })),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         )}
       </div>
       {!hasOptions && !canCreate && !selected && !inlineKind && (

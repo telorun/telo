@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "./choice-select";
 import { TELO_AJV_FORMATS } from "@telorun/analyzer";
 import { useId, useState } from "react";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
@@ -84,8 +85,6 @@ function buildValue(
 const inputBaseClass =
   "rounded border border-zinc-300 bg-white px-2 py-0.5 text-xs outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
 const inputClass = `w-full ${inputBaseClass}`;
-const selectClass =
-  "shrink-0 rounded border border-zinc-300 bg-white px-1 py-0.5 text-xs outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
 const labelClass = "text-xs text-zinc-500 dark:text-zinc-400";
 
 interface FieldSetterProps {
@@ -174,20 +173,13 @@ function FormatSelect({ schema, setField, onBlur }: FieldSetterProps) {
       <label htmlFor={id} className={labelClass}>
         format
       </label>
-      <select
+      <ChoiceSelect
         id={id}
         value={current}
-        onChange={(e) => setField("format", e.target.value === "" ? undefined : e.target.value)}
+        onValueChange={(next) => setField("format", next === "" ? undefined : next)}
         onBlur={onBlur}
-        className={selectClass}
-      >
-        <option value="">(none)</option>
-        {names.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
+        choices={[{ value: "", label: "(none)" }, ...names.map((name) => ({ value: name, label: name }))]}
+      />
     </div>
   );
 }
@@ -305,18 +297,13 @@ function ArrayItemsConfig({ schema, setField, onBlur }: FieldSetterProps) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className={labelClass}>items type</span>
-      <select aria-label="items type"
+      <ChoiceSelect
+        aria-label="items type"
         value={itemType}
-        onChange={(e) => setField("items", { type: e.target.value })}
+        onValueChange={(next) => setField("items", { type: next })}
         onBlur={onBlur}
-        className={selectClass}
-      >
-        {PROPERTY_TYPES.map((t) => (
-          <option key={t} value={t}>
-            {t}
-          </option>
-        ))}
-      </select>
+        choices={PROPERTY_TYPES.map((t) => ({ value: t, label: t }))}
+      />
     </div>
   );
 }
@@ -444,19 +431,13 @@ export function JsonSchemaField({ value, onValueChange, onBlur }: JsonSchemaFiel
                 onBlur={onBlur}
                 className={`min-w-0 flex-1 ${inputBaseClass}`}
               />
-              <select
+              <ChoiceSelect
                 aria-label="Property type"
                 value={propType}
-                onChange={(e) => changeType(index, e.target.value)}
+                onValueChange={(next) => changeType(index, next)}
                 onBlur={onBlur}
-                className={selectClass}
-              >
-                {PROPERTY_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                choices={PROPERTY_TYPES.map((t) => ({ value: t, label: t }))}
+              />
               <label className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <input
                   type="checkbox"

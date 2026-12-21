@@ -323,13 +323,13 @@ button[data-telo-part="range-preset"] { justify-content: flex-start; height: var
 [data-telo-part="date-range"] { gap: var(--telo-space-sm) var(--telo-space-md); }
 [data-telo-part="date-range"] > [data-telo-part="label"] { color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
 [data-telo-part="range-calendar"] { gap: var(--telo-space-sm); }
-[data-telo-part="range-calendar-header"] { gap: var(--telo-space-sm); padding-bottom: var(--telo-space-xs); }
-:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]) { width: var(--ui-react-h); height: var(--ui-react-h); padding: 0; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-radix-input); color: var(--telo-color-text); box-shadow: var(--ui-react-radix-raised); }
+[data-telo-part="range-calendar-header"] { gap: var(--telo-space-xs); padding-bottom: var(--telo-space-xs); }
+:is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]) { width: calc(var(--ui-react-h) * 0.875); height: calc(var(--ui-react-h) * 0.875); padding: 0; border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--ui-react-radix-input); color: var(--telo-color-text); box-shadow: var(--ui-react-radix-raised); }
 :is([data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]):hover { background: var(--ui-react-radix-fill); }
-:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]) { height: var(--ui-react-h); padding: 0 var(--telo-space-xs); border: 0; border-radius: var(--telo-radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--telo-font-size-lg); font-weight: 600; }
+:is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]) { height: var(--ui-react-h); padding: 0 var(--telo-space-xs); border: 0; border-radius: var(--telo-radius-sm); background: transparent; color: inherit; font: inherit; font-size: var(--telo-font-size-md); font-weight: 600; }
 :is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"]):hover { background: var(--ui-react-radix-fill); }
 :is([data-telo-part="range-calendar-month-select"], [data-telo-part="range-calendar-year-select"], [data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"]):focus-visible { outline: none; box-shadow: var(--ui-react-radix-focus); }
-[data-telo-part="range-calendar-year-select"] { width: calc(var(--ui-react-h) * 2.25); -moz-appearance: textfield; appearance: textfield; }
+[data-telo-part="range-calendar-year-select"] { width: calc(var(--ui-react-h) * 1.75); -moz-appearance: textfield; appearance: textfield; }
 [data-telo-part="range-calendar-year-select"]::-webkit-inner-spin-button, [data-telo-part="range-calendar-year-select"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 [data-telo-part="range-calendar-months"] { gap: calc(var(--ui-react-h) * 0.0625); }
 [data-telo-part="range-calendar-month-option"] { height: var(--ui-react-h); border-color: transparent; background: transparent; font-weight: 400; }
@@ -339,7 +339,7 @@ button[data-telo-part="range-preset"] { justify-content: flex-start; height: var
 [data-telo-part="range-calendar-title"] { font-weight: 600; text-align: center; }
 [data-telo-part="range-calendar-grid"] { font-variant-numeric: tabular-nums; }
 [data-telo-part="range-calendar-weekday"] { padding: var(--telo-space-xs) 0; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); font-weight: 500; }
-:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { height: calc(var(--ui-react-h) * 1.125); border-bottom: 1px solid color-mix(in srgb, var(--telo-color-border) 60%, transparent); font-variant-numeric: tabular-nums; outline: none; }
+:is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]) { height: var(--ui-react-h); border-bottom: 1px solid color-mix(in srgb, var(--telo-color-border) 60%, transparent); font-variant-numeric: tabular-nums; outline: none; }
 [data-telo-part="range-calendar-week"] { border-inline-end: 1px solid var(--telo-color-border); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
 :is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]):hover { background-color: var(--ui-react-radix-fill); }
 :is([data-telo-part="range-calendar-day"], [data-telo-part="range-calendar-week"]):focus-visible { box-shadow: inset var(--ui-react-radix-focus); }
@@ -348,7 +348,7 @@ button[data-telo-part="range-preset"] { justify-content: flex-start; height: var
 [data-telo-part="range-calendar-day"][data-edge="start"] { border-start-start-radius: var(--telo-radius-md); border-end-start-radius: var(--telo-radius-md); }
 [data-telo-part="range-calendar-day"][data-edge="end"] { border-start-end-radius: var(--telo-radius-md); border-end-end-radius: var(--telo-radius-md); }
 [data-telo-part="range-calendar-day"][data-edge="both"] { border-radius: var(--telo-radius-md); }
-[data-telo-part="range-calendar-day"][data-today="true"] { background-image: radial-gradient(circle calc(var(--ui-react-h) * 0.525) at 50% 50%, var(--telo-color-surface) calc(var(--ui-react-h) * 0.465), var(--telo-color-border) calc(var(--ui-react-h) * 0.485), var(--telo-color-border) calc(var(--ui-react-h) * 0.51), transparent calc(var(--ui-react-h) * 0.525)); color: var(--telo-color-text); font-weight: 700; }
+[data-telo-part="range-calendar-day"][data-today="true"] { background-image: radial-gradient(circle calc(var(--ui-react-h) * 0.47) at 50% 50%, var(--telo-color-surface) calc(var(--ui-react-h) * 0.415), var(--telo-color-border) calc(var(--ui-react-h) * 0.43), var(--telo-color-border) calc(var(--ui-react-h) * 0.455), transparent calc(var(--ui-react-h) * 0.47)); color: var(--telo-color-text); font-weight: 700; }
 
 /* Toggle groups: a segmented control on a filled track. */
 [data-telo-part="filters-presets"], [data-telo-part="filter-options"], [data-telo-part="options"] { gap: calc(var(--ui-react-h) * 0.0625); padding: calc(var(--ui-react-h) * 0.09375); border-radius: var(--telo-radius-md); background: var(--ui-react-radix-fill); }

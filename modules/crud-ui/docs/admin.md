@@ -7,7 +7,7 @@ a confirmed delete on every record.
 | Field | | |
 | --- | --- | --- |
 | `source` | required | a `CrudUi.CollectionSource`: the [`Crud.Collection`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/), the `basePath` its [`Crud.Api`](https://hub.telo.run/module/oci/ghcr.io/telorun/crud/) is served at, and the `relations` showing each related record |
-| `filters` | optional | how the filter bar behaves — a [filter policy](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `placement` (which carries `show`, `controls` and `summary`), `apply`, `state` |
+| `filters` | optional | the filter bar's [`fields`, `search`, `presets` and `policy`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), each as on `Ui.Filters` |
 | `create` | optional | the create button — a [press](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): `to`, usually an opened page of a new record, and `label` (defaults to `create`); over `values`, the property values a layout's create gesture proposes |
 | `edit` | optional | the edit button of each record — a press: `to`, usually an opened page of that record over `row`, and `label` (defaults to `edit`) |
 | `size` | optional | the control step (`xs` to `xl`) of the listing and its filter bar, a `Ui.Size`; omitted, the application's |
@@ -66,6 +66,26 @@ mounts:
   - { path: /admin, mount: !ref admin }
 ```
 
+## Filters
+
+With no `filters.fields`, the bar draws one control per filter the collection
+accepts. To draw one of them differently and keep the rest derived, list it
+beside `"*"`, which stands for every filter no other entry covers:
+
+```yaml
+kind: CrudUi.Admin
+metadata: { name: taskScreen }
+source: !ref tasksSource
+filters:
+  fields:
+    - { kind: Ui.DateRangeFilter, property: dueOn }
+    - "*"
+```
+
+The date range covers the `gte` and `lte` filters of `dueOn`, so they are not
+drawn a second time, and a filter added to the collection later still appears.
+A list without `"*"` draws only what it names.
+
 ## Related records
 
 A property the collection relates to another collection (`posts.authorId` →
@@ -107,8 +127,9 @@ kind: CrudUi.Admin
 metadata: { name: taskScreen }
 source: !ref tasksSource
 filters:
-  placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
-  state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+  policy:
+    placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
+    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
 create:
   to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: end } }
 edit:
@@ -129,7 +150,11 @@ compact:
   content: { type: value, value: !cel "row.text" }
 ```
 
-- `filters` is the bar's whole policy, handed to it as written: `show`, `controls` and `summary` are written on its `placement`. Writing neither `fields` nor `search`, the bar searches when the collection declares `query.search`, with `state.fields` able to list `search`.
+- `filters` is handed to the bar key by key, as written: `fields`, `search`,
+  `presets` and `policy`. `show`, `controls` and `summary` are written on
+  `policy.placement`. See [Filters](#filters).
+- An application written with `filters.placement`, `filters.apply` or
+  `filters.state` loads: `telo migrate` moves them under `filters.policy`.
 - `create` and `edit` are presses handed to the listing whole: the create
   button and each record's edit button open the pages they name, in the surface
   they name. See [Create and edit pages](#create-and-edit-pages).
@@ -321,8 +346,8 @@ policy:
 content: { type: composite, ref: !ref taskListing }
 ```
 
-placed as `{ type: composite, ref: !ref taskFilters }`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds `policy` when `filters` is
-written; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
+placed as `{ type: composite, ref: !ref taskFilters }`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds what `filters`
+writes; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
 are written. The pages are yours either way. The two produce the same page, node for node — every member is on the
 wire either way, a default where nothing was written. The listing's `model` is
 the `list` shape and the bar reads the collection's `model`, so the bar can
@@ -330,14 +355,11 @@ filter by a property no column shows.
 
 ## Ejecting
 
-How the bar behaves, where the pages open and how the records are drawn need no
-eject — those are the keys above. When the screen needs something
-`CrudUi.Admin` has no field for — a row style, a page size, fixed filters, row
-actions, an empty state, fewer filters, a filter that is pinned, has a default
-or a control of its own, offers only the values present, presets — replace it with the listing above and
-edit that. A bar showing fewer filters lists them under `fields`, each a pair
-the collection declares, and that is where `pinned`, `control`, `values` and
-`default` are written; `presets` sit beside it. Import `ui` under an alias
+What the bar draws and how it behaves, where the pages open and how the records
+are drawn need no eject — those are the keys above. When the screen needs
+something `CrudUi.Admin` has no field for — a row style, a page size, fixed
+filters, row actions, an empty state — replace it with the listing above and
+edit that. Import `ui` under an alias
 (`Ui`) to write the kinds, and change the page's node from the `CrudUi.Admin` to
 `{ type: composite, ref: !ref taskFilters }`. Nothing else moves: the routes,
 the collection, the source and the renderer are the same.

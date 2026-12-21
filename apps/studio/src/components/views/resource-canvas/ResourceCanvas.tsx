@@ -22,7 +22,8 @@ import {
   toRefString,
   toRefValue,
 } from "../../resource-schema-form/ref-candidates";
-import { getCelEvalMode } from "../../resource-schema-form/cel-utils";
+import { ChoiceSelect } from "../../resource-schema-form/choice-select";
+import { getCelEvalMode, type CelEvalMode } from "../../resource-schema-form/cel-utils";
 import { fieldDiagnosticsUnder, SeverityDot } from "../../resource-schema-form/field-diagnostics";
 import { childControlIdOf, FieldIdPrefixProvider } from "../../resource-schema-form/field-naming";
 import { orderedFields } from "../../resource-schema-form/field-order";
@@ -49,6 +50,8 @@ import { discoverBindings } from "./bindings";
 interface ResourceCanvasProps {
   resource: ParsedResource;
   schema: Record<string, unknown>;
+  /** The CEL mode the resource's kind gives every field it does not annotate. */
+  rootCelEval?: CelEvalMode | null;
   /** Answers a field typed by what a sibling reference names. */
   schemas?: ModuleSchemas;
   resolvedResources: ResolvedResourceOption[];
@@ -122,6 +125,7 @@ export function ResourceCanvas(props: ResourceCanvasProps) {
 function ResourceForm({
   resource,
   schema,
+  rootCelEval,
   schemas,
   resolvedResources,
   typeKinds,
@@ -348,12 +352,10 @@ function ResourceForm({
             <span className="text-xs text-zinc-400 dark:text-zinc-600">No entries.</span>
           )}
         </div>
-        <select
+        <ChoiceSelect
           aria-label="Add entry"
           value=""
-          onChange={(e) => {
-            const v = e.target.value;
-            if (!v) return;
+          onValueChange={(v) => {
             if (v.startsWith(CREATE_REF_OPTION_PREFIX)) {
               const createKind = v.slice(CREATE_REF_OPTION_PREFIX.length);
               createAndLink(createKind, (newName) =>
@@ -369,26 +371,23 @@ function ResourceForm({
             commitAt(descriptor.fieldPath, [...entries, toRefValue(option)]);
           }}
           disabled={candidates.length === 0 && createKinds.length === 0}
-          className="self-start rounded border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 disabled:cursor-not-allowed disabled:bg-zinc-100 dark:disabled:bg-zinc-800"
-        >
-          <option value="">
-            {candidates.length === 0 && createKinds.length === 0 ? "(no candidates)" : "+ Add…"}
-          </option>
-          {candidates.map((c) => (
-            <option key={toRefString(c)} value={toRefString(c)}>
-              {c.name} ({c.kind})
-            </option>
-          ))}
-          {createKinds.length > 0 && (
-            <optgroup label="Create">
-              {createKinds.map((k) => (
-                <option key={k} value={`${CREATE_REF_OPTION_PREFIX}${k}`}>
-                  New {k}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
+          className="self-start"
+          placeholder={candidates.length === 0 && createKinds.length === 0 ? "(no candidates)" : "+ Add…"}
+          choices={[
+            ...candidates.map((c) => ({ value: toRefString(c), label: `${c.name} (${c.kind})` })),
+            ...(createKinds.length > 0
+              ? [
+                  {
+                    label: "Create",
+                    choices: createKinds.map((k) => ({
+                      value: `${CREATE_REF_OPTION_PREFIX}${k}`,
+                      label: `New ${k}`,
+                    })),
+                  },
+                ]
+              : []),
+          ]}
+        />
       </div>
     );
   }
@@ -455,11 +454,10 @@ function ResourceForm({
                   className="w-28 rounded border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                 />
               )}
-              <select
+              <ChoiceSelect
                 aria-label={`${refFieldName} reference`}
                 value={candidate ? toRefString(candidate) : ""}
-                onChange={(e) => {
-                  const v = e.target.value;
+                onValueChange={(v) => {
                   if (!v) {
                     updateEntry(index, { [refFieldName]: undefined });
                     return;
@@ -469,17 +467,12 @@ function ResourceForm({
                   updateEntry(index, { [refFieldName]: toRefValue(option) });
                 }}
                 disabled={candidates.length === 0}
-                className="flex-1 rounded border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 disabled:cursor-not-allowed disabled:bg-zinc-100 dark:disabled:bg-zinc-800"
-              >
-                <option value="">
-                  {candidates.length === 0 ? "(no candidates)" : "(select)"}
-                </option>
-                {candidates.map((c) => (
-                  <option key={toRefString(c)} value={toRefString(c)}>
-                    {c.name} ({c.kind})
-                  </option>
-                ))}
-              </select>
+                className="flex-1"
+                choices={[
+                  { value: "", label: candidates.length === 0 ? "(no candidates)" : "(select)" },
+                  ...candidates.map((c) => ({ value: toRefString(c), label: `${c.name} (${c.kind})` })),
+                ]}
+              />
               {name && (
                 <button
                   type="button"
@@ -573,7 +566,7 @@ function ResourceForm({
               />
             );
             const labelText = typeof field.prop.title === "string" ? field.prop.title : name;
-            const fieldOwnsLabel = ownsLabel(field.prop, getCelEvalMode(field.prop));
+            const fieldOwnsLabel = ownsLabel(field.prop, getCelEvalMode(field.prop, rootCelEval));
             const label =
               fieldOwnsLabel ? null : (
                 <div className="flex items-center gap-1">
@@ -604,6 +597,7 @@ function ResourceForm({
                   onValueChange={(next) => setTopField(name, next)}
                   onErrorChange={onErrorChange}
                   celTarget={celTarget}
+                  rootCelEval={rootCelEval}
                   resolvedResources={resolvedResources}
                   onSelectResource={onSelectResource}
                   fieldDiagnostics={fieldDiagnostics}

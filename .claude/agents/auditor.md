@@ -2,7 +2,7 @@
 name: auditor
 description: Read-only code review of whatever scope it is handed — a working-tree diff, a branch's diff, a fix diff, a package, a set of files — on fresh context. Judges soundness against Telo's core goals and any stated intent, reports findings with severity, and never edits or commits.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 effort: high
 ---
 

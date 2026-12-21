@@ -92,6 +92,23 @@ fields:
 No operator is implied by a property's type: the collection declares it, or
 the field does.
 
+### Every other filter — `*`
+
+An entry written `"*"` stands for every filter the collection accepts that no
+other entry covers, in the order the collection declares them:
+
+```yaml
+fields:
+  - { kind: Ui.DateRangeFilter, property: dueOn, presets: !ref reportingPeriods }
+  - "*"
+```
+
+A pair another entry lists is covered, and so are the `gt`, `gte`, `lt` and
+`lte` filters of a property a filter kind filters. A bar holding `*` keeps the
+search the collection declares, as a bar with no `fields` does, and a filter
+added to the collection later appears in it. `*` written twice is
+`UI_FILTER_DUPLICATE`.
+
 ### Filter kinds
 
 An entry may instead be a [filter kind](filter-kinds.md), `!ref` or inline — a
@@ -108,7 +125,7 @@ fields:
 A filter kind owns its property's comparisons: beside it no other filter kind,
 and no `gt`, `gte`, `lt` or `lte` field, filters that property. Other operators
 on it — `absent` above — stay legal. Every pair a filter kind sends must be one
-the collection accepts. A bar with `fields` left out shows plain filters only.
+the collection accepts. A bar with `fields` left out shows plain filters only, and so does what `*` stands for.
 
 A date range is kept under `<property>.range`: in the address as
 `_telo.f.<key>.<property>.range`, spelled as the name of a preset (`thisWeek`)

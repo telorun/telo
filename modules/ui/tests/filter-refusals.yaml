@@ -130,7 +130,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.LocalStore/storeKey: / must NOT have additional properties ('key' is not allowed)"
     - code: INVALID_REFERENCE
-      message: "Ui.Filters/searchOperator: the value at 'fields[0]' is not one this slot accepts. It takes Property and operator — an object; !ref <name> naming a resource of a kind extending Ui.Filter"
+      message: "Ui.Filters/searchOperator: the value at 'fields[0]' is not one this slot accepts. It takes Property and operator — an object; Every other filter — the value \"*\""
     - code: SCHEMA_VIOLATION
       message: "Ui.Filters/policyShow: /policy must NOT have additional properties ('show' is not allowed)"
     - code: SCHEMA_VIOLATION

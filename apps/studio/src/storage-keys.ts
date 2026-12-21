@@ -28,6 +28,8 @@ export const LOCAL_KEYS = {
   colorMode: "telo-studio:color-mode",
   /** Whether the explorer sidebar is collapsed to a rail: `"true"` or absent. */
   sidebarCollapsed: "telo-studio:sidebar-collapsed:v1",
+  /** The width in px the user dragged the topology's detail panel to; absent while it keeps its natural one. */
+  detailPanelWidth: "telo-studio:detail-panel-width:v1",
   previewNoticeDismissed: "telo-studio:preview-notice-dismissed:v1",
   agentSettings: "telo-studio:agent:settings:v1",
   /** The last catalog of telo versions read from the engine registry, for

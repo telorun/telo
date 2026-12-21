@@ -2,6 +2,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseOption, optionNames } from "../../test-support/choice-select";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { isValueOrReferenceSlot, ValueOrReferenceField } from "./value-or-reference-field";
 import type { JsonSchemaProperty, ResolvedResourceOption } from "./types";
@@ -73,31 +74,30 @@ describe("isValueOrReferenceSlot", () => {
 });
 
 describe("a closed value branch", () => {
-  it("offers the value vocabulary plus one entry per accepted kind", () => {
+  it("offers the value vocabulary plus one entry per accepted kind", async () => {
     render(<Harness />);
-    const options = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(options).toEqual(["Set…", "text", "uuid", "bigint", "enum"]);
+    expect(await optionNames(screen.getByRole("combobox"))).toEqual(["text", "uuid", "bigint", "enum"]);
   });
 
   it("writes the scalar and shows no picker", async () => {
     render(<Harness />);
-    await userEvent.selectOptions(screen.getByRole("combobox"), "text");
+    await chooseOption(screen.getByRole("combobox"), "text");
     expect(screen.getByTestId("written").textContent).toBe('"text"');
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
 
   it("swaps to the reference picker on the kind entry, writing nothing yet", async () => {
     render(<Harness />);
-    await userEvent.selectOptions(screen.getByRole("combobox"), "::ref:Postgres.Enum");
+    await chooseOption(screen.getByRole("combobox"), "enum");
     expect(screen.getByTestId("written").textContent).toBe("null");
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
   });
 
   it("writes a `!ref` sentinel once a target is picked", async () => {
     render(<Harness />);
-    await userEvent.selectOptions(screen.getByRole("combobox"), "::ref:Postgres.Enum");
+    await chooseOption(screen.getByRole("combobox"), "enum");
     const [, picker] = screen.getAllByRole("combobox");
-    await userEvent.selectOptions(picker, "Postgres.Enum.messageRole");
+    await chooseOption(picker, /^messageRole/);
     expect(JSON.parse(screen.getByTestId("written").textContent!)).toEqual(
       makeTaggedSentinel("ref", "messageRole"),
     );
@@ -105,15 +105,15 @@ describe("a closed value branch", () => {
 
   it("reads the mode back from an existing reference", () => {
     render(<Harness initial={makeTaggedSentinel("ref", "messageRole")} />);
-    const [mode] = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    expect(mode.value).toBe("::ref:Postgres.Enum");
+    const [mode] = screen.getAllByRole("combobox");
+    expect(mode).toHaveTextContent("enum");
     expect(screen.getAllByRole("combobox")).toHaveLength(2);
   });
 
   it("reads the mode back from an existing scalar", () => {
     render(<Harness initial="uuid" />);
-    const [mode] = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    expect(mode.value).toBe("uuid");
+    const [mode] = screen.getAllByRole("combobox");
+    expect(mode).toHaveTextContent("uuid");
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
 });
@@ -121,13 +121,8 @@ describe("a closed value branch", () => {
 describe("an open value branch", () => {
   it("offers one `value` entry and renders a scalar input for it", async () => {
     render(<Harness prop={openType} />);
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Set…",
-      "value",
-      "enum",
-      "domain",
-    ]);
-    await userEvent.selectOptions(screen.getByRole("combobox"), "::value");
+    expect(await optionNames(screen.getByRole("combobox"))).toEqual(["value", "enum", "domain"]);
+    await chooseOption(screen.getByRole("combobox"), "value");
     await userEvent.type(screen.getByRole("textbox"), "citext");
     expect(screen.getByTestId("written").textContent).toBe('"citext"');
   });
@@ -136,7 +131,7 @@ describe("an open value branch", () => {
 describe("a multi-kind reference branch", () => {
   it("reads the kind off the reference rather than assuming the first", () => {
     render(<Harness prop={openType} initial={makeTaggedSentinel("ref", "emailAddress")} />);
-    const [mode] = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    expect(mode.value).toBe("::ref:Postgres.Domain");
+    const [mode] = screen.getAllByRole("combobox");
+    expect(mode).toHaveTextContent("domain");
   });
 });

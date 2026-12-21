@@ -1,3 +1,4 @@
+import { ChoiceSelect } from "./choice-select";
 import { useState } from "react";
 import { useControlAttributes } from "./field-naming";
 import { isRecord } from "../../lib/utils";
@@ -21,9 +22,6 @@ interface TypeFieldProps {
 }
 
 type Mode = "reference" | "inline";
-
-const selectClass =
-  "rounded border border-zinc-300 bg-white px-2 py-1 text-xs outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400";
 
 /** A field that accepts either a named type reference (`x-telo-ref`) or an inline
  *  type resource. Wraps the reference picker and an inline editor behind a mode
@@ -96,20 +94,16 @@ export function TypeField({
         </span>
       ) : (
         <div className="flex flex-col gap-2">
-          <select
+          <ChoiceSelect
             {...naming}
             value={selectedKind ?? ""}
-            onChange={(e) => onValueChange(e.target.value ? { kind: e.target.value } : undefined)}
+            onValueChange={(next) => onValueChange(next ? { kind: next } : undefined)}
             onBlur={onBlur}
-            className={selectClass}
-          >
-            <option value="">Select type kind…</option>
-            {typeKinds.map((k) => (
-              <option key={k.kind} value={k.kind}>
-                {k.kind}
-              </option>
-            ))}
-          </select>
+            choices={[
+              { value: "", label: "Select type kind…" },
+              ...typeKinds.map((k) => ({ value: k.kind, label: k.kind })),
+            ]}
+          />
           {selectedKind && selectedSchema && (
             <div className="rounded border border-zinc-200 p-2 dark:border-zinc-700">
               <ResourceSchemaForm

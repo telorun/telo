@@ -32,7 +32,10 @@ interface FieldConfig {
   default?: unknown;
 }
 
-/** A `fields` entry: a property and operator, or a filter kind's instance. */
+/** The entry standing for every accepted filter no other entry covers. */
+const OTHER_FILTERS = "*";
+
+/** A `fields` entry: a property and operator, a filter kind's instance, or `*`. */
 type ListedEntry = FieldConfig | unknown;
 
 /** Whether a `fields` entry is a property and operator rather than a filter kind. */
@@ -195,8 +198,8 @@ function kindSpec(answer: FilterAnswer | undefined, query: AcceptedQuery, at: st
   return answer.spec;
 }
 
-/** The filters a bar shows: the ones listed, or every one the collection
- *  accepts, in the order it declares them. The collection's own guards hold
+/** The filters a bar shows: the ones listed — `*` standing for every other one
+ *  the collection accepts — or every one, in the order it declares them. The collection's own guards hold
  *  every accepted filter to its model, so a filter it accepts names a declared
  *  property with an operator that fits it. */
 export function filterFields(
@@ -224,8 +227,23 @@ export function filterFields(
     };
   };
   if (!listed) return query.filters.map((filter) => field(filter, undefined));
+  const rest = listed.indexOf(OTHER_FILTERS);
+  if (listed.lastIndexOf(OTHER_FILTERS) !== rest) {
+    throw new RuntimeError(
+      "ERR_UI_FILTER_DUPLICATE",
+      `${owner}: 'fields[${listed.lastIndexOf(OTHER_FILTERS)}]' writes '*' a second time. It already stands for every other filter: remove one of the two.`,
+    );
+  }
+  // A pair another entry lists is covered, and so are the comparisons of a property a filter kind filters.
+  const covered = ({ property, operator }: Claim): boolean =>
+    listed.some((entry, index) =>
+      isPlainEntry(entry)
+        ? entry.property === property && entry.operator === operator
+        : entry !== OTHER_FILTERS && operator !== undefined && COMPARISONS.includes(operator) && choices.answers?.get(index)?.property === property,
+    );
   const claims: Claim[] = [];
-  return listed.map((entry, index) => {
+  return listed.flatMap((entry, index) => {
+    if (entry === OTHER_FILTERS) return query.filters.filter((filter) => !covered(filter)).map((filter) => field(filter, undefined));
     const at = `${owner}: 'fields[${index}]'`;
     const claim: Claim = isPlainEntry(entry)
       ? { property: entry.property, operator: entry.operator }
@@ -291,10 +309,10 @@ export function filterFields(
   });
 }
 
-/** Whether the bar has a search: it wrote one, or it left `fields` and
- *  `search` out over a collection declaring one. */
+/** Whether the bar has a search: it wrote one, or, over a collection declaring
+ *  one, it left `fields` out or wrote `*` in it. */
 export const barSearches = (search: SearchConfig | undefined | null, listed: ListedEntry[] | undefined | null, query: AcceptedQuery): boolean =>
-  search != null || (!listed && query.search !== undefined);
+  search != null || ((!listed || listed.includes(OTHER_FILTERS)) && query.search !== undefined);
 
 /** The presets as a renderer receives them, each value a list. */
 export function filterPresets(
@@ -322,7 +340,7 @@ export function filterPresets(
       if (!shown) {
         throw new RuntimeError(
           "ERR_UI_FILTER_PRESET_UNKNOWN_FILTER",
-          `${owner}: 'presets[${index}]' sets a property and operator the bar does not show ('${operator}' on '${property}'). Name a pair listed under 'fields', or one the collection accepts when 'fields' is left out.`,
+          `${owner}: 'presets[${index}]' sets a property and operator the bar does not show ('${operator}' on '${property}'). Name a pair listed under 'fields', or one the collection accepts when 'fields' is left out. A '*' entry also shows every accepted pair no other entry covers.`,
         );
       }
       const held = heldValues(shown.schema, operator, value);
@@ -379,6 +397,7 @@ class Filters implements ResourceInstance {
     const overrides = new Map<number, OptionSourceSpec>();
     const answers = new Map<number, FilterAnswer>();
     for (const [index, entry] of (this.resource.fields ?? []).entries()) {
+      if (entry === OTHER_FILTERS) continue;
       if (!isPlainEntry(entry)) {
         const filter = this.ctx.resolveRef(entry, isFilter, () => `'fields[${index}]' of ${owner}`, "Ui.Filter");
         const presetValues = kindPresetValues(this.resource.presets, () => this.declaredProperty(index, owner));
