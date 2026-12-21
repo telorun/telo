@@ -38,6 +38,26 @@ baseUrl: http://localhost:11434/v1
 | `baseUrl` | string | no (`https://api.openai.com/v1`) | The endpoint — OpenAI's, Azure's, a gateway's or a self-hosted server's. |
 | `timeout` | integer ≥ 1 | no (`600000`) | Milliseconds a call may take. |
 | `headers` | map | no | Headers added to every call (an organization or project id, a gateway's own). |
+| `proxy` | object or null | no | HTTP proxy every call goes by: `url`, `username`, `password`, `noProxy`, `tls`; see `Http.Client`. Omitted or null, calls go direct. |
+| `tls` | object | no | TLS towards the endpoint: a private CA or a client certificate. |
+
+## Behind a proxy
+
+```yaml
+kind: OpenAI.Client
+metadata: { name: proxied }
+proxy:
+  url: http://proxy.acme.internal:3128
+  username: acme
+  password: !cel "secrets.proxyPassword"
+credential:
+  kind: Http.BearerToken
+  token: !cel "secrets.openaiApiKey"
+```
+
+A proxy that refuses the sign-in (407) or the host (403) is
+`ERR_MODEL_REQUEST_REJECTED`; any other proxy failure is `ERR_MODEL_UNREACHABLE`.
+The message names the proxy.
 
 ## Why the timeout is ten minutes
 

@@ -23,8 +23,10 @@ const findings = (diagnostics: AnalysisDiagnostic[]) =>
 describe("withheld context nodes", () => {
   it("refuses every read of a withheld binding or member, naming who withholds it", async () => {
     expect(findings(await analysis("telo.yaml"))).toEqual([
-      // The box's own regions: a binding, and a member beneath a typed one.
+      // The box's own regions: a binding — at a field evaluated at creation
+      // too — and a member beneath a typed one.
       "CEL_UNKNOWN_FIELD note: Kinds.Box/box: !cel: 'request.principal' is not available here: a box knows no principal.",
+      "CEL_UNKNOWN_IDENTIFIER caption: Kinds.Box/box: !cel: 'request' is not available here: a box is drawn once, with no request.",
       "CEL_UNKNOWN_IDENTIFIER parts[0].when: Kinds.Box/box: !cel: 'request' is not available here — Kinds.Box/box withholds it: a box is drawn once, with no request.",
       // A guarded read through the referrer is refused all the same, and an
       // inline holder is named as one; the part placed in the page reads freely.

@@ -1,0 +1,3 @@
+units:
+  modules/openai: Added
+body: Openai models take an Http.Proxy and Http.Tls through their http-client.

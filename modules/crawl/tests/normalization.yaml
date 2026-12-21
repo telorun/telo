@@ -8,14 +8,24 @@ metadata:
     page under a crawler's own Url.Normalize and two pages without it.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Queue: ../../queue-sqlite
   SQLite: ../../sqlite
-  KvMemory: ../../kv-store-memory
   Url: ../../url
   Server: ../../http-server
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
+  - !ref Stack.stack
+  - !ref namedSchema
   - !ref appSchema
   - !ref test
 ---
@@ -23,75 +33,99 @@ kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
 ---
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
----
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable]
----
-kind: CrawlQueue.Queue
-metadata: { name: plainFrontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: plainFrontier
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
----
-kind: CrawlQueue.Queue
-metadata: { name: namedFrontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: namedFrontier
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
----
-kind: KvMemory.Store
-metadata: { name: state }
----
-kind: Telo.Sequence
-metadata: { name: record }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [url]
-    properties: { url: { type: string } }
-steps: []
+tables: []
 ---
 kind: Crawl.Crawler
 metadata: { name: plain }
-frontier: !ref plainFrontier
-state: !ref state
+name: plain
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot/1.0
-seeds:
-  urls:
-    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
 politeness: { delay: 0s }
-handler: !ref record
-inputs: { url: !cel "string(page.url)" }
 timeout: 10s
 retry: { attempts: 0 }
 ---
-kind: Crawl.Crawler
-metadata: { name: named }
-frontier: !ref namedFrontier
-state: !ref state
-userAgent: TestBot/1.0
+kind: Crawl.Site
+metadata: { name: plainSite }
+crawler: !ref plain
+name: local
 seeds:
   urls:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: plainCrawl }
+crawler: !ref plain
+---
+kind: Crawl.Crawler
+metadata: { name: named }
+name: named
+frontier: !ref namedFrontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot/1.0
 politeness: { delay: 0s }
 normalize: { kind: Url.Normalize, query: { remove: ["^utm_"] } }
-handler: !ref record
-inputs: { url: !cel "string(page.url)" }
 timeout: 10s
 retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: namedSite }
+crawler: !ref named
+name: local
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: namedCrawl }
+crawler: !ref named
+---
+# The second crawler's own frontier, in the shared database.
+kind: Queue.Table
+metadata: { name: namedTable }
+table: named_frontier
+---
+kind: SQLite.Schema
+metadata: { name: namedSchema }
+connection: !ref Stack.db
+tables: [!ref namedTable]
+ledger: named_schema_versions
+---
+kind: Queue.Queue
+metadata: { name: namedFrontier }
+connection: !ref Stack.db
+schema: !ref namedSchema
+table: !ref namedTable
+name: named
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -121,33 +155,21 @@ targets:
   - !ref siteServer
 steps:
   - name: plain
-    invoke: !ref plain
+    invoke: !ref plainCrawl
+    inputs: { name: local }
   - name: named
-    invoke: !ref named
+    invoke: !ref namedCrawl
+    inputs: { name: local }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        plain: !cel "steps.plain.result"
-        named: !cel "steps.named.result"
-      expected:
-        plain:
-          run: default
-          handled: 4
-          unchanged: 0
-          skipped: 0
-          disallowed: 0
-          httpError: 0
-          limited: 0
-          failed: 0
-          redirected: 0
-        named:
-          run: default
-          handled: 3
-          unchanged: 0
-          skipped: 0
-          disallowed: 0
-          httpError: 0
-          limited: 0
-          failed: 0
-          redirected: 0
+        plain: !cel "[steps.plain.result.handled, steps.plain.result.crawled]"
+        named: !cel "[steps.named.result.handled, steps.named.result.crawled]"
+      expected: { plain: [4, 4], named: [3, 3] }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

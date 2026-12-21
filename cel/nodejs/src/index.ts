@@ -379,12 +379,18 @@ export type {
 
 export {
   celAll,
+  celAllPairs,
   celExists,
   celExistsOne,
+  celExistsOnePairs,
+  celExistsPairs,
   celFilter,
   celMapComprehension,
+  celTransformList,
+  celTransformMap,
+  celTransformMapEntry,
 } from "./comprehension-runtime.js";
-export type { ComprehensionBody } from "./comprehension-runtime.js";
+export type { ComprehensionBody, ComprehensionPairBody } from "./comprehension-runtime.js";
 
 export {
   celDurationFromNanos,
@@ -401,6 +407,7 @@ export {
 export {
   celHas,
   celIterable,
+  celIterablePairs,
   celLookup,
   celRead,
   lookupAbsence,
@@ -410,7 +417,7 @@ export {
   UNSUPPORTED_CONTAINER,
   UNSUPPORTED_KEY,
 } from "./member-read.js";
-export type { HostFields, Lookup } from "./member-read.js";
+export type { CelIterablePairs, HostFields, Lookup } from "./member-read.js";
 
 export {
   celMatches,
@@ -455,7 +462,13 @@ export { bytesToText, doubleText, textToBytes } from "./value-text.js";
 
 export {
   BINDING_FORMS,
+  boundNames,
+  MACRO_DEFINITIONS,
   namespaceMacroBinding,
   receiverMacroBinding,
   type ComprehensionBinding,
+  type MacroDefinition,
+  type MacroForm,
+  type MacroLibrary,
+  type MacroReceiver,
 } from "./comprehension-bindings.js";

@@ -1,0 +1,141 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSiteRuns
+  version: 1.0.0
+  description: >-
+    A site crawl works only its own run's entries and returns while another
+    site's run still has entries pending on the shared frontier; starting a run
+    answers the run in progress until it is complete, and a site crawl of an
+    unknown site is refused.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Queue: ../../queue
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+---
+kind: Crawl.Site
+metadata: { name: other }
+crawler: !ref crawler
+name: other
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/other"
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.StartRun
+metadata: { name: start }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/a\">A</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: started
+    invoke: !ref start
+    inputs: { name: other }
+  - name: again
+    invoke: !ref start
+    inputs: { name: other }
+  - name: otherSite
+    invoke: { kind: Sql.Query, connection: !ref Stack.db }
+    inputs:
+      sql: !sql "SELECT public_id AS id FROM crawl_sites WHERE row_kind = 'site' AND name = 'other'"
+  # An entry of the other site's run, which no one works here.
+  - name: pending
+    invoke: { kind: Queue.Enqueue, queue: !ref Stack.frontier }
+    inputs:
+      id: !cel "steps.otherSite.result.rows[0].id + '/' + steps.started.result.run + '/pending'"
+      message:
+        site: !cel "steps.otherSite.result.rows[0].id"
+        run: !cel "steps.started.result.run"
+        type: page
+        url: !cel "'http://127.0.0.1:' + string(ports.http) + '/other'"
+        depth: 0
+        referrer: null
+        lastmod: null
+        link: null
+  - name: crawled
+    invoke: !ref crawl
+    inputs: { name: shop }
+  - name: otherBacklog
+    invoke: { kind: Queue.Stats, queue: !ref Stack.frontier }
+    inputs: { idPrefix: !cel "steps.otherSite.result.rows[0].id + '/' + steps.started.result.run + '/'" }
+  - name: unknown
+    try:
+      - name: crawlUnknown
+        invoke: !ref crawl
+        inputs: { name: journal }
+    catch:
+      - name: refusal
+        value: !cel "error.code"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        runStartedOnce: !cel "steps.again.result.run == steps.started.result.run"
+        crawled: !cel "[steps.crawled.result.handled, steps.crawled.result.crawled]"
+        otherPending: !cel "steps.otherBacklog.result.pending"
+        unknown: !cel "steps.refusal.result"
+      expected:
+        runStartedOnce: true
+        crawled: [2, 2]
+        otherPending: 1
+        unknown: ERR_CRAWL_SITE_NOT_FOUND
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

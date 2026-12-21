@@ -20,6 +20,7 @@ import type { KindRef } from "./ref.js";
 import type { NeedObservation, NeedResolution } from "./need-resolution.js";
 import type { CoReferrer } from "./co-referrer.js";
 import type { PrepareDeclarationOptions, PreparedDeclarationResult } from "./prepared-declaration.js";
+import type { ReferenceContract } from "./reference-contract.js";
 import type { ClaimedDatagramListener, ClaimedListener, HandedConnection, HandedDatagram } from "./host-listener.js";
 import { ResourceInstance } from "./resource-instance.js";
 import { ResourceManifest } from "./resource-manifest.js";
@@ -48,6 +49,10 @@ export interface LoadOptions {
    *  loader's option of the same name. */
   migrate?: boolean;
 }
+
+/** How a value reached `readPlainEncoded`: as parsed JSON, or with every scalar
+ *  as text (a query string, path parameters, headers, cookies). */
+export type PlainEncodedSource = "json" | "text";
 
 export interface DataValidator {
   validate(data: any): void;
@@ -459,6 +464,18 @@ export interface ResourceContext extends ControllerContext {
    */
   prepareDeclaration?(text: string, options?: PrepareDeclarationOptions): Promise<PreparedDeclarationResult>;
   /**
+   * The kind, role and contract of the target at `pointer` — a self-relative
+   * JSON Pointer to one of this resource's own reference sites, or through one
+   * (`/evaluator/sources/metrics`) — as `telo check` reads them (`Ref.Contract`):
+   * plain JSON, each schema self-contained. A pointer reaching no declaration
+   * is `ERR_REF_UNRESOLVED`; one that is no JSON Pointer, or ends where no
+   * reference slot is, `ERR_INVALID_VALUE`.
+   *
+   * Optional because a third-party context implementation must keep compiling;
+   * a controller that needs it refuses to start without it.
+   */
+  resolveContract?(pointer: string): ReferenceContract;
+  /**
    * Claim the socket held for a `tcp` port number (`Listener.Claim`) — the
    * host's, or one a kernel bound for a port supplied `0` — so a server serves
    * the connections admitted on it rather than binding the port itself; the
@@ -513,32 +530,49 @@ export interface ResourceContext extends ControllerContext {
    * map — as the schema it was promised says it holds: every slot declaring an
    * instance value type with a plain encoding (`Telo.Timestamp`, `Telo.Duration`,
    * `Telo.Bytes`) has its text decoded into the instance, through the same walk
-   * the runtime reads a YAML literal with. Text such a slot's encoding does not
-   * read is refused with `ERR_INPUT_INVALID`, naming the slot and the form, its
-   * `data.issues` listing each refusal as `{ path, message }` with a dotted path
-   * inside the value. A value of a type declaring `members` (`Telo.Url`) is built
-   * — its text, or an object of its members — and held to its slot's arguments;
-   * one that does not build is an issue that also carries its `pointer`, the
-   * type's `code` (`ERR_URL_INVALID`) and its `reason`, never the value. A built
-   * one joins no redaction set: every log, trace and span writer censors a value
-   * holding a sensitive member by value. The value is decoded in place and returned.
+   * the runtime reads a YAML literal with. A value of a type declaring `members`
+   * (`Telo.Url`) is built — its text, or an object of its members — and held to
+   * its slot's arguments; a built one joins no redaction set: every log, trace and
+   * span writer censors a value holding a sensitive member by value.
+   *
+   * `from` says how the value arrived. `"json"` (the default): as the parsed
+   * JSON it is, so text at a typed slot is refused, never converted. `"text"`:
+   * every scalar is text by transport (a query string, path parameters, headers,
+   * cookies), so each string is first read as the type its slot declares in the
+   * plain schema — `integer` / `number` from its numeric text, `boolean` from
+   * `true` / `false`, `null` from the empty string, the first declared type that
+   * reads it winning — and a single value at a list slot becomes a one-item list;
+   * nothing else is converted. Any other `from` is `ERR_INVALID_VALUE`.
+   *
+   * A refusal is `ERR_INPUT_INVALID`, its `data.issues` one finding per refusal
+   * in the issue vocabulary (`valueIssue`): `{ pointer, keyword, params }`, the
+   * pointer into the value — naming the property a `required` or
+   * `additionalProperties` finding is about — a value type that does not read
+   * `format` with its type name, a keyword outside the vocabulary `invalid`; a
+   * `members` value that does not build also carries the type's `code`
+   * (`ERR_URL_INVALID`). The value is never quoted.
    *
    * Every slot the schema declares `integer` (or another CEL scalar form) comes
    * back in that form — a JSON `12` at an `integer` slot is an int64 — so CEL
-   * reading the value types it as its declaration says. Normalized along a copy;
-   * the value passed in is not rewritten there.
+   * reading the value types it as its declaration says.
    *
    * A named shape the schema references (`telo://<Alias>/<Type>`) is read as
    * the resource's module names it, and followed like any other node.
    *
-   * For a caller that has already validated the value against this schema, as
-   * a transport has: a schema with no plain-encoded slot, the shapes it
-   * references included, is only normalized, not validated a second time.
-   * `validated: false` says the caller has not (its own validator refused the
-   * value), so the value is validated whatever the schema holds and every union
-   * in a refusal is judged as `telo check` judges it.
+   * `validated: false` says the caller has not judged the value: it is then
+   * validated against the schema whatever the schema holds, every declared
+   * `default:` the value leaves out is filled into what is returned, and every
+   * union in a refusal is judged as `telo check` judges it. Omitted, the caller
+   * has validated it already, as a transport with its own validator has: a
+   * schema with no plain-encoded slot, the shapes it references included, is
+   * only normalized, not validated a second time. A JSON value is decoded in
+   * place; a text one is read into a copy.
    */
-  readPlainEncoded(value: unknown, schema: Record<string, any>, options?: { validated?: boolean }): unknown;
+  readPlainEncoded(
+    value: unknown,
+    schema: Record<string, any>,
+    options?: { validated?: boolean; from?: PlainEncodedSource },
+  ): unknown;
   /** Compile an author-written JSON Schema from a resource field into a
    *  reusable validator, through the runtime's own engine — so its formats and
    *  `x-telo-*` keywords apply and one process never holds two disagreeing

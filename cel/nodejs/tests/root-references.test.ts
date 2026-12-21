@@ -22,6 +22,7 @@ describe("the root-reference query", () => {
     expect(refs("xs.map(i, i > 0, i * 2)")).toEqual(["xs"]);
     expect(refs("cel.bind(error, {'code': 1}, error.code)")).toEqual([]);
     expect(refs("cel.bind(x, outer, x)")).toEqual(["outer"]);
+    expect(refs("m.transformMapEntry(k, v, v > limit, {v: k})")).toEqual(["limit", "m"]);
   });
 
   it("reads a name again where the binding does not reach it", () => {

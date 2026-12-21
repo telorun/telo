@@ -19,7 +19,14 @@ restrictions:
     reason: "0.101.0 reads the extraction projection through its `$defs` entry schema and `nested:`, evaluates the `x-telo-eval` inside it and checks `format: css-selector`; 0.100.0 was verified to differ."
 exports:
   kinds: [JsonTree, Selection, Extraction, SafeTree, Markup, PlainText, Markdown, Metadata, MainContent]
-  resources: [Node, Parsed, escape, unescape, stripAll, basicFormatting, richContent]
+  resources: [Node, Parsed, Field, escape, unescape, stripAll, basicFormatting, richContent]
+  # The extraction another module's controller runs over an extraction's
+  # evaluated `fields` (`extractFields`, `isExtraction`, `Field`).
+  code:
+    - specifier: "@telorun/html"
+      format: js
+      path: ./nodejs/html-code.mjs
+      source: ./nodejs/src/html-code.ts
 ---
 # One node of a parsed page. Flat and closed, with no root-level union: a union
 # at the root reads as `dyn` to CEL, and then nothing below it is typed. Which
@@ -313,6 +320,71 @@ inputType:
     properties: { document: { $ref: "telo://Self/Parsed" } }
 outputType: !ref Parsed
 ---
+kind: Telo.JsonSchema
+metadata:
+  name: Field
+  description: >-
+    One value to scrape from a page: the CSS selector that finds it, what to read
+    (text, markup, an attribute, a resolved link, a number), whether it repeats or
+    may be missing, or a record of nested fields read from each match.
+schema:
+  title: Field
+  type: object
+  additionalProperties: false
+  required: [selector]
+  properties:
+    selector:
+      description: >-
+        Where the value is. Inside a nested field it runs relative to each match of
+        the enclosing field — write `:scope > a` for a direct child. May be
+        computed with `!cel`; its result is checked at creation.
+      type: string
+      format: css-selector
+      x-telo-eval: compile
+    type:
+      description: >-
+        What to read: `text` (the rendered text), `html` (the element's markup),
+        `attr` (an attribute's raw value), `url` (an attribute resolved against the
+        document's base URL), `number` or `integer` (the text parsed).
+      type: string
+      enum: [text, html, attr, url, number, integer]
+      x-telo-schema-map:
+        text: { type: string }
+        html: { type: string }
+        attr: { type: string }
+        url: { x-telo-type: Telo.Url }
+        number: { type: number }
+        integer: { type: integer }
+    attr:
+      description: "The attribute to read, for `type: attr` or `url`. May be computed with `!cel`."
+      type: string
+      minLength: 1
+      x-telo-eval: compile
+    many:
+      description: Read every match as a list (empty when nothing matches) instead of the first.
+      type: boolean
+      default: false
+    nullable:
+      description: Yield `null` when nothing matches, instead of failing.
+      type: boolean
+      default: false
+    fields:
+      description: >-
+        A record read from each match, in place of `type` — the fields run relative
+        to the matched element.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#" }
+  allOf:
+    - if: { required: [type], properties: { type: { enum: [attr, url] } } }
+      then: { required: [attr] }
+      else: { properties: { attr: false } }
+    - if: { required: [fields] }
+      then: { properties: { type: false } }
+      else: { required: [type] }
+    - if: { required: [many], properties: { many: { const: true } } }
+      then: { properties: { nullable: { const: false } } }
+---
 # The output is typed from each declaration's own `fields:` — a projection of
 # the entries through the `type` map, wrapped by `many` and widened by
 # `nullable`, recursing into `fields:` — so `result.fields.<name>` is checked
@@ -333,12 +405,24 @@ throws:
     ERR_HTML_FIELD_MISSING:
       description: >-
         A field that is neither `many` nor `nullable` matched nothing, or matched an
-        element without the attribute it reads. The message names the field path.
+        element without the attribute it reads.
+      data:
+        type: object
+        additionalProperties: false
+        required: [field]
+        properties:
+          field: { type: string, description: "The field's dotted path, `page.title` for a nested field." }
     ERR_HTML_FIELD_CONVERSION:
       description: >-
         A `number` or `integer` field matched text that is not a number or integer, or
-        a `url` field read an attribute that does not resolve to a URL. The message
-        names the field path and the text.
+        a `url` field read an attribute that does not resolve to a URL.
+      data:
+        type: object
+        additionalProperties: false
+        required: [field, text]
+        properties:
+          field: { type: string, description: "The field's dotted path, `page.title` for a nested field." }
+          text: { type: string, description: The text that did not convert. }
     ERR_HTML_NOT_SERIALIZABLE:
       description: >-
         An `html` field matched an element whose markup, written on its own, would not
@@ -368,71 +452,13 @@ schema:
   type: object
   additionalProperties: false
   required: [fields]
-  $defs:
-    Field:
-      title: Field
-      type: object
-      additionalProperties: false
-      required: [selector]
-      properties:
-        selector:
-          description: >-
-            Where the value is. Inside a nested field it runs relative to each match of
-            the enclosing field — write `:scope > a` for a direct child. May be
-            computed with `!cel`; its result is checked at creation.
-          type: string
-          format: css-selector
-          x-telo-eval: compile
-        type:
-          description: >-
-            What to read: `text` (the rendered text), `html` (the element's markup),
-            `attr` (an attribute's raw value), `url` (an attribute resolved against the
-            document's base URL), `number` or `integer` (the text parsed).
-          type: string
-          enum: [text, html, attr, url, number, integer]
-          x-telo-schema-map:
-            text: { type: string }
-            html: { type: string }
-            attr: { type: string }
-            url: { x-telo-type: Telo.Url }
-            number: { type: number }
-            integer: { type: integer }
-        attr:
-          description: "The attribute to read, for `type: attr` or `url`. May be computed with `!cel`."
-          type: string
-          minLength: 1
-          x-telo-eval: compile
-        many:
-          description: Read every match as a list (empty when nothing matches) instead of the first.
-          type: boolean
-          default: false
-        nullable:
-          description: Yield `null` when nothing matches, instead of failing.
-          type: boolean
-          default: false
-        fields:
-          description: >-
-            A record read from each match, in place of `type` — the fields run relative
-            to the matched element.
-          type: object
-          minProperties: 1
-          additionalProperties: { $ref: "#/$defs/Field" }
-      allOf:
-        - if: { required: [type], properties: { type: { enum: [attr, url] } } }
-          then: { required: [attr] }
-          else: { properties: { attr: false } }
-        - if: { required: [fields] }
-          then: { properties: { type: false } }
-          else: { required: [type] }
-        - if: { required: [many], properties: { many: { const: true } } }
-          then: { properties: { nullable: { const: false } } }
   properties:
     fields:
       title: Fields
       description: The values to read, by name.
       type: object
       minProperties: 1
-      additionalProperties: { $ref: "#/$defs/Field" }
+      additionalProperties: { $ref: "telo://Self/Field" }
 ---
 kind: Telo.Definition
 metadata:

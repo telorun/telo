@@ -1,0 +1,45 @@
+# A crawler application over PostgreSQL: it holds the handler and runs a worker
+# for the sites another application saves in the same database.
+kind: Telo.Application
+metadata: { name: SiteCrawler, version: 1.0.0 }
+imports:
+  Crawl: ../../../../crawl
+  CrawlStore:
+    source: ../../..
+    resources: { connection: !ref db }
+  Postgres: ../../../../postgres
+needs: { databaseAccess: { kind: Postgres.DatabaseAccess } }
+targets:
+  - !ref CrawlStore.stack
+  - !ref worker
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref databaseAccess
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: TestBot/1.0
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler

@@ -19,7 +19,8 @@
  *    names (`outputType: !ref Money`), stamped by flatten so the reference
  *    resolves in its declaring module. Not exported and not reachable by a
  *    consumer's `!ref`; present only so the shape a comparison or a typing needs
- *    is in the set.
+ *    is in the set. It carries its library's `moduleGlobals`, so the CEL it
+ *    holds is read against that library's `variables`.
  *
  * Every pass that asks "is this the consumer's to check, or to resolve its own
  * names against?" asks THIS, so a dependency's extraction is treated exactly as

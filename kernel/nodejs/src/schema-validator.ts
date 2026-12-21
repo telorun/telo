@@ -17,6 +17,7 @@ import {
   schemaWithTagsAsText,
   TELO_FORMATS,
   VALUE_TYPE_KEYWORD_VERSION,
+  type AjvErrorLike,
   type SchemaIssue,
   type OwnValuePositions,
   type SchemaNodeFindings,
@@ -69,6 +70,9 @@ export class SchemaValidationError extends RuntimeError {
   constructor(
     message: string,
     readonly issues: SchemaIssue[],
+    /** The judged findings the issues were rendered from, each with the
+     *  keyword's own params. */
+    readonly findings: readonly AjvErrorLike[] = [],
   ) {
     super("ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", message);
   }
@@ -627,6 +631,7 @@ export class SchemaValidator {
           throw new SchemaValidationError(
             `Invalid value passed: ${describeValue(data)}. Error: ${formatAjvErrors(findings, data)}`,
             schemaIssues(findings, data),
+            findings,
           );
         }
       },

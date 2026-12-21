@@ -1,0 +1,41 @@
+# Another build of the same crawler, without the `article` handler.
+kind: Telo.Application
+metadata: { name: ReducedCrawler, version: 1.0.0 }
+imports:
+  Crawl: ../../../
+  CrawlSqlite:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+variables:
+  dir: { env: CRAWL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref worker
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+---
+# The directory of the SQLite file the applications of the test share.
+kind: Telo.DurableDirectory
+metadata: { name: store }
+fields:
+  path: !cel "variables.dir"

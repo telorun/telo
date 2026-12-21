@@ -7,7 +7,7 @@ sidebar_label: Queue — SQL
 
 > Examples assume this module is imported under alias `QueueSql`, the [`queue`](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/) module under `Queues` (its kinds are written `Queue.*` in its own docs) and an engine module under `Queue`.
 
-`QueueSql.Queue` implements the queue module's [store contract](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/) over one table of the application's own database. What delivery, retries and dead-lettering mean is the [queue module's](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/), decided by `Queue.Worker` the same way on every backend; this page is what is particular to keeping a queue in SQL.
+`QueueSql.Queue` implements the queue module's [store contract](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/), generation `queue_store-1`, over one table of the application's own database. What delivery, retries and dead-lettering mean is the [queue module's](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/), decided by `Queue.Worker` the same way on every backend; this page is what is particular to keeping a queue in SQL.
 
 ## Declaring a queue
 
@@ -58,6 +58,10 @@ A worker polls an idle queue, backing off to a second. On an engine whose connec
 
 Every instant is the database's clock, written through the engine Schema's instant members; the host clock only waits. A delay (`after`, a retry backoff) and an `after` instant are rounded **up** to the millisecond, so a message is never visible before the time it was given; instants read back (`enqueuedAt`, `visibleAt`, `settledAt`) are at millisecond precision.
 
+## Id prefixes
+
+A prefix is the range `message_id >= prefix AND message_id < end` of the `_state_id` index, so the message id column compares in binary (code point) order: SQLite's default, and `collation: C` on PostgreSQL. A claim, a count and `hasWork` under a prefix read that range rather than walk past every other message. A scoped claim takes the prefix's due messages in id order — the order the range is held in — so it reads its `limit` messages plus the prefix's not-yet-due ones it passes over, never sorting the prefix. The oldest pending age of a bounded count under a prefix is the minimum over at most `limit` rows of that range, since no index orders a prefix by due time: a lower bound, with `exact: false`, once a pending count reaches `limit`. A scoped listing pages in id order and its tail is the last id. Grouping is unchanged: a group's order is judged over the whole queue.
+
 ## Bodies and errors
 
 A message is stored as its canonical plain JSON body, byte for byte, with the envelope generation beside it — a producer or consumer outside Telo reads and writes the same text. A recorded failure (`lastError`, and the failure a dying message carries to its dead-letter handler) is stored as a typed frame, so its `data` comes back as the values it held.
@@ -72,7 +76,7 @@ One table per declaration, its columns all internal (no row contract sees them):
 
 | Column | Holds |
 | --- | --- |
-| `seq` | identity primary key: enqueue order, and the tail a listing resumes after |
+| `seq` | identity primary key: enqueue order, and the tail an unscoped listing resumes after |
 | `queue_name` | the queue's `name` |
 | `message_id` | the message id |
 | `group_key` | the message's group, or null |
@@ -91,13 +95,14 @@ Indexes, each named `queue_<table>_…`:
 | --- | --- | --- |
 | `_id` | unique (`queue_name`, `message_id`) | id identity, the enqueue's conflict target, `Status` / `Cancel` / `Requeue` |
 | `_state` | (`queue_name`, `state`, `seq`) | listings in enqueue order |
+| `_state_id` | (`queue_name`, `state`, `message_id`) | claims, counts, listings and `hasWork` under an id prefix |
 | `_visible` | (`queue_name`, `state`, `visible_at`, `seq`) | claiming pending messages; an idle claim's next due message |
 | `_lease` | (`queue_name`, `state`, `lease_until`) | claiming lapsed messages; lapsed cancels; an idle claim's next lapse |
 | `_group_unsettled` | (`queue_name`, `group_key`, `seq`) where `state IN ('pending', 'running', 'dead')` | a group's oldest unsettled message |
 | `_group_running` | (`queue_name`, `group_key`) where `state = 'running'` | a group's message under a live lease |
 | `_settled` | (`queue_name`, `state`, `settled_at`) | the purge; expiry |
 
-`Queue.Drain` asks the store whether any row of the queue is `pending` or `running` (`hasWork`), one indexed existence probe, so a scheduled message or a lapsed claim keeps a drain open on every replica. `Queue.Stats` counts every row of the queue, which is what `exact: true` promises; nothing else reads more than the rows it answers with. The layout is internal to `queue-sql` and changes only through the engine schema's migrations.
+`Queue.Drain` asks the store whether any row of the queue is `pending` or `running` (`hasWork`), one indexed existence probe, so a scheduled message or a lapsed claim keeps a drain open on every replica. Without `limit`, `Queue.Stats` counts every row of the queue, which is what `exact: true` promises; with it every figure, the oldest pending age included, reads at most `limit` rows per state. The layout is internal to `queue-sql` and changes only through the engine schema's migrations.
 
 ## Refusals
 

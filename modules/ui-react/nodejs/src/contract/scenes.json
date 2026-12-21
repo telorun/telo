@@ -216,6 +216,10 @@
         "removeEntry": {"message":["Remove entry"],"lang":"en"},
         "duplicateKey": {"message":["Another entry has this key"],"lang":"en"},
         "emptyKey": {"message":["A key is required"],"lang":"en"},
+        "moveEntryUp": {"message":["Move up"],"lang":"en"},
+        "moveEntryDown": {"message":["Move down"],"lang":"en"},
+        "entryNumbered": {"message":["Entry ",{"placeholder":"number"}],"lang":"en"},
+        "entryKeyed": {"message":["Entry ",{"placeholder":"key"}],"lang":"en"},
         "fileChoose": {"message":["Choose file"],"lang":"en"},
         "fileChooseMultiple": {"message":["Choose files"],"lang":"en"},
         "fileDrop": {"message":["Drop file here"],"lang":"en"},
@@ -6665,6 +6669,17 @@
                       "pattern": "^[a-z]+$"
                     }
                   },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
                   "annotations": {
                     "type": "object",
                     "additionalProperties": {
@@ -6682,7 +6697,7 @@
               },
               "record": null,
               "initialValues": {
-                "expression": "{'summary': {'k': 'v'}, 'labels': {'team': 'ops'}, 'annotations': {'runbook': 'wiki', 'links': {'a': 'b'}}}"
+                "expression": "{'summary': {'k': 'v'}, 'labels': {'team': 'ops'}, 'annotations': {'runbook': 'wiki', 'links': {'a': 'b'}}, 'rules': [{'name': 'a'}, {'name': 'b'}]}"
               },
               "unsaved": "confirm",
               "afterSubmit": "close",
@@ -6723,6 +6738,47 @@
                   },
                   "description": null,
                   "control": "auto"
+                },
+                {
+                  "type": "repeater",
+                  "property": "rules",
+                  "label": {
+                    "message": [
+                      "Rules"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "keyed": false,
+                  "present": {
+                    "type": "array",
+                    "items": null
+                  },
+                  "model": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "fields": [
+                    {
+                      "type": "input",
+                      "property": "name",
+                      "label": {
+                        "message": [
+                          "name"
+                        ],
+                        "lang": "en"
+                      },
+                      "description": null,
+                      "labels": [],
+                      "control": "auto"
+                    }
+                  ],
+                  "groups": []
                 }
               ],
               "groups": [],
@@ -6758,6 +6814,15 @@
               },
               {
                 "part": "entry-remove"
+              },
+              {
+                "part": "entry-move-up"
+              },
+              {
+                "part": "entry-move-down"
+              },
+              {
+                "part": "entry-record"
               },
               {
                 "part": "held-value"

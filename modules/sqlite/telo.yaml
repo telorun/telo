@@ -500,6 +500,7 @@ schema:
         ledgers; changing it abandons the history under the old name.
       type: string
       pattern: "^[a-z][a-z0-9_]*$"
+      x-telo-eval: compile
     prepare:
       title: Prepare
       description: >-

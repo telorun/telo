@@ -27,6 +27,7 @@ What a queue guarantees, the transactional enqueue, claiming, groups and retenti
 | column `error_generation` | `integer`, nullable |
 | index `queue_<table>_id` | unique on (`queue_name`, `message_id`) |
 | index `queue_<table>_state` | on (`queue_name`, `state`, `seq`) |
+| index `queue_<table>_state_id` | on (`queue_name`, `state`, `message_id`) |
 | index `queue_<table>_visible` | on (`queue_name`, `state`, `visible_at`, `seq`) |
 | index `queue_<table>_lease` | on (`queue_name`, `state`, `lease_until`) |
 | index `queue_<table>_group_unsettled` | on (`queue_name`, `group_key`, `seq`), partial: `state IN ('pending', 'running', 'dead')` |

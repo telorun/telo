@@ -33,7 +33,7 @@ import {
   prefixCandidates,
   type CompileTarget,
 } from "./backend-runtime.js";
-import { namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
+import { boundNames, namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
 import { splitDeclaredChain } from "./declared-chain.js";
 import { isMacroCall } from "./macro-check.js";
 import { CALL_SITE_DIRECT_ARITY } from "./runtime-library.js";
@@ -51,13 +51,20 @@ export const RUNTIME_BINDINGS = [
   "boolOperand",
   "callSite",
   "celAll",
+  "celAllPairs",
   "celError",
   "celExists",
   "celExistsOne",
+  "celExistsOnePairs",
+  "celExistsPairs",
   "celFilter",
   "celIterable",
+  "celIterablePairs",
   "celMapComprehension",
   "celMapFromEntries",
+  "celTransformList",
+  "celTransformMap",
+  "celTransformMapEntry",
   "celSome",
   "celUint",
   "constants",
@@ -567,7 +574,7 @@ export class ModuleEmitter {
     if (!binding) {
       throw new CelCompileError("cel.bind(name, value, body) takes a name, its value and a body");
     }
-    const name = node.args[binding.variableArgument]!;
+    const name = node.args[binding.variables[0]!]!;
     if (name.kind !== "ident") throw new CelCompileError("cel.bind binds a name");
     const value = this.node(node.args[1]!, scope, fn);
     // The bound value lives in a temporary of the enclosing function, so it is DECLARED
@@ -642,12 +649,13 @@ export class ModuleEmitter {
   ): string {
     const binding = receiverMacroBinding(node.name, node.args.length);
     if (!binding) throw new CelCompileError(`${node.name} is not a comprehension`);
-    const name = node.args[binding.variableArgument]!;
-    if (name.kind !== "ident") throw new CelCompileError(`${node.name} binds a name`);
+    const names = boundNames(node.args, binding);
+    if (!names) throw new CelCompileError(`${node.name} binds a name`);
+    if (names.length === 2) return this.pairComprehension(node, names, binding.scopedArguments, scope, fn);
     const receiver = this.node(node.receiver, scope, fn);
     const at = this.range(node.range);
     const element = this.elementName();
-    const inner: Scope = { name: name.name, js: element, outer: scope };
+    const inner: Scope = { name: names[0]!, js: element, outer: scope };
     const bodies = binding.scopedArguments.map((argument) => this.body(node.args[argument]!, inner, element));
     const elements = fn.next();
     const call = ((): string => {
@@ -671,6 +679,48 @@ export class ModuleEmitter {
       fn,
       ([held]) =>
         `(${elements} = celIterable(${held}, ${at}), isCelError(${elements}) ? ${elements} : ${call})`,
+    );
+  }
+
+  /** A two-variable comprehension: its bodies are functions of the index and element, or key and value. */
+  private pairComprehension(
+    node: Extract<CelNode, { kind: "receiverCall" }>,
+    names: readonly string[],
+    scopedArguments: readonly number[],
+    scope: Scope | undefined,
+    fn: Temporaries,
+  ): string {
+    if (names[0] === names[1]) throw new CelCompileError(`${node.name} binds two names, and both are ${names[0]}`);
+    const receiver = this.node(node.receiver, scope, fn);
+    const at = this.range(node.range);
+    const first = this.elementName();
+    const second = this.elementName();
+    const inner: Scope = { name: names[1]!, js: second, outer: { name: names[0]!, js: first, outer: scope } };
+    const bodies = scopedArguments.map((argument) => this.body(node.args[argument]!, inner, `${first}, ${second}`));
+    const transform = bodies.at(-1)!;
+    const filter = bodies.length === 2 ? bodies[0]! : "undefined";
+    const pairs = fn.next();
+    const call = ((): string => {
+      switch (node.name) {
+        case "all":
+          return `celAllPairs(${pairs}, ${transform}, ${at}, frame.costBudget)`;
+        case "exists":
+          return `celExistsPairs(${pairs}, ${transform}, ${at}, frame.costBudget)`;
+        case "existsOne":
+        case "exists_one":
+          return `celExistsOnePairs(${pairs}, ${transform}, ${at}, frame.costBudget)`;
+        case "transformList":
+          return `celTransformList(${pairs}, ${transform}, ${filter}, ${at}, frame.costBudget)`;
+        case "transformMap":
+          return `celTransformMap(${pairs}, ${transform}, ${filter}, ${at}, frame.costBudget)`;
+        default:
+          return `celTransformMapEntry(${pairs}, ${transform}, ${filter}, ${at}, frame.costBudget)`;
+      }
+    })();
+    return this.carrying(
+      [receiver],
+      fn,
+      ([held]) => `(${pairs} = celIterablePairs(${held}, ${at}), isCelError(${pairs}) ? ${pairs} : ${call})`,
     );
   }
 

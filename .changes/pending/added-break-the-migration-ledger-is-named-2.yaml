@@ -1,0 +1,5 @@
+units:
+  modules/crawl-postgres: Added
+body: "Break: the migration ledger is named by the stack's name (telo_schema_<name>_*),
+  so tables of the default ledger are no longer read; keep the same name and re-create.
+  Adds the sites and stack members."

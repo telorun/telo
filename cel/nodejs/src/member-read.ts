@@ -189,6 +189,36 @@ export function celIterable(container: CelValue, range?: SourceRange): readonly 
   return celError("unsupported_container", "a comprehension reads a list or a map", range);
 }
 
+/** What a two-variable comprehension ranges over: each first name's value beside each second's. */
+export interface CelIterablePairs {
+  readonly firsts: readonly CelValue[];
+  readonly seconds: readonly CelValue[];
+}
+
+/**
+ * The pairs a two-variable comprehension ranges over: a list's indexes and elements, a map's
+ * keys and values, in order.
+ */
+export function celIterablePairs(container: CelValue, range?: SourceRange): CelIterablePairs | CelError {
+  if (Array.isArray(container)) {
+    return { firsts: container.map((_element, at) => BigInt(at)), seconds: container as readonly CelValue[] };
+  }
+  if (isCelMap(container)) {
+    const firsts: CelValue[] = [];
+    const seconds: CelValue[] = [];
+    for (const entry of container.entries.values()) {
+      firsts.push(entry.key);
+      seconds.push(entry.value);
+    }
+    return { firsts, seconds };
+  }
+  if (isCelRecord(container)) {
+    const firsts = Object.keys(container);
+    return { firsts, seconds: firsts.map((key) => (container as Record<string, CelValue>)[key]!) };
+  }
+  return celError("unsupported_container", "a comprehension reads a list or a map", range);
+}
+
 function describe(key: CelValue): string {
   if (typeof key === "string") return JSON.stringify(key);
   if (isCelUint(key)) return `${key.value}`;

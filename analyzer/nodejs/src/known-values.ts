@@ -533,8 +533,8 @@ function forEachSubschema(node: Schema, visit: (child: unknown, keys: readonly K
 export interface KindPointerReach {
   /** The schema `keysOf` is read from: the kind's effective schema. */
   readonly root: Schema;
-  /** The effective schemas of the kinds a reference slot accepts, or undefined
-   *  when one of them does not resolve. */
+  /** The effective schemas of each kind a reference slot names and every kind
+   *  assignable to it, or undefined when one of them does not resolve. */
   slotSchemas(kinds: readonly string[]): readonly Schema[] | undefined;
 }
 
@@ -578,8 +578,8 @@ function memberOf(alternative: Schema, segment: string): unknown[] {
  * Why the annotation on `node` is malformed or misplaced, or undefined when it
  * is not. `reach`, given for a kind's schema or a contract the kind declares,
  * also holds `keysOf` to the kind: it must name a property declared on its
- * path — crossing a reference slot into what each kind the slot accepts
- * declares — that may hold a map and is no reference slot.
+ * path — crossing a reference slot into what any kind the slot names, or one
+ * assignable to it, declares — that may hold a map and is no reference slot.
  */
 export function knownValuesAnnotationProblem(
   node: Schema,

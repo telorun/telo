@@ -9,26 +9,30 @@ metadata:
     robots.txt or an index lists it, is never requested.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Server: ../../http-server
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   other: { env: TELO_TEST_PORT_OTHER, protocol: http, default: 0 }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: pages }
@@ -47,16 +51,7 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref pages, !ref hits]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
+tables: [!ref pages, !ref hits]
 ---
 # Records a request for a sitemap the crawl must not read.
 kind: Telo.Sequence
@@ -76,9 +71,19 @@ steps:
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: { kind: KvMemory.Store }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
 seeds:
   urls:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/"
@@ -87,26 +92,39 @@ seeds:
   sitemapsFromRobots: true
 scope: { exclude: ["/sitemaps/excluded/"] }
 maxDepth: 0
-politeness: { delay: 0s }
-handler:
-  kind: Telo.Sequence
-  inputType:
-    kind: Telo.JsonSchema
-    schema:
-      type: object
-      additionalProperties: false
-      required: [url, referrer]
-      properties: { url: { type: string }, referrer: { type: string } }
-  steps:
-    - name: insert
-      invoke: { kind: Sql.Command, connection: !ref db }
-      inputs:
-        sql: !sql "INSERT INTO pages (url, referrer) VALUES (${{ inputs.url }}, ${{ inputs.referrer }})"
-inputs:
-  url: !cel "page.url.path"
-  referrer: !cel "page.referrer == null ? '' : page.referrer.path"
-timeout: 10s
-retry: { attempts: 0 }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: handle
+          invoke:
+            kind: Telo.Sequence
+            inputType:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, referrer]
+                properties: { url: { type: string }, referrer: { type: string } }
+            steps:
+              - name: insert
+                invoke: { kind: Sql.Command, connection: !ref db }
+                inputs:
+                  sql: !sql "INSERT INTO pages (url, referrer) VALUES (${{ inputs.url }}, ${{ inputs.referrer }})"
+          inputs:
+            url: !cel "inputs.page.url.path"
+            referrer: !cel "inputs.page.referrer == null ? '' : inputs.page.referrer.path"
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -180,7 +198,8 @@ targets:
   - !ref otherServer
 steps:
   - name: crawl
-    invoke: !ref crawler
+    invoke: !ref crawl
+    inputs: { name: local }
   - name: handled
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -201,3 +220,9 @@ steps:
           - { url: /from-robots, referrer: /robots-sitemap.xml }
           - { url: /sitemaps/page-a, referrer: /sitemaps/pages.xml }
         outOfScopeRequests: []
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

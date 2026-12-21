@@ -33,40 +33,6 @@ describe("evalPathCovers — shared x-telo-eval containment rule", () => {
   });
 });
 
-describe("kernel isExcluded stays in lockstep with the shared rule", () => {
-  // The kernel excludes a compile path that overlaps a runtime path in EITHER
-  // direction. This reproduces the pre-refactor hand-rolled predicate and asserts
-  // the shared formulation matches it across the pure-dotted input domain the
-  // kernel uses (buildEvalPaths never emits array segments), so the refactor is
-  // behavior-preserving.
-  const legacyIsExcluded = (path: string, excludePaths: string[]): boolean =>
-    excludePaths.some(
-      (ep) => ep === path || ep === "**" || path.startsWith(ep + ".") || ep.startsWith(path + "."),
-    );
-  const sharedIsExcluded = (path: string, excludePaths: string[]): boolean =>
-    excludePaths.some((ep) => evalPathCovers(ep, path) || evalPathCovers(path, ep));
-
-  const paths = ["a", "a.b", "a.b.c", "ab", "x", "config.timeout"];
-  const excludeSets = [
-    [],
-    ["**"],
-    ["a"],
-    ["a.b"],
-    ["a.b.c"],
-    ["x", "a.b"],
-    ["config"],
-    ["config.timeout.ms"],
-  ];
-
-  it("matches the legacy predicate for every (path, excludePaths) pair", () => {
-    for (const path of paths) {
-      for (const excl of excludeSets) {
-        expect(sharedIsExcluded(path, excl)).toBe(legacyIsExcluded(path, excl));
-      }
-    }
-  });
-});
-
 describe("eval paths below maps, lists and a recursive $ref", () => {
   const field = {
     type: "object",
@@ -156,5 +122,27 @@ describe("x-telo-eval beside a local $ref", () => {
         properties: { body: { $ref: "#/$defs/B", "x-telo-eval": "runtime" } },
       }),
     ).toEqual({ compile: [], runtime: ["body"] });
+  });
+});
+
+describe("a mark beneath a compile container", () => {
+  it("is a site of its own, while nothing beneath a runtime field is", () => {
+    expect(
+      buildEvalPaths({
+        type: "object",
+        properties: {
+          settings: {
+            type: "object",
+            "x-telo-eval": "compile",
+            properties: { label: { type: "string" }, text: { type: "string", "x-telo-eval": "runtime" } },
+          },
+          handler: {
+            type: "object",
+            "x-telo-eval": "runtime",
+            properties: { timeout: { type: "string", "x-telo-eval": "compile" } },
+          },
+        },
+      }),
+    ).toEqual({ compile: ["settings"], runtime: ["settings.text", "handler"] });
   });
 });

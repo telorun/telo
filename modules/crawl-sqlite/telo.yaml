@@ -6,13 +6,14 @@ metadata:
   license: MIT
   categories: [Storage, Data]
   description: >-
-    Keeps a web crawl's URL frontier, seen-page record, per-host pacing, robots
-    rules and recrawl validators in a SQLite file inside a durable directory, so
-    a crawl on one machine survives a restart and resumes where it stopped. One
-    import gives the crawler its frontier and state, with no tables to declare.
+    Keeps a web crawl's URL frontier, page state, per-host pacing and its sites —
+    settings, revisions, schedule, run history and the files they link to — in a
+    SQLite file inside a durable directory, so a crawl on one machine survives a
+    restart and resumes where it stopped. One import gives the crawler all three.
 requires: { telo: ">=unreleased" }
 imports:
-  Crawl: ../crawl
+  Crawl: { source: ../crawl, reexport: true }
+  CrawlSql: { source: ../crawl-sql, reexport: true }
   Queue: ../queue-sqlite
   KvStore: ../kv-store-sql
   SQLite: ../sqlite
@@ -22,16 +23,202 @@ variables:
   name:
     type: string
     default: crawl
+    pattern: "^[a-z][a-z0-9_]*$"
     description: >-
       Names the queue, the tables and the database file, so two crawls can share
-      one directory. Letters, digits and underscores.
+      one directory. Lower-case letters, digits and underscores, starting with a
+      letter.
   retention:
     x-telo-type: Telo.Duration
     default: 720h
     description: >-
       How long a completed URL is remembered as seen. It must outlast the longest
       run; past it, the same URL found again is crawled again.
-exports: { resources: [frontier, state, stack] }
+exports: { kinds: [Table, SiteStore], resources: [frontier, state, sites, stack] }
+---
+kind: Telo.Definition
+metadata:
+  name: Table
+  description: >-
+    The SQLite table a site store keeps every site, revision, run, failure,
+    file, catalog and request in. The application names the table; its columns
+    and indexes belong to the store. Created and migrated by the schema that lists it.
+extends: SQLite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: crawl_sites }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  # Instants are fixed-width UTC text, the form the schema's instant members
+  # write, so a plain comparison is chronological. Documents are JSON text.
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    row_kind: { type: text, nullable: false }
+    crawler: { type: text, nullable: false }
+    site_id: { type: text }
+    public_id: { type: text }
+    name: { type: text }
+    revision: { type: integer }
+    digest: { type: text }
+    run_id: { type: text }
+    first_run_id: { type: text }
+    url_key: { type: text }
+    attempt: { type: integer }
+    enabled: { type: integer }
+    declared_until: { type: text }
+    active_revision: { type: integer }
+    latest_revision: { type: integer }
+    due_at: { type: text }
+    claim_owner: { type: text }
+    claim_token: { type: integer }
+    claim_until: { type: text }
+    run_seeded: { type: integer }
+    run_unprepared_at: { type: text }
+    probe_until: { type: text }
+    state: { type: text }
+    outcome: { type: text }
+    reason: { type: text }
+    started_at: { type: text }
+    finished_at: { type: text }
+    expires_at: { type: text }
+    created_at: { type: text, nullable: false }
+    created_by_kind: { type: text }
+    created_by_id: { type: text }
+    updated_at: { type: text }
+    updated_by_kind: { type: text }
+    updated_by_id: { type: text }
+    handled: { type: integer }
+    unchanged: { type: integer }
+    extraction_failed: { type: integer }
+    identified: { type: integer }
+    redirected: { type: integer }
+    http_error: { type: integer }
+    failed: { type: integer }
+    disallowed: { type: integer }
+    limited: { type: integer }
+    skipped: { type: integer }
+    sitemaps: { type: integer }
+    extracted: { type: integer }
+    filter_limited: { type: integer }
+    links_followed: { type: integer }
+    filter_calls: { type: integer }
+    fetches_taken: { type: integer }
+    filter_calls_taken: { type: integer }
+    filter_cache_hits: { type: integer }
+    new_files: { type: integer }
+    url: { type: text }
+    referrer: { type: text }
+    link_text: { type: text }
+    page_type: { type: text }
+    field: { type: text }
+    handler: { type: text }
+    status: { type: integer }
+    cause_code: { type: text }
+    code: { type: text }
+    pages: { type: integer }
+    media_type: { type: text }
+    size: { type: integer }
+    file_name: { type: text }
+    last_modified: { type: text }
+    etag: { type: text }
+    first_seen_at: { type: text }
+    last_seen_at: { type: text }
+    changed_at: { type: text }
+    gone_at: { type: text }
+    doc: { type: text }
+    data: { type: text }
+    message: { type: text }
+    result: { type: text }
+    failure: { type: text }
+  # Each index serves one row kind, so it is partial on that kind and an entry
+  # write maintains only the entry indexes; each `where:` is the predicate the
+  # store's statements write, which is how the engine matches a statement to it.
+  # A changed index takes a new name, so rolling replicas never rebuild each other's.
+  indexes: !cel >-
+    { 'crawl_' + self.table + '_site_name':
+        { 'columns': ['crawler', 'name'], 'unique': true, 'where': "row_kind = 'site'" },
+      'crawl_' + self.table + '_site_due':
+        { 'columns': ['crawler', 'due_at'], 'where': "row_kind = 'site'" },
+      'crawl_' + self.table + '_public':
+        { 'columns': ['row_kind', 'public_id'], 'unique': true, 'where': 'public_id IS NOT NULL' },
+      'crawl_' + self.table + '_revision':
+        { 'columns': ['site_id', 'revision'], 'unique': true, 'where': "row_kind = 'revision'" },
+      'crawl_' + self.table + '_run_history':
+        { 'columns': ['site_id', 'started_at', 'public_id'], 'where': "row_kind = 'run'" },
+      'crawl_' + self.table + '_run_state':
+        { 'columns': ['crawler', 'state', 'started_at'], 'where': "row_kind = 'run'" },
+      'crawl_' + self.table + '_failure_run':
+        { 'columns': ['run_id', 'code'], 'where': "row_kind = 'failure'" },
+      'crawl_' + self.table + '_entry':
+        { 'columns': ['run_id', 'url_key'], 'unique': true, 'where': "row_kind = 'entry'" },
+      'crawl_' + self.table + '_fetch':
+        { 'columns': ['run_id', 'url_key'], 'unique': true, 'where': "row_kind = 'fetch'" },
+      'crawl_' + self.table + '_entry_failure':
+        { 'columns': ['run_id', 'code', 'created_at', 'url_key'], 'where': "row_kind = 'entry' AND code IS NOT NULL" },
+      'crawl_' + self.table + '_file':
+        { 'columns': ['site_id', 'url_key'], 'unique': true, 'where': "row_kind = 'file'" },
+      'crawl_' + self.table + '_file_answering':
+        { 'columns': ['site_id', 'first_seen_at', 'url_key'], 'where': "row_kind = 'file' AND gone_at IS NULL" },
+      'crawl_' + self.table + '_file_gone':
+        { 'columns': ['site_id', 'first_seen_at', 'url_key'], 'where': "row_kind = 'file' AND gone_at IS NOT NULL" },
+      'crawl_' + self.table + '_file_run':
+        { 'columns': ['site_id', 'run_id'], 'where': "row_kind = 'file'" },
+      'crawl_' + self.table + '_catalog':
+        { 'columns': ['crawler', 'digest'], 'unique': true, 'where': "row_kind = 'catalog'" },
+      'crawl_' + self.table + '_preview_state':
+        { 'columns': ['crawler', 'state', 'created_at'], 'where': "row_kind = 'preview'" },
+      'crawl_' + self.table + '_preview_name':
+        { 'columns': ['crawler', 'name', 'created_at', 'public_id'], 'where': "row_kind = 'preview'" },
+      'crawl_' + self.table + '_proposal_state':
+        { 'columns': ['crawler', 'state', 'created_at'], 'where': "row_kind = 'proposal'" },
+      'crawl_' + self.table + '_proposal_name':
+        { 'columns': ['crawler', 'name', 'created_at', 'public_id'], 'where': "row_kind = 'proposal'" },
+      'crawl_' + self.table + '_proposal_recent':
+        { 'columns': ['crawler', 'created_at', 'public_id'], 'where': "row_kind = 'proposal'" },
+      'crawl_' + self.table + '_proposal_running':
+        { 'columns': ['crawler', 'name'], 'unique': true,
+          'where': "row_kind = 'proposal' AND state IN ('pending', 'running')" } }
+---
+kind: Telo.Definition
+metadata:
+  name: SiteStore
+  description: >-
+    A site store in one SQLite table on the same connection as the
+    application's data, judged on the database's clock.
+extends: CrawlSql.SiteStore
+controllers: [pkg:telo/local/js?path=./nodejs/crawl-sqlite.mjs&local_path=./nodejs/src/index.ts#SiteStore]
+# Narrows the storage slots to this engine's own kinds.
+schema:
+  type: object
+  required: [connection, schema, table]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      table: !ref crawlSites
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: SQLite.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: The schema that lists the store's table, on the same connection. It creates and migrates it.
+      x-telo-ref: { kind: SQLite.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table every row of the store is kept in.
+      x-telo-ref: { kind: Self.Table, use: dependency }
 ---
 kind: SQLite.Connection
 metadata: { name: connection }
@@ -41,10 +228,15 @@ kind: Queue.Table
 metadata: { name: frontierTable }
 table: !cel "variables.name + '_frontier'"
 ---
+kind: Self.Table
+metadata: { name: siteTable }
+table: !cel "variables.name + '_sites'"
+---
 kind: SQLite.Schema
 metadata: { name: schema }
 connection: !ref connection
-tables: [!ref frontierTable]
+tables: [!ref frontierTable, !ref siteTable]
+ledger: !cel "variables.name"
 ---
 kind: Queue.Queue
 metadata: { name: frontier }
@@ -59,6 +251,12 @@ kind: KvStore.Store
 metadata: { name: state }
 connection: !ref connection
 table: !cel "variables.name + '_state'"
+---
+kind: Self.SiteStore
+metadata: { name: sites }
+connection: !ref connection
+schema: !ref schema
+table: !ref siteTable
 ---
 kind: Telo.Target
 metadata: { name: stack }

@@ -1,0 +1,4 @@
+units:
+  templating: Added
+body: CEL in manifests accepts the two-variable comprehension macros and mergePatch(map,
+  map), type-checked like the rest of the catalog.

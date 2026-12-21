@@ -12,6 +12,7 @@ import {
 import type { HoverResult } from "../types.js";
 import { chainAt } from "../cel-chain.js";
 import { describeFunction, functionSignature, moduleCallAt } from "../cel/module-calls.js";
+import { macroAt } from "../cel/macro-calls.js";
 import { celSymbolAt } from "../cel/symbols.js";
 import { describeKnownValue, knownValuesOf } from "../completions/known-value-offers.js";
 import { docIdentity } from "../doc-identity.js";
@@ -177,6 +178,9 @@ function hoverForCel(
     if (about) lines.push("", about);
     return { contents: lines.join("\n") };
   }
+
+  const macro = macroAt(text, ast, resolved.cel.offset, scope);
+  if (macro) return { contents: macro };
 
   const hit = chainAt(ast, resolved.cel.offset);
   if (!hit) return undefined;

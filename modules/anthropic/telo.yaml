@@ -94,11 +94,25 @@ schema:
       type: object
       additionalProperties: { type: string }
       description: Headers added to every call.
+    proxy:
+      title: Proxy
+      anyOf:
+        - { $ref: "telo://Http/Proxy" }
+        - { type: "null" }
+      description: HTTP proxy every call goes by. Omitted or null, calls go direct.
+    tls:
+      title: TLS
+      $ref: "telo://Http/Tls"
+      description: >-
+        TLS settings towards the endpoint — a private CA, such as a TLS-inspecting
+        proxy's, or a client certificate.
 base:
   baseUrl: !cel "self.?baseUrl.orValue('https://api.anthropic.com/v1')"
   timeout: !cel "self.?timeout.orValue(600000)"
   credential: !cel "self.credential"
   headers: !cel "self.headers"
+  proxy: !cel "self.proxy"
+  tls: !cel "self.tls"
 ---
 # The Messages API as an `Ai.Model`. The account is not this kind's: `request`
 # names an Http.Request whose client carries the base URL and the `x-api-key`

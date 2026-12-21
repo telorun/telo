@@ -1,0 +1,30 @@
+# A crawler another application runs, handed to what crawls in this one.
+kind: Telo.Application
+metadata: { name: CrawlRemoteCrawlerRunsNothing, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - !ref worker
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: shop
+sites: !ref Stack.sites
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler

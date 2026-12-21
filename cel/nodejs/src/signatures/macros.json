@@ -1,0 +1,248 @@
+{
+  "generation": 1,
+  "description": "Every macro the engines expand: a construct written as a call that is not a function. An entry is one form, by name and arity; `variables` are the argument positions that declare a name, `scoped` the positions evaluated with those names in scope. The binding table both engines lower and analyse macros by is read from this file.",
+  "macros": [
+    {
+      "name": "has",
+      "form": "global",
+      "arity": 1,
+      "variables": [],
+      "scoped": [],
+      "receivers": [],
+      "signatures": ["has(e.f): bool"],
+      "library": "cel-spec",
+      "summary": "Whether a member is present, without reading it: true when `e` holds `f`."
+    },
+    {
+      "name": "all",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.all(e, predicate): bool", "map<K, V>.all(k, predicate): bool"],
+      "library": "cel-spec",
+      "summary": "Whether the predicate holds for every element of a list, or every key of a map."
+    },
+    {
+      "name": "exists",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.exists(e, predicate): bool", "map<K, V>.exists(k, predicate): bool"],
+      "library": "cel-spec",
+      "summary": "Whether the predicate holds for at least one element of a list, or one key of a map."
+    },
+    {
+      "name": "exists_one",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.exists_one(e, predicate): bool", "map<K, V>.exists_one(k, predicate): bool"],
+      "library": "cel-spec",
+      "summary": "Whether the predicate holds for exactly one element of a list, or one key of a map."
+    },
+    {
+      "name": "filter",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.filter(e, predicate): list<T>", "map<K, V>.filter(k, predicate): list<K>"],
+      "library": "cel-spec",
+      "summary": "The elements of a list, or the keys of a map, for which the predicate holds, in order."
+    },
+    {
+      "name": "map",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.map(e, transform): list<U>", "map<K, V>.map(k, transform): list<U>"],
+      "library": "cel-spec",
+      "summary": "A list of the transform of each element of a list, or each key of a map, in order."
+    },
+    {
+      "name": "map",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0],
+      "scoped": [1, 2],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.map(e, filter, transform): list<U>",
+        "map<K, V>.map(k, filter, transform): list<U>"
+      ],
+      "library": "cel-spec",
+      "summary": "A list of the transform of each element, or key, the filter keeps, in order."
+    },
+    {
+      "name": "optMap",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["optional"],
+      "signatures": ["optional<T>.optMap(v, transform): optional<U>"],
+      "library": "optional",
+      "summary": "The transform of the value an optional holds, as an optional; empty when it holds none."
+    },
+    {
+      "name": "optFlatMap",
+      "form": "receiver",
+      "arity": 2,
+      "variables": [0],
+      "scoped": [1],
+      "receivers": ["optional"],
+      "signatures": ["optional<T>.optFlatMap(v, transform): optional<U>"],
+      "library": "optional",
+      "summary": "The optional the transform answers for the value an optional holds; empty when it holds none."
+    },
+    {
+      "name": "all",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.all(i, e, predicate): bool", "map<K, V>.all(k, v, predicate): bool"],
+      "library": "two-variable-comprehensions",
+      "summary": "Whether the predicate holds for every index and element of a list, or every key and value of a map."
+    },
+    {
+      "name": "exists",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.exists(i, e, predicate): bool", "map<K, V>.exists(k, v, predicate): bool"],
+      "library": "two-variable-comprehensions",
+      "summary": "Whether the predicate holds for at least one index and element of a list, or key and value of a map."
+    },
+    {
+      "name": "existsOne",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.existsOne(i, e, predicate): bool", "map<K, V>.existsOne(k, v, predicate): bool"],
+      "library": "two-variable-comprehensions",
+      "summary": "Whether the predicate holds for exactly one index and element of a list, or key and value of a map."
+    },
+    {
+      "name": "exists_one",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": ["list<T>.exists_one(i, e, predicate): bool", "map<K, V>.exists_one(k, v, predicate): bool"],
+      "library": "two-variable-comprehensions",
+      "summary": "The same as existsOne, under the one-variable macro's spelling."
+    },
+    {
+      "name": "transformList",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformList(i, e, transform): list<U>",
+        "map<K, V>.transformList(k, v, transform): list<U>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A list of the transform of each index and element of a list, or each key and value of a map, in order."
+    },
+    {
+      "name": "transformList",
+      "form": "receiver",
+      "arity": 4,
+      "variables": [0, 1],
+      "scoped": [2, 3],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformList(i, e, filter, transform): list<U>",
+        "map<K, V>.transformList(k, v, filter, transform): list<U>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A list of the transform of each index and element, or key and value, the filter keeps, in order."
+    },
+    {
+      "name": "transformMap",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformMap(i, e, transform): map<int, U>",
+        "map<K, V>.transformMap(k, v, transform): map<K, U>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A map from each index of a list, or key of a map, to the transform of it and its element or value."
+    },
+    {
+      "name": "transformMap",
+      "form": "receiver",
+      "arity": 4,
+      "variables": [0, 1],
+      "scoped": [2, 3],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformMap(i, e, filter, transform): map<int, U>",
+        "map<K, V>.transformMap(k, v, filter, transform): map<K, U>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A map from each index, or key, the filter keeps to the transform of it and its element or value."
+    },
+    {
+      "name": "transformMapEntry",
+      "form": "receiver",
+      "arity": 3,
+      "variables": [0, 1],
+      "scoped": [2],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformMapEntry(i, e, transform): map<K2, V2>",
+        "map<K, V>.transformMapEntry(k, v, transform): map<K2, V2>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A map built from the entries of the map the transform answers for each index and element, or key and value; a key answered twice is an error."
+    },
+    {
+      "name": "transformMapEntry",
+      "form": "receiver",
+      "arity": 4,
+      "variables": [0, 1],
+      "scoped": [2, 3],
+      "receivers": ["list", "map"],
+      "signatures": [
+        "list<T>.transformMapEntry(i, e, filter, transform): map<K2, V2>",
+        "map<K, V>.transformMapEntry(k, v, filter, transform): map<K2, V2>"
+      ],
+      "library": "two-variable-comprehensions",
+      "summary": "A map built from the entries the transform answers for each index and element, or key and value, the filter keeps; a key answered twice is an error."
+    },
+    {
+      "name": "bind",
+      "form": "namespace",
+      "namespace": "cel",
+      "arity": 3,
+      "variables": [0],
+      "scoped": [2],
+      "receivers": [],
+      "signatures": ["cel.bind(name, value, body): T"],
+      "library": "bindings",
+      "summary": "A name for one value, in scope in the body alone: the body's answer."
+    }
+  ]
+}

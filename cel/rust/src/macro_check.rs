@@ -24,10 +24,11 @@
 use crate::schema_dependencies::ELEMENT_EDGE;
 use crate::schema_nodes::{address, SchemaNodeAt};
 use crate::cel_type::{
-    format_type, is_dyn, list_of, optional_of, parameter_of, union_of, CelType, PrimitiveName, BOOL, DYN, STRING,
+    format_type, is_dyn, list_of, map_of, optional_of, parameter_of, unify, union_of, CelType, PrimitiveName, RecordType,
+    BOOL, DYN, INT, STRING,
 };
 use crate::check_diagnostic::CelCheckCode;
-use crate::comprehension_bindings::{namespace_macro_binding, receiver_macro_binding, ComprehensionBinding};
+use crate::comprehension_bindings::{bound_names, namespace_macro_binding, receiver_macro_binding, ComprehensionBinding};
 use crate::nullable_access::{proven_where_true, Proof};
 use crate::syntax_tree::{CelNode, CelReceiverCallNode, CelSelectNode, SourceRange};
 
@@ -38,6 +39,8 @@ pub(crate) trait MacroHost {
     fn report_at(&mut self, code: CelCheckCode, message: String, range: SourceRange, node: Option<SchemaNodeAt>);
     /// A descent into one member of a container: a list's element.
     fn read_member(&mut self, container: &CelType, key: &str);
+    /// What a record holds under a key no literal names: the union of every member type, each read.
+    fn record_member_value(&mut self, record: &RecordType) -> CelType;
     /// The schema node a subexpression's type was read from (`schema_nodes.rs`).
     fn node_at(&self, node: &CelNode) -> Option<SchemaNodeAt>;
     /// The schema node a container's member was read from.
@@ -51,15 +54,26 @@ pub(crate) trait MacroHost {
     fn relay(&mut self, key: usize, answers: &[(&CelNode, &CelType)]);
 }
 
+/// One name a macro binds: its type, and the schema node its value was read from.
+#[derive(Clone)]
+pub(crate) struct MacroBinding<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) ty: CelType,
+    pub(crate) node: Option<SchemaNodeAt>,
+}
+
+fn bound<'a>(name: &'a str, ty: CelType, node: Option<SchemaNodeAt>) -> Vec<MacroBinding<'a>> {
+    vec![MacroBinding { name, ty, node }]
+}
+
 /// What a macro asks next, or its answer.
 pub(crate) enum MacroStep<'a> {
     Done(CelType),
     /// The type of a subexpression in the scope that holds.
     TypeOf(&'a CelNode, MacroFrame<'a>),
-    /// The type of a subexpression with one more name in scope, beside the schema node the
-    /// name's value was read from and what a guard proves there of the name. No proof made
-    /// outside about the name holds inside.
-    TypeOfBinding(&'a CelNode, &'a str, CelType, Option<SchemaNodeAt>, Vec<Proof>, MacroFrame<'a>),
+    /// The type of a subexpression with more names in scope, and what a guard proves there
+    /// of them. No proof made outside about a name bound here holds inside.
+    TypeOfBinding(&'a CelNode, Vec<MacroBinding<'a>>, Vec<Proof>, MacroFrame<'a>),
     /// The type of a select read as a question about presence: `has()`'s argument, read as
     /// `.?b` is.
     TypeOfPresence(&'a CelSelectNode, MacroFrame<'a>),
@@ -85,13 +99,11 @@ enum MacroState<'a> {
     OptionalBody { call: &'a CelReceiverCallNode },
     /// A comprehension, its receiver typed.
     ComprehensionReceiver { call: &'a CelReceiverCallNode, binding: ComprehensionBinding },
-    /// A comprehension, `types` of its scoped arguments typed so far.
+    /// A comprehension, `types` of its scoped arguments typed so far with `bound` in scope.
     ComprehensionScoped {
         call: &'a CelReceiverCallNode,
         binding: ComprehensionBinding,
-        name: &'a str,
-        element: CelType,
-        element_node: Option<SchemaNodeAt>,
+        bound: Vec<MacroBinding<'a>>,
         types: Vec<CelType>,
     },
 }
@@ -173,7 +185,7 @@ pub(crate) fn macro_hands_on(at: &MacroFrame<'_>) -> bool {
         | MacroState::ComprehensionReceiver { .. } => true,
         MacroState::OptionalBody { call } => call.name == "optMap",
         MacroState::ComprehensionScoped { call, binding, types, .. } => {
-            call.name == "map" && types.len() + 1 == binding.scoped_arguments.len()
+            transforms(call, *binding) && types.len() + 1 == binding.scoped_arguments.len()
         }
     }
 }
@@ -184,7 +196,7 @@ pub(crate) fn resume_macro<'a>(at: MacroFrame<'a>, ty: CelType, host: &mut dyn M
         MacroState::Has => MacroStep::Done(BOOL),
         MacroState::BindValue { call, name } => {
             let at = host.node_at(&call.args[1]);
-            MacroStep::TypeOfBinding(&call.args[2], name, ty, at, Vec::new(), frame(MacroState::BindBody { call }))
+            MacroStep::TypeOfBinding(&call.args[2], bound(name, ty, at), Vec::new(), frame(MacroState::BindBody { call }))
         }
         MacroState::BindBody { call } => {
             let at = host.node_at(&call.args[2]);
@@ -214,7 +226,7 @@ pub(crate) fn resume_macro<'a>(at: MacroFrame<'a>, ty: CelType, host: &mut dyn M
                     (DYN, None)
                 }
             };
-            MacroStep::TypeOfBinding(&call.args[1], &name.name, held, at, Vec::new(), frame(MacroState::OptionalBody { call }))
+            MacroStep::TypeOfBinding(&call.args[1], bound(&name.name, held, at), Vec::new(), frame(MacroState::OptionalBody { call }))
         }
         MacroState::OptionalBody { call } => {
             let at = host.node_at(&call.args[1]);
@@ -237,17 +249,30 @@ pub(crate) fn resume_macro<'a>(at: MacroFrame<'a>, ty: CelType, host: &mut dyn M
             MacroStep::Done(optional_of(DYN))
         }
         MacroState::ComprehensionReceiver { call, binding } => {
+            if binding.variables.len() == 2 {
+                let (first, second) = iteration_pair(&ty, call, host);
+                let Some(names) = bound_names(&call.args, binding) else { return MacroStep::Done(DYN) };
+                let second_node = match &ty {
+                    CelType::List(_) | CelType::Map(_) => host.member_node(&ty, ELEMENT_EDGE),
+                    _ => None,
+                };
+                let bound = vec![
+                    MacroBinding { name: names[0], ty: first, node: None },
+                    MacroBinding { name: names[1], ty: second, node: second_node },
+                ];
+                return next_scoped(call, binding, bound, Vec::new(), host);
+            }
             let element = iteration_type(&ty, call, host);
-            let CelNode::Ident(name) = &*call.args[binding.variable_argument] else { return MacroStep::Done(DYN) };
+            let CelNode::Ident(name) = &*call.args[binding.variables[0]] else { return MacroStep::Done(DYN) };
             let element_node = match &ty {
                 CelType::List(_) => host.member_node(&ty, ELEMENT_EDGE),
                 _ => None,
             };
-            next_scoped(call, binding, &name.name, element, element_node, Vec::new(), host)
+            next_scoped(call, binding, bound(&name.name, element, element_node), Vec::new(), host)
         }
-        MacroState::ComprehensionScoped { call, binding, name, element, element_node, mut types } => {
+        MacroState::ComprehensionScoped { call, binding, bound, mut types } => {
             types.push(ty);
-            next_scoped(call, binding, name, element, element_node, types, host)
+            next_scoped(call, binding, bound, types, host)
         }
     }
 }
@@ -263,7 +288,7 @@ fn start_bind<'a>(call: &'a CelReceiverCallNode, host: &mut dyn MacroHost) -> Ma
         );
         return MacroStep::Done(DYN);
     };
-    let CelNode::Ident(name) = &*call.args[binding.variable_argument] else { return MacroStep::Done(DYN) };
+    let CelNode::Ident(name) = &*call.args[binding.variables[0]] else { return MacroStep::Done(DYN) };
     MacroStep::TypeOf(&call.args[1], frame(MacroState::BindValue { call, name: &name.name }))
 }
 
@@ -286,52 +311,97 @@ fn start_optional_namespace<'a>(call: &'a CelReceiverCallNode, host: &mut dyn Ma
     MacroStep::TypeOf(&call.args[0], frame(MacroState::OptionalOf { call }))
 }
 
+/// Whether a comprehension's last scoped argument is a transform, handed on as its answer,
+/// and one before it a filter: `map`, and the two-variable `transform…` forms.
+fn transforms(call: &CelReceiverCallNode, binding: ComprehensionBinding) -> bool {
+    if binding.variables.len() == 2 {
+        call.name.starts_with("transform")
+    } else {
+        call.name == "map"
+    }
+}
+
 /// The next scoped argument of a comprehension, or its answer once every one is typed.
 fn next_scoped<'a>(
     call: &'a CelReceiverCallNode,
     binding: ComprehensionBinding,
-    name: &'a str,
-    element: CelType,
-    element_node: Option<SchemaNodeAt>,
+    bound: Vec<MacroBinding<'a>>,
     types: Vec<CelType>,
     host: &mut dyn MacroHost,
 ) -> MacroStep<'a> {
+    let transforms = transforms(call, binding);
     if let Some(at) = binding.scoped_arguments.get(types.len()) {
-        let bound = element.clone();
-        let bound_node = element_node.clone();
         // `map(e, p, t)` lowers to `p ? [t] : []`, so the transform is read under what `p` proves.
-        let proofs = if call.name == "map" && binding.scoped_arguments.len() == 2 && types.len() == 1 {
+        let proofs = if transforms && binding.scoped_arguments.len() == 2 && types.len() == 1 {
             proven_where_true(&call.args[binding.scoped_arguments[0]])
         } else {
             Vec::new()
         };
         return MacroStep::TypeOfBinding(
             &call.args[*at],
-            name,
-            bound,
-            bound_node,
+            bound.clone(),
             proofs,
-            frame(MacroState::ComprehensionScoped { call, binding, name, element, element_node, types }),
+            frame(MacroState::ComprehensionScoped { call, binding, bound, types }),
         );
     }
     let scoped = |at: usize| (&*call.args[binding.scoped_arguments[at]], &types[at]);
+    if !transforms {
+        require_bool(scoped(0), &call.name, host);
+        return MacroStep::Done(if call.name == "filter" {
+            list_of(bound[0].ty.clone())
+        } else {
+            BOOL
+        });
+    }
+    // A transform in both arities: the last scoped argument is the transform, and one more
+    // makes the one before it a filter.
+    if types.len() == 2 {
+        require_bool(scoped(0), &call.name, host);
+    }
+    let transform = types.last().expect("a comprehension types its body").clone();
     match call.name.as_str() {
-        "all" | "exists" | "exists_one" => {
-            require_bool(scoped(0), &call.name, host);
-            MacroStep::Done(BOOL)
+        "transformMap" => MacroStep::Done(map_of(bound[0].ty.clone(), transform)),
+        "transformMapEntry" => {
+            let node = &*call.args[*binding.scoped_arguments.last().expect("a transform is scoped")];
+            MacroStep::Done(entry_map_type(node, &transform, host))
         }
-        "filter" => {
-            require_bool(scoped(0), &call.name, host);
-            MacroStep::Done(list_of(element))
-        }
-        // `map` in both arities: the last scoped argument is the transform, and a third
-        // argument makes the one before it a filter.
-        _ => {
-            if types.len() == 2 {
-                require_bool(scoped(0), &call.name, host);
+        _ => MacroStep::Done(list_of(transform)),
+    }
+}
+
+/// What `transformMapEntry` builds: the map its transform answers, a record read as the
+/// string-keyed map it is.
+fn entry_map_type(node: &CelNode, ty: &CelType, host: &mut dyn MacroHost) -> CelType {
+    if matches!(ty, CelType::Dyn | CelType::Parameter(_)) {
+        return map_of(DYN, DYN);
+    }
+    let members: Vec<CelType> = match ty {
+        CelType::Union(union) => union.members().to_vec(),
+        other => vec![other.clone()],
+    };
+    let mut maps: Vec<CelType> = Vec::new();
+    for member in &members {
+        match member {
+            CelType::Map(_) => maps.push(member.clone()),
+            CelType::Record(_) => maps.push(unify(member, &map_of(STRING, parameter_of("V")))),
+            CelType::Dyn | CelType::Parameter(_) => maps.push(map_of(DYN, DYN)),
+            _ => {
+                let at = host.node_at(node);
+                host.report_at(
+                    CelCheckCode::TypeError,
+                    format!("transformMapEntry's transform must answer a map, and it answers {}", format_type(ty, false)),
+                    node.range(),
+                    at,
+                );
+                return map_of(DYN, DYN);
             }
-            MacroStep::Done(list_of(types.last().expect("a comprehension types its body").clone()))
         }
+    }
+    let joined = maps.iter().skip(1).fold(maps[0].clone(), |left, right| unify(&left, right));
+    if matches!(joined, CelType::Map(_)) {
+        joined
+    } else {
+        map_of(DYN, DYN)
     }
 }
 
@@ -346,6 +416,64 @@ fn require_bool((node, ty): (&CelNode, &CelType), name: &str, host: &mut dyn Mac
         node.range(),
         at,
     );
+}
+
+/// What one step of a two-variable comprehension binds: a list's index (`int`) and element,
+/// a map's key and value, a record's member name and the union of its member types — over a
+/// union of lists and maps, the union of each member's. A member that is neither is
+/// refused, naming it.
+fn iteration_pair(receiver: &CelType, call: &CelReceiverCallNode, host: &mut dyn MacroHost) -> (CelType, CelType) {
+    match receiver {
+        CelType::Dyn | CelType::Parameter(_) => (DYN, DYN),
+        CelType::Union(union) => {
+            let mut firsts: Vec<CelType> = Vec::new();
+            let mut seconds: Vec<CelType> = Vec::new();
+            for (at, member) in union.members().iter().enumerate() {
+                match member {
+                    CelType::Parameter(_) => return (DYN, DYN),
+                    CelType::List(_) | CelType::Map(_) | CelType::Record(_) => {
+                        let (first, second) = iteration_pair(member, call, host);
+                        firsts.push(first);
+                        seconds.push(second);
+                    }
+                    _ => {
+                        let node = host.union_member_node(receiver, at).or_else(|| host.node_at(&call.receiver));
+                        host.report_at(
+                            CelCheckCode::TypeError,
+                            format!(
+                                "a comprehension reads a list or a map, and {}, a member of {}, is neither",
+                                format_type(member, false),
+                                format_type(receiver, false)
+                            ),
+                            call.receiver.range(),
+                            node,
+                        );
+                        return (DYN, DYN);
+                    }
+                }
+            }
+            (union_of(firsts), union_of(seconds))
+        }
+        CelType::List(list) => {
+            host.read_member(receiver, ELEMENT_EDGE);
+            (INT, (*list.element).clone())
+        }
+        CelType::Map(map) => {
+            host.read_member(receiver, ELEMENT_EDGE);
+            ((*map.key).clone(), (*map.value).clone())
+        }
+        CelType::Record(record) => (STRING, host.record_member_value(record)),
+        _ => {
+            let at = host.node_at(&call.receiver);
+            host.report_at(
+                CelCheckCode::TypeError,
+                format!("a comprehension reads a list or a map, and {} is neither", format_type(receiver, false)),
+                call.receiver.range(),
+                at,
+            );
+            (DYN, DYN)
+        }
+    }
 }
 
 /// What one element of a comprehension's receiver is: a list's element, a map's key.

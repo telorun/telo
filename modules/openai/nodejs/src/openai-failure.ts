@@ -238,8 +238,11 @@ function messageOf(err: unknown): string {
  *   1. a refused status (the request's own `throwOnHttpError`) is classified
  *      from its status and body;
  *   2. a network failure is a timeout or an unreachable endpoint;
- *   3. a credential holding no material is an access failure;
- *   4. anything else is a request that was not served — terminal, because a
+ *   3. a proxy that refused the sign-in or the host (403, 407) is a request
+ *      that fails until the client changes; any other proxy failure is an
+ *      unreachable endpoint;
+ *   4. a credential holding no material is an access failure;
+ *   5. anything else is a request that was not served — terminal, because a
  *      model call is not known to be unsent and may not be asserted transient.
  *
  * The original is kept as the cause.
@@ -255,6 +258,14 @@ export function requestRejection(label: string, err: unknown): InvokeError {
     const message = `${label}: the request did not complete. ${messageOf(err)}`;
     return code === "ERR_NETWORK_TIMEOUT"
       ? modelTimeout(message, undefined, cause)
+      : modelUnreachable(message, cause);
+  }
+  if (err instanceof InvokeError && code === "ERR_HTTP_PROXY_FAILED") {
+    const { status } = (err.data ?? {}) as { status?: unknown };
+    const message = `${label}: the request did not get through its proxy. ${messageOf(err)}`;
+    const refused = integerInput(status);
+    return refused === 403 || refused === 407
+      ? modelRequestRejected(message, undefined, cause)
       : modelUnreachable(message, cause);
   }
   const original = `${code === undefined ? "" : `[${code}] `}${messageOf(err)}`;

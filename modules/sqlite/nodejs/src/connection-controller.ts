@@ -32,6 +32,11 @@ export const sqliteDialect: SqlDialect = {
     const code = (err as { code?: unknown } | null | undefined)?.code;
     return code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY";
   },
+  // SQLite reports a missing table with the generic SQLITE_ERROR, so the message tells it apart.
+  isMissingTable(err) {
+    const failure = err as { code?: unknown; message?: unknown } | null | undefined;
+    return failure?.code === "SQLITE_ERROR" && typeof failure.message === "string" && failure.message.startsWith("no such table: ");
+  },
 };
 
 class SqliteConnection extends SqlConnectionBase {

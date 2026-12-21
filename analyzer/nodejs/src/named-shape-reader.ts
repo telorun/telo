@@ -56,6 +56,9 @@ export interface NamedShapeSource {
   readonly scope: ConfiguredShapeScope;
   /** Each imported library's own shapes no forwarded declaration carries, the same in every configuration. */
   readonly libraries: readonly NamedShapeDeclaration[];
+  /** Every declaration `read` holds, as it decides them: what a derived shape's
+   *  synthesis crosses references into. Absent, the shapes alone. */
+  readonly declarationsAt?: (read: WorldReader<Condition>) => readonly ResourceManifest[];
 }
 
 /** One content a shape takes, and where. */
@@ -260,7 +263,11 @@ export class NamedShapeReader {
         const projected = declaration.project(read);
         if (projected) present.push(projected);
       }
-      return configuredNamedShapes(present, scope, libraries)(named.moduleName, named.typeName);
+      const { declarationsAt } = this.source;
+      return configuredNamedShapes(present, scope, libraries, declarationsAt && (() => declarationsAt(read)))(
+        named.moduleName,
+        named.typeName,
+      );
     }).map((each) => ({ id, index: each.index, condition: each.condition, schema: each.value }));
   }
 

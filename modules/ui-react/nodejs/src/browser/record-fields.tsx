@@ -37,14 +37,14 @@ export const LONGER_THAN: Record<LengthUnit, string> = {
 /** One field of a record being entered, as the page document says: tagged by
  *  `type`, drawn while `visible` holds, in the group it names. */
 export interface Field {
-  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "keyValue" | "file";
+  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "repeater" | "keyValue" | "file";
   property: string;
   label: WireText;
   /** Drawn under the control as its hint. */
   description?: WireText | null;
   /** What each value the model labels is shown as. */
   labels?: ValueLabel[];
-  /** An object or key-value field's: how its property's value is drawn as text. */
+  /** An object, repeater or key-value field's: how its property's value is drawn as text. */
   present?: Presentation;
   group?: string;
   visible?: Binding;
@@ -62,8 +62,10 @@ export interface Field {
   parse?: AddressWire;
   /** Where a parsed-text field's held value is written as its text. */
   format?: AddressWire;
-  /** An object field's nested record: the shape it is held to beside its property's, and its own fields and groups. */
+  /** An object field's nested record, or a repeater's each row: the shape it is held to beside its property's, and its own fields and groups. */
   model?: JsonSchema;
+  /** A repeater over a map, whose rows each enter a key; over a list, none. */
+  keyed?: boolean;
   fields?: Field[];
   groups?: Group[];
   /** A file field's look, whether it holds a list of files, and what it refuses before the model does. */
@@ -85,6 +87,16 @@ export interface EntryRow {
   key: string;
   value: unknown;
 }
+
+/** One row of a repeater field: the typed key of a map's (`""` for a list's), what its nested fields hold, and the members of the record no nested field enters, kept as read. */
+export interface RepeatRow {
+  key: string;
+  values: EnteredValues;
+  held: Record<string, unknown>;
+}
+
+/** The place a row is keyed by within its field: a map's key, a list's index. */
+export const rowPlace = (field: Field, row: RepeatRow, index: number): string => (field.keyed ? row.key : String(index));
 
 const SCALAR_TYPES = ["string", "number", "integer", "boolean"];
 
@@ -123,15 +135,29 @@ const memberOf = (field: Field): Field => ({ type: "input", property: field.prop
 export const placeKey = (path: readonly string[]): string => path.map((segment) => segment.replace(/~/g, "~0").replace(/\//g, "~1")).join("/");
 
 /** Every place a set of fields draws, nested ones included. */
-export function placeKeys(fields: readonly Field[], prefix: readonly string[] = []): string[] {
-  return fields.flatMap((field) => [placeKey([...prefix, field.property]), ...(field.type === "object" ? placeKeys(field.fields ?? [], [...prefix, field.property]) : [])]);
+export function placeKeys(fields: readonly Field[], prefix: readonly string[] = [], values?: EnteredValues): string[] {
+  return fields.flatMap((field) => {
+    const own = [...prefix, field.property];
+    const held = values?.[field.property];
+    if (field.type === "object") return [placeKey(own), ...placeKeys(field.fields ?? [], own, held as EnteredValues | undefined)];
+    if (field.type !== "repeater") return [placeKey(own)];
+    // A repeater's rows are drawn where the values hold them: each a place, its nested fields below.
+    const rows = Array.isArray(held) ? (held as RepeatRow[]) : [];
+    return [placeKey(own), ...rows.flatMap((row, at) => [placeKey([...own, rowPlace(field, row, at)]), ...placeKeys(field.fields ?? [], [...own, rowPlace(field, row, at)], row.values)])];
+  });
 }
 
 /** The place an issue's path within the record lands on: the deepest field it
- *  names, descending through object fields while the path still names one. */
+ *  names, descending through object fields while the path still names one and
+ *  through a repeater's row, a list's index or a map's key, into the row's fields. */
 export function landing(fields: readonly Field[], path: readonly string[]): string[] | undefined {
   const field = fields.find((each) => each.property === path[0]);
   if (!field) return undefined;
+  if (field.type === "repeater" && path.length > 1) {
+    // The row the pointer names, then the nested field within it.
+    const within = path.length > 2 ? landing(field.fields ?? [], path.slice(2)) : undefined;
+    return [field.property, path[1], ...(within ?? [])];
+  }
   const inner = field.type === "object" && path.length > 1 ? landing(field.fields ?? [], path.slice(1)) : undefined;
   return [field.property, ...(inner ?? [])];
 }
@@ -143,16 +169,21 @@ export function parsedEntriesOf(fields: readonly Field[], values: EnteredValues)
       ? [values[field.property] as ParsedEntry]
       : field.type === "object"
         ? parsedEntriesOf(field.fields ?? [], values[field.property] as EnteredValues)
-        : [],
+        : field.type === "repeater"
+          ? (values[field.property] as RepeatRow[]).flatMap((row) => parsedEntriesOf(field.fields ?? [], row.values))
+          : [],
   );
 }
 
-/** The schema a kept value is read back against: an object field's property held to its model too. */
+/** The schema a kept value is read back against: an object field's property held to its model too, and a repeater's records. */
 export function heldSchema(schema: JsonSchema, fields: readonly Field[]): JsonSchema {
-  const nested = fields.filter((field) => field.type === "object" && schema.properties?.[field.property] !== undefined);
+  const nested = fields.filter((field) => (field.type === "object" || field.type === "repeater") && schema.properties?.[field.property] !== undefined);
   if (nested.length === 0) return schema;
   const properties = { ...schema.properties };
-  for (const field of nested) properties[field.property] = { allOf: [properties[field.property], field.model] };
+  for (const field of nested) {
+    const rows = field.keyed ? { type: "object", additionalProperties: field.model } : { type: "array", items: field.model };
+    properties[field.property] = { allOf: [properties[field.property], field.type === "repeater" ? rows : field.model] };
+  }
   return { ...schema, properties };
 }
 
@@ -305,6 +336,20 @@ const pad = (value: number) => String(value).padStart(2, "0");
 
 const chosenOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === null || value === undefined ? [] : [value]);
 
+/** A repeater's row over a stored record: what each nested field holds, and the members none enters kept as they were read. */
+function enteredRow(field: Field, key: string, record: unknown): RepeatRow {
+  const read = isRecord(record) ? record : {};
+  const entering = new Set(field.fields!.map((each) => each.property));
+  return { key, values: enteredValues(field.model!, field.fields!, read), held: Object.fromEntries(Object.entries(read).filter(([name]) => !entering.has(name))) };
+}
+
+/** A row added to a repeater: its nested fields start from their properties' defaults. */
+export function newRow(field: Field): RepeatRow {
+  const properties = (field.model?.properties ?? {}) as Record<string, JsonSchema>;
+  const start = Object.fromEntries(field.fields!.flatMap((each) => (properties[each.property]?.default !== undefined ? [[each.property, properties[each.property].default]] : [])));
+  return enteredRow(field, "", start);
+}
+
 /** What a control shows for a stored value. */
 function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
   if (field.type === "keyValue") {
@@ -313,6 +358,10 @@ function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
     return isRecord(value) ? Object.entries(value).map(([key, each]): EntryRow => ({ key, value: entered(each, member, element) })) : [];
   }
   if (field.type === "object") return enteredValues(field.model!, field.fields!, isRecord(value) ? value : undefined);
+  if (field.type === "repeater") {
+    if (field.keyed) return isRecord(value) ? Object.entries(value).map(([key, each]) => enteredRow(field, key, each)) : [];
+    return Array.isArray(value) ? value.map((each) => enteredRow(field, "", each)) : [];
+  }
   if (field.type === "choice" || field.type === "picker") return chosenOf(value);
   if (field.type === "dateRange") return enteredRange(value, field);
   if (field.type === "parsedText") return parsedEntryOf(value);
@@ -372,6 +421,13 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots):
     const nested = value as EnteredValues;
     return enteredRecord(field.model!, shownFields(field.model!, field.fields!, nested, roots, field.groups), nested, {}, roots);
   }
+  if (field.type === "repeater") {
+    const rows = value as RepeatRow[];
+    if (!field.keyed) return rows.length > 0 ? rows.map((row) => rowRecord(field, row, roots)) : undefined;
+    const map: Record<string, unknown> = {};
+    for (const row of rows) if (row.key !== "") map[row.key] = rowRecord(field, row, roots);
+    return Object.keys(map).length > 0 ? map : undefined;
+  }
   if (field.type === "choice" || field.type === "picker") {
     const chosen = value as unknown[];
     if (isList(schema)) return chosen.length > 0 ? chosen : undefined;
@@ -412,6 +468,11 @@ export function enteredValues(schema: JsonSchema, fields: Field[], record?: Reco
   return Object.fromEntries(fields.map((field) => [field.property, entered(record?.[field.property], field, propertyOf(schema, field))]));
 }
 
+/** The record a repeater's row sends: its nested fields' values over the members none enters, kept as read. */
+export function rowRecord(field: Field, row: RepeatRow, roots: Roots): Record<string, unknown> {
+  return enteredRecord(field.model!, shownFields(field.model!, field.fields!, row.values, roots, field.groups), row.values, row.held, roots);
+}
+
 /** The values a form keeps — in the address or a store — for what the fields
  *  hold: as the record sends them, but a date range as it was chosen. */
 export function keptRecord(schema: JsonSchema, fields: Field[], values: EnteredValues, roots: Roots = {}): Record<string, unknown> {
@@ -432,8 +493,14 @@ export function sameValues(fields: Field[], a: EnteredValues, b: EnteredValues):
       ? sameParsed(a[field.property] as ParsedEntry | undefined, b[field.property] as ParsedEntry | undefined)
       : field.type === "object"
         ? sameValues(field.fields!, a[field.property] as EnteredValues, b[field.property] as EnteredValues)
-        : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
+        : field.type === "repeater"
+          ? sameRows(field, a[field.property] as RepeatRow[], b[field.property] as RepeatRow[])
+          : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
   );
+}
+
+function sameRows(field: Field, a: RepeatRow[], b: RepeatRow[]): boolean {
+  return a.length === b.length && a.every((row, at) => row.key === b[at].key && JSON.stringify(row.held) === JSON.stringify(b[at].held) && sameValues(field.fields!, row.values, b[at].values));
 }
 
 /**
@@ -489,7 +556,7 @@ export function hiddenFindings(
     .map((finding) => `${text(labels.get(finding.path[0])!)}: ${say(finding.text.key, finding.text.values)}`);
 }
 
-/** What the model refuses of the hidden fields inside each shown object field
+/** What the model refuses of the hidden fields inside each shown object field or repeater row
  *  — nested ones, as a hidden field of the form is — read for under the form. */
 export function nestedHiddenFindings(
   shown: Field[],
@@ -500,6 +567,16 @@ export function nestedHiddenFindings(
   roots: Roots,
 ): string[] {
   return shown.flatMap((field) => {
+    if (field.type === "repeater") {
+      return (values[field.property] as RepeatRow[]).flatMap((row) => {
+        const inner = shownFields(field.model!, field.fields!, row.values, roots, field.groups);
+        const held = rowRecord(field, row, roots);
+        return [
+          ...hiddenFindings(field.model!, field.fields!.filter((each) => !inner.includes(each)), held, say, text),
+          ...nestedHiddenFindings(inner, held, row.values, say, text, roots),
+        ];
+      });
+    }
     if (field.type !== "object") return [];
     const nested = values[field.property] as EnteredValues;
     const inner = shownFields(field.model!, field.fields!, nested, roots, field.groups);
@@ -539,6 +616,18 @@ export function fieldFindings(
         else if (seen.has(row.key)) invalid[key] ??= say("duplicateKey");
         seen.add(row.key);
       }
+    }
+    if (field.type === "repeater") {
+      const seen = new Set<string>();
+      (values[field.property] as RepeatRow[]).forEach((row, at) => {
+        if (field.keyed) {
+          if (row.key === "") invalid[key] ??= say("emptyKey");
+          else if (seen.has(row.key)) invalid[key] ??= say("duplicateKey");
+          seen.add(row.key);
+        }
+        const inner = shownFields(field.model!, field.fields!, row.values, roots, field.groups);
+        for (const [place, message] of Object.entries(fieldFindings(field.model!, inner, rowRecord(field, row, roots), row.values, say, roots, [...prefix, field.property, rowPlace(field, row, at)]))) invalid[place] ??= message;
+      });
     }
     if (field.type === "object") {
       const nested = values[field.property] as EnteredValues;
@@ -966,6 +1055,129 @@ function ObjectInput({ id, field, value, roots, errors, prefix, onChange, onComm
   );
 }
 
+/** One row of a repeater field: the key a map's row enters, the buttons moving and removing it and its nested fields, drawn in a record of their own. */
+function RepeaterRow({ id, field, row, at, last, roots, errors, prefix, invalid, onChange, onMove, onRemove, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "onCommit"> & {
+  field: Field;
+  row: RepeatRow;
+  at: number;
+  last: boolean;
+  /** The places of the field this is a row of: the properties down to it, its own last. */
+  prefix: readonly string[];
+  invalid: boolean;
+  /** The row changed: its key or its nested fields' values; `within` names the nested field changed at. */
+  onChange: (next: RepeatRow, how: ChangeKind, within: string[]) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const say = useSay();
+  const step = useStep();
+  const control = useControls();
+  const TextInput = control("TextInput");
+  const { model, fields, groups = [] } = field;
+  const place = rowPlace(field, row, at);
+  const here = [...prefix, place];
+  const reads = useMemo(() => clockBindings([fields!.map((each) => each.visible), groups.map((group) => group.visible)]), [fields, groups]);
+  useClockSite(reads.length > 0, () => shownFields(model!, fields!, row.values, roots, groups).map((each) => each.property).join("\u0000"));
+  const shown = shownFields(model!, fields!, row.values, roots, groups);
+  const nested = extendRoots(roots, { values: enteredRecord(model!, shown, row.values, {}, roots) }, { values: model });
+  const error = errors[placeKey(here)];
+  const errorId = error === undefined ? undefined : `${id}-${at}-error`;
+  const keyed: Semantics = { size: step, id: `${id}-${at}-key`, label: say("entryKey"), describedBy: errorId, invalid: invalid || error !== undefined, required: false, disabled: false };
+  // A map's row is named by its key once one is entered, any other by its position.
+  const name = field.keyed && row.key !== "" ? say("entryKeyed", { key: row.key }) : say("entryNumbered", { number: at + 1 });
+  return (
+    <div
+      data-telo-part="entry"
+      role="group"
+      aria-label={name}
+      aria-describedby={field.keyed ? undefined : errorId}
+      data-invalid={error !== undefined ? "true" : undefined}
+    >
+      {field.keyed && (
+        <TextInput
+          {...keyed}
+          part="input"
+          type="text"
+          name={`${field.property}-key`}
+          value={row.key}
+          onChange={(key) => onChange({ ...row, key }, "typed", [])}
+          onCommit={onCommit}
+        />
+      )}
+      <button data-telo-part="entry-move-up" data-size={step} type="button" disabled={at === 0} onClick={() => onMove(-1)}>
+        {say("moveEntryUp")}
+      </button>
+      <button data-telo-part="entry-move-down" data-size={step} type="button" disabled={last} onClick={() => onMove(1)}>
+        {say("moveEntryDown")}
+      </button>
+      <button data-telo-part="entry-remove" data-size={step} type="button" onClick={onRemove}>
+        {say("removeEntry")}
+      </button>
+      {error && (
+        <span data-telo-part="field-error" id={errorId}>
+          {error}
+        </span>
+      )}
+      <div data-telo-part="entry-record">
+        <Fields
+          id={`${id}-${at}`}
+          schema={model!}
+          fields={shown}
+          groups={groups}
+          values={row.values}
+          roots={nested}
+          errors={errors}
+          prefix={here}
+          onChange={(property, next, how, within = []) => onChange({ ...row, values: { ...row.values, [property]: next } }, how, [property, ...within])}
+          onCommit={onCommit}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A repeater field's rows, each a record of the nested fields, then the button adding one. `onChange` takes the rows whole, and `within` the place changed at: the row, then the nested field. */
+function RepeaterInput({ id, field, roots, rows, errors, prefix, invalid, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "onCommit"> & {
+  field: Field;
+  rows: RepeatRow[];
+  prefix: readonly string[];
+  invalid: boolean;
+  onChange: (rows: RepeatRow[], how: ChangeKind, within: string[]) => void;
+}) {
+  const say = useSay();
+  const step = useStep();
+  const move = (at: number, by: -1 | 1) => {
+    const next = [...rows];
+    [next[at], next[at + by]] = [next[at + by], next[at]];
+    onChange(next, "choice", []);
+  };
+  return (
+    <div data-telo-part="entries" id={id}>
+      {rows.map((row, at) => (
+        <RepeaterRow
+          key={at}
+          id={id}
+          field={field}
+          row={row}
+          at={at}
+          last={at === rows.length - 1}
+          roots={roots}
+          errors={errors}
+          prefix={prefix}
+          invalid={invalid}
+          onChange={(next, how, within) => onChange(rows.map((each, index) => (index === at ? next : each)), how, [rowPlace(field, row, at), ...within])}
+          onMove={(by) => move(at, by)}
+          onRemove={() => onChange(rows.filter((_, index) => index !== at), "choice", [])}
+          onCommit={onCommit}
+        />
+      ))}
+      <button data-telo-part="entry-add" data-size={step} type="button" onClick={() => onChange([...rows, newRow(field)], "choice", [])}>
+        {say("addEntry")}
+      </button>
+    </div>
+  );
+}
+
 /** The control entering a field's value: a choice, a picker, a date range, parsed text, an input, or the held value a control cannot enter. */
 export function ValueControl({ field, declared, props, controlId, label, invalid }: { field: Field; declared: JsonSchema; props: ControlProps; controlId: string; label: string; invalid: boolean }) {
   const { value, roots, schema } = props;
@@ -1013,7 +1225,7 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
     disabled: false,
   };
   const props: ControlProps = { semantics, field, schema: property, roots, value, onChange: set, onType: type, onCommit: commit };
-  const nestedRecord = field.type === "object" || field.type === "keyValue";
+  const nestedRecord = field.type === "object" || field.type === "repeater" || field.type === "keyValue";
   const ownLabel = field.type === "input" && ["checkbox", "switch"].includes(widgetOf(field, property));
   const label = (
     <label data-telo-part="label" htmlFor={controlId}>
@@ -1028,6 +1240,21 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
           <legend data-telo-part="field-group-label">{name}</legend>
           <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} errors={errors} prefix={prefix} onChange={onChange} onCommit={onCommit} />
+        </fieldset>
+      ) : field.type === "repeater" ? (
+        <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
+          <legend data-telo-part="field-group-label">{name}</legend>
+          <RepeaterInput
+            id={controlId}
+            field={field}
+            rows={value as RepeatRow[]}
+            roots={roots}
+            errors={errors}
+            prefix={[...prefix, field.property]}
+            invalid={error !== undefined}
+            onChange={(rows, how, within) => onChange(field.property, rows, how, within)}
+            onCommit={onCommit}
+          />
         </fieldset>
       ) : field.type === "keyValue" ? (
         <fieldset data-telo-part="field-group" aria-describedby={semantics.describedBy}>

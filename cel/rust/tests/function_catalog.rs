@@ -92,7 +92,7 @@ fn refuses_an_argument_written_as_a_literal_at_check_naming_the_call_as_written(
 
 /// `(name, signature, signatures, category, deterministic, host-backed, guards its
 /// literals)`, as Node's `functionCatalog()` answers each, in its order.
-const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 69] = [
+const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 70] = [
     ("join", "join(list, string): string", &["join(list, string): string"], "collection", true, false, false),
     ("keys", "keys(map): list", &["keys(map): list"], "collection", true, false, false),
     ("values", "values(map): list", &["values(map): list"], "collection", true, false, false),
@@ -154,6 +154,7 @@ const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 69] = [
     ("addMonths", "addMonths(timestamp, int, string?): timestamp", &["addMonths(google.protobuf.Timestamp, int): google.protobuf.Timestamp", "addMonths(google.protobuf.Timestamp, int, string): google.protobuf.Timestamp"], "time", true, false, true),
     ("compact", "compact(dyn): dyn", &["compact(list): list", "compact(map): map"], "collection", true, false, false),
     ("merge", "merge(map, map): map", &["merge(map, map): map"], "collection", true, false, false),
+    ("mergePatch", "mergePatch(map, map): map", &["mergePatch(map, map): map"], "collection", true, false, false),
     ("uuidv1", "uuidv1(): string", &["uuidv1(): string"], "uuid", false, false, false),
     ("uuidv4", "uuidv4(): string", &["uuidv4(): string"], "uuid", false, false, false),
     ("uuidv6", "uuidv6(): string", &["uuidv6(): string"], "uuid", false, false, false),
@@ -193,7 +194,7 @@ fn lists_the_catalog_as_node_does() {
         .collect();
     assert_eq!(listed, expected);
     assert!(function_catalog().iter().all(|entry| !entry.summary.is_empty()));
-    assert_eq!(catalog_signatures().len(), 88);
+    assert_eq!(catalog_signatures().len(), 89);
 }
 
 #[test]

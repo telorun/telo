@@ -9,10 +9,11 @@
  * no document walked. A node of Telo's own vocabulary is not reported (the
  * built-in vocabulary converts with no report, which a test holds), nor is a
  * dependency's, which its own check reports. An unresolved reference is the
- * reference pass's; a `telo://` one no reference finding covers is reported
- * here, at its node, once. A node with no provenance, a type name the resolver gave that the
- * environment does not register, and any other unresolved reference no
- * reference finding reports are internal errors.
+ * reference pass's; a `telo://` or written `telo:<Name>/<Type>` one no
+ * reference finding covers is reported here, at its node, once. A node with no
+ * provenance, a type name the resolver gave that the environment does not
+ * register, and any other unresolved reference no reference finding reports
+ * are internal errors.
  * Browser-safe.
  */
 import type { CelEnvironment, UnjudgedSchemaNode } from "@telorun/cel";
@@ -119,14 +120,16 @@ export function unjudgedSchemaFindings(
   return [...out.values()];
 }
 
-/** The reference finding at a `telo://<Alias>/<Type>` reference no registered
- *  shape answers: its authority named no module, or its module declares no
- *  such shape. Undefined for any other reference. */
+/** The reference finding at a `telo://<Alias>/<Type>` or written
+ *  `telo:<Name>/<Type>` reference no registered shape answers: its authority
+ *  named no module, or its module declares no such shape. Undefined for any
+ *  other reference. */
 function shapeReferenceFinding(place: WrittenSchemaPlace, node: Schema): AnalysisDiagnostic | undefined {
   const written = authoredSchemaRef(node) ?? node.$ref;
   if (typeof written !== "string") return undefined;
-  const parsed = parseTeloTypeRef(schemaReferenceParts(written).shape);
-  if (!parsed) return undefined;
+  const shape = schemaReferenceParts(written).shape;
+  const parsed = parseTeloTypeRef(shape);
+  if (!parsed && !parseCanonicalTypeSchemaId(shape)) return undefined;
   const { manifest } = place;
   const metadata = manifest.metadata as { name?: unknown; source?: unknown } | undefined;
   const name = String(metadata?.name);
@@ -134,7 +137,7 @@ function shapeReferenceFinding(place: WrittenSchemaPlace, node: Schema): Analysi
   const canonical = parseCanonicalTypeSchemaId(schemaReferenceParts(String(node.$ref)).shape);
   const message = canonical
     ? undeclaredShapeMessage(label, written, canonical.moduleName, canonical.typeName)
-    : unknownAuthorityMessage(label, written, parsed.authority);
+    : unknownAuthorityMessage(label, written, parsed!.authority);
   return {
     severity: DiagnosticSeverity.Error,
     code: canonical ? "SCHEMA_TYPE_REF_UNRESOLVED" : "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",

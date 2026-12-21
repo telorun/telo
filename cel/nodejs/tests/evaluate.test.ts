@@ -130,6 +130,16 @@ describe("evaluation", () => {
       // A host may hand over the optional itself, so what it HOLDS is its own door.
       "optMap/2": "opt.optMap(v, v)",
       "optFlatMap/2": "opt.optFlatMap(v, optional.of(v))",
+      "all/3": "xs.all(i, e, true)",
+      "exists/3": "xs.exists(i, e, false)",
+      "existsOne/3": "xs.existsOne(i, e, true)",
+      "exists_one/3": "xs.exists_one(i, e, true)",
+      "transformList/3": "xs.transformList(i, e, e)",
+      "transformList/4": "xs.transformList(i, e, true, e)",
+      "transformMap/3": "xs.transformMap(i, e, e)",
+      "transformMap/4": "xs.transformMap(i, e, true, e)",
+      "transformMapEntry/3": "xs.transformMapEntry(i, e, {i: e})",
+      "transformMapEntry/4": "xs.transformMapEntry(i, e, true, {i: e})",
       "cel.bind/3": "cel.bind(v, held.a, 1)",
     };
     expect(Object.keys(probes).sort()).toEqual([...BINDING_FORMS].sort());
@@ -145,6 +155,8 @@ describe("evaluation", () => {
     expect(failure("1 in xs", awaited)).toBe("async_value_unsupported");
     // A comprehension over a MAP binds its keys, which are strings whatever the values are.
     expect(evaluate("m.all(k, k == 'k')", { m: { k: Promise.resolve(1n) } })).toBe(true);
+    // A two-variable comprehension over a map binds its values as well, so they are a door.
+    expect(failure("m.all(k, v, true)", { m: { k: Promise.resolve(1n) } })).toBe("async_value_unsupported");
   });
 
   it("refuses an awaited element whatever a readable element would have decided", () => {

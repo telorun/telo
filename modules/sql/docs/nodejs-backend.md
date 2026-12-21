@@ -48,6 +48,8 @@ const myDialect: SqlDialect = {
   },
   // Required: true for this driver's unique-index / primary-key failure.
   isUniqueViolation: (err) => (err as { code?: unknown } | null)?.code === "23505",
+  // Required: true for this driver's failure naming a table that does not exist.
+  isMissingTable: (err) => (err as { code?: unknown } | null)?.code === "42P01",
 };
 
 class MyConnection extends SqlConnectionBase {
@@ -96,6 +98,8 @@ interface SqlDialect {
   renderCurrentTimeMillis(): string;
   /** Required. Reads a driver failure as a unique-index or primary-key violation. */
   isUniqueViolation(err: unknown): boolean;
+  /** Required. Reads a driver failure as a statement naming a table that does not exist. */
+  isMissingTable(err: unknown): boolean;
 }
 ```
 

@@ -25,9 +25,12 @@ import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isInSchemaRegion } from "./schema-region.js";
 import { compileErrorWithoutShapes } from "./schema-validation.js";
+import type { NamedShapeLookup } from "./schema-reference.js";
 import {
-  collectionEntrySchema,
+  collectionEntry,
+  entryField,
   modifierDefaultSites,
+  projectionCollection,
   projectionCollectionSchema,
   projectionEntryField,
   projectionKeyMap,
@@ -58,14 +61,16 @@ const PROJECTION_FROM = "x-telo-schema-projection-from";
 
 /** Every manifest's derivations; a kind document's own projection as well,
  *  whose entries, key and modifiers are judged against the document's
- *  effective schema (`effectiveSchemaOf`, its own when omitted). */
+ *  effective schema (`effectiveSchemaOf`, its own when omitted), a named shape
+ *  it references read through `shapes`. */
 export function validateSchemaProjection(
   manifest: ResourceManifest,
   effectiveSchemaOf: (document: Record<string, unknown>) => unknown = (document) => document.schema,
+  shapes?: NamedShapeLookup,
 ): SchemaProjectionIssue[] {
   const kindDocument = manifest.kind === "Telo.Definition" || manifest.kind === "Telo.Abstract";
   return kindDocument
-    ? [...derivationIssues(manifest, true), ...projectionIssues(manifest, effectiveSchemaOf)]
+    ? [...derivationIssues(manifest, true), ...projectionIssues(manifest, effectiveSchemaOf, shapes)]
     : derivationIssues(manifest, false);
 }
 
@@ -111,6 +116,7 @@ function derivationIssues(manifest: ResourceManifest, kindDocument: boolean): Sc
 function projectionIssues(
   manifest: ResourceManifest,
   effectiveSchemaOf: (document: Record<string, unknown>) => unknown,
+  shapes: NamedShapeLookup | undefined,
 ): SchemaProjectionIssue[] {
   const doc = manifest as unknown as Record<string, unknown>;
   const raw = rawSchemaProjection(doc);
@@ -186,7 +192,7 @@ function projectionIssues(
   // schema with no properties and `additionalProperties: false` — one that
   // rejects every value. A keyed map needs no `name`: the map key IS the
   // identity.
-  if (isArrayCollection(projectionCollectionSchema(schema, projection.entries)) && !projection.nameField) {
+  if (isArrayCollection(projectionCollectionSchema(schema, projection.entries, shapes)) && !projection.nameField) {
     return [
       ...issues,
       issue(
@@ -199,10 +205,10 @@ function projectionIssues(
     ];
   }
 
-  const nestedIssue = nestedProblem(raw.nested, schema, projection);
+  const nestedIssue = nestedProblem(raw.nested, schema, projection, shapes);
   if (nestedIssue) issues.push(issue("SCHEMA_PROJECTION_INVALID", `${base}.nested`, nestedIssue));
 
-  for (const [modifier, message] of modifierDefaultProblems(schema, projection)) {
+  for (const [modifier, message] of modifierDefaultProblems(schema, projection, shapes)) {
     issues.push(issue("SCHEMA_PROJECTION_INVALID", `${base}.${modifier}`, message));
   }
 
@@ -248,7 +254,7 @@ function projectionIssues(
     }
   }
 
-  const map = projectionKeyMap(schema, projection);
+  const map = projectionKeyMap(schema, projection, shapes);
   if (!map) {
     return [
       ...issues,
@@ -265,7 +271,7 @@ function projectionIssues(
   // An `enum` on the keyed field is the kind's own closed vocabulary, so every
   // member of it is a value the map has to answer for. Only an enum is checked:
   // an open string field has no set to be complete against.
-  const field = projectionEntryField(schema, projection, projection.key);
+  const field = projectionEntryField(schema, projection, projection.key, shapes);
   // The vocabulary may sit on a BRANCH — a slot unioning a closed value set with
   // a reference — and the branch carrying the map is the one whose `enum` the map
   // has to answer for. Asked through the single reader, never re-derived here.
@@ -291,8 +297,12 @@ function projectionIssues(
  * applies would be an order nobody wrote down; or a conditional deciding it is
  * not a JSON Schema that compiles.
  */
-function modifierDefaultProblems(schema: unknown, projection: SchemaProjection): [string, string][] {
-  const entry = collectionEntrySchema(projectionCollectionSchema(schema, projection.entries), schema);
+function modifierDefaultProblems(
+  schema: unknown,
+  projection: SchemaProjection,
+  shapes: NamedShapeLookup | undefined,
+): [string, string][] {
+  const entry = collectionEntry(projectionCollection(schema, projection.entries, shapes), shapes);
   if (!entry) return [];
   const problems: [string, string][] = [];
   for (const [modifier, field] of [
@@ -300,7 +310,7 @@ function modifierDefaultProblems(schema: unknown, projection: SchemaProjection):
     ["nullable", projection.nullable],
   ] as const) {
     if (field === undefined) continue;
-    const sites = modifierDefaultSites(entry, field, schema);
+    const sites = modifierDefaultSites(entry.node, field, entry.document, shapes);
     if (sites.length > 1) {
       problems.push([
         modifier,
@@ -333,24 +343,25 @@ function isArrayCollection(collection: Record<string, unknown> | undefined): boo
  * field holding a collection whose entries are the SAME shape — inline, or a
  * local `$ref` to it — because the sub-collection is projected with the same
  * key, map and modifiers; any other shape would be read through a vocabulary it
- * does not declare.
+ * does not declare. A reference — local, or to a named shape — is followed.
  */
 function nestedProblem(
   nested: unknown,
   schema: unknown,
   projection: SchemaProjection,
+  shapes: NamedShapeLookup | undefined,
 ): string | undefined {
   if (nested === undefined) return undefined;
   if (typeof nested !== "string") {
     return `'nested' names the entry field holding a sub-collection of entries, as a string.`;
   }
-  const entry = collectionEntrySchema(projectionCollectionSchema(schema, projection.entries), schema);
-  const field = projectionEntryField(schema, projection, nested);
+  const entry = collectionEntry(projectionCollection(schema, projection.entries, shapes), shapes);
+  const field = entryField(entry, nested, shapes);
   if (!entry || !field) {
     return `'nested' names '${nested}', which the entries of '${projection.entries}' do not declare.`;
   }
-  const sub = collectionEntrySchema(field, schema);
-  if (!sub || !sameShape(sub, entry)) {
+  const sub = collectionEntry(field, shapes);
+  if (!sub || !sameShape(sub.node, entry.node)) {
     return (
       `'nested' names '${nested}', which is not a collection of entries shaped like those of ` +
       `'${projection.entries}'. A nested entry is projected with the same key, map and ` +
@@ -358,7 +369,7 @@ function nestedProblem(
       `'$ref' to it.`
     );
   }
-  if (isArrayCollection(field) && !projection.nameField) {
+  if (isArrayCollection(field.node) && !projection.nameField) {
     return (
       `'nested' names '${nested}', an array, but the projection declares no 'name' — its ` +
       `entries would have no identity to project under.`

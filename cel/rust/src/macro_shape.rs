@@ -62,15 +62,26 @@ fn shape_of(node: &CelNode) -> Option<MacroShapeFinding> {
             };
             let binding = receiver_macro_binding(&call.name, call.args.len())
                 .or_else(|| namespace_macro_binding(namespace, &call.name, call.args.len()))?;
-            let variable = &call.args[binding.variable_argument];
-            if matches!(&**variable, CelNode::Ident(_)) {
-                return None;
+            let mut names: Vec<&str> = Vec::new();
+            for at in binding.variables {
+                let variable = &call.args[*at];
+                let CelNode::Ident(ident) = &**variable else {
+                    return Some(MacroShapeFinding {
+                        code: CelCheckCode::InvalidArgument,
+                        message: format!("{} binds a name here, and this is not a name", call.name),
+                        range: variable.range(),
+                    });
+                };
+                if names.contains(&ident.name.as_str()) {
+                    return Some(MacroShapeFinding {
+                        code: CelCheckCode::InvalidArgument,
+                        message: format!("{} binds two names, and both are {}: write two different names", call.name, ident.name),
+                        range: variable.range(),
+                    });
+                }
+                names.push(&ident.name);
             }
-            Some(MacroShapeFinding {
-                code: CelCheckCode::InvalidArgument,
-                message: format!("{} binds a name here, and this is not a name", call.name),
-                range: variable.range(),
-            })
+            None
         }
         _ => None,
     }

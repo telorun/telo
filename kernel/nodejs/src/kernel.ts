@@ -156,7 +156,14 @@ import {
   decodePlainLiterals,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
-import { metricViewProblems, moduleIdentityOfDocument, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
+import {
+  metricViewProblems,
+  moduleIdentityOfDocument,
+  printKind,
+  quoteKind,
+  selfContainedSchema,
+  type NativeEntry,
+} from "@telorun/analyzer";
 import { bindEntryPoint, refuseMissingEntryPoint } from "./instance-entry-point.js";
 import { fileURLToPath } from "node:url";
 import { KernelMeter } from "./metrics/kernel-meter.js";
@@ -204,6 +211,7 @@ import type {
   PreparedDeclaration,
   PreparedDeclarationDiagnostic,
   PreparedDeclarationResult,
+  ReferenceContract,
   ResolvedPort as SdkResolvedPort,
   RuntimeDiagnostic,
   TextRecord,
@@ -218,8 +226,11 @@ import {
   callerRecord,
   mappedReferences,
   mappedTargets,
+  plainJsonProblem,
   PreparedDeclarations,
+  recordPointer,
   readReferenceMapping,
+  readStandIns,
   valueAt,
 } from "./prepared-declarations.js";
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
@@ -3901,6 +3912,7 @@ export class Kernel implements IKernel {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the options of a prepared declaration must be a map.`);
     }
     const mapping = readReferenceMapping(label, (options as PrepareDeclarationOptions | undefined)?.references);
+    const standIns = readStandIns(label, (options as PrepareDeclarationOptions | undefined)?.standIns, mapping);
     const load = this.loadAnalysis;
     if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to judge a declaration against.`);
     const crossing = this.registry.analysisOf(load.manifests).crossing;
@@ -3911,24 +3923,43 @@ export class Kernel implements IKernel {
     if (!record || placement?.module === undefined) {
       throw new RuntimeError("ERR_FATAL", `${label}: its declaration is not one the load's analysis holds.`);
     }
-    const fills = mappedReferences(label, caller.kind, crossing, record, mapping);
-
     // The kind is spelled as the module declaring the caller's kind spells it.
     const kindModule = this.moduleIdentityDeclaringKind(caller.kind);
     const view = kindModule === this.rootContext.ownModule() ? this.registry : this.registry.forModule(kindModule);
+    const resolveKind = (written: string): { kind: string } | { code: string; message: string } => {
+      const canonical =
+        view.resolveKind(written) ??
+        (written.startsWith(`${kindModule}.`) && view.resolveDefinition(written) ? written : undefined);
+      if (!canonical) {
+        return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${kindModule}' declares or imports.` };
+      }
+      if (view.effectiveKind(canonical)?.role === "Telo.Template") {
+        return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
+      }
+      return { kind: canonical };
+    };
+    // A stand-in's kind may also be written canonical, as `ctx.resolveContract` answers it.
+    const standInFills = standIns.map(({ at, pointer, kind, inputType, outputType }) => {
+      const registered = this.registry.resolveDefinition(kind);
+      const resolved =
+        registered && `${registered.metadata.module}.${registered.metadata.name}` === kind ? { kind } : resolveKind(kind);
+      if (
+        "code" in resolved ||
+        !this.registry.resolveDefinition(resolved.kind) ||
+        this.registry.effectiveKind(resolved.kind)?.role === "Telo.Template"
+      ) {
+        throw new RuntimeError(
+          "ERR_INVALID_VALUE",
+          `${label}: stand-in '${pointer}' names kind '${kind}', which is no resource kind module '${kindModule}' declares or imports.`,
+        );
+      }
+      const standIn = { kind: resolved.kind, ...(inputType ? { inputType } : {}), ...(outputType ? { outputType } : {}) };
+      return { at, fill: { standIn } };
+    });
+    const fills = [...mappedReferences(label, caller.kind, crossing, record, mapping), ...standInFills];
+
     const reading = readPreparedDocument(text, {
-      resolveKind: (written) => {
-        const canonical =
-          view.resolveKind(written) ??
-          (written.startsWith(`${kindModule}.`) && view.resolveDefinition(written) ? written : undefined);
-        if (!canonical) {
-          return { code: "UNDEFINED_KIND", message: `'${written}' names no kind module '${kindModule}' declares or imports.` };
-        }
-        if (view.effectiveKind(canonical)?.role === "Telo.Template") {
-          return { code: "UNDEFINED_KIND", message: `'${written}' is a document kind; a stored declaration declares a resource.` };
-        }
-        return { kind: canonical };
-      },
+      resolveKind,
       references: fills,
       referenceSites: (document) => this.registry.referenceSitesOf(document),
     });
@@ -3942,7 +3973,7 @@ export class Kernel implements IKernel {
         load,
         reading.document,
         { module, ...(placement.importPath ? { importPath: placement.importPath } : {}) },
-        { untrusted: true },
+        { untrusted: true, standIns: reading.standIns ?? [] },
       )
       .map((f) => ({
         ...(f.pointer !== undefined ? { pointer: f.pointer } : {}),
@@ -3964,6 +3995,19 @@ export class Kernel implements IKernel {
     // A call target is the declaration the mapping's reference reaches where
     // it was written; any other reference is the caller's module's.
     const targets = mappedTargets(mapping, compiled, caller, (declaration) => this.readAcrossReference(declaration));
+    // A stand-in's slot reads the declaration of its kind holding its contract.
+    for (const standIn of reading.standIns ?? []) {
+      const placed = valueAt(compiled, standIn.keys);
+      if (!placed || typeof placed !== "object") {
+        throw new RuntimeError("ERR_FATAL", `${label}: the judged document holds no reference at stand-in '${renderPointer(standIn.keys)}'.`);
+      }
+      targets.set(placed, {
+        kind: standIn.kind,
+        metadata: { name: (placed as { name: string }).name, module },
+        ...(standIn.inputType ? { inputType: standIn.inputType } : {}),
+        ...(standIn.outputType ? { outputType: standIn.outputType } : {}),
+      } as unknown as ResourceManifest);
+    }
     const moduleScope = findEnclosingModule(caller.context) ?? this.rootContext;
     const resolveTarget = (ref: Record<string, any>): Record<string, any> => {
       const target = targets.has(ref)
@@ -4035,6 +4079,62 @@ export class Kernel implements IKernel {
       this.preparedDeclarations.delete(handle);
     });
     return { diagnostics, declaration: handle };
+  }
+
+  /**
+   * `ctx.resolveContract` of the resource `caller`: the kind, role and
+   * contract of the declaration `pointer` reaches across the caller's
+   * declaration of record, as the load's analysis reads them — each schema
+   * self-contained and plain JSON.
+   */
+  resolveReferenceContract(
+    caller: {
+      readonly label: string;
+      readonly context: IEvaluationContext;
+      readonly declaration: ResourceManifest;
+    },
+    pointer: unknown,
+  ): ReferenceContract {
+    const { label } = caller;
+    if (typeof pointer !== "string") {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: a reference site is named by a JSON Pointer string.`);
+    }
+    const load = this.loadAnalysis;
+    if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to read a contract from.`);
+    const analysis = this.registry.analysisOf(load.manifests);
+    const record = callerRecord(analysis.crossing, caller.context, caller.declaration, (context) =>
+      (findEnclosingModule(context) ?? this.rootContext).needPath,
+    );
+    if (!record) throw new RuntimeError("ERR_FATAL", `${label}: its declaration is not one the load's analysis holds.`);
+    const answer = analysis.crossing.cross(record.start, recordPointer(record, pointer));
+    if (answer.kind === "malformed") {
+      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: '${pointer}': ${answer.reason}.`);
+    }
+    if (answer.kind === "nothing") {
+      throw new RuntimeError("ERR_REF_UNRESOLVED", `${label}: '${pointer}' reaches no declaration, so it has no contract.`);
+    }
+    const target = analysis.targetContract(answer.declaration);
+    if (!target?.role) {
+      throw new RuntimeError("ERR_FATAL", `${label}: '${pointer}' reaches a declaration whose kind resolves to no role.`);
+    }
+    const contract: { -readonly [K in keyof ReferenceContract]: ReferenceContract[K] } = { kind: target.kind, role: target.role };
+    for (const direction of ["inputType", "outputType"] as const) {
+      const schema = target[direction];
+      if (!schema) continue;
+      const { schema: whole, unresolved } = selfContainedSchema(schema, this.registry.shapeLookup);
+      if (unresolved.length > 0) {
+        throw new RuntimeError(
+          "ERR_FATAL",
+          `${label}: the ${direction} of '${pointer}' names ${unresolved.map((id) => `'${id}'`).join(", ")}, which no registered shape answers.`,
+        );
+      }
+      const problem = plainJsonProblem(whole);
+      if (problem !== undefined) {
+        throw new RuntimeError("ERR_FATAL", `${label}: the ${direction} of '${pointer}' holds ${problem}.`);
+      }
+      contract[direction] = structuredClone(whole);
+    }
+    return contract;
   }
 
   private preparationNamesOf(load: JudgedLoad, module: string): ReadonlySet<string> {
@@ -4601,8 +4701,8 @@ export class Kernel implements IKernel {
       ? ((evalContext instanceof EvaluationContext
           ? evalContext.expandCreationFields(resource as Record<string, unknown>, sites, holes)
           : evalContext.expandPaths(resource as Record<string, unknown>, [...compile], [
-              ...runtime,
               ...holes,
+              ...runtime,
               ...stepBodyPatterns(sites),
             ])) as ResourceManifest)
       : resource;
@@ -4905,26 +5005,13 @@ export class Kernel implements IKernel {
       await this.attachListedSink(evalContext, processedResource, definition, instance, ctx);
     }
 
-    if (!runtime.length) return { instance, ctx, resource: processedResource, received };
-
-    // Runtime eval paths are expanded against a CALL's inputs, so they need a
-    // call. `invoke` is the only entry point that takes any — `run()` and
-    // `provide()` are parameterless — so a kind that declares one of these paths
-    // and has no `invoke()` has annotated something nothing can ever expand: the
-    // value stays a compiled expression for the life of the resource. Reported
-    // here rather than dereferenced: this used to be a non-null assertion, and it
-    // failed as `undefined is not an object (evaluating 'instance.invoke.bind')`
-    // against the kernel's own source, naming neither the kind nor the field.
-    // Read off the role's entry point, which is how the kernel dispatches: a
-    // kind entered any other way is never called with inputs.
+    // A runtime field stays compiled for its controller, which evaluates it on
+    // each occasion; a kind entered through `invoke` also has the runtime paths
+    // of each call's inputs expanded. Read off the role's entry point, which is
+    // how the kernel dispatches: a kind entered any other way takes no inputs.
     const runtimeRole = this.registry.effectiveKindOf(definition)?.role;
-    if (entryPointOf(runtimeRole) !== "invoke") {
-      throw new RuntimeError(
-        "ERR_RUNTIME_EVAL_WITHOUT_INVOKE",
-        `Kind ${resolvedKind} declares 'x-telo-eval: runtime' (at ${runtime.join(", ")}), but its resources have no invoke() — ` +
-          `runtime evaluation expands a call's inputs, and run() / provide() take none. ` +
-          `Use 'x-telo-eval: compile' for a value resolved once when the resource is created, or make the kind a 'Telo.Operation'.`,
-      );
+    if (!runtime.length || entryPointOf(runtimeRole) !== "invoke") {
+      return { instance, ctx, resource: processedResource, received };
     }
 
     // Override invoke in-place so all lifecycle methods (init/invoke/teardown/snapshot)

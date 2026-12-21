@@ -29,8 +29,10 @@ import type { NameLevel } from "./identifier-name.js";
 import { levelFor } from "./validate-identifier-names.js";
 import { CelScopeQuery, type CelScopeQueryContext } from "./cel-scope-query.js";
 import { DefinitionRegistry } from "./definition-registry.js";
-import type { ContractDirection } from "./extends-resolution.js";
-import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
+import { kindRole, type ContractDirection } from "./extends-resolution.js";
+import { valueDerivedContract } from "./value-derived-contract.js";
+import { analyzerContractScope, resolveContract, type ResolvedContract } from "./invocation-contract.js";
+import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
 import { knownValuesAt, knownValuesHost, type KnownValue } from "./known-values.js";
 import { slotCallSites, stepCallSites } from "./derived-slots.js";
@@ -54,7 +56,7 @@ import type { RefSlot } from "./ref-slot.js";
 import { producedOutputContract, referenceOutputRefusal } from "./validate-reference-output.js";
 import { buildCelEnvironment, CEL_ENGINE, producedTypeOf } from "@telorun/templating";
 import { CatchLadder } from "./catch-scope.js";
-import { declaringModuleScope } from "./module-alias-scope.js";
+import { declaringModuleScope, moduleAliasScope } from "./module-alias-scope.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { needGraphFromManifests, resolveNeedTable, type NeedGraph, type NeedTable } from "./need-table.js";
 import { needTypeOf } from "./need-type.js";
@@ -476,6 +478,50 @@ export class ManifestAnalysis {
         judgeWithoutShapes,
       ),
     )?.schema;
+  }
+
+  /**
+   * The kind, role and contract of `declaration` — one the {@link crossing}
+   * reached — as a slot holding it reads them: its kind canonical, resolved in
+   * the module declaring it, the input contract the instance's own else its
+   * kind's, and the output contract that, else the key set its value slot
+   * implies. Undefined when its kind resolves to nothing.
+   */
+  targetContract(declaration: ResourceManifest):
+    | { kind: string; role: string | undefined; inputType?: Record<string, any>; outputType?: Record<string, any> }
+    | undefined {
+    const scope = analyzerContractScope(
+      this.ctx.defs,
+      this.ctx.aliases,
+      this.scopes,
+      // Its contract names what its own module instance declares — an inline
+      // shape extracted beside it included.
+      listRequests([...this.crossing.declarationsBeside(declaration)], { derivedShapes: this.ctx.defs.derivedShapeLookup }),
+      judgeWithoutShapes,
+    );
+    const module = (declaration.metadata as { module?: string } | undefined)?.module;
+    const definition = scope.resolveIn(String(declaration.kind), module);
+    if (!definition) return undefined;
+    const target = declaration as Record<string, any>;
+    // Canonical in the module that wrote it: a named shape the instance names
+    // as written, by alias, is the one its own module means.
+    const canonical = (resolved: ResolvedContract | undefined): Record<string, any> | undefined => {
+      if (!resolved) return undefined;
+      const writer = resolved.origin === "instance" ? module : resolved.declaredBy?.metadata?.module;
+      return writer === undefined
+        ? resolved.schema
+        : canonicalShapeSchema(resolved.schema, writer, moduleAliasScope({ module: writer }, this.ctx.aliases, this.ctx.aliasesByModule));
+    };
+    const inputType = canonical(resolveContract("inputType", target, definition, scope));
+    const outputType =
+      canonical(resolveContract("outputType", target, definition, scope)) ??
+      valueDerivedContract(target, this.ctx.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined, "outputType");
+    return {
+      kind: `${definition.metadata.module}.${definition.metadata.name}`,
+      role: kindRole(definition, scope.resolveDefinition),
+      ...(inputType ? { inputType } : {}),
+      ...(outputType ? { outputType } : {}),
+    };
   }
 
   /**

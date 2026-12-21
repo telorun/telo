@@ -46,6 +46,7 @@ import { declaringScopeOf } from "./scope-members.js";
 import { isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { carryAuthoredSchemaRef, withCanonicalBodySchemaIds } from "./resolve-schema-type-refs.js";
+import { inheritSchemaPlace } from "./schema-provenance.js";
 import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
@@ -1172,7 +1173,7 @@ function instantiatedEntry(
       const items: unknown[] = [];
       value.forEach((item, i) => (items[i] = copy(item, [...keys, i], (v) => (items[i] = v))));
       union.hold(items);
-      return items;
+      return inheritSchemaPlace(items, value);
     }
     if (isLiteralRecord(value)) {
       const record: Record<string, unknown> = {};
@@ -1184,7 +1185,7 @@ function instantiatedEntry(
       if (typeof record.kind === "string") record.kind = canonicalKind(record.kind);
       carryAuthoredSchemaRef(value as object, record);
       union.hold(record);
-      return record;
+      return inheritSchemaPlace(record, value as object);
     }
     return value;
   };

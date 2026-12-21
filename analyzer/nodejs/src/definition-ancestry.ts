@@ -35,6 +35,8 @@ export interface EffectiveKind {
   /** The definition declaring the kind's projection (`x-telo-schema-projection`
    *  or `-from`), nearest along merge-form `extends`; undefined for none. */
   readonly projectionDeclarer: ResourceDefinition | undefined;
+  /** How a shared named shape `schema` references is read. */
+  readonly shapes: (id: string) => Record<string, any> | undefined;
 }
 
 export class DefinitionAncestry {
@@ -125,6 +127,7 @@ export class DefinitionAncestry {
       displayMessages: declaredDisplayMessageEntries(def, resolve),
       role: kindRole(def, resolve),
       projectionDeclarer: kindProjectionDeclarer(def, (k) => this.kinds.defs.get(k)),
+      shapes: (id) => this.shapeOf(id),
     };
     this.effectiveKinds.set(kind, effective);
     return effective;

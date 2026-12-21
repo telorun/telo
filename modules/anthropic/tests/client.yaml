@@ -7,7 +7,11 @@ metadata:
     as Anthropic's endpoint with a ten-minute timeout, every preset can be
     overridden, and a Messages model calls through it with its key.
 
-    Offline: a local server that answers only the client's key.
+    A client with a `proxy` sends its model calls through it: the endpoint's host
+    does not exist, so only the proxy can have answered.
+
+    Offline: a local server that answers only the client's key, and stands for
+    the proxy too.
 imports:
   Run: ../../run
   Anthropic: ../
@@ -34,6 +38,19 @@ kind: Anthropic.MessagesModel
 metadata: { name: model }
 model: claude-test
 request: { kind: Http.Request, client: !ref local }
+maxTokens: 16
+---
+kind: Anthropic.Client
+metadata: { name: proxied }
+baseUrl: http://model.invalid/v1
+proxy: { url: !interpolate "http://127.0.0.1:${{ ports.http }}" }
+headers: { x-extra: yes }
+credential: { kind: Http.ApiKeyHeader, header: x-api-key, key: test-key }
+---
+kind: Anthropic.MessagesModel
+metadata: { name: proxiedModel }
+model: claude-test
+request: { kind: Http.Request, client: !ref proxied }
 maxTokens: 16
 ---
 kind: Run.Value
@@ -88,6 +105,9 @@ steps:
   - name: call
     inputs: { messages: [{ role: user, content: hi }] }
     invoke: !ref model
+  - name: callThroughProxy
+    inputs: { messages: [{ role: user, content: hi }] }
+    invoke: !ref proxiedModel
   - name: assertClients
     invoke: { kind: Assert.Equals }
     inputs:
@@ -95,6 +115,7 @@ steps:
         defaulted: !cel "resources.defaulted"
         local: !cel "resources.local"
         answer: !cel "steps.call.result.text"
+        proxiedAnswer: !cel "steps.callThroughProxy.result.text"
       expected:
         defaulted:
           baseUrl: https://api.anthropic.com/v1
@@ -107,3 +128,4 @@ steps:
           timeout: 1234
           maxRedirects: 5
         answer: hello
+        proxiedAnswer: hello

@@ -427,10 +427,12 @@ pub fn value_unknown_findings(graph: &LoadedGraph, registered: &RegisteredGraph)
 }
 
 /// How the strict half follows `keysOf` through a kind's schema: from the kind's effective
-/// schema, across each reference slot into what the kinds it accepts declare.
+/// schema, across each reference slot into what the kinds it names, and those assignable to them,
+/// declare.
 pub struct KindPointerReach<'a, 's> {
     pub root: SchemaPlace<'s>,
-    /// The effective schemas of the kinds a slot accepts, or `None` when one is not read here.
+    /// The effective schemas of each kind a slot names and every kind assignable to it, or `None`
+    /// when one is not read here.
     pub slot_schemas: &'a dyn Fn(&[String]) -> Option<Vec<SchemaPlace<'s>>>,
     pub shapes: &'a NamedShapes<'s>,
 }
@@ -440,8 +442,8 @@ const ANNOTATION_SHAPE: &str =
 
 /// Why the annotation `raw`, written at `at`, is malformed or misplaced, or `None` when it is
 /// not. `reach`, given for a kind's schema or a contract the kind declares, also holds `keysOf`
-/// to the kind: a property declared on its path — crossing a reference slot into what each kind
-/// the slot accepts declares — that may hold a map and is no reference slot. A reference this
+/// to the kind: a property declared on its path — crossing a reference slot into what any kind
+/// the slot names, or one assignable to it, declares — that may hold a map and is no reference slot. A reference this
 /// analysis cannot read, or a kind whose schema it does not hold, decides nothing.
 pub fn known_values_annotation_problem(raw: &Value, at: &str, reach: Option<&KindPointerReach>) -> Option<String> {
     let Some(entries) = raw.as_object() else { return Some(format!("'{at}' must be an object. {ANNOTATION_SHAPE}")) };

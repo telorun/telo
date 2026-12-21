@@ -408,6 +408,55 @@ fn map_of_entries(what: &str, like: &CelValue, pairs: Vec<(CelValue, CelValue)>)
     Ok(CelValue::Record(record))
 }
 
+/// RFC 7396's merge patch: each member of `patch` replaces the target's, a `null` member
+/// removes it, and a member that is a map is merged into the target's (into an empty map
+/// where the target's is not one) by the same rule. Order is the target's, then the keys the
+/// patch adds. The result is a typed-key map where either side is one, else a plain map.
+fn merge_patched(target: &CelValue, patch: &CelValue) -> Result<CelValue, CatalogRefusal> {
+    let mut merged: Vec<Option<(CelValue, CelValue)>> = Vec::new();
+    let mut index: HashMap<CelMapKey, usize> = HashMap::new();
+    for (key, value) in map_entries("mergePatch", target)? {
+        let identity = map_key_identity(&key).expect("a map's key has an identity");
+        index.insert(identity, merged.len());
+        merged.push(Some((key, value)));
+    }
+    for (key, value) in map_entries("mergePatch", patch)? {
+        let identity = map_key_identity(&key).expect("a map's key has an identity");
+        let held = index.get(&identity).and_then(|at| merged[*at].as_ref()).map(|(_, held)| held.clone());
+        let replacement = match value {
+            CelValue::Null => None,
+            CelValue::Map(_) | CelValue::Record(_) => {
+                let base = match held {
+                    Some(held @ (CelValue::Map(_) | CelValue::Record(_))) => held,
+                    _ => CelValue::Record(CelRecord::new()),
+                };
+                Some((key, merge_patched(&base, &value)?))
+            }
+            other => Some((key, other)),
+        };
+        match index.get(&identity) {
+            Some(at) if merged[*at].is_some() => merged[*at] = replacement,
+            _ => {
+                if replacement.is_some() {
+                    index.insert(identity, merged.len());
+                    merged.push(replacement);
+                }
+            }
+        }
+    }
+    let entries = merged.into_iter().flatten();
+    if matches!(target, CelValue::Map(_)) || matches!(patch, CelValue::Map(_)) {
+        let map = cel_map_from_entries(entries).expect("entries of one identity each make a map");
+        return Ok(CelValue::Map(map));
+    }
+    let mut record = CelRecord::new();
+    for (key, value) in entries {
+        let CelValue::String(name) = key else { unreachable!("a plain map's keys are strings") };
+        record.insert(name.to_string(), value);
+    }
+    Ok(CelValue::Record(record))
+}
+
 fn instant_arg(what: &str, value: &CelValue) -> Result<CelTimestamp, CatalogRefusal> {
     match value {
         CelValue::Timestamp(held) => Ok(*held),
@@ -1756,7 +1805,7 @@ fn named_uuid(name: &str, made: Result<String, crate::uuid::InvalidUuid>, namesp
 }
 
 /// The implementations needing nothing of the host, by dispatch key, in Node's order.
-const OWN: [(&str, Own); 70] = [
+const OWN: [(&str, Own); 71] = [
     // collections
     ("join(list<dyn>, string)", |args| {
         arity(args, 2)?;
@@ -1823,6 +1872,10 @@ const OWN: [(&str, Own); 70] = [
         let mut pairs = map_entries("merge", &args[0])?;
         pairs.extend(map_entries("merge", &args[1])?);
         Ok(map_of_entries("merge", &args[0], pairs)?)
+    }),
+    ("mergePatch(map<dyn, dyn>, map<dyn, dyn>)", |args| {
+        arity(args, 2)?;
+        Ok(merge_patched(&args[0], &args[1])?)
     }),
     // One body over the three: a `dyn` receiver reaches whichever resolved, so the value decides.
     ("slice(bytes, int, int)", |args| slice_call(args)),
@@ -2124,7 +2177,7 @@ const HOSTED: [(&str, &str); 10] = [
 ];
 
 /// Every dispatch key in Node's table order.
-const KEYS: [&str; 88] = [
+const KEYS: [&str; 89] = [
     "join(list<dyn>, string)",
     "keys(map<dyn, dyn>)",
     "values(map<dyn, dyn>)",
@@ -2137,6 +2190,7 @@ const KEYS: [&str; 88] = [
     "compact(list<dyn>)",
     "compact(map<dyn, dyn>)",
     "merge(map<dyn, dyn>, map<dyn, dyn>)",
+    "mergePatch(map<dyn, dyn>, map<dyn, dyn>)",
     "slice(bytes, int, int)",
     "slice(string, int, int)",
     "slice(list<dyn>, int, int)",

@@ -1,0 +1,224 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiRemoteCrawler
+  version: 1.0.0
+  description: >-
+    The admin routes in an application holding only a remote crawler, over the
+    store a separate crawler application crawls. Before any crawler has run, the
+    crawler's keys and a save answer 503 with a message saying to start it. Once
+    it runs, a saved and activated site is crawled there; a site that
+    application declares is read-only here; a preview queued here is completed
+    by its worker and read back as the site's latest; and a proposal queued here
+    is answered with the draft revision it saved.
+imports:
+  CrawlUi: ../
+  Crawl: ../../crawl
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref shared }
+  App: ../../app
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+# The directory of the one SQLite file both applications share.
+kind: Telo.DurableDirectory
+metadata: { name: shared }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-remote-' + uuidv4())"
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: tests
+sites: !ref CrawlSqlite.sites
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+throwOnHttpError: false
+# A hang guard, not a timing expectation: saving a site judges its definition,
+# which takes seconds on a loaded runner, past the client's 10 s default.
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+# Reads a path until it answers as expected.
+kind: Telo.Sequence
+metadata: { name: until }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [url, expected], properties: { url: { type: string }, expected: {} } }
+steps:
+  - { name: read, invoke: !ref call, inputs: { url: !cel "inputs.url" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.body", expected: !cel "inputs.expected" }
+---
+# Reads a queued request until it has completed.
+kind: Telo.Sequence
+metadata: { name: completed }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [url], properties: { url: { type: string } } }
+steps:
+  - { name: read, invoke: !ref call, inputs: { url: !cel "inputs.url" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.body.state", expected: completed }
+---
+kind: Http.Api
+metadata: { name: site }
+routes:
+  - request: { path: /, method: GET }
+    returns:
+      - status: 200
+        content: { text/html: { body: "<html><body><h1>Home</h1><a href=\"/a\">A</a></body></html>" } }
+  - request: { path: /a, method: GET }
+    returns:
+      - status: 200
+        content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } }
+---
+kind: Telo.Sequence
+metadata: { name: withCrawler }
+with:
+  - kind: App.Instance
+    metadata: { name: crawlerApp }
+    source: ./__fixtures__/crawler-app.yaml
+    isolation: process
+    variables:
+      dir: !cel "resources.shared.path"
+      siteUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+targets: [!ref crawlerApp]
+steps:
+  - name: published
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref until
+    inputs: { url: "/proposers", expected: { rows: [{ key: stub }], total: 1, next: null } }
+  - name: created
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        pageTypes: [{ name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }]
+  - { name: noPreview, invoke: !ref call, inputs: { url: /sites/blog/previews/latest } }
+  - { name: activated, invoke: !ref call, inputs: { url: /sites/blog/activate, method: POST, headers: { content-type: application/json }, body: { revision: 1 } } }
+  - name: crawled
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: { kind: Telo.Sequence, steps: [{ name: read, invoke: !ref call, inputs: { url: "/runs?site=blog" } }, { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.read.result.body.rows.map(r, [r.revision, r.outcome, r.counts.handled])", expected: [[1, completed, 2]] } }] }
+  - name: declared
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: { kind: Telo.Sequence, steps: [{ name: read, invoke: !ref call, inputs: { url: /sites/shop } }, { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.read.result.body.declared", expected: true } }] }
+  - name: readOnly
+    invoke: !ref call
+    inputs: { url: /sites/shop, method: DELETE }
+  - name: previewed
+    invoke: !ref call
+    inputs: { url: /sites/blog/previews, method: POST, headers: { content-type: application/json }, body: { samples: 2 } }
+  - name: previewDone
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref completed
+    inputs: { url: !interpolate "/previews/${{ steps.previewed.result.body.preview }}" }
+  - { name: latest, invoke: !ref call, inputs: { url: /sites/blog/previews/latest } }
+  - name: adHoc
+    invoke: !ref call
+    inputs:
+      url: /previews
+      method: POST
+      headers: { content-type: application/json }
+      body: { site: { name: other, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/a"] } } }
+  - name: proposed
+    invoke: !ref call
+    inputs:
+      url: /proposals
+      method: POST
+      headers: { content-type: application/json }
+      body:
+        proposer: stub
+        site: { name: news, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] } }
+        instructions: Every page with a heading.
+        handlers: [article]
+        samples: 2
+  - name: proposalDone
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref completed
+    inputs: { url: !interpolate "/proposals/${{ steps.proposed.result.body.proposal }}" }
+  - { name: proposal, invoke: !ref call, inputs: { url: !interpolate "/proposals/${{ steps.proposed.result.body.proposal }}" } }
+  - { name: proposals, invoke: !ref call, inputs: { url: "/proposals?site=news" } }
+  - { name: draft, invoke: !ref call, inputs: { url: /sites/news } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "steps.created.result.status"
+        noPreview: !cel "[steps.noPreview.result.status, steps.noPreview.result.body.code]"
+        activated: !cel "steps.activated.result.status"
+        readOnly: !cel "[steps.readOnly.result.status, steps.readOnly.result.body.code, steps.readOnly.result.body.detail != '']"
+        previewed: !cel "[steps.previewed.result.status, steps.previewed.result.body.preview.startsWith('prv_')]"
+        latest: !cel "[steps.latest.result.status, steps.latest.result.body.preview == steps.previewed.result.body.preview, size(steps.latest.result.body.result.samples), steps.latest.result.body.result.samples.map(s, s.pageType), steps.latest.result.body.failure]"
+        adHoc: !cel "[steps.adHoc.result.status, steps.adHoc.result.body.preview.startsWith('prv_')]"
+        proposed: !cel "[steps.proposed.result.status, steps.proposed.result.body.proposal.startsWith('prp_')]"
+        proposal: !cel "[steps.proposal.result.body.name, steps.proposal.result.body.revision, steps.proposal.result.body.actor, steps.proposal.result.body.failure]"
+        proposals: !cel "[steps.proposals.result.body.total, steps.proposals.result.body.rows.map(p, [p.site, p.state, p.revision])]"
+        draft: !cel "[steps.draft.result.body.review, steps.draft.result.body.definition.pageTypes.map(p, p.name)]"
+      expected:
+        created: 201
+        noPreview: [404, ERR_CRAWL_PREVIEW_NOT_FOUND]
+        activated: 204
+        readOnly: [403, ERR_CRAWL_SITE_READ_ONLY, true]
+        previewed: [202, true]
+        latest: [200, true, 2, [post, post], null]
+        adHoc: [202, true]
+        proposed: [202, true]
+        proposal: [news, 1, { kind: system, id: ui }, null]
+        proposals: [1, [[news, completed, 1]]]
+        draft: [[draft], [post]]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }
+      - { path: /, mount: !ref site, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - { name: keys, invoke: !ref call, inputs: { url: /handlers } }
+  - name: save
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: blog, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] } }
+  - { name: crawling, invoke: !ref withCrawler }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        keys: !cel "[steps.keys.result.status, steps.keys.result.body.code, steps.keys.result.body.detail]"
+        save: !cel "[steps.save.result.status, steps.save.result.body.code]"
+      expected:
+        keys: [503, ERR_CRAWL_CATALOG_UNAVAILABLE, "The crawler tests has not run against this store. Start the crawler application, then try again."]
+        save: [503, ERR_CRAWL_CATALOG_UNAVAILABLE]

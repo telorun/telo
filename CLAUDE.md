@@ -188,7 +188,7 @@ Loaded **only** as an imported dependency.
 | `Telo.Operation` (under `Telo.Executable`) | `invoke` | Called with inputs, answers outputs |
 | `Telo.Task` (under `Telo.Executable`) | `run` | One-shot work, awaited; returns what undoes it |
 | `Telo.Service` | `start` | Long-lived servers and pools; started at boot or by a target, never called |
-| `Telo.Provider` | `provide` | Config / secret / value sources; all fields implicitly compile-evaluated |
+| `Telo.Provider` | `provide` | Config / secret / value sources; every field evaluated when the resource is created, except at and beneath a field marked `x-telo-eval: runtime` |
 | `Telo.Component` | `invoke` | A part of a presentation (page, pane, field, column) its holder places and calls; never a step, a boot target or a request handler |
 | `Telo.Mount` | `mount` | Mounted into a service |
 | `Telo.Sink` | `write` | A record stream the runtime writes to |
@@ -204,7 +204,7 @@ Loaded **only** as an imported dependency.
 - **Observable side effects belong in `run()`, never `init()`.** `init()` may allocate but performs no externally visible I/O. Exception: a `Telo.Provider` may acquire external resources in `init()` when each acquisition's inverse releases it completely.
 - **`init()` and `run()` RETURN what undoes them** (a `ctx.effect(reason, body)` chain); there is no `teardown()`. Spec `kernel/specs/revertible-effects.md`.
 - **Configured state is pulled, observed state is pushed**: `snapshot()` returns configuration; `ctx.setStatus(...)` reports observed state against the declared `status:` block, which a templated kind derives from its entries with `observed:`.
-- **A document a controller's own users wrote (a stored rule, a saved query) is prepared, never created**: `ctx.prepareDeclaration(text, { references })` judges it as `telo check` judges a declaration in the controller's module and answers its diagnostics plus, when none is an error, an evaluated handle the controller expands per call and releases. Spec `kernel/specs/controller-protocol.md` §7.9.
+- **A document a controller's own users wrote (a stored rule, a saved query) is prepared, never created**: `ctx.prepareDeclaration(text, { references, standIns })` judges it as `telo check` judges a declaration in the controller's module and answers its diagnostics plus, when none is an error, an evaluated handle the controller expands per call and releases; a `standIns` entry fills a slot with a target known only by kind and contract, as `ctx.resolveContract(pointer)` answers it. Spec `kernel/specs/controller-protocol.md` §7.9.
 - Controllers resolve a `!ref` slot with `ctx.resolveRef(...)`; read configuration through `ctx.env` or declared `variables` / `secrets` (never `process.env`); key shared in-process state by `ctx.kernelInstanceId`, never module-global; reach module files with `ctx.resolveModuleFile` / `ctx.resolveControllerFile`; read the time as `ctx.now()` and arm timers on `ctx.clock` (pending until it fires; housekeeping passes `background`), never `Date.now()` / `setTimeout`.
 - **Every inbound source takes a kernel hold while armed**, in `run()`; the app exits at zero holds.
 - **`inputs`/`outputs` are VALUES; `inputType`/`outputType` are SCHEMAS.** A contract resolves to the nearest along `extends` and replaces rather than merges. `throws:` is the contract's third part. A failure carries `message` (developer) and `displayMessage` (shown to a person). Spec `kernel/specs/invocation-contract.md`.
@@ -215,7 +215,7 @@ Loaded **only** as an imported dependency.
 
 Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer and nothing else pattern-matches its shape; full semantics in `analyzer/nodejs/CLAUDE.md`.
 
-- `x-telo-eval: compile | runtime | accessor | { mode: delegated, environment }` — when CEL in a field is evaluated. **Every CEL-bearing field must be annotated** (or sit in a context, step-body or error-context region). `accessor` takes a `!path`; `delegated` is type-checked and evaluated by whoever consumes the output.
+- `x-telo-eval: compile | runtime | accessor | { mode: delegated, environment }` — when CEL in a field is evaluated. **Every CEL-bearing field must be annotated** (or sit in a context, step-body or error-context region). `runtime` means the same in every role: never evaluated at creation, the kind's controller evaluates it on each occasion with `ctx.expandValue` and the bindings its `x-telo-context` region declares — and a region binding with no `x-telo-context-eval` is not in scope at a `compile` site. `accessor` takes a `!path`; `delegated` is type-checked and evaluated by whoever consumes the output.
 - `x-telo-ref` — a reference slot and what the resource does with it (`{ kind, use, inputs? }`, plus `passes` — what a call passes, by input member — `throwsThrough`, `outputTo`, `completedWhen`, `callsCoReferrers`, `observes`). References are written only as `!ref <name>` / `!ref <Alias>.<name>`.
 - `x-telo-scope` — an execution scope whose resources initialize per run.
 - `x-telo-context` (and its `-from`, `-ref-from`, `-eval`, `-from-referrer`, `-nullable-when`, `-withheld`, `-partial`, `-item-fills` refinements) — the CEL context inside a handler field.

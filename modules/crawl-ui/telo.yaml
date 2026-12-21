@@ -1,0 +1,1740 @@
+kind: Telo.Library
+metadata:
+  name: CrawlUi
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Observability]
+  description: >-
+    A website crawl manager page from one declaration: every crawled site with
+    its runs, pages crawled, links followed and failures with what to change,
+    the files each site links to with a type filter, and forms to create, edit,
+    preview, propose, activate, enable, disable, start and delete sites, from an
+    application that holds none of the crawler's secrets.
+requires: { telo: ">=unreleased" }
+lang: en
+imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, I18n: ../i18n }
+exports: { kinds: [Api, Admin], resources: [SitePatchEntry] }
+---
+kind: Telo.JsonSchema
+metadata: { name: ShownFailure, description: "Why pages of a crawl run failed, its message written out as text." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, pageType, field, handler, status, reason, causeCode, pages, displayMessage, examples]
+  properties:
+    code: { type: string, title: Code }
+    pageType: { type: [string, "null"], title: Page type }
+    field: { type: [string, "null"], title: Field }
+    handler: { type: [string, "null"], title: Handler }
+    status: { type: [integer, "null"], title: Status }
+    reason: { type: [string, "null"], title: Reason }
+    causeCode: { type: [string, "null"], title: Cause }
+    pages: { type: integer, title: Pages }
+    displayMessage: { type: string, title: Message }
+    examples:
+      type: array
+      title: Examples
+      items:
+        type: object
+        additionalProperties: false
+        required: [url, referrer, pageType, linkText, displayMessage]
+        properties:
+          url: { type: string, format: uri, title: Page }
+          referrer: { type: [string, "null"], title: Linked from }
+          pageType: { type: [string, "null"], title: Page type }
+          linkText: { type: [string, "null"], title: Link text }
+          displayMessage: { type: string, title: Message }
+---
+kind: Telo.JsonSchema
+metadata: { name: ShownRun, description: "One crawl run of a site, its failure messages written out as text." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [run, revision, outcome, startedAt, finishedAt, counts, failures]
+  properties:
+    run: { type: string, title: Run }
+    revision: { type: [integer, "null"], title: Revision }
+    outcome: { anyOf: [{ type: string, enum: [completed, abandoned] }, { type: "null" }], title: Outcome }
+    startedAt: { x-telo-type: Telo.Timestamp, title: Started }
+    finishedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Finished }
+    counts: { $ref: "telo:Crawl/RunCounts", title: Counts }
+    failures: { type: array, title: Failures, items: { $ref: "telo:CrawlUi/ShownFailure" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ShownRequestFailure, description: "Why a queued preview or proposal failed, its message written out as text." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [code, displayMessage, data]
+  properties:
+    code: { type: string, title: Code }
+    displayMessage: { type: [string, "null"], title: Message }
+    data: { title: Data }
+---
+kind: Telo.Function
+metadata:
+  name: shownRun
+  description: A crawl run with each failure's and example's display message written out in a language.
+params:
+  - { name: run, schema: { $ref: "telo:Crawl/Run" } }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { $ref: "telo:CrawlUi/ShownRun" } }
+body: !cel >-
+  {'run': run.run, 'revision': run.revision, 'outcome': run.outcome, 'startedAt': run.startedAt,
+   'finishedAt': run.finishedAt, 'counts': run.counts,
+   'failures': run.failures.map(f, {'code': f.code, 'pageType': f.pageType, 'field': f.field, 'handler': f.handler,
+     'status': f.status, 'reason': f.reason, 'causeCode': f.causeCode, 'pages': f.pages,
+     'displayMessage': I18n.translateRecord(f.displayMessage, lang, f.data),
+     'examples': f.examples.map(e, {'url': e.url, 'referrer': e.referrer, 'pageType': e.pageType, 'linkText': e.linkText,
+       'displayMessage': I18n.translateRecord(e.displayMessage, lang, e.data)})})}
+---
+kind: Telo.Function
+metadata:
+  name: shownRequestFailure
+  description: A queued request's failure with its display message written out in a language; null for none.
+params:
+  - name: failure
+    schema:
+      anyOf:
+        - { $ref: "telo:Crawl/RequestFailure" }
+        - { type: "null" }
+  - { name: lang, schema: { type: string } }
+returns:
+  schema:
+    anyOf:
+      - { $ref: "telo:CrawlUi/ShownRequestFailure" }
+      - { type: "null" }
+body: !cel >-
+  failure == null ? null
+    : {'code': failure.code, 'data': failure.data,
+       'displayMessage': failure.displayMessage == null ? null
+         : I18n.translateRecord(failure.displayMessage, lang, type(failure.data) == map ? failure.data : {})}
+---
+kind: Telo.Function
+metadata:
+  name: topLevelType
+  description: The registered top-level type of a media type (`image` for `image/png`); null for any other.
+params:
+  - { name: mediaType, schema: { type: string } }
+returns: { schema: { anyOf: [{ type: string }, { type: "null" }] } }
+body: !cel >-
+  cel.bind(t, lower(mediaType.split('/')[0]),
+    t in ['application', 'audio', 'example', 'font', 'haptics', 'image', 'message', 'model', 'multipart', 'text', 'video'] ? t : null)
+---
+kind: Telo.Function
+metadata:
+  name: actorOf
+  description: Who a change made through the admin API is recorded as — the request's principal, else the system `ui`.
+params:
+  - name: principal
+    schema: { anyOf: [{ type: object, properties: { kind: { type: string }, subject: { type: string } } }, { type: "null" }] }
+returns: { schema: { $ref: "telo:Crawl/Actor" } }
+body: !cel >-
+  principal != null && has(principal.subject) && principal.subject != ''
+    ? {'kind': has(principal.kind) && principal.kind == 'user' ? 'user' : 'system', 'id': principal.subject}
+    : {'kind': 'system', 'id': 'ui'}
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SiteRow
+  description: >-
+    A crawled website as the site list and a read of it answer: whether it is
+    enabled or declared, its revisions, why it needs review, the run in progress
+    and the last finished run, with the list's flattened run figures.
+schema:
+  type: object
+  required: [site, name, enabled, declared, activeRevision, latestRevision, review, currentRun, lastRun]
+  properties:
+    site: { type: string, title: Id }
+    name: { type: string, title: Name }
+    enabled: { type: boolean, title: Enabled }
+    declared: { type: boolean, title: Declared }
+    activeRevision: { type: [integer, "null"], title: Active revision }
+    latestRevision: { type: integer, title: Latest revision }
+    review: { type: array, title: Review, items: { type: string, enum: [draft, invalid, extractionFailing] } }
+    currentRun:
+      title: Current run
+      type: [object, "null"]
+      required: [run, revision, startedAt]
+      properties:
+        run: { type: string, title: Run }
+        revision: { type: [integer, "null"], title: Revision }
+        startedAt: { x-telo-type: Telo.Timestamp, title: Started }
+    lastRun:
+      title: Last run
+      anyOf:
+        - { $ref: "telo:CrawlUi/ShownRun" }
+        - { type: "null" }
+    runStartedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Running since }
+    lastOutcome: { anyOf: [{ type: string, enum: [completed, abandoned] }, { type: "null" }], title: Last outcome }
+    lastFinishedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Last finished }
+    crawled: { type: [integer, "null"], title: Pages crawled }
+    linksFollowed: { type: [integer, "null"], title: Links followed }
+    filterCalls: { type: [integer, "null"], title: Filter calls }
+    filterCacheHits: { type: [integer, "null"], title: Filter cache hits }
+    failurePages: { type: [integer, "null"], title: Failed pages }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SiteAnswer
+  description: >-
+    One crawled website read whole: its state and revisions, a revision's
+    definition, the run in progress and the last finished run with their counts
+    and failures, and each problem of its configuration.
+schema:
+  type: object
+  additionalProperties: false
+  required: [site, name, enabled, declared, activeRevision, latestRevision, revision, definition, currentRun, lastRun, review, issues]
+  properties:
+    site: { type: string, title: Id }
+    name: { type: string, title: Name }
+    enabled: { type: boolean, title: Enabled }
+    declared: { type: boolean, title: Declared }
+    activeRevision: { type: [integer, "null"], title: Active revision }
+    latestRevision: { type: integer, title: Latest revision }
+    revision: { type: [integer, "null"], title: Revision }
+    definition:
+      title: Definition
+      anyOf:
+        - { $ref: "telo:Crawl/SiteDefinition" }
+        - { type: "null" }
+    currentRun:
+      title: Current run
+      anyOf:
+        - { $ref: "telo:CrawlUi/ShownRun" }
+        - { type: "null" }
+    lastRun:
+      title: Last run
+      anyOf:
+        - { $ref: "telo:CrawlUi/ShownRun" }
+        - { type: "null" }
+    review: { type: array, title: Review, items: { type: string, enum: [draft, invalid, extractionFailing] } }
+    issues: { type: array, title: Issues, items: { $ref: "telo:Crawl/Issue" } }
+---
+kind: Telo.Function
+metadata:
+  name: siteAnswer
+  description: A site as the crawl reads it, its runs' failure messages written out in a language.
+params:
+  - { name: site, schema: { type: object } }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { $ref: "telo:CrawlUi/SiteAnswer" } }
+body: !cel >-
+  {'site': site.site, 'name': site.name, 'enabled': site.enabled, 'declared': site.declared,
+   'activeRevision': site.activeRevision, 'latestRevision': site.latestRevision, 'revision': site.revision,
+   'definition': site.definition, 'review': site.review, 'issues': site.issues,
+   'currentRun': site.currentRun != null ? Self.shownRun(site.currentRun, lang) : null,
+   'lastRun': site.lastRun != null ? Self.shownRun(site.lastRun, lang) : null}
+---
+kind: Telo.Function
+metadata:
+  name: siteRow
+  description: A site of the site list, its last run's failure messages written out in a language and its run figures flattened.
+params:
+  - { name: site, schema: { $ref: "telo:Crawl/SiteSummary" } }
+  - { name: lang, schema: { type: string } }
+returns: { schema: { $ref: "telo:CrawlUi/SiteRow" } }
+body: !cel >-
+  {'site': site.site, 'name': site.name, 'enabled': site.enabled, 'declared': site.declared,
+   'activeRevision': site.activeRevision, 'latestRevision': site.latestRevision, 'review': site.review,
+   'currentRun': site.currentRun, 'lastRun': site.lastRun != null ? Self.shownRun(site.lastRun, lang) : null,
+   'runStartedAt': site.currentRun != null ? site.currentRun.startedAt : null,
+   'lastOutcome': site.lastRun != null ? site.lastRun.outcome : null,
+   'lastFinishedAt': site.lastRun != null ? site.lastRun.finishedAt : null,
+   'crawled': site.lastRun != null ? site.lastRun.counts.crawled : null,
+   'linksFollowed': site.lastRun != null ? site.lastRun.counts.linksFollowed : null,
+   'filterCalls': site.lastRun != null ? site.lastRun.counts.filterCalls : null,
+   'filterCacheHits': site.lastRun != null ? site.lastRun.counts.filterCacheHits : null,
+   'failurePages': site.lastRun != null ? sum(site.lastRun.failures.map(f, f.pages)) : null}
+---
+kind: Telo.Definition
+metadata: { name: SiteFields, description: "A saved site's definition without `name`, which its address fixes." }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:Crawl/SiteDefinition" } }, names: [name] }
+---
+kind: Telo.Definition
+metadata:
+  name: SitePatch
+  description: >-
+    A JSON Merge Patch of a saved site's definition: every member optional, a
+    `null` member removing it, a list replaced whole; `name` is the site's
+    address and never patched.
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { mergePatch: { omit: { schema: { $ref: "telo:Crawl/SiteDefinition" } }, names: [name] } }
+---
+kind: Telo.Definition
+metadata: { name: RunRow, description: "One run of a crawled site, its failure messages as text, and the site it belongs to." }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { add: { schema: { $ref: "telo:CrawlUi/ShownRun" } }, name: site, schema: { type: string, title: Site }, required: true }
+---
+kind: Telo.Definition
+metadata: { name: RevisionRow, description: "One saved revision of a crawled site, and the site it belongs to." }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { add: { schema: { $ref: "telo:Crawl/Revision" } }, name: site, schema: { type: string, title: Site }, required: true }
+---
+kind: Telo.Definition
+metadata:
+  name: FileRow
+  description: "One file a crawled site links to, the site it belongs to, and the registered top-level type of its media type."
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema:
+    add:
+      add: { schema: { $ref: "telo:Crawl/File" } }
+      name: site
+      schema: { type: string, title: Site }
+      required: true
+    name: topLevelType
+    schema:
+      title: Type
+      description: The media type's registered top-level type; null for an unregistered one.
+      enum: [application, audio, example, font, haptics, image, message, model, multipart, text, video, null]
+    required: true
+---
+kind: Telo.Definition
+metadata: { name: ProposalFields, description: "What a website proposal is asked, without who asks, which the request says." }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema: { omit: { schema: { $ref: "telo:Crawl/ProposalInput" } }, names: [actor] }
+---
+kind: Telo.Definition
+metadata: { name: ProposalRow, description: "A queued website proposal, its failure message as text, and the site it is for." }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema:
+    add:
+      add: { omit: { schema: { $ref: "telo:Crawl/ProposalRequest" } }, names: [failure] }
+      name: failure
+      schema:
+        title: Failure
+        anyOf:
+          - { $ref: "telo:CrawlUi/ShownRequestFailure" }
+          - { type: "null" }
+      required: true
+    name: site
+    schema: { type: string, title: Site }
+    required: true
+---
+# Named, so the forms, collections and queries read them by reference.
+kind: Self.SiteFields
+metadata: { name: SiteEntry }
+---
+kind: Self.SitePatch
+metadata: { name: SitePatchEntry }
+---
+kind: Self.RunRow
+metadata: { name: RunEntry }
+---
+kind: Self.RevisionRow
+metadata: { name: RevisionEntry }
+---
+kind: Self.FileRow
+metadata: { name: FileEntry }
+---
+kind: Self.ProposalFields
+metadata: { name: ProposalEntry }
+---
+kind: Self.ProposalRow
+metadata: { name: ProposalListEntry }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewAnswer, description: A queued website preview with what it found once completed. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [preview, state, createdAt, startedAt, finishedAt, result, failure]
+  properties:
+    preview: { type: string, title: Preview }
+    state: { type: string, enum: [pending, running, completed, failed], title: State }
+    createdAt: { x-telo-type: Telo.Timestamp, title: Asked }
+    startedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Started }
+    finishedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Finished }
+    result:
+      title: Result
+      anyOf:
+        - { $ref: "telo:Crawl/PreviewResult" }
+        - { type: "null" }
+    failure:
+      title: Failure
+      anyOf:
+        - { $ref: "telo:CrawlUi/ShownRequestFailure" }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata: { name: ProposalAnswer, description: A queued website proposal with the draft it saved and the pages it was verified on. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [proposal, name, state, actor, createdAt, startedAt, finishedAt, revision, review, verification, failure]
+  properties:
+    proposal: { type: string, title: Proposal }
+    name: { type: string, title: Site }
+    state: { type: string, enum: [pending, running, completed, failed], title: State }
+    actor: { $ref: "telo:Crawl/Actor", title: Asked by }
+    createdAt: { x-telo-type: Telo.Timestamp, title: Asked }
+    startedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Started }
+    finishedAt: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }], title: Finished }
+    revision: { type: [integer, "null"], title: Draft revision }
+    review:
+      title: Review
+      anyOf:
+        - { type: array, items: { type: string, enum: [draft, invalid, extractionFailing] } }
+        - { type: "null" }
+    verification:
+      title: Verification
+      anyOf:
+        - { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+        - { type: "null" }
+    failure:
+      title: Failure
+      anyOf:
+        - { $ref: "telo:CrawlUi/ShownRequestFailure" }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata: { name: KeyRow, description: "A key of the crawler's link filters, credentials, clients or proposers." }
+schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string, title: Key } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: HandlerRow, description: "A key of the crawler's handlers, with the schema of the record it takes." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [key, record]
+  properties:
+    key: { type: string, title: Key }
+    record: { type: [object, "null"], title: Record }
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves what a crawl manager page reads and writes below the path it is
+    mounted at: crawled sites, their revisions, runs, failures and files, site
+    writes guarded by the latest revision as an ETag, previews, proposals and
+    the crawler's handler, filter, credential, client and proposer keys. Every
+    route answers JSON, acting as the request's principal.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [crawler]
+  examples:
+    - { crawler: !ref crawler }
+  properties:
+    crawler:
+      title: Crawler
+      description: The crawler whose sites are managed, run in this application or by another one sharing its site store.
+      x-telo-ref: { kind: Crawl.SiteRegistry, use: dependency }
+mount: !ref api
+resources:
+  - { kind: Crawl.SaveSite, metadata: { name: saveSite }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ActivateSite, metadata: { name: activateSite }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.DeleteSite, metadata: { name: deleteSite }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.SetSiteEnabled, metadata: { name: setSiteEnabled }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.GetSite, metadata: { name: getSite }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListSites, metadata: { name: listSites }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListRevisions, metadata: { name: listRevisions }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.StartRun, metadata: { name: startRun }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListRuns, metadata: { name: listRuns }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.GetRun, metadata: { name: getRun }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListFiles, metadata: { name: listFiles }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.GetCatalog, metadata: { name: getCatalog }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.StartPreview, metadata: { name: startPreview }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.GetPreview, metadata: { name: getPreview }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListPreviews, metadata: { name: listPreviews }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.StartProposal, metadata: { name: startProposal }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.GetProposal, metadata: { name: getProposal }, crawler: !cel "self.crawler" }
+  - { kind: Crawl.ListProposals, metadata: { name: listProposals }, crawler: !cel "self.crawler" }
+  # A create saves the definition and answers the site as a read would.
+  - kind: Telo.Sequence
+    metadata: { name: createSiteRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [site, actor]
+        properties: { site: { $ref: "telo:Crawl/SiteDefinition" }, actor: { $ref: "telo:Crawl/Actor" } }
+    steps:
+      - { name: saved, invoke: !ref saveSite, inputs: { actor: !cel "inputs.actor", site: !cel "inputs.site" } }
+      - { name: read, invoke: !ref getSite, inputs: { name: !cel "inputs.site.name" } }
+    outputs: { site: !cel "steps.read.result" }
+  # A merge patch applies to the revision `If-Match` names (the latest without
+  # it) and saves expecting that revision, so a stale one is refused.
+  - kind: Telo.Sequence
+    metadata: { name: patchSiteRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [name, ifMatch, patch, actor]
+        properties:
+          name: { type: string }
+          ifMatch: { type: [integer, "null"] }
+          patch: { $ref: "telo:CrawlUi/SitePatchEntry" }
+          actor: { $ref: "telo:Crawl/Actor" }
+    steps:
+      - name: current
+        invoke: !ref getSite
+        inputs: !cel "{'name': inputs.name, ?'revision': inputs.ifMatch != null ? optional.of(inputs.ifMatch) : optional.none()}"
+      - name: merged
+        value: !cel >-
+          merge(mergePatch(steps.current.result.definition != null ? steps.current.result.definition : {'name': inputs.name}, inputs.patch),
+            {'name': inputs.name})
+      - name: saved
+        invoke: !ref saveSite
+        inputs:
+          actor: !cel "inputs.actor"
+          site: !cel "steps.merged.result"
+          expectedRevision: !cel "inputs.ifMatch != null ? inputs.ifMatch : steps.current.result.latestRevision"
+      - { name: read, invoke: !ref getSite, inputs: { name: !cel "inputs.name" } }
+    outputs: { site: !cel "steps.read.result" }
+  # A preview of a stored revision: the definition it holds, tried as written.
+  - kind: Telo.Sequence
+    metadata: { name: previewSiteRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [name, options]
+        properties: { name: { type: string }, options: { type: object } }
+    steps:
+      - name: current
+        invoke: !ref getSite
+        inputs: !cel "{'name': inputs.name, ?'revision': has(inputs.options.revision) ? optional.of(inputs.options.revision) : optional.none()}"
+      - name: saved
+        if: !cel "steps.current.result.definition == null"
+        then:
+          - name: refused
+            throw:
+              code: ERR_CRAWL_REVISION_NOT_FOUND
+              message: !interpolate "site '${{ inputs.name }}' has no saved revision to preview"
+              data: { name: !cel "inputs.name", revision: !cel "steps.current.result.latestRevision" }
+      - name: started
+        invoke: !ref startPreview
+        inputs: !cel >-
+          {'site': steps.current.result.definition,
+           ?'samples': has(inputs.options.samples) ? optional.of(inputs.options.samples) : optional.none(),
+           ?'urls': has(inputs.options.urls) ? optional.of(inputs.options.urls) : optional.none(),
+           ?'maxMarkupLength': has(inputs.options.maxMarkupLength) ? optional.of(inputs.options.maxMarkupLength) : optional.none()}
+    outputs: { preview: !cel "steps.started.result.preview" }
+  # The newest preview of a site, read whole.
+  - kind: Telo.Sequence
+    metadata: { name: latestPreviewRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+    steps:
+      - { name: listed, invoke: !ref listPreviews, inputs: { name: !cel "inputs.name", limit: 1 } }
+      - name: none
+        if: !cel "size(steps.listed.result.previews) == 0"
+        then:
+          - name: refused
+            throw:
+              code: ERR_CRAWL_PREVIEW_NOT_FOUND
+              message: !interpolate "site '${{ inputs.name }}' has no preview"
+              data: { preview: latest }
+      - { name: read, invoke: !ref getPreview, inputs: { preview: !cel "steps.listed.result.previews[0].preview" } }
+    outputs: { preview: !cel "steps.read.result" }
+  # The runs of a site a page at a time, or those `runs` names, for labelling a choice.
+  - kind: Telo.Sequence
+    metadata: { name: runsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [site]
+        properties:
+          site: { type: string }
+          runs: { type: array, items: { type: string } }
+          limit: { type: integer }
+          cursor: { type: string }
+    steps:
+      - name: chosen
+        if: !cel "has(inputs.runs)"
+        then:
+          - { name: found, value: [] }
+          - { name: at, value: 0 }
+          - name: each
+            while: !cel "steps.at.result < size(inputs.runs)"
+            do:
+              - name: one
+                try:
+                  - { name: got, invoke: !ref getRun, inputs: { name: !cel "inputs.site", run: !cel "inputs.runs[steps.at.result]" } }
+                  - { name: found, value: !cel "steps.found.result + [steps.got.result]" }
+                catch:
+                  - name: absent
+                    if: !cel "error.code != 'ERR_CRAWL_RUN_NOT_FOUND'"
+                    then: [{ name: again, rethrow: {} }]
+              - { name: at, value: !cel "steps.at.result + 1" }
+          - { name: page, value: { runs: !cel "steps.found.result", total: !cel "size(steps.found.result)" } }
+        else:
+          - name: listed
+            invoke: !ref listRuns
+            inputs: !cel "{'name': inputs.site, ?'limit': has(inputs.limit) ? optional.of(inputs.limit) : optional.none(), ?'cursor': has(inputs.cursor) ? optional.of(inputs.cursor) : optional.none()}"
+          - { name: page, value: !cel "steps.listed.result" }
+    outputs: { page: !cel "steps.page.result" }
+  # Proposals a page at a time, or those `proposals` names, for labelling a choice.
+  - kind: Telo.Sequence
+    metadata: { name: proposalsRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        properties:
+          site: { type: string }
+          proposals: { type: array, items: { type: string } }
+          limit: { type: integer }
+          cursor: { type: string }
+    steps:
+      - name: chosen
+        if: !cel "has(inputs.proposals)"
+        then:
+          - { name: found, value: [] }
+          - { name: at, value: 0 }
+          - name: each
+            while: !cel "steps.at.result < size(inputs.proposals)"
+            do:
+              - name: one
+                try:
+                  - { name: got, invoke: !ref getProposal, inputs: { proposal: !cel "inputs.proposals[steps.at.result]" } }
+                  - name: found
+                    value: !cel >-
+                      !has(inputs.site) || steps.got.result.name == inputs.site
+                        ? steps.found.result + [{'proposal': steps.got.result.proposal, 'name': steps.got.result.name, 'state': steps.got.result.state,
+                            'actor': steps.got.result.actor, 'createdAt': steps.got.result.createdAt, 'startedAt': steps.got.result.startedAt,
+                            'finishedAt': steps.got.result.finishedAt, 'revision': steps.got.result.revision, 'failure': steps.got.result.failure}]
+                        : steps.found.result
+                catch:
+                  - name: absent
+                    if: !cel "error.code != 'ERR_CRAWL_PROPOSAL_NOT_FOUND'"
+                    then: [{ name: again, rethrow: {} }]
+              - { name: at, value: !cel "steps.at.result + 1" }
+          - { name: page, value: { proposals: !cel "steps.found.result", total: !cel "size(steps.found.result)" } }
+        else:
+          - name: listed
+            invoke: !ref listProposals
+            inputs: !cel >-
+              {?'name': has(inputs.site) ? optional.of(inputs.site) : optional.none(),
+               ?'limit': has(inputs.limit) ? optional.of(inputs.limit) : optional.none(),
+               ?'cursor': has(inputs.cursor) ? optional.of(inputs.cursor) : optional.none()}
+          - { name: page, value: !cel "steps.listed.result" }
+    outputs: { page: !cel "steps.page.result" }
+  # Text read as JSON, for the link filter arguments entered as text.
+  - kind: Telo.Sequence
+    metadata: { name: parseJsonRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+    throws:
+      codes:
+        ERR_CRAWL_UI_JSON_INVALID:
+          description: The text is not JSON.
+          displayMessage: The text is not valid JSON. Check its quotes, commas and brackets.
+    steps:
+      - name: read
+        try:
+          - { name: parsed, value: !cel "parseJson(inputs.text)" }
+        catch:
+          - name: refused
+            throw: { code: ERR_CRAWL_UI_JSON_INVALID, message: !cel "error.message" }
+    outputs: { value: !cel "steps.parsed.result" }
+  - kind: Http.Api
+    metadata: { name: api }
+    catches:
+      - when: !cel "error.code == 'ERR_CRAWL_CURSOR_INVALID'"
+        status: 400
+        content: { application/problem+json: {} }
+      - when: !cel "error.code == 'ERR_CRAWL_SITE_READ_ONLY'"
+        status: 403
+        content: { application/problem+json: {} }
+      - when: !cel "error.code in ['ERR_CRAWL_SITE_NOT_FOUND', 'ERR_CRAWL_REVISION_NOT_FOUND', 'ERR_CRAWL_RUN_NOT_FOUND', 'ERR_CRAWL_PREVIEW_NOT_FOUND', 'ERR_CRAWL_PROPOSAL_NOT_FOUND']"
+        status: 404
+        content: { application/problem+json: {} }
+      - when: !cel "error.code in ['ERR_CRAWL_REVISION_CONFLICT', 'ERR_CRAWL_PROPOSAL_IN_PROGRESS', 'ERR_CRAWL_SITE_DISABLED', 'ERR_CRAWL_SITE_NOT_ACTIVE']"
+        status: 409
+        content: { application/problem+json: {} }
+      - when: !cel "error.code in ['ERR_CRAWL_CATALOG_UNAVAILABLE', 'ERR_CRAWL_STATE_UNAVAILABLE', 'ERR_CRAWL_STORE_UNAVAILABLE']"
+        status: 503
+        content: { application/problem+json: {} }
+    routes:
+      - request:
+          method: GET
+          path: /sites
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                name.in: { type: array, maxItems: 100, items: { type: string, minLength: 1 } }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                cursor: { type: string }
+        handler: !ref listSites
+        inputs: !cel >-
+          compact({'names': 'name.in' in request.query ? request.query['name.in'] : null,
+                   'limit': 'limit' in request.query ? request.query.limit : null,
+                   'cursor': 'cursor' in request.query ? request.query.cursor : null})
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.sites.map(s, Self.siteRow(s, request.lang))"
+                  total: !cel "result.total"
+                  next: !cel "has(result.next) ? result.next : null"
+      - request:
+          method: GET
+          path: "/sites/{name}"
+          schema:
+            query: { type: object, additionalProperties: false, properties: { revision: { type: integer, minimum: 1 } } }
+        handler: !ref getSite
+        inputs: !cel "{'name': request.params.name, ?'revision': 'revision' in request.query ? optional.of(request.query.revision) : optional.none()}"
+        returns:
+          - status: 200
+            headers: { ETag: !cel "'\"' + string(result.latestRevision) + '\"'" }
+            content: { application/json: { body: !cel "Self.siteAnswer(result, request.lang)" } }
+      - request:
+          method: POST
+          path: /sites
+          schema: { body: { $ref: "telo:Crawl/SiteDefinition" } }
+        handler: !ref createSiteRoute
+        inputs: { site: !cel "request.body", actor: !cel "Self.actorOf(request.principal)" }
+        returns:
+          - status: 201
+            headers: { ETag: !cel "'\"' + string(result.site.latestRevision) + '\"'" }
+            content: { application/json: { body: !cel "Self.siteAnswer(result.site, request.lang)" } }
+        catches:
+          - &bodySiteInvalid
+            when: !cel "error.code == 'ERR_CRAWL_SITE_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel >-
+                      error.data.issues.map(i, {'pointer': '/body' + (i.pointer.startsWith('/site') ? i.pointer.substring(5) : i.pointer),
+                        'keyword': 'invalid', 'params': {'code': i.code, 'message': i.message}})
+          - &siteShapeInvalid
+            when: !cel "error.code == 'ERR_INPUT_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel >-
+                      error.data != null
+                        ? error.data.issues.filter(i, i.pointer.startsWith('/site')).map(i, {'pointer': '/body' + i.pointer.substring(5), 'keyword': i.keyword, 'params': i.params})
+                        : []
+      - request:
+          method: PATCH
+          path: "/sites/{name}"
+          schema:
+            headers:
+              type: object
+              properties:
+                if-match: { type: string, pattern: "^\"[1-9][0-9]{0,17}\"$", description: "The site's latest revision as last read; the write is refused with 412 once the site has another." }
+            body: { $ref: "telo:CrawlUi/SitePatchEntry", description: "A JSON Merge Patch of the site's definition; `name` is the address's." }
+        handler: !ref patchSiteRoute
+        inputs:
+          name: !cel "request.params.name"
+          ifMatch: !cel "'if-match' in request.headers ? int(request.headers['if-match'].substring(1, size(request.headers['if-match']) - 1)) : null"
+          patch: !cel "request.body"
+          actor: !cel "Self.actorOf(request.principal)"
+        returns:
+          - status: 200
+            headers: { ETag: !cel "'\"' + string(result.site.latestRevision) + '\"'" }
+            content: { application/json: { body: !cel "Self.siteAnswer(result.site, request.lang)" } }
+        catches:
+          - &preconditionFailed
+            when: !cel "error.code in ['ERR_CRAWL_REVISION_CONFLICT', 'ERR_CRAWL_REVISION_NOT_FOUND'] && 'if-match' in request.headers"
+            status: 412
+            content: { application/problem+json: {} }
+          - *bodySiteInvalid
+          - *siteShapeInvalid
+      - request:
+          method: DELETE
+          path: "/sites/{name}"
+          schema:
+            headers:
+              type: object
+              properties:
+                if-match: { type: string, pattern: "^\"[1-9][0-9]{0,17}\"$", description: "The site's latest revision as last read; the delete is refused with 412 once the site has another." }
+        handler: !ref deleteSite
+        inputs: !cel >-
+          {'name': request.params.name,
+           ?'expectedRevision': 'if-match' in request.headers ? optional.of(int(request.headers['if-match'].substring(1, size(request.headers['if-match']) - 1))) : optional.none()}
+        returns: [{ status: 204 }]
+        catches: [*preconditionFailed]
+      - request:
+          method: POST
+          path: "/sites/{name}/activate"
+          schema: { body: { type: object, additionalProperties: false, required: [revision], properties: { revision: { type: integer, minimum: 1 } } } }
+        handler: !ref activateSite
+        inputs: { actor: !cel "Self.actorOf(request.principal)", name: !cel "request.params.name", revision: !cel "request.body.revision" }
+        returns: [{ status: 204 }]
+      - request: { method: POST, path: "/sites/{name}/enable" }
+        handler: !ref setSiteEnabled
+        inputs: { actor: !cel "Self.actorOf(request.principal)", name: !cel "request.params.name", enabled: true }
+        returns: [{ status: 204 }]
+      - request: { method: POST, path: "/sites/{name}/disable" }
+        handler: !ref setSiteEnabled
+        inputs: { actor: !cel "Self.actorOf(request.principal)", name: !cel "request.params.name", enabled: false }
+        returns: [{ status: 204 }]
+      - request: { method: POST, path: "/sites/{name}/runs" }
+        handler: !ref startRun
+        inputs: { name: !cel "request.params.name" }
+        returns:
+          - status: 201
+            content: { application/json: { body: { run: !cel "result.run" } } }
+      - request: { method: GET, path: "/sites/{name}/runs/{run}" }
+        handler: !ref getRun
+        inputs: { name: !cel "request.params.name", run: !cel "request.params.run" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "Self.shownRun(result, request.lang)" } }
+      - request:
+          method: GET
+          path: /runs
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              required: [site]
+              properties:
+                site: { type: string, minLength: 1 }
+                run.in: { type: array, maxItems: 100, items: { type: string, minLength: 1 } }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                cursor: { type: string }
+        handler: !ref runsRoute
+        inputs: !cel >-
+          compact({'site': request.query.site,
+                   'runs': 'run.in' in request.query ? request.query['run.in'] : null,
+                   'limit': 'limit' in request.query ? request.query.limit : null,
+                   'cursor': 'cursor' in request.query ? request.query.cursor : null})
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.page.runs.map(r, merge(Self.shownRun(r, request.lang), {'site': request.query.site}))"
+                  total: !cel "result.page.total"
+                  next: !cel "has(result.page.next) ? result.page.next : null"
+      - request:
+          method: GET
+          path: /revisions
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              required: [site]
+              properties:
+                site: { type: string, minLength: 1 }
+                revision.in: { type: array, maxItems: 100, items: { type: integer, minimum: 1 } }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                cursor: { type: string }
+        handler: !ref listRevisions
+        inputs: !cel >-
+          compact({'name': request.query.site,
+                   'revisions': 'revision.in' in request.query ? request.query['revision.in'] : null,
+                   'limit': 'limit' in request.query ? request.query.limit : null,
+                   'cursor': 'cursor' in request.query ? request.query.cursor : null})
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.revisions.map(r, {'revision': r.revision, 'savedAt': r.savedAt, 'savedBy': r.savedBy, 'site': request.query.site})"
+                  total: !cel "result.total"
+                  next: !cel "has(result.next) ? result.next : null"
+      # `topLevelType.in` alone lists whole ranges, `mediaType.in` alone exact
+      # types, and both the exact types whose top level is listed.
+      - request:
+          method: GET
+          path: /files
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              required: [site]
+              properties:
+                site: { type: string, minLength: 1 }
+                mediaType.in: { type: array, items: { type: string, pattern: "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$" } }
+                topLevelType.in: { type: array, items: { enum: [application, audio, example, font, haptics, image, message, model, multipart, text, video] } }
+                goneAt.absent: { type: boolean }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                cursor: { type: string }
+        handler: !ref listFiles
+        inputs: !cel >-
+          compact({'name': request.query.site,
+                   'mediaTypes': 'mediaType.in' in request.query
+                     ? ('topLevelType.in' in request.query
+                         ? request.query['mediaType.in'].filter(m, Self.topLevelType(m) in request.query['topLevelType.in'])
+                         : request.query['mediaType.in'])
+                     : ('topLevelType.in' in request.query ? request.query['topLevelType.in'].map(t, t + '/*') : null),
+                   'gone': 'goneAt.absent' in request.query ? !request.query['goneAt.absent'] : null,
+                   'limit': 'limit' in request.query ? request.query.limit : null,
+                   'cursor': 'cursor' in request.query ? request.query.cursor : null})
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.files.map(f, merge(f, {'site': request.query.site, 'topLevelType': Self.topLevelType(f.mediaType)}))"
+                  total: !cel "result.total"
+                  next: !cel "has(result.next) ? result.next : null"
+      - request:
+          method: POST
+          path: /previews
+          schema: { body: { $ref: "telo:Crawl/PreviewInput" } }
+        handler: !ref startPreview
+        inputs: !cel "request.body"
+        returns:
+          - status: 202
+            content: { application/json: { body: { preview: !cel "result.preview" } } }
+        catches:
+          - &requestSiteInvalid
+            when: !cel "error.code == 'ERR_CRAWL_SITE_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel "error.data.issues.map(i, {'pointer': '/body' + i.pointer, 'keyword': 'invalid', 'params': {'code': i.code, 'message': i.message}})"
+          - &requestShapeInvalid
+            when: !cel "error.code == 'ERR_INPUT_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel >-
+                      error.data != null
+                        ? error.data.issues.map(i, {'pointer': '/body' + i.pointer, 'keyword': i.keyword, 'params': i.params})
+                        : []
+      - request:
+          method: POST
+          path: "/sites/{name}/previews"
+          schema:
+            body:
+              type: object
+              additionalProperties: false
+              properties:
+                revision: { type: integer, minimum: 1, description: "The revision tried; omitted, the latest." }
+                samples: { type: integer, minimum: 1, maximum: 20 }
+                urls: { type: array, maxItems: 20, items: { type: string, format: uri } }
+                maxMarkupLength: { type: integer, minimum: 0 }
+        handler: !ref previewSiteRoute
+        inputs: { name: !cel "request.params.name", options: !cel "request.body" }
+        returns:
+          - status: 202
+            content: { application/json: { body: { preview: !cel "result.preview" } } }
+        # The problems are in the stored definition, so their pointers stay its own.
+        catches:
+          - when: !cel "error.code == 'ERR_CRAWL_SITE_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data:
+                    issues: !cel "error.data.issues.map(i, {'pointer': i.pointer, 'keyword': 'invalid', 'params': {'code': i.code, 'message': i.message}})"
+      - request: { method: GET, path: "/sites/{name}/previews/latest" }
+        handler: !ref latestPreviewRoute
+        inputs: { name: !cel "request.params.name" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "merge(result.preview, {'failure': Self.shownRequestFailure(result.preview.failure, request.lang)})" } }
+      - request: { method: GET, path: "/previews/{preview}" }
+        handler: !ref getPreview
+        inputs: { preview: !cel "request.params.preview" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "merge(result, {'failure': Self.shownRequestFailure(result.failure, request.lang)})" } }
+      - request:
+          method: POST
+          path: /proposals
+          schema: { body: { $ref: "telo:CrawlUi/ProposalEntry" } }
+        handler: !ref startProposal
+        inputs: !cel "merge(request.body, {'actor': Self.actorOf(request.principal)})"
+        returns:
+          - status: 202
+            content: { application/json: { body: { proposal: !cel "result.proposal" } } }
+        catches: [*requestSiteInvalid, *requestShapeInvalid]
+      - request:
+          method: GET
+          path: /proposals
+          schema:
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                site: { type: string, minLength: 1 }
+                proposal.in: { type: array, maxItems: 100, items: { type: string, minLength: 1 } }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+                cursor: { type: string }
+        handler: !ref proposalsRoute
+        inputs: !cel >-
+          compact({'site': 'site' in request.query ? request.query.site : null,
+                   'proposals': 'proposal.in' in request.query ? request.query['proposal.in'] : null,
+                   'limit': 'limit' in request.query ? request.query.limit : null,
+                   'cursor': 'cursor' in request.query ? request.query.cursor : null})
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.page.proposals.map(p, merge(p, {'site': p.name, 'failure': Self.shownRequestFailure(p.failure, request.lang)}))"
+                  total: !cel "result.page.total"
+                  next: !cel "has(result.page.next) ? result.page.next : null"
+      - request: { method: GET, path: "/proposals/{proposal}" }
+        handler: !ref getProposal
+        inputs: { proposal: !cel "request.params.proposal" }
+        returns:
+          - status: 200
+            content: { application/json: { body: !cel "merge(result, {'failure': Self.shownRequestFailure(result.failure, request.lang)})" } }
+      - request:
+          method: GET
+          path: /handlers
+          # Every key is one page: `limit` is accepted because an option list sends it.
+          schema: &keyQuery
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                key.in: { type: array, items: { type: string } }
+                limit: { type: integer, minimum: 1, maximum: 100 }
+        handler: !ref getCatalog
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel >-
+                    result.handlers.transformList(k, h, {'key': k, 'record': h.record})
+                      .filter(r, !('key.in' in request.query) || r.key in request.query['key.in'])
+                  total: !cel "result.handlers.transformList(k, h, k).filter(k, !('key.in' in request.query) || k in request.query['key.in']).size()"
+                  next: null
+      - request: { method: GET, path: /link-filters, schema: *keyQuery }
+        handler: !ref getCatalog
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.linkFilters.filter(k, !('key.in' in request.query) || k in request.query['key.in']).map(k, {'key': k})"
+                  total: !cel "size(result.linkFilters.filter(k, !('key.in' in request.query) || k in request.query['key.in']))"
+                  next: null
+      - request: { method: GET, path: /credentials, schema: *keyQuery }
+        handler: !ref getCatalog
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.credentials.filter(k, !('key.in' in request.query) || k in request.query['key.in']).map(k, {'key': k})"
+                  total: !cel "size(result.credentials.filter(k, !('key.in' in request.query) || k in request.query['key.in']))"
+                  next: null
+      - request: { method: GET, path: /clients, schema: *keyQuery }
+        handler: !ref getCatalog
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.clients.filter(k, !('key.in' in request.query) || k in request.query['key.in']).map(k, {'key': k})"
+                  total: !cel "size(result.clients.filter(k, !('key.in' in request.query) || k in request.query['key.in']))"
+                  next: null
+      - request: { method: GET, path: /proposers, schema: *keyQuery }
+        handler: !ref getCatalog
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  rows: !cel "result.proposers.filter(k, !('key.in' in request.query) || k in request.query['key.in']).map(k, {'key': k})"
+                  total: !cel "size(result.proposers.filter(k, !('key.in' in request.query) || k in request.query['key.in']))"
+                  next: null
+      - request:
+          method: POST
+          path: /json/parse
+          schema: { body: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } } }
+        handler: !ref parseJsonRoute
+        inputs: { text: !cel "request.body.text" }
+        returns:
+          - status: 200
+            content: { application/json: { body: { value: !cel "result.value" } } }
+        catches:
+          - when: !cel "error.code == 'ERR_CRAWL_UI_JSON_INVALID'"
+            status: 400
+            content:
+              application/problem+json:
+                body:
+                  type: about:blank
+                  title: Bad Request
+                  status: 400
+                  detail: !cel "problem.detail"
+                  code: !cel "problem.code"
+                  data: { issues: [{ pointer: /body/text, keyword: invalid, params: {} }] }
+      - request:
+          method: POST
+          path: /json/format
+          schema: { body: { type: object, additionalProperties: false, required: [value], properties: { value: {} } } }
+        returns:
+          - status: 200
+            content: { application/json: { body: { text: !cel "json(request.body.value)" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Selection, description: "The site the crawl manager shows, and the revision, run and proposal chosen of it." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [site]
+  properties:
+    site: { type: string, minLength: 1, title: Site }
+    revision: { type: integer, minimum: 1, title: Revision, description: "The revision whose definition is shown; the latest when empty." }
+    run: { type: string, minLength: 1, title: Run }
+    proposal: { type: string, minLength: 1, title: Proposal }
+---
+kind: Telo.JsonSchema
+metadata: { name: SiteName, description: A crawled site named by its name. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties: { name: { type: string, minLength: 1, title: Site } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Activation, description: The revision of a crawled site its runs are to use. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, revision]
+  properties:
+    name: { type: string, minLength: 1, title: Site }
+    revision: { type: integer, minimum: 1, title: Revision }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewOptions, description: How many pages a preview of a saved site fetches and which first. }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    samples: { type: integer, minimum: 1, maximum: 20, title: Pages, description: "Pages fetched in all; 1 when empty." }
+    urls:
+      type: array
+      maxItems: 20
+      title: First pages
+      description: Pages fetched first; the site's seeds when empty.
+      items: { type: string, format: uri }
+---
+kind: Telo.JsonSchema
+metadata: { name: PreviewStart, description: A preview of a saved site asked for. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name: { type: string, minLength: 1 }
+    samples: { type: integer, minimum: 1, maximum: 20 }
+    urls: { type: array, maxItems: 20, items: { type: string, format: uri } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RunStarted, description: The run a start answered. }
+schema: { type: object, required: [run], properties: { run: { type: string, title: Run } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RequestQueued, description: A queued preview or proposal as its start answered it. }
+schema:
+  type: object
+  properties:
+    preview: { type: string, title: Preview }
+    proposal: { type: string, title: Proposal }
+---
+kind: Telo.Definition
+metadata:
+  name: Admin
+  description: >-
+    A crawl manager drawn on a page: every crawled site with its runs, pages
+    crawled, links followed and failures, buttons to start, enable, disable and
+    delete one, a form adding a site, and for the chosen site its state, an
+    editor of its page types and extraction fields, its revisions, runs, files,
+    previews and proposals. A site declared in a manifest is read-only.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref crawlApi, basePath: /api/crawl }
+  properties:
+    api:
+      title: API
+      description: The crawl manager API the page reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  # The collections the page reads, each at its route below the base path.
+  - kind: DataModel.Collection
+    metadata: { name: siteCollection }
+    model: !ref SiteRow
+    key: name
+    label: name
+    query: { filters: [{ property: name, operator: in }], sort: [] }
+    schemas: { update: !ref SiteEntry }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: siteEndpoint }, collection: !ref siteCollection, basePath: !cel "self.basePath + '/sites'" }
+  - { kind: Ui.CollectionSource, metadata: { name: sites }, collection: !ref siteCollection, basePath: !ref siteEndpoint }
+  - kind: DataModel.Collection
+    metadata: { name: revisionCollection }
+    model: !ref RevisionEntry
+    key: revision
+    label: revision
+    query: { filters: [{ property: site, operator: eq }, { property: revision, operator: in }], sort: [] }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: revisionEndpoint }, collection: !ref revisionCollection, basePath: !cel "self.basePath + '/revisions'" }
+  - { kind: Ui.CollectionSource, metadata: { name: revisions }, collection: !ref revisionCollection, basePath: !ref revisionEndpoint }
+  - kind: DataModel.Collection
+    metadata: { name: runCollection }
+    model: !ref RunEntry
+    key: run
+    label: run
+    query: { filters: [{ property: site, operator: eq }, { property: run, operator: in }], sort: [] }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: runEndpoint }, collection: !ref runCollection, basePath: !cel "self.basePath + '/runs'" }
+  - { kind: Ui.CollectionSource, metadata: { name: runs }, collection: !ref runCollection, basePath: !ref runEndpoint }
+  - kind: DataModel.Collection
+    metadata: { name: fileCollection }
+    model: !ref FileEntry
+    key: url
+    query:
+      filters:
+        - { property: site, operator: eq }
+        - { property: mediaType, operator: in }
+        - { property: topLevelType, operator: in }
+        - { property: goneAt, operator: absent }
+      sort: []
+  - { kind: Ui.CollectionEndpoint, metadata: { name: fileEndpoint }, collection: !ref fileCollection, basePath: !cel "self.basePath + '/files'" }
+  - { kind: Ui.CollectionSource, metadata: { name: files }, collection: !ref fileCollection, basePath: !ref fileEndpoint }
+  - kind: DataModel.Collection
+    metadata: { name: proposalCollection }
+    model: !ref ProposalListEntry
+    key: proposal
+    label: proposal
+    query: { filters: [{ property: site, operator: eq }, { property: proposal, operator: in }], sort: [] }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: proposalEndpoint }, collection: !ref proposalCollection, basePath: !cel "self.basePath + '/proposals'" }
+  - { kind: Ui.CollectionSource, metadata: { name: proposals }, collection: !ref proposalCollection, basePath: !ref proposalEndpoint }
+  # The crawler's keys, offered as choices.
+  - kind: DataModel.Collection
+    metadata: { name: keyCollection }
+    model: !ref KeyRow
+    key: key
+    query: { filters: [{ property: key, operator: in }], sort: [] }
+  - kind: Ui.CollectionOptions
+    metadata: { name: handlerOptions }
+    model: !ref HandlerRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint:
+      kind: Ui.CollectionEndpoint
+      basePath: !cel "self.basePath + '/handlers'"
+      collection: { kind: DataModel.Collection, model: !ref HandlerRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
+  - kind: Ui.CollectionOptions
+    metadata: { name: linkFilterOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/link-filters'" }
+  - kind: Ui.CollectionOptions
+    metadata: { name: credentialOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/credentials'" }
+  - kind: Ui.CollectionOptions
+    metadata: { name: clientOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/clients'" }
+  - kind: Ui.CollectionOptions
+    metadata: { name: proposerOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/proposers'" }
+  # The site, revision, run and proposal shown, kept in the page's address.
+  - kind: Ui.Form
+    metadata: { name: crawlSelection }
+    model: !ref Selection
+    state: { key: crawlSelection, address: true }
+    fields:
+      - kind: Ui.ChoiceField
+        property: site
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref SiteRow
+          value: !path "row.name"
+          label: !cel "row.name"
+          endpoint: !ref siteEndpoint
+      - kind: Ui.ChoiceField
+        property: revision
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref RevisionEntry
+          value: !path "row.revision"
+          label: !cel "string(row.revision)"
+          endpoint: !ref revisionEndpoint
+          filters: { site: !cel "values.site" }
+      - kind: Ui.ChoiceField
+        property: run
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref RunEntry
+          value: !path "row.run"
+          label: !cel "row.run"
+          endpoint: !ref runEndpoint
+          filters: { site: !cel "values.site" }
+      - kind: Ui.ChoiceField
+        property: proposal
+        options:
+          kind: Ui.CollectionOptions
+          model: !ref ProposalListEntry
+          value: !path "row.proposal"
+          label: !cel "row.proposal"
+          endpoint: !ref proposalEndpoint
+          filters: { site: !cel "values.site" }
+  - kind: Ui.Listing
+    metadata: { name: siteList }
+    source: !ref sites
+    model: !ref SiteRow
+    reloadEvery: 30s
+    sort: { choosable: false }
+    layout:
+      kind: Ui.TableLayout
+      columns: [name, enabled, declared, review, latestRevision, runStartedAt, lastOutcome, lastFinishedAt, crawled, linksFollowed, filterCalls, filterCacheHits, failurePages]
+    delete: true
+    rowActions:
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          outputModel: !ref RunStarted
+          url: { path: !cel "self.basePath + '/sites/{name}/runs'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/runs'"]
+        inputs: { name: !cel "row.name" }
+        label: Start run
+        enabled:
+          - { condition: !cel "row.enabled", message: The site is disabled. }
+          - { condition: !cel "row.currentRun == null", message: A run is in progress. }
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          url: { path: !cel "self.basePath + '/sites/{name}/enable'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'"]
+        inputs: { name: !cel "row.name" }
+        label: Enable
+        enabled: [{ condition: !cel "!row.enabled", message: Already enabled. }]
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          url: { path: !cel "self.basePath + '/sites/{name}/disable'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'"]
+        inputs: { name: !cel "row.name" }
+        label: Disable
+        enabled: [{ condition: !cel "row.enabled", message: Already disabled. }]
+  # A new site, saved as a draft revision.
+  - kind: Ui.Form
+    metadata: { name: newSite }
+    model: !ref Crawl.SiteDefinition
+    afterSubmit: again
+    fields:
+      - name
+      - &seedsField { kind: Ui.ObjectField, property: seeds, model: !ref Crawl.Seeds }
+      - &scopeField { kind: Ui.ObjectField, property: scope, model: !ref Crawl.Scope }
+      - maxDepth
+      - maxPages
+      - &politenessField { kind: Ui.ObjectField, property: politeness, model: !ref Crawl.Politeness }
+      - &linksField
+        kind: Ui.ObjectField
+        property: links
+        model: !ref Crawl.LinkRulesDefinition
+        fields:
+          - selector
+          - follow
+          - { kind: Ui.ChoiceField, property: filter, options: !ref linkFilterOptions }
+          - kind: Ui.ParsedTextField
+            property: inputs
+            valueModel: !ref Crawl.LinkFilterInputs
+            parse: !cel "self.basePath + '/json/parse'"
+            format: !cel "self.basePath + '/json/format'"
+          - maxFilterCalls
+      - &credentialField { kind: Ui.ChoiceField, property: credential, options: !ref credentialOptions }
+      - &clientField { kind: Ui.ChoiceField, property: client, options: !ref clientOptions }
+      - &scheduleField { kind: Ui.ObjectField, property: schedule, model: !ref Crawl.Schedule }
+      - &pageTypesField
+        kind: Ui.RepeaterField
+        property: pageTypes
+        model: !ref Crawl.PageTypeDefinition
+        fields:
+          - name
+          - { kind: Ui.ObjectField, property: match, model: !ref Crawl.PageTypeMatch }
+          - kind: Ui.ObjectField
+            property: extract
+            model: !ref Crawl.ExtractionDefinition
+            fields:
+              # Two levels of fields are drawn; a deeper record is kept as read.
+              - kind: Ui.RepeaterField
+                property: fields
+                model: !ref Html.Field
+                fields:
+                  - selector
+                  - type
+                  - &fieldAttr { kind: Ui.InputField, property: attr, visible: !cel "values.type in ['attr', 'url']" }
+                  - many
+                  - nullable
+                  - kind: Ui.RepeaterField
+                    property: fields
+                    model: !ref Html.Field
+                    fields: [selector, type, *fieldAttr, many, nullable]
+          - { kind: Ui.ChoiceField, property: handler, options: !ref handlerOptions }
+      - &reviewField { kind: Ui.ObjectField, property: review, model: !ref Crawl.Review }
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref Crawl.SiteDefinition
+        url: !cel "self.basePath + '/sites'"
+        invalidates: [!cel "self.basePath + '/sites'"]
+      inputs:
+        name: !cel "values.name"
+        seeds: !cel "values.seeds"
+        scope: !cel "values.scope"
+        maxDepth: !cel "values.maxDepth"
+        maxPages: !cel "values.maxPages"
+        politeness: !cel "values.politeness"
+        links: !cel "values.links"
+        credential: !cel "values.credential"
+        client: !cel "values.client"
+        schedule: !cel "values.schedule"
+        pageTypes: !cel "values.pageTypes"
+        review: !cel "values.review"
+  # The chosen site, kept as written by the form above and edited here.
+  - kind: Ui.Form
+    metadata: { name: editSite }
+    model: !ref SiteEntry
+    record: { source: !ref sites, key: !cel "data.name" }
+    initialValues: !cel "data.definition"
+    afterSubmit: keep
+    fields:
+      - *seedsField
+      - *scopeField
+      - maxDepth
+      - maxPages
+      - *politenessField
+      - *linksField
+      - *credentialField
+      - *clientField
+      - *scheduleField
+      - *pageTypesField
+      - *reviewField
+  - kind: Ui.Form
+    metadata: { name: previewSite }
+    model: !ref PreviewOptions
+    afterSubmit: keep
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref PreviewStart
+        outputModel: !ref RequestQueued
+        url: { path: !cel "self.basePath + '/sites/{name}/previews'", pathParams: { name: !cel "input.name" } }
+        invalidates: [!cel "self.basePath + '/sites/*/previews/latest'"]
+      inputs: { name: !cel "data.name", samples: !cel "values.samples", urls: !cel "values.urls" }
+      label: Start preview
+  - kind: Ui.Form
+    metadata: { name: proposeSite }
+    model: !ref ProposalEntry
+    afterSubmit: keep
+    fields:
+      - { kind: Ui.ChoiceField, property: proposer, options: !ref proposerOptions }
+      - kind: Ui.ObjectField
+        property: site
+        model: !ref Crawl.ProposalSite
+        fields: [name, *seedsField, maxPages, *scheduleField]
+      - instructions
+      - { kind: Ui.ChoiceField, property: handlers, options: !ref handlerOptions }
+      - samples
+      - maxMarkupLength
+      - repairs
+    onSubmit:
+      label: Start proposal
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref ProposalEntry
+        outputModel: !ref RequestQueued
+        url: !cel "self.basePath + '/proposals'"
+        invalidates: [!cel "self.basePath + '/proposals'"]
+      inputs:
+        proposer: !cel "values.proposer"
+        site: !cel "values.site"
+        instructions: !cel "values.instructions"
+        handlers: !cel "values.handlers"
+        samples: !cel "values.samples"
+        maxMarkupLength: !cel "values.maxMarkupLength"
+        repairs: !cel "values.repairs"
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: text, text: Sites, style: heading }
+        - { type: composite, ref: !ref siteList }
+        - { type: text, text: New site, style: heading }
+        - { type: composite, ref: !ref newSite }
+        - { type: composite, ref: !ref crawlSelection }
+        - type: tabs
+          address: { name: crawlTab }
+          tabs:
+            - text: Overview
+              children:
+                - type: query
+                  query: &siteQuery
+                    kind: Ui.Query
+                    form: !ref crawlSelection
+                    model: !ref SiteAnswer
+                    url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "form.site" } }
+                    reloadEvery: 5s
+                  content:
+                    - type: columns
+                      children:
+                        - { type: value, text: Enabled, value: !cel "data.enabled" }
+                        - { type: value, text: Declared, value: !cel "data.declared" }
+                        - { type: value, text: Active revision, value: !cel "data.activeRevision" }
+                        - { type: value, text: Latest revision, value: !cel "data.latestRevision" }
+                        - { type: value, text: Review, value: !cel "data.review" }
+                    - type: button
+                      action:
+                        mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref Activation
+                          url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
+                          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
+                        inputs: { name: !cel "data.name", revision: !cel "data.latestRevision" }
+                        label: Activate latest
+                        enabled:
+                          - { condition: !cel "!data.declared", message: Declared in a manifest; change it there. }
+                          - { condition: !cel "data.latestRevision > 0 && data.activeRevision != data.latestRevision", message: The latest revision is already active. }
+                    - type: list
+                      heading: Issues
+                      rows: !cel "data.issues"
+                      columns:
+                        - { header: Where, value: !cel "row.pointer" }
+                        - { header: Code, value: !cel "row.code" }
+                        - { header: Problem, value: !cel "row.message" }
+                    - { type: value, text: Current run, value: !cel "data.currentRun.counts" }
+                    - type: list
+                      heading: Current run failures
+                      rows: !cel "data.currentRun.failures"
+                      columns: &failureColumns
+                        - { header: Code, value: !cel "row.code" }
+                        - { header: Pages, value: !cel "row.pages" }
+                        - { header: Message, value: !cel "row.displayMessage" }
+                        - { header: Examples, value: !cel "row.examples" }
+                    - { type: value, text: Last run, value: !cel "data.lastRun.counts" }
+                    - type: list
+                      heading: Last run failures
+                      rows: !cel "data.lastRun.failures"
+                      columns: *failureColumns
+            - text: Edit
+              children:
+                - type: query
+                  query: *siteQuery
+                  content:
+                    - { type: text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
+                    - { type: composite, ref: !ref editSite, visible: !cel "!data.declared" }
+            - text: Revisions
+              children:
+                - type: composite
+                  ref:
+                    kind: Ui.Listing
+                    source: !ref revisions
+                    model: !ref RevisionEntry
+                    form: !ref crawlSelection
+                    filters: { site: !cel "form.site" }
+                    sort: { choosable: false }
+                    layout: { kind: Ui.TableLayout, columns: [revision, savedAt, savedBy] }
+                    rowActions:
+                      - mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref Activation
+                          url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
+                          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
+                        inputs: { name: !cel "row.site", revision: !cel "row.revision" }
+                        label: Activate
+                - type: query
+                  query:
+                    kind: Ui.Query
+                    form: !ref crawlSelection
+                    model: !ref SiteAnswer
+                    url:
+                      path: !cel "self.basePath + '/sites/{site}'"
+                      pathParams: { site: !cel "form.site" }
+                      queryParams: { revision: !cel "form.revision" }
+                  content:
+                    - { type: value, text: Revision, value: !cel "data.revision" }
+                    - { type: value, text: Definition, value: !cel "data.definition" }
+            - text: Runs
+              children:
+                - type: composite
+                  ref:
+                    kind: Ui.Listing
+                    source: !ref runs
+                    model: !ref RunEntry
+                    form: !ref crawlSelection
+                    filters: { site: !cel "form.site" }
+                    reloadEvery: 5s
+                    sort: { choosable: false }
+                    layout: { kind: Ui.TableLayout, columns: [run, revision, outcome, startedAt, finishedAt] }
+                - type: query
+                  query:
+                    kind: Ui.Query
+                    form: !ref crawlSelection
+                    model: !ref ShownRun
+                    url:
+                      path: !cel "self.basePath + '/sites/{site}/runs/{run}'"
+                      pathParams: { site: !cel "form.site", run: !cel "form.run" }
+                    reloadEvery: 5s
+                  content:
+                    - { type: value, text: Counts, value: !cel "data.counts" }
+                    - type: list
+                      heading: Failures
+                      rows: !cel "data.failures"
+                      columns: *failureColumns
+            - text: Files
+              children:
+                - type: composite
+                  ref:
+                    kind: Ui.Filters
+                    source: !ref files
+                    fields:
+                      - { property: topLevelType, operator: in }
+                      - { property: mediaType, operator: in }
+                      - { property: goneAt, operator: absent }
+                    content:
+                      type: composite
+                      ref:
+                        kind: Ui.Listing
+                        source: !ref files
+                        model: !ref FileEntry
+                        form: !ref crawlSelection
+                        filters: { site: !cel "form.site" }
+                        sort: { choosable: false }
+                        layout: { kind: Ui.TableLayout, columns: [url, mediaType, topLevelType, size, fileName, firstSeenAt, lastSeenAt, changedAt, goneAt] }
+            - text: Preview
+              children:
+                - type: query
+                  query: *siteQuery
+                  content:
+                    - { type: composite, ref: !ref previewSite }
+                - type: query
+                  query:
+                    kind: Ui.Query
+                    form: !ref crawlSelection
+                    model: !ref PreviewAnswer
+                    url: { path: !cel "self.basePath + '/sites/{site}/previews/latest'", pathParams: { site: !cel "form.site" } }
+                    reloadEvery: 5s
+                  content:
+                    - { type: value, text: State, value: !cel "data.state" }
+                    - { type: value, text: Failure, value: !cel "data.failure.displayMessage" }
+                    - type: list
+                      heading: Problems
+                      rows: !cel "data.result.findings"
+                      columns:
+                        - { header: Where, value: !cel "row.pointer" }
+                        - { header: Problem, value: !cel "row.message" }
+                    - type: list
+                      heading: Pages
+                      rows: !cel "data.result.samples"
+                      columns: &sampleColumns
+                        - { header: Page, value: !cel "row.url" }
+                        - { header: Status, value: !cel "row.status" }
+                        - { header: Page type, value: !cel "row.pageType" }
+                        - { header: Record, value: !cel "row.record" }
+                        - { header: Error, value: !cel "row.error.message" }
+                        - { header: Links kept, value: !cel "row.followed" }
+                  failure:
+                    - { type: text, text: No preview yet. }
+            - text: Propose
+              children:
+                - { type: composite, ref: !ref proposeSite }
+                - type: composite
+                  ref:
+                    kind: Ui.Listing
+                    source: !ref proposals
+                    model: !ref ProposalListEntry
+                    form: !ref crawlSelection
+                    filters: { site: !cel "form.site" }
+                    reloadEvery: 5s
+                    sort: { choosable: false }
+                    layout: { kind: Ui.TableLayout, columns: [proposal, state, actor, createdAt, finishedAt, revision, failure] }
+                - type: query
+                  query:
+                    kind: Ui.Query
+                    form: !ref crawlSelection
+                    model: !ref ProposalAnswer
+                    url: { path: !cel "self.basePath + '/proposals/{proposal}'", pathParams: { proposal: !cel "form.proposal" } }
+                    reloadEvery: 5s
+                  content:
+                    - { type: value, text: State, value: !cel "data.state" }
+                    - { type: value, text: Draft revision, value: !cel "data.revision" }
+                    - { type: value, text: Failure, value: !cel "data.failure.displayMessage" }
+                    - type: list
+                      heading: Verification
+                      rows: !cel "data.verification"
+                      columns: *sampleColumns
+invoke: !ref view

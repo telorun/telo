@@ -1,0 +1,22 @@
+# A boot entry's inline invoke step declares its target inline, as a sequence
+# step does: a templated kind holding a `!ref` slot, called with `inputs:`, and
+# a built-in operation retried under `retry:`.
+kind: Telo.Application
+metadata: { name: BootTargetInlineStep }
+imports: { Acme: ./kinds, Assert: ../../../../modules/assert }
+targets:
+  - invoke: { kind: Acme.Relay, target: !ref expectShop }
+    inputs: { name: shop }
+  - name: retried
+    invoke: { kind: Telo.Value, value: 2 }
+    retry: { attempts: 2 }
+---
+kind: Telo.Sequence
+metadata: { name: expectShop }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [name], properties: { name: { type: string } } }
+steps:
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "inputs.name", expected: shop }

@@ -7,7 +7,11 @@ metadata:
     OpenAI's endpoint with a ten-minute timeout, every preset can be overridden,
     a credential is optional, and a chat model calls through it with its key.
 
-    Offline: a local server that answers only the client's key.
+    A client with a `proxy` sends its model calls through it: the endpoint's host
+    does not exist, so only the proxy can have answered.
+
+    Offline: a local server that answers only the client's key, and stands for
+    the proxy too.
 imports:
   Run: ../../run
   OpenAI: ../
@@ -33,6 +37,18 @@ kind: OpenAI.ChatModel
 metadata: { name: model }
 model: gpt-test
 request: { kind: Http.Request, client: !ref local }
+---
+kind: OpenAI.Client
+metadata: { name: proxied }
+baseUrl: http://model.invalid/v1
+proxy: { url: !interpolate "http://127.0.0.1:${{ ports.http }}" }
+headers: { OpenAI-Organization: org-test }
+credential: { kind: Http.BearerToken, token: test-key }
+---
+kind: OpenAI.ChatModel
+metadata: { name: proxiedModel }
+model: gpt-test
+request: { kind: Http.Request, client: !ref proxied }
 ---
 kind: Run.Value
 metadata: { name: noop }
@@ -83,6 +99,9 @@ steps:
   - name: call
     inputs: { messages: [{ role: user, content: hi }] }
     invoke: !ref model
+  - name: callThroughProxy
+    inputs: { messages: [{ role: user, content: hi }] }
+    invoke: !ref proxiedModel
   - name: assertClients
     invoke: { kind: Assert.Equals }
     inputs:
@@ -90,6 +109,7 @@ steps:
         defaulted: !cel "resources.defaulted"
         local: !cel "resources.local"
         answer: !cel "steps.call.result.text"
+        proxiedAnswer: !cel "steps.callThroughProxy.result.text"
       expected:
         defaulted:
           baseUrl: https://api.openai.com/v1
@@ -102,3 +122,4 @@ steps:
           timeout: 1234
           maxRedirects: 5
         answer: hello
+        proxiedAnswer: hello

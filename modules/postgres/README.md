@@ -137,6 +137,17 @@ a `telo check` error rather than a database one. Every other column that omits
 `nullable` admits NULL, and `nullable: true` on a primary-key or identity column
 is refused.
 
+### Collation
+
+A `text`, `varchar`, `char` or `citext` column takes `collation`, named as PostgreSQL names it — `C` compares and sorts by code point, so a range over the column is exact whatever the database's locale:
+
+```yaml
+columns:
+  path: { type: text, nullable: false, collation: C }
+```
+
+Omitted, the column has the database's default. The declaration is what the column is: changing or removing `collation` alters the column in place, rebuilding the indexes over it, and a collation set by hand on a column that declares none is reset. On any other type it is a `telo check` error.
+
 ### Internal columns
 
 `internalColumns:` is a second column map, written exactly as `columns:` is. The
@@ -282,6 +293,8 @@ remedy — make the data fit in a `prepare:` entry first.
 If a second schema resource — an imported library's, or another application's —
 manages tables in the same namespace, give each its own `ledger:` so their
 histories stay apart; two on one connection naming the same one are refused.
+`ledger:` is evaluated when the schema is created, so a library names its ledger
+after one of its variables (`ledger: !cel "variables.name"`).
 
 See [Declarative schema](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) for tombstoning,
 reclamation, renames and the ledger rule.

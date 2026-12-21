@@ -70,9 +70,42 @@ annotation.
 | `{ either: [<S>, …] }` | One of the operands: their properties, each required only where every operand requires it. |
 | `{ cases: [{ when, then }, …], otherwise }` | The first case whose `when: { at, equals?, absent? }` holds — the value at `at` is one of `equals`, or, with `absent: true`, missing — else `otherwise`. |
 | `{ stringify: <S> }` | `<S>` with every property as text: one whose schema admits only strings and names no `x-telo-type` (`type: string`, a string `enum` or `const`, an `anyOf` of these) keeps it, every other becomes `{ type: string }`. Required properties and closedness are kept, and an open schema's undeclared properties are text too. |
+| `{ mergePatch: <S> }` | An RFC 7396 merge patch of `<S>`, which must be an object: every property optional and either its own patch or `null` (which removes it), nested objects patched the same way, closedness kept. A list, a value type and any other leaf is replaced whole, so its schema is kept as written. |
 
 `names` and `name` are a literal, a list of literals, or `{ at: <pointer> }`
 naming a string or a list of strings in the value.
+
+### Typing a merge patch
+
+`mergePatch` types the body of a partial update (`PATCH` with
+`application/merge-patch+json`) from the schema of the whole value, so the two
+cannot drift apart:
+
+```yaml
+kind: Telo.Definition
+metadata: { name: SitePatch }
+extends: Telo.Type
+schema:
+  type: object
+  x-telo-synthesized-schema: { mergePatch: { schema: { $ref: "telo://Self/SiteFields" } } }
+```
+
+For an object, `required`, `minProperties`, `maxProperties`, `dependencies`,
+`if` / `then` / `else` and `not` are dropped, since a patch names only what it
+changes. `propertyNames` is kept, and `additionalProperties: false` keeps the
+patch closed, so a patch naming a property the value cannot have is refused.
+`additionalProperties` and `patternProperties` schemas are patched like
+properties. A `oneOf` or `anyOf` becomes an `anyOf` of each branch's patch, and
+an `allOf` an `allOf` of each part's patch. Every `default:` is removed, so
+validating a patch never adds a property its sender did not write.
+
+A `$ref` is followed: each shape or definition it reaches is patched once into
+the result's `$defs`, so a recursive shape terminates. A named shape referenced
+from inside a list or another value kept whole stays that reference. An
+operand that is a literal schema admitting no object, such as
+`{ schema: { type: array } }`, is `SYNTHESIZED_SCHEMA_INVALID`.
+
+Applying a patch to a value is the CEL function `mergePatch(value, patch)`.
 
 An open schema carries the type of the properties it does not declare (its
 `additionalProperties`): `stringify` makes it text, `merge` and `either` combine
@@ -194,7 +227,7 @@ nobody checked is still refused at load.
 |---|---|
 | `PROPERTY_NAME_UNDECLARED` | At the string naming a property its schema does not declare. |
 | `PROPERTY_NAME_OF_INVALID` | At the kind or shape: the annotation sits on a node that is no string, or its expression is malformed. |
-| `SYNTHESIZED_SCHEMA_INVALID` | At the kind or shape: a malformed expression — on a property or at a kind's root — a pointer climbing above its shape, or a `from` reaching neither a reference slot nor another synthesizing node. |
+| `SYNTHESIZED_SCHEMA_INVALID` | At the kind or shape: a malformed expression — on a property or at a kind's root — a pointer climbing above its shape, a `from` reaching neither a reference slot nor another synthesizing node, or a `mergePatch` of a literal schema admitting no object. |
 
 Each has an `ERR_` twin the kernel raises — the name at resource creation, the
 annotations when the kind or shape is registered — and a dependency's

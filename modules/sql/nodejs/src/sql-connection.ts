@@ -34,6 +34,10 @@ export interface SqlDialect {
   /** Reads a driver failure as a unique-index or primary-key violation, by the
    *  code or message this engine's driver reports. False for any other failure. */
   isUniqueViolation(err: unknown): boolean;
+
+  /** Reads a driver failure as a statement naming a table that does not exist,
+   *  by the code or message this engine's driver reports. False for any other failure. */
+  isMissingTable(err: unknown): boolean;
 }
 
 /** ANSI identifier quoting (`"name"`), for the dialects that follow the standard. */

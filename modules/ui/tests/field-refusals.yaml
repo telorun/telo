@@ -23,6 +23,7 @@ targets:
   - !ref fieldStateFieldUnknownAtRuntime
   - !ref fieldUnknownAtRuntime
   - !ref fieldValueModelAtRuntime
+  - !ref fieldValueModelInBody
 ---
 # Field kinds, groups, kept state and option sources, each refused where it is written.
 kind: Assert.Manifest
@@ -163,3 +164,13 @@ expect:
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Prompt/promptValueModel at 'fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names. Make the property reference that shape, or name the property's shape as `valueModel`."
   runFails: "Ui.Form 'valueModel': 'fields[0]' enters a property that is not the shape its 'valueModel' names ('at' holds 'telo:UiInvalidValueModel/Point', not 'telo:UiInvalidValueModel/Size')"
+---
+# A composite's body entry is judged as a top-level form is: only the field
+# naming another shape than its property holds is refused.
+kind: Assert.Manifest
+metadata: { name: fieldValueModelInBody }
+source: ./__fixtures__/invalid/value-model-in-body/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Telo.Definition/Mismatched: the Ui.Form entry 'direct' at 'fields[0]': required by Ui.ParsedTextField — enters a property that is not the shape its `valueModel` names."

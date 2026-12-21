@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata:
+  name: AlertingHttpRootUrl
+  version: 1.0.0
+  description: >-
+    A manager at `url: /` over a client whose baseUrl ends in a slash posts its
+    alerts to `/api/v2/alerts` on that base.
+imports:
+  AlertingHttp: ../
+  HttpClient: ../../http-client
+  Http: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, exposure: local, default: 0 } }
+targets: [!ref test]
+---
+kind: AlertingHttp.Manager
+metadata: { name: manager }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/" }
+url: /
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: !cel "ports.http" }
+    mounts:
+      - path: /
+        mount:
+          kind: Http.Api
+          routes:
+            - request: { path: /api/v2/alerts, method: POST }
+              handler: { kind: Telo.Value, value: null }
+              inputs: {}
+              returns:
+                - { status: 200 }
+        authentication: { anonymous: allow }
+targets: [!ref server]
+steps:
+  - name: post
+    invoke: { kind: AlertingHttp.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down }, endsAt: "2099-01-01T00:00:00Z" }] }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.post.result.alerts.map(a, a.status)"
+      expected: [firing]

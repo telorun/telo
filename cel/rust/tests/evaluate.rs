@@ -280,11 +280,21 @@ fn has_no_door_for_a_value_that_must_be_awaited() {
         ("map/3", "xs.map(e, true, e)", "value list(int 1, int 2)"),
         ("optMap/2", "opt.optMap(v, v)", "value optional(int 1)"),
         ("optFlatMap/2", "opt.optFlatMap(v, optional.of(v))", "value optional(int 1)"),
+        ("all/3", "xs.all(i, e, true)", "value bool true"),
+        ("exists/3", "xs.exists(i, e, false)", "value bool false"),
+        ("existsOne/3", "xs.existsOne(i, e, true)", "value bool false"),
+        ("exists_one/3", "xs.exists_one(i, e, true)", "value bool false"),
+        ("transformList/3", "xs.transformList(i, e, e)", "value list(int 1, int 2)"),
+        ("transformList/4", "xs.transformList(i, e, true, e)", "value list(int 1, int 2)"),
+        ("transformMap/3", "xs.transformMap(i, e, e)", "value map(int 0: int 1, int 1: int 2)"),
+        ("transformMap/4", "xs.transformMap(i, e, true, e)", "value map(int 0: int 1, int 1: int 2)"),
+        ("transformMapEntry/3", "xs.transformMapEntry(i, e, {i: e})", "value map(int 0: int 1, int 1: int 2)"),
+        ("transformMapEntry/4", "xs.transformMapEntry(i, e, true, {i: e})", "value map(int 0: int 1, int 1: int 2)"),
         ("cel.bind/3", "cel.bind(v, held.a, 1)", "value int 1"),
     ];
     let mut forms: Vec<&str> = probes.iter().map(|(form, _, _)| *form).collect();
     forms.sort();
-    let mut declared = BINDING_FORMS.to_vec();
+    let mut declared: Vec<&str> = BINDING_FORMS.iter().map(String::as_str).collect();
     declared.sort();
     assert_eq!(forms, declared);
     let plain = bindings(vec![("xs", l(vec![i(1), i(2)])), ("held", rec(vec![("a", i(1))])), ("opt", some(i(1)))]);

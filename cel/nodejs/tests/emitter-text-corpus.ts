@@ -50,6 +50,16 @@ const BINDING_PROBES: Readonly<Record<string, string>> = {
   "map/3": "xs.map(e, e > 1, e * 2)",
   "optMap/2": "optional.of(1).optMap(v, v + 1)",
   "optFlatMap/2": "optional.of(1).optFlatMap(v, optional.of(v))",
+  "all/3": "xs.all(i, e, e > i)",
+  "exists/3": "xs.exists(i, e, e > i)",
+  "existsOne/3": "xs.existsOne(i, e, e > i)",
+  "exists_one/3": "xs.exists_one(i, e, e > i)",
+  "transformList/3": "xs.transformList(i, e, e * i)",
+  "transformList/4": "xs.transformList(i, e, e > i, e * i)",
+  "transformMap/3": "xs.transformMap(i, e, e * i)",
+  "transformMap/4": "xs.transformMap(i, e, e > i, e * i)",
+  "transformMapEntry/3": "xs.transformMapEntry(i, e, {e: i})",
+  "transformMapEntry/4": "xs.transformMapEntry(i, e, e > i, {e: i})",
   "cel.bind/3": "cel.bind(n, 2, n * n)",
 };
 

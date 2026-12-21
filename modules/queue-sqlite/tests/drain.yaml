@@ -12,6 +12,7 @@ imports:
   Queue: ../
   Queues: ../../queue
   Assert: ../../assert
+  Run: ../../run
 targets:
   - !ref appSchema
   - !ref scenario
@@ -125,13 +126,36 @@ steps:
       sql: !sql "SELECT message_key AS key, CAST(count(*) AS INTEGER) AS deliveries, CAST(max(attempt) AS INTEGER) AS lastAttempt FROM queue_deliveries GROUP BY message_key ORDER BY message_key"
   - name: left
     invoke: { kind: Queues.Stats, queue: !ref jobs }
+  # Two drains with different prefixes run at once on the one Drain; each call
+  # answers only its own counts.
+  - name: seedP1a
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: p1/m1, message: { key: p1/m1 } }
+  - name: seedP1b
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: p1/m2, message: { key: p1/m2 } }
+  - name: seedP2
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: p2/m1, message: { key: p2/m1 } }
+  - name: concurrent
+    invoke:
+      kind: Run.Projection
+      collection: !cel "['p1/', 'p2/']"
+      concurrency: 2
+      steps:
+        - name: drain
+          invoke: !ref drain
+          inputs: { idPrefix: !cel "item" }
+      outputs:
+        counts: !cel "steps.drain.result"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
         deliveries: !cel "steps.deliveries.result.rows"
         left: !cel "[steps.left.result.pending, steps.left.result.scheduled, steps.left.result.running]"
-        counts: !cel "[resources.drain.status.completed, resources.drain.status.deferred, resources.drain.status.retried, resources.drain.status.dead]"
+        counts: !cel "[steps.run.result.completed, steps.run.result.deferred, steps.run.result.retried, steps.run.result.dead]"
+        concurrent: !cel "steps.concurrent.result"
       expected:
         deliveries:
           - { key: a, deliveries: 1, lastAttempt: 1 }
@@ -140,3 +164,6 @@ steps:
           - { key: d, deliveries: 2, lastAttempt: 1 }
         left: [0, 0, 0]
         counts: [4, 1, 0, 0]
+        concurrent:
+          - counts: { completed: 2, deferred: 0, retried: 0, dead: 0 }
+          - counts: { completed: 1, deferred: 0, retried: 0, dead: 0 }

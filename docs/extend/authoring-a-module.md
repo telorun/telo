@@ -140,6 +140,32 @@ schema:
   A module is **one bundle**, and `#WritelineController` names the export inside it that this kind's controller is. Every kind of a module therefore points at the same `path=` / `local_path=` and differs only in its fragment. That is what keeps a module's shared state one module scope: two bundles compiled from one source file are two scopes, and anything the module keeps beside its instances — a registry, a `WeakMap` — silently becomes two of them.
 - **`inputType` / `outputType`** — the typed contract the analyzer checks CEL against. `schema` validates the resource's own config fields. Both carry [`x-telo-*` annotations](/reference/kernel/resource-definition) (`x-telo-eval`, `x-telo-ref`, `x-telo-type`, …) that the analyzer and editor resolve generically.
 
+**When a field's CEL is evaluated** is its `x-telo-eval`. `compile` evaluates it once, when the resource is created — every field of a `Telo.Provider` is, unless marked otherwise. `runtime` never evaluates it at creation, whatever the kind's role: the controller evaluates it on each occasion it chooses, with `ctx.expandValue(value, bindings)` and the names an `x-telo-context` beside it declares. A provider whose hook passes each failed delivery on is the shape:
+
+```yaml
+schema:
+  type: object
+  properties:
+    onFailure:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          message: { type: string }
+          error: { type: object, properties: { code: { type: string } } }
+      properties:
+        invoke: { x-telo-ref: { kind: Telo.Operation, use: call } }
+        inputs: { type: object, x-telo-eval: runtime }
+```
+
+```ts
+const inputs = ctx.expandValue(resource.onFailure.inputs, { message, error });
+```
+
+The mark covers exactly `inputs` and what lies beneath it: every other field of `onFailure` arrives evaluated; only `inputs` reaches the controller compiled. An expression written above it (`onFailure: !cel …`) is evaluated at creation, its result filling `inputs` with data, and cannot read `message`.
+
+A field reading `message` without the mark is evaluated when the resource is created, where nothing binds it: `telo check` reports `CEL_UNKNOWN_IDENTIFIER`, saying so. A binding that does exist at creation lists `compile` in its `x-telo-context-eval`.
+
 ## Step 2 — implement the controller
 
 A controller module exports `create()` (required) and optionally `register()`:

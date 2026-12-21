@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: RefusedProxies, version: 1.0.0 }
+imports: { Http: ../../../ }
+---
+kind: Http.Client
+metadata: { name: passwordInUrl }
+proxy: { url: "http://acme:hunter2@proxy.acme.internal:3128" }
+---
+kind: Http.Client
+metadata: { name: pathInUrl }
+proxy: { url: "http://proxy.acme.internal:3128/forward" }
+---
+kind: Http.Client
+metadata: { name: passwordAlone }
+proxy: { url: "http://proxy.acme.internal:3128", password: hunter2 }
+---
+kind: Http.Client
+metadata: { name: tlsOverHttp }
+proxy:
+  url: "http://proxy.acme.internal:3128"
+  tls: { serverName: proxy.acme.internal }
+---
+kind: Http.Client
+metadata: { name: noProxyUrl }
+proxy: { url: "http://proxy.acme.internal:3128", noProxy: ["http://intra.acme.internal"] }

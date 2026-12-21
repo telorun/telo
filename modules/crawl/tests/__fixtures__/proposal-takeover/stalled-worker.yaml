@@ -1,0 +1,84 @@
+# A crawler application whose worker takes a proposal and stalls in its proposer
+# until the application is stopped.
+kind: Telo.Application
+metadata: { name: StalledWorker, version: 1.0.0 }
+imports:
+  Crawl: ../../../
+  CrawlSqlite:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+  Timer: ../../../../timer
+variables:
+  dir: { env: CRAWL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref worker
+---
+kind: Telo.Sequence
+metadata: { name: stalled }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, instructions, handlers, samples, previous]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      instructions: { type: string }
+      handlers: { $ref: "telo:Crawl/HandlerRecords" }
+      samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+      previous:
+        anyOf:
+          - type: object
+            required: [site, issues]
+            properties:
+              site: { $ref: "telo:Crawl/SiteDefinition" }
+              issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, issues]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1h } }
+outputs:
+  site: !cel "inputs.site"
+  issues: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+proposers:
+  stub: !ref stalled
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+---
+# The directory of the SQLite file the applications of the test share.
+kind: Telo.DurableDirectory
+metadata: { name: store }
+fields:
+  path: !cel "variables.dir"

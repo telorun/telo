@@ -10,7 +10,7 @@ import {
 } from "@telorun/sdk";
 import { InvokeError, isCelDuration, isCelTimestamp, timestampNanos } from "@telorun/sdk";
 import { MessageReader } from "./queue-operation.js";
-import { isQueueStore, type QueueError, type QueueStore } from "./queue-store-contract.js";
+import { resolveQueueStore, type QueueError } from "./queue-store-contract.js";
 import { durationOfMs, WorkerLoop, type Delivery, type WorkerHost, type WorkerPolicy } from "./worker-loop.js";
 
 /** A lease when `lease` is omitted, and the grace when `shutdownGrace` is: the
@@ -23,6 +23,8 @@ export interface ConsumerResource {
   kind?: string;
   metadata: { name: string; module?: string };
   queue?: unknown;
+  /** Queue.Worker's only: claim just the ids starting with it. */
+  idPrefix?: string;
   invoke?: unknown;
   inputs?: Record<string, unknown>;
   concurrency?: number | bigint;
@@ -57,10 +59,10 @@ export class ConsumerDelivery {
     };
   }
 
-  host(guard: (value: unknown) => value is QueueStore = isQueueStore): WorkerHost {
+  host(): WorkerHost {
     const ctx = this.ctx;
     const resource = this.resource;
-    const store = ctx.resolveRef(resource.queue, guard, () => `${this.label}: 'queue'`, "Queue.Queue");
+    const store = resolveQueueStore(ctx, resource.queue, () => `${this.label}: 'queue'`, "Queue.Queue");
     const reader = new MessageReader(store.settings(), ctx);
     const handler = resolveInvocableDispatcher(resource.invoke, ctx, () => this.label);
     const onDead = resource.onDead?.invoke

@@ -1,0 +1,326 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSiteRequests
+  version: 1.0.0
+  description: >-
+    Previews and proposals queued while no worker runs stay pending; a worker
+    then runs them and records their results. A request whose input does not
+    judge is refused with nothing stored, asking again for a proposal with equal
+    input answers the one in progress and other input is refused, and no stored
+    request holds the value of the credential its site names, though every page
+    was fetched with it.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Sql: ../../sql
+  Http: ../../http-client
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+# Answers the same candidate every time.
+kind: Telo.Sequence
+metadata: { name: stubProposer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, instructions, handlers, samples, previous]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      instructions: { type: string }
+      handlers: { $ref: "telo:Crawl/HandlerRecords" }
+      samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+      previous:
+        anyOf:
+          - type: object
+            required: [site, issues]
+            properties:
+              site: { $ref: "telo:Crawl/SiteDefinition" }
+              issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [site, issues]
+    properties:
+      site: { $ref: "telo:Crawl/SiteDefinition" }
+      issues: { type: array, items: { $ref: "telo:Crawl/Issue" } }
+steps: []
+outputs:
+  site:
+    name: !cel "inputs.site.name"
+    seeds: !cel "inputs.site.seeds"
+    pageTypes:
+      - name: article
+        match: { urls: ["/20[0-9][0-9]/"] }
+        extract: { fields: { title: { selector: h1, type: text } } }
+        handler: article
+  issues: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+credentials: { partner: { kind: Http.ApiKeyHeader, header: x-key, key: sentinel-key-4711 } }
+proposers:
+  stub: !ref stubProposer
+---
+kind: Crawl.StartPreview
+metadata: { name: startPreview }
+crawler: !ref crawler
+---
+kind: Crawl.GetPreview
+metadata: { name: getPreview }
+crawler: !ref crawler
+---
+kind: Crawl.StartProposal
+metadata: { name: startProposal }
+crawler: !ref crawler
+---
+kind: Crawl.GetProposal
+metadata: { name: getProposal }
+crawler: !ref crawler
+---
+# Waits until a preview has completed.
+kind: Telo.Sequence
+metadata: { name: previewDone }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [preview], properties: { preview: { type: string } } }
+steps:
+  - { name: read, invoke: !ref getPreview, inputs: { preview: !cel "inputs.preview" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.state", expected: completed }
+---
+# Waits until a proposal has completed.
+kind: Telo.Sequence
+metadata: { name: proposalDone }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [proposal], properties: { proposal: { type: string } } }
+steps:
+  - { name: read, invoke: !ref getProposal, inputs: { proposal: !cel "inputs.proposal" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.state", expected: completed }
+---
+kind: Telo.Sequence
+metadata: { name: worked }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [preview, proposal]
+    properties: { preview: { type: string }, proposal: { type: string } }
+with:
+  - { kind: Crawl.Worker, metadata: { name: worker }, crawler: !ref crawler }
+targets: [!ref worker]
+steps:
+  - name: preview
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref previewDone
+    inputs: { preview: !cel "inputs.preview" }
+  - name: proposal
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref proposalDone
+    inputs: { proposal: !cel "inputs.proposal" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET, schema: { headers: { type: object, additionalProperties: true } } }
+        returns:
+          - status: 403
+            when: !cel "request.headers[?'x-key'].orValue('') != 'sentinel-key-4711'"
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/2026/a\">A</a></body></html>" } }
+      - request: { path: /2026/a, method: GET, schema: { headers: { type: object, additionalProperties: true } } }
+        returns:
+          - status: 403
+            when: !cel "request.headers[?'x-key'].orValue('') != 'sentinel-key-4711'"
+          - status: 200
+            content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: preview
+    invoke: !ref startPreview
+    inputs:
+      samples: 2
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        credential: partner
+  - name: previewRefused
+    try:
+      - name: startRefused
+        invoke: !ref startPreview
+        inputs:
+          site:
+            name: blog
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+            pageTypes: [{ name: article, handler: !cel "'prod' + 'uct'" }]
+    catch:
+      - { name: previewRefusedError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: proposal
+    invoke: !ref startProposal
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      samples: 2
+      site:
+        name: wire
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        credential: partner
+      instructions: Articles only.
+      handlers: [article]
+  - name: repeated
+    invoke: !ref startProposal
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      samples: 2
+      site:
+        name: wire
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        credential: partner
+      instructions: Articles only.
+      handlers: [article]
+  - name: other
+    try:
+      - name: startOther
+        invoke: !ref startProposal
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: stub
+          site:
+            name: wire
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+          instructions: Everything.
+          handlers: [article]
+    catch:
+      - { name: otherError, value: !cel "[error.code, error.data.name, error.data.proposal]" }
+  - name: proposerRefused
+    try:
+      - name: startUnknown
+        invoke: !ref startProposal
+        inputs:
+          actor: { kind: user, id: ada }
+          proposer: !cel "'none'"
+          site:
+            name: news
+            seeds:
+              urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+          instructions: Articles only.
+          handlers: [article]
+    catch:
+      - { name: proposerRefusedError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - { name: pending, invoke: !ref getProposal, inputs: { proposal: !cel "steps.proposal.result.proposal" } }
+  - name: work
+    invoke: !ref worked
+    inputs: { preview: !cel "steps.preview.result.preview", proposal: !cel "steps.proposal.result.proposal" }
+  - { name: previewed, invoke: !ref getPreview, inputs: { preview: !cel "steps.preview.result.preview" } }
+  - { name: proposed, invoke: !ref getProposal, inputs: { proposal: !cel "steps.proposal.result.proposal" } }
+  - name: previews
+    invoke: { kind: Crawl.ListPreviews, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: proposals
+    invoke: { kind: Crawl.ListProposals, crawler: !ref crawler }
+    inputs: {}
+  - name: missing
+    try:
+      - { name: getMissing, invoke: !ref getPreview, inputs: { preview: prv_0000000000000000000000 } }
+    catch:
+      - { name: missingError, value: !cel "[error.code, error.data.preview]" }
+  - name: stored
+    invoke: { kind: Sql.Query, connection: !ref Stack.db }
+    inputs:
+      sql: !sql >-
+        SELECT row_kind AS kind, CAST(instr(coalesce(doc, '') || coalesce(result, '') || coalesce(failure, ''), 'sentinel') AS INTEGER) AS found
+        FROM crawl_sites WHERE row_kind IN ('preview', 'proposal') ORDER BY row_kind
+  - name: base
+    value: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ids: !cel "[steps.preview.result.preview.startsWith('prv_') && size(steps.preview.result.preview) == 26, steps.proposal.result.proposal.startsWith('prp_')]"
+        previewRefused: !cel "steps.previewRefusedError.result"
+        repeated: !cel "steps.repeated.result.proposal == steps.proposal.result.proposal"
+        other: !cel "[steps.otherError.result[0], steps.otherError.result[1], steps.otherError.result[2] == steps.proposal.result.proposal]"
+        proposerRefused: !cel "steps.proposerRefusedError.result"
+        pending: !cel "[steps.pending.result.state, steps.pending.result.startedAt == null, steps.pending.result.revision]"
+        previewed: !cel >-
+          steps.previewed.result.result == null ? [] :
+          steps.previewed.result.result.samples.map(s, [replace(s.url, steps.base.result, ''), s.status, s.followed.map(f, replace(f, steps.base.result, ''))])
+        proposed: !cel >-
+          [steps.proposed.result.name, steps.proposed.result.actor, steps.proposed.result.revision, steps.proposed.result.review,
+           steps.proposed.result.verification == null ? [] : steps.proposed.result.verification.map(s, [replace(s.url, steps.base.result, ''), s.pageType]),
+           steps.proposed.result.failure]
+        previews: !cel "[steps.previews.result.total, steps.previews.result.previews.map(p, [p.preview == steps.preview.result.preview, p.state])]"
+        proposals: !cel "[steps.proposals.result.total, steps.proposals.result.proposals.map(p, [p.name, p.state, p.revision])]"
+        missing: !cel "steps.missingError.result"
+        stored: !cel "steps.stored.result.rows"
+      expected:
+        ids: [true, true]
+        previewRefused: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]]]
+        repeated: true
+        other: [ERR_CRAWL_PROPOSAL_IN_PROGRESS, wire, true]
+        proposerRefused: [ERR_CRAWL_SITE_INVALID, [[/proposer, UNRESOLVED_REFERENCE]]]
+        pending: [pending, true, null]
+        previewed: [[/, 200, [/2026/a]], [/2026/a, 200, []]]
+        proposed: [wire, { kind: user, id: ada }, 1, [draft], [[/, null], [/2026/a, article]], null]
+        previews: [1, [[true, completed]]]
+        proposals: [1, [[wire, completed, 1]]]
+        missing: [ERR_CRAWL_PREVIEW_NOT_FOUND, prv_0000000000000000000000]
+        stored: [{ kind: preview, found: 0 }, { kind: proposal, found: 0 }]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -14,7 +14,7 @@
  *
  * Browser-safe.
  */
-import { parseExpression } from "@telorun/cel";
+import { boundNames, parseExpression, receiverMacroBinding } from "@telorun/cel";
 import { wrapCelAst, type CelNode } from "./cel-ast.js";
 
 /** The two module-input namespaces a projection reads. */
@@ -59,7 +59,6 @@ export interface DecisionExpression {
   readonly parseError?: string;
 }
 
-const MACROS = new Set(["all", "exists", "exists_one", "map", "filter"]);
 const INPUT_BLOCKS: ReadonlySet<string> = new Set(["variables", "secrets"]);
 const RESOURCES = "resources";
 
@@ -209,11 +208,16 @@ function visit(node: CelNode, reads: DecisionRead[], bound: ReadonlySet<string>)
         visit(node.args[2]!, reads, name.kind === "ident" ? new Set([...bound, name.name]) : bound);
         return;
       }
-      // A comprehension binds its first argument over the rest.
-      if (MACROS.has(node.name) && node.args.length >= 2 && node.args[0]!.kind === "ident") {
+      // A comprehension binds its names over the arguments the engine's binding table scopes.
+      const binding = receiverMacroBinding(node.name, node.args.length);
+      const names = binding ? boundNames(node.args, binding) : undefined;
+      if (binding && names) {
         visit(receiver, reads, bound);
-        const inner = new Set([...bound, (node.args[0] as { name: string }).name]);
-        for (const arg of node.args.slice(1)) visit(arg, reads, inner);
+        const inner = new Set([...bound, ...names]);
+        for (const [at, arg] of node.args.entries()) {
+          if (binding.variables.includes(at)) continue;
+          visit(arg, reads, binding.scopedArguments.includes(at) ? inner : bound);
+        }
         return;
       }
       // A call on a bare identifier that is no value names a module function.

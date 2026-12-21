@@ -1,7 +1,7 @@
 import { HOST_CLOCK } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import type { KvStore, VersionedValue } from "@telorun/kv-store";
-import { CrawlState, decideLane, releasedLane, type HostRecord, type Pacing } from "../src/crawl-state.js";
+import { CrawlState, decideLane, effectivePacing, releasedLane, type HostRecord, type Pacing, type PacingBase } from "../src/crawl-state.js";
 
 /** An in-memory store whose first `losses` conditional writes lose. */
 function memoryStore(losses = 0): KvStore {
@@ -59,10 +59,44 @@ describe("host slots", () => {
   });
 });
 
+describe("host pacing", () => {
+  const base = (site: string, delayMs: number, concurrency = 1): PacingBase => ({
+    floorDelayMs: 0,
+    floorConcurrency: 2,
+    robotsDelayMs: 0,
+    leaseMs: 30_000,
+    site,
+    demand: { delayMs, concurrency },
+  });
+
+  it("gives a host the strictest pace of the floor, robots.txt and every live site demand", () => {
+    const record: HostRecord = {
+      lanes: [],
+      tail: 0,
+      fetchMs: null,
+      demands: { strict: { delayMs: 10_000, concurrency: 1, until: 5_000 } },
+    };
+    expect(effectivePacing(record, base("lax", 0, 2), 1_000)).toEqual({ lanes: 1, spacingMs: 10_000, leaseMs: 30_000 });
+    expect(effectivePacing(record, { ...base("lax", 0, 2), robotsDelayMs: 12_000 }, 1_000).spacingMs).toBe(12_000);
+  });
+
+  it("returns a host to the floor once a strict site's demand lapses", () => {
+    const record: HostRecord = { lanes: [], tail: 0, fetchMs: null, demands: { strict: { delayMs: 10_000, concurrency: 1, until: 5_000 } } };
+    expect(effectivePacing(record, base("lax", 0, 2), 5_000)).toEqual({ lanes: 2, spacingMs: 0, leaseMs: 30_000 });
+  });
+});
+
 describe("CrawlState", () => {
   it("lets a reserved entry take a lane a newcomer may not while reservations are outstanding", async () => {
     const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
-    const pacing: Pacing = { lanes: 1, spacingMs: 1000, leaseMs: 30_000 };
+    const pacing: PacingBase = {
+      floorDelayMs: 1000,
+      floorConcurrency: 1,
+      robotsDelayMs: 0,
+      leaseMs: 30_000,
+      site: "sit_a",
+      demand: { delayMs: 1000, concurrency: 1 },
+    };
     expect(await state.acquireLane("acme.example", "a", "a/0", 0, pacing)).toEqual({ acquired: true });
     expect(await state.acquireLane("acme.example", "b", "b/10", 10, pacing)).toEqual({ acquired: false, notBefore: 1010 });
     expect(await state.acquireLane("acme.example", "c", "c/20", 20, pacing)).toEqual({ acquired: false, notBefore: 2010 });
@@ -71,27 +105,24 @@ describe("CrawlState", () => {
     expect(await state.acquireLane("acme.example", "b", "b/1100", 1100, pacing)).toEqual({ acquired: true });
   });
 
-  it("counts an entry once under its latest outcome", async () => {
+  it("paces a lax site's request behind a strict site's on the same host", async () => {
     const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
-    await state.count("r1", "e1", "handled");
-    await state.count("r1", "e1", "handled");
-    expect((await state.counts("r1")).handled).toBe(1);
-    const moved = await state.count("r1", "e1", "failed");
-    expect([moved.handled, moved.failed]).toEqual([0, 1]);
-  });
-
-  it("keeps an attempt's page budget across its deferrals and refuses past the limit", async () => {
-    const state = new CrawlState(memoryStore(), "crawl/q", HOST_CLOCK);
-    expect(await state.takeFetch("r1", "e1", 1, 1)).toBe(true);
-    expect(await state.takeFetch("r1", "e1", 1, 1)).toBe(true);
-    expect(await state.takeFetch("r1", "e2", 1, 1)).toBe(false);
-    expect(await state.fetched("r1")).toBe(1);
+    const lane = (site: string, delayMs: number): PacingBase => ({
+      floorDelayMs: 0,
+      floorConcurrency: 1,
+      robotsDelayMs: 0,
+      leaseMs: 30_000,
+      site,
+      demand: { delayMs, concurrency: 1 },
+    });
+    expect(await state.acquireLane("acme.example", "s1", "s1/0", 0, lane("strict", 10_000))).toEqual({ acquired: true });
+    await state.releaseLane("acme.example", "s1/0", 100, lane("strict", 10_000));
+    expect(await state.acquireLane("acme.example", "l1", "l1/200", 200, lane("lax", 0))).toEqual({ acquired: false, notBefore: 10_100 });
   });
 
   it("writes through lost conditional writes", async () => {
     const state = new CrawlState(memoryStore(3), "crawl/q", HOST_CLOCK);
-    await state.count("r1", "e1", "handled");
-    await state.count("r1", "e2", "handled");
-    expect((await state.counts("r1")).handled).toBe(2);
+    await state.putRobots("https://acme.example", { rules: { allow: true }, fetchedAt: 0 });
+    expect(await state.robots("https://acme.example", 1)).toEqual({ rules: { allow: true }, fetchedAt: 0 });
   });
 });

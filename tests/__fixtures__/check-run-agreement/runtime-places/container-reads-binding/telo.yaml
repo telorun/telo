@@ -1,0 +1,13 @@
+# An expression written above a per-occasion field is evaluated when the
+# resource is created, where nothing binds `message`.
+kind: Telo.Library
+metadata:
+  name: RuntimePlacesContainerReadsBinding
+  version: 1.0.0
+  description: Fixture library declaring a hook whose whole failure block reads a message nothing binds at creation.
+imports: { Acme: ../kinds }
+exports: { resources: [hook] }
+---
+kind: Acme.Hook
+metadata: { name: hook }
+onFailure: !cel "{'label': message, 'text': 'b'}"

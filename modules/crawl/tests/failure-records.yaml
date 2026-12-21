@@ -1,0 +1,330 @@
+kind: Telo.Application
+metadata:
+  name: CrawlFailureRecords
+  version: 1.0.0
+  description: >-
+    A run records each failing page under its code and subject with what to
+    change: robots.txt refusals, gone, forbidden, rate-limited, server-error and
+    other statuses, an oversized body, a failed extraction naming its field and
+    selector, and failed handlers by code, an example carrying the handler's own
+    message. Its record holds no credential, body or developer message, and the
+    application's translations change a failure's message. A run whose seeds
+    yield nothing records `ERR_CRAWL_RUN_EMPTY`.
+lang: en
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: pl
+      texts:
+        - text: "{$url} answered {$status}: site {$name} may not read it. Check the site's credential, and that the server accepts the crawler's user agent {$userAgent}."
+          translation: "{$url} odpowiedział {$status}: witryna {$name} nie może go czytać. Sprawdź credential witryny i czy serwer przyjmuje user agent {$userAgent}."
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Html: ../../html
+  HttpClient: ../../http-client
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+maxBodyBytes: 600
+fetch:
+  client:
+    kind: HttpClient.Client
+    credential: { kind: HttpClient.BearerToken, token: CRED-SENTINEL-7f3a }
+  retry: { attempts: 0 }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: article
+    match: { urls: ["/article$"] }
+    extract: { kind: Html.Extraction, fields: { title: { selector: h1, type: text } } }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [record, page]
+          properties:
+            record: { type: object, required: [title], properties: { title: { type: string } } }
+            page: { $ref: "telo:Crawl/Page" }
+      steps:
+        - { name: kept, value: !cel "inputs.record.title" }
+  - name: product
+    match: { urls: ["/save$"] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: refuse
+          throw:
+            code: ACME_WAREHOUSE_DENIED
+            message: DEV-SENTINEL the warehouse refused the write.
+            displayMessage: "The warehouse refused key {$key}. Rotate the warehouse key."
+            data: { key: K-1 }
+  - name: plain
+    match: { urls: ["/plain$"] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - name: refuse
+          throw: { code: ACME_PLAIN, message: DEV-SENTINEL no message for a person. }
+---
+# Its only seed is refused by robots.txt.
+kind: Crawl.Site
+metadata: { name: walled }
+crawler: !ref crawler
+name: walled
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/private"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - { status: 200, content: { text/plain: { body: "User-agent: *\nDisallow: /private\n" } } }
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/private">Drafts</a> <a href="/gone">Old post</a>
+                  <a href="/forbidden">Members</a> <a href="/busy">Busy</a> <a href="/broken">Broken</a>
+                  <a href="/teapot">Teapot</a> <a href="/big">Big</a> <a href="/article">Article</a>
+                  <a href="/save">Blue mug</a> <a href="/plain">Plain</a></body></html>
+      - request: { path: /gone, method: GET }
+        returns: [{ status: 404, content: { text/html: { body: "<html><body>BODY-SENTINEL gone</body></html>" } } }]
+      - request: { path: /forbidden, method: GET }
+        returns: [{ status: 403, content: { text/html: { body: "<html><body>BODY-SENTINEL forbidden</body></html>" } } }]
+      - request: { path: /busy, method: GET }
+        returns: [{ status: 429, content: { text/html: { body: "<html><body>slow down</body></html>" } } }]
+      - request: { path: /broken, method: GET }
+        returns: [{ status: 503, content: { text/html: { body: "<html><body>down</body></html>" } } }]
+      - request: { path: /teapot, method: GET }
+        returns: [{ status: 418, content: { text/html: { body: "<html><body>teapot</body></html>" } } }]
+      - request: { path: /big, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !cel "'<html><body>' + 'BODY-SENTINEL-0123456789'.split('').map(c, 'padding padding padding ').join('') + '</body></html>'"
+      - request: { path: /article, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body><p>BODY-SENTINEL no heading</p></body></html>" } } }]
+      - request: { path: /save, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>BODY-SENTINEL mug</body></html>" } } }]
+      - request: { path: /plain, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>plain</body></html>" } } }]
+      # Shows the forbidden page's failure as a problem, in the request's language.
+      - request: { path: /failure, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            # A failure read through a list index is not yet typed as a record where a
+            # display message is taken, so the pick is a sequence typed `Crawl.Failure`.
+            - name: forbidden
+              invoke:
+                kind: Telo.Sequence
+                outputType: !ref Crawl.Failure
+                steps:
+                  - name: runs
+                    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+                    inputs: { name: shop, limit: 1 }
+                outputs: !cel "steps.runs.result.runs[0].failures.filter(f, f.code == 'ERR_CRAWL_PAGE_FORBIDDEN')[0]"
+            - name: raise
+              throw:
+                code: ERR_CRAWL_PAGE_FORBIDDEN
+                message: The forbidden page's failure.
+                displayMessage: !cel "steps.forbidden.result.displayMessage"
+                data: !cel "steps.forbidden.result.data"
+        returns:
+          - { status: 200, content: { application/json: { body: {} } } }
+        catches:
+          - when: !cel "problem.code == 'ERR_CRAWL_PAGE_FORBIDDEN'"
+            status: 403
+            content: { application/problem+json: {} }
+          - { status: 500, content: { application/problem+json: {} } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawl
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: crawlWalled
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: walled }
+  - name: walledRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: walled }
+  - name: base
+    value: !cel "'http://127.0.0.1:' + string(ports.http)"
+  - name: polish
+    invoke:
+      kind: HttpClient.Request
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}", throwOnHttpError: false }
+    inputs: { url: /failure, headers: { accept-language: pl } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel >-
+          [steps.crawl.result.handled, steps.crawl.result.disallowed, steps.crawl.result.httpError,
+           steps.crawl.result.skipped, steps.crawl.result.extractionFailed, steps.crawl.result.failed]
+        # Each group by code (and cause): its pages, subject, display values and its example, paths only.
+        failures: !cel >-
+          steps.runs.result.runs[0].failures.transformMapEntry(i, f, {
+            f.code + (f.causeCode == null ? '' : ':' + f.causeCode): {
+              'pages': f.pages,
+              'subject': [f.pageType, f.field, f.handler, f.status, f.reason],
+              'data': f.data.transformMapEntry(k, v, k == 'name' || k == 'run' ? {} : {k: k == 'url' ? replace(string(v), steps.base.result, '') : v}),
+              'example': [
+                replace(f.examples[0].url, steps.base.result, ''),
+                replace(string(dyn(f.examples[0].referrer)), steps.base.result, ''),
+                f.examples[0].linkText,
+                f.examples[0].pageType
+              ]
+            }
+          })
+        forbiddenMessage: !cel "steps.runs.result.runs[0].failures.filter(f, f.code == 'ERR_CRAWL_PAGE_FORBIDDEN')[0].displayMessage"
+        handlerMessages: !cel >-
+          steps.runs.result.runs[0].failures.filter(f, f.code == 'ERR_CRAWL_HANDLER_FAILED')
+            .transformMapEntry(i, f, {f.causeCode: f.examples[0].displayMessage.text})
+        ownMessage: !cel >-
+          steps.runs.result.runs[0].failures.filter(f, f.causeCode == 'ACME_WAREHOUSE_DENIED')[0].examples[0].displayMessage
+        groupData: !cel "steps.runs.result.runs[0].failures.all(f, f.data.name == 'shop' && f.data.run == steps.runs.result.runs[0].run)"
+        sentinels: !cel "json(steps.runs.result).contains('SENTINEL')"
+        empty: !cel >-
+          [steps.crawlWalled.result.crawled,
+           steps.walledRuns.result.runs[0].failures.map(f, [f.code, f.pages, f.data == {'name': 'walled', 'run': steps.crawlWalled.result.run}])]
+        polish:
+          status: !cel "steps.polish.result.status"
+          detail: !cel "steps.polish.result.body.detail"
+      expected:
+        counts: [1, 1, 5, 1, 1, 2]
+        failures:
+          ERR_CRAWL_PAGE_DISALLOWED:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /private, userAgent: TestBot }
+            example: [/private, /, Drafts, null]
+          ERR_CRAWL_PAGE_NOT_FOUND:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /gone, status: 404 }
+            example: [/gone, /, Old post, null]
+          ERR_CRAWL_PAGE_FORBIDDEN:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /forbidden, status: 403, userAgent: TestBot }
+            example: [/forbidden, /, Members, null]
+          ERR_CRAWL_PAGE_RATE_LIMITED:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /busy }
+            example: [/busy, /, Busy, null]
+          ERR_CRAWL_PAGE_SERVER_ERROR:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /broken, status: 503 }
+            example: [/broken, /, Broken, null]
+          ERR_CRAWL_PAGE_STATUS_REFUSED:
+            pages: 1
+            subject: [null, null, null, 418, null]
+            data: { url: /teapot, status: 418 }
+            example: [/teapot, /, Teapot, null]
+          ERR_CRAWL_PAGE_TOO_LARGE:
+            pages: 1
+            subject: [null, null, null, null, null]
+            data: { url: /big, maxBodyBytes: 600 }
+            example: [/big, /, Big, null]
+          ERR_CRAWL_EXTRACTION_FAILED:
+            pages: 1
+            subject: [article, title, null, null, null]
+            data: { url: /article, pageType: article, field: title, selector: h1 }
+            example: [/article, /, Article, article]
+          ERR_CRAWL_HANDLER_FAILED:ACME_WAREHOUSE_DENIED:
+            pages: 1
+            subject: [product, null, shop_pageTypes_product_handler, null, null]
+            data: { url: /save, pageType: product, handler: shop_pageTypes_product_handler, causeCode: ACME_WAREHOUSE_DENIED, unfinished: 0, displayLang: en }
+            example: [/save, /, Blue mug, product]
+          ERR_CRAWL_HANDLER_FAILED:ACME_PLAIN:
+            pages: 1
+            subject: [plain, null, shop_pageTypes_plain_handler, null, null]
+            data: { url: /plain, pageType: plain, handler: shop_pageTypes_plain_handler, causeCode: ACME_PLAIN, unfinished: 0 }
+            example: [/plain, /, Plain, plain]
+        forbiddenMessage:
+          text: "{$url} answered {$status}: site {$name} may not read it. Check the site's credential, and that the server accepts the crawler's user agent {$userAgent}."
+          context: null
+          lang: en
+          computed: false
+        handlerMessages:
+          ACME_WAREHOUSE_DENIED: The warehouse refused key K-1. Rotate the warehouse key.
+          ACME_PLAIN:
+            plural: unfinished
+            cases:
+              "=1": "{$url} of site {$name} was not worked to its end ({$causeCode}): the attempt ran past the crawler's timeout, its worker stopped, or the site store was unavailable. Raise the crawler's timeout, check the workers and the site store's database; the next run of the site retries the page, or call Crawl.StartRun to retry now."
+              other: "The handler {$handler} of page type '{$pageType}' failed on {$url} with {$causeCode}. Act on that error; the crawl's error log record for the page in run {$run} holds its message. The next run of site {$name} retries the page, or call Crawl.StartRun to retry now."
+        ownMessage:
+          text: The warehouse refused key K-1. Rotate the warehouse key.
+          context: null
+          lang: en
+          computed: true
+        groupData: true
+        sentinels: false
+        empty:
+          - 0
+          - [[ERR_CRAWL_PAGE_DISALLOWED, 1, false], [ERR_CRAWL_RUN_EMPTY, 0, true]]
+        polish:
+          status: 403
+          detail: !interpolate "http://127.0.0.1:${{ ports.http }}/forbidden odpowiedział 403: witryna shop nie może go czytać. Sprawdź credential witryny i czy serwer przyjmuje user agent TestBot."
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

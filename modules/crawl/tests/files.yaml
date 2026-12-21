@@ -1,0 +1,225 @@
+kind: Telo.Application
+metadata:
+  name: CrawlFiles
+  version: 1.0.0
+  description: >-
+    A response that is not HTML is a file the site links to, recorded with the
+    type its first bytes prove — a DOCX sent as generic binary and a download
+    endpoint answering a PDF included — its name, size and the link it was found
+    by. A recrawl answered 304 sees a file again without counting it new, a
+    changed ETag moves when it changed, a 404 marks it gone, a broken link to it
+    is a failure naming the link's text, it is listed apart from those still
+    answering while it is gone, and it is no longer gone once it answers again.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+# The report's version, and whether it is gone.
+kind: SQLite.Table
+metadata: { name: report }
+table: report
+columns:
+  name: { type: text, primaryKey: true }
+  version: { type: integer, nullable: false }
+  gone: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref report]
+---
+kind: Telo.Sequence
+metadata: { name: setReport }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [version, gone]
+    properties: { version: { type: integer }, gone: { type: integer } }
+steps:
+  - name: upsert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO report (name, version, gone) VALUES ('report', ${{ inputs.version }}, ${{ inputs.gone }})
+        ON CONFLICT (name) DO UPDATE SET version = excluded.version, gone = excluded.gone
+---
+kind: Sql.Query
+metadata: { name: readReport }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: docs }
+crawler: !ref crawler
+name: docs
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.ListFiles
+metadata: { name: files }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/report.pdf">Annual report</a> <a href="/files/notes.bin">Notes</a>
+                  <a href="/d?id=7">Minutes</a></body></html>
+      - request:
+          path: /report.pdf
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref readReport
+        inputs: { sql: !sql "SELECT version, gone FROM report WHERE name = 'report'" }
+        returns:
+          - status: 404
+            when: !cel "result.rows[0].gone == 1"
+          - status: 304
+            when: !cel "request.headers[?'if-none-match'].orValue('') == '\"v' + string(result.rows[0].version) + '\"'"
+          - status: 200
+            headers: { ETag: !cel "'\"v' + string(result.rows[0].version) + '\"'" }
+            content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } }
+      # A download endpoint naming nothing but its query, sending a PDF as generic binary.
+      - request: { path: /d, method: GET }
+        returns:
+          - status: 200
+            headers: { Content-Disposition: "attachment; filename=\"minutes.pdf\"" }
+            content: { application/octet-stream: { body: "%PDF-1.4\n%%EOF\n" } }
+  # Static files are sent with validators, and `.bin` as generic binary.
+  - kind: Server.Static
+    metadata: { name: static }
+    root: !module-path ./__fixtures__/files
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /files, mount: !ref static }
+      - { path: /, mount: !ref site }
+targets:
+  - !ref siteServer
+steps:
+  - { name: initial, invoke: !ref setReport, inputs: { version: 1, gone: 0 } }
+  - { name: run1, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: listed1, invoke: !ref files, inputs: { name: docs } }
+  - { name: run2, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: listed2, invoke: !ref files, inputs: { name: docs } }
+  - { name: changed, invoke: !ref setReport, inputs: { version: 2, gone: 0 } }
+  - { name: run3, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: listed3, invoke: !ref files, inputs: { name: docs } }
+  - { name: removed, invoke: !ref setReport, inputs: { version: 2, gone: 1 } }
+  - { name: run4, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: listed4, invoke: !ref files, inputs: { name: docs } }
+  - { name: goneOnly, invoke: !ref files, inputs: { name: docs, gone: true } }
+  - { name: answering, invoke: !ref files, inputs: { name: docs, gone: false } }
+  - name: run4Record
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: docs, run: !cel "steps.run4.result.run" }
+  - { name: restored, invoke: !ref setReport, inputs: { version: 2, gone: 0 } }
+  - { name: run5, invoke: !ref crawl, inputs: { name: docs } }
+  - { name: listed5, invoke: !ref files, inputs: { name: docs } }
+  - name: pdfs
+    invoke: !ref files
+    inputs: { name: docs, mediaTypes: [application/pdf] }
+  - name: firstPage
+    invoke: !ref files
+    inputs: { name: docs, limit: 2 }
+  - name: secondPage
+    invoke: !ref files
+    inputs: { name: docs, limit: 2, cursor: !cel "steps.firstPage.result.next" }
+  - name: base
+    value: !cel "'http://127.0.0.1:' + string(ports.http)"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # By path: the three arrive in one run, so their order is the store's tie-break.
+        listed: !cel >-
+          steps.listed1.result.files.transformMapEntry(i, f, {replace(f.url, steps.base.result, ''): [f.mediaType, f.size, f.fileName,
+            replace(string(dyn(f.referrer)), steps.base.result, ''), f.link == null ? null : f.link.text, f.goneAt == null]})
+        total: !cel "steps.listed1.result.total"
+        counts: !cel >-
+          [steps.run1.result, steps.run2.result, steps.run3.result, steps.run4.result, steps.run5.result]
+            .map(r, [r.identified + r.unchanged, r.httpError, r.newFiles])
+        seenAgain: !cel >-
+          cel.bind(r, [steps.listed1.result, steps.listed2.result, steps.listed3.result, steps.listed4.result, steps.listed5.result]
+            .map(l, l.files.filter(f, f.url.endsWith('/report.pdf'))[0]),
+            [r[1].lastSeenAt > r[0].lastSeenAt, r[1].changedAt == r[0].changedAt, r[2].changedAt > r[1].changedAt,
+             r[3].goneAt != null, r[3].changedAt == r[2].changedAt, r[4].goneAt == null])
+        goneFailure: !cel >-
+          steps.run4Record.result.failures.map(f, [f.code, f.pages, f.examples.map(e, [replace(e.url, steps.base.result, ''), e.linkText])])
+        pdfs: !cel "steps.pdfs.result.files.map(f, replace(f.url, steps.base.result, '')).exists(p, p == '/report.pdf') && steps.pdfs.result.files.exists(f, f.url.endsWith('/d?id=7'))"
+        pdfTotal: !cel "steps.pdfs.result.total"
+        paged: !cel "[size(steps.firstPage.result.files), size(steps.secondPage.result.files), has(steps.secondPage.result.next)]"
+        byPresence: !cel >-
+          [steps.goneOnly.result.total, steps.goneOnly.result.files.map(f, replace(f.url, steps.base.result, '')),
+           steps.answering.result.total, steps.answering.result.files.map(f, replace(f.url, steps.base.result, '')).exists(p, p == '/report.pdf')]
+      expected:
+        listed:
+          "/d?id=7": [application/pdf, 15, minutes.pdf, /, Minutes, true]
+          /files/notes.bin: [application/vnd.openxmlformats-officedocument.wordprocessingml.document, 749, null, /, Notes, true]
+          /report.pdf: [application/pdf, 51, null, /, Annual report, true]
+        total: 3
+        # files seen (identified or unchanged — the static server's own 304 differs by runtime), httpError, newFiles
+        counts:
+          - [3, 0, 3]
+          - [3, 0, 0]
+          - [3, 0, 0]
+          - [2, 1, 0]
+          - [3, 0, 0]
+        seenAgain: [true, true, true, true, true, true]
+        goneFailure: [[ERR_CRAWL_PAGE_NOT_FOUND, 1, [[/report.pdf, Annual report]]]]
+        pdfs: true
+        pdfTotal: 2
+        paged: [2, 1, false]
+        byPresence: [1, [/report.pdf], 2, false]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -555,7 +555,7 @@ function FormBody({
   // a refused parsed text is its field's one finding, the value it stands for not read yet.
   const errors: Record<string, string> = {};
   const unreadParsed = (field: Field) => field.type === "parsedText" && (values[field.property] as ParsedEntry).phase === "refused";
-  for (const place of placeKeys(shown)) {
+  for (const place of placeKeys(shown, [], values)) {
     const field = shown.find((each) => placeKey([each.property]) === place);
     const messages = [entry.errors[place]];
     if (entry.touched(place) && !(field && unreadParsed(field))) for (const [name] of writes) messages.push(...(judged[name]?.byField[place] ?? []));

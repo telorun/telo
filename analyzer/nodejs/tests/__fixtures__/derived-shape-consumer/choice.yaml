@@ -1,0 +1,28 @@
+# Several configurations: a library's derived shapes, exported and not, type a
+# declaration only one of them holds.
+kind: Telo.Application
+metadata: { name: AcmeChoice }
+imports: { Lib: ./lib }
+variables:
+  mode: { env: MODE, type: string, enum: [a, b], default: a }
+--- !if
+metadata: { name: reads }
+if: !cel "variables.mode == 'a'"
+then:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      properties:
+        draft: { $ref: "telo://Lib/ItemDraft" }
+        patch: { $ref: "telo:AcmeLib/ItemPatch" }
+  steps:
+    - name: draft
+      value: !cel "inputs.?draft.?nope.orValue('none')"
+    - name: patch
+      value: !cel "inputs.?patch.?nope.orValue('none')"
+else:
+  kind: Telo.Sequence
+  steps:
+    - { name: none, value: none }

@@ -227,4 +227,11 @@ describe("extractValueReadChains", () => {
   it("leaves a range that is only iterated unread", () => {
     expect(readsOf("self.xs.all(x, true)")).toEqual([["self", "xs", "[]"]]);
   });
+
+  it("reads a two-variable comprehension's value as each element, and its index as no read", () => {
+    expect(readsOf("self.xs.transformList(i, x, x.path + string(i))")).toEqual([
+      ["self", "xs", "[]"],
+      ["self", "xs", "[]", "path"],
+    ]);
+  });
 });

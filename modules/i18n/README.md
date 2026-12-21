@@ -9,12 +9,14 @@ Answer people in their own language: write each text once in your module's langu
 - **Graceful fallback** — `pl-PL` is served by `pl`, and a language nothing translates gets the source text, formatted by its own language's rules.
 - **One set for the application** — the translations are the application's own `translations:` block, so a library's texts and the application's are translated by the same catalogs, with later ones overriding earlier ones.
 - **No ambient locale** — the language is an argument of every call, so nothing about a request leaks into another.
+- **Failures in the viewer's language** — `I18n.translateRecord(error.displayMessage, request.lang, error.data)` shows a coded failure's message translated and filled from its data.
 
 ## Kinds and instances
 
 | Name | What it is |
 | --- | --- |
 | `I18n.translate` | The exported function: `I18n.translate(text, lang, values?)` → the text translated by the application's translations and formatted. |
+| `I18n.translateRecord` | The exported function: `I18n.translateRecord(record, lang?, values?)` → a text record received at run time, such as a failure's `displayMessage`, translated the same way (the application's language when `lang` is null or omitted) and formatted with `values`; a computed record is formatted as written. |
 | `I18n.Catalog` | Deprecated: `lang` and `texts`, as `Telo.TextTranslations`, which replaces it. It can still be listed in `translations:`. |
 
 ## Example
@@ -46,4 +48,4 @@ The Rust kernel refuses `translations:`, so an application using it runs on the 
 
 ## Reference
 
-- [Translating texts](docs/translation.md) — the application's translations, the function's call and lookup, a dynamic choice of message, and what is checked.
+- [Translating texts](docs/translation.md) — the application's translations, the functions' calls and lookup, a dynamic choice of message, a text record received at run time, and what is checked.

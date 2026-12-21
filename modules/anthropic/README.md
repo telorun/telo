@@ -66,6 +66,8 @@ A model kind carries **no credential and no base URL**. It references an `Http.R
 | `baseUrl` | string | no (`https://api.anthropic.com/v1`) | The endpoint up to its version segment, or a gateway's. The kind posts to `/messages` beneath it. |
 | `timeout` | integer ≥ 1 | no (`600000`) | Milliseconds a call may take. A complete answer arrives in one response and must arrive within it; a streamed answer must start within it. |
 | `headers` | map | no | Headers added to every call. |
+| `proxy` | object or null | no | HTTP proxy every call goes by, as on `Http.Client`. A 407 or 403 from it is `ERR_MODEL_REQUEST_REJECTED`, any other proxy failure `ERR_MODEL_UNREACHABLE`. |
+| `tls` | object | no | TLS towards the endpoint: a private CA or a client certificate. |
 
 The client's `timeout` and the request's `retry:` policy are the only timeout and retry there are; nothing here retries. A plain `Http.Client` works too, but its 10-second default timeout ends most long answers early.
 

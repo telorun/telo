@@ -1,0 +1,145 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiProposalConversion
+  version: 1.0.0
+  description: >-
+    How a proposer turns the model's flat field records into the definition's
+    extraction fields: a name a page type uses twice, a parent that is not a
+    top-level field and a page type the answer never defines are dropped and
+    reported at their place in the definition, and fields under a parent become
+    its nested fields, an attribute kept only for the types that read one.
+imports:
+  CrawlAi: ../
+  OpenAI: ../../openai
+  Http: ../../http-client
+  Server: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Request
+metadata: { name: request }
+client:
+  kind: Http.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+---
+kind: OpenAI.ChatModel
+metadata: { name: duplicate }
+model: gpt-duplicate
+request: !ref request
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: duplicateProposer }
+model: !ref duplicate
+---
+kind: OpenAI.ChatModel
+metadata: { name: unplaced }
+model: gpt-unplaced
+request: !ref request
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: unplacedProposer }
+model: !ref unplaced
+---
+kind: OpenAI.ChatModel
+metadata: { name: nested }
+model: gpt-nested
+request: !ref request
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: nestedProposer }
+model: !ref nested
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request:
+          path: /chat/completions
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        returns:
+          - status: 200
+            when: !cel "request.body.model == 'gpt-duplicate'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"title","parent":null,"selector":"h2","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"body","parent":null,"selector":"p","type":"html","attr":null,"many":true,"nullable":false}]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+          - status: 200
+            when: !cel "request.body.model == 'gpt-unplaced'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false},{"pageType":"article","name":"price","parent":"card","selector":".price","type":"number","attr":null,"many":false,"nullable":false},{"pageType":"video","name":"length","parent":null,"selector":".len","type":"integer","attr":null,"many":false,"nullable":false}]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+          - status: 200
+            when: !cel "request.body.model == 'gpt-nested'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"maxDepth":null,"linkSelector":null,"linkFollow":null,"include":[],"exclude":[],"pageTypes":[{"name":"article","urls":["/a/"],"selector":null,"handler":"store"}],"fields":[{"pageType":"article","name":"card","parent":null,"selector":".card","type":"text","attr":null,"many":true,"nullable":false},{"pageType":"article","name":"name","parent":"card","selector":"h2","type":"text","attr":"ignored","many":false,"nullable":false},{"pageType":"article","name":"link","parent":"card","selector":"a","type":"url","attr":"href","many":false,"nullable":false}]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: input
+    value:
+      site: { name: blog, seeds: { urls: ["http://acme.test/"] } }
+      instructions: Articles only.
+      handlers: { store: { record: null } }
+      samples: []
+      previous: null
+  - name: duplicate
+    invoke: !ref duplicateProposer
+    inputs: !cel "steps.input.result"
+  - name: unplaced
+    invoke: !ref unplacedProposer
+    inputs: !cel "steps.input.result"
+  - name: nested
+    invoke: !ref nestedProposer
+    inputs: !cel "steps.input.result"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        duplicate: !cel "[steps.duplicate.result.site.pageTypes[0].extract, steps.duplicate.result.issues]"
+        unplaced: !cel "[steps.unplaced.result.site.pageTypes[0].extract, steps.unplaced.result.issues]"
+        nested: !cel "[steps.nested.result.site.pageTypes[0].extract, steps.nested.result.issues]"
+      expected:
+        duplicate:
+          - fields: { body: { selector: p, type: html, many: true, nullable: false } }
+          - - pointer: /pageTypes/0/extract/fields/title
+              code: CRAWL_AI_FIELD_NAME_DUPLICATE
+              message: The field name 'title' is used more than once for the page type 'article'; every field of that name was dropped.
+            - pointer: /pageTypes/0/extract/fields/title
+              code: CRAWL_AI_FIELD_NAME_DUPLICATE
+              message: The field name 'title' is used more than once for the page type 'article'; every field of that name was dropped.
+        unplaced:
+          - fields: { title: { selector: h1, type: text, many: false, nullable: false } }
+          - - pointer: /pageTypes
+              code: CRAWL_AI_FIELD_PAGE_TYPE_UNKNOWN
+              message: The field 'length' names the page type 'video', which the answer does not define; it was dropped.
+            - pointer: /pageTypes/0/extract/fields/price
+              code: CRAWL_AI_FIELD_PARENT_UNKNOWN
+              message: The field 'price' names the parent 'card', which is not a top-level field of the page type 'article'; it was dropped.
+        nested:
+          - fields:
+              card:
+                selector: .card
+                many: true
+                nullable: false
+                fields:
+                  name: { selector: h2, type: text, many: false, nullable: false }
+                  link: { selector: a, type: url, attr: href, many: false, nullable: false }
+          - []

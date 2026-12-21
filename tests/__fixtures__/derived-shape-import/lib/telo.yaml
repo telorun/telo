@@ -1,0 +1,37 @@
+kind: Telo.Library
+metadata: { name: AcmeLib }
+imports: { Base: ../base }
+exports: { kinds: [Apply], resources: [ItemDraft] }
+---
+kind: Telo.Definition
+metadata: { name: Patch }
+extends: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-synthesized-schema:
+    mergePatch: { omit: { schema: { $ref: "telo:AcmeBase/Item" } }, names: [name] }
+---
+kind: Self.Patch
+metadata: { name: ItemPatch }
+---
+kind: Self.Patch
+metadata: { name: ItemDraft }
+---
+# Renders the patch's duration, read through the library's internal shape.
+kind: Telo.Definition
+metadata: { name: Apply }
+extends: Telo.Operation
+schema: { type: object }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [patch], properties: { patch: { $ref: "telo:AcmeLib/ItemPatch" } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: render }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [patch], properties: { patch: { $ref: "telo:AcmeLib/ItemPatch" } } }
+    value: !cel "cel.bind(every, inputs.patch.?every.orValue(null), every != null ? string(every) : 'none')"
+invoke: !ref render
+inputs: { patch: !cel "inputs.patch" }

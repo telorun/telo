@@ -19,7 +19,8 @@ What a queue guarantees, the transactional enqueue, claiming, groups and retenti
 | Object | Definition |
 | --- | --- |
 | column `seq` | `bigint`, `GENERATED ALWAYS AS IDENTITY`, primary key |
-| columns `queue_name`, `message_id`, `state`, `body`, `digest` | `text`, not null |
+| columns `queue_name`, `state`, `body`, `digest` | `text`, not null |
+| column `message_id` | `text COLLATE "C"`, not null, so an id prefix is one range of an index |
 | columns `envelope_generation`, `attempts`, `cancel_requested` | `integer`, not null |
 | columns `enqueued_at`, `visible_at` | `timestamptz`, not null |
 | columns `lease_until`, `settled_at` | `timestamptz`, nullable |
@@ -27,13 +28,14 @@ What a queue guarantees, the transactional enqueue, claiming, groups and retenti
 | column `error_generation` | `integer`, nullable |
 | index `queue_<table>_id` | unique on (`queue_name`, `message_id`) |
 | index `queue_<table>_state` | on (`queue_name`, `state`, `seq`) |
+| index `queue_<table>_state_id` | on (`queue_name`, `state`, `message_id`) |
 | index `queue_<table>_visible` | on (`queue_name`, `state`, `visible_at`, `seq`) |
 | index `queue_<table>_lease` | on (`queue_name`, `state`, `lease_until`) |
 | index `queue_<table>_group_unsettled` | on (`queue_name`, `group_key`, `seq`), partial: `state IN ('pending', 'running', 'dead')` |
 | index `queue_<table>_group_running` | on (`queue_name`, `group_key`), partial: `state = 'running'` |
 | index `queue_<table>_settled` | on (`queue_name`, `state`, `settled_at`) |
 
-The layout is internal to `queue-sql` and changes only through the schema's migrations.
+The layout is internal to `queue-sql` and changes only through the schema's migrations. On a table created by an earlier version, the schema's next start alters `message_id` to the `C` collation — which rebuilds the indexes over it under an exclusive lock, so allow for that on a large table — and builds the `_state_id` index.
 
 ## Claiming
 

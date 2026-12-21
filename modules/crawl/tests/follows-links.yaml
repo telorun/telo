@@ -7,25 +7,29 @@ metadata:
     two spellings of one page once, and hands every fetched page to its handler.
 imports:
   Crawl: ../
-  CrawlQueue: ../../queue-sqlite
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
   SQLite: ../../sqlite
   Sql: ../../sql
-  KvMemory: ../../kv-store-memory
   Url: ../../url
   Server: ../../http-server
   Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
+  - !ref Stack.stack
   - !ref appSchema
   - !ref test
 ---
 kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
 ---
 kind: SQLite.Table
 metadata: { name: pages }
@@ -38,49 +42,45 @@ columns:
 kind: SQLite.Schema
 metadata: { name: appSchema }
 connection: !ref db
-tables: [!ref frontierTable, !ref pages]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: !ref Crawl.FrontierEntry
+tables: [!ref pages]
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
-frontier: !ref frontier
-state: { kind: KvMemory.Store }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: TestBot/1.0
+politeness: { delay: 0s }
+normalize: { kind: Url.Normalize, query: { remove: ["^utm_"] } }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: site }
+crawler: !ref crawler
+name: local
 seeds:
   urls:
     - !interpolate "http://127.0.0.1:${{ ports.http }}/"
 maxDepth: 2
-politeness: { delay: 0s }
-normalize: { kind: Url.Normalize, query: { remove: ["^utm_"] } }
-handler:
-  kind: Telo.Sequence
-  inputType:
-    kind: Telo.JsonSchema
-    schema:
-      type: object
-      additionalProperties: false
-      required: [url, depth]
-      properties: { url: { type: string }, depth: { type: integer } }
-  steps:
-    - name: insert
-      invoke: { kind: Sql.Command, connection: !ref db }
-      inputs:
-        sql: !sql >-
-          INSERT INTO pages (url, depth, deliveries) VALUES (${{ inputs.url }}, ${{ inputs.depth }}, 1)
-          ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
-inputs:
-  url: !cel "page.url.path"
-  depth: !cel "page.depth"
-timeout: 10s
-retry: { attempts: 0 }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps:
+        - name: insert
+          invoke: { kind: Sql.Command, connection: !ref db }
+          inputs:
+            sql: !sql >-
+              INSERT INTO pages (url, depth, deliveries) VALUES (${{ inputs.page.url.path }}, ${{ inputs.page.depth }}, 1)
+              ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -129,7 +129,8 @@ targets:
   - !ref siteServer
 steps:
   - name: crawl
-    invoke: !ref crawler
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: local }
   - name: handled
     invoke: { kind: Sql.Query, connection: !ref db }
     inputs:
@@ -139,7 +140,10 @@ steps:
     inputs:
       actual:
         pages: !cel "steps.handled.result.rows"
-        counts: !cel "steps.crawl.result"
+        counts:
+          handled: !cel "steps.crawl.result.handled"
+          skipped: !cel "steps.crawl.result.skipped"
+          crawled: !cel "steps.crawl.result.crawled"
       expected:
         pages:
           - { url: /, depth: 0, deliveries: 1 }
@@ -148,13 +152,10 @@ steps:
           - { url: /b, depth: 1, deliveries: 1 }
           - { url: /deep, depth: 1, deliveries: 1 }
           - { url: /deep/2, depth: 2, deliveries: 1 }
-        counts:
-          run: default
-          handled: 6
-          unchanged: 0
-          skipped: 0
-          disallowed: 0
-          httpError: 0
-          limited: 0
-          failed: 0
-          redirected: 0
+        counts: { handled: 6, skipped: 0, crawled: 6 }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

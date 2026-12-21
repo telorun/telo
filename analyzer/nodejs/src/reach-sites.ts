@@ -90,11 +90,9 @@ export interface FedMember {
   readonly from: string;
 }
 
-/** The members of `ref`'s target input its holder fills from a sibling slot's
- *  output: every property of the enclosing object whose `x-telo-ref` declares
- *  `outputTo` naming this slot. Read from the kind's schema, so a member is fed
- *  whether or not the sibling holds a value. */
-export function fedMembers(ref: ReachRef): FedMember[] {
+/** The sibling slots of `ref`'s slot whose `x-telo-ref` `outputTo` names it,
+ *  read from the kind's schema: each the member it fills and the sibling's key. */
+export function feedingSlots(ref: ReachRef): FedMember[] {
   const own = ref.fieldKeys[ref.fieldKeys.length - 1];
   if (typeof own !== "string") return [];
   const out: FedMember[] = [];
@@ -113,6 +111,17 @@ export function fedMembers(ref: ReachRef): FedMember[] {
     }
   }
   return out;
+}
+
+/** The members of `ref`'s target input its holder fills from a sibling slot's
+ *  output: each of {@link feedingSlots} whose sibling holds a value in
+ *  `enclosing`, the object holding the slot — the declaration, or the item for
+ *  a slot in a list. A reference, an inline declaration or an expression is a
+ *  value; an absent member or `null` is none. */
+export function fedMembers(ref: ReachRef, enclosing: unknown): FedMember[] {
+  if (!enclosing || typeof enclosing !== "object" || Array.isArray(enclosing)) return [];
+  const holder = enclosing as Record<string, unknown>;
+  return feedingSlots(ref).filter(({ from }) => holder[from] !== undefined && holder[from] !== null);
 }
 
 function propertyOfEnclosing(

@@ -1,0 +1,130 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPostgresRemoteCrawler
+  version: 1.0.0
+  description: |
+    An application holding only a remote crawler saves and activates a site in
+    a real PostgreSQL, and a separate crawler application sharing the database
+    crawls it. The crawler application alone runs the stack, so before it has
+    booted the managing application's calls find no table.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Crawl: ../../../crawl
+  CrawlStore:
+    source: ../..
+    resources: { connection: !ref db }
+  Postgres: ../../../postgres
+  App: ../../../app
+  Server: ../../../http-server
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref beforeCrawler
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: tests
+sites: !ref CrawlStore.sites
+---
+# The crawler application has not booted, so the site table does not exist yet.
+kind: Telo.Sequence
+metadata: { name: beforeCrawler }
+steps:
+  - name: read
+    try:
+      - { name: get, invoke: { kind: Crawl.GetSite, crawler: !ref crawler }, inputs: { name: blog } }
+    catch:
+      - { name: failure, value: !cel "[error.code, error.data.reason]" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.failure.result", expected: [ERR_CRAWL_STORE_UNAVAILABLE, tableMissing] }
+---
+# Waits until the crawler application's build has published its catalog.
+kind: Telo.Sequence
+metadata: { name: published }
+steps:
+  - { name: read, invoke: { kind: Crawl.GetCatalog, crawler: !ref crawler }, inputs: {} }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.read.result.handlers.map(k, k)", expected: [article] }
+---
+# Waits until the crawler application has crawled `blog`.
+kind: Telo.Sequence
+metadata: { name: crawled }
+steps:
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.runs.result.runs.map(r, [r.revision, r.outcome, r.counts.handled, r.counts.extracted])"
+      expected: [[1, completed, 2, 2]]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><h1>Home</h1><a href=\"/a\">A</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><h1>A</h1></body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+  - kind: App.Instance
+    metadata: { name: siteCrawler }
+    source: ./__fixtures__/site-crawler.yaml
+    isolation: process
+    needs: { databaseAccess: !ref Pg.databaseAccess }
+targets:
+  - !ref siteServer
+  - !ref siteCrawler
+steps:
+  - name: catalog
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref published
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        seeds:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+        pageTypes:
+          - { name: post, extract: { fields: { title: { selector: h1, type: text } } }, handler: article }
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 }
+  - name: done
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref crawled
+  - name: read
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: blog }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.read.result.activeRevision, steps.read.result.review, steps.read.result.issues, steps.read.result.lastRun == null ? null : steps.read.result.lastRun.outcome]"
+      expected: [1, [], [], completed]

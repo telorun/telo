@@ -89,11 +89,25 @@ schema:
       type: object
       additionalProperties: { type: string }
       description: Headers added to every call (an organization or project id, a gateway's own).
+    proxy:
+      title: Proxy
+      anyOf:
+        - { $ref: "telo://Http/Proxy" }
+        - { type: "null" }
+      description: HTTP proxy every call goes by. Omitted or null, calls go direct.
+    tls:
+      title: TLS
+      $ref: "telo://Http/Tls"
+      description: >-
+        TLS settings towards the endpoint — a private CA, such as a TLS-inspecting
+        proxy's, or a client certificate.
 base:
   baseUrl: !cel "self.?baseUrl.orValue('https://api.openai.com/v1')"
   timeout: !cel "self.?timeout.orValue(600000)"
   credential: !cel "self.credential"
   headers: !cel "self.headers"
+  proxy: !cel "self.proxy"
+  tls: !cel "self.tls"
 ---
 kind: Telo.Definition
 metadata:

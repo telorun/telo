@@ -1,0 +1,185 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSavedVerdicts
+  version: 1.0.0
+  description: >-
+    A saved site judged against the crawler's catalog finds what `telo check`
+    finds at the same site declared in a manifest — an extraction its handler
+    cannot take, a handler requiring a record its page type does not extract,
+    conditions reading what a link or page does not hold — each at its pointer
+    under `/site`; a key the crawler lacks is named with the keys it holds.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref Stack.stack
+  - !ref extractionMismatch
+  - !ref handlerRequiresRecord
+  - !ref typingErrors
+  - !ref test
+---
+# The declared twins of the saved definitions below.
+kind: Assert.Manifest
+metadata: { name: extractionMismatch }
+source: ./__fixtures__/extraction-mismatch.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/price: type mismatch" }
+  runFails: "/price: type mismatch"
+---
+kind: Assert.Manifest
+metadata: { name: handlerRequiresRecord }
+source: ./__fixtures__/handler-requires-record.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "contract requires 'record'" }
+  runFails: "contract requires 'record'"
+---
+kind: Assert.Manifest
+metadata: { name: typingErrors }
+source: ./__fixtures__/typing-errors.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'link.hots' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'page.adress' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'page.pageTyp' is not defined" }
+  runFails: "'link.hots' is not defined"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  product:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [name, price], properties: { name: { type: string }, price: { type: number } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps: []
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: mismatch
+    try:
+      - name: saveMismatch
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: shop
+            seeds: { urls: ["https://acme.example/"] }
+            pageTypes:
+              - name: product
+                extract: { fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: text } } }
+                handler: product
+    catch:
+      - { name: mismatchError, value: !cel "error.data.issues.map(i, [i.pointer, i.code, i.message.contains('/price: type mismatch')])" }
+  - name: requiresRecord
+    try:
+      - name: saveRequiresRecord
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: shop
+            seeds: { urls: ["https://acme.example/"] }
+            pageTypes:
+              - { name: product, handler: product }
+    catch:
+      - { name: requiresRecordError, value: !cel "error.data.issues.map(i, [i.pointer, i.code, i.message.contains(\"contract requires 'record'\")])" }
+  - name: typing
+    try:
+      - name: saveTyping
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: shop
+            seeds: { urls: ["https://acme.example/"] }
+            links: { follow: "link.hots == 'acme.example' && page.adress == ''" }
+            pageTypes:
+              - { name: page, match: { when: "page.pageTyp == 'x'" }, handler: page }
+    catch:
+      - { name: typingError, value: !cel "error.data.issues.map(i, [i.pointer, i.code])" }
+  - name: unknownKey
+    try:
+      - name: saveUnknownKey
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site:
+            name: shop
+            seeds: { urls: ["https://acme.example/"] }
+            pageTypes:
+              - { name: post, handler: !cel "'post'" }
+    catch:
+      - name: unknownKeyError
+        value: !cel >-
+          [error.code, error.data.issues.map(i, [i.pointer, i.code]),
+           error.data.issues[0].message.endsWith("'post' is not a key of the crawler's handlers (product, page)")]
+  - name: clean
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: shop
+        seeds: { urls: ["https://acme.example/"] }
+        pageTypes:
+          - name: product
+            extract: { fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: number } } }
+            handler: product
+          - { name: page, match: { when: "page.depth > 0" }, handler: page }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        mismatch: !cel "steps.mismatchError.result"
+        requiresRecord: !cel "steps.requiresRecordError.result"
+        typing: !cel "steps.typingError.result"
+        unknownKey: !cel "steps.unknownKeyError.result"
+        clean: !cel "[steps.clean.result.revision, steps.clean.result.changed]"
+      expected:
+        mismatch: [[/site/pageTypes/0/extract, CONTRACT_INPUTS_MISMATCH, true]]
+        requiresRecord: [[/site/pageTypes/0/handler, CONTRACT_SLOT_INPUTS_UNSATISFIABLE, true]]
+        typing:
+          - [/site/links/follow, CEL_UNKNOWN_FIELD]
+          - [/site/links/follow, CEL_UNKNOWN_FIELD]
+          - [/site/pageTypes/0/match/when, CEL_UNKNOWN_FIELD]
+        unknownKey: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]], true]
+        clean: [1, true]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

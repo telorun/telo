@@ -1,0 +1,4 @@
+units:
+  modules/queue-sql: Added
+body: The SQL queue store claims by id prefix through an index, takes the scoped claim
+  and bounded stats of queue_store-1.

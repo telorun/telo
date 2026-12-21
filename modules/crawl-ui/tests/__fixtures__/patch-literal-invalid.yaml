@@ -1,0 +1,17 @@
+# A site patch written as a literal: its schedule's `every` is no duration.
+kind: Telo.Application
+metadata: { name: PatchLiteralInvalid, version: 1.0.0 }
+imports: { CrawlUi: ../../ }
+targets: [!ref patch]
+---
+kind: Telo.Value
+metadata: { name: apply }
+inputType: !ref CrawlUi.SitePatchEntry
+value: {}
+---
+kind: Telo.Sequence
+metadata: { name: patch }
+steps:
+  - name: applied
+    invoke: !ref apply
+    inputs: { schedule: { every: soon } }

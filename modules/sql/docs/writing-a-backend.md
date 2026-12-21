@@ -123,6 +123,11 @@ the shared operations never branch on which database is behind a connection:
   exported `isUniqueViolation(connection, error)` delegates to the connection's
   dialect, so consumers never branch on the engine and `@telorun/sql` knows no
   driver code.
+- **Missing table** — required: `isMissingTable(error)` reads the failure the
+  engine's driver raises for a statement naming a table that does not exist
+  (PostgreSQL SQLSTATE `42P01`; SQLite `SQLITE_ERROR` with `no such table: …`)
+  and is false for every other failure. The exported
+  `isMissingTable(connection, error)` delegates to it the same way.
 
 Adding a database that differs in some further construct means adding to this
 list and answering it in every dialect. That is the point: a difference is

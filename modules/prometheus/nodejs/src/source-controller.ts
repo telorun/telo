@@ -11,6 +11,7 @@ import {
   type SourceLimits,
   type StoredSeries,
 } from "@telorun/metrics";
+import { isHttpClient } from "@telorun/http-client";
 import { InvokeError, isCancellationError, type ControllerContext, type InvokeContext, type ResourceContext } from "@telorun/sdk";
 
 /**
@@ -42,17 +43,6 @@ function scopeAndAttributes(labels: Record<string, string>) {
   } = labels;
   return { name, scope: version === undefined ? { name: scopeName } : { name: scopeName, version }, job, instance, attributes };
 }
-
-type Credential = (inputs: Record<string, unknown>, ctx?: InvokeContext) => Promise<unknown>;
-
-interface ClientInstance {
-  snapshot(): { baseUrl?: string; headers?: Record<string, string>; timeout?: number };
-  credential?(): Credential | undefined;
-  transport?(): { fetch: typeof fetch; dispatcher: unknown } | undefined;
-}
-
-const isClient = (value: unknown): value is ClientInstance =>
-  value !== null && typeof value === "object" && typeof (value as ClientInstance).snapshot === "function";
 
 interface SourceManifest {
   kind?: string;
@@ -140,46 +130,25 @@ class PrometheusSource implements MetricsSource {
     return { series };
   }
 
-  /** One GET of the API; the `data` of a successful answer. */
+  /** One GET of the API, sent through the client; the `data` of a successful answer. */
   async #get(path: string, parameters: Record<string, string>, invokeCtx?: InvokeContext): Promise<unknown> {
-    const client = this.ctx.resolveRef(this.resource.client, isClient, () => `${this.label()}: 'client'`, "Http.Client");
-    const config = client.snapshot();
-    const credential = client.credential?.();
-    const transport = client.transport?.();
-    const root = /^https?:\/\//.test(this.resource.url) ? this.resource.url : `${config.baseUrl ?? ""}${this.resource.url}`;
-    const endpoint = `${root.replace(/\/+$/, "")}/api/v1/${path}`;
-    const attempt = async (forceRefresh: boolean) => {
-      let headers: Record<string, string> = { ...(config.headers ?? {}), accept: "application/json" };
-      const query = new URLSearchParams(parameters);
-      if (credential) {
-        const applied = (await credential(
-          { request: { method: "GET", url: `${endpoint}?${query}`, headers, query: parameters }, forceRefresh },
-          invokeCtx,
-        )) as { headers?: Record<string, string>; query?: Record<string, string> } | undefined;
-        headers = { ...headers, ...(applied?.headers ?? {}) };
-        for (const [key, value] of Object.entries(applied?.query ?? {})) query.set(key, value);
-      }
-      const timeout = AbortSignal.timeout(config.timeout ?? 10_000);
-      const signal = invokeCtx ? AbortSignal.any([timeout, invokeCtx.cancellation.signal]) : timeout;
-      const send = transport?.fetch ?? fetch;
-      return send(`${endpoint}?${query}`, {
-        method: "GET",
-        headers,
-        signal,
-        ...(transport ? { dispatcher: transport.dispatcher } : {}),
-      } as RequestInit);
-    };
-    let response: Response;
+    const client = this.ctx.resolveRef(this.resource.client, isHttpClient, () => `${this.label()}: 'client'`, "Http.Client");
+    // A path joined to the client's base URL by the client.
+    const endpoint = `${this.resource.url.replace(/\/+$/, "")}/api/v1/${path}`;
+    let response;
     try {
-      response = await attempt(false);
-      if (response.status === 401 && credential) response = await attempt(true);
+      response = await client.send(
+        { url: endpoint, method: "GET", query: parameters, headers: { accept: "application/json" }, responseType: "text" },
+        { throwOnHttpError: false },
+        invokeCtx,
+      );
     } catch (error) {
       if (isCancellationError(error) || invokeCtx?.cancellation.signal.aborted) throw error;
       throw this.#unavailable(`could not reach ${endpoint}: ${error instanceof Error ? error.message : String(error)}`, error);
     }
     let answer: ApiAnswer;
     try {
-      answer = (await response.json()) as ApiAnswer;
+      answer = JSON.parse(response.body as string) as ApiAnswer;
     } catch (error) {
       throw this.#unavailable(`answered ${response.status} with a body that is not JSON`, error);
     }

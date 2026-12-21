@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiStaticChecks
+  version: 1.0.0
+  description: >-
+    telo check accepts the site manager application of the crawl guide: an
+    application holding only a remote crawler over a shared store, serving the
+    admin API behind sign-in and a policy, and the admin screens on a page; and
+    refuses a literal site patch whose schedule is no duration.
+imports: { Assert: ../../assert }
+targets: [!ref siteManager, !ref patchLiteralInvalid]
+---
+kind: Assert.Manifest
+metadata: { name: siteManager }
+source: ./__fixtures__/site-manager.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: patchLiteralInvalid }
+source: ./__fixtures__/patch-literal-invalid.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: /schedule/every must be a Telo.Duration greater than 0s }
+  runFails: /schedule/every must be a Telo.Duration

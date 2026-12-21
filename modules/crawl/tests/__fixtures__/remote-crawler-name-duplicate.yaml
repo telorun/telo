@@ -1,0 +1,27 @@
+# A crawler and a remote crawler on one site store naming one crawler.
+kind: Telo.Application
+metadata: { name: CrawlRemoteCrawlerNameDuplicate, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref list
+    inputs: {}
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: remote }
+name: shop
+sites: !ref Stack.sites
+---
+kind: Crawl.ListSites
+metadata: { name: list }
+crawler: !ref remote

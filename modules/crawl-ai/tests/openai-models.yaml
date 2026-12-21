@@ -1,0 +1,256 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiOpenAiModels
+  version: 1.0.0
+  description: >-
+    Both kinds over an OpenAI chat model served by a local stub: each sends its
+    answer shape as a strict schema and reads a valid answer, a rate limit is
+    re-attempted until the attempts end, and a refused key is exactly one request
+    answered with the model's code and the kind's own message.
+imports:
+  CrawlAi: ../
+  OpenAI: ../../openai
+  Http: ../../http-client
+  Server: ../../http-server
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  model: { type: text, nullable: false }
+  strict: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hits]
+---
+kind: Sql.Command
+metadata: { name: record }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: count }
+connection: !ref db
+---
+kind: Http.Request
+metadata: { name: request }
+client:
+  kind: Http.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+---
+kind: OpenAI.ChatModel
+metadata: { name: filterModel }
+model: gpt-filter
+request: !ref request
+---
+kind: OpenAI.ChatModel
+metadata: { name: proposerModel }
+model: gpt-proposer
+request: !ref request
+---
+kind: OpenAI.ChatModel
+metadata: { name: limitedModel }
+model: gpt-limited
+request: !ref request
+---
+kind: OpenAI.ChatModel
+metadata: { name: deniedModel }
+model: gpt-denied
+request: !ref request
+---
+kind: CrawlAi.LinkFilter
+metadata: { name: filter }
+model: !ref filterModel
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: proposer }
+model: !ref proposerModel
+---
+kind: CrawlAi.LinkFilter
+metadata: { name: limitedFilter }
+model: !ref limitedModel
+retry: { attempts: 2, initialDelay: 10ms, jitter: none }
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: limitedProposer }
+model: !ref limitedModel
+retry: { attempts: 1, initialDelay: 10ms, jitter: none }
+---
+kind: CrawlAi.LinkFilter
+metadata: { name: deniedFilter }
+model: !ref deniedModel
+retry: { attempts: 2, initialDelay: 10ms }
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: deniedProposer }
+model: !ref deniedModel
+retry: { attempts: 2, initialDelay: 10ms }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request:
+          path: /chat/completions
+          method: POST
+          schema: { body: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs:
+          sql: !sql >-
+            INSERT INTO hits (model, strict) VALUES (${{ request.body.model }},
+            ${{ string(request.body.?response_format.json_schema.strict.orValue('none')) }})
+        returns:
+          - status: 429
+            when: !cel "request.body.model == 'gpt-limited'"
+            headers: { Retry-After: "0" }
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { error: { message: slow down } }
+          - status: 401
+            when: !cel "request.body.model == 'gpt-denied'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { error: { message: bad key } }
+          - status: 200
+            when: !cel "request.body.model == 'gpt-filter'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices: [{ message: { content: '{"follow":[0,2,9,-1]}' }, finish_reason: stop }]
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  choices:
+                    - message:
+                        content: >-
+                          {"maxDepth":3,"linkSelector":"main a[href]","linkFollow":null,"include":["/blog/"],"exclude":[],
+                          "pageTypes":[{"name":"article","urls":["/blog/[a-z]+"],"selector":"article","handler":"store"}],
+                          "fields":[{"pageType":"article","name":"title","parent":null,"selector":"h1","type":"text","attr":null,"many":false,"nullable":false}]}
+                      finish_reason: stop
+                  usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /v1, mount: !ref api }]
+targets:
+  - !ref server
+steps:
+  - name: links
+    value:
+      - { url: "http://acme.test/a", text: A, rel: [], nofollow: false }
+      - { url: "http://acme.test/b", text: B, rel: [], nofollow: false }
+      - { url: "http://acme.test/c", text: C, rel: [], nofollow: false }
+  - name: proposal
+    value:
+      site: { name: blog, seeds: { urls: ["http://acme.test/"] } }
+      instructions: Articles only.
+      handlers: { store: { record: null } }
+      samples: []
+      previous: null
+  - name: filtered
+    invoke: !ref filter
+    inputs: { links: !cel "steps.links.result", instructions: Follow articles. }
+  - name: proposed
+    invoke: !ref proposer
+    inputs: !cel "steps.proposal.result"
+  - name: strictHits
+    invoke: !ref count
+    inputs: { sql: !sql "SELECT model, strict FROM hits WHERE model IN ('gpt-filter', 'gpt-proposer') ORDER BY id" }
+  - name: limitedFilterRun
+    try:
+      - name: limitedFilterCall
+        invoke: !ref limitedFilter
+        inputs: { links: !cel "steps.links.result", instructions: Follow articles. }
+    catch:
+      - name: limitedFilterSeen
+        value: { code: !cel "error.code", text: !cel "error.displayMessage == null ? '' : error.displayMessage.text" }
+  - name: limitedProposerRun
+    try:
+      - name: limitedProposerCall
+        invoke: !ref limitedProposer
+        inputs: !cel "steps.proposal.result"
+    catch:
+      - name: limitedProposerSeen
+        value: { code: !cel "error.code", text: !cel "error.displayMessage == null ? '' : error.displayMessage.text" }
+  - name: deniedFilterRun
+    try:
+      - name: deniedFilterCall
+        invoke: !ref deniedFilter
+        inputs: { links: !cel "steps.links.result", instructions: Follow articles. }
+    catch:
+      - name: deniedFilterSeen
+        value: { code: !cel "error.code", text: !cel "error.displayMessage == null ? '' : error.displayMessage.text" }
+  - name: deniedProposerRun
+    try:
+      - name: deniedProposerCall
+        invoke: !ref deniedProposer
+        inputs: !cel "steps.proposal.result"
+    catch:
+      - name: deniedProposerSeen
+        value: { code: !cel "error.code", text: !cel "error.displayMessage == null ? '' : error.displayMessage.text" }
+  - name: failureHits
+    invoke: !ref count
+    inputs: { sql: !sql "SELECT model, count(*) AS n FROM hits WHERE model IN ('gpt-limited', 'gpt-denied') GROUP BY model ORDER BY model" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        follow: !cel "steps.filtered.result.follow"
+        pageTypes: !cel "steps.proposed.result.site.pageTypes"
+        scope: !cel "steps.proposed.result.site.scope"
+        issues: !cel "steps.proposed.result.issues"
+        strict: !cel "steps.strictHits.result.rows.map(r, [r.model, r.strict])"
+        limitedFilter: !cel "steps.limitedFilterSeen.result"
+        limitedProposer: !cel "steps.limitedProposerSeen.result"
+        deniedFilter: !cel "steps.deniedFilterSeen.result"
+        deniedProposer: !cel "steps.deniedProposerSeen.result"
+        requests: !cel "steps.failureHits.result.rows.map(r, [r.model, r.n])"
+      expected:
+        follow: [http://acme.test/a, http://acme.test/c]
+        pageTypes:
+          - name: article
+            match: { urls: ["/blog/[a-z]+"], selector: article }
+            extract: { fields: { title: { selector: h1, type: text, many: false, nullable: false } } }
+            handler: store
+        scope: { include: [/blog/] }
+        issues: []
+        strict:
+          - [gpt-filter, "true"]
+          - [gpt-proposer, "true"]
+        limitedFilter:
+          code: ERR_MODEL_RATE_LIMITED
+          text: The AI provider kept limiting requests. Try again later, or raise the retry attempts of the filter.
+        limitedProposer:
+          code: ERR_MODEL_RATE_LIMITED
+          text: The AI provider kept limiting requests. Try again later, or raise the retry attempts of the proposer.
+        deniedFilter:
+          code: ERR_MODEL_ACCESS_DENIED
+          text: The AI model refused its API key. Check that the key is valid and may use the model, then try again.
+        deniedProposer:
+          code: ERR_MODEL_ACCESS_DENIED
+          text: The AI model refused its API key. Check that the key is valid and may use the model, then try again.
+        # Denied: one request per kind. Limited: the first try and each re-attempt, 3 + 2.
+        requests:
+          - [gpt-denied, 2]
+          - [gpt-limited, 5]

@@ -5,7 +5,7 @@ export {
   type SqlConnection,
   type SqlDialect,
 } from "./sql-connection.js";
-export { isUniqueViolation } from "./unique-violation.js";
+export { isMissingTable, isUniqueViolation } from "./engine-failures.js";
 export { isSqlConnection, resolveSqlConnection } from "./sql-connection-ref.js";
 
 // Controller entry points. Each kind's `controllers:` candidate selects one of

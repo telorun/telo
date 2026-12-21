@@ -13,10 +13,24 @@
  * tables would be two answers to "what does this macro bind".
  */
 
-import type { CelType } from "./cel-type.js";
-import { BOOL, DYN, formatType, isDyn, listOf, optionalOf, parameterOf, unionOf } from "./cel-type.js";
+import type { CelType, RecordType } from "./cel-type.js";
+import {
+  BOOL,
+  DYN,
+  INT,
+  STRING,
+  formatType,
+  isDyn,
+  listOf,
+  mapOf,
+  optionalOf,
+  parameterOf,
+  recordValueType,
+  unify,
+  unionOf,
+} from "./cel-type.js";
 import type { CelCheckCode } from "./check-diagnostic.js";
-import { namespaceMacroBinding, receiverMacroBinding } from "./comprehension-bindings.js";
+import { boundNames, namespaceMacroBinding, receiverMacroBinding, type ComprehensionBinding } from "./comprehension-bindings.js";
 import { provenWhereTrue, type Proof } from "./nullable-access.js";
 import type { SchemaDependency } from "./schema-dependencies.js";
 import { ELEMENT_EDGE } from "./schema-dependencies.js";
@@ -50,6 +64,8 @@ export interface MacroHost {
   report(code: CelCheckCode, message: string, range: SourceRange, detail?: { readonly schemaNode?: SchemaDependency }): void;
   /** A descent into one member of a container: a list's element. */
   readMember(container: CelType, key: string): void;
+  /** What a record holds under a key no literal names: the union of every member type, each read. */
+  recordMemberValue(record: RecordType): CelType;
   /** The schema node a subexpression's type was read from (`schema-nodes.ts`). */
   nodeAt(node: CelNode): SchemaDependency | undefined;
   /** The schema node a container's member was read from. */
@@ -163,7 +179,7 @@ function checkBind(node: Extract<CelNode, { kind: "receiverCall" }>, host: Macro
     );
     return DYN;
   }
-  const name = node.args[binding.variableArgument]!;
+  const name = node.args[binding.variables[0]!]!;
   if (name.kind !== "ident") return DYN;
   const value = host.typeOfOperand(node.args[1]!);
   const body = host.typeOfBinding(
@@ -194,29 +210,17 @@ function checkOptionalNamespace(node: Extract<CelNode, { kind: "receiverCall" }>
   return optionalOf(held);
 }
 
-/** `all`, `exists`, `exists_one`, `filter` and `map` over a list or a map. */
+/** `all`, `exists`, `exists_one`, `filter` and `map` over a list or a map, and the two-variable forms. */
 function checkComprehension(node: Extract<CelNode, { kind: "receiverCall" }>, host: MacroHost): CelType {
   const binding = receiverMacroBinding(node.name, node.args.length)!;
   const receiver = host.typeOfOperand(node.receiver);
+  if (binding.variables.length === 2) return checkPairComprehension(node, binding, receiver, host);
   const element = iterationType(receiver, node, host);
-  const name = node.args[binding.variableArgument]!;
-  if (name.kind !== "ident") return DYN;
-  const bindings = new Map([[name.name, element]]);
-  const nodes = new Map([[name.name, receiver.kind === "list" ? host.memberNode(receiver, ELEMENT_EDGE) : undefined]]);
-  // `map`'s transform is its answer, handed on; every other scoped argument is a test.
-  const transform = node.name === "map" ? binding.scopedArguments.at(-1) : undefined;
-  // `map(e, p, t)` lowers to `p ? [t] : []`, so the transform is read under what `p` proves.
-  const filter = transform !== undefined && binding.scopedArguments.length === 2 ? binding.scopedArguments[0] : undefined;
-  const scoped = binding.scopedArguments.map((at) => ({
-    node: node.args[at]!,
-    type: host.typeOfBinding(
-      node.args[at]!,
-      bindings,
-      at === transform,
-      nodes,
-      at === transform && filter !== undefined ? provenWhereTrue(node.args[filter]!) : [],
-    ),
-  }));
+  const names = boundNames(node.args, binding);
+  if (!names) return DYN;
+  const bindings = new Map([[names[0]!, element]]);
+  const nodes = new Map([[names[0]!, receiver.kind === "list" ? host.memberNode(receiver, ELEMENT_EDGE) : undefined]]);
+  const scoped = scopedTypes(node, binding, bindings, nodes, node.name === "map", host);
 
   if (node.name === "all" || node.name === "exists" || node.name === "exists_one") {
     requireBool(scoped[0]!, node.name, host);
@@ -230,6 +234,95 @@ function checkComprehension(node: Extract<CelNode, { kind: "receiverCall" }>, ho
   // argument makes the one before it a filter.
   if (scoped.length === 2) requireBool(scoped[0]!, node.name, host);
   return listOf(scoped.at(-1)!.type);
+}
+
+/**
+ * The type of each scoped argument with the macro's names bound. Where the macro has a
+ * transform it is the last scoped argument, handed on as the answer, and one before it is a
+ * filter: `map(e, p, t)` lowers to `p ? [t] : []`, so the transform is read under what `p` proves.
+ */
+function scopedTypes(
+  node: Extract<CelNode, { kind: "receiverCall" }>,
+  binding: ComprehensionBinding,
+  bindings: ReadonlyMap<string, CelType>,
+  nodes: ReadonlyMap<string, SchemaDependency | undefined>,
+  transforms: boolean,
+  host: MacroHost,
+): { node: CelNode; type: CelType }[] {
+  const transform = transforms ? binding.scopedArguments.at(-1) : undefined;
+  const filter = transform !== undefined && binding.scopedArguments.length === 2 ? binding.scopedArguments[0] : undefined;
+  return binding.scopedArguments.map((at) => ({
+    node: node.args[at]!,
+    type: host.typeOfBinding(
+      node.args[at]!,
+      bindings,
+      at === transform,
+      nodes,
+      at === transform && filter !== undefined ? provenWhereTrue(node.args[filter]!) : [],
+    ),
+  }));
+}
+
+/**
+ * The two-variable comprehensions: an index and element of a list, or a key and value of a
+ * map, bound per step. `all`, `exists`, `existsOne` and `exists_one` answer `bool`;
+ * `transformList` a list of the transform's type; `transformMap` a map from the receiver's
+ * keys (a list's indexes are `int`) to it; `transformMapEntry` the map the transform answers.
+ */
+function checkPairComprehension(
+  node: Extract<CelNode, { kind: "receiverCall" }>,
+  binding: ComprehensionBinding,
+  receiver: CelType,
+  host: MacroHost,
+): CelType {
+  const [first, second] = iterationPair(receiver, node, host);
+  const names = boundNames(node.args, binding);
+  if (!names) return DYN;
+  const bindings = new Map([
+    [names[0]!, first],
+    [names[1]!, second],
+  ]);
+  const valueNode =
+    receiver.kind === "list" || receiver.kind === "map" ? host.memberNode(receiver, ELEMENT_EDGE) : undefined;
+  const nodes = new Map<string, SchemaDependency | undefined>([
+    [names[0]!, undefined],
+    [names[1]!, valueNode],
+  ]);
+  const transforms = node.name.startsWith("transform");
+  const scoped = scopedTypes(node, binding, bindings, nodes, transforms, host);
+  if (!transforms) {
+    requireBool(scoped[0]!, node.name, host);
+    return BOOL;
+  }
+  if (scoped.length === 2) requireBool(scoped[0]!, node.name, host);
+  const transform = scoped.at(-1)!;
+  if (node.name === "transformList") return listOf(transform.type);
+  if (node.name === "transformMap") return mapOf(first, transform.type);
+  return entryMapType(transform, host);
+}
+
+/** What `transformMapEntry` builds: the map its transform answers, a record read as the string-keyed map it is. */
+function entryMapType(transform: { node: CelNode; type: CelType }, host: MacroHost): CelType {
+  const { type } = transform;
+  if (isDyn(type) || type.kind === "parameter") return mapOf(DYN, DYN);
+  const members = type.kind === "union" ? type.members : [type];
+  const maps: CelType[] = [];
+  for (const member of members) {
+    if (member.kind === "map") maps.push(member);
+    else if (member.kind === "record") maps.push(mapOf(STRING, recordValueType(member)));
+    else if (isDyn(member) || member.kind === "parameter") maps.push(mapOf(DYN, DYN));
+    else {
+      host.report(
+        "CEL_TYPE_ERROR",
+        `transformMapEntry's transform must answer a map, and it answers ${formatType(type)}`,
+        transform.node.range,
+        { schemaNode: host.nodeAt(transform.node) },
+      );
+      return mapOf(DYN, DYN);
+    }
+  }
+  const joined = maps.reduce((left, right) => unify(left, right));
+  return joined.kind === "map" ? joined : mapOf(DYN, DYN);
 }
 
 function requireBool(
@@ -287,6 +380,52 @@ function iterationType(receiver: CelType, node: CelNode, host: MacroHost): CelTy
     { schemaNode: node.kind === "receiverCall" ? host.nodeAt(node.receiver) : undefined },
   );
   return DYN;
+}
+
+/**
+ * What one step of a two-variable comprehension binds: a list's index (`int`) and element, a
+ * map's key and value, a record's member name and the union of its member types — over a
+ * union of lists and maps, the union of each member's. A member that is neither is refused,
+ * naming it.
+ */
+function iterationPair(receiver: CelType, node: Extract<CelNode, { kind: "receiverCall" }>, host: MacroHost): [CelType, CelType] {
+  if (isDyn(receiver) || receiver.kind === "parameter") return [DYN, DYN];
+  if (receiver.kind === "union") {
+    const firsts: CelType[] = [];
+    const seconds: CelType[] = [];
+    for (const [at, member] of receiver.members.entries()) {
+      if (member.kind === "parameter") return [DYN, DYN];
+      if (!iterable(member)) {
+        host.report(
+          "CEL_TYPE_ERROR",
+          `a comprehension reads a list or a map, and ${formatType(member)}, a member of ${formatType(receiver)}, is neither`,
+          node.receiver.range,
+          { schemaNode: host.unionMemberNode(receiver, at) ?? host.nodeAt(node.receiver) },
+        );
+        return [DYN, DYN];
+      }
+      const [first, second] = iterationPair(member, node, host);
+      firsts.push(first);
+      seconds.push(second);
+    }
+    return [unionOf(firsts), unionOf(seconds)];
+  }
+  if (receiver.kind === "list") {
+    host.readMember(receiver, ELEMENT_EDGE);
+    return [INT, receiver.element];
+  }
+  if (receiver.kind === "map") {
+    host.readMember(receiver, ELEMENT_EDGE);
+    return [receiver.key, receiver.value];
+  }
+  if (receiver.kind === "record") return [STRING, host.recordMemberValue(receiver)];
+  host.report(
+    "CEL_TYPE_ERROR",
+    `a comprehension reads a list or a map, and ${formatType(receiver)} is neither`,
+    node.receiver.range,
+    { schemaNode: host.nodeAt(node.receiver) },
+  );
+  return [DYN, DYN];
 }
 
 function iterable(type: CelType): boolean {

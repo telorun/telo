@@ -324,8 +324,7 @@ trace. Members appear in this order.
   `format`, `params: { format: Telo.Timestamp }`.
 - A body refused inside a union (`oneOf` / `anyOf`) reports the findings of the branch
   the body meant, decided as `telo check` decides it — never one finding per branch
-  tried. Those findings are `format` for a value type that does not read, `required`
-  for a missing property, and `invalid` for anything else.
+  tried.
 
 The vocabulary is data in `sdk/issue-keywords/`, read by the Node runtime only: the Rust
 kernel hosts no HTTP server, and the `Telo.Builtins` archive does not carry it.

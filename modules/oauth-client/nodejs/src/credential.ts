@@ -20,8 +20,8 @@ interface CredentialInputs {
  * out, so this satisfies the same abstract an API key or a request-signing
  * scheme does — it simply ignores everything but `forceRefresh`.
  *
- * `forceRefresh` is what the http-client request controller sets on its single
- * retry after a 401. Here it means: do not trust the stored expiry, get a new
+ * `forceRefresh` is what an Http.Client's send sets on its single resend after
+ * a 401. Here it means: do not trust the stored expiry, get a new
  * token. The refresh itself is claimed on the grant key, so a burst of rejected
  * requests produces one refresh rather than one each.
  */

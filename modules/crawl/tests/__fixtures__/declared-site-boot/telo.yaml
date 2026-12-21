@@ -1,0 +1,77 @@
+# One boot of an application declaring the site `shop` over a durable store:
+# `disable` disables it and exits; `verify` asserts a run of it is refused.
+kind: Telo.Application
+metadata:
+  name: DeclaredSiteBoot
+  version: 1.0.0
+  description: >-
+    Test fixture: an application declaring one crawled site on a durable store,
+    which either disables the site or checks that it cannot be run.
+imports:
+  Crawl: ../../..
+  CrawlStore:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+  Assert: ../../../../assert
+needs:
+  store:
+    kind: Telo.DurableDirectory
+    parameters: { access: single-writer }
+    env: { path: CRAWL_BOOT_STORE }
+variables: { mode: { env: CRAWL_BOOT_MODE, type: string, enum: [disable, verify] } }
+targets:
+  - !ref CrawlStore.stack
+  - { ref: !ref disable, when: !cel "variables.mode == 'disable'" }
+  - { ref: !ref verify, when: !cel "variables.mode == 'verify'" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://shop.acme.example/"] }
+---
+kind: Telo.Sequence
+metadata: { name: disable }
+steps:
+  - name: disable
+    invoke: { kind: Crawl.SetSiteEnabled, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: shop, enabled: false }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.disable.result.enabled, steps.disable.result.changed]"
+      expected: [false, true]
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps:
+  - name: start
+    try:
+      - { name: startRun, invoke: { kind: Crawl.StartRun, crawler: !ref crawler }, inputs: { name: shop } }
+    catch:
+      - { name: startError, value: !cel "error.code" }
+  - name: crawl
+    try:
+      - { name: crawlSite, invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }, inputs: { name: shop } }
+    catch:
+      - { name: crawlError, value: !cel "error.code" }
+  - name: runs
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "[steps.startError.result, steps.crawlError.result]"
+        runs: !cel "steps.runs.result.total"
+      expected: { refused: [ERR_CRAWL_SITE_DISABLED, ERR_CRAWL_SITE_DISABLED], runs: 0 }

@@ -394,6 +394,10 @@ class Checker implements MacroHost {
     this.reads?.readMember(container, key);
   }
 
+  recordMemberValue(record: RecordType): CelType {
+    return this.computedMemberType(record);
+  }
+
   /** `body`, with every schema read it begins read for its values where `literal`. */
   private literally<T>(literal: boolean, body: () => T): T {
     return literal && this.reads ? this.reads.literally(body) : body();

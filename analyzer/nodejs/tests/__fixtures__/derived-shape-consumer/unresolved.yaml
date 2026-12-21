@@ -1,0 +1,28 @@
+# A reference naming no shape, written in a template body and as a canonical
+# id, each read by CEL.
+kind: Telo.Application
+metadata: { name: AcmeUnresolved }
+---
+kind: Telo.Definition
+metadata: { name: Apply }
+extends: Telo.Operation
+schema: { type: object }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: run }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { patch: { $ref: "telo://Self/Missing" } } }
+    steps:
+      - name: label
+        value: !cel "inputs.?patch.?label.orValue('none')"
+invoke: !ref run
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { patch: { $ref: "telo:AcmeUnresolved/Missing" } } }
+steps:
+  - name: label
+    value: !cel "inputs.?patch.?label.orValue('none')"

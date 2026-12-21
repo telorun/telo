@@ -33,7 +33,7 @@ export interface ModuleCallSite {
 
 /** The span of a method's name after its receiver, read off the document text —
  *  the parsed node carries no span for the name itself. */
-function nameRangeOf(
+export function nameRangeOf(
   text: string,
   node: Extract<CelNode, { kind: "methodCall" }>,
 ): [number, number] | undefined {

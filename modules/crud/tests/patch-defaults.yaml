@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: CrudPatchDefaultsTest
+  version: 1.0.0
+  description: >-
+    A merge patch clearing a property whose model declares a `default:` writes
+    that default, as the update shape fills it when the patched record is held
+    to it.
+imports:
+  Crud: ../
+  SQLite: ../../sqlite
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref migrate
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: postsTable }
+table: posts
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+  status: { type: text, nullable: false, default: draft }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+version: !cel "module.version"
+tables: [!ref postsTable]
+---
+kind: Telo.JsonSchema
+metadata: { name: PostDraft }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties:
+    title: { type: string, minLength: 1 }
+    status: { type: string, enum: [draft, published], default: draft }
+---
+kind: Telo.JsonSchema
+metadata: { name: Post }
+extends: PostDraft
+schema: { type: object, required: [id, status], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: posts }
+model: !ref Post
+table: !ref postsTable
+schemas: { list: !ref Post, create: !ref PostDraft, update: !ref PostDraft }
+query: { filters: [], sort: [] }
+---
+kind: Crud.Api
+metadata: { name: postsApi }
+connection: !ref db
+singular: post
+plural: posts
+collection: !ref posts
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /posts
+        mount: !ref postsApi
+targets:
+  - !ref server
+steps:
+  - name: create
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/posts" }
+    invoke: { kind: HttpClient.Request, method: POST, body: { title: Launch, status: published } }
+  - name: clearStatus
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/posts/1" }
+    invoke:
+      kind: HttpClient.Request
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { status: null }
+  - name: read
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/posts/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "steps.create.result.body"
+        patched: !cel "[steps.clearStatus.result.status, steps.clearStatus.result.body]"
+        stored: !cel "steps.read.result.body"
+      expected:
+        created: { id: 1, title: Launch, status: published }
+        patched: [200, { id: 1, title: Launch, status: draft }]
+        stored: { id: 1, title: Launch, status: draft }

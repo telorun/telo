@@ -20,6 +20,7 @@ const qmark: SqlDialect = {
   renderIn: (column, values, bind) => `${column} IN (${values.map(bind).join(", ")})`,
   renderCurrentTimeMillis: () => "0",
   isUniqueViolation: () => false,
+  isMissingTable: () => false,
 };
 
 /** The whole list on one placeholder, as PostgreSQL binds it. */
@@ -29,6 +30,7 @@ const numbered: SqlDialect = {
   renderIn: (column, values, bind) => `${column} = ANY(${bind(values)})`,
   renderCurrentTimeMillis: () => "0",
   isUniqueViolation: () => false,
+  isMissingTable: () => false,
 };
 
 const properties = modelProperties({

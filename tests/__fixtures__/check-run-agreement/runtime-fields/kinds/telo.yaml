@@ -1,0 +1,59 @@
+kind: Telo.Library
+metadata:
+  name: AcmeRuntimeFields
+  version: 1.0.0
+  description: >-
+    Fixture kinds whose greeting is a condition over a name their controller
+    binds on each occasion: a provider and a service marking the field
+    per-occasion, and a provider that does not.
+exports: { kinds: [Greeter, Announcer, UnmarkedGreeter] }
+---
+kind: Telo.Definition
+metadata:
+  name: Greeter
+  description: Reports its greeting for the name `Ada` as observed state when it initializes.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./greeting.mjs#Greeter]
+schema:
+  type: object
+  additionalProperties: false
+  required: [greeting]
+  properties:
+    greeting:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { name: { type: string } } }
+status: { type: object, properties: { greeting: { type: string } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Announcer
+  description: Reports its greeting for the name `Ada` as observed state when it runs.
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./greeting.mjs#Announcer]
+schema:
+  type: object
+  additionalProperties: false
+  required: [greeting]
+  properties:
+    greeting:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { name: { type: string } } }
+status: { type: object, properties: { greeting: { type: string } } }
+---
+kind: Telo.Definition
+metadata:
+  name: UnmarkedGreeter
+  description: A greeter whose greeting is not marked per-occasion, so it is evaluated when the resource is created.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./greeting.mjs#Greeter]
+schema:
+  type: object
+  additionalProperties: false
+  required: [greeting]
+  properties:
+    greeting:
+      type: string
+      x-telo-context: { type: object, properties: { name: { type: string } } }
+status: { type: object, properties: { greeting: { type: string } } }

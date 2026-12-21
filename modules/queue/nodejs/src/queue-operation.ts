@@ -8,8 +8,7 @@ import {
   type ResourceContext,
 } from "@telorun/sdk";
 import {
-  isAddressableQueueStore,
-  isQueueStore,
+  resolveQueueStore,
   type AddressableQueueStore,
   type QueueError,
   type QueueSettings,
@@ -56,18 +55,13 @@ export class BoundQueueOperation {
   }
 
   get store(): QueueStore {
-    return this.ctx.resolveRef(
-      this.resource.queue,
-      isQueueStore,
-      () => `${this.describe}: 'queue'`,
-      "Queue.Queue",
-    );
+    return resolveQueueStore(this.ctx, this.resource.queue, () => `${this.describe}: 'queue'`, "Queue.Queue");
   }
 
   get addressableStore(): AddressableQueueStore {
-    return this.ctx.resolveRef(
+    return resolveQueueStore(
+      this.ctx,
       this.resource.queue,
-      isAddressableQueueStore,
       () => `${this.describe}: 'queue'`,
       "Queue.AddressableQueue",
     );

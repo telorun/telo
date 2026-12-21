@@ -2,13 +2,22 @@ import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/
 import { BoundQueueOperation, type OperationResource } from "./queue-operation.js";
 import type { QueueStats } from "./queue-store-contract.js";
 
+interface StatsInput {
+  idPrefix?: string;
+  limit?: number | bigint;
+}
+
 /** Queue.Stats — the store's counts, as it reports them. */
-class QueueStatsOperation implements ResourceInstance<Record<string, never>, QueueStats> {
+class QueueStatsOperation implements ResourceInstance<StatsInput, QueueStats> {
   constructor(private readonly bound: BoundQueueOperation) {}
 
-  async invoke(inputs: Record<string, never>, invokeCtx?: InvokeContext): Promise<QueueStats> {
+  async invoke(inputs: StatsInput, invokeCtx?: InvokeContext): Promise<QueueStats> {
     const store = this.bound.store;
-    const stats = await this.bound.call(() => store.stats(invokeCtx));
+    const request = {
+      ...(inputs.idPrefix === undefined ? {} : { idPrefix: inputs.idPrefix }),
+      ...(inputs.limit === undefined ? {} : { limit: Number(inputs.limit) }),
+    };
+    const stats = await this.bound.call(() => store.stats(request, invokeCtx));
     return {
       pending: stats.pending,
       scheduled: stats.scheduled,

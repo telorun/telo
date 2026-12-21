@@ -1,6 +1,6 @@
 import { PassThrough } from "stream";
 import { describe, expect, it } from "vitest";
-import { readBody } from "../src/http-request-controller.js";
+import { readBody } from "../src/client-send.js";
 
 /**
  * Abandonment: a consumer that stops draining a streamed response aborts the

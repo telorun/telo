@@ -32,6 +32,27 @@ maxTokens: 4096
 | `baseUrl` | string | no (`https://api.anthropic.com/v1`) | The endpoint up to its version segment, or a gateway's. |
 | `timeout` | integer ≥ 1 | no (`600000`) | Milliseconds a call may take. |
 | `headers` | map | no | Headers added to every call. |
+| `proxy` | object or null | no | HTTP proxy every call goes by: `url`, `username`, `password`, `noProxy`, `tls`; see `Http.Client`. Omitted or null, calls go direct. |
+| `tls` | object | no | TLS towards the endpoint: a private CA or a client certificate. |
+
+## Behind a proxy
+
+```yaml
+kind: Anthropic.Client
+metadata: { name: proxied }
+proxy:
+  url: http://proxy.acme.internal:3128
+  username: acme
+  password: !cel "secrets.proxyPassword"
+credential:
+  kind: Http.ApiKeyHeader
+  header: x-api-key
+  key: !cel "secrets.anthropicApiKey"
+```
+
+A proxy that refuses the sign-in (407) or the host (403) is
+`ERR_MODEL_REQUEST_REJECTED`; any other proxy failure is `ERR_MODEL_UNREACHABLE`.
+The message names the proxy.
 
 ## Why the timeout is ten minutes
 

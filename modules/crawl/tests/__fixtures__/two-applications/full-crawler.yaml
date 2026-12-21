@@ -1,0 +1,74 @@
+# A crawler application: it holds the handlers and the secret they use, declares
+# the site `shop` and runs a worker over the store it shares.
+kind: Telo.Application
+metadata: { name: FullCrawler, version: 1.0.0 }
+imports:
+  Crawl: ../../../
+  CrawlSqlite:
+    source: ../../../../crawl-sqlite
+    needs: { store: !ref store }
+variables:
+  dir: { env: CRAWL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
+  siteUrl: { env: SITE_URL, type: string, x-telo-type: Telo.Url }
+secrets: { warehouseKey: { env: WAREHOUSE_KEY, type: string } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref worker
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record: { type: object, required: [title], properties: { title: { type: string } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps:
+      - name: authorized
+        if: !cel "secrets.warehouseKey == ''"
+        then:
+          - { name: refuse, throw: { code: ACME_WAREHOUSE_DENIED, message: The warehouse key is empty. } }
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls: [!cel "variables.siteUrl"]
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps: []
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler
+---
+# The directory of the SQLite file the applications of the test share.
+kind: Telo.DurableDirectory
+metadata: { name: store }
+fields:
+  path: !cel "variables.dir"

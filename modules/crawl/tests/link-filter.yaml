@@ -1,0 +1,298 @@
+kind: Telo.Application
+metadata:
+  name: CrawlLinkFilter
+  version: 1.0.0
+  description: >-
+    A site's link filter judges only the links the cheaper rules keep and no
+    saved decision answers: a URL it answers that was not offered is never
+    enqueued, a recrawl of a server sending no validators calls it for nothing
+    even when the page text changed, a page gaining a link sends only that link,
+    a revision changing only its page types judges nothing again and one
+    changing its inputs judges every link again. A filter that fails leaves its
+    page dead after one call with the handler's write in place.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: calls }
+table: calls
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  instructions: { type: text, nullable: false }
+  links: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: seen }
+table: seen
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+# The home page's version: 2 changes its text, 3 adds a link.
+kind: SQLite.Table
+metadata: { name: versions }
+table: versions
+columns:
+  name: { type: text, primaryKey: true }
+  value: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref calls, !ref seen, !ref versions]
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+# A failed filter is not retried, whatever the crawler's retry allows.
+retry: { attempts: 2, initialDelay: 10ms }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps:
+      - name: insert
+        invoke: !ref write
+        inputs:
+          sql: !sql "INSERT INTO seen (path) VALUES (${{ inputs.page.site.name + ':' + inputs.page.url.path }})"
+linkFilters:
+  # Drops tag pages, and answers a URL it was never offered.
+  noise:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [links, instructions]
+        properties:
+          links: { type: array, items: { $ref: "telo:Crawl/Link" } }
+          instructions: { type: string }
+    steps:
+      - name: record
+        invoke: !ref write
+        inputs:
+          sql: !sql "INSERT INTO calls (instructions, links) VALUES (${{ inputs.instructions }}, ${{ inputs.links.map(l, l.url.path).join(' ') }})"
+    outputs:
+      follow: !cel "inputs.links.filter(l, !l.url.path.startsWith('/tag/')).map(l, string(l.url)) + ['http://elsewhere.example/x']"
+  failing:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [links]
+        properties: { links: { type: array, items: { $ref: "telo:Crawl/Link" } } }
+    steps:
+      - name: record
+        invoke: !ref write
+        inputs: { sql: !sql "INSERT INTO calls (instructions, links) VALUES ('failing', ${{ inputs.links.map(l, l.url.path).join(' ') }})" }
+      - { name: fail, throw: { code: ACME_MODEL_DOWN, message: The model is down. } }
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activate }
+crawler: !ref crawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+# Saves a later revision of `news` and activates it.
+kind: Telo.Sequence
+metadata: { name: revise }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [revision, instructions, pageType, seed]
+    properties:
+      revision: { type: integer }
+      instructions: { type: string }
+      pageType: { type: string }
+      seed: { type: string }
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: !cel "inputs.revision - 1"
+      site:
+        name: news
+        seeds: { urls: [!cel "inputs.seed"] }
+        links: { filter: noise, inputs: { instructions: !cel "inputs.instructions" } }
+        pageTypes:
+          - { name: !cel "inputs.pageType", handler: page }
+  - name: activated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: news, revision: !cel "inputs.revision" }
+---
+kind: Telo.Sequence
+metadata: { name: homeVersion }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [value], properties: { value: { type: integer } } }
+steps:
+  - name: update
+    invoke: !ref write
+    inputs:
+      sql: !sql "INSERT INTO versions (name, value) VALUES ('home', ${{ inputs.value }}) ON CONFLICT (name) DO UPDATE SET value = excluded.value"
+---
+kind: Sql.Query
+metadata: { name: readHome }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      # No validators: every run fetches the page in full.
+      - request: { path: /, method: GET }
+        handler: !ref readHome
+        inputs: { sql: !sql "SELECT value FROM versions WHERE name = 'home'" }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !cel >-
+                  '<html><body><p>version ' + string(result.rows[0].value) + '</p><a href="/a">A</a> <a href="/tag/x">x</a>'
+                  + (result.rows[0].value >= 3 ? ' <a href="/c">C</a>' : '') + '</body></html>'
+      - request: { path: /a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }]
+      - request: { path: /c, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>c</body></html>" } } }]
+      - request: { path: /tag/x, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>tag</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: initial, invoke: !ref homeVersion, inputs: { value: 1 } }
+  - name: created
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: news
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        links: { filter: noise, inputs: { instructions: v1 } }
+        pageTypes: [{ name: page, handler: page }]
+  - name: first
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: news, revision: 1 }
+  - { name: run1, invoke: !ref crawl, inputs: { name: news } }
+  - { name: changedText, invoke: !ref homeVersion, inputs: { value: 2 } }
+  - { name: run2, invoke: !ref crawl, inputs: { name: news } }
+  - { name: gainedLink, invoke: !ref homeVersion, inputs: { value: 3 } }
+  - { name: run3, invoke: !ref crawl, inputs: { name: news } }
+  - name: pageTypesEdited
+    invoke: !ref revise
+    inputs: { revision: 2, instructions: v1, pageType: article, seed: !interpolate "http://127.0.0.1:${{ ports.http }}/" }
+  - { name: run4, invoke: !ref crawl, inputs: { name: news } }
+  - name: inputsEdited
+    invoke: !ref revise
+    inputs: { revision: 3, instructions: v2, pageType: article, seed: !interpolate "http://127.0.0.1:${{ ports.http }}/" }
+  - { name: run5, invoke: !ref crawl, inputs: { name: news } }
+  - name: brokenSaved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: broken
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        links: { filter: failing }
+        pageTypes: [{ name: page, handler: page }]
+  - name: brokenActivated
+    invoke: !ref activate
+    inputs: { actor: { kind: user, id: ada }, name: broken, revision: 1 }
+  - { name: brokenRun, invoke: !ref crawl, inputs: { name: broken } }
+  - name: brokenRecord
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: broken, run: !cel "steps.brokenRun.result.run" }
+  - name: callsMade
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT instructions, links FROM calls ORDER BY id" }
+  - name: pagesSeen
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path, CAST(count(*) AS INTEGER) AS times FROM seen GROUP BY path ORDER BY path" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.callsMade.result.rows"
+        runs: !cel >-
+          [steps.run1.result, steps.run2.result, steps.run3.result, steps.run4.result, steps.run5.result]
+            .map(r, [r.handled, r.filterCalls, r.filterCacheHits, r.linksFollowed])
+        seen: !cel "steps.pagesSeen.result.rows"
+        broken: !cel "[steps.brokenRun.result.handled, steps.brokenRun.result.failed, steps.brokenRun.result.filterCalls]"
+        brokenFailure: !cel "steps.brokenRecord.result.failures.map(f, [f.code, f.causeCode, f.pages, f.examples.map(e, e.url.endsWith('/'))])"
+      expected:
+        # Offered once each, the URL it answered beyond them never enqueued.
+        calls:
+          - { instructions: v1, links: /a /tag/x }
+          - { instructions: v1, links: /c }
+          - { instructions: v2, links: /a /tag/x /c }
+          - { instructions: failing, links: /a /tag/x /c }
+        # handled, filterCalls, filterCacheHits, linksFollowed
+        runs:
+          - [2, 1, 0, 1]
+          - [2, 0, 2, 1]
+          - [3, 1, 2, 2]
+          - [3, 0, 3, 2]
+          - [3, 1, 0, 2]
+        # The failed filter's page keeps its handler's write; the next run would write it again.
+        seen:
+          - { path: "broken:/", times: 1 }
+          - { path: "news:/", times: 5 }
+          - { path: "news:/a", times: 5 }
+          - { path: "news:/c", times: 3 }
+        broken: [0, 1, 1]
+        brokenFailure: [[ERR_CRAWL_LINK_FILTER_FAILED, ACME_MODEL_DOWN, 1, [true]]]
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

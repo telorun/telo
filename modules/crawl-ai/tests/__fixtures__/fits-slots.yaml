@@ -1,0 +1,54 @@
+# A proposer and a filter held by the crawler's slots, and a declared site naming the filter.
+kind: Telo.Application
+metadata: { name: CrawlAiFitsSlots, version: 1.0.0 }
+imports:
+  Crawl: ../../../crawl
+  Stack: ../../../crawl/tests/__fixtures__/memory-stack
+  CrawlAi: ../../
+  OpenAI: ../../../openai
+  Http: ../../../http-client
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: OpenAI.ChatModel
+metadata: { name: model }
+model: gpt-test
+request:
+  kind: Http.Request
+  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:1/v1" }
+---
+kind: CrawlAi.SiteProposer
+metadata: { name: proposer }
+model: !ref model
+---
+kind: CrawlAi.LinkFilter
+metadata: { name: filter }
+model: !ref model
+retry: { attempts: 1 }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+proposers: { ai: !ref proposer }
+linkFilters: { ai: !ref filter }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+links:
+  filter: !ref filter
+  inputs: { instructions: Follow articles and section fronts. }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

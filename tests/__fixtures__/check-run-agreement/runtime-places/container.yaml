@@ -1,0 +1,19 @@
+# An expression written above a per-occasion field is evaluated when the
+# resource is created: its result fills the field with plain data.
+kind: Telo.Application
+metadata: { name: RuntimePlacesContainer, version: 1.0.0 }
+imports: { Acme: ./kinds, Assert: ../../../../modules/assert }
+targets: [!ref check]
+---
+kind: Acme.Hook
+metadata: { name: hook }
+onFailure: !cel "{'label': 'a', 'text': 'b'}"
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - name: received
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.hook.status"
+      expected: { label: a, text: b }

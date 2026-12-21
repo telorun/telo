@@ -42,11 +42,13 @@ import {
   type CoReferrer,
   type PrepareDeclarationOptions,
   type PreparedDeclarationResult,
+  type ReferenceContract,
   refSentinelTarget,
   parseCanonicalTypeSchemaId,
   parseTeloTypeRef,
   canonicalTypeSchemaId,
   type CelTimestamp,
+  type PlainEncodedSource,
 } from "@telorun/sdk";
 import type {
   ApplicationTranslations,
@@ -140,7 +142,8 @@ import { stampRuleCallNames } from "./type-rule-condition.js";
 import { policyFingerprint } from "./runtime-registry.js";
 import { KernelRuntimeSeam } from "./runtime-seam.js";
 import { describeValue, SchemaValidator } from "./schema-validator.js";
-import { schemaRefusalData } from "./schema-value-issues.js";
+import { inboundRefusalData } from "./schema-value-issues.js";
+import { readTextEncoded } from "./text-encoded-values.js";
 import { withHolderInputs } from "./holder-inputs.js";
 import { acceptsBy, buildMembersValues, membersEntryText, membersIssues } from "./members-values.js";
 import type { LateTexts } from "./text-records.js";
@@ -366,7 +369,11 @@ export class ResourceContextImpl implements ResourceContext {
     return this.validator.compile(schema, { persist: false });
   }
 
-  readPlainEncoded(value: unknown, written: Record<string, any>, options?: { validated?: boolean }): unknown {
+  readPlainEncoded(
+    value: unknown,
+    written: Record<string, any>,
+    options?: { validated?: boolean; from?: PlainEncodedSource },
+  ): unknown {
     const schemaForRef = (ref: string) =>
       (this.validator.getSchema(ref) as Record<string, any> | undefined) ??
       this.kernel.getAnalysisRegistry().schemaForId(ref);
@@ -375,15 +382,27 @@ export class ResourceContextImpl implements ResourceContext {
       // A named shape is referenced as its writer wrote it, so it is read in
       // this resource's module scope — a template body's in its defining module's.
       const canonical = this.analysisView.canonicalSchemaIn(written, this.metadata);
+      const plain = plainSchemaWithShapes(canonical, schemaForRef);
       reading = {
         schema: canonical,
-        decodes: plainSchemaWithShapes(canonical, schemaForRef).decodes,
+        plain: plain.schema,
+        plainShapes: plain.shapes,
+        decodes: plain.decodes,
         members: reachesMembersSlot(canonical, schemaForRef),
         scalars: declaredScalarPaths(canonical, schemaForRef),
       };
       this.plainReadings.set(written, reading);
     }
     const { schema } = reading;
+    if (options?.from !== undefined && options.from !== "json" && options.from !== "text") {
+      throw new RuntimeError("ERR_INVALID_VALUE", `readPlainEncoded: 'from' must be "json" or "text", not ${JSON.stringify(options.from)}.`);
+    }
+    // Text is read as the plain schema says the client wrote it — the schema a
+    // reader outside Telo is given — before anything is decoded or judged.
+    if (options?.from === "text") {
+      const shapes = reading.plainShapes;
+      value = readTextEncoded(value, reading.plain, (id) => shapes[id] ?? schemaForRef(id));
+    }
     // Nothing to decode: the text already IS the value, and the transport has
     // validated it against this schema, so only the declared scalars move.
     if (!reading.decodes && options?.validated !== false) return normalizeDeclaredScalars(value, reading.scalars);
@@ -409,7 +428,7 @@ export class ResourceContextImpl implements ResourceContext {
       // Where in the value each refusal is and what it violated, in the issue
       // vocabulary, so a transport can point its caller at the field rather than
       // at the whole payload. The prose stays in the message.
-      throw new InvokeError(ERR_INPUT_INVALID, error.message, schemaRefusalData(error), { cause: error });
+      throw new InvokeError(ERR_INPUT_INVALID, error.message, inboundRefusalData(error), { cause: error });
     }
     return normalizeDeclaredScalars(decoded, reading.scalars);
   }
@@ -418,6 +437,8 @@ export class ResourceContextImpl implements ResourceContext {
     object,
     {
       schema: Record<string, any>;
+      plain: Record<string, any>;
+      plainShapes: Readonly<Record<string, Record<string, unknown>>>;
       decodes: boolean;
       members: boolean;
       scalars: readonly DeclaredScalarPath[];
@@ -1197,6 +1218,21 @@ export class ResourceContextImpl implements ResourceContext {
       },
       text,
       options,
+    );
+  }
+
+  resolveContract(pointer: string): ReferenceContract {
+    const label = `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`;
+    const manifest = this.#manifest;
+    if (!manifest) {
+      throw new RuntimeError(
+        "ERR_RESOURCE_IDENTITY_UNBOUND",
+        `[${this.metadata.name}] reference contracts are unavailable inside create() — they are read from init() on`,
+      );
+    }
+    return this.kernel.resolveReferenceContract(
+      { label, context: this.owningContext, declaration: manifest as unknown as ResourceManifest },
+      pointer,
     );
   }
 

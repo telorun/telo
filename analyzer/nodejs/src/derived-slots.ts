@@ -119,20 +119,22 @@ export interface SlotHolderInputs {
   readonly inputType?: Record<string, any>;
   /** The slot's `passes`: members the holder passes from its own data. */
   readonly passes?: Record<string, unknown>;
-  /** The members a sibling slot's `outputTo` fills with its target's output. */
+  /** The members a sibling slot's `outputTo` fills with its target's output,
+   *  where that sibling holds a value. */
   readonly fed: readonly FedMember[];
   /** The concrete path of the reference slot. */
   readonly slotPath: string;
 }
 
 /** What the holder of `site`'s slot passes its target itself, or undefined for
- *  a slot declaring no `inputType` that no sibling's `outputTo` feeds. */
+ *  a slot declaring no `inputType` that no sibling holding a value feeds
+ *  through its `outputTo`. */
 export function slotHolderInputs(site: ReachSite): SlotHolderInputs | undefined {
   if (site.refs.length === 0) return undefined;
   const { inputType, passes } = siteRefEntry(site);
   const fed: FedMember[] = [];
   for (const ref of site.refs) {
-    for (const each of fedMembers(ref)) {
+    for (const each of fedMembers(ref, site.holder)) {
       if (!fed.some((known) => known.member === each.member && known.from === each.from)) fed.push(each);
     }
   }

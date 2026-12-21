@@ -34,9 +34,11 @@ import {
   type ReachSite,
   type NamedShapeLookup,
   type EffectiveKind,
+  type ResolvedReference,
   type TemplateDispatchKey,
 } from "@telorun/analyzer";
 import {
+  canonicalTypeSchemaId,
   hostValueOf,
   isCompiledValue,
   RuntimeError,
@@ -499,6 +501,19 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
        * Still empty when the name reaches nothing — that is a genuinely
        * unresolved reference, and the errors that own it report it.
        */
+      /** A reference to a named shape carries its declaring module's canonical
+       *  id beside it, as normalization stamps one at a top-level slot. */
+      const withShapeId = (reference: ResolvedReference, declaration: ResourceManifest | undefined): ResolvedReference => {
+        const module = declaration?.metadata?.module;
+        const kind = declaration?.kind;
+        if (typeof module !== "string" || typeof kind !== "string") return reference;
+        const def =
+          definingContext.getDefinition?.(definingContext.kindResolver?.(kind) ?? kind) ??
+          definingContext.getDefinition?.(kind);
+        if (!def || refPositions.effectiveKindOf(def)?.role !== "Telo.Type") return reference;
+        return { ...reference, $ref: canonicalTypeSchemaId(module, reference.name) } as ResolvedReference;
+      };
+
       const refKind = (name: string, alias?: string): string =>
         siblingKinds.get(name) ??
         ((definingContext.resolveDeclaredManifest?.(name, alias)?.kind as string | undefined) ??
@@ -578,9 +593,11 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         }
         if (isRefSentinel(value)) {
           const { name, alias } = refSentinelTarget(value)!;
-          return alias !== undefined
-            ? resolvedReference(refKind(name, alias), name, alias)
-            : resolvedReference(refKind(name), name);
+          const reference =
+            alias !== undefined
+              ? resolvedReference(refKind(name, alias), name, alias)
+              : resolvedReference(refKind(name), name);
+          return withShapeId(reference, definingContext.resolveDeclaredManifest?.(name, alias));
         }
         if (Array.isArray(value)) {
           return value.map((item, i) =>

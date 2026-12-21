@@ -1,0 +1,4 @@
+units:
+  modules/i18n: Added
+body: I18n.translateRecord(record, lang?, values?) translates and formats a text record
+  received at run time, such as a failure's displayMessage.

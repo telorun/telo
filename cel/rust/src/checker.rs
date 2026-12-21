@@ -277,6 +277,10 @@ impl MacroHost for Checker<'_, '_> {
         self.read_edge(container, &EdgeKey::member(key));
     }
 
+    fn record_member_value(&mut self, record: &RecordType) -> CelType {
+        self.computed_member_type(record, None)
+    }
+
     fn node_at(&self, node: &CelNode) -> Option<SchemaNodeAt> {
         self.nodes.as_ref()?.at(node_key(node))
     }
@@ -939,11 +943,13 @@ impl<'a> Checker<'a, '_> {
                 stack.push(Cont::Macro(at));
                 Step::Eval(node, false)
             }
-            MacroStep::TypeOfBinding(node, name, ty, bound, proofs, at) => {
+            MacroStep::TypeOfBinding(node, bindings, proofs, at) => {
                 stack.push(Cont::Macro(at));
-                self.scopes.entry(name).or_default().push((ty, bound));
-                let suspended = self.suspend_proofs(name);
-                stack.push(Cont::Unbind(name, suspended));
+                for binding in bindings {
+                    self.scopes.entry(binding.name).or_default().push((binding.ty, binding.node));
+                    let suspended = self.suspend_proofs(binding.name);
+                    stack.push(Cont::Unbind(binding.name, suspended));
+                }
                 self.prove(proofs, stack);
                 Step::Eval(node, false)
             }

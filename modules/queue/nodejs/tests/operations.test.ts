@@ -9,8 +9,14 @@ import { describe, expect, it } from "vitest";
 import * as Enqueue from "../src/enqueue-controller.js";
 import * as EnqueueMany from "../src/enqueue-many-controller.js";
 import * as List from "../src/list-controller.js";
+import { idPrefixEnd } from "../src/message-id.js";
 import { bodyDigest, encodeMessageBody, parseMessageBody } from "../src/message-envelope.js";
-import type { EnqueueOutcome, EnqueueRequest, ListRequest } from "../src/queue-store-contract.js";
+import {
+  resolveQueueStore,
+  type EnqueueOutcome,
+  type EnqueueRequest,
+  type ListRequest,
+} from "../src/queue-store-contract.js";
 
 const invocation = { cancellation: {} } as unknown as InvokeContext;
 
@@ -31,6 +37,7 @@ function store(answers: EnqueueOutcome[] | Error = []) {
   const batches: EnqueueRequest[][] = [];
   const lists: ListRequest[] = [];
   const queue = {
+    abi: () => "queue_store-1",
     settings: () => ({ messageType: { type: "object" }, maxMessageBytes: 64 }),
     async enqueue(items: EnqueueRequest[]) {
       batches.push(items);
@@ -43,6 +50,7 @@ function store(answers: EnqueueOutcome[] | Error = []) {
     release: async () => ({ status: "settled" }),
     kill: async () => ({ status: "settled" }),
     stats: async () => ({}),
+    hasWork: async () => false,
     get: async () => ({ status: "absent" }),
     async list(request: ListRequest) {
       lists.push(request);
@@ -64,6 +72,47 @@ describe("the message body", () => {
     expect(body).toBe('{"a":{"x":"2026-01-02T03:04:05Z","y":1},"b":9007199254740993}');
     expect(encodeMessageBody({ a: { x: at, y: 1 }, b: wide })).toBe(body);
     expect(parseMessageBody(body)).toEqual({ a: { x: "2026-01-02T03:04:05Z", y: 1 }, b: wide });
+  });
+});
+
+describe("the end of an id prefix", () => {
+  it("is the next code point, stepping over surrogates and carrying past the last one", () => {
+    expect(idPrefixEnd("acme/")).toBe("acme0");
+    expect(idPrefixEnd("a\u{d7ff}")).toBe("a\u{e000}");
+    expect(idPrefixEnd("a\u{10000}")).toBe("a\u{10001}");
+    expect(idPrefixEnd("a\u{10ffff}")).toBe("b");
+    expect(idPrefixEnd("\u{10ffff}\u{10ffff}")).toBeUndefined();
+  });
+});
+
+describe("the queue store reader", () => {
+  const read = (candidate: unknown) =>
+    resolveQueueStore(context(), candidate, () => "Queue.Stats \"op\": 'queue'", "Queue.AddressableQueue");
+
+  it("refuses a method-complete store with no abi()", () => {
+    const { abi, ...unversioned } = store().queue;
+    expect(abi()).toBe("queue_store-1");
+    expect(() => read(unversioned)).toThrow(
+      expect.objectContaining({
+        code: "ERR_QUEUE_STORE_ABI_UNSUPPORTED",
+        data: { abi: null, supported: ["queue_store-1"] },
+      }),
+    );
+  });
+
+  it("refuses a store answering another generation", () => {
+    const other = { ...store().queue, abi: () => "queue_store-2" };
+    expect(() => read(other)).toThrow(
+      expect.objectContaining({
+        code: "ERR_QUEUE_STORE_ABI_UNSUPPORTED",
+        data: { abi: "queue_store-2", supported: ["queue_store-1"] },
+      }),
+    );
+  });
+
+  it("returns a store answering queue_store-1", () => {
+    const { queue } = store();
+    expect(read(queue)).toBe(queue);
   });
 });
 
@@ -176,5 +225,18 @@ describe("Queue.List", () => {
     await expect(op.invoke({ state: "pending", cursor: first.next }, invocation)).rejects.toMatchObject({
       code: "ERR_QUEUE_CURSOR_INVALID",
     });
+  });
+
+  it("binds a cursor to the id prefix it was listed under", async () => {
+    const { queue, lists } = store();
+    const op = await List.create(resource(queue), context());
+    const scoped = await op.invoke({ state: "dead", idPrefix: "a/" }, invocation);
+    await op.invoke({ state: "dead", idPrefix: "a/", cursor: scoped.next }, invocation);
+    expect(lists[1]).toEqual({ state: "dead", limit: 100, after: "tail-1", idPrefix: "a/" });
+    for (const idPrefix of ["b/", undefined]) {
+      await expect(
+        op.invoke({ state: "dead", idPrefix, cursor: scoped.next }, invocation),
+      ).rejects.toMatchObject({ code: "ERR_QUEUE_CURSOR_INVALID" });
+    }
   });
 });

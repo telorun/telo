@@ -12,12 +12,13 @@ import {
 } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DecodedMessage } from "../src/queue-operation.js";
-import type {
-  ClaimedMessage,
-  QueueError,
-  QueueSettings,
-  QueueStore,
-  ReleaseRequest,
+import {
+  QUEUE_STORE_ABI,
+  type ClaimedMessage,
+  type QueueError,
+  type QueueSettings,
+  type QueueStore,
+  type ReleaseRequest,
 } from "../src/queue-store-contract.js";
 import { durationOfMs, SHUTDOWN_CANCEL_GRACE_MS, WorkerLoop, type Delivery, type WorkerHost, type WorkerPolicy } from "../src/worker-loop.js";
 
@@ -34,6 +35,10 @@ class FakeStore implements QueueStore {
   renewalsAfter: "held" | "throw" | "hang" = "held";
 
   constructor(private queue: ClaimedMessage[]) {}
+
+  abi() {
+    return QUEUE_STORE_ABI;
+  }
 
   settings(): QueueSettings {
     return { messageType: { type: "object" }, maxMessageBytes: 1024 };
@@ -504,7 +509,7 @@ describe("Queue.Drain", () => {
   it("drains once the queue is processed and the store holds no work, counting outcomes", async () => {
     const store = new FakeStore([claimed(), claimed({ id: "m2", claim: "c2" })]);
     const { host: h } = host(store);
-    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, { untilEmpty: true });
     loops.push(loop);
     loop.start();
     await loop.drained;
@@ -516,7 +521,7 @@ describe("Queue.Drain", () => {
     const store = new FakeStore([]);
     store.hasWorkAnswers = [true, true, false];
     const { host: h } = host(store);
-    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, { untilEmpty: true });
     loops.push(loop);
     loop.start();
     await loop.drained;
@@ -529,7 +534,7 @@ describe("Queue.Drain", () => {
       const store = new FakeStore([]);
       store.hasWorkAnswers = [...Array(40).fill(true), false];
       const { host: h, recorded } = host(store);
-      const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+      const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, { untilEmpty: true });
       loops.push(loop);
       loop.start();
       await vi.advanceTimersByTimeAsync(120_000);

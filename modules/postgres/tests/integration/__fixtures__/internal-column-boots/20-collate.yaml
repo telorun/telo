@@ -1,0 +1,91 @@
+kind: Telo.Application
+metadata:
+  name: PgInternalColumnBoots
+  version: 1.0.0
+  description: |
+    Boot 3 — a column already holding rows, and led by a unique index, is given a
+    collation: it is altered in place.
+imports:
+  Sql: ../../../../../sql
+  Postgres: ../../../../
+  Run: ../../../../../run
+  Assert: ../../../../../assert
+variables:
+  dbHost: { env: DB_HOST, type: string }
+  dbPort: { env: DB_PORT, type: integer }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: postgres
+      password: postgres
+      path: /postgres
+---
+kind: Postgres.Table
+metadata: { name: documents }
+table: documents
+columns: { slug: { type: text, nullable: false }, title: { type: text } }
+internalColumns:
+  row_id: { type: text, primaryKey: true, defaultExpression: "gen_random_uuid()::text" }
+  layer: { type: text, nullable: false, default: base, collation: C }
+  retired_at: { type: timestamptz }
+indexes:
+  documents_layer_slug: { columns: [layer, slug], unique: true, where: "retired_at IS NULL" }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+schema: telo_pg_internal_columns
+version: !cel "module.version"
+tables: [!ref documents, !ref control]
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Assert.Equals
+metadata: { name: check }
+---
+# No row contract: every column is the table's own.
+kind: Postgres.Table
+metadata: { name: control }
+table: control
+columns: {}
+internalColumns:
+  name: { type: text, primaryKey: true }
+  head_revision: { type: integer, nullable: false, default: 0 }
+---
+kind: Run.Sequence
+metadata: { name: test }
+steps:
+  - name: collations
+    invoke: !ref read
+    inputs:
+      sql: >-
+        SELECT column_name, collation_name FROM information_schema.columns
+        WHERE table_schema = 'telo_pg_internal_columns' AND table_name = 'documents'
+        AND column_name IN ('layer', 'slug') ORDER BY column_name
+  - name: assertCollations
+    invoke: !ref check
+    inputs:
+      actual: !cel "steps.collations.result.rows"
+      expected:
+        - { column_name: layer, collation_name: C }
+        - { column_name: slug, collation_name: null }
+  - name: row
+    invoke: !ref read
+    inputs: { sql: "SELECT slug, title, layer FROM telo_pg_internal_columns.documents" }
+  - name: assertRowIntact
+    invoke: !ref check
+    inputs:
+      actual: !cel "steps.row.result.rows"
+      expected: [{ slug: intro, title: Introduction, layer: base }]

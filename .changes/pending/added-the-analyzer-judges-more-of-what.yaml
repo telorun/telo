@@ -1,0 +1,20 @@
+units:
+  analyzer: Added
+body: >-
+  The analyzer judges more of what a manifest says without running it.
+
+  - x-telo-known-values accepts a value assignable to the declared kind, not only the
+  exact kind.
+
+  - x-telo-ref outputTo refines a list item and a fed member of the target.
+
+  - Schema projection follows named shapes, and x-telo-synthesized-schema takes a
+  mergePatch operator.
+
+  - x-telo-eval: runtime marks cover exactly their subtree: a sibling reading a runtime
+  region binding at a compile site is now CEL_UNKNOWN_IDENTIFIER, so mark it runtime;
+  ERR_RUNTIME_EVAL_WITHOUT_INVOKE is removed.
+
+  - An inline invoke step is accepted in the root Application's targets:.
+
+  - CEL macros are known to the checker with two-variable forms.

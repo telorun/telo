@@ -26,11 +26,7 @@ messages:
   valueCount: "{$label} ({$count})"
   valueMember: "{$name}: {$value}"
   valueSeparator: ", "
-  valueMore:
-    plural: count
-    cases:
-      one: "+{$count} meer"
-      other: "+{$count} meer"
+  valueMore: { plural: count, cases: { one: "+{$count} meer", other: "+{$count} meer" } }
   yes: Ja
   no: Nee
   none: Geen
@@ -244,6 +240,10 @@ messages:
   removeEntry: "Item verwijderen"
   duplicateKey: "Een ander item heeft deze sleutel"
   emptyKey: "Een sleutel is vereist"
+  moveEntryUp: "Omhoog verplaatsen"
+  moveEntryDown: "Omlaag verplaatsen"
+  entryNumbered: "Item {$number}"
+  entryKeyed: "Item {$key}"
   fileChoose: "Bestand kiezen"
   fileChooseMultiple: "Bestanden kiezen"
   fileDrop: "Zet het bestand hier neer"

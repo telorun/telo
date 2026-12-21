@@ -45,10 +45,10 @@ imports:
 | [`Queue.Enqueue`](docs/operations.md#queueenqueue) | Add one message. `{ message, id?, after? }` → `{ id, enqueued }`. |
 | [`Queue.EnqueueMany`](docs/operations.md#queueenqueuemany) | Add up to 1000 messages in one round trip. `{ messages }` → `{ messages: [{ id, enqueued }] }`. |
 | [`Queue.Worker`](docs/delivery.md) | A Service: claims messages and runs a handler for each. |
-| [`Queue.Drain`](docs/delivery.md#draining-a-queue) | A task: processes a queue with the worker's delivery rules until nothing is pending, scheduled or running, then returns. |
-| [`Queue.Stats`](docs/operations.md#queuestats) | Counts per state and the oldest pending message's age. |
+| [`Queue.Drain`](docs/delivery.md#draining-a-queue) | An operation: processes a queue with the worker's delivery rules until nothing is pending, scheduled or running, then returns. `{ idPrefix? }` scopes it to ids with a prefix; it answers `{ completed, deferred, retried, dead }`. |
+| [`Queue.Stats`](docs/operations.md#queuestats) | Counts per state and the oldest pending message's age. `{ idPrefix?, limit? }`. |
 | [`Queue.Status`](docs/operations.md#queuestatus) | One message by id (addressable). |
-| [`Queue.List`](docs/operations.md#queuelist) | A page of messages in one state (addressable). |
+| [`Queue.List`](docs/operations.md#queuelist) | A page of messages in one state, optionally under an id prefix (addressable). |
 | [`Queue.Cancel`](docs/operations.md#queuecancel) | Cancel a message by id (addressable). |
 | [`Queue.Requeue`](docs/operations.md#queuerequeue) | Bring a dead message back (addressable). |
 | `Queue.Consumer` | Named shape: the delivery rules `Queue.Worker` and `Queue.Drain` share. |
@@ -113,4 +113,7 @@ A step enqueues with `invoke: !ref enqueueOrder` and
   system only when your transaction commits.
 - [Receiving webhooks](docs/receiving-webhooks.md) — acknowledging a provider's
   event once it is stored, deduplicated by its id.
-- [Store contract](docs/store-contract.md) — what a backend implements.
+- [Store contract](docs/store-contract.md) — what a backend implements. Every
+  store answers the contract generation it implements (`abi()`, today
+  `queue_store-1`); a backend of another generation is refused at its first use
+  with `ERR_QUEUE_STORE_ABI_UNSUPPORTED`.

@@ -1,0 +1,99 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiPaging
+  version: 1.0.0
+  description: >-
+    The site list a page at a time: with 30 sites, a first page of 25 answers
+    25 rows, a total of 30 and a cursor whose page holds the other 5; `name.in`
+    lists only the sites it names, and a cursor of another list is a 400.
+imports:
+  CrawlUi: ../
+  Crawl: ../../crawl
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref stateDir }
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-paging-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api/crawl"
+throwOnHttpError: false
+# A hang guard, not a timing expectation: saving a site judges its definition,
+# which takes seconds on a loaded runner, past the client's 10 s default.
+timeout: 120000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api/crawl, mount: !ref crawlApi, authentication: { anonymous: allow } }]
+targets: [!ref server]
+steps:
+  - { name: at, value: 0 }
+  - name: create
+    while: !cel "steps.at.result < 30"
+    do:
+      - name: created
+        invoke: !ref call
+        inputs:
+          url: /sites
+          method: POST
+          headers: { content-type: application/json }
+          body:
+            name: !interpolate "site${{ steps.at.result < 10 ? '0' : '' }}${{ steps.at.result }}"
+            seeds: { urls: ["https://acme.example/"] }
+      - { name: at, value: !cel "steps.at.result + 1" }
+  - { name: first, invoke: !ref call, inputs: { url: "/sites?limit=25" } }
+  - { name: second, invoke: !ref call, inputs: { url: !interpolate "/sites?limit=25&cursor=${{ steps.first.result.body.next }}" } }
+  - { name: named, invoke: !ref call, inputs: { url: "/sites?name.in=site03&name.in=site17" } }
+  - { name: foreign, invoke: !ref call, inputs: { url: !interpolate "/revisions?site=site00&cursor=${{ steps.first.result.body.next }}" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "[steps.first.result.status, size(steps.first.result.body.rows), steps.first.result.body.total, steps.first.result.body.rows[0].name]"
+        second: !cel "[size(steps.second.result.body.rows), steps.second.result.body.rows.map(r, r.name), steps.second.result.body.next]"
+        named: !cel "[steps.named.result.body.rows.map(r, r.name), steps.named.result.body.total]"
+        foreign: !cel "[steps.foreign.result.status, steps.foreign.result.body.code, steps.foreign.result.body.detail]"
+      expected:
+        first: [200, 25, 30, site00]
+        second: [5, [site25, site26, site27, site28, site29], null]
+        named: [[site03, site17], 2]
+        foreign: [400, ERR_CRAWL_CURSOR_INVALID, This page cursor does not belong to this list or its filters. Read the list again from its first page.]

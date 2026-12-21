@@ -117,6 +117,10 @@ export const postgresDialect: SqlDialect = {
   isUniqueViolation(err) {
     return (err as { code?: unknown } | null | undefined)?.code === "23505";
   },
+  // SQLSTATE 42P01, undefined_table.
+  isMissingTable(err) {
+    return (err as { code?: unknown } | null | undefined)?.code === "42P01";
+  },
 };
 
 /**

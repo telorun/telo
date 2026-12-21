@@ -79,13 +79,13 @@ export function celMapFromEntries(flat: readonly CelValue[], range?: SourceRange
     const before = entries.size;
     entries.set(identity, { key, value });
     if (entries.size === before) {
-      return celError("duplicate_map_key", `the key ${describeKey(key)} is written twice`, range);
+      return celError("duplicate_map_key", `the key ${describeMapKey(key)} is written twice`, range);
     }
   }
   return celMapOf(entries);
 }
 
-function describeKey(key: CelValue): string {
+export function describeMapKey(key: CelValue): string {
   if (typeof key === "string") return JSON.stringify(key);
   if (isCelUint(key)) return `${key.value}u`;
   return String(key);

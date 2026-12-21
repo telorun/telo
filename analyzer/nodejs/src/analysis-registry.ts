@@ -214,6 +214,7 @@ export class AnalysisRegistry {
           this.aliasesByModule,
           rootModules,
         ),
+        () => expanded,
       );
       return folded(named.moduleName, named.typeName);
     };

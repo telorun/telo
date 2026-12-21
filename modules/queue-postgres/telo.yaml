@@ -65,7 +65,8 @@ base:
   internalColumns:
     seq: { type: bigint, primaryKey: true, identity: always }
     queue_name: { type: text, nullable: false }
-    message_id: { type: text, nullable: false }
+    # Binary order, so an id prefix is one range of the index.
+    message_id: { type: text, nullable: false, collation: C }
     group_key: { type: text }
     state: { type: text, nullable: false }
     body: { type: text, nullable: false }
@@ -85,7 +86,8 @@ base:
     traceparent: { type: text }
     tracestate: { type: text }
   # Ids are unique per queue; listings and counts read one state in enqueue
-  # order; a claim reads the claimable range of one state by the instant it is
+  # order, and a scope by id prefix one state's range of ids; a claim reads the
+  # claimable range of one state by the instant it is
   # due (`visible_at`, `lease_until`), and an idle claim the first entry beyond
   # now; a group's oldest unsettled message and a group's held message are found
   # among unsettled and running rows alone, so the settled messages kept for
@@ -97,6 +99,8 @@ base:
         { 'columns': ['queue_name', 'message_id'], 'unique': true },
       'queue_' + self.table + '_state':
         { 'columns': ['queue_name', 'state', 'seq'] },
+      'queue_' + self.table + '_state_id':
+        { 'columns': ['queue_name', 'state', 'message_id'] },
       'queue_' + self.table + '_visible':
         { 'columns': ['queue_name', 'state', 'visible_at', 'seq'] },
       'queue_' + self.table + '_lease':

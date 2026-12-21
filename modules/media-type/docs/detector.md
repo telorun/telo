@@ -40,8 +40,8 @@ each side starts with a letter or digit, continues with letters, digits and
 ## The recognised set
 
 The set is closed and is data: `media-types.json` at the module root. A type is
-either proven by a signature in its own leading bytes, or built on a container
-whose signature vouches for it.
+proven by a signature in its own leading bytes; one built on a container (the
+Office types, on ZIP) is also vouched for by the container's signature.
 
 | Media type | Proven by |
 | --- | --- |
@@ -59,9 +59,13 @@ whose signature vouches for it.
 | `video/quicktime` | `ftyp` at byte 4 and the brand `qt  ` at byte 8 |
 | `video/webm` | the EBML magic `1A 45 DF A3` at byte 0 and the DocType `webm` (`42 82 84 77 65 62 6D`) within bytes 4–64 |
 | `video/mp4` | `ftyp` at byte 4 and the brand `isom`, `iso2`, `iso4`, `iso5`, `iso6`, `mp41`, `mp42`, `avc1`, `M4V ` or `dash` at byte 8 |
-| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (`.docx`) | its container, `application/zip` |
-| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`.xlsx`) | its container, `application/zip` |
-| `application/vnd.openxmlformats-officedocument.presentationml.presentation` (`.pptx`) | its container, `application/zip` |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` (`.docx`) | a ZIP archive whose leading entries include `[Content_Types].xml` and one under `word/` |
+| `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`.xlsx`) | the same, with an entry under `xl/` |
+| `application/vnd.openxmlformats-officedocument.presentationml.presentation` (`.pptx`) | the same, with an entry under `ppt/` |
+| `application/vnd.oasis.opendocument.text` (`.odt`) | a ZIP archive whose first entry, `mimetype`, holds exactly that type |
+| `application/vnd.oasis.opendocument.spreadsheet` (`.ods`) | the same |
+| `application/vnd.oasis.opendocument.presentation` (`.odp`) | the same |
+| `application/vnd.oasis.opendocument.graphics` (`.odg`) | the same |
 
 A signature is a list of byte runs that must all hold, and a run is placed
 either at one `offset` or, when its position varies, anywhere `within`
@@ -78,10 +82,15 @@ never reported as video. The same goes for a Matroska file, whose EBML magic is
 WebM's but whose DocType is not: it stays as declared. There is no signature for
 `text/*`; a text upload keeps the declared type.
 
-**A container-based type is vouched for only as far as its container.** A file
-declared as a `.docx` whose bytes are a ZIP archive is reported as that `.docx`
-type, not mislabelled — and so is any other ZIP archive declared the same way.
-Nothing looks inside the archive. With no `declared`, such a file is
+**ZIP entries are read from the start of the archive.** The local file headers
+are walked from the first byte, as far as the 4,096-byte window reaches; the
+walk ends at an entry written without its size (general-purpose flag bit 3, as
+a writer streaming its output does), since the next one cannot be located.
+
+**Where the proof is out of reach, the container vouches.** An Office file whose
+telling entry lies past the window or behind such an entry is, declared with its
+Office type, reported as that type and not mislabelled — and so is any other ZIP
+archive declared the same way. With a generic declaration or none, it is
 `application/zip`, because that is all the bytes prove.
 
 ## The rule
@@ -91,6 +100,7 @@ Nothing looks inside the archive. With no `declared`, such a file is
 | absent, `application/octet-stream`, or not a media type | a type P | P | `false` |
 | absent, `application/octet-stream`, or not a media type | nothing | `application/octet-stream` | `false` |
 | D | D, or the container D is built on | D | `false` |
+| D | a type P built on D | P | `false` |
 | D | another type P | P | `true` |
 | D, a type in the set | nothing | `application/octet-stream` | `true` |
 | D, a type not in the set | nothing | D | `false` |
@@ -99,6 +109,8 @@ Read as examples:
 
 - PNG bytes declared `image/jpeg` → `image/png`, mislabelled.
 - A `.docx` declared with its Office Open XML type → that type, not mislabelled.
+- A `.docx` declared `application/zip` or `application/octet-stream` → the Office
+  Open XML type, not mislabelled.
 - Plain text declared `text/plain` → `text/plain`, not mislabelled. No signature
   exists for text, so the label is all there is and it is taken as given.
 - Random bytes declared `image/png` → `application/octet-stream`, mislabelled: a

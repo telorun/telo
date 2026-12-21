@@ -1,0 +1,167 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPostgresTwoCrawls
+  version: 1.0.0
+  description: |
+    Two crawl stacks with different `name`s share one PostgreSQL database and crawl
+    different sites without interfering: each keeps its own tables and migration ledger, and reads only its own sites and runs.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Crawl: ../../../crawl
+  Shops:
+    source: ../..
+    variables: { name: shops }
+    resources: { connection: !ref db }
+  Blogs:
+    source: ../..
+    variables: { name: blogs }
+    resources: { connection: !ref db }
+  Postgres: ../../../postgres
+  Sql: ../../../sql
+  Server: ../../../http-server
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Shops.stack
+  - !ref Blogs.stack
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Crawl.Crawler
+metadata: { name: shopCrawler }
+name: shops
+frontier: !ref Shops.frontier
+state: !ref Shops.state
+sites: !ref Shops.sites
+userAgent: TestBot/1.0
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Crawler
+metadata: { name: blogCrawler }
+name: blogs
+frontier: !ref Blogs.frontier
+state: !ref Blogs.state
+sites: !ref Blogs.sites
+userAgent: TestBot/1.0
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref shopCrawler
+name: shop
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/shop"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.Site
+metadata: { name: blog }
+crawler: !ref blogCrawler
+name: blog
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/blog"
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawlShop }
+crawler: !ref shopCrawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawlBlog }
+crawler: !ref blogCrawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /shop, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><a href=\"/shop/a\">A</a></body></html>" } } }
+      - request: { path: /shop/a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }
+      - request: { path: /blog, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>b</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: shopRun
+    invoke: !ref crawlShop
+    inputs: { name: shop }
+  - name: blogRun
+    invoke: !ref crawlBlog
+    inputs: { name: blog }
+  - name: shopRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref shopCrawler }
+    inputs: { name: shop }
+  - name: blogRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref blogCrawler }
+    inputs: { name: blog }
+  - name: otherSite
+    try:
+      - { name: get, invoke: { kind: Crawl.GetSite, crawler: !ref shopCrawler }, inputs: { name: blog } }
+    catch:
+      - { name: failure, value: !cel "error.code" }
+  - name: tables
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' ORDER BY table_name
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shop: !cel "[steps.shopRun.result.handled, steps.shopRuns.result.runs.map(r, r.outcome)]"
+        blog: !cel "[steps.blogRun.result.handled, steps.blogRuns.result.runs.map(r, r.outcome)]"
+        otherSite: !cel "steps.failure.result"
+        tables: !cel "steps.tables.result.rows.map(r, r.table_name)"
+      expected:
+        shop: [2, [completed]]
+        blog: [1, [completed]]
+        otherSite: ERR_CRAWL_SITE_NOT_FOUND
+        tables: [blogs_frontier, blogs_sites, blogs_state, shops_frontier, shops_sites, shops_state, telo_schema_blogs_migrations, telo_schema_blogs_tombstones, telo_schema_blogs_versions, telo_schema_shops_migrations, telo_schema_shops_tombstones, telo_schema_shops_versions]

@@ -360,6 +360,28 @@ describe("an inline object field and key-value field", () => {
     expect([patches(rendered), rendered.parts("surface").length, rendered.part("field-error").textContent]).toEqual([[], 1, "Must be at least 2 characters"]);
   });
 
+  it("sends a repeater's rows whole, in their new order, when its popover closes", async () => {
+    const stepShape = { type: "object", properties: { name: { type: "string", title: "Name" } } };
+    const steps_ = {
+      type: "repeater",
+      property: "steps",
+      label: wireText("Steps"),
+      description: null,
+      labels: [],
+      keyed: false,
+      model: stepShape,
+      fields: [field("name", "Name")],
+      groups: [],
+      present: { type: "array", items: null },
+    };
+    const withSteps = { ...nestedUpdate, properties: { ...nestedUpdate.properties, steps: { type: "array", title: "Steps", items: stepShape } } };
+    rendered = await show([table([{ ...column("text", "Task", steps_), value: row("steps") }], { schema: withSteps, update: withSteps })], { collections: { "/api/todos": [{ ...nestedRows[0], steps: [{ name: "a", note: 1 }, { name: "b" }] }] } });
+    await rendered.click(trigger());
+    await rendered.click(rendered.parts("entry-move-down")[0]);
+    await rendered.click(trigger());
+    expect(edited(rendered)).toEqual([["application/merge-patch+json", { steps: [{ name: "b" }, { name: "a", note: 1 }] }]]);
+  });
+
   it("sends a removed key-value entry as null", async () => {
     rendered = await showNested(labels_);
     await rendered.click(trigger());

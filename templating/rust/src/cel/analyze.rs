@@ -18,7 +18,7 @@
 use std::collections::HashSet;
 
 use telorun_cel::{
-    child_nodes, namespace_macro_binding, receiver_macro_binding, CelBinaryOperator, CelNode,
+    bound_names, child_nodes, namespace_macro_binding, receiver_macro_binding, CelBinaryOperator, CelNode,
     SourceRange, RESERVED_NAMESPACES,
 };
 
@@ -75,23 +75,25 @@ fn bind_call(node: &CelNode) -> Option<Bind<'_>> {
         return None;
     }
     let binding = namespace_macro_binding("cel", &call.name, call.args.len())?;
-    let CelNode::Ident(name) = &**call.args.get(binding.variable_argument)? else { return None };
+    let CelNode::Ident(name) = &**call.args.get(*binding.variables.first()?)? else { return None };
     let scoped = binding.scoped_arguments;
     let body = call.args.get(*scoped.last()?)?;
     let init = call
         .args
         .iter()
         .enumerate()
-        .find(|(at, _)| *at != binding.variable_argument && !scoped.contains(at))
+        .find(|(at, _)| !binding.variables.contains(at) && !scoped.contains(at))
         .map(|(_, arg)| arg)?;
     Some(Bind { name: &name.name, init, body })
 }
 
-/// A comprehension macro's receiver, its iteration variable and the arguments it scopes,
-/// from the engine's binding table.
+/// A comprehension macro's receiver, its iteration variables and the arguments it scopes,
+/// from the engine's binding table. `bound` holds each element (a two-variable form's second
+/// name, its value); `others` are the names bound beside it — a list's index, a map's key.
 struct Comprehension<'a> {
     receiver: &'a CelNode,
     bound: &'a str,
+    others: Vec<&'a str>,
     scoped: Vec<&'a CelNode>,
 }
 
@@ -101,10 +103,12 @@ fn comprehension(node: &CelNode) -> Option<Comprehension<'_>> {
         return None;
     }
     let binding = receiver_macro_binding(&call.name, call.args.len())?;
-    let CelNode::Ident(name) = &**call.args.get(binding.variable_argument)? else { return None };
+    let mut names = bound_names(&call.args, binding)?;
+    let bound = names.pop()?;
     Some(Comprehension {
         receiver: &call.receiver,
-        bound: &name.name,
+        bound,
+        others: names,
         scoped: binding.scoped_arguments.iter().filter_map(|at| call.args.get(*at).map(|arg| &**arg)).collect(),
     })
 }
@@ -151,7 +155,8 @@ fn visit_node(
     if let Some(macro_call) = comprehension(node) {
         // The receiver is evaluated outside the binding; only the scoped arguments see it.
         visit_node(macro_call.receiver, chains, bound, on_module_call);
-        let inner = with_bound(bound, macro_call.bound);
+        let mut inner = with_bound(bound, macro_call.bound);
+        inner.extend(macro_call.others.iter().map(|name| (*name).to_string()));
         for arg in macro_call.scoped {
             visit_node(arg, chains, &inner, on_module_call);
         }
@@ -331,7 +336,9 @@ fn visit_reads(node: &CelNode, chains: &mut Vec<Vec<String>>, bound: &BoundRange
             }
             None => visit_reads(macro_call.receiver, chains, bound, value_reads),
         }
-        let inner = with_range(bound, macro_call.bound, range);
+        let mut inner = bound.clone();
+        inner.extend(macro_call.others.iter().map(|name| ((*name).to_string(), None)));
+        let inner = with_range(&inner, macro_call.bound, range);
         for arg in macro_call.scoped {
             visit_reads(arg, chains, &inner, value_reads);
         }

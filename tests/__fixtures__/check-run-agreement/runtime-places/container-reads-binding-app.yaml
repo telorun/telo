@@ -1,0 +1,10 @@
+# Consumes the library beside it: its check reports the library's finding at the
+# library's file, and the kernel refuses the run before the hook is created.
+kind: Telo.Application
+metadata: { name: RuntimePlacesContainerReadsBindingApp, version: 1.0.0 }
+imports: { Lib: ./container-reads-binding }
+targets: [!ref probe]
+---
+kind: Telo.Value
+metadata: { name: probe }
+value: 1

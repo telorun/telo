@@ -8,6 +8,7 @@ imports: { Kinds: ./kinds }
 kind: Kinds.Box
 metadata: { name: box }
 title: !cel "request.headers['x-title']"
+caption: !cel "request.headers['x-caption']"
 note: !cel "request.principal.id + request.headers['x-note']"
 parts:
   - kind: Kinds.Part

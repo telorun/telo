@@ -215,9 +215,11 @@ fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Pl
         extracted.push(site.keys.clone());
         actions.push(Action::ExtractSite(index));
     }
-    if !SYSTEM_KINDS.contains(&kind) {
+    // The root Application's `targets:` inline invoke steps are step targets too.
+    let application = kind == "Telo.Application";
+    if !SYSTEM_KINDS.contains(&kind) || application {
         if let Some(definition) = in_scope(kind) {
-            step_targets(resource, definition, scope, module, &mut legacy, &mut actions)?;
+            step_targets(resource, definition, scope, module, application, &mut legacy, &mut actions)?;
         }
     }
     if let Some(why) = undecided {
@@ -234,6 +236,7 @@ fn step_targets(
     definition: &Definition,
     scope: &NormalizeScope,
     module: Option<&str>,
+    boot_entries: bool,
     legacy: &mut dyn FnMut(&Value) -> bool,
     actions: &mut Vec<Action>,
 ) -> Result<(), ReachUnread> {
@@ -276,7 +279,11 @@ fn step_targets(
             if !is_inline_declaration(target) {
                 continue;
             }
-            let Some(step_name) = step.get("name").and_then(Value::as_str) else { continue };
+            let unnamed = match step_path.as_slice() {
+                [PathSegment::Key(field), PathSegment::Index(index)] if boot_entries && field == "targets" => Some(boot_entry_step_name(*index)),
+                _ => None,
+            };
+            let Some(step_name) = step.get("name").and_then(Value::as_str).map(str::to_string).or(unnamed) else { continue };
             let declared = target.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str);
             let name = match declared {
                 Some(declared) => declared.to_string(),
@@ -284,7 +291,7 @@ fn step_targets(
                     let rendered = render_value_path(&step_path);
                     let segments: Vec<&str> = rendered.split(['.', '[', ']']).filter(|segment| !segment.is_empty()).collect();
                     let path: Vec<&str> = std::iter::once(root.as_str()).chain(segments.into_iter().skip(1)).collect();
-                    inline_step_target_name(owner_kind, owner_name, &path, step_name)
+                    inline_step_target_name(owner_kind, owner_name, &path, &step_name)
                 }
             };
             actions.push(Action::ExtractStep(StepTarget {
@@ -298,6 +305,11 @@ fn step_targets(
         }
     }
     Ok(())
+}
+
+/// `bootEntryStepName`: the step name a boot entry's inline invoke step goes by when it names none.
+pub fn boot_entry_step_name(index: usize) -> String {
+    format!("Target{index}")
 }
 
 /// The runner's step field a `base:` mapping forwards `field` into, when it does so verbatim
@@ -438,11 +450,13 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 if !outside.is_empty() {
                     origin.insert("outsideScopes".into(), Value::Array(outside));
                 }
-                let manifest = build_manifest(&target.inline, &target.name, origin, parent_module.as_deref(), None);
+                // A module document names its module by its identity, not by a stamp.
+                let step_module = if kind == "Telo.Application" { parent_module.clone().or_else(|| Some(parent_name.clone())) } else { parent_module.clone() };
+                let manifest = build_manifest(&target.inline, &target.name, origin, step_module.as_deref(), None);
                 if let Some(value) = value_at_mut(roots, &current.at.below(&keys)) {
                     *value = resolved_reference(target.inline["kind"].as_str().unwrap_or_default(), &target.name);
                 }
-                place(roots, queue, manifest, current.home.clone(), parent_module.clone());
+                place(roots, queue, manifest, current.home.clone(), step_module);
             }
         }
     }

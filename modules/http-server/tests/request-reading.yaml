@@ -1,0 +1,104 @@
+kind: Telo.Application
+metadata:
+  name: RequestReadingTest
+  version: 1.0.0
+  description: |
+    Every declared part of a request is read and judged by the runtime's one
+    validator: a Telo format holds in a body, a value type arrives as its value,
+    and a query's text is read into the types its slots declare.
+imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request:
+      path: /selectors
+      method: POST
+      schema:
+        body:
+          type: object
+          properties: { selector: { type: string, format: css-selector } }
+          required: [selector]
+    handler: { kind: Run.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { selector: !cel "request.body.selector" }
+  - request:
+      path: /schedules
+      method: POST
+      schema:
+        body:
+          type: object
+          properties: { every: { x-telo-type: Telo.Duration } }
+          required: [every]
+    handler: { kind: Run.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { later: !cel "request.body.every + duration('30m')" }
+  - request:
+      path: /items
+      method: GET
+      schema:
+        query:
+          type: object
+          properties: { limit: { type: integer }, a: { type: array, items: { type: string } } }
+          required: [limit, a]
+    handler: { kind: Run.Value, value: {} }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              doubled: !cel "request.query.limit * 2"
+              a: !cel "request.query.a"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref server
+steps:
+  - name: validSelector
+    invoke: { kind: HttpClient.Request, method: POST, body: { selector: "div > a[href]" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/selectors" }
+  - name: invalidSelector
+    invoke: { kind: HttpClient.Request, method: POST, body: { selector: "div[" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/selectors" }
+  - name: schedule
+    invoke: { kind: HttpClient.Request, method: POST, body: { every: 1h } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/schedules" }
+  - name: items
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/items?limit=5&a=x" }
+  - name: assertRead
+    inputs:
+      actual:
+        valid: { status: !cel "steps.validSelector.result.status", body: !cel "steps.validSelector.result.body" }
+        invalid:
+          status: !cel "steps.invalidSelector.result.status"
+          code: !cel "steps.invalidSelector.result.body.code"
+          issues: !cel "steps.invalidSelector.result.body.data.issues"
+        schedule: !cel "steps.schedule.result.body"
+        items: !cel "steps.items.result.body"
+      expected:
+        valid: { status: 200, body: { selector: "div > a[href]" } }
+        invalid:
+          status: 400
+          code: ERR_INPUT_INVALID
+          issues: [{ pointer: /body/selector, keyword: format, params: { format: css-selector } }]
+        schedule: { later: 5400s }
+        items: { doubled: 10, a: [x] }
+    invoke: { kind: Assert.Equals }

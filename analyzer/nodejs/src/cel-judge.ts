@@ -84,6 +84,7 @@ import {
   type ScopedObservedResources,
 } from "./validate-observed-state.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { unmarkedBindingsAbsentAtCompile } from "./context-eval.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -926,6 +927,7 @@ export class CelJudge {
               `${printedKindOf(m)}/${resource.name}: !${engineName}: ${f.message}` +
               (f.code === "CEL_TYPE_ERROR" ? valueBrandHint(result.readCheckedTypes) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
+              (f.code === "CEL_UNKNOWN_IDENTIFIER" ? creationFieldHint(siteRef, expressions, siteModuleNames) : "") +
               (f.code === "CEL_UNKNOWN_FIELD"
                 ? w.scopeMemberClause(m as unknown as ResourceManifest, path, f.message)
                 : ""),
@@ -973,6 +975,17 @@ function environmentHint(
     }
   }
   return hints.join("");
+}
+
+/** Why a region's binding read at a field evaluated when its resource is
+ *  created is unknown there, and the mark that makes the field per-occasion. */
+function creationFieldHint(site: CelSiteRef, expressions: readonly string[], moduleNames: ReadonlySet<string>): string {
+  const regions = (site.contexts ?? (site.contextSchema ? [{ schema: site.contextSchema }] : [])).map((region) => region.schema);
+  const absent = new Set(unmarkedBindingsAbsentAtCompile(regions, site.mode));
+  if (absent.size === 0) return "";
+  const read = [...new Set(expressions.flatMap((expression) => accessChains(expression, moduleNames).map((chain) => chain[0]!)))].filter((root) => absent.has(root));
+  if (read.length === 0) return "";
+  return ` (${read.map((root) => `'${root}'`).join(", ")} ${read.length === 1 ? "is" : "are"} bound only when the field is evaluated on each occasion its kind's controller chooses; this field is evaluated when the resource is created. A kind marks such a field \`x-telo-eval: runtime\`.)`;
 }
 
 /** Whether the expression at `path` of `m` is a bare `self.<path>` written in

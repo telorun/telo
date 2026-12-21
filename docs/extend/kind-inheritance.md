@@ -215,7 +215,8 @@ the same reason, and it is why such a field needs no `x-telo-eval: compile`. The
 consequences are the ones compile-eval always has: the expression is
 type-checked at `telo check`, and a read of observed state (`resources.x.status.…`)
 is `OBSERVED_STATE_IN_STARTUP_FIELD`, because nothing has run yet. A field the
-child annotates `x-telo-eval: runtime` still wins.
+child annotates `x-telo-eval: runtime` still wins, for exactly its own subtree:
+the fields beside it reach the mapping evaluated.
 
 **A definition may not declare `base:` and a body.** `base:` is read only on the
 inherited-controller path, and `resources:` / `controllers:` / a dispatch slot

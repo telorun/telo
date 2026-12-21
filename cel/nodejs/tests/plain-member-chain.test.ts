@@ -68,6 +68,9 @@ describe("substituteRootMembers", () => {
 
   it("leaves a name the expression binds itself", () => {
     expect(substituted("xs.map(variables, variables.a) + [variables.a]", { a: 1n })).toBe("xs.map(variables, variables.a) + [1]");
+    expect(substituted("xs.transformList(variables, v, variables.a) + [variables.a]", { a: 1n })).toBe(
+      "xs.transformList(variables, v, variables.a) + [1]",
+    );
   });
 
   it("writes only the value each literal path reaches", () => {
@@ -183,5 +186,6 @@ describe("rootMemberReads", () => {
 
   it("skips a name the expression binds", () => {
     expect(rootMemberReads(parse("xs.map(variables, variables.a)"), "variables")).toEqual([]);
+    expect(rootMemberReads(parse("xs.all(i, variables, variables.a)"), "variables")).toEqual([]);
   });
 });

@@ -2,7 +2,8 @@
  * A stored declaration read for preparation: one YAML document an untrusted
  * author wrote, refused for what no manifest declaration of record may hold
  * and handed back with its kind canonical and its reference slots filled from
- * its caller's mapping — what `ctx.prepareDeclaration` judges next.
+ * its caller's mapping — each with a reference, or with one to a stand-in the
+ * judgement names — what `ctx.prepareDeclaration` judges next.
  *
  * It may declare inline what a slot only reads (every use `dependency` or
  * `schema`), at any depth, each kind canonical as the document's own is; what
@@ -34,6 +35,7 @@ import { possibleUses, type RefUse } from "./ref-slot.js";
 import {
   isInlineDeclaration,
   RESOLVED_REFERENCE_MARKER,
+  resolvedReference,
   type ResolvedReference,
 } from "./resolved-reference.js";
 import { untaggedInterpolationMessage } from "./untagged-interpolation.js";
@@ -53,7 +55,22 @@ export interface PreparedDocumentFinding {
 export type MappedReference =
   | { readonly reference: ResolvedReference }
   /** The caller's pointer reaches no declaration; `message` says which. */
-  | { readonly unresolved: string };
+  | { readonly unresolved: string }
+  /** A target known only by kind and contract, judged as one. */
+  | { readonly standIn: TargetContract };
+
+/** A target known only by kind and contract: the canonical kind, and the
+ *  contract it holds itself — each self-contained, absent for its kind's. */
+export interface TargetContract {
+  readonly kind: string;
+  readonly inputType?: Readonly<Record<string, unknown>>;
+  readonly outputType?: Readonly<Record<string, unknown>>;
+}
+
+/** A stand-in the document's slot at `keys` is judged against. */
+export interface PreparedStandIn extends TargetContract {
+  readonly keys: readonly string[];
+}
 
 /** What the host answers for a stored document while it is read. */
 export interface PreparedDocumentHost {
@@ -80,6 +97,9 @@ export interface PreparedDocumentReading {
   readonly document?: ResourceManifest;
   /** Every inline declaration it holds, each before those inside it. */
   readonly inlines?: readonly PreparedInline[];
+  /** Every slot filled with a stand-in, each holding a reference to it the
+   *  judgement names. */
+  readonly standIns?: readonly PreparedStandIn[];
 }
 
 /** The uses a slot reads what it holds through, never dispatching to it. */
@@ -137,6 +157,7 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
   const document = { ...written, kind: kind.kind } as unknown as ResourceManifest;
   expandManifestFragments(document);
   const placed = new Set<unknown>();
+  const standIns: PreparedStandIn[] = [];
   for (const { at, fill } of host.references) {
     const pointer = renderPointer(at);
     if ("unresolved" in fill) {
@@ -146,7 +167,8 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
     // A slot is filled whether or not the document wrote it: the mappings on
     // the way are made, while a list the document wrote is never extended.
     const parent = containerAt(document, at.slice(0, -1));
-    const reference = structuredClone(fill.reference);
+    const reference =
+      "standIn" in fill ? resolvedReference(fill.standIn.kind, STAND_IN_PLACEHOLDER) : structuredClone(fill.reference);
     if (parent === undefined || !setAt(parent, at[at.length - 1]!, reference)) {
       findings.push({
         pointer,
@@ -156,6 +178,7 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
       continue;
     }
     placed.add(reference);
+    if ("standIn" in fill) standIns.push({ keys: [...at], ...fill.standIn });
   }
   const inlines: PreparedInline[] = [];
   const readInlines = (declaration: ResourceManifest, keys: readonly string[]): void => {
@@ -193,8 +216,11 @@ export function readPreparedDocument(text: string, host: PreparedDocumentHost): 
     }
   };
   readInlines(document, []);
-  return findings.length > 0 ? { findings } : { findings, document, inlines };
+  return findings.length > 0 ? { findings } : { findings, document, inlines, standIns };
 }
+
+/** The name a stand-in's reference holds until a judgement names the stand-in. */
+const STAND_IN_PLACEHOLDER = "targetStandIn";
 
 /** Every tag, untagged hole and authored reference marker the document holds. */
 function walkWritten(value: unknown, keys: readonly string[], findings: PreparedDocumentFinding[]): void {

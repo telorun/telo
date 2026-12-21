@@ -26,6 +26,8 @@ targets:
   - !ref Suite.invalidBody
   - !ref Suite.inspection
   - !ref Suite.dedupe
+  - !ref Suite.prefixScope
+  - !ref Suite.prefixOrder
 ---
 kind: SQLite.Connection
 metadata: { name: db }
@@ -47,8 +49,7 @@ columns:
 kind: SQLite.Table
 metadata: { name: orders }
 table: queue_orders
-columns:
-  order_id: { type: text, nullable: false }
+columns: { order_id: { type: text, nullable: false } }
 ---
 kind: SQLite.Schema
 metadata: { name: appSchema }
@@ -63,9 +64,7 @@ schema:
   required: [key, behaviour]
   properties:
     key: { type: string }
-    behaviour:
-      type: string
-      enum: [ok, retryTwice, fatal, fatalOnce, slow, outbox]
+    behaviour: { type: string, enum: [ok, retryTwice, fatal, fatalOnce, slow, outbox] }
 ---
 kind: Queue.Queue
 metadata: { name: jobs }
@@ -128,8 +127,7 @@ messageType:
     type: object
     additionalProperties: false
     required: [n]
-    properties:
-      n: { type: integer }
+    properties: { n: { type: integer } }
 ---
 kind: Queue.Queue
 metadata: { name: inspected }

@@ -1,5 +1,4 @@
 {
-  "modules/crawl/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml": [
     {
       "code": "CALLABLE_REFERENCE_NOT_DATA",

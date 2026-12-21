@@ -77,7 +77,7 @@ import {
   pathChainOfSource,
   plainChainOf,
 } from "@telorun/templating";
-import { bindingExistsAt, bindingsAbsentAt } from "./context-eval.js";
+import { bindingExistsAt, bindingsAbsentAt, CONTEXT_EVAL, unmarkedBindingsAbsentAtCompile } from "./context-eval.js";
 import { CLOCK_ROOT, clockInScope, clockRootSchema, createdPerScopeRun } from "./clock-root.js";
 import { pathTemplateParams, readFromPathTemplate, valueFromHolder } from "./context-from-path-template.js";
 import { fromReferrerOwnKeywords, readFromReferrer } from "./context-from-referrer.js";
@@ -101,6 +101,7 @@ import {
 import type { ValueSchemaHost } from "./value-schema-slot.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
 import {
+  KERNEL_GLOBAL_NAMES,
   mergeKernelGlobalsIntoContext,
   UNTRUSTED_WITHHELD_NAMES,
   type KernelGlobalsIndex,
@@ -114,6 +115,7 @@ import { declaredDocument } from "./referenced-shape.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot, type StepSlot } from "./step-slot.js";
 import { withCanonicalBodySchemaIds, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
+import { withheldReason } from "./context-withheld.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
 import {
   computedProducers,
@@ -1667,7 +1669,7 @@ export class CelScopeResolver {
     // `inputs` keeps the member's own call's meaning.
     if (this.openingInputs && !parameterScope && !inBody && site.mode === "compile") {
       const base = matched ?? { type: "object", properties: {}, additionalProperties: true };
-      matched = { ...base, properties: { ...(base.properties ?? {}), inputs: this.openingInputs } };
+      matched = { ...base, properties: { ...(base.properties ?? {}), inputs: { ...this.openingInputs, [CONTEXT_EVAL]: "compile" } } };
     }
 
     // `error` is only in scope inside an error-bearing branch (e.g. a
@@ -1817,10 +1819,15 @@ export class CelScopeResolver {
     )) {
       resolved = replacedAt(resolved, location, () => schema);
     }
-    const absent = bindingsAbsentAt([...outer.map((ctx) => ctx.schema), matched], site.mode);
+    const bindingRegions = [...outer.map((ctx) => ctx.schema), matched];
+    // An unmarked binding named like a kernel root keeps that root's meaning at
+    // a compile site, narrowed to what the region declares of it.
+    const keptRoots = new Set(unmarkedBindingsAbsentAtCompile(bindingRegions, site.mode).filter((name) => (KERNEL_GLOBAL_NAMES as readonly string[]).includes(name)));
+    const absent = bindingsAbsentAt(bindingRegions, site.mode).filter((name) => !keptRoots.has(name));
     if (absent.length > 0 && resolved.properties) {
       const properties = { ...resolved.properties };
-      for (const name of absent) delete properties[name];
+      // A withheld binding stays named, so a read of it is refused with its reason.
+      for (const name of absent) if (withheldReason(properties[name]) === undefined) delete properties[name];
       resolved = { ...resolved, properties };
     }
     // Inside a catch entry, a member marked as the caught failure's data is the

@@ -32,6 +32,10 @@ declaration itself.
 
 ## A field
 
+Each field is an `Html.Field`, a shape the module exports, so a contract of your
+own can take a field map (`additionalProperties: { $ref: "telo://Html/Field" }`)
+and hand it to an extraction unchanged.
+
 | Key | Meaning |
 | --- | --- |
 | `selector` | Where the value is (a `css-selector`). |
@@ -83,13 +87,34 @@ the declaration before anything runs; a `!cel` there is `CEL_IN_NON_EVAL_FIELD`.
 
 ## Failures
 
-| Code | When |
-| --- | --- |
-| `ERR_HTML_FIELD_MISSING` | A field that is neither `many` nor `nullable` matched nothing (or only an element without its attribute). A nested record that matched nothing is missing the same way. |
-| `ERR_HTML_FIELD_CONVERSION` | A `number` or `integer` field matched text that does not parse, or a `url` field read an attribute that does not resolve to a URL. |
-| `ERR_HTML_NOT_SERIALIZABLE` | An `html` field matched an element whose markup, written on its own, would not read back as that element — the readback `Html.Markup` makes (see [Markup](./rendering.md#faithful-or-refused)), with the match as the whole tree. A match that cannot stand alone is refused: `head`, `body`, and a foreign element other than an `svg` or `math` root (a `circle` alone reads back as an HTML element). The message also names the first differing node's path (`nodes[0].children[2]`) and what it reads back as. |
+| Code | When | `data` |
+| --- | --- | --- |
+| `ERR_HTML_FIELD_MISSING` | A field that is neither `many` nor `nullable` matched nothing (or only an element without its attribute). A nested record that matched nothing is missing the same way. | `{ field }` |
+| `ERR_HTML_FIELD_CONVERSION` | A `number` or `integer` field matched text that does not parse, or a `url` field read an attribute that does not resolve to a URL. | `{ field, text }` |
+| `ERR_HTML_NOT_SERIALIZABLE` | An `html` field matched an element whose markup, written on its own, would not read back as that element — the readback `Html.Markup` makes (see [Markup](./rendering.md#faithful-or-refused)), with the match as the whole tree. A match that cannot stand alone is refused: `head`, `body`, and a foreign element other than an `svg` or `math` root (a `circle` alone reads back as an HTML element). The message also names the first differing node's path (`nodes[0].children[2]`) and what it reads back as. | `{ field, path }` |
 
-Every message names the field by its path (`products.price`) and the resource.
+Every message names the field by its path (`products.price`) and the resource,
+and `data.field` holds that path, so a `catch` can say which field failed:
+`error.data.field`.
+
+## Extracting from another module's code
+
+A module whose controller holds an extraction — a slot of kind `Html.Extraction`
+it reads rather than invokes — runs the same extraction through the module's code
+specifier `@telorun/html`:
+
+```ts
+import { extractFields, isExtraction } from "@telorun/html";
+
+const extraction = ctx.resolveRef(resource.extract, isExtraction, () => `${label}: 'extract'`, "Html.Extraction");
+const record = extractFields(extraction.fields, document);
+```
+
+`isExtraction` is the guard: it recognises an extraction instance by its
+evaluated `fields` — every expression in them already computed. `extractFields(fields,
+document)` returns the values by field name, exactly what the extraction answers
+as `fields`, and throws the failures above. The `Field` type describes one entry;
+an optional third argument names the extractor at the start of each message.
 
 Nullability is part of the type: a `nullable: true` field is typed as admitting
 `null`, so guard it before reading into it (`fields.logo != null ? … : …`).

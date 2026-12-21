@@ -505,7 +505,7 @@ import {
   validateReferences,
   type ReferenceSiteScope,
 } from "./validate-references.js";
-import type { ReachSite } from "./reach-sites.js";
+import { feedingSlots, type ReachSite } from "./reach-sites.js";
 import {
   formPlaces,
   formSiteOf,
@@ -641,6 +641,7 @@ import {
   type DeclarationPlacement,
   type JudgedLoad,
 } from "./declaration-judgement.js";
+import type { PreparedStandIn } from "./prepared-document.js";
 import { withJudgementValidators } from "./validator-cache.js";
 import { isForwardedDeclaration, isForwardedExport, isReExportedCopy } from "./forwarded-declaration.js";
 import { validateThrowsCoverage } from "./validate-throws-coverage.js";
@@ -2580,8 +2581,9 @@ function inlineContractSchema(value: unknown): { schema: Record<string, any>; at
 }
 
 /** How a known-values pointer is followed through the kind a kind document
- *  declares: from its effective schema, across each reference slot into the
- *  kinds the slot accepts, read in the document's module. */
+ *  declares: from its effective schema, across each reference slot into each
+ *  kind the slot names and every kind assignable to it, read in the document's
+ *  module. */
 function kindPointerReach(
   identity: DeclarationIdentity,
   scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">,
@@ -2599,11 +2601,13 @@ function kindPointerReach(
     slotSchemas: (kinds) => {
       const schemas: Record<string, any>[] = [];
       for (const kind of kinds) {
-        const schema = scope.defs.effectiveSchemaOf(scope.defs.resolve(aliases.resolveKind(kind) ?? kind)) as
-          | Record<string, any>
-          | undefined;
-        if (!schema) return undefined;
-        schemas.push(schema);
+        const canonical = aliases.resolveKind(kind) ?? kind;
+        const definitions = [scope.defs.resolve(canonical), ...scope.defs.assignableKinds(canonical)];
+        for (const definition of definitions) {
+          const schema = scope.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+          if (!schema) return undefined;
+          if (!schemas.includes(schema)) schemas.push(schema);
+        }
       }
       return schemas;
     },
@@ -2662,6 +2666,47 @@ function identityManifest(identity: DeclarationIdentity): ResourceManifest {
 function anchorHolder(identity: DeclarationIdentity, anchor: readonly (string | number)[], value: unknown): ResourceManifest {
   return regionSkeleton({ kind: identity.kind, metadata: identity.metadata }, [
     { place: { at: anchor, identities: new Map() }, content: value },
+  ]);
+}
+
+/** The siblings of the reference slot `site` holds at `anchor` whose output
+ *  fills a member of its target's input, as its kind declares them: what
+ *  decides whether the holder passes that member. */
+function feederPlaces(site: ReachSite | undefined, anchor: readonly (string | number)[]): (string | number)[][] {
+  const out: (string | number)[][] = [];
+  for (const ref of site?.refs ?? []) {
+    for (const { from } of feedingSlots(ref)) {
+      const keys = [...anchor.slice(0, -1), from];
+      if (!out.some((known) => pathText(known) === pathText(keys))) out.push(keys);
+    }
+  }
+  return out;
+}
+
+/** The reference site at `anchor` of the declaration a region holds. */
+function regionSiteAt(region: RelationRegion, anchor: readonly (string | number)[], scope: RelationReaderScope): ReachSite | undefined {
+  const path = pathText(anchor);
+  return scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule).find((each) => each.path === path);
+}
+
+/** {@link anchorHolder}, with what each sibling feeding the slot at `anchor`
+ *  holds beside it, read through the door. */
+function holderWithFeeders(
+  identity: DeclarationIdentity,
+  anchor: readonly (string | number)[],
+  value: unknown,
+  door: RelationDoor,
+): ResourceManifest {
+  const holder = anchorHolder(identity, anchor, value);
+  const path = pathText(anchor);
+  const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+  const feeders = feederPlaces(site, anchor)
+    .map((keys) => ({ place: { at: keys, identities: new Map() }, content: door.place(keys) }))
+    .filter((region) => region.content !== undefined);
+  if (feeders.length === 0) return holder;
+  return regionSkeleton({ kind: identity.kind, metadata: identity.metadata }, [
+    { place: { at: anchor, identities: new Map() }, content: value },
+    ...feeders,
   ]);
 }
 
@@ -4520,10 +4565,14 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     },
     reads: (instance, region, scope) => {
       const target = dispatchTarget(region.valueAt(instance.anchor), instance.anchor, "inputType", scope);
-      return { places: [], scopes: true, ...(target ? { targets: [target] } : {}) };
+      return {
+        places: feederPlaces(regionSiteAt(region, instance.anchor, scope), instance.anchor),
+        scopes: true,
+        ...(target ? { targets: [target] } : {}),
+      };
     },
     judge: (instance, { identity, value, door }) => {
-      const holder = anchorHolder(identity, instance.anchor, value);
+      const holder = holderWithFeeders(identity, instance.anchor, value, door);
       const path = pathText(instance.anchor);
       const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
       if (!site) return [];
@@ -4554,10 +4603,14 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const value = region.valueAt(instance.anchor);
       const items = Array.isArray(value) ? value.map((item, index) => ({ item, at: [...instance.anchor, index] })) : [{ item: value, at: instance.anchor }];
       const targets = items.flatMap(({ item, at }) => dispatchTarget(item, at, "inputType", scope) ?? []);
-      return { places: [], scopes: true, ...(targets.length > 0 ? { targets } : {}) };
+      return {
+        places: feederPlaces(regionSiteAt(region, instance.anchor, scope), instance.anchor),
+        scopes: true,
+        ...(targets.length > 0 ? { targets } : {}),
+      };
     },
     judge: (instance, { identity, value, door }) => {
-      const holder = anchorHolder(identity, instance.anchor, value);
+      const holder = holderWithFeeders(identity, instance.anchor, value, door);
       const path = pathText(instance.anchor);
       const site = wiringSitesOf(identity, holder, door).find((each) => each.path === path);
       if (!site) return [];
@@ -4712,7 +4765,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     reads: (instance, region, scope) => {
       const target = dispatchTarget(region.valueAt(instance.anchor), instance.anchor, "inputType", scope);
       return {
-        places: instance.related ?? [],
+        places: [...(instance.related ?? []), ...feederPlaces(regionSiteAt(region, instance.anchor, scope), instance.anchor)],
         scopes: true,
         ...(target ? { targets: [target, ...knownValuesTarget(target, scope)] } : {}),
       };
@@ -4725,7 +4778,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       return withConditions((conditions) => {
         const ctx = doorCallContext(door, instance.anchor, conditions);
         let site: CallSite | undefined;
-        const holder = anchorHolder(identity, instance.anchor, value);
+        const holder = holderWithFeeders(identity, instance.anchor, value, door);
         const path = pathText(instance.anchor);
         const reached = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
         if (values === undefined) {
@@ -7878,16 +7931,21 @@ export class StaticAnalyzer {
    * stored declaration): its CEL reads only its kind's own bindings and `clock`
    * and calls no module function, and its texts are written in the root
    * Application's `lang:`.
+   *
+   * `standIns` fills each slot it names with a target known only by kind and
+   * contract (`target-stand-in.ts`), whatever the document holds there: the
+   * slot is judged against it as against a declaration of that kind holding
+   * that contract, and a message names it as the target.
    */
   judgeDeclaration(
     load: JudgedLoad,
     document: ResourceManifest,
     placement: DeclarationPlacement,
-    judgement?: { readonly untrusted?: boolean },
+    judgement?: { readonly untrusted?: boolean; readonly standIns?: readonly PreparedStandIn[] },
   ): DeclarationFinding[] {
-    const { judged, generated } = judgedCopy(load, document, placement);
+    const { judged, generated, standIns } = judgedCopy(load, document, placement, judgement?.standIns);
     const population = judgementPopulation(load, judged);
-    const manifests = [...population.manifests, judged];
+    const manifests = [...population.manifests, ...standIns, judged];
     const registration: DefinitionRegistration = load.registration.rootModules.has(placement.module)
       ? load.registration
       : { ...load.registration, rootModules: new Set([...load.registration.rootModules, placement.module]) };
@@ -7915,7 +7973,7 @@ export class StaticAnalyzer {
           this.choiceFreeFindings(manifests, manifests, options, registration, undefined, true),
         );
         const findings = order.sort([...found, ...unreportedReferenceFindings(this.unresolvedReferences, found)]);
-        return judgementFindings(findings, generated);
+        return judgementFindings(findings, generated, standIns.map((m) => m.metadata!.name as string));
       } finally {
         this.order = outer;
         this.unresolvedReferences = outerUnresolved;
@@ -8097,6 +8155,12 @@ export class StaticAnalyzer {
               })),
             scope,
             libraries: libraryNamedShapes(options, scopeDefs, scope.aliases, scope.aliasesByModule, scope.rootModules),
+            declarationsAt: (read) =>
+              shapeUnion.declarations.flatMap((declaration) => {
+                if (!read.holds(declaration.condition)) return [];
+                const projected = shapeUnion.projectBy(declaration.manifest, read);
+                return projected.present ? [projected.value as ResourceManifest] : [];
+              }),
           });
         })
       : undefined;
@@ -8162,6 +8226,12 @@ export class StaticAnalyzer {
           present,
           scope,
           libraryNamedShapes(options, scopeDefs, scope.aliases, scope.aliasesByModule, scope.rootModules),
+          () =>
+            union!.declarations.flatMap((declaration) =>
+              takenAt(union!.space, declaration.condition, declaration.path, witness.assignment, witness.forcing)
+                ? [union!.project(declaration.manifest, witness.assignment, witness.forcing).value as ResourceManifest]
+                : [],
+            ),
         );
         witnessShapes.set(key, folded);
       }
@@ -8193,13 +8263,15 @@ export class StaticAnalyzer {
           aliasesByModule: ctx.aliasesByModule ?? new Map(),
           rootModules: entryModules,
         };
-        const all = union!.declarations
-          .filter((declaration) => isNamedShape(declaration.manifest))
-          .map((declaration) => everyOptionOf(declaration.manifest) as ResourceManifest);
+        const every = union!.declarations.map((declaration) => ({
+          shape: isNamedShape(declaration.manifest),
+          manifest: everyOptionOf(declaration.manifest) as ResourceManifest,
+        }));
         everyOptionShapes = configuredNamedShapes(
-          all,
+          every.filter((each) => each.shape).map((each) => each.manifest),
           scope,
           libraryNamedShapes(options, scopeDefs, scope.aliases, scope.aliasesByModule, scope.rootModules),
+          () => every.map((each) => each.manifest),
         );
       }
       const named = parseCanonicalTypeSchemaId(ref)!;
@@ -12299,12 +12371,14 @@ export class StaticAnalyzer {
         ),
       );
     }
-    // `x-telo-type` and a schema derivation, as a kind document writes them.
+    // `x-telo-type` and a schema derivation, as a kind document writes them —
+    // a named shape the schema references read as announced, ahead of Phase 2.6.
+    const announcedShape = (id: string) => defs.namedShapeAt(id, undefined, undefined)?.schema;
     for (const m of manifests) {
       if (!isEntryOwned(m, rootModules) || !isKindDocument(m)) continue;
       valueTypeSlotIssues.push(...validateValueTypeSlots(m));
       projectionIssues.push(
-        ...validateSchemaProjection(m, (document) => defs.effectiveSchemaOf(document as unknown as ResourceDefinition)),
+        ...validateSchemaProjection(m, (document) => defs.effectiveSchemaOf(document as unknown as ResourceDefinition), announcedShape),
       );
     }
 

@@ -150,7 +150,7 @@ schema:
       x-telo-context:
         type: object
         properties:
-          row: { x-telo-context-from-root: model }
+          row: { x-telo-context-from-root: model, x-telo-context-eval: compile }
 ---
 kind: Self.Editor
 metadata: { name: ByReference }

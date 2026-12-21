@@ -62,6 +62,15 @@ describe("telo cel functions", () => {
     expect(find("timestamp(int): google.protobuf.Timestamp")).toMatchObject({ receiver: null });
   });
 
+  it("lists the macros, one entry per signature with what it is called on", () => {
+    expect(find("list<T>.map(e, transform): list<U>")).toMatchObject({
+      name: "map",
+      category: "macro",
+      receiver: "list",
+    });
+    expect(find("cel.bind(name, value, body): T")).toMatchObject({ name: "cel.bind", receiver: null });
+  });
+
   it("keeps built-ins distinguishable without changing the catalog's shape", () => {
     // Appended under a NEW category value rather than merged into a new shape,
     // so a consumer reading `name` / `signature` is unaffected.

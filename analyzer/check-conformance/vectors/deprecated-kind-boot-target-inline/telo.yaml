@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: DeprecatedTargetApp }
+targets:
+  - invoke: { kind: Self.Legacy }
+  - name: named
+    invoke:
+      kind: Self.Legacy
+      metadata: { name: chosenName }
+---
+kind: Telo.Definition
+metadata: { name: Legacy, deprecated: { reason: Kept for one more release. } }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-legacy?local_path=./rust#legacy"]
+schema: { type: object }
+---
+# Neither kernel runs the deprecated kind, so a misspelled `extends:` refuses the load
+# in both on that alone.
+kind: Telo.Definition
+metadata: { name: Unrun }
+extends: Telo.Invokable

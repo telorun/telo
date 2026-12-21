@@ -17,7 +17,7 @@ mod evaluation_support;
 use evaluation_support::{call_source, catalog_environment, source_answer_at};
 
 /// `(source, Node's answer)`, in the listing's order.
-const ROWS: [(&str, &str); 302] = [
+const ROWS: [(&str, &str); 303] = [
     ("!(true)", "value bool false"),
     ("(optional.of(1)) != (optional.of(1))", "value bool false"),
     ("(3) != (3)", "value bool false"),
@@ -221,6 +221,7 @@ const ROWS: [(&str, &str); 302] = [
     ("max([1, 2])", "value int 2"),
     ("md5('ab')", "value string \"md5:ab\""),
     ("merge({'a': 1}, {'a': 1})", "value map(string \"a\": int 1)"),
+    ("mergePatch({'a': 1}, {'a': 1})", "value map(string \"a\": int 1)"),
     ("min([1, 2])", "value int 1"),
     ("normalize('ab', 'ab')", "error invalid_argument [0, 21] normalize: unknown normalization form \"ab\" (one of NFC, NFD, NFKC, NFKD)"),
     ("type(now())", "value type google.protobuf.Timestamp"),

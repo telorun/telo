@@ -182,6 +182,24 @@ throws:
       description: >-
         The queue groups its messages, and the message's group member is absent
         or not a string. Terminal: nothing was stored.
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
@@ -275,6 +293,24 @@ throws:
           index:
             type: integer
             description: The position of the refused message in `messages`.
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
@@ -378,6 +414,15 @@ schema:
       title: Queue
       description: The queue messages are claimed from.
       x-telo-ref: { kind: Self.Queue, use: dependency }
+    idPrefix:
+      title: Id prefix
+      description: >-
+        A worker claims only messages whose id starts with this, compared code
+        point by code point; omitted, every message. A drain takes it as a call
+        input instead.
+      type: string
+      minLength: 1
+      x-telo-eval: compile
     invoke:
       title: Handler
       description: >-
@@ -547,9 +592,30 @@ metadata:
     Stops claiming on shutdown and hands unfinished work back.
 extends: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Worker]
+throws:
+  codes:
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
 schema: { $ref: "telo://Self/Consumer" }
 ---
-# Queue.Drain — consumes a queue until nothing is left, then returns.
+# Queue.Drain — consumes a queue until nothing is left, then returns. An
+# operation, so a call can scope it to an id prefix.
 kind: Telo.Definition
 metadata:
   name: Drain
@@ -557,18 +623,57 @@ metadata:
     Processes a durable queue's messages with the same delivery rules as a
     background worker, then returns once the queue holds nothing pending,
     scheduled for later or running, on any replica. Messages the handler enqueues
-    meanwhile are processed too. Reports how many messages completed, were
-    deferred, retried and dead-lettered.
-extends: Telo.Task
+    meanwhile are processed too. A call may scope it to ids with a prefix.
+    Reports how many messages completed, were deferred, retried and
+    dead-lettered.
+extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Drain]
-schema: { $ref: "telo://Self/Consumer" }
-status:
-  type: object
-  properties:
-    completed: { type: integer, description: Messages whose handler returned and were completed. }
-    deferred: { type: integer, description: Deliveries pushed to a later time by `defer`. }
-    retried: { type: integer, description: Failed attempts handed back for another attempt. }
-    dead: { type: integer, description: Messages dead-lettered. }
+throws:
+  codes:
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      idPrefix:
+        type: string
+        minLength: 1
+        description: >-
+          Process only messages whose id starts with this, and return once none
+          is pending, scheduled or running.
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [completed, deferred, retried, dead]
+    properties:
+      completed: { type: integer, description: Messages whose handler returned and were completed. }
+      deferred: { type: integer, description: Deliveries pushed to a later time by `defer`. }
+      retried: { type: integer, description: Failed attempts handed back for another attempt. }
+      dead: { type: integer, description: Messages dead-lettered. }
+schema:
+  $ref: "telo://Self/Consumer"
+  allOf: [{ properties: { idPrefix: false } }]
 ---
 kind: Telo.Definition
 metadata:
@@ -583,13 +688,44 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
 inputType:
   kind: Telo.JsonSchema
-  schema: { type: object, additionalProperties: false, properties: {} }
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      idPrefix:
+        type: string
+        minLength: 1
+        description: Count only messages whose id starts with this.
+      limit:
+        type: integer
+        minimum: 1
+        description: >-
+          Read at most this many rows per state; a count reaching it is reported
+          as this number, with `exact` false, and the oldest age is then a lower bound.
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -612,7 +748,9 @@ outputType:
           - { type: "null" }
       exact:
         type: boolean
-        description: Whether the counts are exact rather than an estimate.
+        description: >-
+          Whether the figures are exact: false for an estimate, or when a count
+          reached `limit`, which makes `oldestPendingAge` a lower bound.
 schema:
   type: object
   additionalProperties: false
@@ -636,6 +774,24 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
@@ -702,22 +858,40 @@ metadata:
   name: List
   description: >-
     Lists the messages of an addressable queue in one state — scheduled,
-    pending, running, completed, dead or cancelled — oldest first, a page at a
-    time through an opaque cursor, so an operator can browse dead messages or a
-    backlog without loading them all.
+    pending, running, completed, dead or cancelled — oldest first, or in id
+    order under an id prefix, a page at a time through an opaque cursor, so an
+    operator can browse dead messages or a backlog without loading them all.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#List]
 throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
     ERR_QUEUE_CURSOR_INVALID:
       description: >-
-        The cursor was not returned by a listing of this state on this queue,
-        or this queue can no longer read it.
+        The cursor was not returned by a listing of this state and id prefix on
+        this queue, or this queue can no longer read it.
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -736,6 +910,10 @@ inputType:
         default: 100
         description: The most messages one page holds.
       cursor: { type: string, description: The `next` of the previous page. }
+      idPrefix:
+        type: string
+        minLength: 1
+        description: List only messages whose id starts with this, in id order.
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -745,7 +923,7 @@ outputType:
     properties:
       messages:
         type: array
-        description: The page, oldest first.
+        description: The page, oldest first; in id order under `idPrefix`.
         items:
           type: object
           additionalProperties: false
@@ -788,6 +966,24 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
@@ -847,6 +1043,24 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
+    ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      description: >-
+        The queue's storage implements another generation of the store contract
+        than this module reads. Terminal: the backend needs a version matching
+        this module.
+      displayMessage: "The queue's storage speaks a store contract this queue module does not read. Use a version of the queue backend made for this version of the queue module."
+      data:
+        type: object
+        additionalProperties: false
+        required: [abi, supported]
+        properties:
+          abi:
+            type: [string, "null"]
+            description: The generation the storage answered, null when it answered none.
+          supported:
+            type: array
+            items: { type: string }
+            description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:

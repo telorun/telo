@@ -1,0 +1,163 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRecrawlMaxDepth
+  version: 1.0.0
+  description: >-
+    A page a recrawl answers from its stored links is followed only within the
+    site's maxDepth of that run: after a revision lowers maxDepth, the stored
+    link to a deeper page is not enqueued.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Sql.Command
+metadata: { name: log }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [path], properties: { path: { type: string } } }
+steps:
+  - name: insert
+    invoke: !ref log
+    inputs: { sql: !sql "INSERT INTO events (path) VALUES (${{ inputs.path }})" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activate }
+crawler: !ref crawler
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET, schema: { headers: { type: object, additionalProperties: true } } }
+        handler: !ref record
+        inputs: { path: / }
+        returns:
+          - status: 304
+            when: !cel "request.headers[?'if-none-match'].orValue('') == '\"h1\"'"
+          - status: 200
+            headers: { ETag: "\"h1\"" }
+            content: { text/html: { body: "<html><body><a href=\"/a\">a</a></body></html>" } }
+      - request: { path: /a, method: GET, schema: { headers: { type: object, additionalProperties: true } } }
+        handler: !ref record
+        inputs: { path: /a }
+        returns:
+          - status: 304
+            when: !cel "request.headers[?'if-none-match'].orValue('') == '\"a1\"'"
+          - status: 200
+            headers: { ETag: "\"a1\"" }
+            content: { text/html: { body: "<html><body><a href=\"/b\">b</a></body></html>" } }
+      - request: { path: /b, method: GET }
+        handler: !ref record
+        inputs: { path: /b }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>b</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: saved
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: blog
+        maxDepth: 2
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        pageTypes: [{ name: p, handler: page }]
+  - { name: act1, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: blog, revision: 1 } }
+  - { name: first, invoke: !ref crawl, inputs: { name: blog } }
+  - name: saved2
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      expectedRevision: 1
+      site:
+        name: blog
+        maxDepth: 0
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        pageTypes: [{ name: p, handler: page }]
+  - { name: act2, invoke: !ref activate, inputs: { actor: { kind: user, id: ada }, name: blog, revision: 2 } }
+  - { name: second, invoke: !ref crawl, inputs: { name: blog } }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path FROM events ORDER BY id" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        events: !cel "steps.events.result.rows.map(r, r.path)"
+        second: !cel "[steps.second.result.unchanged, steps.second.result.crawled]"
+      expected: { events: [/, /a, /b, /], second: [1, 1] }
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

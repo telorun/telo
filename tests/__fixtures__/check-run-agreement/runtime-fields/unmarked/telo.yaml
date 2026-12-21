@@ -1,0 +1,14 @@
+# A provider's field reading its region's binding without the kind marking it
+# `x-telo-eval: runtime` is evaluated when the resource is created, where nothing
+# binds `name`.
+kind: Telo.Library
+metadata:
+  name: RuntimeFieldsUnmarked
+  version: 1.0.0
+  description: Fixture library declaring a greeter whose greeting reads a name nothing binds at creation.
+imports: { Acme: ../kinds }
+exports: { resources: [greeter] }
+---
+kind: Acme.UnmarkedGreeter
+metadata: { name: greeter }
+greeting: !cel "'hello ' + name"

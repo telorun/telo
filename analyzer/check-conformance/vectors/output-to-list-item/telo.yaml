@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata: { name: OutputToItem }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-handler?local_path=./rust#handler"]
+inputType:
+  type: object
+  required: [record, page]
+  properties:
+    record: { type: object, required: [title], properties: { title: { type: string } } }
+    page: { type: object }
+schema: { type: object, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Extract }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-extract?local_path=./rust#extract"]
+outputType:
+  type: object
+  required: [fields]
+  properties:
+    fields: { type: object, required: [title], properties: { title: { type: string } } }
+schema: { type: object, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Site }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-site?local_path=./rust#site"]
+schema:
+  type: object
+  properties:
+    pageTypes:
+      type: array
+      items:
+        type: object
+        properties:
+          name: { type: string }
+          handler: { x-telo-ref: { kind: Self.Handler, use: call, inputType: { type: object, properties: { page: { type: object } } } } }
+          extract: { x-telo-ref: { kind: Self.Extract, use: dependency, outputTo: { slot: /handler, member: record, from: /fields } } }
+---
+kind: Telo.Definition
+metadata: { name: Misnamed }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-misnamed?local_path=./rust#misnamed"]
+schema:
+  type: object
+  properties:
+    pageTypes:
+      type: array
+      items:
+        type: object
+        properties:
+          handler: { x-telo-ref: { kind: Self.Handler, use: call } }
+          extract: { x-telo-ref: { kind: Self.Extract, use: dependency, outputTo: { slot: /handlr, member: record, from: /fields } } }
+---
+kind: Self.Handler
+metadata: { name: saveArticle }
+---
+kind: Self.Site
+metadata: { name: news }
+pageTypes:
+  - name: article
+    handler: !ref saveArticle
+    extract: { kind: Self.Extract }

@@ -2,7 +2,7 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All twenty-seven ship with the
+`name` and the case's inputs and expected outcome. All twenty-eight ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
 `bars`. `file-extensions.json` is a table, not rows: `{ description, source,
@@ -33,7 +33,8 @@ extensions }`.
 | `date-ranges.json` | a date range preset resolved against the server's clock in the delivered zone, what makes a preset unavailable, week numbers, stepping, the first instant of a day, and how a held range is written and read back |
 | `parsed-text.json` | what a parsed-text field shows, holds and asks its `parse` and `format` routes for, and whether a submission over it waits, is blocked or goes |
 | `held-values.json` | what a form field does with a stored value its control cannot enter, one of another branch of a union: shown read-only, sent unchanged, removable, replaceable by a value of the entered branch, still held to the model |
-| `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field included, or that it lands under the form |
+| `repeater.json` | what a repeater field sends and refuses: each row sent whole with the members no nested field enters kept as read, rows added, removed and moved with the order sent, a map's empty, repeated or pattern-refused key refused before anything is sent |
+| `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field or a repeater's row included, or that it lands under the form |
 | `file-extensions.json` | the closed table from a file name's extension to the media type a file is judged by, generated from the IANA-registered types of a pinned `mime-db` |
 | `file-admission.json` | the media type a picked or dropped file is worked out to, which `mediaTypes` it matches, the picker's filter, and which files a file field admits into its value and what it shows for the rest |
 | `presentation.json` | the text a value is drawn as wherever a renderer draws one — a value column, a field column's read-only text, a `value` node, a `list` column, an inline object or key-value field's button: members, entries and items, the three-leaf bound and `valueMore`, skipped empty parts, code point key order |
@@ -608,7 +609,8 @@ The rules the rows pin:
 ## `issue-landing.json`
 
 Each row is a field tree and one issue `pointer`. A field is `{ property, type,
-fields? }`, `fields` the nested fields of an `object` field. `at` is the place
+fields?, keyed? }`, `fields` the nested fields of an `object` or `repeater` field,
+`keyed` a repeater over a map. `at` is the place
 the issue lands on, or `null` where it lands under the form:
 
 - An issue within the body lands on the field its pointer names after `/body`,
@@ -616,9 +618,34 @@ the issue lands on, or `null` where it lands under the form:
 - Below an object field the pointer's next segment names a nested field, and so
   on down: the issue lands on the deepest field the pointer names, the object
   field itself where no nested field is named.
-- A place is its properties joined by `/`, each segment written with `~` as
+- Below a repeater the pointer's next segment names a row, a list's index or a
+  map's key, whether or not such a row is held, and the segment after it a field
+  nested in the row: the issue lands on that field, on the row where no nested
+  field is named, on the repeater itself where no row is.
+- A place is its properties joined by `/`, a repeater's row between, each segment written with `~` as
   `~0` and `/` as `~1`.
 - An issue outside the body, or naming no field, lands under the form.
+
+## `repeater.json`
+
+Each row is one repeater field and what is entered into it: `property` and its
+`schema` as the form's model declares it, `field` (`keyed`, the row `model` and
+the nested `fields` as the wire carries them), the stored value `read`, and the
+`edits` applied in order. An edit is `add` (`key` for a map; `set` the entered
+text of nested properties), `remove` or `move` (`at`; `by` of -1 or 1), `set`
+(`at`, `property`, the entered text `value`) or `key` (`at`, the map row's new
+`key`). A row ends in `sent`, the record the form sends, or in `findings`, the
+places the model, the key rules or a row refuse — each with the key of the text
+that words it — so that nothing is sent:
+
+- A row is sent whole: the nested fields' values over the members of the stored
+  row no nested field enters, which are kept as read. A nested field emptied is
+  left out of its row, a list or a map with no rows out of the record.
+- A list is sent in the order of its rows, a map's rows under their keys in the
+  same order.
+- A map row's key is held to the property's `propertyNames`, at the row's place;
+  an empty or a repeated key is refused at the property, with `emptyKey` and
+  `duplicateKey`, and a row with no key is never sent.
 
 ## `file-extensions.json`
 

@@ -1,0 +1,83 @@
+{
+  "diagnostics": [
+    {
+      "severity": 2,
+      "code": "DEPRECATED_KIND",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "Kind 'Self.Legacy' (DeprecatedTargetApp.Legacy) is deprecated: Kept for one more release.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "DeprecatedTargetApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[0].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 20
+        },
+        "end": {
+          "line": 3,
+          "character": 31
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "DEPRECATED_KIND",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "Kind 'Self.Legacy' (DeprecatedTargetApp.Legacy) is deprecated: Kept for one more release.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "DeprecatedTargetApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[1].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 12
+        },
+        "end": {
+          "line": 6,
+          "character": 23
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Unrun: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unrun"
+        },
+        "filePath": "telo.yaml",
+        "path": "extends"
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 9
+        },
+        "end": {
+          "line": 19,
+          "character": 23
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Unrun: 'extends' target 'Telo.Invokable' is not a registered definition. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type."
+}

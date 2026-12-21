@@ -188,14 +188,13 @@ export function moduleNameBindings(
   return [...new Set(out)];
 
   function walk(node: CelNode): void {
-    const bound = boundNameOf(node);
-    if (bound !== undefined && moduleNames.has(bound)) out.push(bound);
+    for (const bound of boundNamesOf(node)) if (moduleNames.has(bound)) out.push(bound);
     for (const child of childNodes(node)) walk(child);
   }
 }
 
 /**
- * The name a binding form introduces: a comprehension macro's iteration variable, or
+ * The names a binding form introduces: a comprehension macro's iteration variables, or
  * `cel.bind(<name>, …)`'s first argument.
  *
  * **The binding is asked of the engine by NAME AND ARITY.** `BINDING_FORMS` is a list of
@@ -209,13 +208,15 @@ export function moduleNameBindings(
  * leak out as member-access chains, so a comprehension variable is reported as an undeclared
  * field and `cel` itself as an unknown identifier.
  */
-function boundNameOf(node: CelNode): string | undefined {
-  if (node.kind !== "receiverCall") return undefined;
+function boundNamesOf(node: CelNode): readonly string[] {
+  if (node.kind !== "receiverCall") return [];
   const binding =
     node.receiver.kind === "ident" && node.receiver.name === "cel"
       ? namespaceMacroBinding("cel", node.name, node.args.length)
       : receiverMacroBinding(node.name, node.args.length);
-  if (!binding) return undefined;
-  const held = node.args[binding.variableArgument];
-  return held?.kind === "ident" ? held.name : undefined;
+  if (!binding) return [];
+  return binding.variables.flatMap((at) => {
+    const held = node.args[at];
+    return held?.kind === "ident" ? [held.name] : [];
+  });
 }

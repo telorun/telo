@@ -1,0 +1,36 @@
+# The id-prefix surface written where it is not taken: a drain takes the prefix
+# per call and never as a field, a prefix is never empty, and a count bound is
+# at least one.
+kind: Telo.Application
+metadata: { name: QueueIdPrefix, version: 1.0.0 }
+imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
+targets:
+  - !ref misuse
+---
+kind: Fixture.KeyedQueue
+metadata: { name: jobs }
+messageType: { kind: Telo.JsonSchema, schema: { type: object } }
+retention: 1h
+---
+kind: Queue.Drain
+metadata: { name: scopedDrain }
+queue: !ref jobs
+idPrefix: acme/
+timeout: 1m
+invoke: { kind: Telo.Sequence, steps: [] }
+retry: { attempts: 0 }
+---
+kind: Queue.Worker
+metadata: { name: emptyScope }
+queue: !ref jobs
+idPrefix: ""
+timeout: 1m
+invoke: { kind: Telo.Sequence, steps: [] }
+retry: { attempts: 0 }
+---
+kind: Run.Sequence
+metadata: { name: misuse }
+steps:
+  - name: unbounded
+    invoke: { kind: Queue.Stats, queue: !ref jobs }
+    inputs: { limit: 0 }

@@ -1,6 +1,6 @@
 # A page holds parts per request; a box holds them once, withholding `request`
-# in its region and a member of it in another; a part reads `request` as its
-# referrer types it.
+# in its regions — one of them evaluated at creation — and a member of it in
+# another; a part reads `request` as its referrer types it.
 kind: Telo.Library
 metadata: { name: Kinds }
 exports: { kinds: [Part, Box, Page] }
@@ -43,6 +43,12 @@ schema:
       x-telo-context:
         type: object
         properties: { request: { $ref: "#/$defs/NoRequest", x-telo-context-eval: runtime } }
+    caption:
+      type: string
+      x-telo-eval: compile
+      x-telo-context:
+        type: object
+        properties: { request: { $ref: "#/$defs/NoRequest" } }
     note:
       type: string
       x-telo-eval: runtime

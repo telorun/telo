@@ -1,0 +1,69 @@
+kind: Telo.Library
+metadata:
+  name: AcmeRuntimePlaces
+  version: 1.0.0
+  description: >-
+    Fixture kinds holding one per-occasion field beside fields evaluated when the
+    resource is created: a provider, an operation with an evaluated container and
+    a narrowed provider built from its own fields.
+exports: { kinds: [Hook, Call, ShortHook] }
+---
+kind: Telo.Definition
+metadata:
+  name: Hook
+  description: Reports its failure label and its failure text for the message `m` as observed state when it initializes.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./places.mjs#Hook]
+schema:
+  type: object
+  additionalProperties: false
+  required: [onFailure]
+  properties:
+    onFailure:
+      type: object
+      additionalProperties: false
+      x-telo-context: { type: object, properties: { message: { type: string } } }
+      properties: { label: { type: string }, text: { type: string, x-telo-eval: runtime } }
+status: { type: object, properties: { label: { type: string }, text: { type: string } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Call
+  description: Answers its settings' label and their text for the message `m`.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./places.mjs#Call]
+schema:
+  type: object
+  additionalProperties: false
+  required: [settings]
+  properties:
+    settings:
+      type: object
+      additionalProperties: false
+      x-telo-eval: compile
+      x-telo-context: { type: object, properties: { message: { type: string } } }
+      properties: { label: { type: string }, text: { type: string, x-telo-eval: runtime } }
+outputType:
+  type: object
+  properties: { label: { type: string }, text: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: ShortHook
+  description: A hook built from a label and a suffix, whose own per-occasion note is never read.
+extends: Self.Hook
+base:
+  onFailure:
+    label: !cel "self.label + self.extra.suffix"
+    text: fixed
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, extra]
+  properties:
+    label: { type: string }
+    extra:
+      type: object
+      additionalProperties: false
+      x-telo-context: { type: object, properties: { message: { type: string } } }
+      properties: { suffix: { type: string }, note: { type: string, x-telo-eval: runtime } }

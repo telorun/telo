@@ -1,5 +1,6 @@
 /**
- * Validates the signature data: CEL's own library, and the function catalog beside it.
+ * Validates the signature data: CEL's own library, the function catalog beside it, and the
+ * macro catalog both engines derive their binding table from.
  *
  * The data is the contract a port in another language reads, so it has to be checkable
  * without that port: every signature must parse, every type it names must exist, no two
@@ -19,13 +20,16 @@
  */
 import { readFileSync } from "node:fs";
 import {
+  BINDING_FORMS,
   CelEnvironment,
   catalogImplementation,
   catalogLibraryProblems,
   catalogReplacementProblems,
   functionCatalog,
   functionCostProblem,
+  namespaceMacroBinding,
   parseSignature,
+  receiverMacroBinding,
   parseTypeExpression,
   registerFunctionCatalog,
   signatureKey,
@@ -296,6 +300,93 @@ try {
   problems.push(`the catalog does not load: ${error.message}`);
 }
 
+// --- the macro catalog ------------------------------------------------------
+//
+// Every macro the engines expand, which both engines derive their binding table from. A form
+// is one name and arity; what it binds must be positions the call has, and a form that binds
+// must be exactly what the binding table answers for it.
+
+const macrosPath = new URL("../src/signatures/macros.json", import.meta.url);
+const macros = JSON.parse(readFileSync(macrosPath, "utf8"));
+const MACRO_FILE_KEYS = ["generation", "description", "macros"];
+const MACRO_KEYS = ["name", "form", "namespace", "arity", "variables", "scoped", "receivers", "signatures", "library", "summary"];
+const MACRO_FORMS = ["receiver", "global", "namespace"];
+const MACRO_RECEIVERS = ["list", "map", "optional"];
+const MACRO_LIBRARIES = ["cel-spec", "optional", "bindings", "two-variable-comprehensions"];
+const RESERVED_MACRO_NAMESPACES = ["cel", "optional"];
+
+for (const key of Object.keys(macros)) {
+  if (!MACRO_FILE_KEYS.includes(key)) problems.push(`macros.json holds an unknown key ${JSON.stringify(key)}`);
+}
+if (!Number.isInteger(macros.generation) || macros.generation < 1) {
+  problems.push("macros.json: generation must be a positive integer");
+}
+const macroForms = new Set();
+const bindingForms = [];
+for (const macro of macros.macros) {
+  const where = `macro ${macro.form === "namespace" ? `${macro.namespace}.` : ""}${macro.name}/${macro.arity}`;
+  for (const key of Object.keys(macro)) {
+    if (!MACRO_KEYS.includes(key)) problems.push(`${where}: unknown key ${JSON.stringify(key)}`);
+  }
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(macro.name ?? "")) problems.push(`${where}: the name is not one a call can be written with`);
+  if (!MACRO_FORMS.includes(macro.form)) problems.push(`${where}: form is one of ${MACRO_FORMS.join(", ")}`);
+  if ((macro.form === "namespace") !== ("namespace" in macro)) {
+    problems.push(`${where}: a namespace form names its namespace, and no other form does`);
+  } else if (macro.form === "namespace" && !RESERVED_MACRO_NAMESPACES.includes(macro.namespace)) {
+    problems.push(`${where}: a macro is written on a reserved namespace (${RESERVED_MACRO_NAMESPACES.join(", ")})`);
+  }
+  if (!Number.isInteger(macro.arity) || macro.arity < 1) problems.push(`${where}: arity must be a positive integer`);
+  const positions = (list, field) => {
+    if (!Array.isArray(list) || list.some((at) => !Number.isInteger(at) || at < 0 || at >= macro.arity)) {
+      problems.push(`${where}: ${field} lists argument positions the call has`);
+      return [];
+    }
+    if (new Set(list).size !== list.length) problems.push(`${where}: ${field} lists a position twice`);
+    return list;
+  };
+  const variables = positions(macro.variables, "variables");
+  const scoped = positions(macro.scoped, "scoped");
+  if (variables.length === 0 && scoped.length > 0) problems.push(`${where}: scoped positions need a variable in scope`);
+  if (variables.some((at) => scoped.includes(at))) problems.push(`${where}: a variable position is not evaluated`);
+  if (!Array.isArray(macro.receivers) || macro.receivers.some((receiver) => !MACRO_RECEIVERS.includes(receiver))) {
+    problems.push(`${where}: receivers are among ${MACRO_RECEIVERS.join(", ")}`);
+  } else if ((macro.form === "receiver") !== (macro.receivers.length > 0)) {
+    problems.push(`${where}: a receiver form names what it is written on, and no other form does`);
+  }
+  if (!Array.isArray(macro.signatures) || macro.signatures.length === 0 || macro.signatures.some((text) => typeof text !== "string" || !text.includes(`${macro.name}(`))) {
+    problems.push(`${where}: signatures are the display texts of its form, each naming the macro`);
+  }
+  if (!MACRO_LIBRARIES.includes(macro.library)) problems.push(`${where}: library is one of ${MACRO_LIBRARIES.join(", ")}`);
+  if (typeof macro.summary !== "string" || macro.summary.length === 0) problems.push(`${where}: summary is what a listing prints, and must be written`);
+  const key = `${macro.form}:${macro.namespace ?? ""}.${macro.name}/${macro.arity}`;
+  if (macroForms.has(key)) problems.push(`${where} is declared twice`);
+  macroForms.add(key);
+  if (variables.length === 0) continue;
+  const binding =
+    macro.form === "namespace"
+      ? namespaceMacroBinding(macro.namespace, macro.name, macro.arity)
+      : receiverMacroBinding(macro.name, macro.arity);
+  if (
+    !binding ||
+    JSON.stringify(binding.variables) !== JSON.stringify(variables) ||
+    JSON.stringify(binding.scopedArguments) !== JSON.stringify(scoped)
+  ) {
+    problems.push(`${where}: the binding table does not answer what the catalog declares`);
+  }
+  bindingForms.push(macro.form === "namespace" ? `${macro.namespace}.${macro.name}/${macro.arity}` : `${macro.name}/${macro.arity}`);
+}
+if (JSON.stringify([...bindingForms].sort()) !== JSON.stringify([...BINDING_FORMS].sort())) {
+  problems.push("the binding table lists other forms than the catalog's binding macros");
+}
+// The listing an environment answers is the catalog, the optional library's only where it is on.
+const listedMacros = (options) => new CelEnvironment(options).definitions().macros.length;
+if (listedMacros({ enableOptionalTypes: true }) !== macros.macros.length) {
+  problems.push("an environment with optional types does not list every macro of the catalog");
+}
+if (listedMacros({}) !== macros.macros.filter((macro) => macro.library !== "optional").length) {
+  problems.push("an environment without optional types lists a macro of the optional library, or omits another");
+}
+
 if (problems.length > 0) {
   console.error(`the signature data is not valid:\n  ${problems.join("\n  ")}`);
   process.exit(1);
@@ -308,5 +399,7 @@ console.log(
     `${outsideCel.length + 1} declarations outside CEL, each with a reason.\n` +
     `function-catalog.json generation ${catalog.generation}: ${catalog.functions.length} functions over ` +
     `${catalogKeys.size} distinct calls in ${catalog.categories.length} categories, none of them cel-spec's, ` +
-    `${hostBacked} host-backed and ${volatile} volatile; every call implemented and none shadowing the library.`,
+    `${hostBacked} host-backed and ${volatile} volatile; every call implemented and none shadowing the library.\n` +
+    `macros.json generation ${macros.generation}: ${macros.macros.length} macro forms, ${bindingForms.length} of them binding names, ` +
+    "each matching the binding table.",
 );

@@ -1,17 +1,27 @@
 {
-  "name": "@telorun/crawl-build",
+  "name": "@telorun/crawl",
   "version": "0.3.0",
   "license": "MIT",
   "private": true,
-  "description": "Build-only package for the std/crawl module's bundled controller. Never published — the controller ships inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
+  "description": "Telo crawl module's controllers and the site store contract a backend imports through the module's exports.code specifier @telorun/crawl. Never published: both ship inside the module artifact as pkg:telo/local/js bundles.",
   "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/site-store-contract.ts",
+      "bun": "./src/site-store-contract.ts",
+      "import": "./src/site-store-contract.ts"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.lib.json",
     "test": "vitest run"
   },
   "dependencies": {
+    "@telorun/html": "workspace:*",
+    "@telorun/http-client": "workspace:*",
     "@telorun/kv-store": "workspace:*",
     "@telorun/queue": "workspace:*",
+    "@telorun/robots": "workspace:*",
     "re2js": "2.8.7"
   },
   "devDependencies": {

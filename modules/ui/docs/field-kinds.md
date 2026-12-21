@@ -104,9 +104,9 @@ and a layout's `fields`, from `ui` and from any module's own panel kind that
 declares `passes: { model: 2/model }` on its `fields` slot — with no change to
 `ui` or to the field kind. `inputs.modle` is `CEL_UNKNOWN_FIELD` at the kind.
 
-All eight field kinds of `ui` (`Ui.InputField`, `Ui.ChoiceField`,
+All nine field kinds of `ui` (`Ui.InputField`, `Ui.ChoiceField`,
 `Ui.PickerField`, `Ui.DateRangeField`, `Ui.ParsedTextField`, `Ui.ObjectField`,
-`Ui.KeyValueField` and `Ui.FileField`) and `MetricsUi.ExpressionField` state
+`Ui.RepeaterField`, `Ui.KeyValueField` and `Ui.FileField`) and `MetricsUi.ExpressionField` state
 each of their rules once this way. A property written as a reference to a named
 shape keeps its canonical `{ $ref }` in `inputs.model`, as the controller
 receives it, so a rule comparing it to a shape — `UI_FIELD_VALUE_MODEL_MISMATCH`
@@ -310,6 +310,84 @@ showing the property's value as a [summary of its members](listing.md#nested-val
 that opens it in a popover, and sends the nested
 merge patch of the property — only the members that changed, a removed member
 as `null` — when the popover closes holding a value its model accepts.
+
+## Repeater fields
+
+`Ui.RepeaterField` enters a property that is a list of records, or a map of
+them, as rows — each row a nested record of fields over a model of its own,
+as an [object field](#uiobjectfield) enters one record: a pipeline's `steps`,
+an extraction's named `fields`, a rule's `conditions`.
+
+```yaml
+kind: Ui.Form
+model: !ref Pipeline
+fields:
+  - name
+  - kind: Ui.RepeaterField
+    property: steps
+    model: !ref Step
+    fields:
+      - name
+      - retries
+      - { kind: Ui.RepeaterField, property: checks, model: !ref Check, fields: ["*"] }
+  - { kind: Ui.RepeaterField, property: stages, model: !ref Step, fields: [name] }
+```
+
+| Key | | |
+| --- | --- | --- |
+| `model` | required | the shape of one row, a `Telo.Type` reference or an inline declaration, as on an object field |
+| `fields` | every enterable property | the same grammar as an object field's: property names, `*` and field kinds, a repeater among them |
+| `groups` | none | labelled sections of a row's fields |
+
+The nested fields are judged against `model` by the rules of an object field
+(`UI_FIELD_UNKNOWN_PROPERTY`, `UI_FIELD_UNSUPPORTED`,
+`UI_FIELD_REQUIRED_NOT_ENTERED`, `UI_FIELD_DUPLICATE`, `UI_FIELD_GROUP_*`), and
+a nested field kind's fit rules fire against `model`; `values` in them is the
+row's record. A row holds no file (`SCHEMA_NOT_SERIALIZABLE` at `model`).
+
+`UI_REPEATER_PROPERTY_INVALID` (twin `ERR_UI_REPEATER_PROPERTY_INVALID`) is
+raised for a property that is neither an array whose `items` are objects nor an
+object with no `properties` whose `additionalProperties` are objects, and
+`UI_FIELD_MODEL_MISMATCH` when `model` does not fit the records, by the object
+field's rule applied to `items` or `additionalProperties`. A property written as
+a reference to a named shape is read through it when the field is first read, so
+a fault there is the `ERR_` twin alone. A shape that repeats itself — a rule
+whose `children` are rules — is a repeater's rows as well: its rows are read
+through the reference the shape is closed with, and a nested repeater over
+`children` enters the same shape a level down.
+
+What a person does, and what is sent:
+
+- **A list's rows** are added, removed and moved one place earlier or later,
+  and the list is sent in the order of its rows. A map's rows are the same, with
+  the order of the keys in the object sent, and each row also enters its key.
+- **A key** is typed text, checked against the model's `propertyNames` where it
+  declares them, at the row. An empty or a repeated key is refused in the browser
+  at the field, with the keyed texts `emptyKey` and `duplicateKey`, and nothing
+  is sent.
+- **Each row is sent whole**: its nested fields' values over every member of the
+  row no nested field enters, which is kept exactly as it was read — so a record
+  edited below the depth the form draws is never cut down. A nested field left
+  empty is left out of its row, and a list or map with no rows out of the record.
+  An edit of a stored record sends the merge patch of the changed members like
+  any other: a list whole, a map by the rows and members that changed.
+- **A 400 issue** lands at `/body/<property>/<index or key>/<rest>`: on the
+  nested field `<rest>` names, as deep as it goes, through nested repeaters; on the
+  row where no nested field is named, on the field itself where no row is held
+  (`conformance/issue-landing.json`). A place is the property, the row — its
+  index, or its key as typed — and the nested field's path, `/`-joined.
+- **Each row is a group a screen reader names**: by its key once one is typed on a
+  map, else by its position counting from 1, with the keyed texts `entryKeyed`
+  and `entryNumbered`. A finding on the row describes the row's key box, or the
+  row itself on a list.
+- **Placed [inline](listing-layouts.md#editing-in-place)**, the field is a button
+  showing the value as a summary that opens the rows in a popover, and sends when it closes
+  holding a value its model accepts.
+
+The browser holds the rows to the keywords of the interpreted profile
+([`Ui.Match`](conditions.md)) and leaves every other — `if` / `then` / `else`,
+`oneOf`, `dependentRequired` — to the server, whose 400 lands as above. The
+rows of the whole field are `conformance/repeater.json`.
 
 ## Key–value fields
 
@@ -548,7 +626,8 @@ field's place in `fields`:
 | `UI_DATE_RANGE_DEFAULT_UNAVAILABLE` | date range | `default` names a preset with an open end beside `maximumLength` |
 | `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
-| `UI_FIELD_MODEL_MISMATCH` | object field | the property is not an object, or `model` does not fit it |
+| `UI_FIELD_MODEL_MISMATCH` | object and repeater fields | the property is not an object, or `model` does not fit it — a repeater's, the records of the list or the map |
+| `UI_REPEATER_PROPERTY_INVALID` | repeater field | the property is neither a list of records nor a map of them |
 | `UI_FILE_PROPERTY_INVALID` | file field | the property is neither a byte stream nor a list of them |
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | a written `search` is not a filter pair the endpoint's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
@@ -577,6 +656,7 @@ enumeration):
 | `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `default`, `maximumLength?`, `warnLongerThan?`, `weekNumbers`, `surface` (an overlay spec) |
 | `parsedText` | `property`, `label`, `description`, `parse`, `format` (each an [address](nodes.md#addresses) with its parameters) — drawn with the text control |
 | `object` | `property`, `label`, `description`, `labels`, `model` (the closed schema), `fields`, `groups` — the nested fields, concrete, drawn as a fieldset |
+| `repeater` | `property`, `label`, `description`, `labels`, `keyed` (`true` for a map, derived from the model, never written), `model` (the closed schema of one row), `fields`, `groups`, `present` — the nested fields, concrete, drawn once per row |
 | `keyValue` | `property`, `label`, `description`, `control` — drawn from the existing controls, one row per entry |
 | `file` | `property`, `label`, `description`, `labels`, `display`, `multiple` (`true` for a list property, derived from the model, never written), `mediaTypes` and `maxBytes` (`null` where the field sets none) — drawn with the file control |
 

@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: CollationOnNumber
+  version: 1.0.0
+  description: |
+    A collation on a column with no text to collate, which the engine would only
+    refuse at the DDL.
+imports: { Postgres: ../../../../postgres }
+targets:
+  - !ref appSchema
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields: { url: postgres://postgres:postgres@localhost:5432/postgres }
+---
+kind: Postgres.Table
+metadata: { name: counters }
+table: counters
+columns: { total: { type: integer, collation: C } }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref counters]

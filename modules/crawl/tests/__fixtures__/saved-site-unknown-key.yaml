@@ -1,0 +1,36 @@
+# A literal site naming a handler and a client the crawler in this manifest lacks.
+kind: Telo.Application
+metadata: { name: CrawlSavedSiteUnknownKey, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: journal
+        seeds: { urls: ["https://journal.acme.example/"] }
+        client: vpn
+        pageTypes:
+          - { name: post, handler: post }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+handlers:
+  article:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+---
+kind: Crawl.SaveSite
+metadata: { name: save }
+crawler: !ref crawler

@@ -1,0 +1,112 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSqliteFileListingCost
+  version: 1.0.0
+  description: >-
+    A site's files split by whether they still answer, each kind of page read
+    from an index of its own: over 10,000 answering files and 3 gone ones, the
+    gone files are listed a page at a time with the cursor keeping the split,
+    the answering ones and both together each from their first page, and the
+    statement a page of gone files runs reads the gone files' index in its own
+    order, with no sort over the table.
+imports:
+  Crawl: ../../crawl
+  CrawlStore:
+    source: ..
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_SQLITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets:
+  - !ref CrawlStore.stack
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-sqlite-files-' + uuidv4())"
+---
+# The store's own database file, read and seeded beside the store.
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.stateDir.path.joinPath('crawl.db')"
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+sites: !ref CrawlStore.sites
+userAgent: TestBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.ListFiles
+metadata: { name: files }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: system, id: test }
+      site: { name: docs, seeds: { urls: ["https://docs.acme.example/"] } }
+  # 10,000 files still answering, seen after the 3 that went away.
+  - name: seeded
+    invoke: !ref write
+    inputs:
+      sql: >-
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10003)
+        INSERT INTO crawl_sites (id, row_kind, crawler, site_id, url_key, url, media_type, doc, first_seen_at,
+          last_seen_at, run_id, first_run_id, changed_at, gone_at, created_at, updated_at)
+        SELECT 'file-' || i, 'file', 'tests', (SELECT public_id FROM crawl_sites WHERE row_kind = 'site' AND name = 'docs'),
+          printf('k%05d', i), 'https://docs.acme.example/f' || i || '.pdf', 'application/pdf', '{"link":null}',
+          strftime('%Y-%m-%dT%H:%M:%fZ', CASE WHEN i <= 3 THEN '2020-01-01' ELSE '2026-01-01' END, '+' || i || ' seconds'),
+          strftime('%Y-%m-%dT%H:%M:%fZ', '2026-06-01'), 'run_a', 'run_a', strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01'),
+          CASE WHEN i <= 3 THEN strftime('%Y-%m-%dT%H:%M:%fZ', '2026-06-01') END,
+          strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01'), strftime('%Y-%m-%dT%H:%M:%fZ', '2026-01-01')
+        FROM n
+  - { name: analyzed, invoke: !ref write, inputs: { sql: ANALYZE } }
+  - { name: gone1, invoke: !ref files, inputs: { name: docs, gone: true, limit: 2 } }
+  - { name: gone2, invoke: !ref files, inputs: { name: docs, gone: true, limit: 2, cursor: !cel "steps.gone1.result.next" } }
+  - { name: answering, invoke: !ref files, inputs: { name: docs, gone: false, limit: 2 } }
+  - { name: both, invoke: !ref files, inputs: { name: docs, limit: 2 } }
+  # The statement a page of gone files runs, as the store writes it.
+  - name: plan
+    invoke: !ref read
+    inputs:
+      sql: >-
+        EXPLAIN QUERY PLAN SELECT * FROM crawl_sites WHERE row_kind = 'file'
+        AND site_id = (SELECT public_id FROM crawl_sites WHERE row_kind = 'site' AND name = 'docs') AND crawler = 'tests'
+        AND gone_at IS NOT NULL ORDER BY first_seen_at DESC, url_key DESC LIMIT 2
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        gone: !cel "[steps.gone1.result.total, steps.gone1.result.files.map(f, f.url), steps.gone2.result.files.map(f, f.url), has(steps.gone2.result.next)]"
+        answering: !cel "[steps.answering.result.total, steps.answering.result.files.map(f, [f.url, f.goneAt == null])]"
+        both: !cel "[steps.both.result.total, steps.both.result.files.map(f, f.url)]"
+        plan: !cel >-
+          [steps.plan.result.rows.exists(r, r.detail.contains('USING INDEX crawl_crawl_sites_file_gone')),
+           steps.plan.result.rows.exists(r, r.detail.contains('TEMP B-TREE'))]
+      expected:
+        gone: [3, [https://docs.acme.example/f3.pdf, https://docs.acme.example/f2.pdf], [https://docs.acme.example/f1.pdf], false]
+        answering: [10000, [[https://docs.acme.example/f10003.pdf, true], [https://docs.acme.example/f10002.pdf, true]]]
+        both: [10003, [https://docs.acme.example/f10003.pdf, https://docs.acme.example/f10002.pdf]]
+        plan: [true, false]

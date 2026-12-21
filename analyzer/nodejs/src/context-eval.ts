@@ -2,7 +2,9 @@
  * `x-telo-context-eval` — the eval modes an `x-telo-context` binding exists at.
  *
  * Written on a binding as one mode or a list of them (`compile`, `runtime`,
- * `accessor`, `delegated`); absent, the binding exists at every mode. At a site of another
+ * `accessor`, `delegated`); absent, the binding exists at every mode but
+ * `compile` — a field evaluated when its resource is created has no occasion to
+ * bind it, so a kind marks such a field `x-telo-eval: runtime`. At a site of another
  * mode the scope rule drops it (`cel-scope.ts`), and an accessor field's chain
  * may root only at a binding that lists `accessor` (`eval-paths.ts`). This file
  * is the one reader of the value; its strict half is `annotation-declarations.ts`.
@@ -31,7 +33,7 @@ export function contextEvalModes(binding: unknown): readonly CelEvalMode[] | und
  *  mode (`undefined`) holds every binding that lists `compile` or `runtime`. */
 export function bindingExistsAt(binding: unknown, mode: CelEvalMode | undefined): boolean {
   const modes = contextEvalModes(binding);
-  if (!modes) return true;
+  if (!modes) return mode !== "compile";
   return mode === undefined ? modes.includes("compile") || modes.includes("runtime") : modes.includes(mode);
 }
 
@@ -65,4 +67,25 @@ export function bindingsAbsentAt(
     }
   }
   return [...exists].filter(([, present]) => !present).map(([name]) => name);
+}
+
+/**
+ * The names the regions bind with no `x-telo-context-eval` that a `compile`
+ * site leaves out, read as {@link bindingsAbsentAt} reads them — what a read of
+ * one is told: the field is evaluated when its resource is created.
+ */
+export function unmarkedBindingsAbsentAtCompile(
+  regions: ReadonlyArray<Record<string, any> | undefined>,
+  mode: CelEvalMode | undefined,
+): string[] {
+  if (mode !== "compile") return [];
+  const unmarked = new Map<string, boolean>();
+  for (const region of regions) {
+    const properties = region?.properties;
+    if (!properties || typeof properties !== "object") continue;
+    for (const [name, binding] of Object.entries(properties as Record<string, unknown>)) {
+      unmarked.set(name, contextEvalModes(binding) === undefined);
+    }
+  }
+  return [...unmarked].filter(([, absent]) => absent).map(([name]) => name);
 }

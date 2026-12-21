@@ -1,0 +1,127 @@
+kind: Telo.Application
+metadata:
+  name: CrawlFailureAttempts
+  version: 1.0.0
+  description: >-
+    A page whose attempt ran past the crawler's timeout is recorded in its run as
+    a failure group naming the timeout, and a failing page's example holds its
+    URL without the userinfo the URL was written with.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Timer: ../../timer
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref test
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 2s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: slow }
+crawler: !ref crawler
+name: slow
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+pageTypes:
+  - name: slow
+    match: { urls: ["/slow$"] }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1h } }
+---
+kind: Crawl.Site
+metadata: { name: credentialed }
+crawler: !ref crawler
+name: credentialed
+seeds:
+  urls:
+    - !interpolate "http://visitor:USERINFO-SENTINEL@127.0.0.1:${{ ports.http }}/gone"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/slow\">Slow</a></body></html>" } }
+      - request: { path: /slow, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>slow</body></html>" } } }]
+      - request: { path: /gone, method: GET }
+        returns: [{ status: 404, content: { text/html: { body: "<html><body>gone</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawlSlow
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: slow }
+  - name: slowRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: slow }
+  - name: crawlCredentialed
+    invoke: { kind: Crawl.CrawlSite, crawler: !ref crawler }
+    inputs: { name: credentialed }
+  - name: credentialedRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: credentialed }
+  - name: base
+    value: !cel "'http://127.0.0.1:' + string(ports.http)"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        slow:
+          counts: !cel "[steps.crawlSlow.result.handled, steps.crawlSlow.result.failed]"
+          failures: !cel >-
+            steps.slowRuns.result.runs[0].failures.map(f,
+              [f.code, f.causeCode, f.pages, replace(f.examples[0].url, steps.base.result, ''), f.data.unfinished,
+               json(f.displayMessage).contains("crawler's timeout")])
+        credentialed:
+          failures: !cel >-
+            steps.credentialedRuns.result.runs[0].failures.map(f,
+              [f.pages, replace(f.examples[0].url, steps.base.result, '')])
+          leaked: !cel "json(steps.credentialedRuns.result).contains('USERINFO-SENTINEL')"
+      expected:
+        slow:
+          counts: [1, 1]
+          failures: [[ERR_CRAWL_HANDLER_FAILED, ERR_QUEUE_TIMEOUT, 1, /slow, 1, true]]
+        credentialed:
+          failures: [[1, /gone]]
+          leaked: false
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

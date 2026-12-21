@@ -1,5 +1,5 @@
 {
-  "description": "Where an issue of a 400 problem lands on a form's fields: the field its pointer names after /body, descending through object fields while the path still names a nested field, else under the form. Each row is a field tree and one issue pointer; `at` is the place the issue lands on — the property, `/`-joined with each nested field's below an object field, each segment written with `~` as `~0` and `/` as `~1` — or null where it lands under the form.",
+  "description": "Where an issue of a 400 problem lands on a form's fields: the field its pointer names after /body, descending through object fields while the path still names a nested field and into a repeater's row (a list's index or a map's key) and the nested field of that row, else under the form. Each row is a field tree and one issue pointer; `at` is the place the issue lands on — the property, `/`-joined with each nested field's below an object field, each segment written with `~` as `~0` and `/` as `~1` — or null where it lands under the form.",
   "rows": [
     {
       "name": "a pointer naming a field lands on it, whatever follows",
@@ -54,6 +54,14 @@
       "fields": [{ "property": "a/b", "type": "object", "fields": [{ "property": "c~d", "type": "input" }] }],
       "pointer": "/body/a~1b/c~0d",
       "at": "a~1b/c~0d"
-    }
+    },
+    {"name": "a pointer into a list's row lands on the nested field of the row at that index", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/steps/1/name", "at": "steps/1/name"},
+    {"name": "a pointer into a map's row lands on the nested field of the row under that key", "fields": [{"property": "stages", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/stages/build/retries", "at": "stages/build/retries"},
+    {"name": "a pointer naming only a row lands on the row", "fields": [{"property": "stages", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/stages/build", "at": "stages/build"},
+    {"name": "a pointer going on below a nested field of a row lands on that field", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "range", "type": "dateRange"}]}], "pointer": "/body/steps/0/range/to", "at": "steps/0/range"},
+    {"name": "a pointer naming no nested field of a row lands on the row", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/steps/0/other", "at": "steps/0"},
+    {"name": "a pointer naming the repeater itself lands on it", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/steps", "at": "steps"},
+    {"name": "a repeater nested in a repeater's row lands two rows down", "fields": [{"property": "steps", "type": "repeater", "keyed": false, "fields": [{"property": "checks", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}]}], "pointer": "/body/steps/2/checks/ok/name", "at": "steps/2/checks/ok/name"},
+    {"name": "a map key holding a slash is escaped in the place", "fields": [{"property": "stages", "type": "repeater", "keyed": true, "fields": [{"property": "name", "type": "input"}, {"property": "retries", "type": "input"}]}], "pointer": "/body/stages/a~1b/name", "at": "stages/a~1b/name"}
   ]
 }

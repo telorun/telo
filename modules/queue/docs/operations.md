@@ -8,7 +8,11 @@ queue is refused by `telo check` (`REFERENCE_KIND_MISMATCH`). Each raises:
   or fails, with the storage's own failure as the cause;
 - `ERR_QUEUE_STORE_INCONSISTENT` (terminal) when the storage answers in a way its
   contract rules out — a broken invariant the storage reports, or an answer that
-  is no outcome. Re-issuing the call cannot help; the storage needs attention.
+  is no outcome. Re-issuing the call cannot help; the storage needs attention;
+- `ERR_QUEUE_STORE_ABI_UNSUPPORTED` (terminal) when the storage implements
+  another generation of the [store contract](store-contract.md#recognition) than
+  this module reads, data `{ abi, supported }`. `Queue.Worker` and `Queue.Drain`
+  raise it too, when they start.
 
 ## Queue.Enqueue
 
@@ -54,10 +58,24 @@ queue.
 
 ## Queue.Stats
 
-Input `{}`; output `{ pending, scheduled, running, dead, oldestPendingAge, exact }`:
-messages deliverable now, not yet visible, claimed, and dead; how long the oldest
-pending message has been deliverable (null when none is); and whether the counts
-are exact or the storage's estimate.
+Input `{ idPrefix?, limit? }`; output
+`{ pending, scheduled, running, dead, oldestPendingAge, exact }`: messages
+deliverable now, not yet visible, claimed, and dead; how long the oldest pending
+message has been deliverable (null when none is); and whether the counts are
+exact.
+
+- `idPrefix` counts only the messages whose id starts with it, compared code
+  point by code point.
+- `limit` (at least 1) bounds the work: every figure reads at most `limit` rows
+  per state. A count reaching it is reported as `limit` and `exact` is false;
+  `oldestPendingAge` is then a lower bound (the oldest of the rows read) and is
+  exact while no pending count reaches `limit`. It is null only when nothing is
+  pending, so a prefix holding only scheduled messages gives null.
+
+`exact` is also false when the storage answers an estimate. To ask cheaply
+whether anything of a prefix is left, read
+`{ idPrefix: acme/, limit: 1 }` and test `pending`, `scheduled` and `running`
+for zero.
 
 ## Queue.Status
 
@@ -71,12 +89,13 @@ answer, not an error.
 
 ## Queue.List
 
-Input `state` (one of the six real states), `limit` (1–1000, default 100) and
-`cursor`. Output `messages`, oldest first, each
+Input `state` (one of the six real states), `limit` (1–1000, default 100),
+`cursor` and `idPrefix`. Output `messages`, oldest first — or, under
+`idPrefix`, only the ids starting with it, in id order — each
 `{ id, state, attempts, enqueuedAt, visibleAt?, settledAt?, lastError? }`, and
 `next` — the cursor of the next page, absent on the last. A cursor is opaque and
-bound to the state it lists; one from another listing, or one the queue can no
-longer read, is `ERR_QUEUE_CURSOR_INVALID`.
+bound to the state it lists and the `idPrefix`; one from another listing, or one
+the queue can no longer read, is `ERR_QUEUE_CURSOR_INVALID`.
 
 ## Queue.Cancel
 

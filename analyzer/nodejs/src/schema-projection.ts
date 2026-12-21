@@ -64,6 +64,7 @@ import type { ScopeSite } from "./scope-address.js";
 import { importPathThrough, ofInstance, referenceLookup, scopeReadAt } from "./scoped-name-resolver.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { EffectiveKind } from "./definition-registry.js";
+import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 import {
   crossingPlace,
   placeAt,
@@ -365,69 +366,90 @@ function decodeSegment(segment: string): string {
   return segment.replace(/~1/g, "/").replace(/~0/g, "~");
 }
 
-/** Follow a document-local `$ref` chain (`#/…`) against the kind schema. A
- *  node that is not a local reference is returned as it is. */
-function resolveLocal(node: unknown, root: unknown): unknown {
-  let current = node;
-  const seen = new Set<unknown>();
-  while (isObject(current) && typeof current.$ref === "string" && current.$ref.startsWith("#")) {
-    if (seen.has(current)) return undefined;
-    seen.add(current);
-    let target: unknown = root;
-    for (const segment of current.$ref.slice(1).split("/")) {
-      if (segment === "") continue;
-      if (!isObject(target)) return undefined;
-      target = target[decodeSegment(segment)];
-    }
-    current = target;
-  }
-  return current;
+/** A schema node and the document its own references resolve against. */
+export interface LocatedSchema {
+  readonly node: Record<string, unknown>;
+  readonly document: Record<string, unknown> | undefined;
+}
+
+/** `node` with every `$ref` it is followed — a document-local pointer against
+ *  `document`, a named shape through `shapes` — and the document reached. */
+function locate(
+  node: unknown,
+  document: unknown,
+  shapes: NamedShapeLookup | undefined,
+): LocatedSchema | undefined {
+  if (!isObject(node)) return undefined;
+  const at = followSchemaReferences(node, isObject(document) ? document : undefined, shapes);
+  return { node: at.node, document: at.document };
 }
 
 /** The schema of the collection a projection names, reached from the kind
- *  schema through `properties`, following local references. */
+ *  schema through `properties`, following references. */
+export function projectionCollection(
+  kindSchema: unknown,
+  entries: string,
+  shapes?: NamedShapeLookup,
+): LocatedSchema | undefined {
+  let at = locate(kindSchema, kindSchema, shapes);
+  for (const segment of entries.split("/")) {
+    if (segment === "") continue;
+    if (!at || !isObject(at.node.properties)) return undefined;
+    at = locate(at.node.properties[decodeSegment(segment)], at.document, shapes);
+  }
+  return at;
+}
+
+/** {@link projectionCollection}'s node. */
 export function projectionCollectionSchema(
   kindSchema: unknown,
   entries: string,
+  shapes?: NamedShapeLookup,
 ): Record<string, unknown> | undefined {
-  let node = resolveLocal(kindSchema, kindSchema);
-  for (const segment of entries.split("/")) {
-    if (segment === "") continue;
-    if (!isObject(node) || !isObject(node.properties)) return undefined;
-    node = resolveLocal(node.properties[decodeSegment(segment)], kindSchema);
-  }
-  return isObject(node) ? node : undefined;
+  return projectionCollection(kindSchema, entries, shapes)?.node;
 }
 
-/** The ENTRY schema of a collection node — a keyed map's `additionalProperties`
- *  or an array's `items` — following local references. */
+/** The ENTRY schema of a collection — a keyed map's `additionalProperties` or
+ *  an array's `items` — following references. */
+export function collectionEntry(
+  collection: LocatedSchema | undefined,
+  shapes?: NamedShapeLookup,
+): LocatedSchema | undefined {
+  if (!collection) return undefined;
+  const { node } = collection;
+  const raw = isObject(node.additionalProperties) ? node.additionalProperties : isObject(node.items) ? node.items : undefined;
+  return locate(raw, collection.document, shapes);
+}
+
+/** {@link collectionEntry} of a collection written in `kindSchema`. */
 export function collectionEntrySchema(
   collection: unknown,
   kindSchema: unknown,
+  shapes?: NamedShapeLookup,
 ): Record<string, unknown> | undefined {
   if (!isObject(collection)) return undefined;
-  const raw = isObject(collection.additionalProperties)
-    ? collection.additionalProperties
-    : isObject(collection.items)
-      ? collection.items
-      : undefined;
-  const entry = resolveLocal(raw, kindSchema);
-  return isObject(entry) ? entry : undefined;
+  return collectionEntry({ node: collection, document: isObject(kindSchema) ? kindSchema : undefined }, shapes)?.node;
 }
 
-/** The schema of one field of a projection's entries, following local references. */
+/** One field of an entry schema, following references. */
+export function entryField(
+  entry: LocatedSchema | undefined,
+  field: string,
+  shapes?: NamedShapeLookup,
+): LocatedSchema | undefined {
+  if (!entry || !isObject(entry.node.properties)) return undefined;
+  return locate(entry.node.properties[field], entry.document, shapes);
+}
+
+/** The schema of one field of a projection's entries, following references. */
 export function projectionEntryField(
   kindSchema: unknown,
   projection: SchemaProjection,
   field: string,
+  shapes?: NamedShapeLookup,
 ): Record<string, unknown> | undefined {
-  const entry = collectionEntrySchema(
-    projectionCollectionSchema(kindSchema, projection.entries),
-    kindSchema,
-  );
-  if (!entry || !isObject(entry.properties)) return undefined;
-  const node = resolveLocal(entry.properties[field], kindSchema);
-  return isObject(node) ? node : undefined;
+  const entry = collectionEntry(projectionCollection(kindSchema, projection.entries, shapes), shapes);
+  return entryField(entry, field, shapes)?.node;
 }
 
 /**
@@ -438,8 +460,9 @@ export function projectionEntryField(
 export function projectionKeyMap(
   kindSchema: unknown,
   projection: SchemaProjection,
+  shapes?: NamedShapeLookup,
 ): SchemaMap | undefined {
-  return readSchemaMap(projectionEntryField(kindSchema, projection, projection.key));
+  return readSchemaMap(projectionEntryField(kindSchema, projection, projection.key, shapes));
 }
 
 /** Where a failure about one entry is anchored: the entry itself when the
@@ -524,6 +547,8 @@ export interface ProjectOptions {
   /** The kind's `schema:`, read for the `default:` of a modifier an entry
    *  omits. Without it an omitted modifier reads as absent. */
   readonly kindSchema?: unknown;
+  /** How a named shape `kindSchema` references is read. */
+  readonly shapes?: NamedShapeLookup;
   /** How a conditional deciding a modifier's default judges the entry. */
   readonly conditions: ConditionJudge;
 }
@@ -557,32 +582,40 @@ export type ModifierDefaultSite =
       readonly else?: { readonly value: unknown };
     };
 
-function branchDefault(branch: unknown, field: string, root: unknown): { value: unknown } | undefined {
-  const node = resolveLocal(branch, root);
-  if (!isObject(node) || !isObject(node.properties)) return undefined;
-  const property = resolveLocal(node.properties[field], root);
-  return isObject(property) && "default" in property ? { value: property.default } : undefined;
+function branchDefault(
+  branch: unknown,
+  field: string,
+  root: unknown,
+  shapes: NamedShapeLookup | undefined,
+): { value: unknown } | undefined {
+  const node = locate(branch, root, shapes);
+  if (!node || !isObject(node.node.properties)) return undefined;
+  const property = locate(node.node.properties[field], node.document, shapes)?.node;
+  return property && "default" in property ? { value: property.default } : undefined;
 }
 
-/** Every site declaring `field`'s `default:` for an entry of `entrySchema`.
- *  More than one is a contradiction the strict half reports. */
+/** Every site declaring `field`'s `default:` for an entry of `entrySchema`,
+ *  whose references resolve against `root`. More than one is a contradiction
+ *  the strict half reports. */
 export function modifierDefaultSites(
   entrySchema: Record<string, unknown>,
   field: string,
   root: unknown,
+  shapes?: NamedShapeLookup,
 ): ModifierDefaultSite[] {
   const sites: ModifierDefaultSite[] = [];
-  const own = isObject(entrySchema.properties) ? resolveLocal(entrySchema.properties[field], root) : undefined;
-  if (isObject(own) && "default" in own) {
+  const own = isObject(entrySchema.properties) ? locate(entrySchema.properties[field], root, shapes)?.node : undefined;
+  if (own && "default" in own) {
     sites.push({ kind: "field", path: `properties.${field}.default`, value: own.default });
   }
-  const visit = (raw: unknown, path: string, seen: Set<unknown>): void => {
-    const node = resolveLocal(raw, root);
-    if (!isObject(node) || seen.has(node)) return;
+  const visit = (raw: unknown, document: unknown, path: string, seen: Set<unknown>): void => {
+    const located = locate(raw, document, shapes);
+    const node = located?.node;
+    if (!node || seen.has(node)) return;
     seen.add(node);
     if (node.if !== undefined) {
-      const thenDefault = branchDefault(node.then, field, root);
-      const elseDefault = branchDefault(node.else, field, root);
+      const thenDefault = branchDefault(node.then, field, located.document, shapes);
+      const elseDefault = branchDefault(node.else, field, located.document, shapes);
       if (thenDefault || elseDefault) {
         sites.push({
           kind: "conditional",
@@ -595,11 +628,11 @@ export function modifierDefaultSites(
     }
     if (Array.isArray(node.allOf)) {
       node.allOf.forEach((member, index) =>
-        visit(member, path === "" ? `allOf[${index}]` : `${path}.allOf[${index}]`, seen),
+        visit(member, located.document, path === "" ? `allOf[${index}]` : `${path}.allOf[${index}]`, seen),
       );
     }
   };
-  visit(entrySchema, "", new Set());
+  visit(entrySchema, root, "", new Set());
   return sites;
 }
 
@@ -641,13 +674,14 @@ function applicableDefault(
 function modifierDefaultSitesOf(
   projection: SchemaProjection,
   kindSchema: unknown,
+  shapes: NamedShapeLookup | undefined,
 ): Record<string, readonly ModifierDefaultSite[]> {
   const sites: Record<string, readonly ModifierDefaultSite[]> = {};
   if (kindSchema === undefined) return sites;
-  const entry = collectionEntrySchema(projectionCollectionSchema(kindSchema, projection.entries), kindSchema);
+  const entry = collectionEntry(projectionCollection(kindSchema, projection.entries, shapes), shapes);
   if (!entry) return sites;
   for (const field of [projection.array, projection.nullable]) {
-    if (field !== undefined) sites[field] = modifierDefaultSites(entry, field, kindSchema);
+    if (field !== undefined) sites[field] = modifierDefaultSites(entry.node, field, entry.document, shapes);
   }
   return sites;
 }
@@ -769,7 +803,7 @@ export function projectEntries(
     projection,
     map,
     options,
-    defaultSites: modifierDefaultSitesOf(projection, options.kindSchema),
+    defaultSites: modifierDefaultSitesOf(projection, options.kindSchema, options.shapes),
     ancestors: new Set(),
     declaration: isObject(manifest) ? manifest : undefined,
   });
@@ -1590,10 +1624,15 @@ function projectDeclaration(
   const definition = run.scope.resolveDefinition(kind, holder.scope);
   if (!definition) return { reason: "no-projection", pointer: anchor, ...shownKind(run.consumer, declaration) };
   // A definition no registry holds means what it writes.
-  const effective = run.scope.effectiveKind?.(definition) ?? {
-    schema: definition.schema as Record<string, any> | undefined,
-    projectionDeclarer: definition,
-  };
+  const effective: {
+    readonly schema: Record<string, any> | undefined;
+    readonly projectionDeclarer: Record<string, any> | undefined;
+    readonly shapes?: NamedShapeLookup;
+  } =
+    run.scope.effectiveKind?.(definition) ?? {
+      schema: definition.schema as Record<string, any> | undefined,
+      projectionDeclarer: definition,
+    };
   const declarer = effective.projectionDeclarer;
 
   const derived = readKindDerivation(declarer);
@@ -1612,7 +1651,8 @@ function projectDeclaration(
 
   const projection = readSchemaProjection(declarer);
   const kindSchema = effective?.schema;
-  const map = projection && projectionKeyMap(kindSchema, projection);
+  const shapes = effective.shapes;
+  const map = projection && projectionKeyMap(kindSchema, projection, shapes);
   // The EMPTY pointer names the declaration itself, whose entry paths are its
   // own; any other declaration's entries are anchored at the consumer's slot.
   const pointer = declaration === run.consumer ? "" : anchor === "" ? "/" : anchor;
@@ -1623,6 +1663,7 @@ function projectDeclaration(
           pointer,
           failures,
           kindSchema,
+          ...(shapes ? { shapes } : {}),
           conditions: run.scope.conditions,
         })
       : undefined;

@@ -1,4 +1,4 @@
-import { importerDefResolver } from "./extends-resolution.js";
+import { importerDefResolver, kindRole } from "./extends-resolution.js";
 /**
  * RESOURCE RULES AS A RELATION GROUP: a kind's `x-telo-resource-rules` judged
  * per declaration, from the places its rules read and — by name — in the
@@ -29,16 +29,18 @@ import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { analyzerPeerBinder, analyzerWritingModules, type PeerBinder } from "./peer-binding.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { RuleFailureLedger } from "./rule-condition.js";
-import { RuleDeclarationViews, type ForwardedReference } from "./rule-declaration-view.js";
-import { resolvedReference } from "./resolved-reference.js";
+import { RuleDeclarationViews, type ForwardedReference, type LocalReference } from "./rule-declaration-view.js";
+import { resolvedReference, type ResolvedReference } from "./resolved-reference.js";
+import type { RefSentinelTarget } from "./ref-sentinel-target.js";
+import { markMintedSchemaRef } from "./authored-schema-refs.js";
 import { RESOURCE_RULES_ANNOTATION, declaredResourceRules, readResourceRules, type ResourceRule } from "./resource-rule.js";
 import type { RelationDoor, RelationFinding, DeclarationIdentity } from "./relation-sites.js";
 import type { DeclarationTyping } from "./rule-failing-read.js";
 import type { Ask } from "./schema-comparison.js";
 import { ownKeywordSchema } from "./schema-judge.js";
 import { shapeId } from "./definition-schema-store.js";
-import { parseCanonicalTypeSchemaId } from "@telorun/sdk";
-import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
+import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId } from "@telorun/sdk";
+import { importPathOf, importPathThrough, scopeReadAt } from "./scoped-name-resolver.js";
 import {
   evaluateResourceRules,
   reportResourceRules,
@@ -129,14 +131,41 @@ export function binderOf(door: RuleDoor): PeerBinder {
   const writing = analyzerWritingModules(rootModules, aliasesByModule, requests.names, libraries);
   const forwardedKind = (kind: string, owner: string): string | undefined =>
     kind.startsWith("Self.") ? `${owner}.${kind.slice("Self.".length)}` : aliasesByModule.get(owner)?.resolveKind(kind);
+  /** `declaration`, named `target` from where it is written, as a resolved
+   *  reference — a named shape's carrying its canonical id beside it, as
+   *  canonicalization stamps a local one. */
+  const referenceTo = (target: RefSentinelTarget, declaration: ResourceManifest, owner: string): ResolvedReference => {
+    const kind = forwardedKind(declaration.kind as string, owner) ?? (declaration.kind as string);
+    const reference = resolvedReference(kind, target.name, target.alias === undefined || target.alias === "Self" ? undefined : target.alias);
+    const definition = definitionInScope(defs, declaration.kind as string, declaration.metadata, aliases, aliasesByModule);
+    const declaredIn = (declaration.metadata as { module?: unknown } | undefined)?.module;
+    if (kindRole(definition, (k) => defs.resolve(k)) !== "Telo.Type" || typeof declaredIn !== "string") return reference;
+    const stamped = { ...reference, $ref: canonicalTypeSchemaId(declaredIn, String(declaration.metadata?.name)) };
+    markMintedSchemaRef(stamped);
+    return stamped;
+  };
   const forwardedReference: ForwardedReference = (target, module, writer) => {
     const local = target.alias === undefined || target.alias === "Self";
     const owner = local ? module : writing.moduleForAlias(module, target.alias!);
     const instance = local ? importPathOf(writer) : importPathThrough(writer, target.alias!);
     const declaration = owner === undefined ? undefined : writing.declaredIn(owner, target.name, instance);
     if (!owner || !declaration || typeof declaration.kind !== "string") return undefined;
-    const kind = forwardedKind(declaration.kind, owner) ?? declaration.kind;
-    return resolvedReference(kind, target.name, local ? undefined : target.alias);
+    return referenceTo(target, declaration, owner);
+  };
+  // A body entry's `!ref` names a sibling entry first, then what the module
+  // reads the name as — the door's requests answer both.
+  const localReference: LocalReference = (target, module, holder) => {
+    if (target.indexes.length > 0) return undefined;
+    const local = target.alias === undefined || target.alias === "Self";
+    const owner = local ? module : aliases.moduleForAlias(target.alias!);
+    const declaration =
+      owner === undefined
+        ? undefined
+        : local
+          ? requests.names.resolve(target.name, module, scopeReadAt(holder))
+          : requests.names.inModule(target.name, owner, importPathThrough(holder as ResourceManifest, target.alias!));
+    if (!owner || !declaration || typeof declaration.kind !== "string") return undefined;
+    return referenceTo(target, declaration, owner);
   };
   const views = new RuleDeclarationViews(
     (declaration, module) => {
@@ -148,6 +177,7 @@ export function binderOf(door: RuleDoor): PeerBinder {
     forwardedReference,
     forwardedKind,
     writing.isDependency,
+    localReference,
   );
   return analyzerPeerBinder(
     defs,

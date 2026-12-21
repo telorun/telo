@@ -1,0 +1,4 @@
+units:
+  modules/postgres: Added
+body: "A text, varchar, char or citext column takes collation (collation: C), and
+  Schema.ledger is evaluated at creation so a library can name it from a variable."

@@ -1,0 +1,4 @@
+units:
+  modules/oauth-client: Fixed
+body: A forced refresh after a 401 is the client's single resend, not a second attempt
+  of its own.

@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata:
+  name: CrawlAiStaticChecks
+  version: 1.0.0
+  description: >-
+    A proposer and a filter of this module fit the crawler's proposers and
+    link filters and a site's links.filter under telo check; a filter answering
+    indexes where the crawler wants URLs is refused, and so is a site naming the
+    model-backed filter without the instructions it requires.
+imports: { Assert: ../../assert }
+targets:
+  - !ref fitsSlots
+  - !ref filterAnswersIndexes
+  - !ref filterWithoutInstructions
+---
+kind: Assert.Manifest
+metadata: { name: fitsSlots }
+source: ./__fixtures__/fits-slots.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: filterAnswersIndexes }
+source: ./__fixtures__/filter-answers-indexes.yaml
+expect:
+  errors:
+    - { code: REFERENCE_OUTPUT_MISMATCH, message: "Crawl.Crawler/crawler: at 'linkFilters.ai'" }
+    - { code: REFERENCE_OUTPUT_MISMATCH, message: "Crawl.Site/shop: at 'links.filter'" }
+  runFails: does not return what this slot reads from it
+---
+kind: Assert.Manifest
+metadata: { name: filterWithoutInstructions }
+source: ./__fixtures__/filter-without-instructions.yaml
+expect:
+  errors:
+    - { code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "Crawl.Site/shop: filter requires 'instructions'" }
+  runFails: filter requires 'instructions'

@@ -1,59 +1,69 @@
+# A frontier whose message type is not Crawl.FrontierEntry.
 kind: Telo.Application
 metadata: { name: CrawlMessageTypeMismatch, version: 1.0.0 }
 imports:
   Crawl: ../../
-  CrawlQueue: ../../../queue-sqlite
+  Stack: ./memory-stack
+  Queue: ../../../queue-sqlite
   SQLite: ../../../sqlite
-  KvMemory: ../../../kv-store-memory
-targets: [!ref appSchema, !ref crawler]
----
-kind: SQLite.Connection
-metadata: { name: db }
-file: ":memory:"
----
-kind: CrawlQueue.Table
-metadata: { name: frontierTable }
-table: crawl_frontier
----
-kind: SQLite.Schema
-metadata: { name: appSchema }
-connection: !ref db
-tables: [!ref frontierTable]
----
-kind: CrawlQueue.Queue
-metadata: { name: frontier }
-connection: !ref db
-schema: !ref appSchema
-table: !ref frontierTable
-name: crawl
-retention: 1d
-messageType: 
-    kind: Telo.JsonSchema
-    schema: { type: object, required: [url], properties: { url: { type: string } } }
----
-kind: KvMemory.Store
-metadata: { name: state }
----
-kind: Telo.Sequence
-metadata: { name: index }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [url, depth]
-    properties: { url: { type: string }, depth: { type: integer } }
-steps: []
+targets:
+  - !ref Stack.stack
+  - !ref otherSchema
+  - invoke: !ref crawl
+    inputs: { name: shop }
 ---
 kind: Crawl.Crawler
 metadata: { name: crawler }
+name: shop
 frontier: !ref frontier
-state: !ref state
+state: !ref Stack.state
+sites: !ref Stack.sites
 userAgent: AcmeBot/1.0
-seeds: { urls: ["https://acme.example/"] }
-handler: !ref index
-inputs:
-  url: !cel "string(page.url)"
-  depth: !cel "page.depth"
 timeout: 10s
 retry: { attempts: 0 }
+
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [page]
+          properties: { page: { $ref: "telo:Crawl/Page" } }
+      steps: []
+
+---
+kind: Queue.Table
+metadata: { name: otherTable }
+table: other_frontier
+
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref Stack.db
+tables: [!ref otherTable]
+ledger: other_schema_versions
+
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref Stack.db
+schema: !ref otherSchema
+table: !ref otherTable
+name: other
+retention: 1d
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { url: { type: string } } }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

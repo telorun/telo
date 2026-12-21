@@ -40,15 +40,84 @@
     },
     {
       "mediaType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "container": "application/zip"
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "zipEntry": { "name": "[Content_Types].xml" } },
+          { "zipEntry": { "prefix": "word/" } }
+        ]
+      ]
     },
     {
       "mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "container": "application/zip"
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "zipEntry": { "name": "[Content_Types].xml" } },
+          { "zipEntry": { "prefix": "xl/" } }
+        ]
+      ]
     },
     {
       "mediaType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-      "container": "application/zip"
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "zipEntry": { "name": "[Content_Types].xml" } },
+          { "zipEntry": { "prefix": "ppt/" } }
+        ]
+      ]
+    },
+    {
+      "mediaType": "application/vnd.oasis.opendocument.text",
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "offset": 22, "hex": "27000000" },
+          { "offset": 30, "hex": "6d696d6574797065" },
+          { "offset": 38, "hex": "6170706c69636174696f6e2f766e642e6f617369732e6f70656e646f63756d656e742e74657874" }
+        ]
+      ]
+    },
+    {
+      "mediaType": "application/vnd.oasis.opendocument.spreadsheet",
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "offset": 22, "hex": "2e000000" },
+          { "offset": 30, "hex": "6d696d6574797065" },
+          { "offset": 38, "hex": "6170706c69636174696f6e2f766e642e6f617369732e6f70656e646f63756d656e742e7370726561647368656574" }
+        ]
+      ]
+    },
+    {
+      "mediaType": "application/vnd.oasis.opendocument.presentation",
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "offset": 22, "hex": "2f000000" },
+          { "offset": 30, "hex": "6d696d6574797065" },
+          { "offset": 38, "hex": "6170706c69636174696f6e2f766e642e6f617369732e6f70656e646f63756d656e742e70726573656e746174696f6e" }
+        ]
+      ]
+    },
+    {
+      "mediaType": "application/vnd.oasis.opendocument.graphics",
+      "container": "application/zip",
+      "signatures": [
+        [
+          { "offset": 0, "hex": "504b0304" },
+          { "offset": 22, "hex": "2b000000" },
+          { "offset": 30, "hex": "6d696d6574797065" },
+          { "offset": 38, "hex": "6170706c69636174696f6e2f766e642e6f617369732e6f70656e646f63756d656e742e6772617068696373" }
+        ]
+      ]
     },
     {
       "mediaType": "audio/mpeg",

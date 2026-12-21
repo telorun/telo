@@ -1,0 +1,84 @@
+# The site manager application of the crawl guide: a remote crawler over a
+# shared PostgreSQL store, its admin API behind Basic sign-in and a policy, and
+# the admin screens on a page.
+kind: Telo.Application
+metadata: { name: SiteManager, version: 1.0.0 }
+imports:
+  Crawl: ../../../crawl
+  CrawlPostgres:
+    source: ../../../crawl-postgres
+    resources: { connection: !ref db }
+  CrawlUi: ../../
+  Postgres: ../../../postgres
+  HttpServer: ../../../http-server
+  Ui: ../../../ui
+  UiReact: ../../../ui-react
+  AuthBasic: ../../../auth-basic
+  Identity: ../../../identity
+  Crypto: ../../../crypto
+  Authz: ../../../authz
+needs:
+  databaseAccess: { kind: Postgres.DatabaseAccess, env: { url: DATABASE_URL } }
+secrets: { adaHash: { env: ADA_PASSWORD_HASH, type: string } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
+targets:
+  - !ref CrawlPostgres.stack
+  - !ref server
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref databaseAccess
+---
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: shops
+sites: !ref CrawlPostgres.sites
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: AuthBasic.Verifier
+metadata: { name: basic }
+realm: Sites
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        ada: { passwordHash: !cel "secrets.adaHash" }
+---
+kind: Authz.CelPolicy
+metadata: { name: access }
+rules:
+  - when: !cel "principal != null && action.startsWith('GET ')"
+  - when: !cel "principal != null && principal.subject == 'ada'"
+---
+kind: HttpServer.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/crawl
+    mount: !ref crawlApi
+    authentication:
+      verifiers: [{ verifier: !ref basic, from: { kind: HttpServer.FromBasic } }]
+    authorization:
+      policy: !ref access
+      inputs: { action: !cel "request.method + ' ' + request.path" }
+  - path: /
+    mount: !ref app
+    authentication:
+      verifiers: [{ verifier: !ref basic, from: { kind: HttpServer.FromBasic } }]
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Sites
+theme: !ref UiReact.defaultTheme
+pages:
+  - kind: Ui.Page
+    path: /
+    title: Sites
+    children:
+      - type: composite
+        ref: { kind: CrawlUi.Admin, api: !ref crawlApi, basePath: /api/crawl }

@@ -1,0 +1,146 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiAccess
+  version: 1.0.0
+  description: >-
+    Who may write and who a write is recorded as: a mount whose policy refuses
+    writes answers a create with 403 and the policy's reason, storing nothing; a
+    signed-in caller's create is saved by their subject, an anonymous one's by
+    the system `ui`.
+imports:
+  CrawlUi: ../
+  Crawl: ../../crawl
+  CrawlSqlite:
+    source: ../../crawl-sqlite
+    needs: { store: !ref stateDir }
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  AuthBasic: ../../auth-basic
+  Identity: ../../identity
+  Crypto: ../../crypto
+  Authz: ../../authz
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+secrets:
+  aliceHash: { env: CRAWL_UI_ACCESS_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref test
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-access-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: AuthBasic.Verifier
+metadata: { name: basic }
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        alice: { passwordHash: !cel "secrets.aliceHash" }
+realm: Crawl
+---
+kind: Authz.CelPolicy
+metadata: { name: readOnly }
+rules:
+  - when: !cel "action == 'GET'"
+  - when: !cel "true"
+    allow: false
+    reason: this mount only reads
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /open
+        mount: !ref crawlApi
+        authentication: { anonymous: allow }
+      - path: /signed
+        mount: !ref crawlApi
+        authentication:
+          verifiers:
+            - verifier: !ref basic
+              from: { kind: Http.FromBasic }
+      - path: /readers
+        mount: !ref crawlApi
+        authentication:
+          verifiers:
+            - verifier: !ref basic
+              from: { kind: Http.FromBasic }
+        authorization:
+          policy: !ref readOnly
+          inputs: { action: !cel "request.method" }
+targets: [!ref server]
+steps:
+  # alice:alice-pass
+  - name: refused
+    invoke: !ref call
+    inputs:
+      url: /readers/sites
+      method: POST
+      headers: { content-type: application/json, authorization: "Basic YWxpY2U6YWxpY2UtcGFzcw==" }
+      body: { name: docs, seeds: { urls: ["https://docs.acme.example/"] } }
+  - { name: notStored, invoke: !ref call, inputs: { url: /open/sites/docs } }
+  - name: byAlice
+    invoke: !ref call
+    inputs:
+      url: /signed/sites
+      method: POST
+      headers: { content-type: application/json, authorization: "Basic YWxpY2U6YWxpY2UtcGFzcw==" }
+      body: { name: docs, seeds: { urls: ["https://docs.acme.example/"] } }
+  - name: anonymous
+    invoke: !ref call
+    inputs:
+      url: /open/sites/docs
+      method: PATCH
+      headers: { content-type: application/merge-patch+json }
+      body: { maxPages: 5 }
+  - { name: revisions, invoke: !ref call, inputs: { url: "/open/revisions?site=docs" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "[steps.refused.result.status, steps.refused.result.body.detail != '']"
+        notStored: !cel "steps.notStored.result.status"
+        saved: !cel "[steps.byAlice.result.status, steps.anonymous.result.status]"
+        savedBy: !cel "steps.revisions.result.body.rows.map(r, [r.revision, r.savedBy])"
+      expected:
+        refused: [403, true]
+        notStored: 404
+        saved: [201, 200]
+        savedBy: [[2, { kind: system, id: ui }], [1, { kind: user, id: alice }]]

@@ -24,26 +24,30 @@ import {
   type SqlInstantArithmeticSchema,
   type SqlLockSchema,
 } from "@telorun/sql";
-import type {
-  AddressableQueueStore,
-  CancelOutcome,
-  ClaimedMessage,
-  ClaimOutcome,
-  ClaimRequest,
-  EnqueueOutcome,
-  EnqueueRequest,
-  ListOutcome,
-  ListRequest,
-  MessageState,
-  QueueError,
-  QueueSettings,
-  QueueStats,
-  ReleaseRequest,
-  RenewOutcome,
-  RequeueOutcome,
-  SettleOutcome,
-  StoredMessageAbsent,
-  StoredMessageFound,
+import {
+  idPrefixEnd,
+  QUEUE_STORE_ABI,
+  type AddressableQueueStore,
+  type CancelOutcome,
+  type ClaimedMessage,
+  type ClaimOutcome,
+  type ClaimRequest,
+  type EnqueueOutcome,
+  type EnqueueRequest,
+  type HasWorkRequest,
+  type ListOutcome,
+  type ListRequest,
+  type MessageState,
+  type QueueError,
+  type QueueSettings,
+  type QueueStats,
+  type ReleaseRequest,
+  type RenewOutcome,
+  type RequeueOutcome,
+  type SettleOutcome,
+  type StatsRequest,
+  type StoredMessageAbsent,
+  type StoredMessageFound,
 } from "@telorun/queue";
 import { pinnedZone } from "./enqueue-zone.js";
 import { groupKeyOf, type GroupBy } from "./group-key.js";
@@ -155,6 +159,10 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
 
   snapshot(): Record<string, unknown> {
     return { name: this.name };
+  }
+
+  abi(): string {
+    return QUEUE_STORE_ABI;
   }
 
   settings(): QueueSettings {
@@ -372,7 +380,7 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
       // start of the transaction rather than failing to upgrade a read.
       await this.purge(zone);
       await this.settleLapsedCancels(zone);
-      const rows = await this.candidates(request.limit, zone);
+      const rows = await this.candidates(request.limit, request.idPrefix, zone);
       if (rows.length === 0) return [];
       const attempts = await this.markRunning(rows, token, request.lease, zone);
       return rows.map((row) => this.claimedOf(row, token, attempts));
@@ -423,12 +431,17 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
    * come, earliest first and in enqueue order among equal times. Each is one
    * range of an index (`state`, then `lease_until` or `visible_at`), so a claim
    * reads only rows that are claimable now — never the messages scheduled for
-   * later. Rows another claimer holds are passed over.
+   * later. Under an id prefix each state is taken in id order instead, from the
+   * range of the id index. Rows another claimer holds are passed over.
    */
-  private async candidates(limit: number, zone: ZoneEntry): Promise<ClaimRow[]> {
-    const lapsed = await this.candidatesIn("running", limit, zone);
+  private async candidates(
+    limit: number,
+    idPrefix: string | undefined,
+    zone: ZoneEntry,
+  ): Promise<ClaimRow[]> {
+    const lapsed = await this.candidatesIn("running", limit, idPrefix, zone);
     if (lapsed.length >= limit) return lapsed;
-    return [...lapsed, ...(await this.candidatesIn("pending", limit - lapsed.length, zone))];
+    return [...lapsed, ...(await this.candidatesIn("pending", limit - lapsed.length, idPrefix, zone))];
   }
 
   /**
@@ -444,6 +457,7 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
   private async candidatesIn(
     state: "running" | "pending",
     limit: number,
+    idPrefix: string | undefined,
     zone: ZoneEntry,
   ): Promise<ClaimRow[]> {
     const c = this.c;
@@ -458,7 +472,7 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
           `m.${c.tracestate} AS tracestate FROM ${this.table} m WHERE m.${c.queueName} = `,
       )
       .value(this.name)
-      .text(` AND m.${c.state} = '${state}' AND m.${due} <= ${now}`);
+      .text(` AND m.${c.state} = '${state}' AND ${unindexed(`m.${due}`, idPrefix)} <= ${now}`);
     if (state === "running") statement.text(` AND m.${c.cancelRequested} = 0`);
     if (this.groupBy) {
       // Each probe is a scalar subquery reading the first entry of one partial
@@ -475,8 +489,13 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
           `AND o.${c.leaseUntil} > ${now} LIMIT 1) IS NULL))`,
       );
     }
+    statement.append(this.prefixed("m.", idPrefix));
+    // Under a prefix the id index serves both the range and the order, so a
+    // claim reads its `limit` due rows plus the prefix's not-yet-due ones it
+    // passes over, never the whole prefix to sort it by due time.
+    const order = idPrefix === undefined ? `m.${due}` : `m.${c.messageId}`;
     statement
-      .text(` ORDER BY m.${due}, m.${c.seq} LIMIT `)
+      .text(` ORDER BY ${order}, m.${c.seq} LIMIT `)
       .value(limit)
       .text(` ${this.schema.skipLockedClause()}`);
     const result = await this.statement<ClaimRow>(statement, zone);
@@ -669,7 +688,48 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
 
   // ------------------------------------------------------------------ stats
 
-  async stats(ctx?: InvokeContext): Promise<QueueStats> {
+  async stats(request: StatsRequest, ctx?: InvokeContext): Promise<QueueStats> {
+    const statement =
+      request.limit === undefined
+        ? this.fullCounts(request.idPrefix)
+        : this.boundedCounts(request.limit, request.idPrefix);
+    const result = await this.statement<{
+      pending: unknown;
+      lapsed?: unknown;
+      scheduled: unknown;
+      running: unknown;
+      dead: unknown;
+      oldest_pending?: unknown;
+      oldest_lapsed?: unknown;
+      now: unknown;
+    }>(statement, undefined, ctx);
+    const row = result.rows[0]!;
+    const due = [row.oldest_pending, row.oldest_lapsed]
+      .filter((value) => value !== null && value !== undefined)
+      .map((value) => readTimestampColumn(value).getTime());
+    const limit = request.limit ?? Number.POSITIVE_INFINITY;
+    const counts = [
+      Number(row.pending) + Number(row.lapsed ?? 0),
+      Number(row.scheduled),
+      Number(row.running),
+      Number(row.dead),
+    ];
+    const [pending, scheduled, running, dead] = counts.map((count) => Math.min(count, limit));
+    return {
+      pending: pending!,
+      scheduled: scheduled!,
+      running: running!,
+      dead: dead!,
+      oldestPendingAge:
+        due.length === 0
+          ? null
+          : durationOfMillis(Math.max(0, readTimestampColumn(row.now).getTime() - Math.min(...due))),
+      exact: counts.every((count) => count < limit),
+    };
+  }
+
+  /** Every row of the queue (or of the prefix) counted, in one pass. */
+  private fullCounts(idPrefix: string | undefined): SqlFragments {
     const c = this.c;
     const now = this.now();
     const count = (condition: string) =>
@@ -681,44 +741,86 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
           `${count(`${c.state} = 'running' AND ${c.leaseUntil} > ${now}`)} AS running, ` +
           `${count(`${c.state} = 'dead'`)} AS dead, ` +
           `MIN(CASE WHEN ${c.state} = 'pending' AND ${c.visibleAt} <= ${now} THEN ${c.visibleAt} ` +
-          `WHEN ${c.state} = 'running' AND ${c.leaseUntil} <= ${now} THEN ${c.leaseUntil} ELSE NULL END) AS oldest, ` +
+          `ELSE NULL END) AS oldest_pending, ` +
+          `MIN(CASE WHEN ${c.state} = 'running' AND ${c.leaseUntil} <= ${now} THEN ${c.leaseUntil} ` +
+          `ELSE NULL END) AS oldest_lapsed, ` +
           `${now} AS now FROM ${this.table} WHERE ${c.queueName} = `,
       )
       .value(this.name);
-    const result = await this.statement<{
-      pending: unknown;
-      scheduled: unknown;
-      running: unknown;
-      dead: unknown;
-      oldest: unknown;
-      now: unknown;
-    }>(statement, undefined, ctx);
-    const row = result.rows[0]!;
-    const oldest =
-      row.oldest === null || row.oldest === undefined
-        ? null
-        : durationOfMillis(
-            Math.max(0, readTimestampColumn(row.now).getTime() - readTimestampColumn(row.oldest).getTime()),
-          );
-    return {
-      pending: Number(row.pending),
-      scheduled: Number(row.scheduled),
-      running: Number(row.running),
-      dead: Number(row.dead),
-      oldestPendingAge: oldest,
-      exact: true,
-    };
+    if (idPrefix !== undefined) {
+      statement.text(` AND ${c.state} IN ${UNSETTLED}`).append(this.prefixed("", idPrefix));
+    }
+    return statement;
   }
 
-  async hasWork(ctx?: InvokeContext): Promise<boolean> {
+  /** Each count stops at `limit` rows, so it costs at most that many; the two
+   *  ways of being pending are counted apart, each one index range. Under a
+   *  prefix the oldest instants read at most `limit` rows too; with none they
+   *  come from the due-time index alone and are exact. */
+  private boundedCounts(limit: number, idPrefix: string | undefined): SqlFragments {
+    const c = this.c;
+    const now = this.now();
+    const rows = (condition: string) =>
+      new SqlFragments()
+        .text(` FROM ${this.table} WHERE ${c.queueName} = `)
+        .value(this.name)
+        .text(` AND ${condition}`)
+        .append(this.prefixed("", idPrefix));
+    const statement = new SqlFragments().text("SELECT ");
+    const count = (name: string, condition: string) =>
+      statement
+        .text(`(SELECT CAST(COUNT(*) AS INTEGER) FROM (SELECT 1 AS found`)
+        .append(rows(condition))
+        .text(" LIMIT ")
+        .value(limit)
+        .text(`) AS ${name}_rows) AS ${name}, `);
+    // Under a prefix the instant is the minimum over at most `limit` rows of the
+    // id range: a lower bound on the age once a count reaches `limit`.
+    const oldest = (name: string, column: string, condition: string) =>
+      idPrefix === undefined
+        ? statement
+            .text(`(SELECT MIN(${column})`)
+            .append(rows(condition))
+            .text(`) AS ${name}, `)
+        : statement
+            .text(`(SELECT MIN(due) FROM (SELECT ${unindexed(column, idPrefix)} AS due`)
+            .append(rows(condition))
+            .text(" LIMIT ")
+            .value(limit)
+            .text(`) AS ${name}_rows) AS ${name}, `);
+    const visible = `${c.state} = 'pending' AND ${c.visibleAt} <= ${now}`;
+    const lapsed = `${c.state} = 'running' AND ${c.leaseUntil} <= ${now}`;
+    count("pending", visible);
+    count("lapsed", lapsed);
+    count("scheduled", `${c.state} = 'pending' AND ${c.visibleAt} > ${now}`);
+    count("running", `${c.state} = 'running' AND ${c.leaseUntil} > ${now}`);
+    count("dead", `${c.state} = 'dead'`);
+    oldest("oldest_pending", c.visibleAt, visible);
+    oldest("oldest_lapsed", c.leaseUntil, lapsed);
+    return statement.text(`${now} AS now`);
+  }
+
+  async hasWork(request: HasWorkRequest, ctx?: InvokeContext): Promise<boolean> {
     const c = this.c;
     const statement = new SqlFragments()
-      .text(
-        `SELECT 1 AS found FROM ${this.table} WHERE ${c.queueName} = `,
-      )
+      .text(`SELECT 1 AS found FROM ${this.table} WHERE ${c.queueName} = `)
       .value(this.name)
-      .text(` AND ${c.state} IN ('pending', 'running') LIMIT 1`);
+      .text(` AND ${c.state} IN ('pending', 'running')`)
+      .append(this.prefixed("", request.idPrefix))
+      .text(" LIMIT 1");
     return (await this.statement(statement, undefined, ctx)).rows.length > 0;
+  }
+
+  /** The ids starting with `idPrefix`, as a range of the id index — exact in
+   *  code points under the column's binary collation. Nothing without one. */
+  private prefixed(alias: string, idPrefix: string | undefined): SqlFragments {
+    const statement = new SqlFragments();
+    if (idPrefix === undefined) return statement;
+    const id = `${alias}${this.c.messageId}`;
+    statement.text(` AND ${id} >= `).value(idPrefix);
+    const end = idPrefixEnd(idPrefix);
+    if (end !== undefined) statement.text(` AND ${id} < `).value(end);
+    return statement;
   }
 
   // ------------------------------------------------------------ addressable
@@ -745,25 +847,35 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
     };
   }
 
+  /** Unscoped, a page is in enqueue order and its tail a `seq`; under an id
+   *  prefix it is in id order and its tail the last id. */
   async list(request: ListRequest, ctx?: InvokeContext): Promise<ListOutcome> {
-    let after: bigint | undefined;
-    if (request.after !== undefined) {
-      if (!/^(?:0|[1-9][0-9]{0,18})$/.test(request.after)) return { status: "cursorInvalid" };
-      after = BigInt(request.after);
-      if (after > 2n ** 63n - 1n) return { status: "cursorInvalid" };
-    }
+    const { idPrefix } = request;
     const c = this.c;
-    const statement = this.selectMessages().text(" AND ").append(this.inState(request.state));
-    if (after !== undefined) statement.text(` AND ${c.seq} > `).value(after);
-    statement.text(` ORDER BY ${c.seq} LIMIT `).value(request.limit + 1);
+    const order = idPrefix === undefined ? c.seq : c.messageId;
+    let after: bigint | string | undefined;
+    if (request.after !== undefined) {
+      after = idPrefix === undefined ? parseSeq(request.after) : parseIdTail(request.after, idPrefix);
+      if (after === undefined) return { status: "cursorInvalid" };
+    }
+    const statement = this.selectMessages()
+      .text(" AND ")
+      .append(this.inState(request.state))
+      .append(this.prefixed("", idPrefix));
+    if (after !== undefined) statement.text(` AND ${order} > `).value(after);
+    statement.text(` ORDER BY ${order} LIMIT `).value(request.limit + 1);
     const result = await this.statement<MessageRow>(statement, undefined, ctx);
     const rows = result.rows.slice(0, request.limit);
     const more = result.rows.length > request.limit;
     return {
       status: "page",
       messages: rows.map((row) => this.storedOf(row)),
-      ...(more ? { next: readInt64Column(rows[rows.length - 1]!.seq).toString() } : {}),
+      ...(more ? { next: this.tailOf(rows[rows.length - 1]!, idPrefix) } : {}),
     };
+  }
+
+  private tailOf(row: MessageRow, idPrefix: string | undefined): string {
+    return idPrefix === undefined ? readInt64Column(row.seq).toString() : row.message_id;
   }
 
   async cancel(id: string, reason: string | null, ctx?: InvokeContext): Promise<CancelOutcome> {
@@ -960,6 +1072,28 @@ function parseClaim(claim: string): HeldClaim | undefined {
   if (!match) return undefined;
   const seq = BigInt(match[1]!);
   return seq > 2n ** 63n - 1n ? undefined : { seq, token: match[2]! };
+}
+
+/**
+ * An instant column an index orders, wrapped under an id prefix so none serves
+ * it: an engine would otherwise walk the due-time index past every other id to
+ * find the prefix's, where the id index reads that range alone. Under a prefix
+ * it is filtered on, never ordered by.
+ */
+function unindexed(column: string, idPrefix: string | undefined): string {
+  return idPrefix === undefined ? column : `COALESCE(${column}, ${column})`;
+}
+
+/** A `seq` tail, or undefined for any other text. */
+function parseSeq(tail: string): bigint | undefined {
+  if (!/^(?:0|[1-9][0-9]{0,18})$/.test(tail)) return undefined;
+  const seq = BigInt(tail);
+  return seq > 2n ** 63n - 1n ? undefined : seq;
+}
+
+/** An id tail of a listing under `idPrefix`, or undefined for any other text. */
+function parseIdTail(tail: string, idPrefix: string): string | undefined {
+  return /^[!-~]{1,128}$/.test(tail) && tail.startsWith(idPrefix) ? tail : undefined;
 }
 
 /** Pending and visible, or running with a lapsed lease: claimable now. */

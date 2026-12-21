@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { celBuiltinFunctions, celFunctionCatalog, type CelFunctionInfo } from "@telorun/templating";
+import {
+  buildCelEnvironment,
+  celBuiltinFunctions,
+  celFunctionCatalog,
+  type CelFunctionInfo,
+} from "@telorun/templating";
 
 const CATEGORY_LABELS: Record<string, string> = {
   conversion: "Conversion",
@@ -85,8 +90,7 @@ export function generateCelReference(outFile: string): void {
     "`split`, `size`, `join`), some in only one.",
     "",
     "Telo's own functions below are global. CEL's built-ins are mostly methods and",
-    "are listed at the end — they were previously absent from this page entirely,",
-    "which is why calling them globally was such a common mistake.",
+    "are listed after them, followed by the macros.",
     "",
     "> CEL has no assignment or statements. Reuse a subexpression with the",
     "> `cel.bind(name, init, expr)` macro, and use `default(value, fallback)` /",
@@ -103,7 +107,7 @@ export function generateCelReference(outFile: string): void {
     lines.push("");
   }
 
-  lines.push(...builtinSections());
+  lines.push(...builtinSections(), ...macroSection());
 
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(outFile, lines.join("\n").replace(/\n+$/, "\n"), "utf8");
@@ -130,6 +134,26 @@ function builtinSections(): string[] {
     for (const signature of byReceiver.get(receiver)!.sort()) lines.push(`- \`${signature}\``);
     lines.push("");
   }
+  return lines;
+}
+
+/** The macros: constructs written as calls that are not functions, so neither
+ *  the catalog nor the built-in listing holds them. */
+function macroSection(): string[] {
+  const lines = [
+    "## Macros",
+    "",
+    "Written like calls and expanded by CEL itself: a macro can name a variable",
+    "for an expression to read, or ask a question of its argument's shape.",
+    "",
+    "| Signature | Description |",
+    "| --- | --- |",
+  ];
+  for (const macro of buildCelEnvironment().definitions().macros) {
+    const signatures = macro.signatures.map((signature) => `\`${cell(signature)}\``).join("<br />");
+    lines.push(`| ${signatures} | ${cell(macro.summary)} |`);
+  }
+  lines.push("");
   return lines;
 }
 

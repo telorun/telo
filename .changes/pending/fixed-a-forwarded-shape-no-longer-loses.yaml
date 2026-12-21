@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: A forwarded shape no longer loses its scope and an imported shape in a template
+  keeps its $ref, so telo check agrees with the run on both.

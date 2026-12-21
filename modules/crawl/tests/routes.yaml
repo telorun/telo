@@ -1,0 +1,407 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRoutes
+  version: 1.0.0
+  description: >-
+    Each site is fetched through the client it picks. A site whose client has a
+    proxy has its pages, sitemaps and robots.txt sent through the proxy, a host
+    the proxy's noProxy lists and a site whose client has no proxy go direct, and
+    a proxy refusing with 407 is asked once and recorded as robots.txt
+    unreachable through that proxy, its message pointing at proxy.username,
+    while another route to the same host still reads its robots.txt. A
+    site's credential replaces its client's: only the site's Authorization is
+    sent, and a 401 asks it once more with forceRefresh. The proxy password is
+    in no record or error.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Http: ../../http-client
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  proxy: { env: TELO_TEST_PORT_PROXY, protocol: http, default: 0 }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: requests }
+table: requests
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  server: { type: text, nullable: false }
+  host: { type: text, nullable: false }
+  path: { type: text, nullable: false }
+  authorization: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: credentialCalls }
+table: credential_calls
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  force_refresh: { type: integer, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: deaths }
+table: deaths
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  message: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref requests, !ref credentialCalls, !ref deaths]
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+# Records a request a server answered: which server, the Host it named, its path and Authorization.
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [server, host, path, authorization]
+    properties:
+      server: { type: string }
+      host: { type: string }
+      path: { type: string }
+      authorization: { type: string }
+steps:
+  - name: insert
+    invoke: !ref write
+    inputs:
+      sql: !sql >-
+        INSERT INTO requests (server, host, path, authorization)
+        VALUES (${{ inputs.server }}, ${{ inputs.host }}, ${{ inputs.path }}, ${{ inputs.authorization }})
+---
+# A credential that records each time it is asked, and whether to re-acquire.
+kind: Telo.Definition
+metadata: { name: RecordingToken }
+extends: Http.Credential
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { forceRefresh: { type: boolean } } }
+    steps:
+      - name: record
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs:
+          sql: !sql "INSERT INTO credential_calls (force_refresh) VALUES (${{ inputs.?forceRefresh.orValue(false) ? 1 : 0 }})"
+    outputs: { headers: { authorization: Bearer site-token } }
+invoke: !ref answer
+inputs: !cel "inputs"
+---
+kind: Http.Client
+metadata: { name: proxied }
+proxy:
+  url: !interpolate "http://127.0.0.1:${{ ports.proxy }}"
+  username: acme
+  password: PROXY-SENTINEL-9c1e
+  noProxy: [127.0.0.1]
+---
+# Sends everything, the origin's own host included, through the proxy.
+kind: Http.Client
+metadata: { name: refusing }
+proxy: { url: !interpolate "http://127.0.0.1:${{ ports.proxy }}" }
+---
+kind: Http.Client
+metadata: { name: direct }
+proxy: !cel "null"
+---
+kind: Http.Client
+metadata: { name: tokened }
+credential: { kind: Http.BearerToken, token: client-token }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 10s
+retry: { attempts: 0 }
+# A refusing proxy is not asked again, whatever the fetch's own retry allows.
+fetch: { retry: { attempts: 2, initialDelay: 10ms } }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [message], properties: { message: { type: string } } }
+    steps:
+      - name: insert
+        invoke: !ref write
+        inputs: { sql: !sql "INSERT INTO deaths (message) VALUES (${{ inputs.message }})" }
+  inputs: { message: !cel "error.message" }
+---
+kind: Crawl.Site
+metadata: { name: remote }
+crawler: !ref crawler
+name: remote
+client: !ref proxied
+seeds:
+  urls: ["http://site.invalid/"]
+  sitemaps: ["http://site.invalid/sitemap.xml"]
+---
+# Its host is in the proxy's noProxy.
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
+client: !ref proxied
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+---
+kind: Crawl.Site
+metadata: { name: unproxied }
+crawler: !ref crawler
+name: unproxied
+client: !ref direct
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/other"]
+---
+kind: Crawl.Site
+metadata: { name: denied }
+crawler: !ref crawler
+name: denied
+client: !ref proxied
+seeds: { urls: ["http://denied.invalid/"] }
+---
+# The origin's robots.txt through a proxy that refuses it: other routes to the origin still read it.
+kind: Crawl.Site
+metadata: { name: blocked }
+crawler: !ref crawler
+name: blocked
+client: !ref refusing
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/other"]
+---
+kind: Crawl.Site
+metadata: { name: secured }
+crawler: !ref crawler
+name: secured
+client: !ref tokened
+credential: { kind: CrawlRoutes.RecordingToken }
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/secure"]
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  # Stands for the proxy: the origins' hosts do not exist, so only a forwarded request reaches it.
+  - kind: Server.Api
+    metadata: { name: proxyApi }
+    routes:
+      - request:
+          path: /robots.txt
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs:
+          server: proxy
+          host: !cel "request.headers['host'].startsWith('127.0.0.1') ? 'origin' : request.headers['host']"
+          path: /robots.txt
+          authorization: !cel "request.headers[?'proxy-authorization'].orValue('') != '' ? 'proxy' : 'none'"
+        returns:
+          - status: 407
+            when: !cel "request.headers['host'] != 'site.invalid'"
+          - { status: 200, content: { text/plain: { body: "User-agent: *\nAllow: /\n" } } }
+      - request:
+          path: /
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs: { server: proxy, host: !cel "request.headers['host']", path: /, authorization: "" }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><a href=\"/a\">A</a></body></html>" } } }
+      - request:
+          path: /a
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs: { server: proxy, host: !cel "request.headers['host']", path: /a, authorization: "" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }]
+      - request:
+          path: /sitemap.xml
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs: { server: proxy, host: !cel "request.headers['host']", path: /sitemap.xml, authorization: "" }
+        returns:
+          - status: 200
+            content:
+              application/xml:
+                body: >-
+                  <?xml version="1.0" encoding="UTF-8"?>
+                  <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://site.invalid/s</loc></url></urlset>
+      - request:
+          path: /s
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs: { server: proxy, host: !cel "request.headers['host']", path: /s, authorization: "" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>s</body></html>" } } }]
+  - kind: Server.Api
+    metadata: { name: origin }
+    routes:
+      - request: { path: /, method: GET }
+        handler: !ref hit
+        inputs: { server: origin, host: local, path: /, authorization: "" }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body><a href=\"/b\">B</a></body></html>" } } }
+      - request: { path: /b, method: GET }
+        handler: !ref hit
+        inputs: { server: origin, host: local, path: /b, authorization: "" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>b</body></html>" } } }]
+      - request: { path: /other, method: GET }
+        handler: !ref hit
+        inputs: { server: origin, host: local, path: /other, authorization: "" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>other</body></html>" } } }]
+      - request:
+          path: /secure
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref hit
+        inputs: { server: origin, host: local, path: /secure, authorization: !cel "request.headers[?'authorization'].orValue('')" }
+        returns: [{ status: 401 }]
+      # Shows the denied site's failure as a problem, so its message is read formatted.
+      - request: { path: /failure, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: denied
+              invoke:
+                kind: Telo.Sequence
+                outputType: !ref Crawl.Failure
+                steps:
+                  - name: runs
+                    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+                    inputs: { name: denied, limit: 1 }
+                outputs: !cel "steps.runs.result.runs[0].failures.filter(f, f.code == 'ERR_CRAWL_ROBOTS_UNREACHABLE')[0]"
+            - name: raise
+              throw:
+                code: ERR_CRAWL_ROBOTS_UNREACHABLE
+                message: The denied site's failure.
+                displayMessage: !cel "steps.denied.result.displayMessage"
+                data: !cel "steps.denied.result.data"
+        returns:
+          - { status: 200, content: { application/json: { body: {} } } }
+        catches:
+          - { status: 502, content: { application/problem+json: {} } }
+  - kind: Server.Server
+    metadata: { name: proxyServer }
+    listen: { port: !cel "ports.proxy" }
+    mounts: [{ path: /, mount: !ref proxyApi }]
+  - kind: Server.Server
+    metadata: { name: originServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref origin }]
+targets:
+  - !ref proxyServer
+  - !ref originServer
+steps:
+  - { name: crawlBlocked, invoke: !ref crawl, inputs: { name: blocked } }
+  - { name: crawlRemote, invoke: !ref crawl, inputs: { name: remote } }
+  - { name: crawlLocal, invoke: !ref crawl, inputs: { name: local } }
+  - { name: crawlUnproxied, invoke: !ref crawl, inputs: { name: unproxied } }
+  - { name: crawlDenied, invoke: !ref crawl, inputs: { name: denied } }
+  - { name: crawlSecured, invoke: !ref crawl, inputs: { name: secured } }
+  - name: deniedRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: denied }
+  - name: proxySaw
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT host, path, CAST(count(*) AS INTEGER) AS times FROM requests WHERE server = 'proxy' GROUP BY host, path ORDER BY host, path"
+  - name: proxyCredentials
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT DISTINCT authorization FROM requests WHERE server = 'proxy' AND path = '/robots.txt' AND host != 'origin'" }
+  - name: originSaw
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path, authorization FROM requests WHERE server = 'origin' ORDER BY id" }
+  - name: asked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT force_refresh FROM credential_calls ORDER BY id" }
+  - name: dead
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT message FROM deaths" }
+  - name: problem
+    invoke:
+      kind: Http.Request
+      client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}", throwOnHttpError: false }
+    inputs: { url: /failure }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        proxySaw: !cel "steps.proxySaw.result.rows"
+        proxyCredentials: !cel "steps.proxyCredentials.result.rows.map(r, r.authorization)"
+        originSaw: !cel "steps.originSaw.result.rows"
+        asked: !cel "steps.asked.result.rows.map(r, r.force_refresh)"
+        handled: !cel >-
+          [steps.crawlBlocked.result.failed, steps.crawlRemote.result.handled, steps.crawlRemote.result.sitemaps, steps.crawlLocal.result.handled,
+           steps.crawlUnproxied.result.handled, steps.crawlDenied.result.failed, steps.crawlSecured.result.httpError]
+        deniedFailure: !cel >-
+          steps.deniedRuns.result.runs[0].failures.map(f, [f.code, f.reason, f.status, f.data.client, f.data.proxy.startsWith('127.0.0.1:')])
+        detail: !cel "steps.problem.result.body.detail.contains('407') && steps.problem.result.body.detail.contains('proxy.username')"
+        sentinel: !cel >-
+          json(steps.deniedRuns.result).contains('SENTINEL')
+            || steps.dead.result.rows.exists(r, r.message.contains('SENTINEL'))
+            || steps.problem.result.body.detail.contains('SENTINEL')
+      expected:
+        proxySaw:
+          - { host: denied.invalid, path: /robots.txt, times: 1 }
+          - { host: origin, path: /robots.txt, times: 1 }
+          - { host: site.invalid, path: /, times: 1 }
+          - { host: site.invalid, path: /a, times: 1 }
+          - { host: site.invalid, path: /robots.txt, times: 1 }
+          - { host: site.invalid, path: /s, times: 1 }
+          - { host: site.invalid, path: /sitemap.xml, times: 1 }
+        proxyCredentials: [proxy]
+        originSaw:
+          - { path: /, authorization: "" }
+          - { path: /b, authorization: "" }
+          - { path: /other, authorization: "" }
+          - { path: /secure, authorization: Bearer site-token }
+          - { path: /secure, authorization: Bearer site-token }
+        asked: [0, 1]
+        handled: [1, 3, 1, 2, 1, 1, 1]
+        deniedFailure: [[ERR_CRAWL_ROBOTS_UNREACHABLE, proxy, 407, proxied, true]]
+        detail: true
+        sentinel: false
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"
