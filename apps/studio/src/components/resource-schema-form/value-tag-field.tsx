@@ -1,6 +1,6 @@
 import { makeTaggedSentinel, normalizeIncludePath } from "@telorun/templating";
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { CelEvalMode } from "./cel-utils";
 import {
   DropdownMenu,
@@ -29,6 +29,21 @@ import type { UnionShapes } from "./union-field";
  *  table — but it is always a choice, and the picker has to name it. */
 const PLAIN = "plain";
 
+/** What a field's picker remembers across tags, so a switch is reversible: each
+ *  tag's own draft, and the untagged value. */
+export interface TagMemory {
+  drafts: Map<string, string>;
+  plain: unknown;
+}
+
+export function newTagMemory(value: unknown): TagMemory {
+  return { drafts: new Map(), plain: tagOf(value) ? undefined : value };
+}
+
+/** The control whose editor takes focus when it appears: one whose tag was chosen
+ *  on a picker drawn away from it. */
+export const TagFocusContext = createContext<{ current: string | undefined } | null>(null);
+
 interface ValueTagFieldProps {
   /** Tags offerable here, from `offeredValueTags`. Never empty when rendered. */
   options: ValueTagOption[];
@@ -50,6 +65,10 @@ interface ValueTagFieldProps {
   shapes?: UnionShapes | undefined;
   /** The ordinary widget for an untagged value. */
   children: React.ReactNode;
+  /** Draws one half alone, where the picker stands apart from what it writes. */
+  part?: "picker" | "editor";
+  /** Shared by the two halves; the field keeps its own when absent. */
+  memory?: TagMemory;
 }
 
 /**
@@ -63,9 +82,9 @@ interface ValueTagFieldProps {
  * the spelling cannot come back.
  *
  * Each tag keeps its OWN draft while the field is open, so moving between them
- * and back returns what you had rather than clearing it. Drafts are per mount,
- * not persisted: they exist so a switch is reversible, not so a field remembers
- * an abandoned edit.
+ * and back returns what you had rather than clearing it. Drafts are per open
+ * form, not persisted: they exist so a switch is reversible, not so a field
+ * remembers an abandoned edit.
  */
 export function ValueTagField({
   options,
@@ -77,29 +96,33 @@ export function ValueTagField({
   corner = false,
   shapes,
   children,
+  part,
+  memory,
 }: ValueTagFieldProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const naming = useControlAttributes();
   const fieldName = useControlName();
   const [active, setActive] = useState<string>(() => tagOf(value) ?? PLAIN);
-  const drafts = useRef<Map<string, string>>(new Map());
-  // The untagged value, held across a detour through a tag so switching back
-  // restores it — a typed value is not recoverable from an expression's text.
-  const plainValue = useRef<unknown>(tagOf(value) ? undefined : value);
+  // The untagged value is held across a detour through a tag: a typed value is not
+  // recoverable from an expression's text.
+  const own = useRef<TagMemory | undefined>(undefined);
+  const held = memory ?? (own.current ??= newTagMemory(value));
+  const focus = useContext(TagFocusContext);
+  const handedOff = useRef(false);
 
   // The manifest is the authority: an edit from anywhere else (Source view, the
   // agent, an undo) re-selects the tag actually written.
   useEffect(() => {
     const tag = tagOf(value);
     setActive(tag ?? PLAIN);
-    if (tag) drafts.current.set(tag, tagSourceOf(value));
-    else plainValue.current = value;
+    if (tag) held.drafts.set(tag, tagSourceOf(value));
+    else held.plain = value;
   }, [value]);
 
   /** The untagged value this field returns to from a tag. */
   function plainNow(): unknown {
     const literal = active === PLAIN ? undefined : plainFromTagSource(active, tagSourceOf(value));
-    return literal !== undefined ? literal : plainValue.current;
+    return literal !== undefined ? literal : held.plain;
   }
 
   function select(next: string) {
@@ -109,7 +132,11 @@ export function ValueTagField({
       return;
     }
     const carried = active === PLAIN ? value : undefined;
-    onValueChange(makeTaggedSentinel(next, drafts.current.get(next) ?? tagSourceFromPlain(next, carried)));
+    if (part === "picker" && focus) {
+      focus.current = naming.id;
+      handedOff.current = true;
+    }
+    onValueChange(makeTaggedSentinel(next, held.drafts.get(next) ?? tagSourceFromPlain(next, carried)));
   }
 
   /** Writes the value as shape `index`, leaving a tag for the plain value first. */
@@ -126,11 +153,15 @@ export function ValueTagField({
   }
 
   function write(source: string) {
-    drafts.current.set(active, source);
+    held.drafts.set(active, source);
     onValueChange(makeTaggedSentinel(active, source));
   }
 
   const option = options.find((o) => o.id === active);
+  const takesFocus = !!option && part !== "picker" && !!focus && focus.current === naming.id;
+  useEffect(() => {
+    if (takesFocus) focus.current = undefined;
+  }, [takesFocus, focus]);
   const source = tagSourceOf(value);
   // Reported for a path as it is typed rather than at save: an escaping or
   // absolute path is refused by the analyzer, and finding that out from a
@@ -152,102 +183,96 @@ export function ValueTagField({
       </span>
     ) : null;
 
-  return (
-    <div
-      className={
-        corner
-          ? "relative"
-          : // The dropdown and the input are one group where the control is an input: the
-            // dropdown takes the input's height and shares its edge.
-            "flex items-start [&:has(>div:last-child>label)]:items-center [&:has(>div:last-child>label)]:gap-2 [&:has(>div:last-child>:is(input:not([type=checkbox]),select,textarea,[data-cel-box]))>div:first-child>button]:rounded-r-none [&:has(>div:last-child>:is(input:not([type=checkbox]),select,textarea,[data-cel-box]))>div:first-child>button]:border-r-0 [&>div:last-child>input]:rounded-l-none [&>div:last-child>select]:rounded-l-none [&>div:last-child>[data-cel-box]]:rounded-l-none"
-      }
-    >
-      <div
-        className={
-          corner ? "absolute right-0 top-0 z-10 flex items-center gap-1.5" : "flex shrink-0 items-stretch"
-        }
+  const picker = (
+    <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-px text-[10px] font-medium transition-colors ${
+            option
+              ? "border-violet-300 bg-violet-100 text-violet-700 hover:bg-violet-200 dark:border-violet-700 dark:bg-violet-900/50 dark:text-violet-300"
+              : "border-zinc-300 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+          }`}
+          data-tooltip="How this value is written"
+          aria-label={fieldName ? `How ${fieldName} is written` : "How this value is written"}
+        >
+          <span className="font-mono">{option?.label ?? "value"}</span>
+          <ChevronDown className="size-3" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-auto min-w-64"
+        // Focus went on to the editor the choice opened, not back to this trigger.
+        onCloseAutoFocus={(event) => {
+          if (handedOff.current) event.preventDefault();
+          handedOff.current = false;
+        }}
       >
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors ${
-                corner ? "py-0.5" : "min-h-[30px]"
-              } ${
-                option
-                  ? "border-violet-300 bg-violet-100 text-violet-700 hover:bg-violet-200 dark:border-violet-700 dark:bg-violet-900/50 dark:text-violet-300"
-                  : "border-zinc-300 bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-              }`}
-              data-tooltip="How this value is written"
-              aria-label={fieldName ? `How ${fieldName} is written` : "How this value is written"}
+        {shapes ? (
+          <DropdownMenuSub>
+            {/* A click on "value" itself takes the open shape; the shapes are
+                chosen in its submenu. */}
+            <DropdownMenuSubTrigger
+              className="text-xs"
+              onClick={() => {
+                chooseShape(shapes.open);
+                setMenuOpen(false);
+              }}
             >
-              <span className="font-mono">{option?.label ?? "value"}</span>
-              <ChevronDown className="size-3" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-auto min-w-64">
-            {shapes ? (
-              <DropdownMenuSub>
-                {/* A click on "value" itself takes the open shape; the shapes are
-                    chosen in its submenu. */}
-                <DropdownMenuSubTrigger
+              <span className="flex flex-col gap-0.5">
+                <span className="font-mono">value</span>
+                <span className="text-[10px] text-zinc-400">
+                  Written as itself, with no tag.
+                </span>
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="min-w-40">
+              {shapes.labels.map((label, index) => (
+                <DropdownMenuItem
+                  key={index}
                   className="text-xs"
-                  onClick={() => {
-                    chooseShape(shapes.open);
-                    setMenuOpen(false);
-                  }}
+                  onSelect={() => chooseShape(index)}
                 >
                   <span className="flex flex-col gap-0.5">
-                    <span className="font-mono">value</span>
-                    <span className="text-[10px] text-zinc-400">
-                      Written as itself, with no tag.
-                    </span>
+                    <span className="font-mono">{label}</span>
+                    {shapes.hints[index] && (
+                      <span className="text-[10px] text-zinc-400">{shapes.hints[index]}</span>
+                    )}
                   </span>
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="min-w-40">
-                  {shapes.labels.map((label, index) => (
-                    <DropdownMenuItem
-                      key={index}
-                      className="text-xs"
-                      onSelect={() => chooseShape(index)}
-                    >
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-mono">{label}</span>
-                        {shapes.hints[index] && (
-                          <span className="text-[10px] text-zinc-400">{shapes.hints[index]}</span>
-                        )}
-                      </span>
-                      {active === PLAIN && index === shapes.active && (
-                        <Check className="ml-auto size-3 shrink-0" />
-                      )}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            ) : (
-              <DropdownMenuItem className="text-xs" onSelect={() => select(PLAIN)}>
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-mono">value</span>
-                  <span className="text-[10px] text-zinc-400">
-                    Written as itself, with no tag.
-                  </span>
-                </span>
-              </DropdownMenuItem>
-            )}
-            {options.map((o) => (
-              <DropdownMenuItem key={o.id} className="text-xs" onSelect={() => select(o.id)}>
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-mono">{o.label}</span>
-                  <span className="text-[10px] text-zinc-400">{o.hint}</span>
-                </span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {corner && chip}
-      </div>
+                  {active === PLAIN && index === shapes.active && (
+                    <Check className="ml-auto size-3 shrink-0" />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ) : (
+          <DropdownMenuItem className="text-xs" onSelect={() => select(PLAIN)}>
+            <span className="flex flex-col gap-0.5">
+              <span className="font-mono">value</span>
+              <span className="text-[10px] text-zinc-400">
+                Written as itself, with no tag.
+              </span>
+            </span>
+          </DropdownMenuItem>
+        )}
+        {options.map((o) => (
+          <DropdownMenuItem key={o.id} className="text-xs" onSelect={() => select(o.id)}>
+            <span className="flex flex-col gap-0.5">
+              <span className="font-mono">{o.label}</span>
+              <span className="text-[10px] text-zinc-400">{o.hint}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+  if (part === "picker") return picker;
+
+  const editor = (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
       {!option ? (
         children
       ) : holdsCel(active) && celTarget ? (
@@ -260,11 +285,13 @@ export function ValueTagField({
           onValueChange={write}
           onBlur={onBlur}
           target={celTarget}
+          autoFocus={takesFocus}
         />
       ) : (
         <>
           <input
             {...naming}
+            autoFocus={takesFocus}
             type="text"
             value={source}
             onChange={(e) => write(e.target.value)}
@@ -291,7 +318,34 @@ export function ValueTagField({
         </>
       )}
       {!corner && chip}
+    </div>
+  );
+  if (part === "editor") return editor;
+
+  return (
+    <div
+      className={
+        corner
+          ? "relative"
+          : // The dropdown and the input are one group where the control is an input: the
+            // dropdown takes the input's height and shares its edge. Any other control
+            // (a block, a checkbox, an editor) gets it as a compact chip above, at the
+            // right, so it takes no column of its own.
+            "flex flex-col [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))]:flex-row [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))]:items-start [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))>div:first-child]:mb-0 [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))>div:first-child]:self-start [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))>div:first-child>button]:min-h-[30px] [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))>div:first-child>button]:rounded-r-none [&:has(>div:last-child>:is(input:not([type=checkbox]),[data-slot=select-trigger],textarea,[data-cel-box]))>div:first-child>button]:border-r-0 [&>div:last-child>input]:rounded-l-none [&>div:last-child>[data-slot=select-trigger]]:rounded-l-none [&>div:last-child>[data-slot=select-trigger]]:min-h-[30px] [&>div:last-child>[data-cel-box]]:rounded-l-none"
+      }
+    >
+      <div
+        className={
+          corner
+            ? "absolute right-0 top-0 z-10 flex items-center gap-1.5"
+            : "mb-0.5 flex shrink-0 items-stretch self-end"
+        }
+      >
+        {picker}
+        {corner && chip}
       </div>
+
+      {editor}
     </div>
   );
 }

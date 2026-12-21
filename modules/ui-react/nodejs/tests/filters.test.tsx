@@ -223,6 +223,26 @@ describe("a filter bar", () => {
     expect(drawn()).toEqual([]);
   });
 
+  it("draws the listing's `create` in the row of a folded bar, and still in the listing elsewhere", async () => {
+    const drawnIn = (r: Rendered) => r.part("listing-toolbar").parentElement!.getAttribute("data-telo-part");
+    const folded = { placement: { type: "collapsible", ...display, open: false }, fields: [done()] };
+    rendered = await show(folded);
+    expect([drawnIn(rendered), rendered.parts("listing-toolbar").length]).toEqual(["filters", 1]);
+    rendered.unmount();
+    rendered = await show({ placement: above(), fields: [done()] });
+    expect(drawnIn(rendered)).toBe("listing");
+    rendered.unmount();
+    rendered = await show(folded, { table: { visible: { value: true } } });
+    expect(drawnIn(rendered)).toBe("listing");
+  });
+
+  it("places a panel its listing's `create` opens from a folded bar beside the listing", async () => {
+    rendered = await show({ placement: { type: "collapsible", ...display, open: false }, fields: [done()] }, { table: { create: pressOpening("create", panel("todo")) } });
+    await rendered.click(rendered.part("listing-create"));
+    const opened = rendered.parts("surface").find((part) => part.getAttribute("data-surface") === "panel")!;
+    expect(opened.parentElement!.getAttribute("data-telo-part")).toBe("listing");
+  });
+
   it("uses its compact placement below the application's breakpoint", async () => {
     const bar = { placement: { type: "aside", ...display, side: "start", compact: { type: "collapsible", ...display, open: false } } };
     rendered = await show(bar, { narrow: true });
@@ -360,6 +380,7 @@ describe("a filter bar", () => {
       "filters-toggle",
       "filters-apply",
       "filters-reset",
+      "listing-toolbar",
       ...(type === "collapsible" ? ["filters-bar"] : []),
       "filters-content",
     ]);

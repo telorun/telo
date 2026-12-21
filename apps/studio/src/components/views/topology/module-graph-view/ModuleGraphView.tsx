@@ -94,6 +94,7 @@ import { assignRanks, isEntryPoint } from "./placement";
 import { isImportedInstance, nodesReaching, offCanvasNodes } from "./off-canvas";
 import { resolveMirrors } from "./mirrors";
 import { layoutWithEdits, withEdits, type PendingEdit, type SolvedLayout } from "./optimistic-move";
+import { useCanvasBusy, useCanvasWrites, type UpdatedResource } from "./use-canvas-updates";
 import {
   branchOf,
   collapsibleProps,
@@ -279,6 +280,48 @@ function removedRowLabel(row: GraphRow): string {
   return row.declares ?? row.name ?? row.target ?? row.path;
 }
 
+/** A host with no engine to wait for. */
+const alwaysCurrent = () => true;
+
+/** A veil and a spinner over each box a write not yet drawn lands in. It takes the
+ *  clicks, so the same write is not asked twice. */
+function UpdatingVeils({
+  hosts,
+  graph,
+  nodes,
+}: {
+  hosts: UpdatedResource[];
+  graph: ModuleGraph;
+  nodes: FlowNode[];
+}) {
+  const boxes = graph.root ? [graph.root, ...graph.nodes] : graph.nodes;
+  const veiled = nodes.filter((node) =>
+    boxes.some((box) => box.id === node.id && hosts.some((h) => h.kind === box.kind && h.name === box.name)),
+  );
+  return (
+    <ViewportPortal>
+      {veiled.map((node) => (
+        <div
+          key={node.id}
+          role="status"
+          aria-label="Updating"
+          data-updating={node.id}
+          className="nodrag nopan absolute flex items-center justify-center rounded-lg bg-white/60 dark:bg-zinc-950/60"
+          style={{
+            transform: `translate(${node.position.x}px, ${node.position.y}px)`,
+            width: node.width,
+            height: node.height,
+            zIndex: 1000,
+            pointerEvents: "all",
+          }}
+        >
+          <Loader2 className="size-5 animate-spin text-zinc-500 dark:text-zinc-400" />
+        </div>
+      ))}
+    </ViewportPortal>
+  );
+}
+
 export function ModuleGraphView({
   moduleGraph: engineGraph,
   isEditableModule,
@@ -291,18 +334,19 @@ export function ModuleGraphView({
   onStateChange,
   onSelect,
   onSelectResource,
-  onUpdateResource,
+  onUpdateResource: updateResourceProp,
   onMoveField,
-  onRelocateField,
+  onRelocateField: relocateFieldProp,
   onRemoveField,
-  onWriteRef,
+  onWriteRef: writeRefProp,
   onDeleteResource,
   justDeleted,
-  onExtractInline,
-  onInlineReference,
+  onExtractInline: extractInlineProp,
+  onInlineReference: inlineReferenceProp,
   resolvedResources,
   refResolver,
   onBackgroundClick,
+  modelIsCurrent = alwaysCurrent,
   viewportFor,
   onViewportChange,
   bootWritable = true,
@@ -323,6 +367,40 @@ export function ModuleGraphView({
         .join("\0"),
     [viewData.sourceFiles, announced],
   );
+  /** The files as the workspace holds them, an announced text not among them. */
+  const writtenText = useMemo(
+    () => viewData.sourceFiles.map((file) => file.text).join("\0"),
+    [viewData.sourceFiles],
+  );
+  // Every write that is not drawn ahead of the engine is tracked, so its box can say so.
+  const writes = useCanvasWrites(moduleText);
+  const onUpdateResource = useStableHandler((...[kind, name, fields, place]: Parameters<TopologyViewProps["onUpdateResource"]>) =>
+    writes.track([{ kind, name }], () => updateResourceProp(kind, name, fields, place)),
+  );
+  const trackWriteRef = useStableHandler((refs: RefWrite[]) =>
+    writes.track(
+      refs.map((ref) => ref.source),
+      () => writeRefProp?.(refs),
+    ),
+  );
+  const trackRelocate = useStableHandler(
+    (...args: Parameters<NonNullable<TopologyViewProps["onRelocateField"]>>) =>
+      writes.track([args[0]], () => relocateFieldProp?.(...args)),
+  );
+  const trackExtract = useStableHandler(
+    (...args: Parameters<NonNullable<TopologyViewProps["onExtractInline"]>>) =>
+      writes.track([args[0]], () => extractInlineProp?.(...args)),
+  );
+  const trackInline = useStableHandler(
+    (host: UpdatedResource, pointer: string, inlined?: UpdatedResource) =>
+      writes.track(inlined ? [host, inlined] : [host], () =>
+        inlineReferenceProp?.(host, pointer, { keepSelection: true }),
+      ),
+  );
+  const onWriteRef = writeRefProp ? trackWriteRef : undefined;
+  const onRelocateField = relocateFieldProp ? trackRelocate : undefined;
+  const onExtractInline = extractInlineProp ? trackExtract : undefined;
+  const onInlineReference = inlineReferenceProp ? trackInline : undefined;
   /** What was on screen when an edit was first drawn over each module text. */
   const pictures = useRef<DrawnPicture[]>([]);
   /** A picture drawn again because its text is back — an undo — until the
@@ -923,6 +1001,17 @@ export function ModuleGraphView({
       solved.engine === drawnBase && pendingEdits.graph === drawnBase && pendingEdits.edits.length > solved.edits;
     return editedSince ? layoutWithEdits(solved.layout, solved.graph, moduleGraph, slots) : solved.layout;
   }, [solved, moduleGraph, drawnBase, restoredNow, pendingEdits, slots]);
+
+  const busy = useCanvasBusy({
+    writes,
+    moduleText,
+    writtenText,
+    engineGraph,
+    modelIsCurrent,
+    drawn: solved?.graph === moduleGraph,
+    failed: layoutError !== null,
+    shownAlready: !!restoredNow || (pendingEdits.graph === drawnBase && pendingEdits.edits.length > 0),
+  });
   shown.current = { graph: moduleGraph, layout };
   const divider = useMemo(() => (layout ? detachedDivider(layout) : null), [layout]);
 
@@ -1568,7 +1657,11 @@ export function ModuleGraphView({
         );
         if (refusal) return { ...none, reason: `${refusal} Reference it from a slot that takes a declaration to move it inline.` };
         return {
-          onInline: () => onInlineReference({ kind: from.kind, name: from.name }, concretePathToPointer(edge.path)),
+          onInline: () =>
+            onInlineReference({ kind: from.kind, name: from.name }, concretePathToPointer(edge.path), {
+              kind: target.kind,
+              name: target.name,
+            }),
         };
       };
       const canToggleExport =
@@ -2633,6 +2726,18 @@ export function ModuleGraphView({
             defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           >
             <Background />
+            {busy.hosts.length > 0 && <UpdatingVeils hosts={busy.hosts} graph={moduleGraph} nodes={nodes} />}
+            {busy.canvas && (
+              <Panel position="bottom-center">
+                <div
+                  role="status"
+                  className="flex items-center gap-1.5 rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-500 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+                >
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Updating…
+                </div>
+              </Panel>
+            )}
             {divider && (
               <ViewportPortal>
                 <div

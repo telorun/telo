@@ -12,6 +12,7 @@ import { ClearValueButton, isClearable } from "./clear-value-button";
 import { FieldHelp } from "./field-help";
 import { isRetryPolicy } from "./retry-policy";
 import { resolveSiblingTypedProp } from "./sibling-typed-field";
+import type { TagMemory } from "./value-tag-field";
 import type { RefResolver } from "./ref-candidates";
 import { UndeclaredEntries, undeclaredEntries } from "./undeclared-entries";
 import { SeverityDot, worstUnder, type FieldDiagnostic } from "./field-diagnostics";
@@ -54,9 +55,15 @@ interface ObjectFieldProps {
    *  collapsible accordion. An editor layout choice, not a schema concern — set
    *  by the consumer (e.g. the module-root variables/secrets form). */
   flat?: boolean;
+  /** With `flat`: one field per line instead of a wrapping row. */
+  stacked?: boolean;
   /** Drawn without the collapsible header: its title, then its fields — an
    *  argument map, which is the thing a call is about. */
   bare?: boolean;
+  /** Members the caller draws itself; not drawn here, and still declared. */
+  omitMembers?: readonly string[];
+  /** Each member's value-tag memory, where a caller draws its picker too. */
+  memberTagMemory?: (member: string) => TagMemory;
 }
 
 function setObjectChild(
@@ -95,7 +102,10 @@ export function ObjectField({
   label,
   required,
   flat = false,
+  stacked = false,
   bare = false,
+  omitMembers,
+  memberTagMemory,
 }: ObjectFieldProps) {
   const objectValue = isRecord(value) ? value : {};
   const scope = { ...useSchemaScope(), holder: objectValue };
@@ -110,7 +120,7 @@ export function ObjectField({
   const address = addressPath ?? fieldPath;
   const idPrefix = useFieldIdPrefix();
   const build = (childName: string, rawChildProp: JsonSchemaProperty, labelled: boolean) => {
-    if (isCanvasDrawn(rawChildProp)) return [];
+    if (isCanvasDrawn(rawChildProp) || omitMembers?.includes(childName)) return [];
     // Same resolution the form root performs, so a sibling-typed field behaves
     // identically at any depth.
     const field = resolveField(rawChildProp, scope);
@@ -126,7 +136,7 @@ export function ObjectField({
     const element = (
       <div
         key={appendConcreteKey(fieldPath, childName)}
-        className={flat ? "flex min-w-28 max-w-full flex-1 flex-col gap-0.5 [&_input]:min-w-0 [&_select]:min-w-0 [&_select]:max-w-full" : "flex flex-col gap-1"}
+        className={flat ? "flex min-w-28 max-w-full flex-1 flex-col gap-0.5 [&_input]:min-w-0" : "flex flex-col gap-1"}
       >
         {!childOwnsLabel && labelled && (
           <div className="flex items-center gap-1">
@@ -175,6 +185,7 @@ export function ObjectField({
           label={childLabel}
           required={objectRequired.has(childName)}
           helpInLabel={!childOwnsLabel}
+          tagMemory={memberTagMemory?.(childName)}
         />
         </SchemaScopeContext.Provider>
       </div>
@@ -219,7 +230,8 @@ export function ObjectField({
   );
 
   if (flat) {
-    return <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-start gap-2">{scoped}</div>;
+    const layout = stacked ? "flex-col items-stretch" : "flex-wrap items-start";
+    return <div className={`flex min-w-0 max-w-full flex-1 gap-2 ${layout}`}>{scoped}</div>;
   }
 
   if (bare) {

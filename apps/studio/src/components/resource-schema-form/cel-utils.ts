@@ -3,6 +3,7 @@ import {
   celEvalSites,
   declaredEvalMode,
   declaresCelRegion,
+  entryPointOf,
   opensStepBody,
   stepBodyAt,
   type CelEvalMode,
@@ -77,6 +78,21 @@ export function celEvalModeAtPointer(
     celEvalSites(kindSchema as Record<string, unknown>),
     pointerToConcretePath(pointer),
   );
+}
+
+/** What a kind's role says about its fields when the schema says nothing: a
+ *  provider is built once at start, so every field is evaluated then. */
+export function roleCelEval(role: string | undefined): CelEvalMode | null {
+  return entryPointOf(role) === "provide" ? "compile" : null;
+}
+
+/** The mode in force at the root of a resource of this kind — what a form over
+ *  the whole resource starts from. */
+export function resourceCelEval(
+  kindSchema: JsonSchemaProperty | undefined,
+  role: string | undefined,
+): CelEvalMode | null {
+  return celEvalModeAtPointer(kindSchema, "") ?? roleCelEval(role);
 }
 
 /** Whether `pointer` lies inside a step body of the shared grammar, where only

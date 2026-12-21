@@ -12,11 +12,11 @@ content:
       text: >-
         One declaration over the tasks collection the API is served from: a filter bar, a sortable paged table,
         a form to add a task and one to change it, and a confirmed delete on every row. The columns, the fields
-        and the filters are all derived from the collection, so the screen offers exactly what the API accepts.
+        and the filters are all derived from the collection, so the screen offers exactly what the API accepts. Only Due is written out, to draw its two bounds as one date range.
     - type: text
       style: muted
       text: >-
-        The bar sits beside the table at the end edge and shows only the filters you choose, each as a chip that
+        The bar folds behind a toggle above the table and shows only the filters you choose, each as a chip that
         opens its control. It keeps its choice in this browser under the key aside — the key of the bar beside
         the table on the Filters page, so a filter chosen on either page is chosen on both.
     - type: text
@@ -30,8 +30,12 @@ content:
         kind: CrudUi.Admin
         source: !ref tasksSource
         filters:
-          placement: { kind: Ui.AsidePlacement, side: end, show: chosen, controls: chips, summary: chips }
-          state: { key: aside, store: { kind: Ui.LocalStore } }
+          fields:
+            - { kind: Ui.DateRangeFilter, property: dueOn, presets: !ref dateShortcuts }
+            - "*"
+          policy:
+            placement: { kind: Ui.CollapsiblePlacement, show: chosen, controls: chips, summary: chips }
+            state: { key: aside, store: { kind: Ui.LocalStore } }
         create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: end } } }
         edit:
           to:

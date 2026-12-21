@@ -2,6 +2,7 @@ import type { ManifestSource } from "@telorun/analyzer";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { optionNames } from "../../test-support/choice-select";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { loadWorkspace } from "../../loader";
@@ -142,7 +143,9 @@ describe("a field shaped by another module's schema", () => {
     expect(screen.getByText("(array)")).toBeTruthy();
     expect(screen.getByDisplayValue("404")).toBeTruthy();
     // A reference slot offers what the shape's OWN module names by its alias.
-    expect(screen.getByRole("option", { name: "session (AcmeDispatch.Cookie)" })).toBeTruthy();
+    const offered: string[] = [];
+    for (const select of screen.getAllByRole("combobox")) offered.push(...(await optionNames(select)));
+    expect(offered).toContain("session (AcmeDispatch.Cookie)");
     // A union, through a shape of the dispatch module's own.
     expect((await openShapes(userEvent.setup(), 1)).chosen("Limited")).toBe(true);
     await userEvent.keyboard("{Escape}{Escape}");

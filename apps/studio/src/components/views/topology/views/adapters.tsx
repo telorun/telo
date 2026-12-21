@@ -1,3 +1,5 @@
+import { resourceCelEval } from "../../../resource-schema-form/cel-utils";
+import type { JsonSchemaProperty } from "../../../resource-schema-form/types";
 import { ResourceCanvas } from "../../resource-canvas/ResourceCanvas";
 import { RouterTopologyCanvas } from "../RouterTopologyCanvas";
 import type { TopologyViewProps } from "../topology-view";
@@ -52,10 +54,12 @@ export function ResourceFormView({
   excludeFields,
   sections,
 }: TopologyViewProps) {
+  const kind = viewData.kinds.get(resource.kind);
   return (
     <ResourceCanvas
       resource={resource}
       schema={schema}
+      rootCelEval={resourceCelEval(kind?.schema as JsonSchemaProperty | undefined, kind?.role)}
       schemas={viewData.schemas}
       resolvedResources={resolvedResources}
       typeKinds={typeKinds}

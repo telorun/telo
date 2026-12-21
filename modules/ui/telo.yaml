@@ -126,7 +126,7 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
   kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField, FileField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -3872,7 +3872,7 @@ schema:
       condition: !cel >-
         has(self.compact)
         || (has(self.show) && self.show == 'chosen')
-        || ((!has(referrer.fields) || !referrer.fields.exists(f, 'pinned' in f && f.pinned))
+        || ((!has(referrer.fields) || !referrer.fields.exists(f, type(f) != string && 'pinned' in f && f.pinned))
             && (!has(referrer.search) || !('pinned' in referrer.search) || !referrer.search.pinned))
       code: UI_FILTER_PINNED_UNUSED
       message: >-
@@ -3983,7 +3983,7 @@ schema:
       resolve: [/fields]
       severity: warning
       condition: !cel >-
-        (!has(referrer.fields) || !referrer.fields.exists(f, 'pinned' in f && f.pinned))
+        (!has(referrer.fields) || !referrer.fields.exists(f, type(f) != string && 'pinned' in f && f.pinned))
         && (!has(referrer.search) || !('pinned' in referrer.search) || !referrer.search.pinned)
       code: UI_FILTER_PINNED_UNUSED
       message: >-
@@ -8214,41 +8214,21 @@ schema:
         is named by fields that are not listed one after another. A group is
         drawn where its fields are: list them together.
 ---
-kind: Telo.Definition
-metadata:
-  name: Filters
-  description: >-
-    A filter bar over the record listings it contains: one control per filter
-    the collection accepts, a text search over the properties the collection
-    declares, related records offered by name, optionally only the values
-    present with their counts, named presets, summary chips and a reset. The
-    controls can fold behind a button, open in an overlay or gather into one
-    search box. Chosen values are kept between visits and shareable in the
-    page address.
-extends: Self.Composite
-controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FiltersController]
+# What a filter bar is told beyond the collection it filters and what it holds,
+# shared by `Ui.Filters` and every kind placing a bar for its author.
+kind: Telo.JsonSchema
+metadata: { name: FilterBar }
 schema:
   type: object
   additionalProperties: false
-  required: [source, content]
   properties:
-    source:
-      title: Source
-      description: >-
-        The collection filtered and how its related records are offered. The
-        bar offers only filters its collection lists under `query.filters`,
-        over its `model`.
-      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
-    size:
-      title: Size
-      description: How big every control the bar draws is. Omitted, the application's.
-      $ref: "telo://Self/Size"
     search:
       title: Search
       description: >-
         A text search over the properties the collection declares under
         `query.search`, drawn before the filters. Omitted, the bar has one only
-        when `fields` is omitted too and the collection declares a search.
+        when the collection declares a search and `fields` is omitted or holds
+        `*`.
       type: object
       additionalProperties: false
       properties:
@@ -8264,9 +8244,10 @@ schema:
     fields:
       title: Fields
       description: >-
-        The filters, in order: a property and operator, or a filter kind such as
-        a date range. Omitted, one per filter the collection accepts, in the
-        order it declares them.
+        The filters, in order: a property and operator, a filter kind such as a
+        date range, or `*` for every accepted filter no other entry covers.
+        Omitted, one per filter the collection accepts, in the order it declares
+        them.
       type: array
       items:
         anyOf:
@@ -8293,7 +8274,7 @@ schema:
                   typed `tags`, or `none` — drawn nowhere, set by a preset or a
                   default only. `absent` is entered with a toggle.
                 anyOf:
-                  - { $ref: "telo://Self/Control" }
+                  - { $ref: "telo:Ui/Control" }
                   - { const: none }
                 default: auto
               values:
@@ -8322,6 +8303,13 @@ schema:
                   - { type: array, items: { type: [string, number, boolean] } }
                   - { $ref: "#/$defs/RelativeValue" }
           - { $ref: "#/$defs/FilterKind" }
+          - title: Every other filter
+            description: >-
+              `*`: one filter for each pair the collection accepts that no other
+              entry lists, leaving out the comparisons of a property a filter
+              kind filters.
+            type: string
+            const: "*"
     presets:
       title: Presets
       description: >-
@@ -8372,16 +8360,7 @@ schema:
       description: >-
         Where the controls sit and how they are drawn (`placement`), when a
         change applies and where the bar's state is kept.
-      $ref: "telo://Self/FilterPolicy"
-    content:
-      title: Content
-      description: The node the filters apply to, over the placing page's `params`.
-      $ref: "telo://Self/Node"
-      x-telo-context:
-        type: object
-        properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
-          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
+      $ref: "telo:Ui/FilterPolicy"
   $defs:
     FilterKind:
       title: Filter kind
@@ -8400,12 +8379,55 @@ schema:
       properties:
         unit: { title: Unit, enum: [minute, hour, day, week, month, year] }
         offset: { title: Offset, description: "Units to move by, negative into the past.", type: integer }
+---
+kind: Telo.Definition
+metadata:
+  name: Filters
+  description: >-
+    A filter bar over the record listings it contains: one control per filter
+    the collection accepts, a text search over the properties the collection
+    declares, related records offered by name, optionally only the values
+    present with their counts, named presets, summary chips and a reset. The
+    controls can fold behind a button, open in an overlay or gather into one
+    search box. Chosen values are kept between visits and shareable in the
+    page address.
+extends: Self.Composite
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FiltersController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, content]
+  properties:
+    source:
+      title: Source
+      description: >-
+        The collection filtered and how its related records are offered. The
+        bar offers only filters its collection lists under `query.filters`,
+        over its `model`.
+      x-telo-ref: { kind: Self.CollectionSource, use: dependency }
+    size:
+      title: Size
+      description: How big every control the bar draws is. Omitted, the application's.
+      $ref: "telo://Self/Size"
+    search: { $ref: "telo://Self/FilterBar#/properties/search" }
+    fields: { $ref: "telo://Self/FilterBar#/properties/fields" }
+    presets: { $ref: "telo://Self/FilterBar#/properties/presets" }
+    policy: { $ref: "telo://Self/FilterBar#/properties/policy" }
+    content:
+      title: Content
+      description: The node the filters apply to, over the placing page's `params`.
+      $ref: "telo://Self/Node"
+      x-telo-context:
+        type: object
+        properties:
+          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
+          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   x-telo-resource-rules:
     # A filter kind answers for itself what it sends, with a rule of its own.
     - resolve: [/source/collection, /fields]
       in: /fields
       condition: !cel >-
-        !('operator' in this)
+        type(this) == string || !('operator' in this)
         || !has(self.source.collection.query) || !has(self.source.collection.query.filters)
         || self.source.collection.query.filters.exists(f, f.property == this.property && f.operator == this.operator)
       code: UI_FILTER_NOT_ACCEPTED
@@ -8416,7 +8438,7 @@ schema:
     - resolve: [/source/collection, /fields]
       in: /fields
       condition: !cel >-
-        !('operator' in this) || !('values' in this) || this.values != 'present'
+        type(this) == string || !('operator' in this) || !('values' in this) || this.values != 'present'
         || (has(self.source.collection.query.facets) && self.source.collection.query.facets.exists(f, f.property == this.property))
       code: UI_FILTER_VALUES_NOT_FACETED
       message: >-
@@ -8428,7 +8450,7 @@ schema:
     - resolve: [/source/collection, /source/collection/model, /fields, /fields/*/options/model]
       in: /fields
       condition: !cel >-
-        !('operator' in this) || !('options' in this) ||
+        type(this) == string || !('operator' in this) || !('options' in this) ||
         cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
         cel.bind(o, has(this.options.model.schema) ? this.options.model.schema : this.options.model,
           !has(m.properties) || !(this.property in m.properties)
@@ -8449,7 +8471,9 @@ schema:
     - resolve: [/fields]
       in: /fields
       condition: !cel >-
-        !('property' in this) || cel.bind(same, self.fields.filter(f, 'property' in f && f.property == this.property),
+        type(this) == string
+        ? self.fields.filter(f, type(f) == string).size() == 1
+        : !('property' in this) || cel.bind(same, self.fields.filter(f, type(f) != string && 'property' in f && f.property == this.property),
           'operator' in this
           ? same.exists_one(f, 'operator' in f && f.operator == this.operator)
             && (!(this.operator in ['gt', 'gte', 'lt', 'lte']) || !same.exists(f, !('operator' in f)))
@@ -8460,11 +8484,11 @@ schema:
         property with a filter kind beside another filter kind or a `gt`,
         `gte`, `lt` or `lte` filter on it. A filter is one property with one
         operator, and a filter kind owns its property's comparisons: remove one
-        of the two.
+        of the two. `*` is written at most once.
     - resolve: [/source/collection, /source/collection/model, /fields]
       in: /fields
       condition: !cel >-
-        !('operator' in this) || !('default' in this)
+        type(this) == string || !('operator' in this) || !('default' in this)
         || cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
           type(this.default) == map
           ? this.operator in ['eq', 'gt', 'gte', 'lt', 'lte']
@@ -8495,7 +8519,7 @@ schema:
     - resolve: [/source/collection, /source/collection/model, /fields]
       in: /fields
       condition: !cel >-
-        !('operator' in this) || !('control' in this) || this.control in ['auto', 'none']
+        type(this) == string || !('operator' in this) || !('control' in this) || this.control in ['auto', 'none']
         || cel.bind(m, (has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model),
              !has(m.properties) || !(this.property in m.properties)
              || Self.controlFits(this.control, m.properties[this.property], this.operator))
@@ -8510,17 +8534,21 @@ schema:
       in: /presets
       condition: !cel >-
         this.values.all(v, !('operator' in v)
-          ? has(self.fields) && self.fields.exists(f, !('operator' in f) && f.property == v.property)
-          : has(self.fields)
-          ? self.fields.exists(f, 'operator' in f && f.property == v.property && f.operator == v.operator)
-          : (!has(self.source.collection.query) || !has(self.source.collection.query.filters)
-             || self.source.collection.query.filters.exists(f, f.property == v.property && f.operator == v.operator)))
+          ? has(self.fields) && self.fields.exists(f, type(f) != string && !('operator' in f) && f.property == v.property)
+          : (has(self.fields) && self.fields.exists(f, type(f) != string && 'operator' in f && f.property == v.property && f.operator == v.operator))
+            || ((!has(self.fields)
+                 || (self.fields.exists(f, type(f) == string)
+                     && !(v.operator in ['gt', 'gte', 'lt', 'lte']
+                          && self.fields.exists(f, type(f) != string && !('operator' in f) && f.property == v.property))))
+                && (!has(self.source.collection.query) || !has(self.source.collection.query.filters)
+                    || self.source.collection.query.filters.exists(f, f.property == v.property && f.operator == v.operator))))
       code: UI_FILTER_PRESET_UNKNOWN_FILTER
       message: >-
         sets a property and operator the bar does not show, or a property no
         filter kind of the bar filters. Name a pair listed under `fields`, one
         the collection accepts when `fields` is left out, or leave `operator`
-        out only for a filter kind's property.
+        out only for a filter kind's property. A `*` entry also shows every
+        accepted pair no other entry covers.
     # A value set on a filter kind is the kind's to judge.
     - resolve: [/source/collection, /source/collection/model, /fields]
       in: /presets
@@ -8533,7 +8561,7 @@ schema:
             && (!has(m.properties) || !(e.property in m.properties)
                 || ('format' in m.properties[e.property] && m.properties[e.property].format in ['date', 'date-time']))
           : (type(e.value) != bool || e.value != false || (e.operator != 'absent' && (!has(self.fields)
-           || !self.fields.exists(f, 'operator' in f && f.property == e.property && f.operator == e.operator && 'control' in f && f.control == 'toggle'))))
+           || !self.fields.exists(f, type(f) != string && 'operator' in f && f.property == e.property && f.operator == e.operator && 'control' in f && f.control == 'toggle'))))
           && (e.operator == 'absent' ? type(e.value) == bool
           : (!has(m.properties) || !(e.property in m.properties)
           || ((type(e.value) == list) == (e.operator == 'in')
@@ -8560,8 +8588,8 @@ schema:
         (!has(self.search)
          || (has(self.source.collection.query) && has(self.source.collection.query.search)))
         && (!has(self.presets) || self.presets.all(p, !has(p.search)) || has(self.search)
-            || (!has(self.fields) && has(self.source.collection.query)
-                && has(self.source.collection.query.search)))
+            || ((!has(self.fields) || self.fields.exists(f, type(f) == string))
+                && has(self.source.collection.query) && has(self.source.collection.query.search)))
       code: UI_FILTER_SEARCH_UNDECLARED
       message: >-
         holds a search with nothing to read it: the bar writes `search` over a
@@ -8580,12 +8608,12 @@ schema:
         !has(self.policy) || !has(self.policy.state) || !has(self.policy.state.fields)
         || self.policy.state.fields.all(k,
           (k == 'search' && (has(self.search)
-            || (!has(self.fields) && has(self.source.collection.query)
-                && has(self.source.collection.query.search))))
-          || (has(self.fields)
-          ? self.fields.exists(f, f.property == k)
-          : !has(self.source.collection.query) || !has(self.source.collection.query.filters)
-            || self.source.collection.query.filters.exists(f, f.property == k)))
+            || ((!has(self.fields) || self.fields.exists(f, type(f) == string))
+                && has(self.source.collection.query) && has(self.source.collection.query.search))))
+          || (has(self.fields) && self.fields.exists(f, type(f) != string && f.property == k))
+          || ((!has(self.fields) || self.fields.exists(f, type(f) == string))
+              && (!has(self.source.collection.query) || !has(self.source.collection.query.filters)
+                  || self.source.collection.query.filters.exists(f, f.property == k))))
       code: UI_STATE_FIELD_UNKNOWN
       message: >-
         keeps a property under `policy.state.fields` no filter of the bar
@@ -8607,7 +8635,7 @@ schema:
       severity: warning
       condition: !cel >-
         (has(self.policy) && has(self.policy.placement))
-        || ((!has(self.fields) || !self.fields.exists(f, 'pinned' in f && f.pinned))
+        || ((!has(self.fields) || !self.fields.exists(f, type(f) != string && 'pinned' in f && f.pinned))
             && (!has(self.search) || !('pinned' in self.search) || !self.search.pinned))
       code: UI_FILTER_PINNED_UNUSED
       message: >-

@@ -1551,7 +1551,7 @@ steps:
         polish: !cel "steps.polishCrud.result.body.children[0].children[0].text"
       expected:
         kinds: [ text, text, text, text, filters, component ]
-        bar: [ commit, { type: aside, side: end, show: chosen, controls: chips, summary: chips, compact: { type: collapsible, open: false, show: chosen, controls: chips, summary: chips } }, aside, false, { type: local }, 15 ]
+        bar: [ commit, { type: collapsible, open: false, show: chosen, controls: chips, summary: chips }, aside, false, { type: local }, 14 ]
         sharedState: true
         table:
           - /api/tasks

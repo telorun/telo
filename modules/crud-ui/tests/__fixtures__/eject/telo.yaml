@@ -188,8 +188,9 @@ mounts:
                 kind: CrudUi.Admin
                 source: !ref tasksSource
                 filters:
-                  placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
-                  state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+                  policy:
+                    placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
+                    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
                 create:
                   to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: end } }
                 edit:
@@ -226,9 +227,10 @@ mounts:
                 kind: CrudUi.Admin
                 source: !ref tasksSource
                 filters:
-                  placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
-                  apply: button
-                  state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+                  policy:
+                    placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
+                    apply: button
+                    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
                 create:
                   to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }
                   label: New task

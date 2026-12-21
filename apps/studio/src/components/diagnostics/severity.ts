@@ -57,8 +57,8 @@ const ERROR_FIELD_CLASS = [
   "dark:[&_input]:border-red-700 dark:[&_input]:bg-red-950/40",
   "[&_textarea]:border-red-400 [&_textarea]:bg-red-50",
   "dark:[&_textarea]:border-red-700 dark:[&_textarea]:bg-red-950/40",
-  "[&_select]:border-red-400 [&_select]:bg-red-50",
-  "dark:[&_select]:border-red-700 dark:[&_select]:bg-red-950/40",
+  "[&_[data-slot=select-trigger]]:border-red-400 [&_[data-slot=select-trigger]]:bg-red-50",
+  "dark:[&_[data-slot=select-trigger]]:border-red-700 dark:[&_[data-slot=select-trigger]]:bg-red-950/40",
   // The CEL box paints its own interior (Monaco), so what reads as "wrong"
   // there is its frame.
   "[&_[data-cel-box]]:border-red-400 [&_[data-cel-box]]:bg-red-50",
@@ -70,8 +70,8 @@ const WARNING_FIELD_CLASS = [
   "dark:[&_input]:border-amber-700 dark:[&_input]:bg-amber-950/40",
   "[&_textarea]:border-amber-400 [&_textarea]:bg-amber-50",
   "dark:[&_textarea]:border-amber-700 dark:[&_textarea]:bg-amber-950/40",
-  "[&_select]:border-amber-400 [&_select]:bg-amber-50",
-  "dark:[&_select]:border-amber-700 dark:[&_select]:bg-amber-950/40",
+  "[&_[data-slot=select-trigger]]:border-amber-400 [&_[data-slot=select-trigger]]:bg-amber-50",
+  "dark:[&_[data-slot=select-trigger]]:border-amber-700 dark:[&_[data-slot=select-trigger]]:bg-amber-950/40",
   "[&_[data-cel-box]]:border-amber-400 [&_[data-cel-box]]:bg-amber-50",
   "dark:[&_[data-cel-box]]:border-amber-700 dark:[&_[data-cel-box]]:bg-amber-950/40",
 ].join(" ");

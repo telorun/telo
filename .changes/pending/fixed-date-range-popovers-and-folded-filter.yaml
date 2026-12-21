@@ -1,0 +1,11 @@
+units:
+  modules/ui-react: Fixed
+body: >-
+  Date range popovers and folded filter bars no longer waste page space.
+
+  - A date range's popover is as wide as its presets and calendar, not the whole page.
+
+  - A folded filter bar shows its listing's create button in its own row.
+
+  - The date range calendar is more compact, its month and year centred between the
+  arrows.

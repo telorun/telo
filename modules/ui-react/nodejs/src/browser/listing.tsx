@@ -2,6 +2,7 @@ import { useStep } from "./control-size.js";
 import { segment } from "./address-wire.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefCallback } from "react";
+import { createPortal } from "react-dom";
 import { fillAttribute, ruleStyle, styleAttribute, type StyleRule } from "./bindings.js";
 import { boundFilters, filterFailure, send } from "./collection.js";
 import type { Binding } from "./delegated.js";
@@ -24,7 +25,7 @@ import type { OptionSourceSpec } from "./option-source.js";
 import { queryRoot } from "./query-root.js";
 import { heldValues, RelatedContext, useRelatedLabels, type RelatedLabels } from "./related-labels.js";
 import { useEndReached } from "./record-window.js";
-import { FilterContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
+import { FilterContext, ListingToolbarContext, RendererContext, RootsContext, underMount, VisibleContext } from "./renderer-context.js";
 import { useMutationCalls } from "./mutation-calls.js";
 import { useFormRoot } from "./form-records.js";
 import { useRowActionsDisplay, type ActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
@@ -149,6 +150,7 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   const filterParams = useContext(FilterContext);
   const visible = useContext(VisibleContext);
   const roots = useContext(RootsContext);
+  const lifted = useContext(ListingToolbarContext);
   const recordKey = node.key as string;
   const relations = node.relations as Record<string, OptionSourceSpec>;
   const spec = (compact && node.compact ? node.compact : node.layout) as LayoutSpec;
@@ -416,60 +418,61 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
       </div>
     );
   }
+  const createButton = creates && (
+    <button data-telo-part="listing-create" data-size={step} type="button" onClick={(event) => press(creates, extendRoots(rowRoots, { values: {} }, { values: node.schema }), event.currentTarget)}>
+      <Icon name="add" />
+      {text(creates.label, undefined, extendRoots(rowRoots, { values: {} }, { values: node.schema }))}
+    </button>
+  );
   const pager = single?.pager;
   const showCount = (node.show as { count: boolean }).count;
   const rows = single?.records.length ?? 0;
   return (
     <div ref={anchorRef(node)} data-telo-part="listing" data-size={step} data-state={state} data-fill={fillAttribute(node)} data-style={styleAttribute(node.style)}>
-      {creates && (
-        <div data-telo-part="listing-toolbar">
-          <button data-telo-part="listing-create" data-size={step} type="button" onClick={(event) => press(creates, extendRoots(rowRoots, { values: {} }, { values: node.schema }), event.currentTarget)}>
-            <Icon name="add" />
-            {text(creates.label, undefined, extendRoots(rowRoots, { values: {} }, { values: node.schema }))}
-          </button>
+      {createButton && (lifted === undefined ? <div data-telo-part="listing-toolbar">{createButton}</div> : lifted && createPortal(createButton, lifted))}
+      <ListingToolbarContext.Provider value={undefined}>
+        <div data-telo-part="listing-main" ref={shownActions.container}>
+          {single?.failure && !single.kept ? (
+            <ErrorNode error={single.failure} />
+          ) : !Layout ? (
+            <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `This renderer does not draw a '${spec.type}' layout.` }} />
+          ) : (
+            <RelatedContext.Provider value={{ relations, labels }}>
+              <DetailContext.Provider value={slotFor}>
+                <RootsContext.Provider value={rowRoots}>
+                  <Layout spec={spec} node={node} drawing={drawing} />
+                </RootsContext.Provider>
+              </DetailContext.Provider>
+            </RelatedContext.Provider>
+          )}
+          {single?.failure && single.kept && <ErrorNode error={single.failure} />}
+          {Object.values(labels.failures).map((each, index) => (
+            <ErrorNode key={index} error={each} />
+          ))}
+          {single && (
+            <div data-telo-part="pager">
+              {showCount && (
+                <span data-telo-part="pager-status">
+                  {single.total === undefined
+                    ? ""
+                    : rows === 0
+                      ? say("pagerEmpty", { total: single.total })
+                      : say("pagerRange", { first: (pager?.start ?? 0) + 1, last: (pager?.start ?? 0) + rows, total: single.total })}
+                </span>
+              )}
+              {pager ? (
+                <>
+                  <IconButton size={step} part="pager-prev" label={say("previousPage")} icon="previous" disabled={!pager.hasPrevious} onClick={pager.previous} />
+                  <IconButton size={step} part="pager-next" label={say("nextPage")} icon="next" disabled={!pager.hasNext} onClick={pager.next} />
+                </>
+              ) : (
+                // A layout of the contract draws its own "Load more"; the table's is the listing's.
+                spec.type === "table" && <LoadMore read={single} scroll={node.paging === "scroll"} />
+              )}
+            </div>
+          )}
         </div>
-      )}
-      <div data-telo-part="listing-main" ref={shownActions.container}>
-        {single?.failure && !single.kept ? (
-          <ErrorNode error={single.failure} />
-        ) : !Layout ? (
-          <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `This renderer does not draw a '${spec.type}' layout.` }} />
-        ) : (
-          <RelatedContext.Provider value={{ relations, labels }}>
-            <DetailContext.Provider value={slotFor}>
-              <RootsContext.Provider value={rowRoots}>
-                <Layout spec={spec} node={node} drawing={drawing} />
-              </RootsContext.Provider>
-            </DetailContext.Provider>
-          </RelatedContext.Provider>
-        )}
-        {single?.failure && single.kept && <ErrorNode error={single.failure} />}
-        {Object.values(labels.failures).map((each, index) => (
-          <ErrorNode key={index} error={each} />
-        ))}
-        {single && (
-          <div data-telo-part="pager">
-            {showCount && (
-              <span data-telo-part="pager-status">
-                {single.total === undefined
-                  ? ""
-                  : rows === 0
-                    ? say("pagerEmpty", { total: single.total })
-                    : say("pagerRange", { first: (pager?.start ?? 0) + 1, last: (pager?.start ?? 0) + rows, total: single.total })}
-              </span>
-            )}
-            {pager ? (
-              <>
-                <IconButton size={step} part="pager-prev" label={say("previousPage")} icon="previous" disabled={!pager.hasPrevious} onClick={pager.previous} />
-                <IconButton size={step} part="pager-next" label={say("nextPage")} icon="next" disabled={!pager.hasNext} onClick={pager.next} />
-              </>
-            ) : (
-              // A layout of the contract draws its own "Load more"; the table's is the listing's.
-              spec.type === "table" && <LoadMore read={single} scroll={node.paging === "scroll"} />
-            )}
-          </div>
-        )}
-      </div>
+      </ListingToolbarContext.Provider>
       {rowActions.dialog}
       {moves.dialog}
       {removing && (

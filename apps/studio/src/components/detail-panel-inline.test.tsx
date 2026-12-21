@@ -137,13 +137,14 @@ function panel(
   selection: Selection | null,
   onSelect = vi.fn(),
   onInlineReference = vi.fn(),
+  data: ModuleViewData = viewData,
 ) {
   render(
     <DetailPanel
       selectedResource={selection?.resource ?? host}
       canvasResource={null}
       selection={selection}
-      viewData={viewData}
+      viewData={data}
       registry={null}
       readOnly={false}
       onSourceEdit={() => undefined}
@@ -194,6 +195,39 @@ describe("DetailPanel inline resources", () => {
     panel(inlineSelection);
     expect(screen.getByDisplayValue("todos")).toBeInTheDocument();
     expect(screen.getByDisplayValue("todo")).toBeInTheDocument();
+  });
+
+  it("offers an inline provider's unannotated field the expression written in it", () => {
+    const provider = {
+      kind: "Acme.Connection",
+      file: makeTaggedSentinel("cel", "variables.dbFile"),
+    };
+    const held = {
+      ...viewData,
+      manifest: {
+        ...viewData.manifest,
+        resources: [
+          { kind: "Http.Server", name: "api", fields: { mounts: [{ path: "/a", mount: provider }] } },
+        ],
+      },
+      kinds: new Map<string, unknown>([
+        ...viewData.kinds,
+        [
+          "Acme.Connection",
+          {
+            fullKind: "Acme.Connection",
+            alias: "Acme",
+            kindName: "Connection",
+            categories: [],
+            role: "Telo.Provider",
+            schema: { type: "object", properties: { file: { title: "File", type: "string" } } },
+          },
+        ],
+      ]),
+    } as unknown as ModuleViewData;
+    panel(inlineSelection, undefined, undefined, held);
+    expect(screen.getByRole("button", { name: /How .* is written/ })).toHaveTextContent("!cel");
+    expect(screen.queryByDisplayValue("[object Object]")).toBeNull();
   });
 
   it("shows the inline kind as what is being edited", () => {

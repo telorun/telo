@@ -46,7 +46,7 @@ import { SearchBox } from "./search-box.js";
 import { Node, type SpecNode } from "./nodes.js";
 import { openValue } from "./open-address.js";
 import { addressFailure, resolveBasePath, type BasePath } from "./base-path.js";
-import { FilterContext, RendererContext, RootsContext } from "./renderer-context.js";
+import { FilterContext, ListingToolbarContext, RendererContext, RootsContext } from "./renderer-context.js";
 import { Surface, useHeldInside, type SurfaceSpec } from "./surface.js";
 import { labelFor, TextsContext, useSay, useText, type Say, type WireText } from "./texts.js";
 import { plainTypes } from "./validation.js";
@@ -251,6 +251,12 @@ export function Filters({ node }: { node: SpecNode }) {
   // outside the fold; over a bar with no filter it could fold, there is no fold.
   const folding = placement.type === "collapsible" || placement.type === "overlay";
   const folds = folding && fields.some((field) => !field.pinned && isDrawn(field));
+  // A folded bar is a row of buttons: the listing it holds puts `create` there
+  // rather than on a row of its own. A filling bar stacks, and content under a
+  // condition keeps what it draws.
+  const content = node.content as SpecNode;
+  const takesToolbar = folds && node.fill !== true && content.type === "listing" && content.create != null && content.visible === undefined;
+  const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
   // What a collapsible bar starts as, at whichever width it is one.
   const declaredOpen = [declared, declared.compact].find((each) => each?.type === "collapsible")?.open ?? false;
   /** Whose pins and default a range's are, where its presets keep none of their own. */
@@ -595,6 +601,7 @@ export function Filters({ node }: { node: SpecNode }) {
       {outside.map(filter)}
       {folded}
       {folding && actions}
+      {takesToolbar && <div data-telo-part="listing-toolbar" ref={setToolbar} />}
       {folding && !folds ? null : placement.type === "collapsible" ? (
         // A disclosure: the toggle shows and hides the bar, which stays mounted with what it holds.
         <div data-telo-part="filters-bar" id={`${id}-bar`} data-state={(chosenOpen ?? declaredOpen) ? "open" : "closed"} hidden={!(chosenOpen ?? declaredOpen)}>
@@ -659,7 +666,9 @@ export function Filters({ node }: { node: SpecNode }) {
       )}
       <FilterContext.Provider value={params}>
         <div data-telo-part="filters-content">
-          <Node node={node.content} />
+          <ListingToolbarContext.Provider value={takesToolbar ? toolbar : undefined}>
+            <Node node={content} />
+          </ListingToolbarContext.Provider>
         </div>
       </FilterContext.Provider>
     </div>

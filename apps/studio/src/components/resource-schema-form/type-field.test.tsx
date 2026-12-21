@@ -2,6 +2,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseOption } from "../../test-support/choice-select";
 import { TypeField } from "./type-field";
 import type { JsonSchemaProperty, TypeKindOption } from "./types";
 
@@ -57,7 +58,7 @@ describe("TypeField inline editing", () => {
     render(<Harness typeKinds={[jsonSchemaKind]} onValueChange={onValueChange} />);
 
     await user.click(screen.getByRole("button", { name: "Inline" }));
-    await user.selectOptions(screen.getByRole("combobox"), "Type.JsonSchema");
+    await chooseOption(screen.getByRole("combobox"), "Type.JsonSchema");
 
     expect(onValueChange).toHaveBeenLastCalledWith({ kind: "Type.JsonSchema" });
     // The picked kind's body form renders (its `schema` field).

@@ -29,6 +29,8 @@ interface CelExpressionEditorProps {
   className?: string;
   /** The editor opened from the expand button: tall, and with no button of its own. */
   large?: boolean;
+  /** Take focus once mounted: the tag was chosen on a picker elsewhere. */
+  autoFocus?: boolean;
 }
 
 const LINE_HEIGHT = 19;
@@ -66,7 +68,9 @@ export function CelExpressionEditor({
   target,
   className,
   large = false,
+  autoFocus = false,
 }: CelExpressionEditorProps) {
+  const focusOnMount = useRef(autoFocus);
   const monacoTheme = teloThemeName(useMonacoTheme());
   const owned = useOwnedEditorText(value, onValueChange);
   const name = useControlName();
@@ -114,6 +118,7 @@ export function CelExpressionEditor({
       model.setEOL(monaco.editor.EndOfLineSequence.LF);
     }
     owned.attach(editor);
+    if (focusOnMount.current) editor.focus();
     editor.onDidBlurEditorWidget(() => {
       // Trailing breaks mean nothing to an expression; text, where `!interpolate` is, keeps its own.
       const text = editor.getValue();

@@ -33,6 +33,18 @@ migrations:
         copy: { source#/collection: /source/collection, source#/basePath: /source/basePath }
         move: { /relations: /source/relations }
         set: { source: { kind: Self.CollectionSource } }
+  CRUD_UI_ADMIN_FILTER_POLICY_MOVED:
+    reason: CrudUi.Admin's filters.placement, filters.apply and filters.state moved under filters.policy; run `telo migrate`
+    rules:
+      - rewrite: Self.Admin
+        match: { type: object, required: [filters], properties: { filters: { type: object, required: [placement] } } }
+        move: { /filters/placement: /filters/policy/placement }
+      - rewrite: Self.Admin
+        match: { type: object, required: [filters], properties: { filters: { type: object, required: [apply] } } }
+        move: { /filters/apply: /filters/policy/apply }
+      - rewrite: Self.Admin
+        match: { type: object, required: [filters], properties: { filters: { type: object, required: [state] } } }
+        move: { /filters/state: /filters/policy/state }
 exports: { kinds: [CollectionSource, Admin] }
 ---
 kind: Telo.Definition
@@ -88,11 +100,10 @@ schema:
     filters:
       title: Filters
       description: >-
-        How the filter bar behaves: where its controls sit and how they are
-        drawn (which filters are on show, how each is entered, what summarises
-        the bar, written on the placement), when a change applies and where its
-        state is kept.
-      $ref: "telo://UiKit/FilterPolicy"
+        The filter bar's `fields`, `search`, `presets` and `policy`, each as on
+        `Ui.Filters`. A `fields` entry `*` keeps every filter not listed derived
+        from the collection.
+      $ref: "telo://UiKit/FilterBar"
     create:
       title: Create
       description: >-
@@ -188,7 +199,10 @@ resources:
   - kind: UiKit.Filters
     metadata: { name: filters }
     source: !cel "self.source"
-    policy: !cel "self.filters"
+    fields: !cel "self.filters.fields"
+    search: !cel "self.filters.search"
+    presets: !cel "self.filters.presets"
+    policy: !cel "self.filters.policy"
     size: !cel "self.size"
     content: { type: composite, ref: !ref listing }
 invoke: !ref filters

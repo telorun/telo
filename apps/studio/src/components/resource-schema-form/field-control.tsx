@@ -12,8 +12,8 @@ import {
   worstUnder,
   type FieldDiagnostic,
 } from "./field-diagnostics";
-import { moduleFilesLegalAt, offeredValueTags } from "./value-tag";
-import { ValueTagField } from "./value-tag-field";
+import { moduleFilesLegalAt, offeredValueTags, type ValueTagOption } from "./value-tag";
+import { ValueTagField, type TagMemory } from "./value-tag-field";
 import { getCelEvalMode, isAccessorField, type CelEvalMode } from "./cel-utils";
 import {
   ControlNamingProvider,
@@ -31,7 +31,13 @@ import { ScalarField } from "./scalar-field";
 import { TypeField } from "./type-field";
 import { isValueOrReferenceSlot, ValueOrReferenceField } from "./value-or-reference-field";
 import { withScopeMembers } from "./scope-members";
-import { resolveField, SchemaScopeContext, useSchemaScope, type ResolvedField } from "./schema-scope";
+import {
+  resolveField,
+  SchemaScopeContext,
+  useSchemaScope,
+  type ResolvedField,
+  type SchemaScope,
+} from "./schema-scope";
 import {
   branchDescends,
   branchIndexOf,
@@ -54,7 +60,7 @@ import { UnsupportedField } from "./unsupported-field";
  *  a malformed structured annotation with no `kind` falls through to normal
  *  rendering instead of a picker with nothing behind it (the analyzer reports
  *  it as `X_TELO_REF_MISSING_KIND`). */
-function isPickableRefSlot(prop: JsonSchemaProperty): boolean {
+export function isPickableRefSlot(prop: JsonSchemaProperty): boolean {
   return (readRefSlot(prop)?.kinds.length ?? 0) > 0;
 }
 
@@ -149,6 +155,8 @@ interface FieldControlProps {
   /** Editor layout hint forwarded to `ObjectField`/`MapField` to render entries
    *  inline (horizontal) instead of behind an accordion. Set by the consumer. */
   flat?: boolean;
+  /** With `flat`: an object's members one per line. */
+  stacked?: boolean;
   /** Set when this control draws one branch of a union for the union's own
    *  value: the union's field carries the value tags, the diagnostics and the
    *  description, so the branch draws its control alone. */
@@ -156,6 +164,44 @@ interface FieldControlProps {
   /** Names the control where no visible label points at it — a map entry's
    *  value, a list item. */
   accessibleName?: string;
+  /** Drawn as a table cell: the control alone, with no value-tag picker and no
+   *  description row. A written tag is the caller's to show. */
+  compact?: boolean;
+  /** Members of an object value the caller draws itself (an object only). */
+  omitMembers?: readonly string[];
+  /** The value-tag picker stands apart from the control: draw it alone, or the
+   *  control without it. */
+  tagPicker?: "only" | "apart";
+  /** What the picker and its editor share when they are drawn apart. */
+  tagMemory?: TagMemory;
+  /** The same for each member of an object value. */
+  memberTagMemory?: (member: string) => TagMemory;
+  /** `flat` comes from the union heading this branch, not from the consumer. */
+  headedByUnion?: boolean;
+}
+
+/** The value tags a field written at `address` takes — what its picker offers.
+ *  A field whose shape could not be read offers none: they follow its type. */
+export function fieldTagOptions(
+  written: JsonSchemaProperty,
+  scope: SchemaScope,
+  rootCelEval: CelEvalMode | null | undefined,
+  celTarget: CelFieldTarget | undefined,
+  address: string,
+): ValueTagOption[] {
+  const field = resolveField(written, scope);
+  const prop = withScopeMembers(field.prop);
+  if (field.problem && !isSchemaFragmentSlot(prop)) return [];
+  return offeredValueTags(
+    prop,
+    getCelEvalMode(prop, rootCelEval),
+    isAccessorField(prop, rootCelEval),
+    moduleFilesLegalAt(
+      celTarget?.resource,
+      scope.resource,
+      pointerToConcretePath(fieldPointer(celTarget?.pointer ?? "", address)),
+    ),
+  );
 }
 
 export function inferType(prop: JsonSchemaProperty): string {
@@ -265,10 +311,17 @@ export function FieldControl({
   label,
   required,
   flat,
+  stacked,
   asBranch,
   accessibleName,
   helpInLabel,
   bare,
+  compact,
+  omitMembers,
+  tagPicker,
+  tagMemory,
+  memberTagMemory,
+  headedByUnion,
 }: FieldControlProps) {
   const scope = useSchemaScope();
   const controlId = controlIdOf(useFieldIdPrefix(), fieldPath);
@@ -390,7 +443,8 @@ export function FieldControl({
         <UnionField
           shapes={shapes}
           branches={branches}
-          tabs={tagOptions.length === 0}
+          // Where no picker stands beside the union, its shapes are the tabs.
+          tabs={tagOptions.length === 0 || !!compact || tagPicker !== undefined}
           renderBranch={(branch) => (
             <FieldControl
               rootFieldName={rootFieldName}
@@ -419,6 +473,8 @@ export function FieldControl({
               // The union's own field heads the branch, so an object branch's
               // members are drawn in place rather than behind a second header.
               flat
+              headedByUnion={!flat || headedByUnion}
+              stacked={stacked}
               asBranch
               accessibleName={accessibleName}
             />
@@ -476,7 +532,10 @@ export function FieldControl({
           label={label}
           required={required}
           flat={flat}
+          stacked={stacked}
           bare={bare}
+          omitMembers={omitMembers}
+          memberTagMemory={memberTagMemory}
         />
       );
     }
@@ -534,6 +593,7 @@ export function FieldControl({
           label={label}
           required={required}
           flat={flat}
+          headedByUnion={headedByUnion}
           bare={bare}
         />
       );
@@ -588,16 +648,7 @@ export function FieldControl({
   // Offered tags, not the eval mode, decide whether the field gets a picker: an
   // `!include-bytes` slot need not be CEL-eligible at all, and gating on eval
   // would leave a byte slot with no way to author it.
-  // A field whose shape could not be read offers none: they follow its type.
-  const tagOptions =
-    problem && !isSchemaFragmentSlot(prop)
-      ? []
-      : offeredValueTags(
-          prop,
-          evalMode,
-          isAccessorField(prop, rootCelEval),
-          moduleFilesLegalAt(celTarget?.resource, scope.resource, fieldConcretePath),
-        );
+  const tagOptions = fieldTagOptions(writtenProp, scope, rootCelEval, celTarget, address);
   const rendered = (
     <ControlNamingProvider value={{ id: controlId, name: accessibleName, label }}>
       {renderInner()}
@@ -621,15 +672,19 @@ export function FieldControl({
   const own = descends
     ? diagnosticsAt(fieldDiagnostics, address)
     : diagnosticsUnder(fieldDiagnostics, address);
-  const wrapped = tagOptions.length > 0 ? (
+  const withTags = tagOptions.length > 0 && (!compact || tagPicker !== undefined);
+  const wrapped = withTags ? (
     <ValueTagField
+      part={tagPicker === "only" ? "picker" : tagPicker && "editor"}
+      memory={tagMemory}
       corner={bare}
       options={tagOptions}
       evalMode={evalMode}
       value={value}
       onValueChange={onValueChange}
       onBlur={onBlur}
-      shapes={shapes}
+      // A shape is picked by the union's own field, which the lone picker is not.
+      shapes={tagPicker === "only" ? undefined : shapes}
       // This field's own address: the form's scope plus where the field sits in
       // it. Composed here because `fieldPath` is this component's to know.
       celTarget={
@@ -644,10 +699,18 @@ export function FieldControl({
     inner
   );
 
+  if (tagPicker === "only") {
+    return withTags ? (
+      <ControlNamingProvider value={{ id: controlId, name: accessibleName, label }}>
+        {wrapped}
+      </ControlNamingProvider>
+    ) : null;
+  }
+
   // Self-headed fields render their own description inside the collapsible
   // trigger; everything else gets a description row below.
   const showDescription =
-    !helpInLabel && !ownsDescription(prop, evalMode) && typeof prop.description === "string";
+    !compact && !helpInLabel && !ownsDescription(prop, evalMode) && typeof prop.description === "string";
 
   // Colour the control itself, and only for a LEAF: a container's `own` holds
   // just what names it exactly, and a descendant selector there would paint

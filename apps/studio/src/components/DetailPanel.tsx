@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTaggedSentinel } from "@telorun/templating";
-import { entryPointOf, type ModuleGraph } from "@telorun/analyzer";
+import type { ModuleGraph } from "@telorun/analyzer";
 import type { StructuredModel } from "../language/structured-model";
 import type { ModuleDocument, ModuleViewData, Selection } from "../model";
 import { summarizeResource } from "../diagnostics-aggregate";
@@ -11,10 +11,12 @@ import { useSeededFields } from "./use-seeded-fields";
 import { declaredNames } from "../resource-naming";
 import {
   celEvalModeAtPointer,
-  getCelEvalMode,
   isInStepBody,
+  resourceCelEval,
+  roleCelEval,
   type CelEvalMode,
 } from "./resource-schema-form/cel-utils";
+import type { JsonSchemaProperty } from "./resource-schema-form/types";
 import { DiagnosticBadge } from "./diagnostics/DiagnosticBadge";
 import { useActiveFilePaths, useDiagnosticsState } from "./diagnostics/DiagnosticsContext";
 import { APPLICATION_KIND_ID, isModuleRootKind, moduleRootFormSchema } from "../application-adapter";
@@ -407,7 +409,8 @@ export function DetailPanel({
     // it belong to the nested kind, so the host's regions do not reach them.
     const inlineKind = selectionContext?.inlineKind;
     if (inlineKind) {
-      return getCelEvalMode(viewData.kinds.get(inlineKind)?.schema ?? {}, null);
+      const inline = viewData.kinds.get(inlineKind);
+      return resourceCelEval(inline?.schema as JsonSchemaProperty | undefined, inline?.role);
     }
 
     // What the form would have inherited had it started at the resource root
@@ -424,7 +427,7 @@ export function DetailPanel({
 
     // Otherwise Providers evaluate at compile time, others not at all.
     const role = viewData.kinds.get(resource.kind)?.role;
-    return entryPointOf(role) === "provide" ? "compile" : null;
+    return roleCelEval(role);
   }, [resource, viewData, selection, selectionContext, moduleSchema]);
 
   const [hasFormErrors, setHasFormErrors] = useState(false);
@@ -650,16 +653,10 @@ export function DetailPanel({
 
   return (
     <div
-      // Shares the row's free space with the content column instead of taking a
-      // fixed 36rem off the top of it. The chrome around the canvas is four
-      // fixed columns summing to ~1216px, so at a fixed width this panel made
-      // the CONTENT the narrowest thing on screen on any laptop — the canvas is
-      // `flex-1` over a zero basis, so it silently absorbed whatever was left
-      // rather than pushing back. Growing to the same cap and no further keeps
-      // the panel from ever being wider than what it annotates.
-      className={`flex h-full min-w-80 max-w-xl flex-1 flex-col overflow-hidden border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 ${
+      // Fills the box its host sizes.
+      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950 ${
         onClose
-          ? "max-md:fixed max-md:inset-x-0 max-md:top-10 max-md:bottom-0 max-md:z-30 max-md:h-auto max-md:max-w-none max-md:min-w-0 max-md:border-l-0 max-md:border-t"
+          ? "max-md:fixed max-md:inset-x-0 max-md:top-10 max-md:bottom-0 max-md:z-30 max-md:h-auto max-md:border-l-0 max-md:border-t"
           : ""
       }`}
     >

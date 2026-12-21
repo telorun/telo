@@ -1,0 +1,40 @@
+# A `CrudUi.Admin` writing its bar's policy directly under `filters`.
+kind: Telo.Application
+metadata: { name: AdminFilterPolicyMoved }
+imports: { Cu: ../../../../, Crud: ../../../../../crud, SQLite: ../../../../../sqlite, Ui: ../../../../../ui }
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema: { type: object, required: [title], additionalProperties: false, properties: { title: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref Task
+table: !ref tasksTable
+schemas: { list: !ref Task, create: !ref TaskDraft, update: !ref TaskDraft }
+query: { filters: [{ property: title, operator: contains }], sort: [{ property: title }] }
+---
+kind: Cu.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Cu.Admin
+metadata: { name: tasksAdmin }
+source: !ref tasksSource
+filters:
+  placement: { kind: Ui.CollapsiblePlacement }
+  apply: button
+  state: { key: tasks, address: true }

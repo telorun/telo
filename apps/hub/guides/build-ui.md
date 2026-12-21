@@ -251,8 +251,9 @@ policy: { placement: { kind: Ui.CollapsiblePlacement, show: chosen, summary: chi
 content: { type: composite, ref: !ref taskList }
 ```
 
-- A date filter's `default` or preset value may be relative, `{ unit: day, offset: -1 }`.
-- `fields` left out is one control per collection filter. A listed field is a
+- A date filter's `default` or preset may be relative, `{ unit: day, offset: -1 }`.
+- `fields` left out is one control per collection filter; `"*"` is the unlisted
+  ones. A listed field is a
   `{ property, operator }` pair the collection declares, plus optional
   `pinned` (matters only where the bar folds), `control` (`auto`, `select`,
   `options`, `toggle`, `slider`, `tags`, `none`) and `default` (one value, a
@@ -266,11 +267,11 @@ content: { type: composite, ref: !ref taskList }
   placement inheriting omitted ones.
 - **Placements and stores are kinds**: `Ui.AbovePlacement` (default),
   `Ui.AsidePlacement`, `Ui.CollapsiblePlacement`, `Ui.OverlayPlacement`,
-  `Ui.SearchBoxPlacement`; `Ui.LocalStore`, `Ui.SessionStore`. A `state` keeps
-  the bar's values in the address (`address: true`), a store, or both.
-- `search: { pinned?, default? }` adds a text search (sent as `search`, first
-  among the controls). Left out, a bar without `fields` has it when the
-  collection declares `query.search`; a bar with `fields` only by writing it.
+  `Ui.SearchBoxPlacement`; `Ui.LocalStore`, `Ui.SessionStore`. `state` keeps
+  values in the address (`address: true`), a store, or both.
+- `search: { pinned?, default? }` adds a text search (sent as `search`, drawn
+  first). Left out, there is one when the
+  collection declares `query.search` and `fields` is omitted or holds `"*"`.
 - `Ui.SearchBoxPlacement` (`placeholder?`) is one box, filters as chips; it
   takes no `show`, `controls`, `summary` or `compact`.
 
@@ -528,8 +529,9 @@ Over one SQL table, `crud` and `crud-ui` give both halves from one declaration.
   (`collection`, `basePath`, `relations`).
 - `CrudUi.Admin` is the whole screen (filter bar, sortable paged listing,
   create and edit presses, confirmed delete) from `source` and optional
-  `filters` (the bar's `policy`), `create` and `edit` (presses to
-  your pages; no form is generated), `press`, `paging`, `layout` and `compact`.
+  `filters` (`fields`, `search`, `presets`, `policy`),
+  `create` and `edit` (presses to your pages; no form is generated), `press`,
+  `paging`, `layout` and `compact`.
 
 ```yaml
 kind: Crud.Collection
@@ -556,7 +558,7 @@ Place it as a page child: `type: composite`, `ref: { kind: CrudUi.Admin,
 source: !ref tasksSource }`.
 
 **Hand-build instead** (a `Ui.Filters` holding a `Ui.Listing` over the `list`
-shape, plus the pages) for columns, row styles, filter options or row actions.
+shape, plus the pages) for columns, row styles or row actions.
 
 ## Themes, styling and custom components
 

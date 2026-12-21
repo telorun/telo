@@ -174,7 +174,7 @@ jobs:
       # prepares what it embeds (the signed telo release, Caddy, the session router, Studio's web
       # build) with release root keys, and repeating that preparation here would be a second copy of
       # it. Its version is the one `apps/studio-server` holds at this tag. Publish starts this build
-      # once the server's job succeeded, so the release must already be published (a draft is not);
+      # once the server's job has finished, however it ended. The release must be published (a draft is not):
       # the step fails at once otherwise, then holds the download to the release's `checksums.txt`. A failure fails the release:
       # an editor that cannot run anything is the outcome the sidecar exists to prevent.
       - name: Stage the telo-studio-server sidecar

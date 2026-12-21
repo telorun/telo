@@ -603,7 +603,7 @@ the [layout contract](layouts-abi.md) draws for a record.
 | Part | Is |
 | --- | --- |
 | `listing` | a listing, with everything belonging to it |
-| `listing-toolbar` | the row above the records |
+| `listing-toolbar` | the row above the records. Under a filter bar that folds (`collapsible`, `overlay`) and holds the listing directly, it is a child of `filters`, at the end of the bar's first row — unless the bar is filled or the listing has `visible` |
 | `listing-create` | the button running the listing's `create` press |
 | `listing-main` | the records and the pager together: what a panel sits beside |
 | `listing-empty` | where the records would be when the reads answer none: the listing's `empty` node |

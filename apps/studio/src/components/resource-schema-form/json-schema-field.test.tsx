@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseOption, optionNames } from "../../test-support/choice-select";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JsonSchemaField } from "./json-schema-field";
 
@@ -21,10 +22,10 @@ describe("a string property's format", () => {
   it("is chosen from the formats the runtime checks and written beside the other keys", async () => {
     const onValueChange = await openProperty(schema({ "x-extra": 1 }));
     const select = screen.getByRole("combobox", { name: "format" });
-    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.value)).toEqual(
-      expect.arrayContaining(["", "date", "date-time", "email", "uuid", "regex", "time-zone"]),
+    expect(await optionNames(select)).toEqual(
+      expect.arrayContaining(["(none)", "date", "date-time", "email", "uuid", "regex", "time-zone"]),
     );
-    await userEvent.selectOptions(select, "date");
+    await chooseOption(select, "date");
     expect(onValueChange).toHaveBeenCalledWith(
       schema({ "x-extra": 1, format: "date" }),
     );
@@ -32,9 +33,9 @@ describe("a string property's format", () => {
 
   it("keeps a format the list lacks selected, and removing it deletes the key", async () => {
     const onValueChange = await openProperty(schema({ format: "acme-code" }));
-    const select = screen.getByRole("combobox", { name: "format" }) as HTMLSelectElement;
-    expect(select.value).toBe("acme-code");
-    await userEvent.selectOptions(select, "");
+    const select = screen.getByRole("combobox", { name: "format" });
+    expect(select).toHaveTextContent("acme-code");
+    await chooseOption(select, "(none)");
     expect(onValueChange).toHaveBeenCalledWith(schema({}));
   });
 });

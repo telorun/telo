@@ -225,6 +225,14 @@ export const openedLocation = (opened: OpenedPage | undefined): CurrentLocation 
 /** The nodes a panel is drawn beside: the nearest of these that holds what was pressed. */
 const COMPOSITES = ["listing", "split", "form", "filters", "chat"].map((part) => `[data-telo-part="${part}"]`).join(",");
 
+/** The composite holding what opened a page. A listing's `create` drawn in its
+ *  filter bar's row is still the listing's. */
+const compositeOf = (opener: HTMLElement): HTMLElement | null => {
+  const toolbar = opener.closest('[data-telo-part="filters"] > [data-telo-part="listing-toolbar"]');
+  const held = toolbar ? toolbar.parentElement!.querySelector(':scope > [data-telo-part="filters-content"] > [data-telo-part="listing"]') : opener;
+  return held?.closest<HTMLElement>(COMPOSITES) ?? null;
+};
+
 /** Whether a surface is placed against what opened it, rather than against the viewport. */
 const isPlaced = (surface: SurfaceSpec): boolean => surface.type === "popover" || surface.type === "inline" || surface.type === "panel";
 
@@ -278,7 +286,7 @@ export function OpenedPageSurface({
 
   // What opened the page, where it is still drawn: a surface placed against it has nothing to be placed against otherwise.
   const opener = opened.placed ? opened.opener : null;
-  const composite = opener?.closest<HTMLElement>(COMPOSITES) ?? null;
+  const composite = opener ? compositeOf(opener) : null;
   const placeable = (surface: SurfaceSpec) =>
     surface.type === "popover" ? opener !== null : surface.type === "inline" ? opener !== null || opened.detail !== undefined : surface.type === "panel" ? composite !== null : true;
   const narrow = environment.compact;
