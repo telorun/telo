@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.40.0 - 2026-12-21
+### Added
+* `Ai.Tools` refuses a task as a tool, and `Ai.ImageModel` is a `Telo.Operation`.
+
+  - Breaking: `Ai.Tools` `tools[].tool` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Breaking: `Ai.ImageModel` is no longer a provider; a kind extending it is a `Telo.Operation` and implements `invoke()`.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.39.2 - 2026-12-20
 ### Fixed
 * The documentation's example applications name the resource a boot entry invokes with `!ref`, so they no longer fail `telo check` with `INVALID_REFERENCE`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.22.0 - 2026-11-29
 ### Added
 * Added `timeZone` on the request scope (`forRequest(request).timeZone`) beside `lang`, and the exported `HttpDispatch.RequestHead` shape of what a transport knows of a request before its body.

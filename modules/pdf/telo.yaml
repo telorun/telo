@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: PDF
-  version: 0.12.3
+  version: 0.13.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -11,7 +11,7 @@ metadata:
     Rendering and field placement share one coordinate space, the image's pixels
     from the top-left, so what a model measures on the image is where the field lands.
 exports: { kinds: [Rasterizer, Text, FormFields] }
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.91.0" }
     reason: "The controller reaches pdf.js's staged assets through `ctx.resolveControllerFile`, which a runtime before 0.91.0 lacks, so the controller fails to load."

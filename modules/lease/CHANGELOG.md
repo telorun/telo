@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.16.0 - 2026-11-12
 ### Added
 * Lease.Critical's forwarded inputs and result are typed by the body's contracts, so sensitive marks are redacted in the lease's traces and a payload the body's contract refuses fails at the lease's own dispatch.

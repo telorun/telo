@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: SEED_REFS takes local patterns such as `./modules/**` (with ALLOW_LOCAL_REFS),
-  seeding every module directory they match; one matching none stops the boot with
-  ERR_SEED_PATTERN_UNMATCHED.

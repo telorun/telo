@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.5.0 - 2026-11-06
 ### Added
 * Multipart.ReadPart reads one named part of a multipart payload as a stream: earlier parts are discarded and still count toward the limits, later parts are never read, and the part's content pulls the payload only as it is read and releases it however it ends. A payload with no such part is ERR_MULTIPART_PART_MISSING with data { name }. The exported Multipart.Part shape types ReadPart's result and Multipart.Reader's parts.

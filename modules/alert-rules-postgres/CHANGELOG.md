@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * The module marks its `alert-rules` and `alert-rules-sql` imports `reexport: true` in place of hand-written `AlertRules.*` export entries; one import now also gives the `PreviewInput` shape.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Rule sources, record targets and alertmanagers are operations.
+
+  - Breaking: every `source`, `record`, `sources`, `recordTargets` and `alertmanagers` slot takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.3.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

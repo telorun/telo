@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+* Robots.Fetch reads rules through the client's send, honouring proxy and TLS, and a module's code can call fetchRules from @telorun/robots.
+
 ## 0.3.0 - 2026-12-20
 ### Added
 * Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

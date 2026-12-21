@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A new otlp-receiver module: OTLPReceiver.HttpEndpoint is a mount serving POST /v1/metrics (OTLP/HTTP, protobuf or JSON, optionally gzipped) into a Metrics.Store, bounding the body, reporting partial_success for points a store refused and answering 503 with Retry-After while the store fails, so a retried export is stored once.

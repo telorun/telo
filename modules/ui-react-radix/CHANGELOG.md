@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 - 2026-12-21
+### Added
+* Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+### Fixed
+* The date range calendar is more compact.
+
 ## 0.18.0 - 2026-12-13
 ### Added
 * Its theme styles the inline-field parts `row-field`, `row-fields` and `row-field-trigger` (the button opening an object or key-value field's popover), which `CheckTheme` now requires.

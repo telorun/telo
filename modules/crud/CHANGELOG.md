@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.0 - 2026-12-21
+### Added
+* A Crud patcher sets a property to the update shape's default: where it declares one.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.42.0 - 2026-12-07
 ### Added
 * A shape slot that is an inline declaration (or reference) of a derived data-shape kind is read as the shape it stands for.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: SqlRepository
-  version: 0.24.0
+  version: 0.25.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage, Data]
@@ -10,7 +10,7 @@ metadata:
     the shape of the call: filters become a WHERE clause, a data object becomes the
     column list. Values always bind as parameters, so a domain operation maps to a
     table without hand-written statements.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports: { kinds: [Read, Create, Update, Delete] }
 imports: { Sql: ../sql }
 ---

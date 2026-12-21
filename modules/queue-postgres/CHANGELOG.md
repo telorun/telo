@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+* The PostgreSQL queue store claims by id prefix through an index, takes the scoped claim and bounded stats of queue_store-1.
+
 ## 0.8.0 - 2026-12-13
 ### Added
 * Re-exports the queue operations and the transactional enqueue, so an application imports this module alone and writes Enqueue, Worker, Stats, TransactionalEnqueue and the rest under its alias.

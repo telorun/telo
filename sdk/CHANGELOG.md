@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* Controllers can resolve a slot's contract and a ref can stand in for a target known only by kind.
+  - ctx.resolveContract(pointer) answers the contract a slot resolves to, and prepareDeclaration accepts standIns.
+  - The controller protocol carries the Ref.Contract message.
+  - readPlainEncoded({ from }) reads a text-encoded value into a declared type, with richer inbound issues.
+  - x-telo-synthesized-schema accepts a mergePatch operator.
+* The built-in vocabulary adds the `Telo.Operation` and `Telo.Task` roles in place of `Telo.Invocable`, `Telo.Runnable` and `capability:`.
+
+  - Breaking: `ResourceDefinition.capability` is removed; name what a kind is with `extends:`.
+
+  - Breaking: `resolveInvocableDispatcher` no longer calls `run()` on a target itself; a referenced resource is entered through its role's entry point.
+
+  - `Telo.Sequence` is a `Telo.Operation`, and each built-in role states the method the kernel dispatches as `entryPoint`.
+
+  - Breaking: the Rust SDK refuses a native controller defining `init` with ERR_CONTROLLER_HOST_INCOMPATIBLE, not ERR_CAPABILITY_UNSUPPORTED.
+
 ## 0.147.0 - 2026-12-20
 ### Added
 * The SDK accepts !cel in step timeouts and retries, schedules background timers, exports the manifest path grammar, and titles more built-in keys.

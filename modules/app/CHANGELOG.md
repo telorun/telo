@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.9.0 - 2026-12-13
 ### Added
 * App.Instance's child continues the span of the instance's own run, so a child started from the Service's run() joins its parent's trace instead of starting a new one.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Html
-  version: 0.4.1
+  version: 0.5.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -11,7 +11,7 @@ metadata:
     fields for scraping, sanitize untrusted markup against an allowlist, convert to
     Markdown or plain text, read page metadata, and isolate an article's main
     content from navigation and ads.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl`, `readUrlText` and `writeUrlText`, which an older runtime lacks, so the controller fails to load."

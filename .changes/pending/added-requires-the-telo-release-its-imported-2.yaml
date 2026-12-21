@@ -1,5 +1,0 @@
-units:
-  modules/tesseract: Added
-  modules/ui-react-radix: Added
-body: Requires the telo release its imported modules now require; an older runtime
-  refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+* Schema.ledger is evaluated at creation, so a library can name its ledger from a variable (ledger: !cel "variables.name").
+
 ## 0.18.1 - 2026-12-16
 ### Fixed
 * On musl Linux the SQLite connection now opens with only musl's libc installed; a bare Alpine no longer fails with a missing libstdc++.so.6.

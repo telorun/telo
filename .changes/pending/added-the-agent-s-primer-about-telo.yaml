@@ -1,4 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The agent's primer about Telo is published as the authoring primer, for any coding
-  agent, and `prompt.id` is now the SHA-256 of it and the agent's own instructions.

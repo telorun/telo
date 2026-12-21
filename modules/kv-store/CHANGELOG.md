@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-21
+### Added
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.5.1 - 2026-11-01
 ### Fixed
 * Reformatted the manifest to the canonical layout (short lists and maps in flow style); no change in behaviour.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* CEL gains two-variable comprehensions, a core mergePatch function and a macro catalog.
+  - transformList, transformMap, transformMapEntry, existsOne / exists_one and two-variable all / exists take a key (or index) and a value variable.
+  - mergePatch(map, map) merges the second map over the first, an inner map merged recursively.
+  - Cached emitter artifacts are re-emitted once, as the emitter format generation is now 6.
+
 ## 0.146.0 - 2026-12-16
 ### Added
 * A `schemaDependencies` entry now carries `literal: true` where the check read the node's value set, and `schemaOwnTypesAgree` asked at an entry without it compares `const` and `enum` by kind.

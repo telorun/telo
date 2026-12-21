@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: VectorStore
-  version: 0.11.4
+  version: 0.12.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage, AI]
@@ -10,7 +10,7 @@ metadata:
     query for the nearest neighbours of a vector with scores, and delete by id or by a
     metadata filter. The retrieval half of a RAG pipeline — the embedding itself
     happens upstream.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports:
   kinds: [Store, Record, Match, Removal]
   # The entry point a dependent module's controller bundle resolves

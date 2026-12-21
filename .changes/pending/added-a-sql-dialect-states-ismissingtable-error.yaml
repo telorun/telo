@@ -1,5 +1,0 @@
-units:
-  modules/sql: Added
-body: A SQL dialect states isMissingTable(error), and the exported
-  isMissingTable(connection, error) tells a table not yet created from a database that
-  cannot be reached; a dialect without it fails telo check.

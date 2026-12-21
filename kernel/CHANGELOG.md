@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* A kind is dispatched only through the role its `extends:` chain reaches; `capability:`, `Telo.Invocable` and `Telo.Runnable` are gone.
+
+  - Breaking: write `extends: Telo.Operation` / `Telo.Task`; published modules in the old spelling load with CAPABILITY_REMOVED / ROLE_RENAMED warnings, except as the next line says.
+  - Breaking: a module whose kind reaches a role only by `capability:` (KIND_ROLE_MISSING), or writes a body key its role does not dispatch, is refused; a migrated artifact names `telo upgrade`.
+  - Breaking: only the role's entry point is ever called, and a controller lacking that method fails at creation with ERR_CONTROLLER_ENTRY_POINT_MISSING.
+  - Breaking: `Telo.Sequence` has no `run()`; a bare `targets:` entry takes an executable or a service, and an operation there is invoked once with `{}`.
+  - Breaking: non-empty arguments sent to a task are refused with ERR_REFERENCE_KIND_MISMATCH.
+  - A load is refused with ERR_KIND_ROLE_MISSING, ERR_EXTENDS_NOT_DECLARABLE, ERR_TEMPLATE_DISPATCH_ROLE_MISMATCH or ERR_KIND_IMPLEMENTATION_MISSING.
+  - Breaking: a slot admitting a task while declaring `passes`, `restInputs`, `inputType`, `outputType` or `outputTo` is refused at load under ERR_X_TELO_REF_INVALID_*.
+  - Breaking: the Rust kernel refuses a role it does not host with ERR_ROLE_UNSUPPORTED, replacing ERR_CAPABILITY_UNSUPPORTED.
+  - A zone requirement naming a role accepts the same entry kinds as `telo check`.
+  - `Telo.Mount` is entered through `mount`: a template `mount:` target that is no mount is refused with ERR_REFERENCE_KIND_MISMATCH.
+* `Telo.Component` is a new role for a drawn piece of interface: whatever holds it calls it, and it is refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).
+
+  - Breaking: a template body accepts targets by kind, so an operation or provider body naming a component is refused: name it only from a component's `invoke:` or the slot of its holder.
+  - Breaking: a template's `targets:` refuses a `!ref` to a mount or a provider (REFERENCE_KIND_MISMATCH): list tasks, services or operations there.
+* The kernel runs what the analyzer now accepts.
+  - ctx.resolveContract, prepareDeclaration({ standIns }) and the Ref.Contract message are served to controllers.
+  - x-telo-eval: runtime is decided per place: a runtime mark covers exactly its subtree, and ERR_RUNTIME_EVAL_WITHOUT_INVOKE is removed.
+  - An inline invoke step runs from the root Application's targets:.
+  - Request and input parts are read into their declared types by readPlainEncoded({ from }), with richer inbound issues.
+  - CEL two-variable comprehensions and mergePatch evaluate.
+### Fixed
+* A forwarded shape resolves in the right scope and the kernel root no longer over-narrows a kind, so an app that passes telo check no longer fails at boot on either.
+
 ## 0.147.0 - 2026-12-20
 ### Added
 * A `capability:` is no longer read as an `extends:` parent when a manifest runs.
