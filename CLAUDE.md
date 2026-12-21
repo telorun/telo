@@ -328,4 +328,4 @@ Sync this file — and the nested `CLAUDE.md` of every package you changed — a
 
 ## Keep the authoring agent in sync — MANDATORY
 
-`apps/authoring-agent/chat/primer.md` is the authoring agent's system prompt and encodes the current Telo surface. **Any change to Telo's architecture includes a matching primer update in the same change.** A change to the UI, container-testing or library-design surface also updates the matching hub guide in `apps/hub/guides/`.
+`docs/authoring-primer.md` encodes the current Telo surface; the authoring agent's system prompt is that page followed by `apps/authoring-agent/chat/primer.md`. **Any change to Telo's architecture includes a matching `docs/authoring-primer.md` update in the same change**; a change to the agent's own tools or messages updates `chat/primer.md`. A change to the UI, container-testing or library-design surface also updates the matching hub guide in `apps/hub/guides/`.

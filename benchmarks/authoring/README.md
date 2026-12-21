@@ -15,7 +15,7 @@ A change task's directory holds its `TASK.md` and its `contract.yaml`, an applic
 
 `run.mjs` does one attempt at a time:
 
-1. It prepares a workspace holding the prose (and the starter), and starts a fresh container on it — `docker/telo.Dockerfile` (Node, the published `@telorun/cli`, Claude Code, [the authoring primer](../../apps/authoring-agent/chat/primer.md) as the agent's user memory, an MCP config for the hub) or `docker/node.Dockerfile` (Node, npm, Claude Code).
+1. It prepares a workspace holding the prose (and the starter), and starts a fresh container on it — `docker/telo.Dockerfile` (Node, the published `@telorun/cli`, Claude Code, [the authoring primer](../../docs/authoring-primer.md) as the agent's user memory, an MCP config for the hub) or `docker/node.Dockerfile` (Node, npm, Claude Code).
 2. It runs `claude -p … --output-format stream-json --verbose --model <pinned> --max-budget-usd 20` in it, with a 60 minute limit.
 3. It reads the token counts, cost and turns from the final `result` event, and counts tool calls from the `tool_use` blocks of the `assistant` events.
 4. Outside the container it boots the built app on a fresh `STATE_DIR` (Node: `npm install` if the agent left no `node_modules`, `npm run build --if-present`, `npm start`; Telo: `telo run telo.yaml`) and runs the task's contract tests with `telo run`. Passing them is parity.

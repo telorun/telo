@@ -322,6 +322,7 @@ function syntheticSlugForId(id) {
 
   if (id === "cli/README") return "/learn/telo-cli";
   if (id === "docs/coding-agents") return "/build/coding-agents";
+  if (id === "docs/authoring-primer") return "/build/authoring-primer";
   if (id.startsWith("docs/guides/")) return `/learn/${id.slice("docs/guides/".length)}`;
 
   if (id === "examples/INDEX") return "/examples";

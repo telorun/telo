@@ -1,6 +1,7 @@
 # The Telo side: Node, the published telo CLI at the release under test, Claude Code, the
 # authoring primer (the agent's user memory) and an MCP config for the hub. Built from a context
-# the harness assembles: this file as Dockerfile, primer.md and mcp.json beside it.
+# the harness assembles: this file as Dockerfile, primer.md (a copy of docs/authoring-primer.md)
+# and mcp.json beside it.
 FROM node:24-bookworm
 ARG CLAUDE_CODE_VERSION=2.1.319
 ARG TELO_VERSION

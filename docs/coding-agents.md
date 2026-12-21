@@ -70,6 +70,15 @@ The hub only indexes discovery metadata and cached manifests — it never stores
 artifact payloads. Installing and running resolve against each module's own
 origin, so the discovery surface and the resolution path are fully decoupled.
 
+## The authoring primer
+
+The hub tells an agent what exists. [The authoring primer](./authoring-primer.md)
+tells it how to write Telo: the manifest grammar, CEL, the standard library's
+main patterns, tests and validation. Give it to your agent as standing
+instructions — for Claude Code, add its text to the project's `CLAUDE.md`, and
+install the `telo` CLI so the agent can check and run what it writes. It is
+long, over 100,000 tokens, and standing instructions are read in every session.
+
 ## Claude Code
 
 ```bash
@@ -82,7 +91,7 @@ Verify:
 claude mcp list
 ```
 
-The next session picks up the tools and the primer automatically.
+The next session picks up the tools and the hub's instructions primer automatically.
 
 ## Cursor
 

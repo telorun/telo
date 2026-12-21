@@ -56,6 +56,7 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/build/studio", label: "Telo Studio" },
         { type: "doc", id: "ide/vscode/README", label: "VS Code extension" },
         { type: "doc", id: "docs/coding-agents", label: "Working with coding agents" },
+        { type: "doc", id: "docs/authoring-primer", label: "Authoring primer" },
         { type: "doc", id: "docs/build/testing", label: "Testing your manifests" },
         {
           type: "doc",
