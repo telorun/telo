@@ -54,7 +54,7 @@ variables:
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/turn-checkpoints-nested
 imports:
-  Mcp: ../../../../modules/mcp-client
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.21.0#sha256-62Ax-bmEl1j-ldi3gRPLFb9E73lI4K3Ap2rrUjixb1g
   Chat:
     source: ../
     resources:
@@ -69,13 +69,13 @@ imports:
       teloProgram: [bun, ../../../../../../cli/nodejs/bin/telo.ts]
       maxCheckpointBytes: 4096
       maxTurnDiffBytes: 64
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Stream: ../../../../modules/stream
-  Shell: ../../../../modules/shell
-  SQLite: ../../../../modules/sqlite
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  Fs: oci://ghcr.io/telorun/fs@0.17.0#sha256-RB78JO0o48oqKKhuaE4LLgWJOLVfivVxbEIJVPCSrMU
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Stream: oci://ghcr.io/telorun/stream@0.16.0#sha256-7nwvqN51GKvGZOer-IfutkG7FJubN-PnaWgIDvVdFgM
+  Shell: oci://ghcr.io/telorun/shell@0.15.0#sha256-Zf-iwIS18ECkrhNpUUyjnXMWLq4LxWm2KnExhNS1ojI
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.0#sha256-Q9dVB__m2M1VNyNLDCxIboFpcz2FSRyZJ7SQfdub6uI
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }

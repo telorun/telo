@@ -38,15 +38,15 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  HttpClient: ../../../modules/http-client
-  OpenAI: ../../../modules/openai
-  Embedding: ../../../modules/embedding
-  VectorStoreMemory: ../../../modules/vector-store-memory
-  Run: ../../../modules/run
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  Ui: oci://ghcr.io/telorun/ui@0.22.0#sha256-79Gor_1kXUe-MLjwvdVCPZaABY0FCbYMyt2oslz2AfE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.25.0#sha256--a1XI8aNhHjxSZnHd9MTRwpZDeMRLYvP9DyMYPSQ4Fc
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  OpenAI: oci://ghcr.io/telorun/openai@0.28.0#sha256-Mt9USXsWi_Auh1S4UXxy23tgtRmesypBHRpm_GddD3A
+  Embedding: oci://ghcr.io/telorun/embedding@0.13.0#sha256-UMnsg_ppEW586jbfBvoyafnXvxLBW09KnzhtwTohe8o
+  VectorStoreMemory: oci://ghcr.io/telorun/vector-store-memory@0.11.0#sha256-8-7-5TBEPTpllA8En8vrjv82VtaI9RMhMhMPNPoF1r4
+  Run: oci://ghcr.io/telorun/run@0.36.0#sha256-PEYHZqyT92SHN8FN2-q8LGPb0SsK-Z0Wc_pxrncn6l0
+  Console: oci://ghcr.io/telorun/console@0.21.0#sha256-uR_St_fH2duPKBPoOrscAUjci6r_lNKA1WsKaN15ATw
 targets:
   - !ref indexCorpus
   - !ref server

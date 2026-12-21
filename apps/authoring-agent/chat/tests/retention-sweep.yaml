@@ -16,8 +16,8 @@ metadata:
     reads 410 until its tombstone is older than the window, then 404. Offline,
     against the stub.
 imports:
-  Run: ../../../../modules/run
-  Mcp: ../../../../modules/mcp-client
+  Run: oci://ghcr.io/telorun/run@0.36.0#sha256-PEYHZqyT92SHN8FN2-q8LGPb0SsK-Z0Wc_pxrncn6l0
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.21.0#sha256-62Ax-bmEl1j-ldi3gRPLFb9E73lI4K3Ap2rrUjixb1g
   Chat:
     source: ../
     resources:
@@ -28,11 +28,11 @@ imports:
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
-  App: ../../../../modules/app
-  SQLite: ../../../../modules/sqlite
-  Stream: ../../../../modules/stream
-  RecordStreamSql: ../../../../modules/record-stream-sql
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.0#sha256-Q9dVB__m2M1VNyNLDCxIboFpcz2FSRyZJ7SQfdub6uI
+  Stream: oci://ghcr.io/telorun/stream@0.16.0#sha256-7nwvqN51GKvGZOer-IfutkG7FJubN-PnaWgIDvVdFgM
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.15.0#sha256-Ct2q_Tu3FHju5qTZxPnWCuzIShy3mre_e7z4ERSKAlg
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   # The agent's state is a file that outlives the run; each run starts its two
   # conversations empty.

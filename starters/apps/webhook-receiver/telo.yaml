@@ -31,12 +31,12 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Http: ../../../modules/http-server
-  SQLite: ../../../modules/sqlite
-  Idempotency: ../../../modules/idempotency
-  KvStoreSql: ../../../modules/kv-store-sql
-  Schedule: ../../../modules/scheduler
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.0#sha256-Q9dVB__m2M1VNyNLDCxIboFpcz2FSRyZJ7SQfdub6uI
+  Idempotency: oci://ghcr.io/telorun/idempotency@0.15.0#sha256-f7doF-28gEAmONipBuWKx92L_CKJ6jzJHYNikbFg2mo
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.21.0#sha256-1McfjdIhUCzGXWoe0oqBW2zO4P0CTn-R0KDDl7YzTGg
+  Schedule: oci://ghcr.io/telorun/scheduler@0.14.0#sha256-E2SHtsASYXc6JQ2zLeh5LdHPkIrEHv-ZnENwSn4XJAs
+  Console: oci://ghcr.io/telorun/console@0.21.0#sha256-uR_St_fH2duPKBPoOrscAUjci6r_lNKA1WsKaN15ATw
 targets:
   - !ref migrate
   - !ref server

@@ -16,7 +16,7 @@ metadata:
     provider stub refuses a tool result without one, as the provider does — and
     adds one more call: 60.
 imports:
-  Mcp: ../../../../modules/mcp-client
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.21.0#sha256-62Ax-bmEl1j-ldi3gRPLFb9E73lI4K3Ap2rrUjixb1g
   Chat:
     source: ../
     resources:
@@ -28,11 +28,11 @@ imports:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       hubPublisher: example.test
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  Stream: ../../../../modules/stream
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  Fs: oci://ghcr.io/telorun/fs@0.17.0#sha256-RB78JO0o48oqKKhuaE4LLgWJOLVfivVxbEIJVPCSrMU
+  Stream: oci://ghcr.io/telorun/stream@0.16.0#sha256-7nwvqN51GKvGZOer-IfutkG7FJubN-PnaWgIDvVdFgM
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   scratch:
     env: CHAT_TEST_GUIDE_TOOLS_SCRATCH

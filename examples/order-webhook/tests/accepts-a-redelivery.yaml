@@ -8,10 +8,10 @@ metadata:
     signature is refused with 401, since the signature check is the other half of
     the contract. The orders list holds the delivered order once.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Crypto: ../../../modules/crypto
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Crypto: oci://ghcr.io/telorun/crypto@0.3.0#sha256-GJHtIaRD5eax1Hpbc3A1yQ0Hb76dKiHyAof5qW1cuLw
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   stateRoot:
     env: ORDER_WEBHOOK_TEST_DIR

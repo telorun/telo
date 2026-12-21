@@ -32,16 +32,16 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  SQLite: ../../../modules/sqlite
-  Collection: ../../../modules/collection
-  SvgChart: ../../../modules/svg-chart
-  BlobFs: ../../../modules/blob-fs
-  Octet: ../../../modules/octet-codec
-  Schedule: ../../../modules/scheduler
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  Ui: oci://ghcr.io/telorun/ui@0.22.0#sha256-79Gor_1kXUe-MLjwvdVCPZaABY0FCbYMyt2oslz2AfE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.25.0#sha256--a1XI8aNhHjxSZnHd9MTRwpZDeMRLYvP9DyMYPSQ4Fc
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.0#sha256-Q9dVB__m2M1VNyNLDCxIboFpcz2FSRyZJ7SQfdub6uI
+  Collection: oci://ghcr.io/telorun/collection@0.10.0#sha256-zRzWl1Sf5wCQ7v9ipoJ0Js2cfpXGvC9bFQvb_p8Ycn8
+  SvgChart: oci://ghcr.io/telorun/svg-chart@0.4.0#sha256-6Oqztepfaes63aBXR5RgsMGKUSEMNBjJTORzX-ufxx4
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.5.0#sha256-oMvF9uvncfloqM6tNrwmzNVYS5DFEiM1kJ7LOSKhkxQ
+  Octet: oci://ghcr.io/telorun/octet-codec@0.15.0#sha256-IJDPbWXa7FzzEzDej6byrI6cSukif79ROm60ca2kg-4
+  Schedule: oci://ghcr.io/telorun/scheduler@0.14.0#sha256-E2SHtsASYXc6JQ2zLeh5LdHPkIrEHv-ZnENwSn4XJAs
+  Console: oci://ghcr.io/telorun/console@0.21.0#sha256-uR_St_fH2duPKBPoOrscAUjci6r_lNKA1WsKaN15ATw
 targets:
   - !ref migrate
   - name: firstReport

@@ -28,11 +28,11 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   telo: ">=0.121.0"
 imports:
-  AgentApp: ../../../blueprints/agent-app
+  AgentApp: oci://ghcr.io/telorun/blueprints/agent-app@0.17.0#sha256-CKGiBcC4xj4-PSF4pWUPX8x1LaG0XInRye77d48gV3g
   # The same versions the blueprint itself imports.
-  OpenAI: ../../../modules/openai
-  Http: ../../../modules/http-client
-  SQLite: ../../../modules/sqlite
+  OpenAI: oci://ghcr.io/telorun/openai@0.28.0#sha256-Mt9USXsWi_Auh1S4UXxy23tgtRmesypBHRpm_GddD3A
+  Http: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.0#sha256-Q9dVB__m2M1VNyNLDCxIboFpcz2FSRyZJ7SQfdub6uI
 targets:
   - !ref migrate
   - !ref assistant

@@ -6,10 +6,10 @@ metadata:
     Adds a slow job and a second job behind it to `examples/job-queue`, cancels the
     second while it is queued, and checks the first still finishes.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Timer: ../../../modules/timer
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   stateRoot:
     env: JOB_QUEUE_EXAMPLE_TEST_DIR

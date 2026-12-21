@@ -5,9 +5,9 @@ metadata:
   description: >-
     Transfers 2,500 cents from ada to grace on `examples/money-transfer` and checks the debit and the credit both landed. Each run gets its own state directory, so the seeded ledger is never drained by earlier runs, and balances are compared as a change.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.0#sha256-UIux3T0eJ86NW4koY8-et5XoaDle6GigL9bYq-9E1s8
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   stateRoot:
     env: MONEY_TRANSFER_EXAMPLE_TEST_DIR

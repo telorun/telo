@@ -14,9 +14,9 @@ metadata:
     stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME, never a
     developer's database. Run only by the hub's own suite through that command.
 imports:
-  Sql: ../../../../modules/sql
-  Postgres: ../../../../modules/postgres
-  Assert: ../../../../modules/assert
+  Sql: oci://ghcr.io/telorun/sql@0.35.0#sha256-6ooWdGaZnQtWk7qcC7YVX3XNAUUGZaufD2uqIgb_0Yc
+  Postgres: oci://ghcr.io/telorun/postgres@0.17.0#sha256-4w4Y7v4jT2lEV6iDP8jBYakkFSLgqdMAwm11-Kl6Rqo
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
   Schema:
     source: ../../hub-schema.yaml
     resources:

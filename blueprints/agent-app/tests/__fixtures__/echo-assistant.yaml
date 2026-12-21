@@ -5,7 +5,7 @@ metadata:
   description: >-
     An AgentApp over a model that echoes, so the blueprint's endpoints, history
     and tool wiring can be exercised without a provider.
-imports: { AgentApp: ../.., Echo: ./echo-model.yaml, Run: ../../../../modules/run }
+imports: { AgentApp: ../.., Echo: ./echo-model.yaml, Run: oci://ghcr.io/telorun/run@0.36.0#sha256-PEYHZqyT92SHN8FN2-q8LGPb0SsK-Z0Wc_pxrncn6l0 }
 targets:
   - !ref assistant
 ports: { http: { env: PORT, protocol: http, default: 8855 } }

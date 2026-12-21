@@ -8,8 +8,8 @@ metadata:
     without a provider or a key. A user message mentioning an order is answered
     with a call to the first tool offered instead.
 imports:
-  Ai: ../../../../modules/ai
-  Run: ../../../../modules/run
+  Ai: oci://ghcr.io/telorun/ai@0.40.0#sha256-2IueRCJ9CuJ3tJQd48jNyCIuyAk3TuqBx74xrZ_wMGQ
+  Run: oci://ghcr.io/telorun/run@0.36.0#sha256-PEYHZqyT92SHN8FN2-q8LGPb0SsK-Z0Wc_pxrncn6l0
 exports:
   kinds: [Model]
 ---
