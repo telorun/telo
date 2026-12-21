@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: MediaType
-  version: 0.3.3
+  version: 0.4.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -12,7 +12,7 @@ metadata:
     WebP, PDF, ZIP, Office Open XML and OpenDocument files and common audio and video (MP3,
     WAV, OGG, FLAC, MP4, M4A, WebM, QuickTime), so an endpoint can validate an
     upload before storing, transcribing or serving it.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."

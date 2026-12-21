@@ -1,4 +1,0 @@
-units:
-  modules/crawl-ui: Added
-body: CrawlUi.Api serves the crawl's sites, runs and files as an HTTP API, and
-  CrawlUi.Admin is an admin interface over them.

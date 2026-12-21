@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 - 2026-12-21
+### Added
+* `Assert.Schema`, `Equals`, `Matches` and `Contains` are operations instead of tasks.
+
+  - Breaking: a slot naming only `Telo.Task` refuses them; a bare `targets:` entry still runs one once.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.25.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

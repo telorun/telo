@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.12.0 - 2026-11-22
 ### Added
 * Each staged source declares the package its files are a release of (`purl` in `sources:`), the identity a software bill of materials lists.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Fixed
+* On Windows, `studio.ps1` no longer stops with "You cannot call a method on a null-valued expression" before downloading anything.
+
 ## 0.4.0 - 2026-12-20
 ### Added
 * A session is reported `running` only once its origin is routed to its front, and a `route` event with no `port` reports the origin's routing state and why.

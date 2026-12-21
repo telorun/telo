@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * identity is now the lookup, store and verifier split. Added Identity.UserLookup and Identity.UserStore abstracts, the Identity.User shape, Identity.PasswordVerifier (ordered lookups and a hasher, an Auth.PasswordVerifier), the operations CreateUser, GetUser, ListUsers, UpdateUser, SetPassword and DeleteUser, the @telorun/identity code specifier carrying the lookup and store method contract, and ERR_IDENTITY_* codes. Breaking: Identity.DeclaredUsers is now a Telo.Provider extending Identity.UserLookup, no longer an invocable password verifier; it loses hasher, roles and scopes, and its keys must be in the normal form of Auth.normalizeIdentifier (IDENTITY_IDENTIFIER_NOT_NORMALIZED). Wrap declared users in an Identity.PasswordVerifier that holds the hasher, and assign roles with Authz.DeclaredAssignments.

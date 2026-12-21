@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* The engine speaks editor protocol generation 3, naming a kind's `role` instead of `capability`.
+
+  - Breaking: a host of generation 2 does not run this engine; read `role` / `roles` where `capability` / `capabilities` were.
+
 ## 0.147.0 - 2026-12-20
 ### Added
 * The engine serves telo/kindSchema, and telo/knownValues reads a path string.

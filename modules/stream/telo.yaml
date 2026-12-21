@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Stream
-  version: 0.15.3
+  version: 0.16.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Streaming]
@@ -17,7 +17,7 @@ requires:
   # `x-telo-ref` `outputType:` (Concat's sources) is read from this release on;
   # an older analyzer refuses it as an unknown key. Forward-declared: the
   # release carrying it is pending.
-  telo: ">=unreleased"
+  telo: ">=0.148.0"
 exports: { kinds: [Of, Collect, Chunk, Map, Scan, FlatMap, Tap, Concat, Recover] }
 ---
 # Runtime `items` take precedence over the declared list; neither is an empty stream.

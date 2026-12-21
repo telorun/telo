@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.17.0 - 2026-12-07
 ### Added
 * Requires the next telo release: a module it imports now declares grammar only that release reads, so older runtimes refuse it at load.

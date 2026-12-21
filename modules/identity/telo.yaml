@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Identity
-  version: 0.4.0
+  version: 0.5.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security]
@@ -12,7 +12,7 @@ metadata:
     password. One verifier checks a user name and password against them in order
     without the plaintext password entering the application, upgrades weak hashes
     and gives an unknown user the cost of a wrong password.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 imports: { Auth: ../auth, Crypto: ../crypto }
 exports:
   kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]

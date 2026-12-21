@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.0 - 2026-12-21
+### Added
+* Http.Client reaches the network through a proxy or custom TLS, and its send owns the whole request.
+  - Http.Proxy and Http.Tls are new kinds a client takes; a proxy failure is ERR_HTTP_PROXY_FAILED.
+  - send applies the credential option over the client's own and resends once after a 401.
+  - Break: baseUrl and url are joined with exactly one /, so // is no longer sent and baseUrl: https://h/api with url: users now requests /api/users.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.27.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

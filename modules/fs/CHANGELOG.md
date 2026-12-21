@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.16.0 - 2026-11-09
 ### Added
 * Adds Fs.Move, which renames a file or directory and creates missing parents of the destination, and Fs.Copy, which copies a file or directory tree all or nothing. Both refuse an existing destination, a destination inside the source and an absent source, Fs.Move refuses a rename across filesystems, and Fs.Copy refuses a symbolic link or special file in the source.

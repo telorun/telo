@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 - 2026-12-21
+### Added
+* `Queue.Consumer` is a named shape instead of an abstract kind.
+
+  - Breaking: `Queue.Consumer` can no longer be named by `extends:` or a slot; name `Queue.Worker`, `Queue.Drain`, `Telo.Service` or `Telo.Task`.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+* Queue workers and drains are scoped and bounded, and the store contract is versioned.
+  - Queue.Worker takes idPrefix to claim only messages whose id starts with it, and Queue.Consumer takes idPrefix and limit.
+  - Break: Queue.Drain is an operation answering { completed, deferred, retried, dead } and sets no status.
+  - Queue.Stats takes limit and idPrefix, bounding the scan and flagging an inexact count and age.
+  - A store states queue_store-1 through abi(); a third-party store must implement it or fails with ERR_QUEUE_STORE_ABI_UNSUPPORTED.
+
 ## 0.7.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

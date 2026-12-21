@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.18.0 - 2026-12-13
 ### Added
 * `CheckTheme` draws a scene of inline fields — a table column's field and a record's `row-fields`, an object field's and a key-value field's popover opened — and reports a theme that leaves `row-field`, `row-fields` or `row-field-trigger` unstyled.

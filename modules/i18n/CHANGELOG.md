@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* I18n.translateRecord(record, lang?, values?) translates and formats a text record received at run time, such as a failure's displayMessage.
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.0 - 2026-11-04
 ### Added
 * Breaking: I18n.Negotiator is removed (the request language is request.lang), I18n.Translator loses catalogs and is no longer exported, the @telorun/i18n code export (catalogSetOf) is removed, and one exported instance, translate, formats a text through the application translations: I18n.translate(text, request.lang, values). I18n.Catalog is deprecated in favour of the built-in Telo.TextTranslations and still works.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: KeyValueStoreSql
-  version: 0.20.0
+  version: 0.21.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage]
@@ -10,7 +10,7 @@ metadata:
     database you already run. Every write is a single statement carrying its own
     condition, so the database settles races between processes and hosts with no
     read-then-write window on the client. Speaks PostgreSQL and SQLite.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 imports: { KvStore: ../kv-store, Sql: ../sql }
 exports: { kinds: [Store] }
 ---

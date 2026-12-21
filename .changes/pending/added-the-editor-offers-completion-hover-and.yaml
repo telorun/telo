@@ -1,4 +1,0 @@
-units:
-  packages/ide-support: Added
-body: The editor offers completion, hover and signature help for CEL macros, including
-  the two-variable forms and mergePatch.

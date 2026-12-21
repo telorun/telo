@@ -1,4 +1,0 @@
-units:
-  modules/queue-sqlite: Added
-body: The SQLite queue store claims by id prefix through an index, takes the scoped
-  claim and bounded stats of queue_store-1.

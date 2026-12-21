@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.12.4 - 2026-11-27
 ### Fixed
 * A subject's relative path (`caches`, `traceFile`) is checked by an RE2 pattern beside a `not:` instead of lookaheads, so the module loads where schema patterns are RE2; it accepts exactly the paths it accepted before, and a refused `..` segment, absolute path or bare `.` now reads `matches a shape that is not allowed here`.

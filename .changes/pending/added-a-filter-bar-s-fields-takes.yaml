@@ -1,4 +1,0 @@
-units:
-  modules/ui: Added
-body: A filter bar's `fields` takes `*` for every accepted filter no other entry covers,
-  and its keys form the exported shape `Ui.FilterBar`.

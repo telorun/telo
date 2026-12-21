@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.49.0 - 2026-12-21
+### Added
+* Forms edit a map of records as a table, the detail panel can be resized, and the canvas shows which boxes are still being updated.
+
+  - A map of records, such as a table's columns, has a row per entry, with its other fields and its `value` / `!cel` pickers under a per-row toggle.
+  - Every form drop-down is the Radix select, not the browser's own.
+  - The value-tag picker is a compact chip above a block or checkbox, and stays joined to an input or drop-down.
+  - Drag the detail panel's left edge to resize it; the width is remembered and a double-click resets it.
+  - A canvas box whose change is not drawn yet shows a spinner, and an undo or module bar edit shows "Updating…".
+  - A field's info icon shows its description on hover, and a click keeps it open.
+* Step, target, route, queue-worker and tool pickers list no drawn kind, and the body pickers of a templated kind offer only the kinds that body accepts.
+* Studio shows a kind's role instead of its capability and offers the declarable roles at a declaration's `extends:`.
+
+  - Slot pickers list what `telo check` accepts, and a call to a task has no arguments map.
+### Fixed
+* A Studio development build on Windows now reads modules from the checkout it is served from.
+* Studio fixes forms showing a provider's `!cel` as `[object Object]`, Move inline opening a panel, and a release losing its desktop installers.
+
+  - A provider's `!cel` field, written inline or not, shows its expression instead of `[object Object]`.
+  - A box's Move inline button moves the resource without opening the detail panel.
+  - The `Set…` entry that did nothing is gone from the value-or-reference drop-down.
+  - The fields of a map entry that is an object, such as an index, line up under its key.
+  - A release no longer skips the desktop installers when a later step of the Studio server release fails.
+
 ## 0.48.0 - 2026-12-20
 ### Added
 * A reference picked on a canvas box (a connection, an entry of a list of tables) has an Edit button that opens the resource it names.
