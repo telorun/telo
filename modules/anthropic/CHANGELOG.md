@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 - 2026-12-21
+### Added
+* Anthropic models take an Http.Proxy and Http.Tls through their http-client.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.15.0 - 2026-12-13
 ### Added
 * Re-export the ai module's operations and shapes (Text, TextStream, Agent, AgentStream, Buffered, Tools, StructuredOutput, Message, ContentPart, AcceptedContent and more) under this module's alias, so an application calling a Claude model imports this module alone. The provider's own ceiling shape is renamed AnthropicAcceptedContent, so that AcceptedContent under this alias is ai's shape; a manifest naming Anthropic.AcceptedContent for the provider ceiling now writes Anthropic.AnthropicAcceptedContent.

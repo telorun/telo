@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-21
+### Added
+* The extension shows a kind's role instead of its capability and completes the declarable roles at a declaration's `extends:`.
+
 ## 0.12.0 - 2026-11-29
 ### Fixed
 * The extension's description says what Telo is for: a runtime for business applications, with their screens, APIs and processes declared in YAML.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: ApiKey
-  version: 0.4.0
+  version: 0.5.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security]
@@ -13,7 +13,7 @@ metadata:
     listed, revoked and rotated with an overlap, or declared as digests.
 requires:
   # A bounded `Telo.Duration` (`exclusiveMinimum: 0s`) is first read in 0.129.0.
-  telo: ">=unreleased"
+  telo: ">=0.148.0"
 imports: { Auth: ../auth }
 exports:
   kinds: [KeySource, Store, DeclaredKeys, Verifier, Issue, List, Revoke, Rotate, Generate]

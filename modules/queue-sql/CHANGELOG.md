@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+* The SQL queue store claims by id prefix through an index, takes the scoped claim and bounded stats of queue_store-1.
+
 ## 0.8.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

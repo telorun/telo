@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.4 - 2026-11-29
 ### Fixed
 * The README says why an interactive chart for a browser is a different vocabulary: its accessors would be evaluated in the client, per interaction, which this module's kinds do not declare.

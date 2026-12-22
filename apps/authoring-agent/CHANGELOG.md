@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.48.0 - 2026-12-21
+### Added
+* Authoring guidance teaches that drawn interface kinds are `Telo.Component`s and that a custom composite writes `invoke:`.
+* The agent's primer about Telo is published as the authoring primer, for any coding agent, and `prompt.id` is now the SHA-256 of it and the agent's own instructions.
+* The authoring agent knows runtime-evaluated fields, request part reading, repeater fields and the crawl module.
+* The authoring agent states what a kind is with `extends:` and no longer writes `capability:`, `Telo.Invocable` or `Telo.Runnable`.
+
 ## 0.47.0 - 2026-12-20
 ### Added
 * The authoring agent knows which step fields take an expression, per call or once at start, and that a step's `name` and `invoke` are literals.

@@ -1,4 +1,0 @@
-units:
-  ide/vscode: Added
-body: The extension shows a kind's role instead of its capability and completes the
-  declarable roles at a declaration's `extends:`.

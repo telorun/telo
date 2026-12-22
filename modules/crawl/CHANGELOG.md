@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Crawl.Crawler is no longer a task: it is a wiring provider, and a site is stored and run through new kinds.
+  - Break: write name:, sites: !ref <Alias>.sites and a Crawl.Site, then invoke Crawl.CrawlSite instead of running the crawler.
+  - Crawl.Site, stored sites (Crawl.SaveSite, ListSites, GetSite) and Crawl.Worker with Crawl.StartRun, ListRuns and GetRun.
+  - Per-site proxies, typed extraction, a link filter with remembered decisions and a file inventory (Crawl.ListFiles).
+  - Failure and run history, and previews and proposals (Crawl.Preview, Crawl.ProposeSite).
+
 ## 0.3.0 - 2026-12-20
 ### Added
 * Requires the telo release whose kernel-clock waits keep an application running; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending mid-wait.

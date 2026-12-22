@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.39.0 - 2026-12-21
+### Added
+* Authoring guidance teaches that drawn interface kinds are `Telo.Component`s and that a custom composite writes `invoke:`.
+* SEED_REFS takes local patterns such as `./modules/**` (with ALLOW_LOCAL_REFS), seeding every module directory they match; one matching none stops the boot with ERR_SEED_PATTERN_UNMATCHED.
+* The build-ui and design-library guides cover Ui.RepeaterField and exporting a named shape through exports.resources.
+* The hub's API, MCP tools and database call a kind's role `role`, replacing `capability`.
+
+  - Breaking: read `role` instead of `capability` in every response; it is `null` where a kind reaches no role.
+
+  - Every tracked version is re-read, and one whose origin `telo` reports no `kinds` fails ingest with INGEST_KINDS_MISSING.
+### Fixed
+* A module with more than 32 entries gets its semantic search vectors from an embeddings server that limits a request's size; EMBEDDER_BATCH_SIZE (default 32) sets how many inputs one carries.
+
 ## 0.37.0 - 2026-12-16
 ### Added
 * /register/status no longer returns nextAttemptAt: a failed module is read again when its digest, INGEST_REV or the hub version changes.

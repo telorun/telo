@@ -1,5 +1,0 @@
-units:
-  apps/hub: Fixed
-body: A module with more than 32 entries gets its semantic search vectors from an
-  embeddings server that limits a request's size; EMBEDDER_BATCH_SIZE (default 32) sets
-  how many inputs one carries.

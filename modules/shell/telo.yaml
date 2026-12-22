@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Shell
-  version: 0.14.0
+  version: 0.15.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Compute]
@@ -11,7 +11,7 @@ metadata:
     arrives for long-running work. Commands take stdin, a per-call environment
     overlay, a working directory and a kill timeout, and can bypass shell parsing
     entirely so untrusted values cannot inject.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: Arms a command's kill timeout on the kernel clock, which an older runtime does not provide, so the controller fails.

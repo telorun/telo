@@ -1,6 +1,6 @@
 {
   "name": "@telorun/robots",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "description": "Telo robots module's controllers and the robots.txt fetch another module's controller calls, imported by the module's exports.code specifier @telorun/robots. Never published: both ship inside the module artifact as a pkg:telo/local/js bundle.",

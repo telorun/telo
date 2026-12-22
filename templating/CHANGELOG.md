@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* CEL in manifests accepts the two-variable comprehension macros and mergePatch(map, map), type-checked like the rest of the catalog.
+
 ## 0.147.0 - 2026-12-20
 ### Fixed
 * A CEL site under a key holding a dot is named by its quoted path.

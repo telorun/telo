@@ -1,4 +1,0 @@
-units:
-  apps/studio-server: Fixed
-body: On Windows, `studio.ps1` no longer stops with "You cannot call a method on a
-  null-valued expression" before downloading anything.

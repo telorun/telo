@@ -1,4 +1,0 @@
-units:
-  apps/studio: Added
-body: Step, target, route, queue-worker and tool pickers list no drawn kind, and the
-  body pickers of a templated kind offer only the kinds that body accepts.

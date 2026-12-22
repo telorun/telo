@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.36.0 - 2026-12-21
+### Added
+* `Run.Iteration` and `Run.Loop` are operations instead of tasks.
+
+  - Breaking: a slot naming only `Telo.Task` refuses them; a bare `targets:` entry still runs one once.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.35.0 - 2026-11-15
 ### Added
 * Run.Sequence is now a pure alias of the built-in Telo.Sequence: it extends it, declares no schema, throws or controller of its own, and still reports DEPRECATED_KIND naming Telo.Sequence. Behaviour is unchanged for manifests that already used the built-in semantics; the module no longer ships a separate sequence controller.

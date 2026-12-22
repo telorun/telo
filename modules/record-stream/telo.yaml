@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: RecordStream
-  version: 0.22.0
+  version: 0.23.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Streaming, Observability, Storage]
@@ -11,7 +11,7 @@ metadata:
     however a stream ends, and record a stream into a keyed, durable replay journal
     that a disconnected or restarted reader resumes from where it left off, tailing
     live, with retention and writer liveness.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The controllers read and build durations through the value domain (`isCelDuration`, `durationNanos`, `celDurationFromNanos`), which SDKs before 0.108.0 do not export; the resource dies at creation with a TypeError."

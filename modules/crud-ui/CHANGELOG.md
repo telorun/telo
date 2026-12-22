@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 - 2026-12-21
+### Added
+* Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).
+* `CrudUi.Admin.filters` takes `fields`, `search`, `presets` and `policy`: write `placement`, `apply` and `state` under `filters.policy`, or run `telo migrate`.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.15.0 - 2026-12-13
 ### Added
 * An inline field in a layout written at a `CrudUi.Admin`, or in a named layout it references, is forwarded with it and judged against the collection's update shape: `telo check` reports one the shape does not declare, or whose control its property cannot be entered with, at the entry, naming the listing that calls it, and the listing refuses it again when first read.

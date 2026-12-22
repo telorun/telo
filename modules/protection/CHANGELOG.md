@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.5.0 - 2026-12-13
 ### Added
 * `Protection.PasswordThrottle` keys its budget on the SHA-256 of `Auth.normalizeIdentifier(identifier)` instead of the raw identifier, so `ALICE`, `Alice` and a fullwidth spelling spend one budget. The wrapped checker still receives the identifier as presented.

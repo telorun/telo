@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * The module marks its `alerting` and `alerting-sql` imports `reexport: true` in place of hand-written `Alerting.*` export entries; one import still gives the manager, its operations, receivers, time intervals, escalation, shapes and events.

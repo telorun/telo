@@ -1,9 +1,0 @@
-units:
-  apps/studio: Added
-body: >-
-  Studio shows a kind's role instead of its capability and offers the declarable roles
-  at a declaration's `extends:`.
-
-
-  - Slot pickers list what `telo check` accepts, and a call to a task has no arguments
-  map.

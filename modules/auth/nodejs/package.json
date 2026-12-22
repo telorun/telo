@@ -1,6 +1,6 @@
 {
   "name": "@telorun/auth",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "MIT",
   "private": true,
   "description": "Telo auth module — the trusted-header controller and `normalizeIdentifier`, the TypeScript twin of `Auth.normalizeIdentifier`. Never published: the code ships inside the module artifact as a pkg:telo/local/js bundle, and other modules' controllers import it through the module's exports.code specifier `@telorun/auth`.",

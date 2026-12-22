@@ -1,3 +1,0 @@
-units:
-  modules/anthropic: Added
-body: Anthropic models take an Http.Proxy and Http.Tls through their http-client.

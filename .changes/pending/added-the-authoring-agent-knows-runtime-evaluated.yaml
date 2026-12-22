@@ -1,4 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The authoring agent knows runtime-evaluated fields, request part reading, repeater
-  fields and the crawl module.

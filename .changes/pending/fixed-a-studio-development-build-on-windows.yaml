@@ -1,4 +1,0 @@
-units:
-  apps/studio: Fixed
-body: A Studio development build on Windows now reads modules from the checkout it is
-  served from.

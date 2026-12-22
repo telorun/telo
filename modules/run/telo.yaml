@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Run
-  version: 0.35.2
+  version: 0.36.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Compute]
@@ -10,7 +10,7 @@ metadata:
     concurrency; loops that repeat a step body while a condition holds;
     first-match decision tables; and background dispatch that returns without
     waiting.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports: { kinds: [Sequence, Value, Choice, Loop, Iteration, Projection, Detach] }
 ---
 kind: Telo.Definition

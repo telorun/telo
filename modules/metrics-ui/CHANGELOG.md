@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * `MetricsUi.ExpressionField` states its rule once over the model it is called with, so it is judged in a form, a prompt, an object field and a listing's inline fields alike; the code `METRICS_UI_EXPRESSION_PROPERTY_INVALID` is unchanged.

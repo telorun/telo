@@ -1,5 +1,0 @@
-units:
-  modules/media-type: Added
-body: MediaType detection recognises Office Open XML (DOCX, XLSX, PPTX) and OpenDocument
-  (ODT, ODS, ODP, ODG) files, read from the ZIP entries, instead of reporting
-  application/zip.

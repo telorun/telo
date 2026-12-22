@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 - 2026-12-21
+### Added
+* `Cache.View` takes an operation as its source.
+
+  - Breaking: `View` `invoke` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.15.0 - 2026-11-12
 ### Added
 * Cache.View's forwarded inputs and served value are typed by the target's contracts, so sensitive marks are redacted in the view's traces and a payload the target's contract refuses fails at the view's own dispatch.

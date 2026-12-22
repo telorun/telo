@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+### Fixed
+* Prometheus requests are sent through the client's send, so its TLS, proxy, redirect limit, retry policy and a single re-ask after a 401 apply.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * The module marks its `metrics` import `reexport: true` in place of hand-written `Metrics.*` export entries; one import now also gives `Write`.
