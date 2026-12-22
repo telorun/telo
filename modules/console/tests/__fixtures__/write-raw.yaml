@@ -9,11 +9,10 @@ metadata:
     runnable test on its own.
 imports:
   Console: ../../
-  Run: ../../../run
 targets:
   - !ref writeAll
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: writeAll }
 steps:
   - name: styleTag

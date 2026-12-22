@@ -7,7 +7,6 @@ metadata:
 imports:
   Sql: ../../
   SQLite: ../../../sqlite
-  Run: ../../../run
 targets:
   - !ref bootWrites
 ---
@@ -29,7 +28,7 @@ connection: !ref appDb
 inputs:
   sql: "SELECT 1"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: bootWrites
 steps:

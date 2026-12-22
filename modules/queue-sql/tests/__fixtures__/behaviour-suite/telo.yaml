@@ -70,7 +70,7 @@ kind: Assert.Equals
 metadata: { name: check }
 ---
 # ------------------------------------------------------------------ handlers
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handleJob }
 inputType:
   kind: Telo.JsonSchema
@@ -126,7 +126,7 @@ steps:
           sql: !sql "INSERT INTO queue_deliveries (message_id, attempt, note) VALUES (${{ inputs.messageId }}, ${{ inputs.attempt }}, ${{ 'orders:' + string(steps.orders.result.rows[0].n) }})"
 ---
 # Records what a dead-letter handler was given.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: recordDead }
 inputType:
   kind: Telo.JsonSchema
@@ -145,7 +145,7 @@ steps:
     inputs:
       sql: !sql "INSERT INTO queue_deliveries (message_id, attempt, note) VALUES (${{ inputs.messageId }}, ${{ inputs.attempt }}, ${{ 'dead:' + inputs.code + ':' + string(inputs.hadMessage) }})"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handleOrdered }
 inputType:
   kind: Telo.JsonSchema
@@ -173,7 +173,7 @@ steps:
     inputs:
       sql: !sql "INSERT INTO queue_deliveries (message_id, attempt, note) VALUES (${{ inputs.messageId }}, ${{ inputs.attempt }}, 'end')"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handleTyped }
 inputType:
   kind: Telo.JsonSchema
@@ -191,7 +191,7 @@ steps:
     inputs:
       sql: !sql "INSERT INTO queue_deliveries (message_id, attempt, note) VALUES (${{ inputs.messageId }}, ${{ inputs.attempt }}, ${{ 'match:' + string(inputs.matches) }})"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handleStrict }
 inputType:
   kind: Telo.JsonSchema
@@ -272,7 +272,7 @@ outputs:
   status: !cel "steps.status.result"
 ---
 # The notes recorded for one message, in the order they were written.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: notesOf }
 inputType:
   kind: Telo.JsonSchema
@@ -291,7 +291,7 @@ outputs:
 ---
 # ------------------------------------------------------- the `jobs` queue
 # One worker serves every scenario below, for the length of this sequence.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jobScenarios }
 with:
   - kind: Queues.Worker
@@ -346,7 +346,7 @@ steps:
     invoke: !ref outboxCommit
 ---
 # Enqueued, delivered once, completed.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: completes }
 steps:
   - name: enqueue
@@ -376,7 +376,7 @@ steps:
 # 500ms after the first failure, 1000ms after the second, so the third attempt
 # settles at least 1500ms after the enqueue. Read from the settled message, which
 # a slow poller cannot miss the way it can a backoff window.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: retriesOnTheStoreClock }
 steps:
   - name: enqueue
@@ -408,7 +408,7 @@ steps:
           - { attempt: 3, note: start }
 ---
 # A non-retryable failure runs the dead-letter handler, then the message is dead.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deadLetters }
 steps:
   - name: enqueue
@@ -435,7 +435,7 @@ steps:
           - { attempt: 1, note: "dead:FATAL:true" }
 ---
 # A dead message requeued is delivered again, at attempt 1.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: requeueDeliversAgain }
 steps:
   - name: enqueue
@@ -474,7 +474,7 @@ steps:
           - { attempt: 1, note: start }
 ---
 # A scheduled message is cancelled at once, keeping the reason.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cancelsPending }
 steps:
   - name: enqueue
@@ -505,7 +505,7 @@ steps:
 ---
 # A running message is cancelled at its handler's next lease renewal: the
 # handler is stopped before it finishes, and the message settles cancelled.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cancelsRunning }
 steps:
   - name: enqueue
@@ -538,7 +538,7 @@ steps:
 # A delayed message is not delivered before its time: it settles at least the
 # delay after it was enqueued, both read on the store's clock. An instant is
 # stored as given.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: delayedNotEarly }
 steps:
   - name: enqueue
@@ -573,7 +573,7 @@ kind: Sql.Transaction
 metadata: { name: placeOrderThenFail }
 connection: !ref connection
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: order
       invoke: !ref write
@@ -584,7 +584,7 @@ steps:
     - name: fail
       throw: { code: ORDER_REFUSED, message: the order is refused after both writes }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outboxRollback }
 steps:
   - name: attempt
@@ -619,7 +619,7 @@ kind: Sql.Transaction
 metadata: { name: placeOrder }
 connection: !ref connection
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: order
       invoke: !ref write
@@ -629,7 +629,7 @@ steps:
       inputs: { id: ob-2, message: { key: o-2, behaviour: outbox } }
     - { name: linger, invoke: { kind: Timer.Delay }, inputs: { duration: 700ms } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outboxCommit }
 steps:
   - name: place
@@ -649,7 +649,7 @@ steps:
         - { attempt: 1, note: "orders:1" }
 ---
 # ---------------------------------------------------- the `grouped` queue
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: groupScenarios }
 with:
   - kind: Queues.Worker
@@ -676,7 +676,7 @@ steps:
 ---
 # One batch, two groups: each group's messages run one at a time, in enqueue
 # order, with four handler slots free.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: oneAtATimeInOrder }
 steps:
   - name: batch
@@ -731,7 +731,7 @@ steps:
 ---
 # A dead message holds its group: the next one waits until the dead one is
 # cancelled, while another group's message is delivered meanwhile.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deadHeadParksItsGroup }
 steps:
   - name: batch
@@ -777,7 +777,7 @@ steps:
 ---
 # A message with no group is refused on a grouped queue, and nothing of its
 # batch is stored.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: groupRequired }
 steps:
   - name: batch
@@ -807,7 +807,7 @@ steps:
 # ------------------------------------------------------ the `typed` queue
 # An instant to the nanosecond, an integer past 2^53 and raw bytes reach the
 # handler, and read back, equal to what was enqueued.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: typedValues }
 with:
   - kind: Queues.Worker
@@ -857,7 +857,7 @@ steps:
 # never runs, and the dead-letter handler is given no message. The body is
 # rewritten in the table while the message waits out its delay, as a producer
 # outside Telo could write it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: invalidBody }
 with:
   - kind: Queues.Worker
@@ -909,7 +909,7 @@ steps:
 ---
 # -------------------------------------------------- the `inspected` queue
 # Status, List and Stats over a queue no worker serves.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: inspection }
 steps:
   - name: pending
@@ -980,7 +980,7 @@ steps:
 # An id names one message: the same message again stores nothing, a different
 # one is refused, and once its retention has passed after it settled the id is
 # free again. A batch repeating an id stores it once.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: dedupe }
 steps:
   - name: first
@@ -1054,7 +1054,7 @@ steps:
 # A prefix is exact in code points: beside `sc/` sit an id in another case, the
 # one sorting just before it and the one just after. A scoped count, listing,
 # drain and worker see the prefix's messages alone.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: prefixScope }
 with:
   - kind: Queues.Worker
@@ -1180,7 +1180,7 @@ steps:
 # A scoped claim takes the prefix's due messages lowest id first, whatever order
 # they became due in, and never one of another prefix — even an id sorting
 # before the prefix's.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: prefixOrder }
 steps:
   - name: third

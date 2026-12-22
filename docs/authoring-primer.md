@@ -3256,7 +3256,11 @@ Rule failures are `RESOURCE_RULE_VIOLATED` naming the code
 credentials) may not park: `Durable.Sleep` there is
 `ZONE_REQUIREMENT_UNSATISFIED`. Screens managing sites are `crawl-ui`: mount a
 `CrawlUi.Api` (`crawler:` a crawler, or a `Crawl.RemoteCrawler` over the crawler
-application's store) and place `{ kind: CrawlUi.Admin, api, basePath }` on a page.
+application's store) and place each screen on a `Ui.Page` of its own, with
+`{ api, basePath }`: `CrawlUi.SiteList` (`create` / `press` open pages),
+`CrawlUi.SiteCreate` (name, start addresses, schedule) and
+`CrawlUi.SiteDetail`, on a path holding `{site}`, whose Manage tab edits every
+setting. Open the new-site form with `surface: { kind: Ui.Drawer }`.
 
 SAVED SITES: the same site is also data, a `Crawl.SiteDefinition`, saved while
 the app runs. `Crawl.Crawler` then lists the keys a saved site may name —
@@ -5571,8 +5575,7 @@ IS an integer wherever CEL reads it.
 `Telo.Sequence` is a BUILT-IN kind: it needs no import and is the default home of
 any list of steps. It runs ordered steps with `if` / `while` / `switch` / `try`
 and takes `steps`, `with`, `targets`, `inputType`, `outputType` and `outputs`.
-`Run.Sequence` is DEPRECATED (`DEPRECATED_KIND`, replaced by `Telo.Sequence`):
-never write it. A manifest declaring `Telo.Sequence` needs
+A manifest declaring `Telo.Sequence` needs
 telo `>=0.128.0` (`requires: { telo: ">=0.128.0" }`). Import the `run` module only for what a
 sequence is not, and OMIT the import when the app uses none of it. The rest of
 `run` is COMPOSITION too — do not go looking for a kind that "loops" as if it
@@ -5589,8 +5592,7 @@ counter resource — the loop already carries one.
 
 For pure value logic, pick by shape: `Telo.Value` (a BUILT-IN kind, no import)
 shapes ONE value — `value:` is any shape, with optional `inputType` /
-`outputType`; `Run.Value` is DEPRECATED (`DEPRECATED_KIND`, replaced by
-`Telo.Value`): never write it. A manifest declaring `Telo.Value` needs the telo
+`outputType`. A manifest declaring `Telo.Value` needs the telo
 release that introduced it (`telo release floor` writes the bound in a release
 workspace). `Run.Choice` is a first-match decision TABLE (ordered `when → value`
 rows plus an optional `default`) and is what a routing rule, pricing tier, or

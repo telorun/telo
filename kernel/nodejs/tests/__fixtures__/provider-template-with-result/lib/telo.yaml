@@ -1,7 +1,6 @@
 kind: Telo.Library
 metadata: { name: ProviderTemplateLib, version: 1.0.0 }
 exports: { kinds: [TokenProvider] }
-imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -17,7 +16,7 @@ schema:
   additionalProperties: true
   properties: { secret: { type: string } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: source }
     value:
       raw: !cel "self.secret"

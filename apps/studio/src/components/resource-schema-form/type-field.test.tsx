@@ -20,7 +20,7 @@ const typeFieldProp: JsonSchemaProperty = {
 // The std/type#JsonSchema definition schema — its `schema` field carries the
 // inline JSON Schema body.
 const jsonSchemaKind: TypeKindOption = {
-  kind: "Type.JsonSchema",
+  kind: "Telo.JsonSchema",
   schema: {
     type: "object",
     properties: { schema: { type: "object", title: "Schema" } },
@@ -58,9 +58,9 @@ describe("TypeField inline editing", () => {
     render(<Harness typeKinds={[jsonSchemaKind]} onValueChange={onValueChange} />);
 
     await user.click(screen.getByRole("button", { name: "Inline" }));
-    await chooseOption(screen.getByRole("combobox"), "Type.JsonSchema");
+    await chooseOption(screen.getByRole("combobox"), "Telo.JsonSchema");
 
-    expect(onValueChange).toHaveBeenLastCalledWith({ kind: "Type.JsonSchema" });
+    expect(onValueChange).toHaveBeenLastCalledWith({ kind: "Telo.JsonSchema" });
     // The picked kind's body form renders (its `schema` field).
     expect(screen.getByText("Schema")).toBeInTheDocument();
   });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ModuleSourceFile } from "../model";
 import { locateSlice, positionInFile, positionInSlice, spliceSlice } from "./detail-yaml-slice";
 
-const TEXT = `kind: Run.Sequence
+const TEXT = `kind: Telo.Sequence
 metadata:
   name: main # the entry point
 steps:
@@ -26,14 +26,14 @@ function files(text = TEXT): ModuleSourceFile[] {
   return [{ filePath: "/t.yaml", text, documents: parseToAst(text) }];
 }
 
-function sliceText(pointer: string, kind = "Run.Sequence", name = "main"): string | undefined {
+function sliceText(pointer: string, kind = "Telo.Sequence", name = "main"): string | undefined {
   return locateSlice(files(), kind, name, pointer)?.slice.text;
 }
 
 describe("locateSlice", () => {
   it("slices the whole resource document for an empty pointer", () => {
     const text = sliceText("");
-    expect(text).toContain("kind: Run.Sequence");
+    expect(text).toContain("kind: Telo.Sequence");
     expect(text).toContain("invoke: !ref console");
     // The second document is a different resource and is not in the span.
     expect(text).not.toContain("JS.Script");
@@ -65,18 +65,18 @@ describe("locateSlice", () => {
   });
 
   it("returns nothing for a path the source does not write", () => {
-    expect(locateSlice(files(), "Run.Sequence", "main", "/steps/1/inputs")).toBeUndefined();
+    expect(locateSlice(files(), "Telo.Sequence", "main", "/steps/1/inputs")).toBeUndefined();
   });
 
   it("returns nothing for an unknown resource", () => {
-    expect(locateSlice(files(), "Run.Sequence", "absent", "")).toBeUndefined();
+    expect(locateSlice(files(), "Telo.Sequence", "absent", "")).toBeUndefined();
   });
 
   it("skips a file that failed to parse", () => {
     const broken: ModuleSourceFile[] = [
       { filePath: "/b.yaml", text: TEXT, documents: parseToAst(TEXT), parseError: "boom" },
     ];
-    expect(locateSlice(broken, "Run.Sequence", "main", "")).toBeUndefined();
+    expect(locateSlice(broken, "Telo.Sequence", "main", "")).toBeUndefined();
   });
 });
 
@@ -84,7 +84,7 @@ describe("positionInSlice / positionInFile", () => {
   // In TEXT, `invoke: !ref client` is line 6 (0-indexed) at column 4, and the
   // step slice at /steps/0 starts on line 4 at column 4 with a 4-space indent
   // stripped from its continuation lines.
-  const stepSlice = () => locateSlice(files(), "Run.Sequence", "main", "/steps/0")!;
+  const stepSlice = () => locateSlice(files(), "Telo.Sequence", "main", "/steps/0")!;
 
   it("shifts a continuation line by the stripped indent", () => {
     const { fileText, slice } = stepSlice();
@@ -109,19 +109,19 @@ describe("positionInSlice / positionInFile", () => {
   });
 
   it("maps a whole-document position one-to-one", () => {
-    const { fileText, slice } = locateSlice(files(), "Run.Sequence", "main", "")!;
+    const { fileText, slice } = locateSlice(files(), "Telo.Sequence", "main", "")!;
     expect(positionInSlice(fileText, slice, { line: 2, character: 6 })).toEqual({ line: 2, character: 6 });
   });
 });
 
 describe("spliceSlice", () => {
   it("round-trips an untouched slice byte for byte", () => {
-    const located = locateSlice(files(), "Run.Sequence", "main", "/steps/0")!;
+    const located = locateSlice(files(), "Telo.Sequence", "main", "/steps/0")!;
     expect(spliceSlice(located.fileText, located.slice, located.slice.text)).toBe(TEXT);
   });
 
   it("re-indents an edit to the node's own depth", () => {
-    const located = locateSlice(files(), "Run.Sequence", "main", "/steps/0/inputs")!;
+    const located = locateSlice(files(), "Telo.Sequence", "main", "/steps/0/inputs")!;
     const next = spliceSlice(
       located.fileText,
       located.slice,
@@ -134,7 +134,7 @@ describe("spliceSlice", () => {
   });
 
   it("leaves a blank line blank rather than indenting it", () => {
-    const located = locateSlice(files(), "Run.Sequence", "main", "/steps/0/inputs")!;
+    const located = locateSlice(files(), "Telo.Sequence", "main", "/steps/0/inputs")!;
     const next = spliceSlice(located.fileText, located.slice, "url: x\n\nmethod: POST");
     expect(next).toContain("      url: x\n\n      method: POST");
   });
@@ -143,6 +143,6 @@ describe("spliceSlice", () => {
     const located = locateSlice(files(), "JS.Script", "transform", "")!;
     const next = spliceSlice(located.fileText, located.slice, "kind: JS.Script\nmetadata:\n  name: renamed");
     expect(next).toContain("kind: JS.Script\nmetadata:\n  name: renamed");
-    expect(next).toContain("kind: Run.Sequence");
+    expect(next).toContain("kind: Telo.Sequence");
   });
 });

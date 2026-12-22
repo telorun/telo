@@ -11,7 +11,6 @@ metadata:
     token usage stays out of the agent's. A sequence of rules at the same slot
     defers a call, ending the run asking.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -26,7 +25,7 @@ metadata: { name: bankTools }
 tools:
   - name: transfer
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { amount: { type: integer } } }
@@ -40,7 +39,7 @@ tools:
     approval: !cel "arguments.amount > 100"
   - name: multiply
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: integer }, b: { type: integer } } }

@@ -2,12 +2,10 @@
 kind: Telo.Application
 metadata:
   name: InterpolateIntegerCallSite
-imports:
-  Run: ../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -16,7 +14,7 @@ steps:
     inputs:
       count: !interpolate "${{ 1 }}"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

@@ -9,7 +9,6 @@ metadata:
     A model that reports none leaves them absent — agent-stream-parts.yaml
     compares that usage whole.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -18,7 +17,7 @@ targets:
   - !ref streamed
   - !ref buffered
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: done
 ---

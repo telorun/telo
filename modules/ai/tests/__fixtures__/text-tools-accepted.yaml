@@ -4,9 +4,9 @@
 # is open or has pattern properties, every required one mapped.
 kind: Telo.Library
 metadata: { name: TextToolsAccepted }
-imports: { Ai: ../.., AiEcho: ./ai-echo.yaml, Run: ../../../run }
+imports: { Ai: ../.., AiEcho: ./ai-echo.yaml }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: summarize }
 value: { done: true }
 ---
@@ -14,7 +14,7 @@ kind: Ai.Tools
 metadata: { name: fileTools }
 tools:
   - name: apply_changes
-    tool: { kind: Run.Value, value: { wrote: true } }
+    tool: { kind: Telo.Value, value: { wrote: true } }
     parameters: { type: object, properties: { changes: { type: array } } }
   - tool: !ref summarize
     parameters: { type: object, properties: { text: { type: string } } }

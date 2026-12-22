@@ -12,7 +12,6 @@ metadata:
     call, values that hold reference slots.
 imports:
   Shape: ../../../kinds
-  Run: ../../../../../../../modules/run
 exports:
   resources: [probe]
 ---
@@ -24,7 +23,7 @@ tree:
   target: !interpolate "${{ inputs.prefix }}"
   children: !cel "[{'label': 'leaf', 'target': 'five'}]"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: probe
 steps:

@@ -10,7 +10,6 @@ metadata:
     received as the model's answer text — as a JSON body for the buffered kinds
     and, under a second mount, as an event stream for the streaming ones.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -56,12 +55,12 @@ metadata: { name: responsesStream }
 model: gpt-test
 request: !ref streamRequest
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---
 # One request for all four kinds: tools declared, and a choice not to use them.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: request }
 value:
   messages:

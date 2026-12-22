@@ -2,7 +2,6 @@
 # tagged branch's `x`, though the other branch's would take it.
 kind: Telo.Application
 metadata: { name: TagSelectedUnion, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - invoke: !ref holder
 ---
@@ -22,7 +21,7 @@ schema:
           required: [type]
           properties: { type: { const: name }, x: { type: string } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: out }
     value: !cel "self.cfg"
 invoke: !ref out

@@ -14,7 +14,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -89,7 +88,7 @@ schema: telo_pg_schema_boots
 version: !cel "module.version"
 tables: [!ref users, !ref sessions, !ref sessionEvents]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertTombstoned

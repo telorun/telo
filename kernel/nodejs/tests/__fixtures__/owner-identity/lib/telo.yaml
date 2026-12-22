@@ -1,7 +1,6 @@
 kind: Telo.Library
 metadata: { name: OwnerIdentityLib, version: 1.0.0 }
 exports: { kinds: [Boxed] }
-imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -23,7 +22,7 @@ schema:
 resources:
   # Two Boxed instances both spawn a child called `inner` — the collision the
   # owner identity must resolve.
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: inner }
     value:
       echoed: !cel "self.value"

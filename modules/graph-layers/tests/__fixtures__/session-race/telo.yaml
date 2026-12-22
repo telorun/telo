@@ -18,7 +18,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   GraphLayers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   top:
@@ -51,7 +50,7 @@ node: !ref person
 ---
 # 200 people the session updates (`u…`) and 200 it merges (`g…`), published in
 # `top`.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seedOwn }
 steps:
   - name: n
@@ -76,7 +75,7 @@ steps:
 # and merges the `g…` ones, each written from the layer's published statement.
 # An update of a node already deleted answers not found, the one refusal the
 # contract allows; anything else fails the process.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: writeInSession }
 steps:
   - name: open
@@ -123,7 +122,7 @@ steps:
     inputs: { draft: !cel "steps.open.result.draft.id" }
 ---
 # The other process deletes the same people outside any session meanwhile.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deleteOutside }
 steps:
   - name: n
@@ -142,7 +141,7 @@ steps:
 ---
 # After both: every delete took effect, and nothing the discarded draft wrote
 # is published.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deletedAreAbsent }
 steps:
   - name: seeded

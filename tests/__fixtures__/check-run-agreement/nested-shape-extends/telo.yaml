@@ -7,7 +7,6 @@ metadata:
   version: 1.0.0
 imports:
   Shapes: ./lib
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref main
@@ -43,13 +42,13 @@ schema:
       type: array
       items: !ref Item
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: page
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       outputType: !ref Page
       value:
         items: [ { id: 7, name: first, note: kept } ]

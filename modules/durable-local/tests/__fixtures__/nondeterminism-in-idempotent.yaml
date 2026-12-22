@@ -10,7 +10,6 @@ imports:
   Durable: ../../../durable
   Local: ../../
   Journal: ../../../durable-journal-file
-  Run: ../../../run
 variables:
   journalDir:
     env: DURABLE_PROBE_DIR
@@ -25,7 +24,7 @@ kind: Journal.Journal
 metadata: { name: journal }
 directory: !cel "variables.journalDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: upsert }
 value: {}
 ---

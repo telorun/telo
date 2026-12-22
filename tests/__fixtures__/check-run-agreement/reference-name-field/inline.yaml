@@ -9,12 +9,11 @@ requires:
   telo: ">=0.121.0"
 imports:
   Names: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

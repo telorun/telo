@@ -10,7 +10,6 @@ metadata:
   description: >-
     Fixture library whose two resources depend on each other, which the kernel
     refuses at boot and this library's own `telo check` reports.
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Link }
@@ -19,7 +18,7 @@ schema:
   type: object
   properties: { next: { x-telo-ref: { kind: Self.Link, use: dependency } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: ok }
+  - { kind: Telo.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Self.Link

@@ -2,12 +2,11 @@
 # JSON Pointer.
 kind: Telo.Library
 metadata: { name: OutputToFromMalformedLib }
-imports: { Run: ../../../../../modules/run }
 exports: { kinds: [Relay] }
 ---
 kind: Telo.Definition
 metadata: { name: Relay, description: A relay handing part of its source's answer to its target. }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   properties:

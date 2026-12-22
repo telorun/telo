@@ -5,7 +5,6 @@ metadata:
   name: DeclaredIntegerSharedForwardedFirst
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
   Forwarded:
     source: ./shared
@@ -18,7 +17,7 @@ variables:
 targets:
   - !ref test
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: cells

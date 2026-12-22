@@ -49,7 +49,7 @@ steps:
 outputs:
   value: !cel "item"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: total
 inputType:
@@ -61,7 +61,7 @@ inputType:
 value:
   count: !cel "size(inputs.results)"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

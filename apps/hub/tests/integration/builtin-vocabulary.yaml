@@ -197,7 +197,7 @@ routes:
           properties: { input: { type: array, items: { type: string } } }
           required: [input]
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -216,12 +216,12 @@ routes:
       path: /fixture-bucket/*
       method: PUT
       schema: { body: { x-telo-type: { name: Telo.Stream } } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200 }
   - request: { path: /fixture-bucket/oci/example.test/telo/0.119.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/builtins-0.119.0.yaml
     returns:
       - status: 200
@@ -230,7 +230,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/telo/0.118.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/builtins-0.118.0.yaml
     returns:
       - status: 200
@@ -239,7 +239,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/vocab-user/1.0.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/vocab-user.yaml
     returns:
       - status: 200

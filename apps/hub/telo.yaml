@@ -55,7 +55,6 @@ imports:
   Http: ../../modules/http-server
   Sql: ../../modules/sql
   Postgres: ../../modules/postgres
-  Run: ../../modules/run
   Shell: ../../modules/shell
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
   Mcp: ../../modules/mcp-server
@@ -318,7 +317,7 @@ schema:
   required: [token]
   properties: { token: { type: string, x-telo-eval: compile } }
 resources:
-  - { kind: Run.Value, metadata: { name: nothing }, value: {} }
+  - { kind: Telo.Value, metadata: { name: nothing }, value: {} }
 invoke: !ref nothing
 result:
   headers: !cel "self.token == '' ? {} : {'authorization': 'Bearer ' + self.token}"
@@ -1168,7 +1167,7 @@ routes:
               error: !cel "result.error"
 
   - request: { path: /health, method: GET }
-    handler: { kind: Run.Value, value: { status: ok } }
+    handler: { kind: Telo.Value, value: { status: ok } }
     returns:
       - status: 200
         content:
@@ -1197,7 +1196,7 @@ entries:
       `entry: application` a runnable application — never written in
       `imports:`, run by pinned ref or stood up with `App.Instance`, with the
       inputs it asks for under `application`. A member a hit does not carry is
-      empty: no `extends` means it extends nothing, no `instances` that no
+      empty: no `extends` means its parent is its `role`, or it has none, no `instances` that no
       ready-made instance exists, no `runtimes` that any kernel loads it. A
       module with `builtin: true` is the built-in vocabulary: write its kinds
       as `Telo.<name>` with no import (its hits state no `runtimes`). A hit
@@ -1834,7 +1833,7 @@ tools:
           ui-react modules: pages, tables, forms, actions, filters, surfaces and
           themes, wired to the routes they call. Read before writing any screen.
         argumentsSchema: { type: object, properties: {}, additionalProperties: false }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         inputs: {}
         result:
           content:
@@ -1846,7 +1845,7 @@ tools:
           it and clean up, so the test runs alone, in a suite and in a runner
           session. Read before writing a test that needs one.
         argumentsSchema: { type: object, properties: {}, additionalProperties: false }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         inputs: {}
         result:
           content:
@@ -1858,7 +1857,7 @@ tools:
           borrowed from the importer, variables, lifecycle, naming, descriptions
           and tests. Read before writing a Telo.Library.
         argumentsSchema: { type: object, properties: {}, additionalProperties: false }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         inputs: {}
         result:
           content:

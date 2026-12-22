@@ -1,7 +1,6 @@
 kind: Telo.Library
 metadata: { name: ProviderTemplateRawLib, version: 1.0.0 }
 exports: { kinds: [RawProvider] }
-imports: { Run: ../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -16,7 +15,7 @@ schema:
   additionalProperties: true
   properties: { value: { type: string } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: source }
     value:
       raw: !cel "self.value"

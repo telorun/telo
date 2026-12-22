@@ -9,7 +9,6 @@ metadata:
   description: >-
     Fixture library whose sequence step invokes a callable resource, which is
     not an executable.
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [flow] }
 ---
 kind: Telo.Definition
@@ -25,7 +24,7 @@ controllers: [pkg:telo/local/js?path=./sign.mjs#sign]
 kind: Self.Sign
 metadata: { name: sign }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: flow }
 steps:
   - name: signed

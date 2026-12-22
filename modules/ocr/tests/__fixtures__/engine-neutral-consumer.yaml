@@ -6,14 +6,13 @@ metadata:
   version: 1.0.0
 imports:
   Ocr: ../..
-  Run: ../../../run
 resources:
   recognizer: { kind: Ocr.Recognizer }
 exports:
   resources:
     - wordsInRegion
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: wordsInRegion }
 inputType:
   kind: Telo.JsonSchema

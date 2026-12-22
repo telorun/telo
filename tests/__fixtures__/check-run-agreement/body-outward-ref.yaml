@@ -8,11 +8,11 @@
 # Checks clean AND runs.
 kind: Telo.Application
 metadata: { name: BodyOutwardRef, version: 1.0.0 }
-imports: { Run: ../../../modules/run, Http: ../../../modules/http-client }
+imports: { Http: ../../../modules/http-client }
 targets:
   - !ref wrapper
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: shared }
 value: reached-from-a-body
 ---
@@ -26,7 +26,7 @@ extends: Telo.Task
 schema: { type: object }
 resources:
   # The STEP site — what used to fail at boot.
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - name: outward

@@ -7,7 +7,6 @@ metadata:
     plain encoding — a timestamp as RFC 3339 `Z` text, a duration as seconds —
     never type-tagged. A local server echoes the body back exactly as it arrived.
 imports:
-  Run: ../modules/run
   Server: ../modules/http-server
   Http: ../modules/http-client
   Assert: ../modules/assert
@@ -22,7 +21,7 @@ routes:
       path: /echo
       method: POST
       schema: { body: { type: object, additionalProperties: true } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content:

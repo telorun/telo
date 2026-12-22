@@ -3,14 +3,12 @@ metadata:
   name: RefusedDurations
   version: 1.0.0
   description: Durations no runtime reads — a fraction of a millisecond, an integer past the range, a digit-only string.
-imports:
-  Run: ../../../../modules/run
 ---
 kind: Telo.Definition
 metadata:
   name: Span
   description: Reads back the duration it is configured with.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [lasts]

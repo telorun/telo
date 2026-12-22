@@ -1,0 +1,51 @@
+kind: Telo.Application
+metadata:
+  name: ExtendsUnknownAccess
+  version: 1.0.0
+imports:
+  JavaScript: ../../../modules/javascript
+targets:
+  - !ref t
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Base
+schema:
+  type: object
+  required: [ id ]
+  properties:
+    id: { type: string }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Child
+extends: Base
+schema:
+  type: object
+  required: [ name ]
+  additionalProperties: false
+  properties:
+    name: { type: string }
+---
+kind: JavaScript.Script
+metadata:
+  name: make
+outputType: !ref Child
+code: |
+  function main() { return { id: "x", name: "y" } }
+---
+# Accessing a field neither own nor inherited must still be caught — merging
+# `extends` must not turn the strict child into an open object.
+kind: Telo.Sequence
+metadata:
+  name: t
+steps:
+  - name: m
+    invoke: !ref make
+  - name: use
+    inputs:
+      a: !cel "steps.m.result.bogus"
+    invoke:
+      kind: JavaScript.Script
+      code: |
+        function main(input) { return input }

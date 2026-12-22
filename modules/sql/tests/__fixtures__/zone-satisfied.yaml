@@ -6,7 +6,7 @@
 # the same `appDb`.
 #
 # This fixture existing at all depends on `steps:` accepting a Telo.Executable:
-# before the widening a Run.Sequence was rejected there, and the only shape the
+# before the widening a Telo.Sequence was rejected there, and the only shape the
 # narrower constraint allowed cycles against the statement's own ref.
 kind: Telo.Application
 metadata:
@@ -15,7 +15,6 @@ metadata:
 imports:
   Sql: ../../
   SQLite: ../../../sqlite
-  Run: ../../../run
 targets:
   - invoke: !ref accountTx
 ---
@@ -30,7 +29,7 @@ metadata:
 connection: !ref appDb
 steps: !ref accountWrites
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: accountWrites
 steps:

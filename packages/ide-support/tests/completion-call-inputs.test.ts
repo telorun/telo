@@ -44,9 +44,9 @@ const SEQUENCE: ResourceDefinition = {
 } as unknown as ResourceDefinition;
 
 /** The handler narrows the contract on its OWN manifest, which is the common
- *  shape for a `Run.Sequence` used as a route handler. */
+ *  shape for a `Telo.Sequence` used as a route handler. */
 const HANDLER: ResourceManifest = {
-  kind: "Run.Sequence",
+  kind: "Telo.Sequence",
   metadata: { name: "chatStart", module: "test-app" },
   inputType: {
     kind: "Telo.JsonSchema",
@@ -67,7 +67,7 @@ const ROUTES: ResourceManifest = {
   metadata: { name: "api", module: "test-app" },
   routes: [
     {
-      handler: { kind: "Run.Sequence", name: "chatStart" },
+      handler: { kind: "Telo.Sequence", name: "chatStart" },
       inputs: {},
     },
   ],

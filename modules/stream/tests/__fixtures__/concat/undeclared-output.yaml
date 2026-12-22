@@ -5,11 +5,10 @@ metadata:
   name: ConcatUndeclaredOutput
 imports:
   Stream: ../../..
-  Run: ../../../../run
 targets:
   - !ref drain
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: drain }
 steps:
   - name: joined
@@ -17,7 +16,7 @@ steps:
       kind: Stream.Concat
       sources:
         - invoke:
-            kind: Run.Sequence
+            kind: Telo.Sequence
             steps:
               - name: nothing
                 value: !cel "0"

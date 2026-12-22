@@ -5,7 +5,6 @@
 # consumer.
 kind: Telo.Library
 metadata: { name: StandInBranchDefault }
-imports: { Run: ../../../../../modules/run }
 variables: { seconds: { type: string } }
 exports: { resources: [thing] }
 ---
@@ -27,7 +26,7 @@ schema:
         - { type: integer }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.retry"
 ---

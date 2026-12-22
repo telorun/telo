@@ -289,7 +289,6 @@ Because it is a plain `Telo.Operation`, it composes anywhere an operation is acc
 
 **When not to use it.** `value` is pure CEL, which already covers `parseJson`, `base64Encode`, `sha256`, `uuidv7`, `nowIso`, `regexGroups`, `sum`, `sort`, `flatten` and more. Branching is `Run.Choice`, mapping is `Run.Projection`, aggregation lives in the `collection` module. What is left for a dedicated resource kind is a Node.js API the kernel does not expose: `fetch`, `Buffer`, streams, a native library.
 
-`Run.Value` is the deprecated twin: it behaves identically and reports `DEPRECATED_KIND` naming `Telo.Value`. `Telo.Value`'s schema is closed, unlike `Run.Value`'s: an undeclared key is refused, so switching a `Run.Value` that carries a stray key means removing that key.
 
 ## Naming intermediate values
 

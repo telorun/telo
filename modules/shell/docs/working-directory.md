@@ -26,7 +26,7 @@ kind: Shell.LocalHost
 metadata: { name: repos }
 cwd: /srv/repos
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: testService }
 steps:
   - name: run

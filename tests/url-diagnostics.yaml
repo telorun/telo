@@ -96,7 +96,7 @@ metadata: { name: computedCall }
 source: ./__fixtures__/url/diagnostics/computed-call.yaml
 expect:
   errors: []
-  runFails: "Run.Sequence/hostOf: inputs do not satisfy the declared inputType: /url: ERR_URL_INVALID: not a Telo.Url — its scheme must be one of postgres, postgresql"
+  runFails: "Telo.Sequence/hostOf: inputs do not satisfy the declared inputType: /url: ERR_URL_INVALID: not a Telo.Url — its scheme must be one of postgres, postgresql"
 ---
 kind: Assert.Manifest
 metadata: { name: sites }

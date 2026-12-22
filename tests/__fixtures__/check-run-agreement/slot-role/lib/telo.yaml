@@ -1,12 +1,11 @@
 # A slot admitting a task while declaring what the holder passes it.
 kind: Telo.Library
 metadata: { name: SlotRoleLib }
-imports: { Run: ../../../../../modules/run }
 exports: { kinds: [Caller] }
 ---
 kind: Telo.Definition
 metadata: { name: Caller, description: Calls its source with the time. }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   properties:

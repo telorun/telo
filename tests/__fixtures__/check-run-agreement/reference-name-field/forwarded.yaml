@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
 imports:
   Names: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref main
@@ -18,7 +17,7 @@ metadata:
   name: square
 name: plaza
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

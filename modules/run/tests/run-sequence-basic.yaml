@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceBasic, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testInvokeStep
   - !ref expectEvents
@@ -11,7 +11,7 @@ steps:
   - name: addNumbers
     inputs: { a: 5, b: 3 }
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: number }, b: { type: number } } }
@@ -30,5 +30,5 @@ filter:
   - { type: "*" }
 expect:
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { sum: 8 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { sum: 8 } }
   - { event: "*.Invoked", payload: { ref: { kind: Assert.Schema }, outputs: true } }

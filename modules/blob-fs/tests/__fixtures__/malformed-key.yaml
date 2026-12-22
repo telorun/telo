@@ -8,7 +8,6 @@ metadata:
 imports:
   Blob: ../../../blob
   BlobFs: ../../
-  Run: ../../../run
 variables:
   root:
     env: BLOB_FS_FIXTURE_ROOT
@@ -30,7 +29,7 @@ kind: Blob.Put
 metadata: { name: put }
 store: !ref store
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: malformed }
 steps:
   - name: parentSegment

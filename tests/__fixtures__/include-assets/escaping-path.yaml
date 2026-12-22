@@ -8,12 +8,11 @@ metadata:
     ask a filesystem where the path lands. A path that climbs above the module
     root names a file the artifact could never carry.
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 targets:
   - !ref escape
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: escape }
 steps:
   - name: read

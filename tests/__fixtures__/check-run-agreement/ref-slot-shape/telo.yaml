@@ -9,13 +9,12 @@ metadata:
   version: 1.0.0
 imports:
   Shape: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref regional
   - !ref main
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: five
 value: 5
@@ -28,7 +27,7 @@ tree:
   target: !ref five
   children:
     - label: !cel "inputs.prefix + '-leaf'"
-      target: { kind: Run.Value, value: 8 }
+      target: { kind: Telo.Value, value: 8 }
 ---
 kind: Shape.ViaRegionShape
 metadata:
@@ -40,9 +39,9 @@ tree:
   target: !ref five
   children:
     - label: !cel "request.prefix + '-leaf'"
-      target: { kind: Run.Value, value: 9 }
+      target: { kind: Telo.Value, value: 9 }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -56,13 +55,13 @@ steps:
           - label: middle
             children:
               - label: leaf
-                target: { kind: Run.Value, value: 6 }
+                target: { kind: Telo.Value, value: 6 }
   - name: viaAlias
     invoke:
       kind: Shape.ViaAliasShape
       tree:
         label: root
-        target: { kind: Run.Value, value: 7 }
+        target: { kind: Telo.Value, value: 7 }
         children:
           - label: middle
             children:

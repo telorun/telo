@@ -8,7 +8,6 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 exports:
   resources: [agent]
 ---
@@ -17,12 +16,12 @@ metadata: { name: diskTools }
 tools:
   - name: read
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       value: { read: true }
     parameters: { type: object }
   - name: wipe
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       value: { wiped: true }
     parameters: { type: object }
 ---

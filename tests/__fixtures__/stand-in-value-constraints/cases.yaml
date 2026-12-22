@@ -11,7 +11,7 @@ schema:
     id: { type: string, format: uuid }
     code: { type: string, pattern: "^[A-Z]{3}$" }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consume }
 inputType:
   kind: Telo.JsonSchema
@@ -38,7 +38,7 @@ metadata: { name: Count }
 schema: { type: integer }
 ---
 # Unions whose branches are all references, and a list of distinct items.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consumeUnions }
 inputType:
   kind: Telo.JsonSchema
@@ -58,7 +58,7 @@ inputType:
     $defs: { Seconds: { type: string, pattern: "^\\d+s$" }, Count: { type: integer } }
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consumeRow }
 inputType:
   kind: Telo.JsonSchema
@@ -70,7 +70,7 @@ inputType:
       row: !ref Row
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consumeRowMap }
 inputType: !ref Row
 value: { ok: true }
@@ -108,7 +108,7 @@ tags:
   - !cel "'a-' + variables.word"
   - !cel "'b-' + variables.word"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: standIns }
 steps:
   - name: callSite

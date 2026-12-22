@@ -4,7 +4,7 @@ steps:
   - name: multiply
     inputs: { x: 7, y: 6 }
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { x: { type: number }, y: { type: number } } }

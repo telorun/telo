@@ -7,15 +7,14 @@ metadata:
     runnable test; loaded by tests/static-checks.yaml.
 imports:
   Blob: ../../../blob
-  Run: ../../../run
 targets:
   - !ref read
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: notAStore }
 value: {}
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: read }
 steps:
   - name: head

@@ -62,7 +62,7 @@ const apiDef: ResourceManifest = {
 } as unknown as ResourceManifest;
 
 /** A composer whose `with:` field declares scoped resources, mirroring
- *  `Run.Sequence` — including the detail that `x-telo-scope` names the
+ *  `Telo.Sequence` — including the detail that `x-telo-scope` names the
  *  VISIBILITY regions (`/steps`), never the declaring field (`with`). */
 const seqDef: ResourceManifest = {
   kind: "Telo.Definition",

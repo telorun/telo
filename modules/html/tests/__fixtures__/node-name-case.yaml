@@ -7,11 +7,10 @@ metadata:
   name: HtmlNodeNameCase
 imports:
   Html: ../../
-  Run: ../../../run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: render

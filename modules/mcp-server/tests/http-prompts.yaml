@@ -9,7 +9,6 @@ metadata:
     in a message as standard base64, maps a thrown code through `catches:`, and advertises the prompts capability without the
     resources one.
 imports:
-  Run: ../../run
   Mcp: ../
   Http: ../../http-server
   HttpClient: ../../http-client
@@ -28,7 +27,7 @@ inputs:
     accept: application/json, text/event-stream
   responseType: text
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: renderReview }
 inputType:
   kind: Telo.JsonSchema
@@ -39,7 +38,7 @@ inputType:
 value:
   text: !cel "'Review this ' + inputs.language + ' code for ' + inputs.focus + '.'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: renderPixel }
 value:
   data: !cel "b'\\xff\\xfe'"

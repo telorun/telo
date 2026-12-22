@@ -9,7 +9,7 @@ metadata:
     means the same thing wherever a manifest names a target. It did not always:
     the shape was hand-restated per composer, and the boot copy never grew
     `retry:` — so this manifest was a schema error one line away from working
-    inside a `Run.Sequence`, for no reason anyone decided about boot.
+    inside a `Telo.Sequence`, for no reason anyone decided about boot.
 imports: { JS: ../../javascript, Assert: ../../assert }
 targets:
   # Fails twice, then succeeds — `attempt: 3` is the assertion that the boot

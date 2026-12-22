@@ -3,7 +3,6 @@ metadata:
   name: ApplicationEnvVariablesTest
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 variables:
   port:
@@ -22,7 +21,7 @@ secrets:
 targets:
   - !ref testApplicationEnv
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: testApplicationEnv
 steps:

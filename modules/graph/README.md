@@ -49,7 +49,7 @@ hops:
     minHops: 2
     maxHops: 2
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: demo }
 steps:
   - name: add

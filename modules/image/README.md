@@ -57,7 +57,6 @@ kind: Telo.Application
 metadata: { name: box-preview, version: 1.0.0 }
 imports:
   Image: oci://ghcr.io/telorun/image@0.4.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref MarkFields ]
 ---
 kind: Image.Overlay
@@ -66,7 +65,7 @@ stroke: { color: "#FF3B30", width: 3 }
 label: { color: "#FFFFFF", placement: top-left }
 ---
 # Draw the model's proposed fields onto a rendered page.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: MarkFields }
 inputs:
   page: {}                      # the rendered image's bytes

@@ -15,7 +15,6 @@ metadata:
     catches the rejection and frames it. That is what keeps a streaming client
     working: without it the client sees 200, some frames, and then silence.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Http: ../../http-server
@@ -31,7 +30,7 @@ kind: AiEcho.EchoModelStream
 metadata: { name: echo }
 emitToolCall: { name: ghost, arguments: {} }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: multiplier }
 inputType:
   kind: Telo.JsonSchema

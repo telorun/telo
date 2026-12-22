@@ -5,7 +5,6 @@
 # included, so this one is refused before any kernel reaches it.
 kind: Telo.Application
 metadata: { name: RefusedTemplateApp, version: 1.0.0 }
-imports: { Run: ../../../modules/run }
 targets:
   - invoke: !ref fixedStamp
 ---
@@ -16,7 +15,7 @@ metadata:
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: inner }
     inputType:
       kind: Telo.JsonSchema

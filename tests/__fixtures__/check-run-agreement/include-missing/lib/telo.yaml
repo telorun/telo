@@ -3,10 +3,8 @@ kind: Telo.Library
 metadata:
   name: IncludeMissingLib
   version: 1.0.0
-imports:
-  Run: ../../../../../modules/run
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: prompt
 steps:

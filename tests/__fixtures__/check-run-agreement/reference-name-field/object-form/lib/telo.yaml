@@ -10,22 +10,21 @@ metadata:
     Fixture library whose sequence invokes a value written as the legacy
     object form of a reference.
 imports:
-  Run: ../../../../../../modules/run
   Assert: ../../../../../../modules/assert
 exports:
   resources: [main]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: greeting
 value: hello
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: greet
-    invoke: { kind: Run.Value, name: greeting }
+    invoke: { kind: Telo.Value, name: greeting }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

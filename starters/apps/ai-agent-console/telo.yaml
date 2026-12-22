@@ -31,7 +31,6 @@ imports:
   OpenAI: ../../../modules/openai
   Http: ../../../modules/http-client
   Console: ../../../modules/console
-  Run: ../../../modules/run
   SQLite: ../../../modules/sqlite
 targets:
   - !ref initSchema
@@ -129,7 +128,7 @@ tools:
     result: !cel "result.body"
   # A tool need not reach the network: any invocable will do.
   - tool:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         utc: !cel "isoIn(clock.now, 'UTC')"
     name: current_time

@@ -12,7 +12,7 @@ metadata:
     A round-trip through this module's own encoder is asserted separately, and
     proves something weaker — that the two agree — so it cannot stand in for the
     cases above.
-imports: { Run: ../../run, Sse: ../, Stream: ../../stream, Assert: ../../assert }
+imports: { Sse: ../, Stream: ../../stream, Assert: ../../assert }
 targets:
   - !ref test
 ---
@@ -86,7 +86,7 @@ steps:
   - name: notAStream
     try:
       - name: notAStreamValue
-        invoke: { kind: Run.Value, value: { text: not a stream } }
+        invoke: { kind: Telo.Value, value: { text: not a stream } }
       - name: call
         inputs:
           input: !cel "steps.notAStreamValue.result.text"

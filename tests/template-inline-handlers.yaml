@@ -7,7 +7,6 @@ metadata:
     sequence whose steps read each other — are created with the rest of the
     body and answer requests.
 imports:
-  Run: ../modules/run
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
@@ -27,7 +26,7 @@ resources:
     metadata: { name: api }
     routes:
       - request: { path: /ping, method: GET }
-        handler: { kind: Run.Value, value: { pong: true } }
+        handler: { kind: Telo.Value, value: { pong: true } }
         returns:
           - status: 200
             content:

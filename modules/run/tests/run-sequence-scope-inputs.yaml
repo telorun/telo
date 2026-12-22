@@ -3,15 +3,15 @@ metadata:
   name: RunSequenceScopeInputs
   version: 1.0.0
   description: |
-    Run.Sequence opens its `with:` scope with the inputs of the call that opened
+    Telo.Sequence opens its `with:` scope with the inputs of the call that opened
     it — its contract applied to `{}` when started by `run()` — so a member's
     creation-time field reads them.
-imports: { Run: ../, Http: ../../http-client, Assert: ../../assert }
+imports: { Http: ../../http-client, Assert: ../../assert }
 targets:
   - !ref bootRun
   - !ref invokeIt
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: bootRun }
 inputType:
   kind: Telo.JsonSchema
@@ -32,7 +32,7 @@ steps:
       actual: { step: !cel "inputs.greeting", scope: !cel "steps.sign.result.headers['x-api-key']" }
       expected: { step: hi, scope: hi }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: signed }
 inputType:
   kind: Telo.JsonSchema

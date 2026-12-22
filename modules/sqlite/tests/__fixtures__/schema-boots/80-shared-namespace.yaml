@@ -18,7 +18,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: SCHEMA_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/schema-boots.db }
@@ -47,7 +46,7 @@ tables: [!ref notes]
 # rather than incidental: were `users` tombstoned here, it would be dropped.
 reclaim: { afterVersions: 1, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertNothingTombstoned

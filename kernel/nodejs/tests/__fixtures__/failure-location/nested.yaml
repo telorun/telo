@@ -3,15 +3,14 @@ kind: Telo.Application
 metadata: { name: FailureNested }
 imports:
   Assert: ../../../../../modules/assert
-  Run: ../../../../../modules/run
 targets: [!ref outer]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outer }
 steps:
   - name: inner
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: counted
           value: 2

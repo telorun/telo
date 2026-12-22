@@ -7,11 +7,10 @@ metadata:
     loaded by tests/write-max-bytes-rejects-negative.yaml.
 imports:
   Fs: ../../
-  Run: ../../../run
 targets:
   - !ref writeBounded
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: writeBounded }
 steps:
   - name: write

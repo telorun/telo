@@ -6,7 +6,7 @@ The `Encoder` and `Decoder` abstracts — operation contracts that every concret
 
 - **Transport-neutral** — write once against `Codec.Encoder` / `Codec.Decoder`; swap the backing format at the import boundary without touching consumer manifests.
 - **Stream-first** — both abstracts operate on `AsyncIterable<Uint8Array>` (encoder output) and `AsyncIterable<T>` (decoder output), so memory stays bounded for large payloads.
-- **Composes with `Run.Sequence`** — codec invocations slot into pipelines like any other step.
+- **Composes with `Telo.Sequence`** — codec invocations slot into pipelines like any other step.
 
 ## Kinds (abstracts)
 

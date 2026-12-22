@@ -3,7 +3,6 @@ metadata:
   name: ApplicationEnvObjectArrayTest
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 variables:
   tls:
@@ -24,7 +23,7 @@ variables:
 targets:
   - !ref testApplicationEnvObjectArray
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: testApplicationEnvObjectArray
 steps:

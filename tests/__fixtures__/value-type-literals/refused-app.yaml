@@ -3,12 +3,11 @@ metadata:
   name: RefusedStampApp
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Stamps: ./refused-lib
 targets:
   - !ref show
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: show
 steps:

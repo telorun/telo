@@ -9,7 +9,6 @@
 # present the target checks are switched off, and the miss surfaces only at run.
 kind: Telo.Application
 metadata: { name: DispatchObjectForm }
-imports: { Run: ../../../modules/run }
 targets:
   - invoke: !ref op
 ---
@@ -18,11 +17,11 @@ metadata: { name: Op }
 extends: Telo.Operation
 schema: { type: object, properties: { name: { type: string } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: !cel "self.name + '-real'"
     value: ok
-invoke: { kind: Run.Value, name: literally-not-declared }
+invoke: { kind: Telo.Value, name: literally-not-declared }
 ---
 kind: Self.Op
 metadata: { name: op }

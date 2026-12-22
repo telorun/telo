@@ -15,7 +15,6 @@ metadata:
     slot (validation), the JSON encoding (including a value beyond 2^53 that a
     double could not carry), and `Assert.Equals` against an integer literal.
 imports:
-  Run: ../modules/run
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
@@ -26,7 +25,7 @@ targets:
 kind: Telo.Sequence
 metadata: { name: verifyIntegersCrossJson }
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: countItems }
     inputType:
       kind: Telo.JsonSchema

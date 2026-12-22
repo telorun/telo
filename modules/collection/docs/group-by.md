@@ -2,7 +2,7 @@
 
 Partitions a collection by a CEL key tuple and reduces each group into an output row. It exists to cover the one aggregation that pure CEL cannot express — folding N records into M groups. The per-group reductions stay CEL, so the whole rollup is declarative, type-checked, and visually editable.
 
-A `Telo.Operation` — invoke it from a `Run.Sequence` step or a boot target; it returns `{ rows }`.
+A `Telo.Operation` — invoke it from a `Telo.Sequence` step or a boot target; it returns `{ rows }`.
 
 ## Fields
 

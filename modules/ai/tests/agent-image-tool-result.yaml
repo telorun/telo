@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: AgentImageToolResultTest, version: 1.0.0 }
-imports: { Run: ../../run, Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref testImageToolResult
 ---
@@ -14,7 +14,7 @@ emitToolCall: { name: snapshot, arguments: {} }
 # part with base64 bytes) instead of a plain value — the shape Image.Overlay /
 # Pdf.Rasterizer tool results take in the form-agent workflow. A constant value, so
 # `value` is a plain literal with no `inputs` and no CEL.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: snapshot }
 value:
   - { type: text, text: page rendered }

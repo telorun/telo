@@ -6,7 +6,6 @@ metadata:
 imports:
   Queue: ../../..
   Fixture: ../kinds
-  Run: ../../../../run
 ---
 kind: Fixture.PlainQueue
 metadata: { name: orders }
@@ -18,13 +17,13 @@ messageType:
     properties:
       orderId: { type: string }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handle }
 steps:
   - name: done
     value: true
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: park }
 inputType:
   kind: Telo.JsonSchema

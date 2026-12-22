@@ -26,7 +26,7 @@ function inMemorySource(files: Record<string, string>): ManifestSource {
 }
 
 const PARTIAL = [
-  "kind: Run.Value",
+  "kind: Telo.Value",
   "metadata:",
   "  name: label",
   "value: !cel \"Billing.format(1)\"",

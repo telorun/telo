@@ -5,14 +5,13 @@
 # flag2 does, and right where neither does.
 kind: Telo.Application
 metadata: { name: StepUnionChoice }
-imports: { Run: ../../../modules/run }
 variables:
   flag1: { env: FLAG_1, type: boolean, default: false }
   flag2: { env: FLAG_2, type: boolean, default: false }
 targets:
   - !ref main
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: target }
 value: 1
 ---

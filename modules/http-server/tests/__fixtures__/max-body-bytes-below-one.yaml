@@ -4,7 +4,6 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # A body limit is an integer of at least 1, on the server and on a route:
 # there is no value that switches it off.
@@ -14,7 +13,7 @@ routes:
   - request: { path: /x, method: POST }
     maxBodyBytes: 0
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: { ok: true }
     returns:
       - status: 200

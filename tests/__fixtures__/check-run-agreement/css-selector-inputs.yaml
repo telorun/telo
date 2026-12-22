@@ -2,7 +2,6 @@
 # against the invoked kind's `inputType`…
 kind: Telo.Application
 metadata: { name: CssSelectorInputs }
-imports: { Run: ../../../modules/run }
 targets:
   - !ref main
 ---
@@ -15,9 +14,9 @@ inputType:
   properties: { selector: { type: string, format: css-selector } }
 invoke: !ref echo
 resources:
-  - { kind: Run.Value, metadata: { name: echo }, value: matched }
+  - { kind: Telo.Value, metadata: { name: echo }, value: matched }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - { name: match, invoke: { kind: Self.Match }, inputs: { selector: "p::before" } }

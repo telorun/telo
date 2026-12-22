@@ -9,7 +9,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -34,7 +33,7 @@ access:
 ---
 # The suite must start from nothing, or a previous run's ledger would decide what
 # this one plans.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: reset }
 steps:
   - name: drop
@@ -64,7 +63,7 @@ enums: [!ref messageRole]
 tables: [!ref messages]
 reclaim: { afterVersions: 2, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: readType

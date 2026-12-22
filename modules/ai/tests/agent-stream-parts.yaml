@@ -12,7 +12,6 @@ metadata:
     call's argument deltas are forwarded ahead of it under the call's own id, and
     a concluding call's are withheld with the call.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -23,7 +22,7 @@ targets:
   - !ref argumentDeltas
   - !ref concludingCallDeltas
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: multiplier }
 inputType:
   kind: Telo.JsonSchema

@@ -4,7 +4,6 @@ metadata:
   name: ComputedType
 imports:
   Html: ../../
-  Run: ../../../run
 variables:
   kind:
     env: COMPUTED_TYPE_KIND
@@ -13,7 +12,7 @@ variables:
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: parse

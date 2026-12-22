@@ -5,7 +5,6 @@ metadata:
   description: Reads a field its need type does not declare, and an optional need unguarded.
 imports:
   Fx: ../types
-  Run: ../../../../modules/run
 needs:
   databaseAccess:
     kind: Fx.DatabaseAccess
@@ -13,12 +12,12 @@ needs:
     kind: Fx.DatabaseAccess
     optional: true
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: undeclaredField }
 value:
   host: !cel "resources.databaseAccess.host"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unguardedOptional }
 value:
   url: !cel "resources.cache.url"

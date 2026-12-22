@@ -2,12 +2,10 @@ kind: Telo.Library
 metadata:
   name: NullableAccessFixture
   version: 1.0.0
-imports:
-  Run: ../..
 ---
 # error is nullable inside finally (null on the success path). Accessing
 # error.code without a null-guard must be flagged → CEL_NULLABLE_ACCESS.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: unguardedFinally
 steps:
@@ -15,7 +13,7 @@ steps:
     try:
       - name: work
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           value: 1
     finally:
       - name: cleanup

@@ -27,7 +27,7 @@ describe("a Telo.Url built at dispatch", () => {
     const before = [...root.secretValues];
 
     for (let i = 0; i < 1000; i++) {
-      const result = (await kernel.invoke("Run.Sequence.hostOf", {
+      const result = (await kernel.invoke("Telo.Sequence.hostOf", {
         url: `postgres://app:pw-${i}@db-${i}.internal/orders`,
       })) as { host: string };
       expect(result.host).toBe(`db-${i}.internal`);
@@ -44,8 +44,8 @@ describe("a Telo.Url built at dispatch", () => {
       payloads.push(event.payload as Record<string, unknown>);
     });
 
-    await kernel.invoke("Run.Sequence.hostOf", { url: "postgres://app:tr4ce-pw@db.internal/orders" });
-    await kernel.invoke("Run.Sequence.hostOf", { url: "postgres://app@db.internal/orders" });
+    await kernel.invoke("Telo.Sequence.hostOf", { url: "postgres://app:tr4ce-pw@db.internal/orders" });
+    await kernel.invoke("Telo.Sequence.hostOf", { url: "postgres://app@db.internal/orders" });
     await kernel.teardown();
 
     expect(payloads.map((payload) => (payload.inputs as { url: unknown }).url)).toEqual([

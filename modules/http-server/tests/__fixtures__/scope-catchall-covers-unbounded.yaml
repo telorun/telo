@@ -4,11 +4,10 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # The thrown code is computed rather than written, so the union cannot be
 # enumerated and a catch-all is mandatory somewhere on the ladder.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: throwsComputedCode }
 steps:
   - name: raise

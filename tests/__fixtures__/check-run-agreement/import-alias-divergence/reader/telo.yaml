@@ -3,11 +3,10 @@ metadata:
   name: Reader
 imports:
   Source: ../right
-  Run: ../../../../../modules/run
 exports:
   resources: [read]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: read
 steps:

@@ -10,7 +10,6 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 exports:
   resources: [callWithoutContext]
 ---
@@ -35,12 +34,12 @@ resolver:
       properties:
         conversationId: { type: string }
   invoke:
-    kind: Run.Value
+    kind: Telo.Value
     value: { body: "" }
   inputs: {}
   result: !cel "{'type': 'text', 'text': result.body}"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callWithoutContext }
 steps:
   - name: call

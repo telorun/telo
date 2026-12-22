@@ -111,7 +111,7 @@ store: !ref team
 Stage in a draft, publish it as one revision, then read what the layer has published since a known number:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: addPerson }
 steps:
   - name: open
@@ -140,7 +140,7 @@ steps:
 Build `team` on `shared`, label a revision of `shared`, and later take it:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: buildOnShared }
 steps:
   - name: pin

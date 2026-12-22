@@ -1,0 +1,266 @@
+# The crawler, run by telo.yaml in the background: it holds the handlers and the
+# declared site, and crawls every site of the store when it is due.
+kind: Telo.Application
+metadata:
+  name: CollectWebDataWorker
+  version: 1.0.0
+  categories: [Data, Scheduling]
+  description: |
+    Crawl the sites of a shared store on a schedule and keep what their pages list, with no page of its own. A books catalogue is declared here; quote and team statistics sites are saved on the first start.
+lang: en
+imports:
+  Crawl: ../../modules/crawl
+  CrawlSqlite:
+    source: ../../modules/crawl-sqlite
+    needs: { store: !ref state }
+  Records: ./records.yaml
+  SQLite: ../../modules/sqlite
+  Html: ../../modules/html
+  Sql: ../../modules/sql
+  CrawlAi: ../../modules/crawl-ai
+  Anthropic: ../../modules/anthropic
+  HttpClient: ../../modules/http-client
+targets:
+  - !ref CrawlSqlite.stack
+  - !ref migrate
+  - !ref addSites
+  - !ref worker
+needs: { state: { kind: Telo.DurableDirectory } }
+variables:
+  booksUrl: { env: BOOKS_URL, type: string, x-telo-type: Telo.Url, default: "https://books.toscrape.com/" }
+  quotesUrl: { env: QUOTES_URL, type: string, x-telo-type: Telo.Url, default: "https://quotes.toscrape.com/" }
+  teamsUrl: { env: TEAMS_URL, type: string, x-telo-type: Telo.Url, default: "https://www.scrapethissite.com/pages/forms/" }
+  # The least time between two requests to one host.
+  delay: { env: CRAWL_DELAY, type: string, x-telo-type: Telo.Duration, default: 1s }
+  # The model proposing a site's settings, and Anthropic's API or a gateway to it.
+  model: { env: MODEL, type: string, default: claude-haiku-5-5 }
+  anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
+# Only proposing a site needs the key.
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.state.path.joinPath('records.db')"
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref Records.items]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: collect
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: TeloCollectExample/1.0 (+https://telo.run)
+politeness: { delay: !cel "variables.delay" }
+concurrency: 3
+# A busy machine can answer a page slower than the 10 s a request may take by default.
+fetch: { timeout: 60000 }
+timeout: 1m
+retry: { attempts: 2 }
+# Who can work out a site's page types from its pages, on the Propose tab.
+proposers:
+  claude:
+    kind: CrawlAi.SiteProposer
+    model:
+      kind: Anthropic.MessagesModel
+      model: !cel "variables.model"
+      maxTokens: 4096
+      request:
+        kind: HttpClient.Request
+        client:
+          kind: Anthropic.Client
+          baseUrl: !cel "variables.anthropicUrl"
+          credential: { kind: HttpClient.ApiKeyHeader, header: x-api-key, key: !cel "secrets.anthropicApiKey" }
+# What a site added on the manager page can hand its pages to.
+handlers:
+  # One record per page.
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties: { record: { type: object }, page: { $ref: "telo:Crawl/Page" } }
+    steps:
+      - name: save
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs:
+          sql: !sql >-
+            INSERT INTO items (id, site, page_type, url, data, collected_at)
+            VALUES (${{ inputs.page.site.name + ' ' + string(inputs.page.url) }}, ${{ inputs.page.site.name }},
+              ${{ inputs.page.pageType }}, ${{ string(inputs.page.url) }}, ${{ json(inputs.record) }},
+              strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+            ON CONFLICT (id) DO UPDATE SET data = excluded.data, collected_at = excluded.collected_at
+  # One record per element of the page's `rows` field.
+  rows:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [record, page]
+        properties:
+          record:
+            type: object
+            required: [rows]
+            properties: { rows: { type: array, items: { type: object } } }
+          page: { $ref: "telo:Crawl/Page" }
+    steps:
+      - name: save
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs:
+          sql: !sql >-
+            INSERT INTO items (id, site, page_type, url, row_no, data, collected_at)
+            SELECT ${{ inputs.page.site.name + ' ' + string(inputs.page.url) + ' ' }} || key, ${{ inputs.page.site.name }},
+              ${{ inputs.page.pageType }}, ${{ string(inputs.page.url) }}, key, value,
+              strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+            FROM json_each(${{ json(inputs.record.rows) }}) WHERE true
+            ON CONFLICT (id) DO UPDATE SET data = excluded.data, collected_at = excluded.collected_at
+      # A page that now lists fewer rows loses the ones past its end.
+      - name: trim
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs:
+          sql: !sql >-
+            DELETE FROM items WHERE site = ${{ inputs.page.site.name }}
+              AND url = ${{ string(inputs.page.url) }} AND row_no >= ${{ size(inputs.record.rows) }}
+---
+# A site declared here: its handler names the record it takes, so `telo check`
+# holds the extraction to it. The manager page shows it and cannot edit it.
+kind: Crawl.Site
+metadata: { name: books }
+crawler: !ref crawler
+name: books
+seeds: { urls: [!cel "variables.booksUrl"] }
+# Category pages list the same books as the front page does.
+scope: { exclude: [/catalogue/category/] }
+maxDepth: 2
+maxPages: 30
+schedule: { every: 24h }
+pageTypes:
+  - name: book
+    match: { selector: .product_page }
+    extract:
+      kind: Html.Extraction
+      fields:
+        title: { selector: h1, type: text }
+        price: { selector: .product_main .price_color, type: text }
+        availability: { selector: .product_main .availability, type: text }
+        rating: { selector: .product_main .star-rating, type: attr, attr: class }
+        upc: { selector: "table tr:first-child td", type: text }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [record, page]
+          properties:
+            record:
+              type: object
+              required: [title, price, availability, rating, upc]
+              properties:
+                title: { type: string }
+                price: { type: string }
+                availability: { type: string }
+                rating: { type: string }
+                upc: { type: string }
+            page: { $ref: "telo:Crawl/Page" }
+      steps:
+        - name: save
+          invoke: { kind: Sql.Command, connection: !ref db }
+          inputs:
+            sql: !sql >-
+              INSERT INTO items (id, site, page_type, url, data, collected_at)
+              VALUES (${{ inputs.page.site.name + ' ' + string(inputs.page.url) }}, ${{ inputs.page.site.name }},
+                ${{ inputs.page.pageType }}, ${{ string(inputs.page.url) }}, ${{ json(inputs.record) }},
+                strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+              ON CONFLICT (id) DO UPDATE SET data = excluded.data, collected_at = excluded.collected_at
+---
+# The two sites below are saved at run time on the first start, so the manager
+# page can edit them. A site already saved is left as it is.
+kind: Telo.Sequence
+metadata: { name: addSites }
+steps:
+  - name: known
+    invoke: { kind: Crawl.ListSites, crawler: !ref crawler }
+    inputs: { names: [quotes, hockey] }
+  - name: addQuotes
+    if: !cel "!steps.known.result.sites.exists(s, s.name == 'quotes')"
+    then:
+      - name: saveQuotes
+        invoke: !ref saveSite
+        inputs:
+          actor: { kind: system, id: example }
+          site:
+            name: quotes
+            seeds: { urls: [!cel "string(variables.quotesUrl)"] }
+            maxDepth: 9
+            maxPages: 10
+            schedule: { every: 24h }
+            links: { follow: "link.path.startsWith('/page/')" }
+            pageTypes:
+              - name: quotes
+                match: { selector: .quote }
+                extract:
+                  fields:
+                    rows:
+                      selector: .quote
+                      many: true
+                      fields:
+                        text: { selector: .text, type: text }
+                        author: { selector: .author, type: text }
+                        tags: { selector: .tag, type: text, many: true }
+                handler: rows
+      - name: activateQuotes
+        invoke: !ref activateSite
+        inputs: { actor: { kind: system, id: example }, name: quotes, revision: 1 }
+  - name: addHockey
+    if: !cel "!steps.known.result.sites.exists(s, s.name == 'hockey')"
+    then:
+      - name: saveHockey
+        invoke: !ref saveSite
+        inputs:
+          actor: { kind: system, id: example }
+          site:
+            name: hockey
+            seeds: { urls: [!cel "string(variables.teamsUrl)"] }
+            # The FAQ and lessons are in scope, and the site's robots.txt refuses them.
+            scope: { include: [/pages/forms, /(faq|lessons)/] }
+            maxDepth: 5
+            maxPages: 8
+            schedule: { every: 24h }
+            # A link without a query string has no `query` member.
+            links: { follow: "!has(link.query) || !('per_page' in link.query)" }
+            pageTypes:
+              - name: teams
+                match: { selector: tr.team }
+                extract:
+                  fields:
+                    rows:
+                      selector: tr.team
+                      many: true
+                      fields:
+                        team: { selector: .name, type: text }
+                        year: { selector: .year, type: integer }
+                        wins: { selector: .wins, type: integer }
+                        losses: { selector: .losses, type: integer }
+                handler: rows
+      - name: activateHockey
+        invoke: !ref activateSite
+        inputs: { actor: { kind: system, id: example }, name: hockey, revision: 1 }
+---
+kind: Crawl.SaveSite
+metadata: { name: saveSite }
+crawler: !ref crawler
+---
+kind: Crawl.ActivateSite
+metadata: { name: activateSite }
+crawler: !ref crawler
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref crawler

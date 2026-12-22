@@ -5,24 +5,22 @@ kind: Telo.Application
 metadata:
   name: ScopeMemberCelNestedApp
   version: 1.0.0
-imports:
-  Run: ../../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: outer
     value: 1
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata:
       name: inner
     with:
-      - kind: Run.Value
+      - kind: Telo.Value
         metadata:
           name: deep
         value: 2

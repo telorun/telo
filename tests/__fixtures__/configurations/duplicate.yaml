@@ -2,8 +2,6 @@
 kind: Telo.Application
 metadata:
   name: Duplicate
-imports:
-  Run: ../../../modules/run
 variables:
   pick:
     env: PICK
@@ -12,9 +10,9 @@ variables:
 --- !if
 metadata: { name: db }
 if: !cel "variables.pick"
-then: { kind: Run.Value, value: 1 }
+then: { kind: Telo.Value, value: 1 }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: db
 value: 2

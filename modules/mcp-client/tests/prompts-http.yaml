@@ -6,7 +6,6 @@ metadata:
     An HTTP client lists the prompts a server offers and renders one from the
     arguments it sends, invoked directly with `prompts/list` and `prompts/get`.
 imports:
-  Run: ../../run
   Mcp: ../../mcp-server
   McpClient: ../
   Http: ../../http-server
@@ -25,7 +24,7 @@ prompts:
         arguments:
           - { name: who, description: Who to greet., required: true }
         handler:
-          kind: Run.Value
+          kind: Telo.Value
           inputType:
             kind: Telo.JsonSchema
             schema: { type: object, required: [who], properties: { who: { type: string } } }

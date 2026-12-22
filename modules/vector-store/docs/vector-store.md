@@ -85,12 +85,12 @@ These are what make the shared abstract honest:
 - A match filters **before** it takes its `topK`: an entry the filter excludes never takes a match's place, results come best first, and a result holds `min(topK, matching)` entries unless a backend on an approximate index reaches the scan bound it documents.
 - Each backend module documents its operator → native mapping table.
 
-The grammar is declared once as a `Type.JsonSchema` named `MetadataFilter` and referenced by both `Match` and `Removal` via `$ref: "telo://Self/MetadataFilter"`, so the single definition stays the source of truth (see the [`type` module](https://hub.telo.run/module/oci/ghcr.io/telorun/type/)).
+The grammar is declared once as a `Telo.JsonSchema` named `MetadataFilter` and referenced by both `Match` and `Removal` via `$ref: "telo://Self/MetadataFilter"`, so the single definition stays the source of truth (see the [`type` module](https://hub.telo.run/module/oci/ghcr.io/telorun/type/)).
 
 ## Index then retrieve
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: indexDocument }
 steps:
   - name: embedPassage

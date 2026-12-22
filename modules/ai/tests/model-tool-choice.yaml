@@ -5,7 +5,7 @@ metadata:
   name: ModelToolChoiceTest
   version: 1.0.0
   description: A model call may forbid tool use only while it declares tools.
-imports: { AiEcho: ./__fixtures__/ai-echo.yaml, Run: ../../run, Assert: ../../assert }
+imports: { AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref toolChoiceReachesTheModel
   - !ref toolChoiceWithoutTools
@@ -47,5 +47,5 @@ kind: Assert.Manifest
 metadata: { name: toolChoiceWithoutToolsAtRuntime }
 source: ./__fixtures__/tool-choice-without-tools-app.yaml
 expect:
-  errors: [{ code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithToolChoiceOnly: inputs at 'steps[0].inputs' do not satisfy echo's declared inputType: / must have property tools when property toolChoice is present" }]
+  errors: [{ code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithToolChoiceOnly: inputs at 'steps[0].inputs' do not satisfy echo's declared inputType: / must have property tools when property toolChoice is present" }]
   runFails: "AiEcho.EchoModel/echo: inputs do not satisfy the declared inputType"

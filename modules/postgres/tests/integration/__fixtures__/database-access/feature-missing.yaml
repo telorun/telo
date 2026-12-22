@@ -10,7 +10,6 @@ metadata:
 imports:
   Postgres: ../../../..
   Sql: ../../../../../sql
-  Run: ../../../../../run
   Assert: ../../../../../assert
 needs:
   databaseAccess:
@@ -20,7 +19,7 @@ needs:
 targets:
   - !ref test
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: refused
@@ -43,7 +42,7 @@ steps:
 # Named rather than inline at the step: a need reached only through the `with:` of
 # a step's inline sequence passes `telo check` but is refused at load as
 # ERR_NEED_CONSTRAINT_UNVERIFIED.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: open }
 with:
   - kind: Postgres.Connection

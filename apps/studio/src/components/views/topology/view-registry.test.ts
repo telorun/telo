@@ -25,7 +25,7 @@ describe("views at depth", () => {
     // The whole point of the focus resolving the view: descending onto a
     // sequence is asking for its steps. The generic level views stay behind it.
     const sequence = ctx({
-      kind: { fullKind: "Run.Sequence" },
+      kind: { fullKind: "Telo.Sequence" },
       hasSteps: true,
     });
     expect(resolveView(sequence, undefined)?.id).toBe("sequence");
@@ -120,7 +120,7 @@ describe("worth focusing", () => {
     // through. A plain resource has neither — the module graph already draws it
     // and its references, so descending onto it would cost the reader their
     // place for nothing.
-    expect(worthFocusing(ctx({ kind: { fullKind: "Run.Sequence" }, hasSteps: true }))).toBe(true);
+    expect(worthFocusing(ctx({ kind: { fullKind: "Telo.Sequence" }, hasSteps: true }))).toBe(true);
     expect(worthFocusing(ctx({ kind: { fullKind: "Http.Server" }, hasEntries: true }))).toBe(true);
     expect(worthFocusing(ctx({ kind: { fullKind: "Sql.Connection" } }))).toBe(false);
   });

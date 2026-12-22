@@ -4,9 +4,8 @@ metadata:
   version: 1.0.0
 imports:
   Log: ../..
-  Run: ../../../run
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: announce }
 steps:
   - name: emit

@@ -10,11 +10,10 @@ metadata:
     resolves to.
 imports:
   Routes: ./lib
-  Run: ../../../modules/run
 targets:
   - !ref noop
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: noop }
 steps:
   - name: nothing

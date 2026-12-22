@@ -5,7 +5,6 @@ metadata:
   description: Needs a database, and a cache it runs without.
 imports:
   Fx: ../types
-  Run: ../../../../modules/run
 needs:
   databaseAccess:
     kind: Fx.DatabaseAccess
@@ -16,7 +15,7 @@ needs:
 exports:
   resources: [describe]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: describe }
 value:
   url: !cel "resources.databaseAccess.url"

@@ -7,7 +7,6 @@ metadata:
     route's response, with and without the optional argument.
 imports:
   Http: ../../../../../modules/http-server
-  Run: ../../../../../modules/run
   Pricing: ../..
 targets:
   - !ref server
@@ -35,7 +34,7 @@ routes:
             name: { type: string }
             unitNet: { type: integer, minimum: 0 }
             quantity: { type: integer, minimum: 1 }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     inputs: {}
     returns:
       - status: 200

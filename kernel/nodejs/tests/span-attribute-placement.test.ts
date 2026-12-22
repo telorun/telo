@@ -161,7 +161,7 @@ imports:
 exports:
   resources: [probe]
 ${placement.shapes ?? ""}---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: probe
 inputType:

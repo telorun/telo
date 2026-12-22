@@ -20,6 +20,7 @@ import type { ModuleContext } from "../../module-context.js";
 import { refuseExpansionConstructs } from "../../expansion-refusals.js";
 import { crossedDeclaration, crossesBorrowed, forwardedValue, type WrittenScope } from "../../reference-crossing.js";
 import { refuseWrittenStamps } from "../../metadata-stamp-refusals.js";
+import { handleOfInstance } from "../../resource-handle.js";
 
 /**
  * A TEMPLATE BODY EXPANDED FOR ONE INSTANCE, at its `init()`.
@@ -221,6 +222,8 @@ function isInline(value: unknown): value is Record<string, unknown> & { kind: st
  *  expressions and live instances. */
 function cloneForRewrite(value: unknown): unknown {
   if (value === null || typeof value !== "object" || isCompiledValue(value)) return value;
+  // A live instance a controller built as a plain object is shared, not copied.
+  if (handleOfInstance(value)) return value;
   if (Array.isArray(value)) return value.map(cloneForRewrite);
   const proto = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) return value;

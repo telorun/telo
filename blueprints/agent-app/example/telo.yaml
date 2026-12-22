@@ -23,7 +23,6 @@ imports:
   # Published, like the modules the blueprint itself imports: importing the
   # local copies of these beside the blueprint's published `ai` is refused with
   # DUPLICATE_IMPORT_ALIAS.
-  Run: ../../../modules/run
   OpenAI: ../../../modules/openai
   Http: ../../../modules/http-client
 targets:
@@ -68,7 +67,7 @@ tools:
       properties: { orderId: { type: string, description: "The order number, e.g. A-1001." } }
 ---
 # Stands in for the shop's order system: replace it with a query against yours.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: orderStatus }
 inputType:
   kind: Telo.JsonSchema

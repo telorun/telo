@@ -34,7 +34,7 @@ steps:
 outputs:
   value: !cel "item"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

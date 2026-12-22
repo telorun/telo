@@ -6,7 +6,6 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./accepted-lib
-  Run: ../../../../modules/run
 targets:
   - !ref calls
 ---
@@ -22,7 +21,7 @@ readers:
         properties:
           turnId: { type: string }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: calls
 steps:

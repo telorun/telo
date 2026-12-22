@@ -10,7 +10,7 @@ metadata:
     The shape mirrors a token stream: wire records in, reshaped (Map),
     accumulated into running text (Scan), and re-fanned so one record can carry
     several parts or none (FlatMap).
-imports: { Stream: ../, Run: ../../run, Assert: ../../assert }
+imports: { Stream: ../, Assert: ../../assert }
 targets:
   - !ref test
 ---
@@ -131,7 +131,7 @@ steps:
   - name: notAStream
     try:
       - name: notAStreamValue
-        invoke: { kind: Run.Value, value: { text: not a stream } }
+        invoke: { kind: Telo.Value, value: { text: not a stream } }
       - name: call
         inputs:
           input: !cel "steps.notAStreamValue.result.text"

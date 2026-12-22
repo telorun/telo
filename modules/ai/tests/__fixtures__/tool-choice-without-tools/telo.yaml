@@ -5,7 +5,6 @@ metadata:
   name: ToolChoiceWithoutTools
 imports:
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 exports:
   resources: [callWithToolChoiceOnly]
 ---
@@ -17,7 +16,7 @@ failOn:
   code: ERR_MODEL_REACHED
   reason: the model received a request
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callWithToolChoiceOnly }
 steps:
   - name: call

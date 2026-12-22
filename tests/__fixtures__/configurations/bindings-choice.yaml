@@ -3,12 +3,10 @@
 kind: Telo.Application
 metadata:
   name: BindingsChoice
-imports:
-  Run: ../../../modules/run
 variables:
   flag1: { env: FLAG_1, type: boolean, default: false }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: shaped
 bindings:

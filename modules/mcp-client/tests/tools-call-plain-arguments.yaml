@@ -6,7 +6,6 @@ metadata:
     An MCP server is not Telo, so a CEL value in a tool call's arguments leaves in
     its plain encoding — a duration as seconds — never as an empty object.
 imports:
-  Run: ../../run
   Mcp: ../../mcp-server
   McpClient: ../
   Http: ../../http-server
@@ -23,7 +22,7 @@ tools:
       - name: echo_arguments
         description: Returns the arguments it received.
         argumentsSchema: { type: object }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         inputs: {}
         result:
           content:

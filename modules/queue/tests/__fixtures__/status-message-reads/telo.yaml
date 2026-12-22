@@ -9,7 +9,6 @@ metadata:
 imports:
   Queue: ../../..
   Fixture: ../kinds
-  Run: ../../../../run
 ---
 kind: Fixture.KeyedQueue
 metadata: { name: orders }
@@ -23,7 +22,7 @@ messageType:
     properties:
       orderId: { type: string }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: lookup }
 steps:
   - name: s

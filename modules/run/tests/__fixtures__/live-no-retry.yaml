@@ -5,12 +5,11 @@ metadata:
   name: LiveNoRetry
   version: 1.0.0
 imports:
-  Run: ../../
   Stream: ../../../stream
 targets:
   - !ref seq
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seq }
 steps:
   - name: source

@@ -3,12 +3,10 @@ metadata:
   name: ChainThroughUnion
   version: 1.0.0
   description: A member every alternative of a union declares a string, read into a string slot.
-imports:
-  Run: ../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: produce
 outputType:
@@ -29,7 +27,7 @@ outputType:
 value:
   shape: { a: x, kind: k }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:
@@ -41,7 +39,7 @@ inputType:
       s: { type: string }
 value: { ok: true }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

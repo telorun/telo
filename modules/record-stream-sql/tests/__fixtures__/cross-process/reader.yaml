@@ -9,7 +9,6 @@ imports:
   RecordStreamSql: ../../..
   SQLite: ../../../../sqlite
   Stream: ../../../../stream
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile:
@@ -19,7 +18,7 @@ variables:
 targets:
   - !ref read
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: read }
 steps:
   - name: open

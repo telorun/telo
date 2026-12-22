@@ -50,7 +50,7 @@ Implementing one: declare `extends: Ai.ToolProvider` (use `Self.ToolProvider` fr
 
 ## `Ai.Tools`
 
-`Ai.Tools` is the built-in provider: a **static list** of tools, each wrapping a `Telo.Operation`. A task answers nothing, so it cannot be a tool. A `Run.Sequence` (an operation with its own inputs and outputs) can wrap a multi-step pipeline — fetch → render → annotate → return an image — as one tool the model calls.
+`Ai.Tools` is the built-in provider: a **static list** of tools, each wrapping a `Telo.Operation`. A task answers nothing, so it cannot be a tool. A `Telo.Sequence` (an operation with its own inputs and outputs) can wrap a multi-step pipeline — fetch → render → annotate → return an image — as one tool the model calls.
 
 ```yaml
 kind: Js.Script
@@ -82,7 +82,7 @@ tools:
 
 | Field         | Type                   | Required | Purpose                                                                          |
 | ------------- | ---------------------- | -------- | -------------------------------------------------------------------------------- |
-| `tool`        | ref (`Telo.Operation`) | yes | Any operation — `Js.Script`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Run.Sequence` pipeline, … |
+| `tool`        | ref (`Telo.Operation`) | yes | Any operation — `Js.Script`, `Http.Client.Request`, `Sql.Selection`, another `Ai.Text`, a `Telo.Sequence` pipeline, … |
 | `name`        | string                 | no       | Tool name the model sees. Defaults to the referenced resource name.              |
 | `description` | string                 | no       | What the tool does (the model reads this).                                       |
 | `parameters`  | JSON Schema            | yes      | The schema the model produces arguments against.                                 |

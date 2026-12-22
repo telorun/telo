@@ -16,7 +16,6 @@ metadata:
     nothing collapses a body because nothing wrapped it. Collapse is a visible
     resource carrying a written justification, not a key buried in a step.
 imports:
-  Run: ../../run
   Durable: ../../durable
   Local: ../
   Journal: ../../durable-journal-file
@@ -38,7 +37,7 @@ directory: !cel "variables.journalDir"
 ---
 # A stand-in write. What matters about it is only that a step DISPATCHES
 # something, so it holds no state and reports nothing about itself.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: upsert }
 value: { ok: true }
 ---

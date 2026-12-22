@@ -7,7 +7,7 @@ metadata:
     to its handler BEFORE delivering it. What a handler observed is read off the
     kernel's own dispatch record (`<name>.Invoked`, whose payload carries the call's
     inputs), never off state kept inside the work.
-imports: { Stream: ../, Run: ../../run, Assert: ../../assert }
+imports: { Stream: ../, Assert: ../../assert }
 targets:
   - !ref passesThrough
   - !ref gated
@@ -29,7 +29,7 @@ steps:
   - name: tapped
     inputs:
       input: !cel "steps.source.result.output"
-    invoke: { kind: Stream.Tap, invoke: { kind: Run.Value, value: true } }
+    invoke: { kind: Stream.Tap, invoke: { kind: Telo.Value, value: true } }
   - name: collected
     inputs:
       input: !cel "steps.tapped.result.output"
@@ -42,7 +42,7 @@ steps:
 ---
 # A closed gate skips the dispatch and never the delivery; `index` counts every
 # value, dispatched or not.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: observeGated }
 value: true
 ---
@@ -100,7 +100,7 @@ steps:
         - name: refuse
           throw: { code: TAP_HANDLER_FAILED, message: the handler refused this value }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: observeAfterFailure }
 value: true
 ---
@@ -158,7 +158,7 @@ expect:
 ---
 # A failure BELOW the tap stops its dispatching: the value the downstream stage
 # refused (the third) had already been dispatched, and nothing after it was.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: observeBeforeFlatMap }
 value: true
 ---
@@ -215,7 +215,7 @@ steps:
           input: !cel "steps.source.result.output"
         invoke:
           kind: Stream.Tap
-          invoke: { kind: Run.Value, value: true }
+          invoke: { kind: Telo.Value, value: true }
           when: !cel "item"
       - name: drain
         inputs:

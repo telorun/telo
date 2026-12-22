@@ -5,7 +5,7 @@ metadata:
 imports:
   Run: ../../../../../modules/run
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequence
 steps:

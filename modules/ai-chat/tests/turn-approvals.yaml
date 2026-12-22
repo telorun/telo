@@ -18,7 +18,6 @@ imports:
   MediaType: ../../media-type
   SQLite: ../../sqlite
   Stream: ../../stream
-  Run: ../../run
   Assert: ../../assert
 variables:
   scratchDir:
@@ -43,7 +42,7 @@ agent:
         tools:
           - name: transfer
             tool:
-              kind: Run.Value
+              kind: Telo.Value
               inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { amount: { type: integer } } } }
               value: { sent: !cel "inputs.amount" }
             parameters:

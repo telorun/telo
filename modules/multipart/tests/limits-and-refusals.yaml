@@ -189,11 +189,11 @@ steps:
 # Six ten-byte chunks behind a tap and an end handler. With `maxTotalBytes: 25`
 # the third chunk crosses the limit, so three are pulled and the source's stream
 # is then abandoned by its reader.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: decoderPull }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: decoderSourceEnded }
 value: {}
 ---
@@ -237,7 +237,7 @@ steps:
 ---
 # The reader over the same six chunks and the same limit: three pulls again, the
 # refusal arriving when its parts are drained rather than from the call.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readerPull }
 value: {}
 ---
@@ -303,11 +303,11 @@ steps:
 # over `maxPartBytes`: reading it fails with the coded error; the walk carries on
 # regardless and asks for the next part, which fails the same way; the third part
 # is never delivered and the source is released.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readerPartDelivered }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readerSourceEnded }
 value: {}
 ---
@@ -458,19 +458,19 @@ steps:
 # A content type with no boundary refuses the call before anything is read, and
 # the input is released all the same: no chunk pulled, the source's stream ended
 # once by its reader.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unboundDecoderPull }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unboundDecoderSourceEnded }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unboundReaderPull }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unboundReaderSourceEnded }
 value: {}
 ---
@@ -544,11 +544,11 @@ steps:
 # The parts stream answers for the input once the reader has returned it. Its
 # consumer here gives it up without a single pull — a second reader refusing it
 # for a missing boundary — and the input beneath is released, unread.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unpulledPartsPull }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unpulledPartsSourceEnded }
 value: {}
 ---

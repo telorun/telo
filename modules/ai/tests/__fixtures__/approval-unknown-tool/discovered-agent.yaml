@@ -8,11 +8,10 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 targets:
   - !ref firstRun
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: firstRun }
 steps:
   - name: attempt

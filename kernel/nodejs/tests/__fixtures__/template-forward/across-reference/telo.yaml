@@ -4,9 +4,8 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./lib
-  Run: ../../../../../../modules/run
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: hello }
 value: hello
 ---

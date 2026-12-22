@@ -9,7 +9,6 @@ metadata:
 imports:
   Postgres: ../../../..
   Sql: ../../../../../sql
-  Run: ../../../../../run
   Assert: ../../../../../assert
 needs:
   databaseAccess:
@@ -24,7 +23,7 @@ kind: Postgres.Connection
 metadata: { name: db }
 access: !ref databaseAccess
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: installed

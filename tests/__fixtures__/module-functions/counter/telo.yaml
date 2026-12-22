@@ -7,7 +7,6 @@ metadata:
   description: >-
     Fixture library whose function reports which instance of it answered a
     call.
-imports: { Run: ../../../../modules/run }
 exports: { resources: [read] }
 ---
 kind: Telo.Definition
@@ -23,7 +22,7 @@ controllers: [pkg:telo/local/js?path=./ordinal.mjs#Ordinal]
 kind: Self.Ordinal
 metadata: { name: ordinal }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: read }
 steps:
   - name: which

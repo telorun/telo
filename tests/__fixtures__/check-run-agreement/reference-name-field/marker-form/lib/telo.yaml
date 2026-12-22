@@ -7,19 +7,17 @@ metadata:
   description: >-
     Fixture library whose sequence invokes a value through an object carrying
     the resolved-reference marker an author never writes.
-imports:
-  Run: ../../../../../../modules/run
 exports:
   resources: [main]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: greeting
 value: hello
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: greet
-    invoke: { __ref: true, kind: Run.Value, name: greeting }
+    invoke: { __ref: true, kind: Telo.Value, name: greeting }

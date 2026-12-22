@@ -48,13 +48,12 @@ kind: Telo.Library
 metadata: { name: Research, version: 1.0.0 }
 imports:
   WebSearch: oci://ghcr.io/telorun/web-search@0.2.0
-  Run: oci://ghcr.io/telorun/run@0.27.1
 resources:
   engine: { kind: WebSearch.Engine }
 exports:
   resources: [firstPage]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: firstPage }
 inputType:
   kind: Telo.JsonSchema

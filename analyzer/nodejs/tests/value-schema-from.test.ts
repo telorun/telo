@@ -71,7 +71,7 @@ const TIER_SCHEMA = {
 };
 
 const namedType = {
-  kind: "Type.JsonSchema",
+  kind: "Telo.JsonSchema",
   metadata: { name: "Tier", module: "test" },
   schema: TIER_SCHEMA,
 } as unknown as ResourceManifest;
@@ -91,7 +91,7 @@ function choice(extra: Record<string, unknown>): ResourceManifest {
   } as unknown as ResourceManifest;
 }
 
-const inlineOutputType = { kind: "Type.JsonSchema", schema: TIER_SCHEMA };
+const inlineOutputType = { kind: "Telo.JsonSchema", schema: TIER_SCHEMA };
 
 describe("x-telo-value-schema-from", () => {
   it("flags a losing row that disagrees with the declared type", () => {
@@ -213,8 +213,8 @@ describe("x-telo-value-schema-from naming a list of locations", () => {
       ({
         kind: "run.Both",
         metadata: { name: "b", module: "test" },
-        outputType: { kind: "Type.JsonSchema", schema: { type: "object", required: ["tier"] } },
-        auditType: { kind: "Type.JsonSchema", schema: { type: "object", required: ["by"] } },
+        outputType: { kind: "Telo.JsonSchema", schema: { type: "object", required: ["tier"] } },
+        auditType: { kind: "Telo.JsonSchema", schema: { type: "object", required: ["by"] } },
         value,
       }) as unknown as ResourceManifest;
 
@@ -258,11 +258,11 @@ function pickerDef(member: unknown = "0#", extra: Record<string, unknown> = {}):
 }
 
 const pickerModel = {
-  kind: "Type.JsonSchema",
+  kind: "Telo.JsonSchema",
   schema: { type: "object", properties: { status: { type: "string" }, size: { type: "integer" } } },
 };
 const rowModel = {
-  kind: "Type.JsonSchema",
+  kind: "Telo.JsonSchema",
   schema: { type: "object", properties: { label: { type: "string" }, count: { type: "integer" } } },
 };
 const cel = (source: string) => ({ __tagged: true, engine: "cel", source });

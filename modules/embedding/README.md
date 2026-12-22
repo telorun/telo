@@ -54,7 +54,7 @@ model: !ref textEmbedding
 Index a chunk, then retrieve — embed the stored text with `Embedding.Passage`, the search text with `Embedding.Query`:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: index }
 steps:
   - name: embed

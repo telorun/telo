@@ -12,7 +12,6 @@ imports:
   Local: ../
   Journal: ../../durable-journal-file
   Fs: ../../fs
-  Run: ../../run
   Assert: ../../assert
 variables:
   journalDir:
@@ -28,7 +27,7 @@ kind: Journal.Journal
 metadata: { name: journal }
 directory: !cel "variables.journalDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: work }
 outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [done], properties: { done: { type: boolean } } } }
 value: { done: true }

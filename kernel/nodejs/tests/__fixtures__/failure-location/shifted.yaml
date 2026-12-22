@@ -4,10 +4,9 @@ kind: Telo.Application
 metadata: { name: FailureShifted }
 imports:
   Assert: ../../../../../modules/assert
-  Run: ../../../../../modules/run
 targets: [!ref compare]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: compare }
 steps:
   - !if

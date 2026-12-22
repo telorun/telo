@@ -6,7 +6,7 @@ metadata:
     The OpenAPI document lists each status of a route under the media types the
     route declares, each with its schema when it declares one, and says nothing
     of how a response is sent.
-imports: { Http: ../, HttpClient: ../../http-client, Run: ../../run, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref test ]
 ---
@@ -14,7 +14,7 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /greeting, method: GET }
-    handler: { kind: Run.Value, value: { text: Hello } }
+    handler: { kind: Telo.Value, value: { text: Hello } }
     returns:
       - status: 200
         content:
@@ -22,7 +22,7 @@ routes:
             body: !cel "result.text"
             schema: { type: string, description: The greeting. }
   - request: { path: /both, method: GET }
-    handler: { kind: Run.Value, value: { text: Hello } }
+    handler: { kind: Telo.Value, value: { text: Hello } }
     returns:
       - status: 200
         content:
@@ -32,7 +32,7 @@ routes:
           text/html:
             body: !cel "result.text"
   - request: { path: /json, method: GET }
-    handler: { kind: Run.Value, value: { text: Hello } }
+    handler: { kind: Telo.Value, value: { text: Hello } }
     returns:
       - status: 404
         when: !cel "result.text == ''"

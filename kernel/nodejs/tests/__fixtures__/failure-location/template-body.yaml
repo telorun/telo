@@ -2,15 +2,15 @@
 # a module resource of the same kind and name holds the same steps.
 kind: Telo.Application
 metadata: { name: FailureTemplateBody }
-imports: { Assert: ../../../../../modules/assert, Run: ../../../../../modules/run }
+imports: { Assert: ../../../../../modules/assert }
 targets: [!ref wrapper]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: body }
 steps:
   - name: inner
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: matches
           invoke: { kind: Assert.Equals }
@@ -21,12 +21,12 @@ metadata: { name: Wrapper }
 extends: Telo.Task
 schema: { type: object }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - name: inner
         invoke:
-          kind: Run.Sequence
+          kind: Telo.Sequence
           steps:
             - name: matches
               invoke: { kind: Assert.Equals }

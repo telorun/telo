@@ -12,7 +12,6 @@ metadata:
     ERR_LOCAL_REF_PENDING. Offline: the model is just config, no /embeddings call
     is ever made.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Embedding: ../../embedding
@@ -54,7 +53,7 @@ steps:
     inputs:
       probe: !cel resources.model
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { probe: {} } } }
       value:
         model: !cel "'model' in inputs.probe ? inputs.probe.model : null"

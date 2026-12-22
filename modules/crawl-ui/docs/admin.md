@@ -1,8 +1,9 @@
-# The crawl manager
+# The crawl manager screens
 
-`CrawlUi.Admin` draws a crawl manager on a page. `api` names the
-`CrawlUi.Api` it reads and writes, mounted at `basePath`
-([mounting](mounting.md)):
+Three composites, one screen each. `api` names the `CrawlUi.Api` they read and
+write, mounted at `basePath` ([mounting](mounting.md)). Your application puts
+each on a `Ui.Page` of its own and says which pages the buttons open; the new-site
+form opens in a drawer because the press that opens its page says so.
 
 ```yaml
 kind: CrawlUi.Api
@@ -11,48 +12,101 @@ crawler: !ref crawler
 ---
 kind: Ui.Page
 metadata: { name: sitesPage }
-path: /sites
+path: /
 title: Sites
 children:
   - type: composite
-    ref: { kind: CrawlUi.Admin, api: !ref crawlApi, basePath: /api/crawl }
+    ref:
+      kind: CrawlUi.SiteList
+      api: !ref crawlApi
+      basePath: /api/crawl
+      create:
+        label: New site
+        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+      press:
+        label: Open the site
+        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+---
+kind: Ui.Page
+metadata: { name: newSitePage }
+path: /new-site
+title: New site
+children:
+  - type: composite
+    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
+---
+kind: Ui.Page
+metadata: { name: sitePage }
+path: /sites/{site}
+title: Site
+children:
+  - type: composite
+    ref:
+      kind: CrawlUi.SiteDetail
+      api: !ref crawlApi
+      basePath: /api/crawl
 ```
 
-From top to bottom:
+List all three pages in the application's `pages`. `SiteDetail` reads the
+site's name from the `{site}` variable of its page's path, so a page without it
+is refused by `telo check`. Keep the new-site page outside
+`/sites/`, where it would hide a site of that name.
 
-- **Sites** — every site with whether it is enabled or declared in a manifest,
-  why it needs review, its latest revision, when its current run started, the
-  last run's outcome and finish, and that run's pages crawled, links followed,
-  filter calls, filter cache hits and failed pages, read again every 30 s.
-  Each row offers **Start run**, **Enable**, **Disable** — each pressable only
-  where it applies, saying why otherwise — and delete.
-- **New site** — a form saving a site as a draft revision: its name, seeds,
-  scope, depth and page limits, politeness, link rules (the link selector, the
-  follow condition, the link filter chosen from the crawler's keys and the
-  filter calls a run may make), credential and client chosen from the
-  crawler's keys, schedule, page types and review threshold. Page types are
-  rows added, removed and reordered, each with its name, what it matches, its
-  extraction and the handler chosen from the crawler's handlers. An
-  extraction's fields are named rows too — each with its selector, what it
-  reads, the attribute (shown when it reads `attr` or `url`), whether it
-  repeats or may be missing — and a field's own nested fields one level
-  further; deeper nesting is kept as read. The form starts again empty after
-  each save.
-- **The chosen site** — a form choosing the site, and of it a revision, a run
-  and a proposal, each picked from the site's own. The choice is kept in the
-  page's address, so a reload or a shared link shows the same.
+Every screen, and every tab of a site, opens with a short note saying what it
+shows and what can be done there, so your pages need only add what is particular
+to your application — what each of your handlers does with a page, for example.
 
-Under it, tabs over the chosen site, the chosen tab kept in the address too:
+## Sites
+
+`CrawlUi.SiteList` draws every site with whether it is enabled or declared in a
+manifest, why it needs review, when its current run started, the last run's
+outcome and finish, and that run's pages crawled and failed pages, read again
+every 30 s. Each row offers **Start run**, **Enable**, **Disable** — each
+pressable only where it applies, saying why otherwise — and delete.
+
+| Key | | |
+| --- | --- | --- |
+| `create` | optional | the button adding a site: a [press](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), `{ to, label }`; omitted, no button |
+| `press` | optional | what pressing a site does: a press over `row.name`; omitted, nothing |
+
+## A new site
+
+`CrawlUi.SiteCreate` is a form asking only what a site cannot do without: its
+name, its start addresses and how often to run. Saving stores a draft revision
+and closes the drawer it was opened in. Everything else is set on the site's
+**Manage** tab.
+
+## One site
+
+`CrawlUi.SiteDetail` shows one site a tab at a time, the chosen tab kept in the
+address.
 
 | Tab | Shows |
 | --- | --- |
 | Overview | whether it is enabled and declared, its active and latest revisions, why it needs review, each problem of its configuration, the current and last run's counts and failures with their examples, and **Activate latest**; read again every 5 s |
-| Edit | the site's settings, link rules, page types and extraction fields as the latest revision holds them, saved as a merge patch under the revision read, so a save after another is refused; a declared site is not edited here |
-| Revisions | the revisions with who saved them and when, each with **Activate**, and the definition of the revision chosen above (the latest when none is) |
-| Runs | the runs, and the counts and failures of the run chosen above, every 5 s |
+| Manage | every setting of the latest revision, to edit ([below](#managing-a-site)); a declared site is not edited here |
+| Runs | the runs, and the counts and failures of the run chosen under them, every 5 s |
+| Revisions | the revisions with who saved them and when, each with **Activate**, and the definition of the revision chosen under them (the latest when none is) |
 | Files | the files the site links to, gone ones included, filtered by top-level type, media type and whether they still answer |
-| Preview | a form trying the latest revision on a number of pages or the pages given first, and the newest preview's problems and pages, every 5 s |
-| Propose | a form asking a proposer for a definition of a site — the proposer, the site's name, seeds, page limit and schedule, instructions and the handlers a page type may use — the site's proposals, and the pages the chosen proposal was verified on, every 5 s |
+| Preview | a form trying the latest revision on a number of pages or the pages given first, and the newest preview's problems and pages, every 5 s; a declared site with no saved revision has nothing to try and says so |
+| Propose | a form of two boxes — a proposer of the crawler's and, in words, what to collect — proposing for the site being shown, the site's proposals, and the pages the chosen proposal was verified on, every 5 s. The draft keeps the site's start addresses, hosts, page limit, pacing, schedule, sign-in, client, link filter and review threshold, and may use every handler of the crawler; a site with no saved revision has nothing to propose for and says so |
+
+## Managing a site
+
+The **Manage** tab holds the site's seeds, scope, depth and page limits,
+politeness, link rules (the link selector, the follow condition, the link filter
+chosen from the crawler's keys and the filter calls a run may make), credential
+and client chosen from the crawler's keys, schedule, page types and review
+threshold. Page types are rows added, removed and reordered, each with its name,
+what it matches, its extraction and the handler chosen from the crawler's
+handlers. An extraction's fields are named rows too — each with its selector,
+what it reads, the attribute (shown when it reads `attr` or `url`), whether it
+repeats or may be missing — and a field's own nested fields one level further;
+deeper nesting is kept as read.
+
+**Save** sends a merge patch under the revision read, so a save after another is
+refused, and posts a notice. It makes a new draft revision; **Activate latest**
+on the Overview tab puts it in use.
 
 A failure — a refused save, a disabled site, a site a running application
 declares — is shown where the press was made, in the words the API answers.

@@ -10,7 +10,7 @@ metadata:
       - absolute from X-Forwarded-Proto / X-Forwarded-Host when
         `trustForwardedHeaders` is on.
     Also asserts the documented path carries the mount prefix (`/v1/ping`).
-imports: { Run: ../../run, Http: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
@@ -47,7 +47,7 @@ outputType:
       path: { type: string }
     required: [ status, serverUrl, path ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: ping }
 value: { ok: true }
 ---

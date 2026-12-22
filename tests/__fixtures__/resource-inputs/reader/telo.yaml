@@ -9,14 +9,13 @@ metadata:
     Test fixture: reads a table over an injected SQL connection.
 imports:
   Sql: ../../../../modules/sql
-  Run: ../../../../modules/run
 resources:
   connection:
     kind: Sql.Connection
 exports:
   resources: [readNotes]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: readNotes
 steps:

@@ -87,7 +87,7 @@ A schema resource logs **each applied migration, each reconciled object and each
 
 ## Reusing handlers
 
-`Sql.Query`, `Sql.Command`, and `Sql.Selection` are operations: declare one as a **top-level named resource** and reference it by `{ kind, name }` from any number of routes or `Run.Sequence` steps — define a query once, reuse it everywhere. (Inlining a handler on a single route also works for one-offs.)
+`Sql.Query`, `Sql.Command`, and `Sql.Selection` are operations: declare one as a **top-level named resource** and reference it by `{ kind, name }` from any number of routes or `Telo.Sequence` steps — define a query once, reuse it everywhere. (Inlining a handler on a single route also works for one-offs.)
 
 ```yaml
 kind: Sql.Selection

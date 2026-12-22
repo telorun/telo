@@ -14,7 +14,6 @@ imports:
   Http: ../../../../../modules/http-server
   SQLite: ../../../../../modules/sqlite
   Sql: ../../../../../modules/sql
-  Run: ../../../../../modules/run
   Audit:
     source: ../..
     resources:
@@ -49,7 +48,7 @@ connection: !ref db
 tables:
   - !ref orders
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: placeOrderWrites }
 inputType:
   kind: Telo.JsonSchema

@@ -61,7 +61,6 @@ imports:
   Sql: ../../../../../../modules/sql
   SQLite: ../../../../../../modules/sqlite
   Timer: ../../../../../../modules/timer
-  Run: ../../../../../../modules/run
 ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref schema
@@ -80,7 +79,7 @@ migrations:
   # Each POST /release: every request up to `through_id` is let go.
   create_releases: { statement: "CREATE TABLE releases (through_id INTEGER NOT NULL)" }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: respond }
 inputType:
   kind: Telo.JsonSchema

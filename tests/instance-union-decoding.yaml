@@ -9,7 +9,7 @@ metadata:
     duration declares an integer form. Each row writes all three forms at one
     decode site — a resource's own config and a call's `inputs:` — and reads
     each back as its CEL type and its text.
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref verifyInstanceUnion
 ---
@@ -18,7 +18,7 @@ kind: Telo.Definition
 metadata:
   name: After
   description: Reads back the instant or delay it is configured with.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [after]
@@ -31,7 +31,7 @@ base:
   value: !cel "(type(self.after) == type(duration('0s')) ? 'duration ' : 'timestamp ') + string(self.after)"
 ---
 # The same union at a call's argument.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: render }
 inputType:
   kind: Telo.JsonSchema

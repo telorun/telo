@@ -8,7 +8,6 @@ metadata:
 imports:
   Ai: ../../
   AiEcho: ./ai-echo.yaml
-  Run: ../../../run
 targets:
   - !ref malformedCalls
 ---
@@ -94,7 +93,7 @@ metadata: { name: agentStreamTypo }
 model: !ref echoStream
 system: [{ type: text, text: be terse, cacheBreakpiont: true }]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: malformedCalls }
 steps:
   - name: textToolCall

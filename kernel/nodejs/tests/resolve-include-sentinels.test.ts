@@ -69,8 +69,8 @@ describe("resolveIncludeSentinels", () => {
     // reading files (and, for a published module, from fetching its assets
     // layer). A missing file inside one must therefore NOT raise here.
     const resource = await resolve({
-      kind: "Run.Sequence",
-      with: [{ kind: "Run.Value", value: { text: text("nope.txt") } }],
+      kind: "Telo.Sequence",
+      with: [{ kind: "Telo.Value", value: { text: text("nope.txt") } }],
       own: text("theme.txt"),
     });
     expect(resource.own).toBe("brand: blue\n");

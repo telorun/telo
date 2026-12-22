@@ -74,7 +74,7 @@ const analyticsTags: Config["headTags"] = plausibleDomain
         attributes: {
           defer: "defer",
           "data-domain": plausibleDomain,
-          src: "https://a.codenet.pl/js/script.outbound-links.js",
+          src: "https://a.codenet.pl/js/pa-SzNuYb6gkQ47Wzq-4YxOU.js",
         },
       },
       {

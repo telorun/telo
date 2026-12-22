@@ -4,13 +4,12 @@ kind: Telo.Application
 metadata: { name: FailureRefTarget }
 imports:
   Assert: ../../../modules/assert
-  Run: ../../../modules/run
 targets: [!ref compare]
 ---
 kind: Assert.Equals
 metadata: { name: matcher }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: compare }
 steps:
   - name: matches

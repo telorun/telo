@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { buildCompletions } from "../src/completions/build.js";
 import type { IdeEnvironmentAdapter } from "../src/types.js";
 
-/** End-to-end completion tests: feed a Run.Sequence-style schema with an
+/** End-to-end completion tests: feed a Telo.Sequence-style schema with an
  *  Invocable ref slot through `buildCompletions`. Proves the editor-facing
  *  surface (prop keys on a blank line under `invoke:`, kind filtering on an
  *  indented `kind:` line) flows through detectContext + navigateSchema +
@@ -28,7 +28,7 @@ function buildRegistry(): AnalysisRegistry {
     schema: { type: "object" },
   } as unknown as ResourceDefinition;
 
-  // Mimics Run.Sequence: steps[] with an invoke ref slot pointing at any
+  // Mimics Telo.Sequence: steps[] with an invoke ref slot pointing at any
   // Invocable. The slot's schema is the pattern that's been silent in
   // completion until anyOf peeling + ref-aware kind filtering landed.
   const sequenceDef: ResourceDefinition = {
@@ -456,7 +456,7 @@ describe("buildCompletions — kind value replaceRange", () => {
 });
 
 describe("buildCompletions — deeply nested list-item paths", () => {
-  // A Run.Sequence-like fixture with a deeply nested template body to prove
+  // A Telo.Sequence-like fixture with a deeply nested template body to prove
   // that buildYamlPath threads the right path when the cursor lives inside
   // an item that has multiple peer keys (`request` vs `handler`) under a
   // single `- ` list marker.

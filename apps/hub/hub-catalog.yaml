@@ -56,7 +56,7 @@ metadata: { name: parseYaml }
 # a name that is no entry of the archive is dropped where the closure is taken.
 # Read off the JSON rather than the YAML so a zone annotation's attributes are
 # found by structure, whatever YAML style declared them.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: vocabularyNames }
 inputType:
   kind: Telo.JsonSchema

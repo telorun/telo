@@ -30,7 +30,7 @@ vi.mock("./code-editor", () => ({
   ),
 }));
 
-const TEXT = `kind: Run.Sequence
+const TEXT = `kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -55,7 +55,7 @@ function Pane(props: { pointer: string; onSourceEdit?: SourceEdit; readOnly?: bo
     <LanguageModelsContext.Provider value={{ monaco: fake.monaco, projections }}>
       <DetailYamlPane
         sourceFiles={files()}
-        resource={{ kind: "Run.Sequence", name: "main" }}
+        resource={{ kind: "Telo.Sequence", name: "main" }}
         pointer={props.pointer}
         readOnly={props.readOnly ?? false}
         onSourceEdit={props.onSourceEdit ?? (() => undefined)}

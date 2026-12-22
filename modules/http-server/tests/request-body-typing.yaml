@@ -7,14 +7,14 @@ metadata:
     it: a body is whatever the client sent, so an undeclared one wires into a
     slot of any type and its members stay readable. Declaring it types the same
     expression, and `request.headers` is a map whatever the route declares.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref testDeclaredBodyIsTyped
   - !ref testHeadersAreAMap
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: countItems }
 inputType:
   kind: Telo.JsonSchema
@@ -27,7 +27,7 @@ value:
   count: !cel "size(inputs.items)"
   first: !cel "inputs.items[0]"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echoNote }
 inputType:
   kind: Telo.JsonSchema

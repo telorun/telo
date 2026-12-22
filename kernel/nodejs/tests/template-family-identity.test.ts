@@ -63,7 +63,7 @@ targets:
     in: !cel "self.jobs"
     emit: !ref crons[each.key]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: buildReport }
 steps:
   - name: report

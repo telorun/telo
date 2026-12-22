@@ -4,8 +4,6 @@
 kind: Telo.Application
 metadata:
   name: NullableInput
-imports:
-  Run: ../../../modules/run
 variables:
   config:
     env: CONFIG
@@ -13,11 +11,11 @@ variables:
     properties: { host: { type: string } }
     default: null
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: unguarded }
 value: !cel "variables.config.host"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: guarded }
 value: !if
   if: !cel "variables.config != null"

@@ -13,7 +13,6 @@ metadata:
     ANTHROPIC_API_KEY is unset.
 secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" } }
 imports:
-  Run: ../../../run
   Anthropic: ../../
   Http: ../../../http-client
   Ai: ../../../ai
@@ -51,7 +50,7 @@ maxTokens: 4096
 options: { thinking: { type: enabled, budget_tokens: 1024 } }
 ---
 # The product is offset so the answer cannot be produced without the tool.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: sealedProduct }
 inputType:
   kind: Telo.JsonSchema

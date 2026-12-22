@@ -7,7 +7,7 @@ metadata:
     OpenAPI document and its reference page under the prefix the mount declares,
     and a `when:` that resolves false leaves it out of the server entirely — the
     prefix answers 404 rather than being registered and hidden.
-imports: { Run: ../../run, Http: ../, JS: ../../javascript, Assert: ../../assert }
+imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -30,7 +30,7 @@ outputType:
     properties: { status: { type: integer }, contentType: { type: string } }
     required: [ status, contentType ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: ping }
 value: { ok: true }
 ---

@@ -45,7 +45,6 @@ imports:
   OpenAI: ../../../modules/openai
   Embedding: ../../../modules/embedding
   VectorStoreMemory: ../../../modules/vector-store-memory
-  Run: ../../../modules/run
   Console: ../../../modules/console
 targets:
   - !ref indexCorpus
@@ -113,7 +112,7 @@ dimensions: !cel "variables.dimensions"
 ---
 # The corpus. Real deployments read this from a database, a bucket or a crawl —
 # a few are inline here so there is something to ask about before you add your own.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: corpus }
 value:
   - id: releases

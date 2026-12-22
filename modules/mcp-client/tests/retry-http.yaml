@@ -13,14 +13,13 @@ imports:
   RateLimit: ../../rate-limit
   Cache: ../../cache
   CacheMemory: ../../cache-memory
-  Run: ../../run
   Assert: ../../assert
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets: [ !ref testRun ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pingImpl }
 value: { pong: true }
 ---

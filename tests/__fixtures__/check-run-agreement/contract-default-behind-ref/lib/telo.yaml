@@ -15,7 +15,6 @@ metadata:
   description: >-
     Fixture library whose kinds declare an input by reference to a node carrying
     a default, or to a node whose property carries one.
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [callLocal, callNamed] }
 ---
 kind: Telo.JsonSchema
@@ -34,7 +33,7 @@ inputType:
     $defs: { Depth: { type: integer, default: 3 } }
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
@@ -49,7 +48,7 @@ inputType:
       depth: !ref Depth
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Telo.Definition
@@ -68,7 +67,7 @@ inputType:
         properties: { depth: { type: integer, default: 3 } }
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body
 ---
 kind: Self.LocalTarget
@@ -77,14 +76,14 @@ metadata: { name: localTarget }
 kind: Self.NamedTarget
 metadata: { name: namedTarget }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callLocal }
 steps:
   - name: call
     invoke: !ref localTarget
     inputs: {}
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callNamed }
 steps:
   - name: call

@@ -4,12 +4,10 @@
 kind: Telo.Library
 metadata:
   name: ThrowDisplayMessageComputed
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [refuse]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: refuse
 steps:

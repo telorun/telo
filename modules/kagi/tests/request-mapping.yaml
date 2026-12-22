@@ -6,7 +6,6 @@
 kind: Telo.Application
 metadata: { name: KagiRequestMappingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Kagi: ..
   Http: ../../http-client
   Server: ../../http-server
@@ -28,7 +27,7 @@ kind: Kagi.WebSearchEngine
 metadata: { name: unfiltered }
 request: !ref request
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 value: {}
 ---

@@ -75,7 +75,7 @@ describe("AnalysisRegistry.inputTypeForKind", () => {
         metadata: { name: "Echo", module: "echo" },
         extends: "Telo.Operation",
         inputType: {
-          kind: "Type.JsonSchema",
+          kind: "Telo.JsonSchema",
           schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
         },
       }),

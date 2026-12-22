@@ -7,12 +7,12 @@ metadata:
     type whose base is one, a port — satisfies a slot declared `number`, as a
     call-site argument and as a resource's own field. `telo check` accepts the
     wiring the kernel accepts.
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 variables: { count: { env: INTEGER_INTO_NUMBER_COUNT, type: integer, default: 3 } }
 targets:
   - !ref test
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: measure }
 outputType:
   kind: Telo.JsonSchema
@@ -22,7 +22,7 @@ outputType:
     properties: { count: { type: integer }, port: { x-telo-type: Telo.TcpPort } }
 value: { count: 4, port: 8080 }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: halve }
 inputType:
   kind: Telo.JsonSchema
@@ -41,7 +41,7 @@ schema:
   additionalProperties: false
   properties: { factor: { type: number, x-telo-eval: compile } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.factor"
 invoke: !ref echo

@@ -39,7 +39,7 @@ hit. Runtime inputs take precedence over the statically-declared `items` (a
 default); when neither is present the stream is empty.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: serveCached }
 steps:
   - name: emit

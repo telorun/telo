@@ -3,12 +3,11 @@ metadata:
   name: CrawlUiAdmin
   version: 1.0.0
   description: >-
-    The crawl manager placed on a page: the site list reloading every 30 s with
-    its start, enable, disable and delete actions, the form adding a site with
-    its page types as rows and each page type's extraction fields two levels
-    deep, the link rules, the selection of site, revision, run and proposal
-    kept in the page's address and the tabs over the chosen site — every field
-    judged against the site's shapes.
+    The three crawl screens: the site list reloading every 30 s with its start,
+    enable, disable and delete actions and its create button opening a drawer,
+    the form adding a site from its name, start addresses and schedule, and one
+    site's tabs, whose Manage tab edits every setting with its page types as
+    rows and each page type's extraction fields two levels deep.
 imports:
   CrawlUi: ../
   Crawl: ../../crawl
@@ -45,57 +44,92 @@ kind: CrawlUi.Api
 metadata: { name: crawlApi }
 crawler: !ref crawler
 ---
-kind: CrawlUi.Admin
-metadata: { name: admin }
+kind: CrawlUi.SiteList
+metadata: { name: list }
 api: !ref crawlApi
 basePath: /api/crawl
+create:
+  label: New site
+  to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+---
+kind: CrawlUi.SiteCreate
+metadata: { name: create }
+api: !ref crawlApi
+basePath: /api/crawl
+---
+kind: CrawlUi.SiteDetail
+metadata: { name: detail }
+api: !ref crawlApi
+basePath: /api/crawl
+---
+kind: Ui.Page
+metadata: { name: newSitePage }
+path: /new-site
+title: New site
+children:
+  - { type: composite, ref: !ref create }
 ---
 kind: Telo.Sequence
 metadata: { name: main }
 steps:
-  - name: read
-    invoke: { kind: Probe.Read, source: !ref admin }
+  - name: list
+    invoke: { kind: Probe.Read, source: !ref list }
+  - name: create
+    invoke: { kind: Probe.Read, source: !ref create }
+  - name: detail
+    invoke: { kind: Probe.Read, source: !ref detail }
   - name: show
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        types: !cel "steps.read.result.node.children.map(c, c.type)"
         sites: !cel >-
-          cel.bind(l, steps.read.result.node.children[1],
-            [l.basePath, l.reloadEvery, l.delete != null, l.layout.columns.map(c, c.header.text),
+          cel.bind(l, steps.list.result.node.children[2],
+            [l.basePath, l.reloadEvery, l.delete != null, l.create.to.surface.type, l.layout.columns.map(c, c.header.text),
              l.rowActions.map(a, [a.label.text, a.mutation.method, a.mutation.url.path.value])])
         newSite: !cel >-
-          cel.bind(f, steps.read.result.node.children[3],
+          cel.bind(f, steps.create.result.node.children[1],
             [f.afterSubmit, f.onSubmit.mutation.url.path.value, f.fields.map(x, [x.property, x.type]),
+             f.fields[1].fields.map(x, x.property), f.fields[2].fields.map(x, x.property)])
+        tabs: !cel "steps.detail.result.node.children[1].tabs.map(t, t.text.text)"
+        edit: !cel >-
+          cel.bind(f, steps.detail.result.node.children[1].tabs[1].children[0].content[2],
+            [f.type, f.afterSubmit, f.fields.map(x, [x.property, x.type]),
              f.fields.filter(x, x.property == 'pageTypes')[0].fields.map(x, [x.property, x.type]),
              f.fields.filter(x, x.property == 'links')[0].fields.map(x, [x.property, x.type])])
+        propose: !cel >-
+          cel.bind(f, steps.detail.result.node.children[1].tabs[6].children[0].content[2],
+            [f.type, f.fields.map(x, [x.property, x.type])])
         extraction: !cel >-
-          cel.bind(e, steps.read.result.node.children[3].fields.filter(x, x.property == 'pageTypes')[0].fields.filter(x, x.property == 'extract')[0],
+          cel.bind(e, steps.detail.result.node.children[1].tabs[1].children[0].content[2].fields.filter(x, x.property == 'pageTypes')[0].fields.filter(x, x.property == 'extract')[0],
             cel.bind(r, e.fields[0],
               [e.fields.map(x, [x.property, x.type]), r.fields.map(x, [x.property, x.type]), r.fields[2].visible != null,
                r.fields[5].fields.map(x, [x.property, x.type])]))
-        selection: !cel "cel.bind(f, steps.read.result.node.children[4], [f.state.key, f.state.address, f.fields.map(x, [x.property, x.type])])"
-        tabs: !cel "steps.read.result.node.children[5].tabs.map(t, t.text.text)"
       expected:
-        types: [text, listing, text, form, form, tabs]
         sites:
           - /api/crawl/sites
           - 30000
           - true
-          - [Name, Enabled, Declared, Review, Latest revision, Running since, Last outcome, Last finished, Pages crawled, Links followed, Filter calls, Filter cache hits, Failed pages]
+          - drawer
+          - [Name, Enabled, Declared, Review, Running since, Last outcome, Last finished, Pages crawled, Failed pages]
           - - [Start run, POST, "/api/crawl/sites/{name}/runs"]
             - [Enable, POST, "/api/crawl/sites/{name}/enable"]
             - [Disable, POST, "/api/crawl/sites/{name}/disable"]
         newSite:
-          - again
+          - close
           - /api/crawl/sites
-          - [[name, input], [seeds, object], [scope, object], [maxDepth, input], [maxPages, input], [politeness, object], [links, object], [credential, choice], [client, choice], [schedule, object], [pageTypes, repeater], [review, object]]
+          - [[name, input], [seeds, object], [schedule, object]]
+          - [urls]
+          - [every]
+        tabs: [Overview, Manage, Runs, Revisions, Files, Preview, Propose]
+        edit:
+          - form
+          - keep
+          - [[seeds, object], [scope, object], [maxDepth, input], [maxPages, input], [politeness, object], [links, object], [credential, choice], [client, choice], [schedule, object], [pageTypes, repeater], [review, object]]
           - [[name, input], [match, object], [extract, object], [handler, choice]]
           - [[selector, input], [follow, input], [filter, choice], [inputs, parsedText], [maxFilterCalls, input]]
+        propose: [form, [[proposer, choice], [instructions, input]]]
         extraction:
           - [[fields, repeater]]
           - [[selector, input], [type, input], [attr, input], [many, input], [nullable, input], [fields, repeater]]
           - true
           - [[selector, input], [type, input], [attr, input], [many, input], [nullable, input]]
-        selection: [crawlSelection, true, [[site, choice], [revision, choice], [run, choice], [proposal, choice]]]
-        tabs: [Overview, Edit, Revisions, Runs, Files, Preview, Propose]

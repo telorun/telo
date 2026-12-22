@@ -13,7 +13,6 @@ metadata:
     one past the range) and a digit-only STRING are refused by `telo check`:
     text stays text, read only as a CEL duration string.
 imports:
-  Run: ../modules/run
   Assert: ../modules/assert
   WithInteger: { source: ./__fixtures__/duration-integer-form/lib, variables: { pause: 250 } }
   WithText:
@@ -30,7 +29,7 @@ kind: Telo.Definition
 metadata:
   name: Span
   description: Reads back the duration it is configured with, as its canonical text.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [lasts]
@@ -39,7 +38,7 @@ base:
   value: !cel "string(self.lasts)"
 ---
 # A call's argument, read back as text.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: render }
 inputType:
   kind: Telo.JsonSchema
@@ -62,7 +61,7 @@ steps:
     inputs: { lasts: 1h30m }
   - name: rowBoth
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       outputType:
         kind: Telo.JsonSchema
         schema:

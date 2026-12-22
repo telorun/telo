@@ -2,13 +2,12 @@ kind: Telo.Application
 metadata: { name: Needy, version: 1.0.0 }
 imports:
   Console: ../../../../../../modules/console
-  Run: ../../../../../../modules/run
 variables:
   greeting: { env: NEEDY_GREETING, type: string }
 targets:
   - !ref say
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: say }
 steps:
   - name: say

@@ -2,9 +2,9 @@
 # and by the kernel's instance expansion, which must agree.
 kind: Telo.Application
 metadata: { name: Callers }
-imports: { Http: ../../../../../modules/http-server, Run: ../../../../../modules/run }
+imports: { Http: ../../../../../modules/http-server }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: accept }
 value: { accepted: true }
 ---
@@ -39,7 +39,7 @@ resources:
             handler: !cel "hook.value.handler"
             returns: [{ status: 202 }]
           - request: { path: !interpolate "/hooks/${{ hook.key }}/who", method: GET }
-            handler: { kind: Run.Value, value: !cel "hook.key" }
+            handler: { kind: Telo.Value, value: !cel "hook.key" }
             returns: [{ status: 200 }]
 mount: !ref routes
 ---

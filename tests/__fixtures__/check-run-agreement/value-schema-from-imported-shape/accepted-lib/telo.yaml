@@ -8,7 +8,7 @@ metadata:
   description: >-
     Fixture library whose kind names an imported input shape that types a node
     from a location the kind's schema declares.
-imports: { Shapes: ../shapes, Run: ../../../../../modules/run }
+imports: { Shapes: ../shapes }
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
@@ -23,5 +23,5 @@ schema:
         type: object
         properties: { contextType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

@@ -2,7 +2,6 @@
 kind: Telo.Library
 metadata: { name: TemplateInitModed }
 exports: { kinds: [Moded] }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Moded }
@@ -15,7 +14,7 @@ resources:
     metadata: { name: other }
     if: !cel "self.mode == 'a'"
     then:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: noop, value: 1 }
 targets:

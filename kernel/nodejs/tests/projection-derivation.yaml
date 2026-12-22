@@ -12,7 +12,6 @@ metadata:
   name: ProjectionDerivationTest
 imports:
   Assert: ../../../modules/assert
-  Run: ../../../modules/run
   Kinds: ./__fixtures__/projection-derivation/kinds
   LibA: ./__fixtures__/projection-derivation/lib-a
   LibB: ./__fixtures__/projection-derivation/lib-b
@@ -71,7 +70,7 @@ metadata:
 fields:
   since: { type: number }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: typesThroughEveryHop
 steps:
@@ -113,7 +112,7 @@ steps:
         - properties: { age: 4 }
           key: dee
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: refusesTheOtherLibrarysShape
 steps:
@@ -132,7 +131,7 @@ steps:
           actual: !cel "error.code"
           expected: ERR_INPUT_INVALID
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: refusesAnOmittedEntry
 steps:
@@ -151,7 +150,7 @@ steps:
           actual: !cel "error.code"
           expected: ERR_INPUT_INVALID
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: refusesAColumnTheSuppliedTableLacks
 steps:

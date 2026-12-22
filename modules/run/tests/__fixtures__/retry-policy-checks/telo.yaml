@@ -3,14 +3,12 @@ metadata:
   name: RetryPolicyChecks
   version: 1.0.0
   description: Step retry policies judged against what their target can throw.
-imports:
-  Run: ../../../
 ---
 kind: Telo.Definition
 metadata:
   name: Limited
   description: A sequence whose one declared failure carries how long to wait.
-extends: Run.Sequence
+extends: Telo.Sequence
 throws:
   codes:
     ERR_RATE_LIMITED:
@@ -28,7 +26,7 @@ steps:
       code: ERR_RATE_LIMITED
       data: { waitMs: 5 }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: caller }
 steps:
   - name: call

@@ -334,18 +334,14 @@ schema:
   required: [selector]
   properties:
     selector:
-      description: >-
-        Where the value is. Inside a nested field it runs relative to each match of
-        the enclosing field — write `:scope > a` for a direct child. May be
-        computed with `!cel`; its result is checked at creation.
+      title: Selector
+      description: "CSS selector that finds the value, such as h1 or .price. In a nested field it starts from each outer match; :scope > a means a direct child."
       type: string
       format: css-selector
       x-telo-eval: compile
     type:
-      description: >-
-        What to read: `text` (the rendered text), `html` (the element's markup),
-        `attr` (an attribute's raw value), `url` (an attribute resolved against the
-        document's base URL), `number` or `integer` (the text parsed).
+      title: Read as
+      description: "text is what is shown, html the markup, attr an attribute's value, url an attribute as a full address, number and integer the text read as a number."
       type: string
       enum: [text, html, attr, url, number, integer]
       x-telo-schema-map:
@@ -356,22 +352,24 @@ schema:
         number: { type: number }
         integer: { type: integer }
     attr:
-      description: "The attribute to read, for `type: attr` or `url`. May be computed with `!cel`."
+      title: Attribute
+      description: "Which attribute to read when reading as attr or url, such as href."
       type: string
       minLength: 1
       x-telo-eval: compile
     many:
-      description: Read every match as a list (empty when nothing matches) instead of the first.
+      title: Every match
+      description: "Read all matches as a list, not only the first."
       type: boolean
       default: false
     nullable:
-      description: Yield `null` when nothing matches, instead of failing.
+      title: May be missing
+      description: "Leave the value empty, instead of failing the page, when nothing matches."
       type: boolean
       default: false
     fields:
-      description: >-
-        A record read from each match, in place of `type` — the fields run relative
-        to the matched element.
+      title: Nested fields
+      description: "Read several values from each match; used in place of Read as."
       type: object
       minProperties: 1
       additionalProperties: { $ref: "#" }

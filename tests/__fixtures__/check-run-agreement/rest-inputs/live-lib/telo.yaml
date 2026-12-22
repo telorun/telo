@@ -2,12 +2,11 @@
 # target whose remaining member is a live stream.
 kind: Telo.Library
 metadata: { name: RestInputsLiveLib }
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [caller] }
 ---
 kind: Telo.Definition
 metadata: { name: Caller, description: Calls its source with the time; the rest of each call arrives as data. }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [source]

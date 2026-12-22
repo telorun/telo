@@ -29,7 +29,7 @@ requires:
   # `resources:` inputs and `lifecycle:` on a library.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-imports: { Shell: ../../modules/shell, Yaml: ../../modules/yaml, Run: ../../modules/run }
+imports: { Shell: ../../modules/shell, Yaml: ../../modules/yaml }
 resources: { shellHost: { kind: Shell.LocalHost, description: Where the telo CLI runs. } }
 variables:
   # The command these reads run: a program and its leading arguments, to which
@@ -54,7 +54,7 @@ metadata: { name: parseYaml }
 # a single file at a fixed location and takes NO `@version` suffix — appending
 # one produces a 404 — and neither does a local path, which is one directory on
 # disk. Only an OCI ref pins, with `@<version>`.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pinnedRef }
 inputType:
   kind: Telo.JsonSchema

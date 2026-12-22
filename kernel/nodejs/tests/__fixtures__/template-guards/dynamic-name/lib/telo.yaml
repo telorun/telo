@@ -7,17 +7,16 @@ metadata:
     an expression, dispatched by the `{ kind, name }` form carrying the same
     expression. Published artifacts look like this, so the kernel reads it.
 exports: { kinds: [Op] }
-imports: { Run: ../../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Op }
 extends: Telo.Operation
 schema: { type: object, properties: { name: { type: string } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: !cel "self.name + '-real'"
     value: ok
 invoke:
-  kind: Run.Value
+  kind: Telo.Value
   name: !cel "self.name + '-real'"

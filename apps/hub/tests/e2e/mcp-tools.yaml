@@ -94,7 +94,7 @@ steps:
     invoke: { kind: Assert.Equals }
 ---
 # A hit carries only what says something: a kind hit has no `entry`, a hit that
-# extends nothing no `extends`, and the response no category facet — each of
+# extends nothing or only its own role no `extends`, and the response no category facet — each of
 # which a caller that pays per byte would otherwise be sent on every hit.
 kind: Telo.Sequence
 metadata: { name: searchResources_OmitsWhatSaysNothing }

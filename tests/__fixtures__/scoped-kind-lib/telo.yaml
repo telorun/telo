@@ -9,12 +9,11 @@ metadata:
     the scope handle is built on the declaring library's context.
 imports:
   Http: ../../../modules/http-client
-  Run: ../../../modules/run
 exports:
   resources:
     - work
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: work }
 outputs:
   baseUrl: !cel "steps.read.result.baseUrl"
@@ -30,7 +29,7 @@ steps:
 ---
 # Hands the scoped resource's published config back out, so the test asserts the
 # scope actually stood the resource up rather than merely resolving its kind.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: echo }
 inputType:
   kind: Telo.JsonSchema

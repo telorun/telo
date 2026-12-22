@@ -6,7 +6,6 @@ metadata:
     Supplies a concrete connection for the library's abstract-constrained input.
 imports:
   Sqlite: ../../../modules/sqlite
-  Run: ../../../modules/run
   Lib:
     source: ./lib
     resources:
@@ -18,7 +17,7 @@ kind: Sqlite.Connection
 metadata: { name: db }
 filename: ":memory:"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: noop }
 steps:
   - name: nothing

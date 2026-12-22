@@ -39,7 +39,7 @@ const jsonSchemaDef = {
 } as unknown as ResourceManifest;
 
 /** A pure alias of the shape kind: it inherits `Telo.Type` through `extends`
- *  and declares no `capability` of its own — the `Type.JsonSchema` shape. */
+ *  and declares no `capability` of its own — the `Telo.JsonSchema` shape. */
 const aliasShapeDef = {
   kind: "Telo.Definition",
   metadata: { name: "AliasShape", module: "Run" },
@@ -123,7 +123,7 @@ describe("validateIdentifierNames", () => {
     const diagnostics = analyze(
       app(),
       {
-        kind: "Run.Sequence",
+        kind: "Telo.Sequence",
         metadata: { name: "MySequence", module: "NamesApp" },
         steps: [{ name: "DoThing", value: {} }],
       } as unknown as ResourceManifest,
@@ -140,7 +140,7 @@ describe("validateIdentifierNames", () => {
     const diagnostics = analyze(
       app(),
       {
-        kind: "Run.Sequence",
+        kind: "Telo.Sequence",
         metadata: { name: "seq", module: "NamesApp" },
         steps: [{ name: "first", value: {} }, { name: "Second", value: {} }],
       } as unknown as ResourceManifest,
@@ -203,7 +203,7 @@ describe("validateIdentifierNames", () => {
 
   it("reads the INHERITED capability, so an alias kind's shapes are still type-level", () => {
     // `capability` is inherited and immutable along `extends`, so a kind that
-    // omits it — every pure alias of another, `Type.JsonSchema` above all —
+    // omits it — every pure alias of another, `Telo.JsonSchema` above all —
     // declares none of its own. Reading the leaf called those shapes values and
     // asked for a rename that `extends:` between two shapes cannot follow.
     const diagnostics = analyze(
@@ -257,7 +257,7 @@ describe("validateIdentifierNames", () => {
         resolvedModule: "Dep",
       } as unknown as ResourceManifest,
       {
-        kind: "Run.Sequence",
+        kind: "Telo.Sequence",
         metadata: { name: "TheirBadName", module: "Dep" },
         steps: [{ name: "TheirBadStep", value: {} }],
       } as unknown as ResourceManifest,
@@ -269,11 +269,11 @@ describe("validateIdentifierNames", () => {
     const diagnostics = analyze(
       app(),
       {
-        kind: "Run.Sequence",
+        kind: "Telo.Sequence",
         metadata: {
           name: "TestAdd_steps_0_invoke",
           module: "NamesApp",
-          xTeloOrigin: { parentKind: "Run.Sequence", parentName: "testAdd", pathFromParent: "steps[0].invoke" },
+          xTeloOrigin: { parentKind: "Telo.Sequence", parentName: "testAdd", pathFromParent: "steps[0].invoke" },
         },
         steps: [],
       } as unknown as ResourceManifest,
@@ -285,7 +285,7 @@ describe("validateIdentifierNames", () => {
     const diagnostics = analyze(
       app({ variables: { apiUrl: { env: "API_URL", type: "string" } } }),
       {
-        kind: "Run.Sequence",
+        kind: "Telo.Sequence",
         metadata: { name: "announceStartup", module: "NamesApp" },
         steps: [{ name: "buildMessage", value: {} }],
       } as unknown as ResourceManifest,

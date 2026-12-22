@@ -6,7 +6,7 @@ metadata:
     Every declared part of a request is read and judged by the runtime's one
     validator: a Telo format holds in a body, a value type arrives as its value,
     and a query's text is read into the types its slots declare.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -22,7 +22,7 @@ routes:
           type: object
           properties: { selector: { type: string, format: css-selector } }
           required: [selector]
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content:
@@ -36,7 +36,7 @@ routes:
           type: object
           properties: { every: { x-telo-type: Telo.Duration } }
           required: [every]
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content:
@@ -50,7 +50,7 @@ routes:
           type: object
           properties: { limit: { type: integer }, a: { type: array, items: { type: string } } }
           required: [limit, a]
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content:

@@ -60,7 +60,6 @@ imports:
   Http: oci://ghcr.io/telorun/http-client@<version>
   Store: oci://ghcr.io/telorun/kv-store-sql@<version>
   Console: oci://ghcr.io/telorun/console@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
 variables:
   clientId: { env: GOOGLE_CLIENT_ID, type: string }
 secrets:
@@ -100,7 +99,7 @@ source: !ref Tokens
 ---
 # The listener is scoped to the sequence and started from `targets:`, so it is
 # bound before the steps run and closed when they finish.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Login }
 with:
   - kind: OAuth.RedirectListener

@@ -6,7 +6,7 @@ metadata:
     Cache.View read-through: first lookup misses and loads from the wrapped
     target (state=miss), the second is served from cache (state=fresh) with the
     same value.
-imports: { Run: ../../run, Cache: ../, CacheMemory: ../../cache-memory, Assert: ../../assert }
+imports: { Cache: ../, CacheMemory: ../../cache-memory, Assert: ../../assert }
 targets:
   - !ref test
 ---
@@ -14,7 +14,7 @@ kind: CacheMemory.Store
 metadata: { name: mem }
 ---
 # Wrapped source-of-truth: echoes a value derived from the cache key.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: loader }
 inputType:
   kind: Telo.JsonSchema

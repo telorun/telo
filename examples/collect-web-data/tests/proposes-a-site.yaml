@@ -1,0 +1,124 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebDataProposesASiteTest
+  version: 1.0.0
+  description: >-
+    Asks for a proposal for the site `quotes` in a sentence, answered by a
+    stand-in for Claude's API: the proposal passes its check on the stand-in
+    pages and is saved as a draft that keeps the site's limits and schedule.
+imports:
+  App: ../../../modules/app
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Sites: ./__fixtures__/sites
+variables:
+  stateRoot:
+    env: COLLECT_WEB_DATA_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+# Claude's Messages API, answering one candidate for the quote list.
+kind: Http.Api
+metadata: { name: claude }
+routes:
+  - request: { path: /messages, method: POST }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+            body:
+              type: message
+              role: assistant
+              content:
+                - type: text
+                  text: >-
+                    {"maxDepth":3,"linkSelector":null,"linkFollow":"link.path.startsWith('/page/')","include":[],"exclude":[],
+                    "pageTypes":[{"name":"quote","urls":[],"selector":".quote","handler":"rows"}],
+                    "fields":[{"pageType":"quote","name":"rows","parent":null,"selector":".quote","type":"text","attr":null,"many":true,"nullable":false},
+                    {"pageType":"quote","name":"text","parent":"rows","selector":".text","type":"text","attr":null,"many":false,"nullable":false}]}
+              stop_reason: end_turn
+              usage: { input_tokens: 7, output_tokens: 3 }
+---
+# The stand-ins listen before the application is created, which is given their port.
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIn }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /v1, mount: !ref claude }
+      - { path: /, mount: !ref Sites.pages }
+targets: [!ref standIn]
+steps:
+  - name: run
+    invoke: !ref scenario
+---
+# The proposal is no longer waiting or running.
+kind: Telo.Sequence
+metadata: { name: assertFinished }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [url], properties: { url: { type: string } } }
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !cel "inputs.url" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.body.state in ['completed', 'failed']"
+      expected: true
+outputs: { proposal: !cel "steps.read.result.body" }
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-proposes-' + uuidv4())" } }
+    variables:
+      booksUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/books/"
+      quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      delay: 0s
+    secrets: { anthropicApiKey: stand-in }
+targets:
+  - !ref app
+steps:
+  # Refused until the worker has saved the site and published what it offers.
+  - name: propose
+    retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: { kind: HttpClient.Request, method: POST, timeout: 120000, throwOnHttpError: true }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/proposals"
+      body: { proposer: claude, instructions: Each quote's text. }
+  - name: finished
+    retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertFinished
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/proposals/${{ steps.propose.result.body.proposal }}"
+  - name: site
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        proposal: !cel "[steps.finished.result.proposal.state, steps.finished.result.proposal.revision]"
+        revisions: !cel "[steps.site.result.body.activeRevision, steps.site.result.body.latestRevision]"
+        kept: !cel "[steps.site.result.body.definition.maxPages, steps.site.result.body.definition.schedule.every]"
+        handlers: !cel "steps.site.result.body.definition.pageTypes.map(t, t.handler)"
+      expected:
+        proposal: [completed, 2]
+        revisions: [1, 2]
+        kept: [10, 86400s]
+        handlers: [rows]

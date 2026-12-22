@@ -35,7 +35,7 @@ access:
       path: /postgres
       query: { options: ["-c search_path=public"] }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: work }
 steps:
   - name: pin

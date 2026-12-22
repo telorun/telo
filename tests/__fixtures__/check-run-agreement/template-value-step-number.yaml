@@ -4,7 +4,7 @@
 # whole value, as a member of a literal map, and inside a larger expression.
 kind: Telo.Application
 metadata: { name: TemplateValueStepNumber }
-imports: { Run: ../../../modules/run, Assert: ../../../modules/assert }
+imports: { Assert: ../../../modules/assert }
 targets:
   - !ref verify
 ---
@@ -13,7 +13,7 @@ metadata: { name: Scale }
 extends: Telo.Operation
 schema: { type: object, properties: { ratio: { type: number } }, required: [ratio] }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: scaling }
     steps:
       - name: whole
@@ -28,7 +28,7 @@ resources:
       product: !cel "steps.product.result * 2.0"
 invoke: !ref scaling
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: verify }
 steps:
   - { name: integral, invoke: { kind: Self.Scale, ratio: 3 } }

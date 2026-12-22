@@ -15,7 +15,6 @@ imports:
   Graph: ../../../../graph
   GraphLayers: ../../../../graph-layers
   Layers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: DRAFTED_STORAGE_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/drafted-storage-boots.db }
@@ -92,7 +91,7 @@ relationships: [!ref knows]
 layers: !ref graphLayers
 drafts: !ref graphDrafts
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: peopleColumns

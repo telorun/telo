@@ -5,7 +5,7 @@
 # so the zone state must live where both sides reach it — the kernel's ambient
 # stack plus an instance field on the injected connection, never module scope.
 # Before zones this shape could not even be written: `steps:` was
-# `Telo.Operation` (a Run.Sequence body was rejected) and the direct wiring was
+# `Telo.Operation` (a Telo.Sequence body was rejected) and the direct wiring was
 # an init-order cycle, so `transaction:` threw on every path.
 kind: Telo.Application
 metadata: { name: BoundStatementInTransaction, version: 1.0.0 }
@@ -17,7 +17,7 @@ kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
 ---
-# A Run.Sequence in `steps:` — what the Telo.Executable widening buys, and what
+# A Telo.Sequence in `steps:` — what the Telo.Executable widening buys, and what
 # breaks the cycle: a step's `invoke:` is not a Phase-5 injection site, so
 # `InsertAccount` may point its `transaction:` back at this transaction.
 kind: Sql.Transaction

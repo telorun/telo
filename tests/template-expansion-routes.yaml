@@ -8,7 +8,6 @@ metadata:
     hook is the instance the consumer wrote, and an inline handler an emitted
     route holds is created per hook and reads its hook.
 imports:
-  Run: ../modules/run
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
@@ -47,7 +46,7 @@ resources:
               path: !interpolate "/hooks/${{ hook.key }}/who"
               method: GET
             handler:
-              kind: Run.Value
+              kind: Telo.Value
               value: !cel "hook.key"
             returns:
               - status: 200
@@ -56,7 +55,7 @@ resources:
                     body: { hook: !cel "result" }
 mount: !ref api
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: accept }
 value: { accepted: true }
 ---

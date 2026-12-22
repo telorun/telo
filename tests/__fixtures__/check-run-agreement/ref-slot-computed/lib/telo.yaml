@@ -10,7 +10,6 @@ metadata:
   description: >-
     Fixture library whose provider resource computes a route list holding
     handler references, which cannot carry a reference through CEL.
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [probe] }
 ---
 kind: Telo.Definition
@@ -32,7 +31,7 @@ schema:
         required: [handler]
         properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: reading }
     value: !cel "1"
 provide: !ref reading
@@ -45,11 +44,11 @@ metadata: { name: bus }
 handler: !ref target
 routes: !cel "[{'handler': 'target'}]"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: target }
 value: 1
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 steps:
   - name: read

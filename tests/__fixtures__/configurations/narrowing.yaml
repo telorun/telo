@@ -3,7 +3,6 @@
 # configuration alone.
 kind: Telo.Application
 metadata: { name: Narrowing }
-imports: { Run: ../../../modules/run }
 variables:
   dialect:
     env: DIALECT
@@ -21,7 +20,7 @@ schema:
   properties: { dialect: { type: string, enum: [postgres, sqlite], x-telo-eval: compile } }
 invoke: !ref echo
 resources:
-  - { kind: Run.Value, metadata: { name: echo }, value: 1 }
+  - { kind: Telo.Value, metadata: { name: echo }, value: 1 }
 ---
 kind: Self.Store
 metadata: { name: store }

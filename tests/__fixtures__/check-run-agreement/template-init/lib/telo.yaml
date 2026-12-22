@@ -3,7 +3,6 @@
 kind: Telo.Library
 metadata: { name: TemplateInitLib }
 exports: { kinds: [Unrelated, Hooks] }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Unrelated }
@@ -14,7 +13,7 @@ resources:
     metadata: { name: other }
     if: !cel "self.a < self.b"
     then:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: noop, value: 1 }
 targets:
@@ -29,7 +28,7 @@ schema:
   type: object
   properties: { hooks: { type: object, additionalProperties: { type: object } } }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - name: names

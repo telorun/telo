@@ -2,11 +2,10 @@ kind: Telo.Library
 metadata:
   name: DurationBoundsRefused
   description: Durations outside the bounds their slots declare, each written as a literal.
-imports: { Run: ../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Pause, description: "Waits a bounded duration, read back as its text." }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [lasts]
@@ -24,7 +23,7 @@ kind: Self.Pause
 metadata: { name: tooLong }
 lasts: 2h
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: delayed }
 inputType:
   kind: Telo.JsonSchema
@@ -34,7 +33,7 @@ inputType:
     properties: { after: { x-telo-type: { name: Telo.Duration, minimum: 0s } } }
 value: !cel "string(inputs.after)"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: caller }
 steps:
   - name: early

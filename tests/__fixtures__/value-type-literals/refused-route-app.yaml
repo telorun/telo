@@ -5,7 +5,6 @@
 kind: Telo.Application
 metadata: { name: RefusedRouteApp, version: 1.0.0 }
 imports:
-  Run: ../../../modules/run
   Http: ../../../modules/http-server
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
@@ -13,7 +12,7 @@ imports:
 targets:
   - !ref callRoute
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callRoute }
 with:
   - kind: Http.Server

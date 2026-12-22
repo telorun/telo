@@ -2,12 +2,11 @@
 # choice says so: the call is refused only where the member is left out.
 kind: Telo.Application
 metadata: { name: StepInputsChoice }
-imports: { Run: ../../../modules/run }
 variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref main
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: target }
 inputType:
   kind: Telo.JsonSchema

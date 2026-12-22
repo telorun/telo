@@ -9,7 +9,6 @@ metadata:
   description: >-
     Fixture library whose kinds name their output shape by reference, once
     resolvably and once not.
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [priced, broken] }
 ---
 kind: Telo.JsonSchema
@@ -22,7 +21,7 @@ extends: Telo.Operation
 outputType: !ref Money
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { amount: 1 } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { amount: 1 } }
 invoke: !ref body
 ---
 kind: Telo.Definition
@@ -31,7 +30,7 @@ extends: Telo.Operation
 outputType: !ref Nope
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { amount: 1 } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { amount: 1 } }
 invoke: !ref body
 ---
 kind: Self.Priced

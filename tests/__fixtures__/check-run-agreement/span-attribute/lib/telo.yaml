@@ -10,12 +10,10 @@ metadata:
   description: >-
     Fixture library whose contracts mark span attributes the runtime cannot
     read.
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [badName, nonScalar, besideSensitive]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: badName
 inputType:
@@ -28,7 +26,7 @@ inputType:
         x-telo-span-attribute: Turn-Id
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: nonScalar
 inputType:
@@ -41,7 +39,7 @@ inputType:
         x-telo-span-attribute: telo.check.report
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: besideSensitive
 inputType:

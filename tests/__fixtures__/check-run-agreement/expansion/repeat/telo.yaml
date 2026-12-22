@@ -3,9 +3,8 @@
 # that splices nothing.
 kind: Telo.Library
 metadata: { name: RepeatLib }
-imports: { Run: ../../../../../modules/run }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outside }
 steps:
   - !for-each
@@ -19,7 +18,7 @@ schema:
   type: object
   properties: { items: { type: array, items: { type: integer } } }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - name: one

@@ -81,12 +81,12 @@ function singleModule(extra: { exports?: string[]; libraryKind?: boolean } = {})
     "targets:",
     "  - !ref mySeq",
     "---",
-    "kind: Run.Value",
+    "kind: Telo.Value",
     "metadata:",
     "  name: greeting",
     'value: !cel "variables.apiUrl"',
     "---",
-    "kind: Run.Sequence",
+    "kind: Telo.Sequence",
     "metadata:",
     "  name: mySeq",
     "steps:",
@@ -104,8 +104,8 @@ function singleModule(extra: { exports?: string[]; libraryKind?: boolean } = {})
       variables: { apiUrl: { env: "API_URL", type: "string" } },
       ...(extra.exports ? { exports: { resources: extra.exports } } : {}),
     },
-    { kind: "Run.Value", metadata: { name: "greeting" } },
-    { kind: "Run.Sequence", metadata: { name: "mySeq" } },
+    { kind: "Telo.Value", metadata: { name: "greeting" } },
+    { kind: "Telo.Sequence", metadata: { name: "mySeq" } },
   ];
 
   const file = loadedFile(APP, text, manifests);
@@ -210,12 +210,12 @@ describe("buildRename", () => {
       "include:",
       "  - ./more.yaml",
       "---",
-      "kind: Run.Value",
+      "kind: Telo.Value",
       "metadata:",
       "  name: greeting",
     ].join("\n");
     const partialText = [
-      "kind: Run.Sequence",
+      "kind: Telo.Sequence",
       "metadata:",
       "  name: seq",
       "steps:",
@@ -224,10 +224,10 @@ describe("buildRename", () => {
     ].join("\n");
     const owner = loadedFile(APP, ownerText, [
       { kind: "Telo.Application", metadata: { name: "App" } },
-      { kind: "Run.Value", metadata: { name: "greeting" } },
+      { kind: "Telo.Value", metadata: { name: "greeting" } },
     ]);
     const partial = loadedFile("/app/more.yaml", partialText, [
-      { kind: "Run.Sequence", metadata: { name: "seq" } },
+      { kind: "Telo.Sequence", metadata: { name: "seq" } },
     ]);
     const graph = {
       rootSource: APP,
@@ -271,11 +271,11 @@ describe("buildRename", () => {
       "metadata:",
       "  name: App",
       "---",
-      "kind: Run.Value",
+      "kind: Telo.Value",
       "metadata:",
       "  name: conn",
       "---",
-      "kind: Run.Sequence",
+      "kind: Telo.Sequence",
       "metadata:",
       "  name: seq",
       "with:",
@@ -288,8 +288,8 @@ describe("buildRename", () => {
     ].join("\n");
     const file = loadedFile(APP, text, [
       { kind: "Telo.Application", metadata: { name: "App" } },
-      { kind: "Run.Value", metadata: { name: "conn" } },
-      { kind: "Run.Sequence", metadata: { name: "seq" } },
+      { kind: "Telo.Value", metadata: { name: "conn" } },
+      { kind: "Telo.Sequence", metadata: { name: "seq" } },
     ]);
     const graph = {
       rootSource: APP,
@@ -334,7 +334,7 @@ describe("buildRename", () => {
       "imports:",
       "  Store: ../store",
       "---",
-      "kind: Run.Sequence",
+      "kind: Telo.Sequence",
       "metadata:",
       "  name: seq",
       "steps:",
@@ -343,7 +343,7 @@ describe("buildRename", () => {
     ].join("\n");
     const file = loadedFile(APP, text, [
       { kind: "Telo.Application", metadata: { name: "App" }, imports: { Store: "../store" } },
-      { kind: "Run.Sequence", metadata: { name: "seq" } },
+      { kind: "Telo.Sequence", metadata: { name: "seq" } },
     ]);
     const graph = {
       rootSource: APP,

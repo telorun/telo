@@ -10,7 +10,6 @@ metadata:
     Test fixture: seeds a table over an injected SQL connection.
 imports:
   Sql: ../../../../modules/sql
-  Run: ../../../../modules/run
 resources:
   connection:
     kind: Sql.Connection
@@ -18,7 +17,7 @@ resources:
 exports:
   resources: [seed]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: seed
 steps:

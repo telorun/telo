@@ -5,7 +5,7 @@ metadata:
   description: |
     A model is not Telo, so a structured tool result is written to it as plain
     JSON — a duration as seconds — never with a CEL value as an empty object.
-imports: { Run: ../../run, Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref testPlainToolResult
 ---
@@ -24,7 +24,7 @@ steps:
             kind: Ai.Tools
             tools:
               - tool:
-                  kind: Run.Value
+                  kind: Telo.Value
                   value:
                     took: !cel "duration('1h30m')"
                 name: estimate

@@ -3,8 +3,6 @@
 kind: Telo.Library
 metadata:
   name: SchemaNotSerializableLib
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [box]
 ---
@@ -12,7 +10,7 @@ kind: Telo.Definition
 metadata:
   name: Box
   description: Stores values of the shape it is given.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [shape]

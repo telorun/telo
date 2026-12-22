@@ -53,7 +53,7 @@ resources:
     metadata: { name: vals }
     in: !cel "self.items"
     emit:
-      kind: Run.Value
+      kind: Telo.Value
       value: !cel "each.value.text"
 ---
 kind: Self.Values
@@ -104,7 +104,7 @@ const members = (kernel: Kernel): string[] =>
   [...(holder(kernel)?.resourceInstances.keys() as Iterable<string>)].filter((k) => k.includes("vals[")).sort();
 
 /** Dispatch member `a` through the context that holds it. */
-const invokeA = (kernel: Kernel): Promise<unknown> => holder(kernel).invoke("Run.Value", "vals['a']", {});
+const invokeA = (kernel: Kernel): Promise<unknown> => holder(kernel).invoke("Telo.Value", "vals['a']", {});
 
 describe("a family member's identity across kernel.reconcile()", () => {
   it("is the same text in the registry, spans and events after an edit, an insertion before it and a removal", async () => {

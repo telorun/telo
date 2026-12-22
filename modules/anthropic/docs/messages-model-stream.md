@@ -126,7 +126,7 @@ A route's `catches:` or a `try:` step around the call can answer these.
 
 The parts yielded before a failure still reach the consumer. A cancelled call is `ERR_INVOKE_CANCELLED`, never one of the model codes.
 
-In a stream-mode route the response is committed before the first part, so a failure of the iteration cannot reach `catches:` — the encoder ends the stream with its error record, which carries the code. To answer an endpoint failure with a status of your own, read the stream to its end inside the handler (a `Run.Sequence` with `Stream.Collect`), or use the buffered kind.
+In a stream-mode route the response is committed before the first part, so a failure of the iteration cannot reach `catches:` — the encoder ends the stream with its error record, which carries the code. To answer an endpoint failure with a status of your own, read the stream to its end inside the handler (a `Telo.Sequence` with `Stream.Collect`), or use the buffered kind.
 
 ## What stays open
 

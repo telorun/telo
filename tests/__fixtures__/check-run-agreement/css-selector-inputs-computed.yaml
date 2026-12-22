@@ -2,7 +2,6 @@
 # same reason — the check is clean, since the value is known only once evaluated.
 kind: Telo.Application
 metadata: { name: CssSelectorInputsComputed }
-imports: { Run: ../../../modules/run }
 variables: { sel: { env: CSS_SELECTOR_INPUTS_SEL, type: string, default: "p::before" } }
 targets:
   - !ref main
@@ -16,9 +15,9 @@ inputType:
   properties: { selector: { type: string, format: css-selector } }
 invoke: !ref echo
 resources:
-  - { kind: Run.Value, metadata: { name: echo }, value: matched }
+  - { kind: Telo.Value, metadata: { name: echo }, value: matched }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: match

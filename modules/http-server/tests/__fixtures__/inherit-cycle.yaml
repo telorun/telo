@@ -4,18 +4,17 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # Two sequences invoke each other transitively. The resolver must detect this
 # without infinite recursion and still produce a clean diagnostic set.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: cyclicA
 steps:
   - name: callB
     invoke: !ref cyclicB
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: cyclicB
 steps:

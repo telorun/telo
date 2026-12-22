@@ -1,9 +1,8 @@
 # Every position a tag may stand at, each written in the form that position takes.
 kind: Telo.Library
 metadata: { name: ExpansionLegal }
-imports: { Run: ../../../../modules/run }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: sequence }
 with:
   - !if
@@ -26,7 +25,7 @@ resources:
     metadata: { name: family }
     in: !cel "self.items"
     emit: { kind: Telo.Value, value: 1 }
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: body }
     steps:
       - !for-each

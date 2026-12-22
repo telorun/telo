@@ -34,7 +34,7 @@ describe("resolveSchemaTypeRefs", () => {
       kind: "Match",
       metadata: { name: "Search", module },
       inputType: {
-        kind: "Type.JsonSchema",
+        kind: "Telo.JsonSchema",
         schema: { properties: { metadataFilter: { $ref: ref } } },
       },
     } as unknown as ResourceManifest;

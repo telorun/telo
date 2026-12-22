@@ -106,7 +106,7 @@ A passthrough that runs a handler **exactly once** on whichever ending the strea
 
 The map is what `telo check` compares against the handler's `inputType`, exactly as it checks any other call site's arguments: a key the handler requires and the map omits, a key a closed contract refuses, or a misspelled `outcome` field is a static error at the `inputs:` map, not a failure at the end of a stream. A handler that takes no arguments is written `inputs: {}`.
 
-This closes the persist-while-streaming loop: an HTTP handler streams an AI/agent response to the client via `output`, and when the stream ends `handler` writes the turn to a store — including a partial turn whose stream failed or was cancelled, and the status that says so. The projection from `records` and `outcome` to what the store needs is the `inputs:` map; the store write is the `handler`, typically a `Run.Sequence`:
+This closes the persist-while-streaming loop: an HTTP handler streams an AI/agent response to the client via `output`, and when the stream ends `handler` writes the turn to a store — including a partial turn whose stream failed or was cancelled, and the status that says so. The projection from `records` and `outcome` to what the store needs is the `inputs:` map; the store write is the `handler`, typically a `Telo.Sequence`:
 
 ```yaml
 kind: RecordStream.EndHandler
@@ -117,7 +117,7 @@ inputs:
   status: !cel "outcome.state"
   content: !cel "records.filter(r, r.type == 'text-delta').map(r, r.delta).join('')"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: persistTurn }
 inputType:
   kind: Telo.JsonSchema

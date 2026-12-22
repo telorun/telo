@@ -12,7 +12,7 @@ metadata:
   description: >-
     Fixture library whose tables write values an accessor field cannot hold,
     and chains the row model refuses.
-imports: { Acc: ../../kinds, Run: ../../../../../../modules/run }
+imports: { Acc: ../../kinds }
 variables: { style: { type: string, default: plain } }
 exports: { resources: [probe] }
 ---
@@ -64,7 +64,7 @@ model:
     properties: { text: { type: string } }
 rowStyle: !path "row.txt"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 steps:
   - name: read

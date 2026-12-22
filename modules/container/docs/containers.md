@@ -127,7 +127,7 @@ several applications against one container passes its address down through
 `Test.Suite.env`; an `App.Instance` child receives it through `variables`.
 
 Declare a container at the top level or import it — not inside a
-`Run.Sequence`'s `with:` scope, whose startup fields cannot read a scoped
+`Telo.Sequence`'s `with:` scope, whose startup fields cannot read a scoped
 sibling's status.
 
 ## Running on a runner

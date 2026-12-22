@@ -15,7 +15,7 @@ system: You are terse.
 ---
 # The answer read to its end. A failure of the endpoint rejects the read, so it
 # leaves this sequence as the code it was raised under.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readToEnd }
 inputType:
   kind: Telo.JsonSchema

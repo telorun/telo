@@ -3,8 +3,6 @@ kind: Telo.Application
 metadata:
   name: TargetWhenGated
   version: 1.0.0
-imports:
-  Run: ../../../../modules/run
 variables:
   flag:
     env: FLAG
@@ -14,7 +12,7 @@ targets:
   - ref: !ref noop
     when: !cel "variables.flag"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: noop }
 steps:
   - name: done

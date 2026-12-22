@@ -3,8 +3,6 @@ kind: Telo.Application
 metadata:
   name: TryWhenDyn
   version: 1.0.0
-imports:
-  Run: ../../../../modules/run
 variables:
   settings:
     env: SETTINGS
@@ -13,7 +11,7 @@ variables:
 targets:
   - !ref pick
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pick }
 steps:
   - name: guarded

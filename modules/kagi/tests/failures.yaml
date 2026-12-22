@@ -35,7 +35,7 @@ request:
   kind: Http.Request
   client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18857", timeout: 2000 }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: errors }
 value:
   badToken: { status: 400, code: general.invalid_token, message: Invalid token. }

@@ -7,10 +7,10 @@ metadata:
     does not cover: a route's `inputs:` pointer and an `x-telo-schema-from`
     slot. `telo check` refuses both here, on the leaf that holds the text; a
     consumer that only runs them meets the library as it is.
-imports: { Run: ../../../../modules/run, Http: ../../../../modules/http-server }
+imports: { Http: ../../../../modules/http-server }
 exports: { resources: [stampApi, badHolder] }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: stampInput }
 inputType:
   kind: Telo.JsonSchema
@@ -54,7 +54,7 @@ kind: Telo.Definition
 metadata:
   name: Holder
   description: Renders the instant its schema-from payload carries.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [payload]

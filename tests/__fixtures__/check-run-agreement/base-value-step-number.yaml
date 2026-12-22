@@ -7,7 +7,6 @@ kind: Telo.Application
 metadata:
   name: BaseValueStepNumber
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 targets:
   - !ref verify
@@ -15,7 +14,7 @@ targets:
 kind: Telo.Definition
 metadata:
   name: Scale
-extends: Run.Sequence
+extends: Telo.Sequence
 schema:
   type: object
   properties:
@@ -30,7 +29,7 @@ base:
     - name: product
       value: !cel "self.ratio * 1.0"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: verify
 steps:

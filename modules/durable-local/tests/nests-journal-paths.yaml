@@ -16,7 +16,7 @@ metadata:
     a nested engine hangs its keys under it: `steps/one/work` and
     `steps/two/work`. That is also what makes "a crash inside a nested body
     resumes inside it" true rather than aspirational.
-imports: { Run: ../../run, Local: ../, Journal: ../../durable-journal-file, Assert: ../../assert }
+imports: { Local: ../, Journal: ../../durable-journal-file, Assert: ../../assert }
 variables:
   journalDir:
     env: PROBE_DIR
@@ -30,11 +30,11 @@ kind: Journal.Journal
 metadata: { name: journal }
 directory: !cel "variables.journalDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: alpha }
 value: { from: alpha }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: beta }
 value: { from: beta }
 ---

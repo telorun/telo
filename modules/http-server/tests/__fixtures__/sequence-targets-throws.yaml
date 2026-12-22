@@ -4,7 +4,6 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # The handler's only throw comes from a `targets:` entry (a `use: call` slot),
 # run before its steps. The route renders nothing → UNCOVERED_THROW_CODE.
@@ -16,9 +15,9 @@ routes:
       path: /x
       method: GET
     handler:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       with:
-        - kind: Run.Sequence
+        - kind: Telo.Sequence
           metadata:
             name: prepare
           steps:

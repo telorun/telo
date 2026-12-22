@@ -5,14 +5,14 @@ metadata:
   description: |
     A step that carries `value:` instead of `invoke:`: it computes an
     intermediate from an earlier step's result and publishes it as
-    `steps.<name>.result`, dispatching nothing. Covered in a Run.Sequence and in
+    `steps.<name>.result`, dispatching nothing. Covered in a Telo.Sequence and in
     a Run.Projection body, which share the step grammar.
 imports: { Run: ../, Assert: ../../assert }
 targets:
   - !ref testSequencePureStep
   - !ref testProjectionPureStep
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: loadCart }
 inputType:
   kind: Telo.JsonSchema

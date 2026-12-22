@@ -26,7 +26,7 @@ metadata: { name: planChanged }
 store: !ref watchStore
 maxTimeout: 30s
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pollPlan }
 inputType:
   kind: Telo.JsonSchema

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
-/** A scope field (`x-telo-scope`, e.g. Run.Sequence's `with`) declares its own
+/** A scope field (`x-telo-scope`, e.g. Telo.Sequence's `with`) declares its own
  *  inline resource definitions — it is registered as a set of child manifests.
  *  A `!ref` there is a category error: it resolves to a `{kind, name}` reference,
  *  which would be registered as a config-less manifest at runtime. The analyzer

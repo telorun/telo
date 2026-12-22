@@ -7,11 +7,10 @@ metadata:
     appended here would make it unparseable.
 imports:
   Console: ../../../../modules/console
-  Run: ../../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: say

@@ -1,7 +1,6 @@
 # What a choice may read, and the shapes its cases must take.
 kind: Telo.Application
 metadata: { name: Decisions, version: 1.2.0 }
-imports: { Run: ../../../modules/run }
 variables:
   label: { env: LABEL, type: string, default: x }
   flag: { env: FLAG, type: boolean, default: false }
@@ -61,6 +60,6 @@ steps:
 --- !if
 metadata: { name: bad }
 if: !cel "variables.flag"
-then: { kind: Run.Value, metadata: { name: inner }, value: 1 }
+then: { kind: Telo.Value, metadata: { name: inner }, value: 1 }
 else:
-  - { kind: Run.Value, value: 2 }
+  - { kind: Telo.Value, value: 2 }

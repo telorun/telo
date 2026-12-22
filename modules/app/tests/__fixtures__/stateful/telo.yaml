@@ -8,7 +8,6 @@ metadata:
     the directory it was handed lies.
 imports:
   Fs: ../../../../fs
-  Run: ../../../../run
 needs:
   state:
     kind: Telo.DurableDirectory
@@ -16,7 +15,7 @@ needs:
 targets:
   - !ref record
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: record }
 steps:
   - name: write

@@ -11,7 +11,6 @@ metadata:
     a named shape declares.
 imports:
   Shape: ../../../kinds
-  Run: ../../../../../../../modules/run
 exports:
   resources: [probe]
 ---
@@ -20,7 +19,7 @@ metadata:
   name: held
 tree: !cel "{'label': 'root', 'target': 'five'}"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: probe
 steps:

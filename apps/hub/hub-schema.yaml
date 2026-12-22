@@ -1196,6 +1196,90 @@ migrations:
                            WHERE i.module_id = mv.module_id AND i.version = mv.version), ''))
         FROM module_versions mv
         WHERE mv.root_kind = 'Application'
+  # A role is a built-in kind named after its own role (`Telo.Operation` is the
+  # kind `Operation` of the built-in vocabulary). It is the end of every
+  # `extends` chain, not a contract with backends to choose from: a kind is never
+  # folded into it, and a hit extending only its own role does not say so twice.
+  "20261222090000_KindIsRole":
+    statements:
+      - |
+        CREATE FUNCTION kind_is_role(kind_role TEXT, kind_name TEXT, owner_root_kind TEXT) RETURNS BOOLEAN
+        LANGUAGE sql IMMUTABLE AS $$
+          SELECT COALESCE(owner_root_kind, '') = 'Builtins'
+             AND kind_role IS NOT DISTINCT FROM 'Telo.' || kind_name
+        $$
+      - |
+        CREATE OR REPLACE FUNCTION kind_nearest_abstract(kind_id BIGINT) RETURNS BIGINT
+        LANGUAGE sql STABLE STRICT AS $$
+          WITH RECURSIVE up(id, abstract, depth) AS (
+            SELECT p.id, p.abstract, 1
+            FROM resource_kinds rk
+            JOIN modules pm ON pm.ref = rk.extends_ref
+            JOIN resource_kinds p
+              ON p.module_id = pm.id AND p.version = pm.latest_version AND p.name = rk.extends_kind
+            WHERE rk.id = kind_id AND rk.extends_ref <> ''
+            UNION ALL
+            SELECT p.id, p.abstract, up.depth + 1
+            FROM up
+            JOIN resource_kinds c ON c.id = up.id
+            JOIN modules pm ON pm.ref = c.extends_ref
+            JOIN resource_kinds p
+              ON p.module_id = pm.id AND p.version = pm.latest_version AND p.name = c.extends_kind
+            WHERE NOT up.abstract AND c.extends_ref <> '' AND up.depth < 32
+          )
+          SELECT up.id FROM up
+          JOIN resource_kinds u ON u.id = up.id
+          JOIN module_versions uv ON uv.module_id = u.module_id AND uv.version = u.version
+          WHERE up.abstract AND NOT kind_is_role(u.role, u.name, uv.root_kind)
+          ORDER BY up.depth LIMIT 1
+        $$
+      - DROP VIEW search_entries
+      - |
+        CREATE VIEW search_entries AS
+        SELECT 'k:' || rk.id AS id, 'kind' AS entry, rk.module_id, rk.version,
+               rk.name, rk.name AS kind, m.ref AS kind_ref,
+               rk.role, rk.description, rk.categories, rk.category_labels,
+               rk.extends_kind, rk.extends_ref, rk.runtimes, rk.languages, rk.portable,
+               rk.deprecated_reason, rk.replaced_by_kind, rk.replaced_by_ref,
+               rk.search || COALESCE(ck.search, ''::tsvector) AS search
+        FROM resource_kinds rk
+        JOIN modules m ON m.id = rk.module_id
+        LEFT JOIN modules cm ON rk.extends_ref <> '' AND cm.ref = rk.extends_ref
+        LEFT JOIN module_versions cv ON cv.module_id = cm.id AND cv.version = cm.latest_version
+        LEFT JOIN resource_kinds ck
+          ON ck.module_id = cm.id AND ck.version = cm.latest_version AND ck.name = rk.extends_kind
+          AND NOT kind_is_role(ck.role, ck.name, cv.root_kind)
+        WHERE rk.exported
+        UNION ALL
+        SELECT 'i:' || mr.id, 'instance', mr.module_id, mr.version,
+               mr.name, mr.kind, mr.kind_ref,
+               ok.role, mr.description,
+               CASE WHEN mr.kind_is_own AND ok.id IS NOT NULL THEN ok.categories ELSE mv.categories END,
+               CASE WHEN mr.kind_is_own AND ok.id IS NOT NULL THEN ok.category_labels ELSE mv.category_labels END,
+               '', '', COALESCE(ok.runtimes, '{}'), COALESCE(ok.languages, '{}'),
+               COALESCE(ok.portable, TRUE),
+               '', '', '',
+               to_tsvector('english', mr.name || ' ' || mr.kind || ' ' || mr.description)
+        FROM module_resources mr
+        JOIN module_versions mv ON mv.module_id = mr.module_id AND mv.version = mr.version
+        LEFT JOIN modules om ON NOT mr.kind_is_own AND mr.kind_ref <> '' AND om.ref = mr.kind_ref
+        LEFT JOIN resource_kinds ok
+          ON ok.name = mr.kind
+         AND ((mr.kind_is_own AND ok.module_id = mr.module_id AND ok.version = mr.version)
+              OR (NOT mr.kind_is_own AND ok.module_id = om.id AND ok.version = om.latest_version))
+        WHERE mr.kind <> ''
+        UNION ALL
+        SELECT 'a:' || mv.module_id || ':' || mv.version, 'application', mv.module_id, mv.version,
+               mv.module_name, 'Application', '',
+               NULL::text, mv.description, mv.categories, mv.category_labels,
+               '', '', '{}', '{}', FALSE,
+               mv.deprecated_reason, '', mv.replaced_by,
+               to_tsvector('english', mv.module_name || ' ' || mv.description || ' ' ||
+                 COALESCE((SELECT string_agg(i.name || ' ' || i.env || ' ' || i.description, ' ')
+                           FROM application_inputs i
+                           WHERE i.module_id = mv.module_id AND i.version = mv.version), ''))
+        FROM module_versions mv
+        WHERE mv.root_kind = 'Application'
 ---
 # CLAIM — the single statement that decides a version is due and mints the
 # identity of the attempt that will ingest it.

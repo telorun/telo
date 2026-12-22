@@ -2,7 +2,6 @@
 kind: Telo.Application
 metadata: { name: BodyResourcesProviderFamilyReadApp, version: 1.0.0 }
 imports:
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
   Status: ../provider-status/kinds
 targets:
@@ -24,7 +23,7 @@ resources:
     emit:
       kind: Status.Endpoint
       port: !cel "each.value"
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: main }
     steps:
       - name: check

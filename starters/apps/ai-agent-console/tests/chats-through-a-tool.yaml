@@ -9,7 +9,6 @@ metadata:
     is what shows the tool loop, the stored history and the three commands all
     work end to end — and that a provider failure leaves the chat running.
 imports:
-  Run: ../../../../modules/run
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
   Assert: ../../../../modules/assert
@@ -23,7 +22,7 @@ ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

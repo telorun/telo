@@ -10,12 +10,10 @@ metadata:
     `tests/cel-formatting.yaml` through `Assert.Manifest`, on the diagnostic
     CODE — so an implementation that stops refusing fails the assertion, which
     a `try:`/`catch:` alone cannot detect.
-imports:
-  Run: ../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

@@ -6,7 +6,6 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./lib
-  Run: ../../../../modules/run
 targets:
   - name: probe
     invoke: !ref chained
@@ -14,4 +13,4 @@ targets:
 kind: Lib.Chained
 metadata:
   name: chained
-target: { kind: Run.Value, value: 1 }
+target: { kind: Telo.Value, value: 1 }

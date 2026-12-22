@@ -3,8 +3,6 @@ metadata:
   name: Pauses
   version: 1.0.0
   description: Reads back the durations it is handed, one supplied and one left to its default.
-imports:
-  Run: ../../../../modules/run
 variables:
   pause:
     x-telo-type: Telo.Duration
@@ -14,7 +12,7 @@ variables:
 exports:
   resources: [pauses]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: pauses
 value:

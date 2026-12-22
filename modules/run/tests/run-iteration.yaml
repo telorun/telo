@@ -17,7 +17,7 @@ steps:
       # overload that used to fail at dispatch on a JS number.
       idx: !cel "index + 1"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { who: {}, idx: {} } }
@@ -31,8 +31,8 @@ filter:
   - { type: "*" }
 expect:
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { notified: a, at: 1 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { notified: a, at: 1 } }
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { notified: b, at: 2 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { notified: b, at: 2 } }
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { notified: c, at: 3 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { notified: c, at: 3 } }

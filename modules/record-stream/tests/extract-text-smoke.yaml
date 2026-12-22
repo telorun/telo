@@ -74,7 +74,7 @@ steps:
         required: [ text, count ]
 ---
 # Source emits an error part. ExtractText should throw with the error's
-# message; Run.Sequence's try/catch surfaces the failure as a structured error.
+# message; Telo.Sequence's try/catch surfaces the failure as a structured error.
 kind: JS.Script
 metadata: { name: errorSource }
 code: |

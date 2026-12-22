@@ -34,7 +34,7 @@ variables:
     description: The word `/hello` greets with.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports: { Http: ../../../modules/http-server, Run: ../../../modules/run }
+imports: { Http: ../../../modules/http-server }
 exports: { resources: [api] }
 ---
 kind: Http.Api
@@ -71,7 +71,7 @@ routes:
 
   - request: { path: /info, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         service: !cel "variables.service"
         greeting: !cel "variables.greeting"

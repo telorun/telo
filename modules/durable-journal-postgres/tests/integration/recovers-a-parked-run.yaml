@@ -26,7 +26,6 @@ metadata:
 
     NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL. Kept out of `tests/` proper for exactly that reason.
 imports:
-  Run: ../../../run
   Pg:
     source: ../../../postgres/tests/__fixtures__/container
     variables: { engineUrl: !cel "variables.engineUrl" }
@@ -58,11 +57,11 @@ metadata: { name: journal }
 connection: !ref db
 table: !cel "'telo_durable_recovery_test'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: before }
 value: { stage: before }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: after }
 value: { stage: after }
 ---

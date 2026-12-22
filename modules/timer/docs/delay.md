@@ -1,5 +1,5 @@
 ---
-description: "Timer.Delay — a declarative, cancellation-aware wait usable as a Run.Sequence step, an HTTP handler, or any invoke target."
+description: "Timer.Delay — a declarative, cancellation-aware wait usable as a Telo.Sequence step, an HTTP handler, or any invoke target."
 sidebar_label: Timer.Delay
 ---
 
@@ -7,7 +7,7 @@ sidebar_label: Timer.Delay
 
 > Examples below assume this module is imported with an `imports:` entry under alias `Timer`. Kind references (`Timer.Delay`) follow that alias — if you import the module under a different name, substitute your alias accordingly.
 
-`Timer.Delay` waits for a duration, then completes. It's a `Telo.Operation`, so it composes anywhere an invoke target is accepted — a `Run.Sequence` step, an `Http.Api` route handler, an application `target`.
+`Timer.Delay` waits for a duration, then completes. It's a `Telo.Operation`, so it composes anywhere an invoke target is accepted — a `Telo.Sequence` step, an `Http.Api` route handler, an application `target`.
 
 ## Inputs
 
@@ -35,7 +35,7 @@ The wait honors the invocation's cancellation token. If the call is cancelled wh
 Pace a sequence — wait two seconds between steps:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Paced }
 steps:
   - name: First

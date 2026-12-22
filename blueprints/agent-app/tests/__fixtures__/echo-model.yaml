@@ -9,7 +9,6 @@ metadata:
     with a call to the first tool offered instead.
 imports:
   Ai: ../../../../modules/ai
-  Run: ../../../../modules/run
 exports:
   kinds: [Model]
 ---
@@ -21,7 +20,7 @@ schema:
   type: object
   additionalProperties: false
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: reply }
     steps:
       - name: last

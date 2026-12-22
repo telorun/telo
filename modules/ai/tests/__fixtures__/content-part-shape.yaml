@@ -3,14 +3,14 @@
 # is written.
 kind: Telo.Application
 metadata: { name: ContentPartShape }
-imports: { AiEcho: ./ai-echo.yaml, Run: ../../../run }
+imports: { AiEcho: ./ai-echo.yaml }
 targets:
   - !ref malformedParts
 ---
 kind: AiEcho.EchoModel
 metadata: { name: echo }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: malformedParts }
 steps:
   - name: neitherDataNorUri

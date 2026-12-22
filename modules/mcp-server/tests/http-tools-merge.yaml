@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: McpHttpToolsMergeTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Mcp: ../
   Http: ../../http-server
   JS: ../../javascript
@@ -72,7 +71,7 @@ code: |
     };
   }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: weatherImpl }
 inputType:
   kind: Telo.JsonSchema
@@ -80,7 +79,7 @@ inputType:
 value:
   summary: !cel "'Sunny in ' + inputs.city"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: dbImpl }
 inputType:
   kind: Telo.JsonSchema

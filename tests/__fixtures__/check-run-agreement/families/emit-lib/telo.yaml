@@ -2,7 +2,6 @@
 # would have no member.
 kind: Telo.Library
 metadata: { name: FamilyEmitLib }
-imports: { Run: ../../../../../modules/run }
 exports: { kinds: [Tasks] }
 ---
 kind: Telo.Definition
@@ -21,7 +20,7 @@ resources:
     emit: !if
       if: !cel "each.value.on"
       then:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - { name: noop, value: 1 }
 targets:

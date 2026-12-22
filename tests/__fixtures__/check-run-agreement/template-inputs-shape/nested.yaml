@@ -2,7 +2,6 @@
 # property: the literal inside it is decoded too.
 kind: Telo.Application
 metadata: { name: TemplateInputsShapeNested, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - name: stamped
     invoke: !ref stamp
@@ -21,7 +20,7 @@ metadata:
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     inputType:
       kind: Telo.JsonSchema

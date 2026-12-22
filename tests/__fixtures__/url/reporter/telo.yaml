@@ -11,14 +11,13 @@ metadata:
 imports:
   Fx: ../kinds
   Log: ../../../../modules/log
-  Run: ../../../../modules/run
 needs:
   databaseAccess:
     kind: Fx.DatabaseAccess
 exports:
   resources: [report, issue]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: report }
 inputType:
   kind: Telo.JsonSchema
@@ -40,7 +39,7 @@ steps:
 ---
 # A URL built when this resource is called, in this module, and returned to a caller in
 # another: no redaction set holds it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: issue }
 inputType:
   kind: Telo.JsonSchema

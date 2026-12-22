@@ -15,7 +15,7 @@ targets:
   - !ref testExportUnsatisfiable
 ---
 # The positive control: a bound statement inside its own transaction, reached
-# through a Run.Sequence. Correlation resolves through the derived
+# through a Telo.Sequence. Correlation resolves through the derived
 # `/transaction/connection` pointer, since the statement omits `connection:`.
 kind: Assert.Manifest
 metadata: { name: testSatisfied }

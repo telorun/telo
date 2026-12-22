@@ -1,0 +1,96 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebDataCollectsRecordsTest
+  version: 1.0.0
+  description: >-
+    Starts `examples/collect-web-data` against stand-in sites and waits for the
+    first run of each: every page type's records are stored, and the two pages
+    robots.txt refuses are counted as refused.
+imports:
+  App: ../../../modules/app
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Sites: ./__fixtures__/sites
+variables:
+  stateRoot:
+    env: COLLECT_WEB_DATA_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: assertFirstRuns }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [base], properties: { base: { type: string } } }
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "${{ inputs.base }}/api/crawl/sites" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.body.rows.map(s, [s.name, s.lastOutcome])"
+      expected: [[books, completed], [hockey, completed], [quotes, completed]]
+---
+# The stand-in sites listen before the application is created, which is given their port.
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIn }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref Sites.pages }]
+targets: [!ref standIn]
+steps:
+  - name: run
+    invoke: !ref scenario
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-records-' + uuidv4())" } }
+    variables:
+      booksUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/books/"
+      quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
+      delay: 0s
+targets:
+  - !ref app
+steps:
+  - name: awaitRuns
+    retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertFirstRuns
+    inputs: { base: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}" }
+  - name: sites
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites" }
+  - name: items
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/items?limit=100" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        runs: !cel >-
+          steps.sites.result.body.rows.map(s,
+            [s.name, s.lastRun.counts.handled, s.lastRun.counts.extractionFailed, s.lastRun.counts.failed, s.lastRun.counts.disallowed])
+        records: !cel "steps.items.result.body.rows.map(r, [r.site, r.pageType, parseJson(r.data)])"
+      expected:
+        runs: [[books, 3, 0, 0, 0], [hockey, 2, 0, 0, 2], [quotes, 2, 0, 0, 0]]
+        records:
+          - [books, book, { title: One, price: "£10.00", availability: In stock, rating: star-rating Three, upc: upc-one }]
+          - [books, book, { title: Two, price: "£20.00", availability: In stock, rating: star-rating Five, upc: upc-two }]
+          - [hockey, teams, { team: Bears, year: 1990, wins: 44, losses: 24 }]
+          - [hockey, teams, { team: Hawks, year: 1990, wins: 31, losses: 30 }]
+          - [hockey, teams, { team: Owls, year: 1991, wins: 30, losses: 40 }]
+          - [quotes, quotes, { text: First., author: Ada, tags: [one, two] }]
+          - [quotes, quotes, { text: Second., author: Alan, tags: [] }]
+          - [quotes, quotes, { text: Third., author: Grace, tags: [three] }]

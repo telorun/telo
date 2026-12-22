@@ -14,7 +14,6 @@ imports:
   Http: ../
   HttpDispatch: ../../http-dispatch
   HttpClient: ../../http-client
-  Run: ../../run
   Assert: ../../assert
 variables:
   prefsName: { env: COOKIES_TEST_PREFS_NAME, type: string, default: prefs }
@@ -38,24 +37,24 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /session, method: POST }
-    handler: { kind: Run.Value, value: { token: abc123 } }
+    handler: { kind: Telo.Value, value: { token: abc123 } }
     returns:
       - status: 204
         cookies:
           - cookie: !ref session
             value: !cel "result.token"
   - request: { path: /prefs, method: POST }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 204
         cookies: [{ cookie: !ref prefs, value: v1, maxAge: 3600s, expires: "2030-01-01T00:00:00Z" }]
   - request: { path: /prefs, method: DELETE }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 204
         cookies: [{ cookie: !ref prefs, maxAge: 0s }]
   - request: { path: /theme, method: POST }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 204
         cookies:
@@ -68,12 +67,12 @@ routes:
           type: object
           required: [session]
           properties: { session: { type: string, description: The session id. } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content: { application/json: { body: { session: !cel "request.cookies.session" } } }
   - request: { path: /bad, method: POST }
-    handler: { kind: Run.Value, value: { token: "a;b" } }
+    handler: { kind: Telo.Value, value: { token: "a;b" } }
     returns:
       - status: 204
         cookies:

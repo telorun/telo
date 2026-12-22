@@ -24,7 +24,6 @@ metadata:
 
     Offline: a local server replays a recorded transcript, chosen by model id.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -58,7 +57,7 @@ metadata: { name: truncating }
 model: gpt-truncated
 request: !ref fakeRequest
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

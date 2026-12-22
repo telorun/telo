@@ -6,7 +6,6 @@
 kind: Telo.Application
 metadata: { name: ExaRequestMappingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Exa: ..
   Http: ../../http-client
   Server: ../../http-server
@@ -28,7 +27,7 @@ kind: Exa.WebSearchEngine
 metadata: { name: unmoderated }
 request: !ref request
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 value: {}
 ---

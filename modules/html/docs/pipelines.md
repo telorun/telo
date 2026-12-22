@@ -16,13 +16,12 @@ metadata: { name: ArticleToMarkdown }
 imports:
   Html: oci://ghcr.io/telorun/html@0.1.0
   Http: oci://ghcr.io/telorun/http-client@0.22.2
-  Run: oci://ghcr.io/telorun/run@0.27.1
 variables:
   url: { env: ARTICLE_URL, type: string }
 targets:
   - !ref convert
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: convert }
 steps:
   - name: fetch

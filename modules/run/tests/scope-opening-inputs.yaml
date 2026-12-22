@@ -69,7 +69,7 @@ outputs:
 ---
 # A module-level resource the sequence hands the key to: its dispatch is issued
 # inside the run, so its trace payload is redacted by the run's set.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: forward }
 inputType:
   kind: Telo.JsonSchema

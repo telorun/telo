@@ -309,8 +309,8 @@ The managing application shares the database and the crawler's `name`. The
 site table belongs to the crawler application, the only one targeting
 `CrawlPostgres.stack`, so boot it first: until it has created the table, the
 managing application's calls fail with `ERR_CRAWL_STORE_UNAVAILABLE`
-(`reason: tableMissing`). It mounts `CrawlUi.Api` over the remote crawler and places `CrawlUi.Admin` on a
-page; the API sits behind sign-in and a policy, so each write is attributed to
+(`reason: tableMissing`). It mounts `CrawlUi.Api` over the remote crawler and places the crawl screens on
+pages; the API sits behind sign-in and a policy, so each write is attributed to
 the signed-in user:
 
 ```yaml
@@ -387,13 +387,43 @@ kind: UiReact.App
 metadata: { name: app }
 title: Sites
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Sites
-    children:
-      - type: composite
-        ref: { kind: CrawlUi.Admin, api: !ref crawlApi, basePath: /api/crawl }
+pages: [!ref sitesPage, !ref newSitePage, !ref sitePage]
+---
+kind: Ui.Page
+metadata: { name: sitesPage }
+path: /
+title: Sites
+children:
+  - type: composite
+    ref:
+      kind: CrawlUi.SiteList
+      api: !ref crawlApi
+      basePath: /api/crawl
+      create:
+        label: New site
+        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+      press:
+        label: Open the site
+        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+---
+kind: Ui.Page
+metadata: { name: newSitePage }
+path: /new-site
+title: New site
+children:
+  - type: composite
+    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
+---
+kind: Ui.Page
+metadata: { name: sitePage }
+path: /sites/{site}
+title: Site
+children:
+  - type: composite
+    ref:
+      kind: CrawlUi.SiteDetail
+      api: !ref crawlApi
+      basePath: /api/crawl
 ```
 
 Each build of the crawler publishes a **catalog** into the store, the keys it
@@ -554,13 +584,15 @@ translation catalogs; the admin screens do it for you.
 
 ## The admin screens
 
-`CrawlUi.Admin` draws sites with their enabled state, review, current and last
-run, links followed, filter calls and failed pages; a form adding a site; the
-selected site's overview with its failures and their examples, an editor of its
-page types and extraction fields, its revisions with Activate, its runs, its
-files, a preview and a proposal form. A PATCH on `/sites/{name}` takes a JSON
-merge patch typed from the site's definition, so a change to one key keeps the
-rest, and `If-Match` turns a stale edit into a 412.
+Each screen is a composite you place on a page of its own. `CrawlUi.SiteList` is
+the sites with their enabled state, review, current and last run and failed
+pages. `CrawlUi.SiteCreate` is a short form adding a site, opened in a drawer:
+its name, start addresses and schedule. `CrawlUi.SiteDetail` is one site a tab
+at a time: its overview with failures and their examples, a Manage tab editing
+every setting, page types and extraction fields included, its runs, its
+revisions with Activate, its files, a preview and a proposal form. A PATCH on
+`/sites/{name}` takes a JSON merge patch typed from the site's definition, so a
+change to one key keeps the rest, and `If-Match` turns a stale edit into a 412.
 
 ## Moving from the old `Crawl.Crawler`
 

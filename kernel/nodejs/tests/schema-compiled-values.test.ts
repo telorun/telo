@@ -90,7 +90,7 @@ describe("stripCompiledValues", () => {
     const out = stripCompiledValues(
       {
         targets: [
-          { kind: "Run.Sequence", name: "Bare" },
+          { kind: "Telo.Sequence", name: "Bare" },
           { ref: { kind: "Run.Loop", name: "Gated" }, when: cel("variables.on") },
         ],
       },
@@ -98,7 +98,7 @@ describe("stripCompiledValues", () => {
     ) as { targets: Array<Record<string, unknown>> };
 
     // The resolved ref is still a ref — handed back, not walked into.
-    expect(out.targets[0]).toEqual({ kind: "Run.Sequence", name: "Bare" });
+    expect(out.targets[0]).toEqual({ kind: "Telo.Sequence", name: "Bare" });
     expect(out.targets[1].ref).toEqual({ kind: "Run.Loop", name: "Gated" });
     expect(out.targets[1].when).toBe("");
   });

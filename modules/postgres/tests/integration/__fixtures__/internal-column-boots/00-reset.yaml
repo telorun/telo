@@ -6,7 +6,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
 variables:
   dbHost: { env: DB_HOST, type: string }
   dbPort: { env: DB_PORT, type: integer }
@@ -26,7 +25,7 @@ access:
       password: postgres
       path: /postgres
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: reset }
 steps:
   - name: dropNamespace

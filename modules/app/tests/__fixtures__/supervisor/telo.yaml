@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: Supervisor
+  version: 1.0.0
+  description: >-
+    A child application for the App.Instance tests that runs an application of
+    its own, one that is slow to start, and waits for it as every application
+    does by default.
+imports: { App: ../../.. }
+targets:
+  - !ref slow
+---
+kind: App.Instance
+metadata: { name: slow }
+source: ../slow-start/telo.yaml

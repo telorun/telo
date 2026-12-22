@@ -2,12 +2,10 @@
 kind: Telo.Library
 metadata:
   name: OwnContractLib
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [ownContract]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: ownContract
 inputType:

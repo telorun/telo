@@ -4,14 +4,13 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
-# A kind whose throw carries a typed `data` payload. Inheriting Run.Value's
+# A kind whose throw carries a typed `data` payload. Inheriting Telo.Value's
 # controller is what lets the fixture declare one without shipping code: what is
 # under test is the DECLARATION the analyzer reads, not the throwing.
 kind: Telo.Definition
 metadata: { name: Locking }
-extends: Run.Value
+extends: Telo.Value
 base:
   value: !cel "self.value"
 throws:

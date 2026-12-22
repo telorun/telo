@@ -9,7 +9,6 @@ metadata:
     test; loaded by tests/write-content-rejects-literal.yaml.
 imports:
   Fs: ../../
-  Run: ../../../run
 targets:
   - !ref writeLiterals
 ---
@@ -19,7 +18,7 @@ metadata: { name: save }
 kind: Fs.TreeSync
 metadata: { name: sync }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: writeLiterals }
 steps:
   - name: writeLiteral

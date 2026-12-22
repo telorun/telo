@@ -107,7 +107,7 @@ imports:
 kind: Ndjson.Encoder
 metadata: { name: NdjsonEnc }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 steps:
   - name: Stream
     inputs: { prompt: "Hello" }

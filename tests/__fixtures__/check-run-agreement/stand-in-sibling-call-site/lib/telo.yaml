@@ -5,14 +5,12 @@
 kind: Telo.Library
 metadata:
   name: StandInSiblingCallSite
-imports:
-  Run: ../../../../../modules/run
 variables:
   seconds: { type: string }
 exports:
   resources: [call]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: call
 steps:
@@ -22,7 +20,7 @@ steps:
       cfg:
         a: !interpolate "${{ variables.seconds }}s"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

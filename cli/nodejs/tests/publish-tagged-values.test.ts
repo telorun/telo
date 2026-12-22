@@ -34,7 +34,7 @@ describe("expandAndInlineIncludes — tagged values", () => {
     fs.writeFileSync(
       path.join(workdir, "partial.yaml"),
       [
-        "kind: Run.Sequence",
+        "kind: Telo.Sequence",
         "metadata:",
         "  name: TaggedSeq",
         "steps:",

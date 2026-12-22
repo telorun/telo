@@ -26,12 +26,11 @@ metadata:
     authoring guides.
 imports:
   Mcp: ../../../../../../modules/mcp-server
-  Run: ../../../../../../modules/run
 exports:
   resources: [endpoint]
 ---
 # Every tool answers from its own `result:`; the handler has nothing to do.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: nothing }
 value: true
 ---

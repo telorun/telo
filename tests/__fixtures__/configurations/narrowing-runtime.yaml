@@ -2,7 +2,6 @@
 # same, and a field nothing evaluates is still reported as one.
 kind: Telo.Application
 metadata: { name: NarrowingRuntime }
-imports: { Run: ../../../modules/run }
 variables:
   dialect:
     env: DIALECT
@@ -22,7 +21,7 @@ schema:
     note: { type: string }
 invoke: !ref echo
 resources:
-  - { kind: Run.Value, metadata: { name: echo }, value: 1 }
+  - { kind: Telo.Value, metadata: { name: echo }, value: 1 }
 ---
 kind: Self.Store
 metadata: { name: store }

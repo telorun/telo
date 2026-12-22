@@ -4,9 +4,8 @@ kind: Telo.Application
 metadata: { name: ProblemNullableMember }
 imports:
   Http: ../../
-  Run: ../../../run
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: fail }
 steps:
   - name: bare

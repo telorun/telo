@@ -12,7 +12,6 @@ metadata:
     for itself: each form must be built from the shape its route validates, and
     post to that route.
 imports:
-  Run: ../../../../modules/run
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
@@ -37,7 +36,7 @@ with:
           path: /embeddings
           method: POST
           schema: { body: { type: object, additionalProperties: true } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 200
             content:
@@ -57,7 +56,7 @@ with:
           path: /chat/completions
           method: POST
           schema: { body: { type: object, additionalProperties: true } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 200
             content:

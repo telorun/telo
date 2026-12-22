@@ -5,8 +5,6 @@
 kind: Telo.Library
 metadata:
   name: CelComputedListElement
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [call]
 ---
@@ -32,7 +30,7 @@ returns:
   schema: { type: array, items: !ref Message }
 body: !cel "[{'role': 'user', 'content': 'hello'}]"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: call
 steps:
@@ -41,7 +39,7 @@ steps:
     inputs:
       messages: !cel "[{'role': 'tool', 'content': 'x'}] + Self.history()"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

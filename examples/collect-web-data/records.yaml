@@ -1,0 +1,21 @@
+# The table scraped records are kept in: the worker creates and writes it, the
+# app's pages read it.
+kind: Telo.Library
+metadata:
+  name: CollectedRecords
+  version: 1.0.0
+  description: The table scraped records are kept in.
+imports: { SQLite: ../../modules/sqlite }
+exports: { resources: [items] }
+---
+kind: SQLite.Table
+metadata: { name: items }
+table: items
+columns:
+  id: { type: text, primaryKey: true, nullable: false }
+  site: { type: text, nullable: false }
+  page_type: { type: text }
+  url: { type: text, nullable: false }
+  row_no: { type: integer, nullable: false, default: 0 }
+  data: { type: text, nullable: false }
+  collected_at: { type: text, nullable: false }

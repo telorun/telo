@@ -11,7 +11,6 @@ metadata:
 lang: en
 imports:
   Kinds: ../../text-values/kinds
-  Run: ../../../../../../modules/run
   Assert: ../../../../../../modules/assert
 targets:
   - !ref main
@@ -30,7 +29,7 @@ metadata:
 label: { text: Open, context: page }
 computedLabel: !cel "{'text': 'Close', 'context': 'page'}"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

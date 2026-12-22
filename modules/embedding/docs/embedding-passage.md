@@ -39,7 +39,7 @@ kind: Embedding.Passage
 metadata: { name: passageVector }
 model: !ref textEmbedding
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: index }
 steps:
   - name: embedPassage

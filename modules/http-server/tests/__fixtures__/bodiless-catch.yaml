@@ -4,7 +4,6 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 kind: Http.Api
 metadata:
@@ -12,7 +11,7 @@ metadata:
 routes:
   - request: { path: /x, method: GET }
     handler:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: boom
           throw: { code: FOO }

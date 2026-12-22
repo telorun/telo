@@ -5,12 +5,10 @@
 kind: Telo.Library
 metadata:
   name: LoopSeedAdvance
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [call]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: call
 steps:
@@ -20,7 +18,7 @@ steps:
 # Named, not inline: an exported instance's inline declarations are checked in
 # the consumer too, which would make the consumer report this and leave the
 # kernel's own refusal unexercised.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: count
 steps:

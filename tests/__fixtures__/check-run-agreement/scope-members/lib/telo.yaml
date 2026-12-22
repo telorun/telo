@@ -1,5 +1,5 @@
 # One defect each inside an `x-telo-scope` member — a misspelled field and an
-# unresolved `!ref` — inside `Run.Sequence`'s `with:` and inside a third-party
+# unresolved `!ref` — inside `Telo.Sequence`'s `with:` and inside a third-party
 # kind's `members:`. `telo check` reports each at the member's path inside the
 # resource declaring the scope.
 kind: Telo.Library
@@ -10,7 +10,6 @@ metadata:
     Fixture library whose exported resources each declare a scope member with
     one defect: a misspelled field or an unresolved reference.
 imports:
-  Run: ../../../../../modules/run
   Kinds: ../kinds
 exports:
   resources:
@@ -21,11 +20,11 @@ exports:
     - sequenceDuplicate
     - sequenceCycle
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequenceSchema
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: answer
     valeu: 1
@@ -33,11 +32,11 @@ steps:
   - name: read
     invoke: !ref answer
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequenceRef
 with:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata:
       name: inner
     steps:
@@ -67,15 +66,15 @@ members:
       name: answer
     target: !ref nowhere
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequenceDuplicate
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: answer
     value: 1
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: answer
     value: 2
@@ -83,17 +82,17 @@ steps:
   - name: read
     invoke: !ref answer
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequenceCycle
 with:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata:
       name: first
     targets:
       - !ref second
     steps: []
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata:
       name: second
     targets:

@@ -10,7 +10,6 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 exports:
   resources: [callWithoutContext]
 ---
@@ -22,7 +21,7 @@ failOn:
   code: ERR_MODEL_REACHED
   reason: the model received a request
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: recorder }
 inputType:
   kind: Telo.JsonSchema
@@ -55,7 +54,7 @@ model: !ref echo
 toolProviders:
   - provider: !ref turnTools
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callWithoutContext }
 steps:
   - name: call

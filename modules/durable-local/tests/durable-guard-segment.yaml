@@ -11,7 +11,7 @@ metadata:
 
     The guard is keyed in a segment no step name can spell, so the nested step runs and
     the run replays nothing.
-imports: { Run: ../../run, Local: ../, Journal: ../../durable-journal-file, Assert: ../../assert }
+imports: { Local: ../, Journal: ../../durable-journal-file, Assert: ../../assert }
 variables:
   journalDir:
     env: DURABLE_GUARD_SEGMENT_TEST_DIR
@@ -43,7 +43,7 @@ steps:
           invoke:
             kind: Telo.Sequence
             steps:
-              - { name: when, invoke: { kind: Run.Value, value: { said: hello } } }
+              - { name: when, invoke: { kind: Telo.Value, value: { said: hello } } }
             outputs:
               got: !cel "steps.when.result"
     inputs:

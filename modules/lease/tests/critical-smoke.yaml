@@ -8,7 +8,7 @@ metadata:
     same key does NOT run (reports the holder) — shown deterministically by the
     body re-entering the same lock; and once released the key can be acquired
     again.
-imports: { Run: ../../run, Lease: ../, KvStoreMemory: ../../kv-store-memory, Assert: ../../assert }
+imports: { Lease: ../, KvStoreMemory: ../../kv-store-memory, Assert: ../../assert }
 targets:
   - !ref test
 ---
@@ -39,7 +39,7 @@ store: !ref mem
 ttl: 30s
 invoke: !ref constant
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: constant }
 value: { ok: 1 }
 ---

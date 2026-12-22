@@ -9,7 +9,6 @@ metadata:
 imports:
   Http: ../
   HttpClient: ../../http-client
-  Run: ../../run
   Assert: ../../assert
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
@@ -21,12 +20,12 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /omitted, method: GET }
-    handler: { kind: Run.Value, value: !cel "inputs" }
+    handler: { kind: Telo.Value, value: !cel "inputs" }
     returns:
       - status: 200
         content: { application/json: { body: !cel "result" } }
   - request: { path: /written, method: GET }
-    handler: { kind: Run.Value, value: !cel "inputs" }
+    handler: { kind: Telo.Value, value: !cel "inputs" }
     inputs:
       method: !cel "request.method"
     returns:
@@ -40,7 +39,7 @@ with:
     metadata: { name: server }
     listen: { port: !cel "ports.http" }
     notFoundHandler:
-      invoke: { kind: Run.Value, value: !cel "inputs" }
+      invoke: { kind: Telo.Value, value: !cel "inputs" }
       returns:
         - status: 404
           content: { application/json: { body: !cel "result" } }
@@ -50,7 +49,7 @@ with:
     metadata: { name: emptyServer }
     listen: { port: !cel "ports.http2" }
     notFoundHandler:
-      invoke: { kind: Run.Value, value: !cel "inputs" }
+      invoke: { kind: Telo.Value, value: !cel "inputs" }
       inputs: {}
       returns:
         - status: 404

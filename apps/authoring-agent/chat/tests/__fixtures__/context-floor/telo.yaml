@@ -9,7 +9,6 @@ metadata:
 imports:
   App: ../../../../../../modules/app
   HttpClient: ../../../../../../modules/http-client
-  Run: ../../../../../../modules/run
 variables:
   scratch:
     env: CHAT_TEST_CONTEXT_FLOOR_SCRATCH
@@ -20,7 +19,7 @@ ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: App.Instance

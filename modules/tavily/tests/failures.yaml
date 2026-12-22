@@ -35,7 +35,7 @@ request:
   kind: Http.Request
   client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18863", timeout: 2000 }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: errors }
 value:
   denied: "Unauthorized: missing or invalid API key."

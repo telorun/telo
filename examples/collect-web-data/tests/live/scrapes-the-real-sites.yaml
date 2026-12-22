@@ -1,0 +1,108 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebDataLiveTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/collect-web-data` against the public sites it ships with and
+    adds the RFC Editor's page of RFC 9110: every site's run completes with
+    nothing failed, each kind of record holds its fields, robots.txt refuses two
+    pages of the statistics site, and the RFC's PDF and text files are listed.
+imports:
+  App: ../../../../modules/app
+  HttpClient: ../../../../modules/http-client
+  Assert: ../../../../modules/assert
+variables:
+  stateRoot:
+    env: COLLECT_WEB_DATA_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: assertRuns }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [base, expected]
+    properties: { base: { type: string }, expected: { type: array } }
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "${{ inputs.base }}/api/crawl/sites" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.body.rows.map(s, [s.name, s.lastOutcome])"
+      expected: !cel "inputs.expected"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-live-' + uuidv4())" } }
+targets:
+  - !ref app
+steps:
+  - name: add
+    # A hang guard: saving a site judges its definition, which takes seconds on a
+    # loaded machine, past the client's 10 s default.
+    invoke: { kind: HttpClient.Request, method: POST, timeout: 120000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites"
+      body:
+        name: rfc
+        seeds: { urls: ["https://www.rfc-editor.org/info/rfc9110/"] }
+        scope: { include: [rfc9110] }
+        maxDepth: 1
+        maxPages: 4
+        schedule: { every: 24h }
+  - name: activate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/rfc/activate"
+      body: { revision: 1 }
+  - name: awaitRuns
+    # The real sites are crawled a second apart, so a run takes about a minute.
+    retry: { attempts: 600, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertRuns
+    inputs:
+      base: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+      expected: [[books, completed], [hockey, completed], [quotes, completed], [rfc, completed]]
+  - name: sites
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites" }
+  - name: books
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/items?site=books&limit=1" }
+  - name: quotes
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/items?site=quotes&limit=1" }
+  - name: hockey
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/items?site=hockey&limit=1" }
+  - name: files
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/files?site=rfc" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        problems: !cel >-
+          steps.sites.result.body.rows.map(s,
+            [s.name, s.lastRun.counts.failed, s.lastRun.counts.extractionFailed, s.lastRun.counts.disallowed])
+        # Whether each record holds its page type's fields.
+        fields: !cel >-
+          [['title', 'price', 'availability', 'rating', 'upc'].all(k, k in parseJson(steps.books.result.body.rows[0].data)),
+           ['text', 'author', 'tags'].all(k, k in parseJson(steps.quotes.result.body.rows[0].data)),
+           ['team', 'year', 'wins', 'losses'].all(k, k in parseJson(steps.hockey.result.body.rows[0].data))]
+        files: !cel >-
+          ['application/pdf', 'text/plain'].map(t, steps.files.result.body.rows.exists(f, f.mediaType == t))
+      expected:
+        problems: [[books, 0, 0, 0], [hockey, 0, 0, 2], [quotes, 0, 0, 0], [rfc, 0, 0, 0]]
+        fields: [true, true, true]
+        files: [true, true]

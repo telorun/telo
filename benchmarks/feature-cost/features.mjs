@@ -67,14 +67,14 @@ function chooser(i, ifName, switchName) {
     ? `--- !if
 metadata: { name: c${i} }
 if: !cel "variables.${ifName}"
-then: { kind: Run.Value, value: { branch: a } }
-else: { kind: Run.Value, value: { branch: b } }`
+then: { kind: Telo.Value, value: { branch: a } }
+else: { kind: Telo.Value, value: { branch: b } }`
     : `--- !switch
 metadata: { name: c${i} }
 switch: !cel "variables.${switchName}"
 cases:
-  a: { kind: Run.Value, value: { branch: a } }
-  b: { kind: Run.Value, value: { branch: b } }`;
+  a: { kind: Telo.Value, value: { branch: a } }
+  b: { kind: Telo.Value, value: { branch: b } }`;
 }
 
 export const FEATURES = [
@@ -85,7 +85,7 @@ export const FEATURES = [
       "telo.yaml":
         application("Baseline", { imports: runImport }) +
         main(doneStep) +
-        lines(n, (i) => `---\nkind: Run.Value\nmetadata: { name: v${i} }\nvalue: { n: ${i} }`) +
+        lines(n, (i) => `---\nkind: Telo.Value\nmetadata: { name: v${i} }\nvalue: { n: ${i} }`) +
         "\n",
     }),
   },
@@ -231,7 +231,7 @@ metadata: { name: K0 }
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: v }, value: 1 }
+  - { kind: Telo.Value, metadata: { name: v }, value: 1 }
 invoke: !ref v
 ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nextends: Self.K${i}\nschema: { type: object }`)}
 `,
@@ -251,7 +251,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
             ? library(`L${i}`, {
                 imports: { Run: upRun },
                 exportsBlock: "exports: { resources: [v] }\n",
-                body: "kind: Run.Value\nmetadata: { name: v }\nvalue: 1\n",
+                body: "kind: Telo.Value\nmetadata: { name: v }\nvalue: 1\n",
               })
             : library(`L${i}`, {
                 imports: { Next: `../l${i + 1}` },
@@ -275,7 +275,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
       "lib/telo.yaml": library("Leaf", {
         imports: { Run: upRun },
         exportsBlock: `lifecycle: ${lifecycle}\nexports: { resources: [v] }\n`,
-        body: "kind: Run.Value\nmetadata: { name: v }\nvalue: 1\n",
+        body: "kind: Telo.Value\nmetadata: { name: v }\nvalue: 1\n",
       }),
     }),
   })),
@@ -286,7 +286,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
       "telo.yaml":
         application("CelCount", { imports: runImport }) +
         main(`  - { name: call, invoke: !ref v }`) +
-        `---\nkind: Run.Value\nmetadata: { name: v }\nvalue:\n${lines(n, (i) => `  k${i}: !cel "1 + ${i}"`)}\n`,
+        `---\nkind: Telo.Value\nmetadata: { name: v }\nvalue:\n${lines(n, (i) => `  k${i}: !cel "1 + ${i}"`)}\n`,
     }),
   },
   {
@@ -322,7 +322,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
     generate: (n) => ({
       "telo.yaml":
         application("ScopeMembers", { imports: runImport }) +
-        `---\nkind: Telo.Sequence\nmetadata: { name: main }\nwith:\n${lines(n, (i) => `  - { kind: Run.Value, metadata: { name: m${i} }, value: ${i} }`)}\nsteps:\n  - { name: call, invoke: !ref m0 }\n`,
+        `---\nkind: Telo.Sequence\nmetadata: { name: main }\nwith:\n${lines(n, (i) => `  - { kind: Telo.Value, metadata: { name: m${i} }, value: ${i} }`)}\nsteps:\n  - { name: call, invoke: !ref m0 }\n`,
     }),
   },
   {
@@ -332,7 +332,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
       "telo.yaml":
         application("ContractSchemaSize", { imports: runImport }) +
         main(`  - { name: call, invoke: !ref v, inputs: { p0: a } }`) +
-        `---\nkind: Run.Value\nmetadata: { name: v }
+        `---\nkind: Telo.Value\nmetadata: { name: v }
 inputType:
   kind: Telo.JsonSchema
   schema:

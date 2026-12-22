@@ -2,8 +2,6 @@
 kind: Telo.Library
 metadata:
   name: BindingLib
-imports:
-  Run: ../../../../modules/run
 variables:
   dialect:
     type: string
@@ -14,5 +12,5 @@ exports:
 metadata: { name: store }
 switch: !cel "variables.dialect"
 cases:
-  pg: { kind: Run.Value, value: postgres-store }
-  lite: { kind: Run.Value, value: sqlite-store }
+  pg: { kind: Telo.Value, value: postgres-store }
+  lite: { kind: Telo.Value, value: sqlite-store }

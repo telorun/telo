@@ -9,7 +9,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -70,7 +69,7 @@ internalColumns:
   name: { type: text, primaryKey: true }
   head_revision: { type: integer, nullable: false, default: 0 }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertNothingTombstoned

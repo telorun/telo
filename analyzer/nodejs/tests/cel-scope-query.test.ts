@@ -40,7 +40,7 @@ const APP: ResourceManifest = {
 } as unknown as ResourceManifest;
 
 const SEQUENCE: ResourceManifest = {
-  kind: "Run.Sequence",
+  kind: "Telo.Sequence",
   metadata: { name: "flow", module: "test-run" },
   steps: [
     { name: "first", invoke: { kind: "Telo.Operation", name: "x" } },
@@ -61,7 +61,7 @@ describe("CelScopeQuery", () => {
 
   it("types a site the analysis never walked — the live-typing case", () => {
     const query = registry().analysisOf(manifests).celScope;
-    const resource = query.resourceFor("Run.Sequence", "flow")!;
+    const resource = query.resourceFor("Telo.Sequence", "flow")!;
     // A path carrying no expression at all: this is what a cursor in a
     // half-written `!cel` addresses.
     const scope = query.scopeAt(resource, "steps[0].inputs.q");
@@ -71,7 +71,7 @@ describe("CelScopeQuery", () => {
 
   it("puts each step's result in scope", () => {
     const query = registry().analysisOf(manifests).celScope;
-    const resource = query.resourceFor("Run.Sequence", "flow")!;
+    const resource = query.resourceFor("Telo.Sequence", "flow")!;
     const scope = query.scopeAt(resource, "steps[1].inputs.q");
     const steps = scope.contextSchema?.properties?.steps?.properties;
     expect(Object.keys(steps ?? {}).sort()).toEqual(["first", "nested"]);
@@ -79,7 +79,7 @@ describe("CelScopeQuery", () => {
 
   it("locates a step's declaration, including one nested in a branch", () => {
     const query = registry().analysisOf(manifests).celScope;
-    const resource = query.resourceFor("Run.Sequence", "flow")!;
+    const resource = query.resourceFor("Telo.Sequence", "flow")!;
     expect(query.stepDeclarationPath(resource, "first")).toBe("steps[0]");
     expect(query.stepDeclarationPath(resource, "nested")).toBe("steps[1].then[0]");
     expect(query.stepDeclarationPath(resource, "absent")).toBeUndefined();
@@ -87,12 +87,12 @@ describe("CelScopeQuery", () => {
 
   it("reports no resource for a document the analyzed set does not hold", () => {
     const query = registry().analysisOf(manifests).celScope;
-    expect(query.resourceFor("Run.Sequence", "brand-new")).toBeUndefined();
+    expect(query.resourceFor("Telo.Sequence", "brand-new")).toBeUndefined();
   });
 
   it("holds a body of dispatches alone as a closed `steps` record, refusing a misspelled step at its member", () => {
     const query = registry().analysisOf(manifests).celScope;
-    const resource = query.resourceFor("Run.Sequence", "flow")!;
+    const resource = query.resourceFor("Telo.Sequence", "flow")!;
     const checked = query.scopeAt(resource, "steps[1].inputs.q").env.check("steps.frist.result");
     expect(checked.diagnostics.map((d) => [d.code, d.message, d.range])).toEqual([
       ["CEL_UNKNOWN_FIELD", '"frist" is not declared here (declared: first, nested)', [6, 11]],
@@ -107,7 +107,7 @@ describe("CelScopeQuery", () => {
       steps: [step("a"), step("b"), { name: "after", invoke: { kind: "Telo.Operation", name: "y" } }],
     } as unknown as ResourceManifest;
     const query = registry().analysisOf([APP, repeated]).celScope;
-    const env = query.scopeAt(query.resourceFor("Run.Sequence", "repeated")!, "steps[2].inputs.q").env;
+    const env = query.scopeAt(query.resourceFor("Telo.Sequence", "repeated")!, "steps[2].inputs.q").env;
     expect(env.check("steps.runs['a'].result").valid).toBe(true);
     const unknown = (source: string) => env.check(source).diagnostics.map((d) => [d.code, d.message]);
     expect(unknown("steps.runz['a'].result")).toEqual([
@@ -399,9 +399,9 @@ describe("CelScopeQuery inside a template body", () => {
     resources: [
       { kind: "Run.Counter", metadata: { name: "tally" } },
       { "!for-each": true, metadata: { name: "counters" }, in: "self.jobs", emit: { kind: "Run.Counter" } },
-      { kind: "Run.Sequence", metadata: { name: "main" }, steps: [{ name: "first" }] },
+      { kind: "Telo.Sequence", metadata: { name: "main" }, steps: [{ name: "first" }] },
     ],
-    invoke: { __ref: true, kind: "Run.Sequence", name: "main" },
+    invoke: { __ref: true, kind: "Telo.Sequence", name: "main" },
   } as unknown as ResourceManifest;
 
   it("offers the body's entries beside the module's resources", () => {

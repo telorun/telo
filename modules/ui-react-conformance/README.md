@@ -34,12 +34,11 @@ metadata: { name: AcmeThemeConformance, version: 1.0.0 }
 imports:
   Acme: ../
   Conformance: oci://ghcr.io/telorun/ui-react-conformance
-  Run: oci://ghcr.io/telorun/run
   Assert: oci://ghcr.io/telorun/assert
 targets:
   - !ref conforms
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: conforms }
 steps:
   - name: check

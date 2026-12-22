@@ -9,7 +9,7 @@ steps:
       computed: !cel "20.0 + 22.0"
       raw: !literal "literal-${{ untouched }}"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:

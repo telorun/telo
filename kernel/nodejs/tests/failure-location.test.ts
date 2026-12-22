@@ -34,7 +34,7 @@ describe("a failure leaving a dispatch is located in the caller's declaration", 
     expect(diagnostics[0]!.location?.pointer).toBe("/steps/1/inputs/expected");
     expect(diagnostics[0]!.origin).toEqual({
       filePath: expect.stringMatching(/failure-location\/nested\.yaml$/),
-      resource: { kind: "Run.Sequence", name: "outer" },
+      resource: { kind: "Telo.Sequence", name: "outer" },
       path: "steps[0].invoke.steps[1].inputs.expected",
     });
   });
@@ -86,7 +86,7 @@ describe("a place that is not provably the written one is never positioned", () 
     const { diagnostics } = await failure("shifted-inline.yaml");
     expect(diagnostics[0]!.location?.name).not.toBe("outer");
     expect(diagnostics[0]!.origin).toBeUndefined();
-    expect(diagnostics[0]!.kind).toBe("Run.Sequence");
+    expect(diagnostics[0]!.kind).toBe("Telo.Sequence");
     expect(diagnostics[0]!.resource).toBe("outer");
   });
 
@@ -109,7 +109,7 @@ describe("a place that is not provably the written one is never positioned", () 
     )!;
     const locatedWith = (declaration: ResourceManifest) => {
       const err = new InvokeError("ERR_PROBE", "probe");
-      locateInvokeFailure(err, { kind: "Run.Sequence", name: "outer", declaration }, "/steps/0/name");
+      locateInvokeFailure(err, { kind: "Telo.Sequence", name: "outer", declaration }, "/steps/0/name");
       return failureDiagnostics(err, graph)[0]!.origin;
     };
     expect(locatedWith(declared)).toMatchObject({ path: "steps[0].name" });

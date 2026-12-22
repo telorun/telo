@@ -19,7 +19,7 @@ steps:
     inputs:
       n: !cel "item"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { n: {} } } }
       value:
         ok: !cel "double(inputs.n)"

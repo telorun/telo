@@ -7,7 +7,6 @@ metadata:
     reference slot into the resource it names — one reading plain data that
     resource was declared with, one reading a reference it holds.
 exports: { kinds: [Catalog, Label, Entry] }
-imports: { Run: ../../../../../../../modules/run }
 ---
 # Holds a label and a reference. Its instance has neither member.
 kind: Telo.Definition
@@ -21,7 +20,7 @@ schema:
       type: object
       properties: { greeting: { x-telo-ref: { kind: Telo.Operation, use: dependency } } }
 resources:
-  - { kind: Run.Value, metadata: { name: held }, value: catalog }
+  - { kind: Telo.Value, metadata: { name: held }, value: catalog }
 invoke: !ref held
 ---
 kind: Telo.Definition
@@ -31,7 +30,7 @@ schema:
   type: object
   properties: { catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     value: !cel "self.catalog.label"
 invoke: !ref read
@@ -43,7 +42,7 @@ schema:
   type: object
   properties: { catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     value: !cel "self.catalog.entries.greeting"
 invoke: !ref read

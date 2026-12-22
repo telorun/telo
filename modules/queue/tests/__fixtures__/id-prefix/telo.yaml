@@ -3,7 +3,7 @@
 # at least one.
 kind: Telo.Application
 metadata: { name: QueueIdPrefix, version: 1.0.0 }
-imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
+imports: { Queue: ../../.., Fixture: ../kinds }
 targets:
   - !ref misuse
 ---
@@ -28,7 +28,7 @@ timeout: 1m
 invoke: { kind: Telo.Sequence, steps: [] }
 retry: { attempts: 0 }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: misuse }
 steps:
   - name: unbounded

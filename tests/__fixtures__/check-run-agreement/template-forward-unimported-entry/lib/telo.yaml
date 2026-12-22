@@ -9,7 +9,6 @@ metadata:
   description: Fixture library forwarding a route with an undeclared key into a router it does not import.
 imports:
   Routes: ../../template-forward-invalid/routes
-  Run: ../../../../../modules/run
 ---
 kind: Routes.Routes
 metadata:
@@ -20,7 +19,7 @@ routes:
       method: GET
     bogus: 1
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         ok: true
     returns:

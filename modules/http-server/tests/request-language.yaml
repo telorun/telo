@@ -18,7 +18,7 @@ translations:
       lang: pl
       texts:
         - { text: "Order {$id} does not exist.", translation: "Zamówienie {$id} nie istnieje." }
-imports: { Http: ../, HttpClient: ../../http-client, Run: ../../run, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports:
   http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
@@ -33,12 +33,12 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /lang, method: GET }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content: { application/json: { body: { lang: !cel "request.lang" } } }
   - request: { path: /plain, method: GET }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
   - request: { path: "/orders/{id}", method: GET }

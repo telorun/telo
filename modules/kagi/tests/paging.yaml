@@ -6,7 +6,6 @@
 kind: Telo.Application
 metadata: { name: KagiPagingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Kagi: ..
   WebSearch: ../../web-search
   Http: ../../http-client
@@ -24,7 +23,7 @@ request:
 ---
 # Page 11 has items so that reading it would show; a request carrying `limit`
 # gets nothing.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: canned }
 value:
   "1": [a1, a2, a3, a4, a5]

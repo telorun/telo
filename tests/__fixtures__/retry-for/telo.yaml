@@ -10,7 +10,6 @@ metadata:
     Fixture kinds: a worker re-attempting its handler under a retry policy it
     holds, and a handler whose one declared failure carries a wait.
 requires: { telo: ">=0.122.0" }
-imports: { Run: ../../../modules/run }
 ---
 kind: Telo.Definition
 metadata:
@@ -37,7 +36,7 @@ kind: Telo.Definition
 metadata:
   name: Limited
   description: A sequence whose one declared failure carries how long to wait.
-extends: Run.Sequence
+extends: Telo.Sequence
 throws:
   codes:
     ERR_RATE_LIMITED:

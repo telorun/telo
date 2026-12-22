@@ -63,14 +63,14 @@ describe("formatDiagnostics", () => {
   it("leads with file:line:col for a located static failure", () => {
     const d: RuntimeDiagnostic = {
       severity: "error",
-      message: "No Telo.Definition found for kind 'Type.JsonSchema'.",
+      message: "No Telo.Definition found for kind 'Telo.JsonSchema'.",
       code: "UNDEFINED_KIND",
-      resource: "Type.JsonSchema.nope",
-      origin: { filePath: FILE, path: "kind", resource: { kind: "Type.JsonSchema", name: "nope" } },
+      resource: "Telo.JsonSchema.nope",
+      origin: { filePath: FILE, path: "kind", resource: { kind: "Telo.JsonSchema", name: "nope" } },
     };
 
     const [line] = captureErr(() =>
-      formatDiagnostics([d], log, "telo.yaml", graphWith("Type.JsonSchema", "nope", 15)),
+      formatDiagnostics([d], log, "telo.yaml", graphWith("Telo.JsonSchema", "nope", 15)),
     );
     expect(line).toContain("telo.yaml:16:7");
     expect(line).toContain("No Telo.Definition found");
@@ -87,7 +87,7 @@ describe("formatDiagnostics", () => {
     };
 
     const [line] = captureErr(() =>
-      formatDiagnostics([d], log, "telo.yaml", graphWith("Type.JsonSchema", "nope", 15)),
+      formatDiagnostics([d], log, "telo.yaml", graphWith("Telo.JsonSchema", "nope", 15)),
     );
     expect(line).not.toContain(":1:1");
     expect(line).toContain("Some.Kind.ghost: something is wrong");
@@ -125,7 +125,7 @@ describe("formatAnalysisDiagnostics — structured payload", () => {
           owner: {
             source: FILE,
             requestedUrl: FILE,
-            manifests: [{ kind: "Run.Sequence", metadata: { name: "seq" } }],
+            manifests: [{ kind: "Telo.Sequence", metadata: { name: "seq" } }],
             positions: [
               {
                 sourceLine: 3,
@@ -160,7 +160,7 @@ describe("formatAnalysisDiagnostics — structured payload", () => {
     source: "telo-analyzer",
     message: "`startsWith` is a method",
     data: {
-      resource: { kind: "Run.Sequence", name: "seq" },
+      resource: { kind: "Telo.Sequence", name: "seq" },
       path: "steps[0].inputs.flag",
       fix: { replacement: "key.startsWith('x')", range: { start: 0, end: 22 } },
     },
@@ -169,7 +169,7 @@ describe("formatAnalysisDiagnostics — structured payload", () => {
   it("carries the repair, the resource and the path alongside the message", () => {
     const [d] = collect([withFix] as never);
     expect(d!.fix).toEqual({ replacement: "key.startsWith('x')", range: { start: 0, end: 22 } });
-    expect(d!.resource).toBe("Run.Sequence/seq");
+    expect(d!.resource).toBe("Telo.Sequence/seq");
     expect(d!.path).toBe("steps[0].inputs.flag");
   });
 

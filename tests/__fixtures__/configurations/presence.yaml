@@ -3,15 +3,13 @@
 kind: Telo.Application
 metadata:
   name: Presence
-imports:
-  Run: ../../../modules/run
 secrets:
   licenseKey:
     env: LICENSE_KEY
     type: string
     default: null
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: licensed
 value: !if

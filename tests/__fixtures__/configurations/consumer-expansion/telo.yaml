@@ -3,7 +3,6 @@
 kind: Telo.Library
 metadata: { name: ConsumerExpansionLib }
 exports: { kinds: [Moded] }
-imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Moded }
@@ -15,7 +14,7 @@ schema:
     hooks: { type: object, x-telo-eval: compile, additionalProperties: { type: object } }
     labels: { type: object, x-telo-eval: compile, additionalProperties: { type: object } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: labelled }
     value:
       - !for-each
@@ -26,7 +25,7 @@ resources:
     metadata: { name: other }
     if: !cel "self.mode == 'a'"
     then:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: names
           value:

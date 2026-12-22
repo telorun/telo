@@ -6,7 +6,6 @@ metadata:
   name: RetriedLiveLegacy
   version: 1.0.0
 imports:
-  Run: ../../
   Stream: ../../../stream
   Http: ../../../http-client
 targets:
@@ -16,7 +15,7 @@ kind: Http.Request
 metadata: { name: upload }
 retries: 3
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seq }
 steps:
   - name: source

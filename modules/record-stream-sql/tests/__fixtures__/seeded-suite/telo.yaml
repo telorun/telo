@@ -13,7 +13,6 @@ imports:
   RecordStream: ../../../../record-stream
   Sql: ../../../../sql
   Stream: ../../../../stream
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   table:
@@ -44,7 +43,7 @@ connection: !ref connection
 ---
 # Records each id a reader replays, so a reader that ends in an error still
 # leaves evidence of what it delivered before it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: prepare }
 inputType:
   kind: Telo.JsonSchema
@@ -87,7 +86,7 @@ journal: !ref slowJournal
 # is moved two hours back, past the writer's recorded timeout, and a reader opens
 # it: it replays both records and raises the loss, having failed the key. When
 # the input resumes, the sink's next append is refused with the same code.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: lostWriter }
 steps:
   - name: prepare
@@ -101,7 +100,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.age)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: ageTheKey
             invoke: !ref command
@@ -159,7 +158,7 @@ writerTimeout: "500ms"
 # header and its one record are copied onto a key no writer holds: a reader of
 # that copy replays the record, tails it, and — with no heartbeat ever coming —
 # raises the loss within the recorded half-second plus a poll.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: orphanedKey }
 steps:
   - name: prepare
@@ -173,7 +172,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.orphan)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: copyHeader
             invoke: !ref command
@@ -231,7 +230,7 @@ steps:
 # holds, with the write time moved two hours back — past the recorded one-hour
 # timeout. A resuming sink fails that key as lost and takes it over: the copied
 # record stays id 1, the continuation is id 2, and the key finishes.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: resumeStaleWriter }
 steps:
   - name: prepare
@@ -245,7 +244,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.orphan)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: copyHeader
             invoke: !ref command

@@ -14,22 +14,22 @@ describe("staticDiagnosticToRuntime", () => {
       severity: DiagnosticSeverity.Error,
       code: "UNDEFINED_KIND",
       source: "telo-analyzer",
-      message: "No Telo.Definition found for kind 'Type.JsonSchema'.",
+      message: "No Telo.Definition found for kind 'Telo.JsonSchema'.",
       data: {
         filePath: "file:///app/telo.yaml",
         path: "kind",
-        resource: { kind: "Type.JsonSchema", name: "nope" },
+        resource: { kind: "Telo.JsonSchema", name: "nope" },
       },
     });
 
     expect(runtime).toMatchObject({
       severity: "error",
       code: "UNDEFINED_KIND",
-      resource: "Type.JsonSchema.nope",
+      resource: "Telo.JsonSchema.nope",
       origin: {
         filePath: "file:///app/telo.yaml",
         path: "kind",
-        resource: { kind: "Type.JsonSchema", name: "nope" },
+        resource: { kind: "Telo.JsonSchema", name: "nope" },
       },
     });
   });

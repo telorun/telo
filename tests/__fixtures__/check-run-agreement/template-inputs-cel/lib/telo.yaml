@@ -3,7 +3,6 @@
 # The kernel's refusal of the same value is `../computed.yaml`.
 kind: Telo.Library
 metadata: { name: TemplateInputsCel }
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [call] }
 ---
 kind: Telo.Definition
@@ -11,7 +10,7 @@ metadata: { name: Counted, description: Hands its body a fixed count. }
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     inputType:
       kind: Telo.JsonSchema

@@ -22,7 +22,7 @@ const diskSource: ManifestSource = {
  * whether fragment expansion had run by the time the schema reached it.
  *
  * It had not: expansion was gated on `desugarImports`, and the editor's workspace
- * load passes no options. Every canvas containing a Run.Sequence threw while
+ * load passes no options. Every canvas containing a Telo.Sequence threw while
  * building its model — with nothing in the analyzer or the manifest to indicate
  * why, because both were correct.
  *

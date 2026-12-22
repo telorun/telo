@@ -6,16 +6,15 @@ metadata:
   version: 1.0.0
 imports:
   App: ../../../../modules/app
-  Run: ../../../../modules/run
 targets:
   - !ref test
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: started
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       with:
         - kind: App.Instance
           metadata: { name: child }

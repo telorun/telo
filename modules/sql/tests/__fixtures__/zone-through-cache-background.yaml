@@ -24,7 +24,6 @@ imports:
   SQLite: ../../../sqlite
   Cache: ../../../cache
   CacheMemory: ../../../cache-memory
-  Run: ../../../run
 targets:
   - invoke: !ref accountTx
 ---
@@ -43,7 +42,7 @@ metadata:
 connection: !ref appDb
 steps: !ref body
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: body
 steps:

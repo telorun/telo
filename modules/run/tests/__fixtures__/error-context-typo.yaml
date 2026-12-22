@@ -2,12 +2,10 @@ kind: Telo.Library
 metadata:
   name: ErrorContextTypoFixture
   version: 1.0.0
-imports:
-  Run: ../..
 ---
 # `error.cdoe` is a typo for `error.code`. The error context typing inside a
 # catch must flag it → CEL_UNKNOWN_FIELD.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: typoSeq
 steps:
@@ -15,7 +13,7 @@ steps:
     try:
       - name: work
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           value: 1
     catch:
       - name: rethrow

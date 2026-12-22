@@ -3,7 +3,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { ModuleContext } from "../src/module-context.js";
 
 /**
- * `ScopeContext.resources` is what a `Run.Sequence`'s steps read
+ * `ScopeContext.resources` is what a `Telo.Sequence`'s steps read
  * `resources.<name>` through inside a `with:` scope. It layers the scope's own
  * resources over the enclosing module's — and the outer half has to stay LIVE,
  * because `setResource` replaces the module's map wholesale on every publish

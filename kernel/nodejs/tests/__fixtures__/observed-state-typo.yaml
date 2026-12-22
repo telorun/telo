@@ -5,7 +5,6 @@ metadata:
 imports:
   Observed: ./observed-state/telo.yaml
   Assert: ../../../../modules/assert
-  Run: ../../../../modules/run
 targets:
   - !ref bound
   - !ref reads
@@ -14,7 +13,7 @@ kind: Observed.Listener
 metadata:
   name: bound
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: reads
 steps:

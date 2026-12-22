@@ -3,7 +3,6 @@ metadata: { name: Lib }
 imports:
   Shapes: ../shapes
   Middle: ../middle
-  Run: ../../../../modules/run
 exports: { resources: [describe] }
 ---
 kind: Telo.Function
@@ -16,7 +15,7 @@ returns:
     items: !ref Shapes.Message
 body: !cel "names.map(n, {'role': n})"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: describe }
 steps:
   - { name: listed, value: !cel "Self.roles(['user'])" }

@@ -22,7 +22,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   GraphLayers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   base:
@@ -50,7 +49,7 @@ kind: Assert.Equals
 metadata: { name: check }
 ---
 # What a drain has gathered so far.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: gathered }
 inputType:
   kind: Telo.JsonSchema
@@ -65,7 +64,7 @@ value:
 # The scripted decider of the automation sequence: an ordinary invocable that
 # answers a conflict with a side. A real one would ask a person, a rules table
 # or a model; the graph modules know nothing of which.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: decider }
 inputType:
   kind: Telo.JsonSchema
@@ -78,7 +77,7 @@ value:
   take: !cel "inputs.class == 'changed-both' ? 'mine' : 'theirs'"
 ---
 # A decider that is down.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deciderDown }
 steps:
   - name: refuse
@@ -178,7 +177,7 @@ store: !ref top
 relationship: !ref knows
 ---
 # A draft is a private workspace until it is published, and a closed draft stays closed.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: isolation }
 steps:
   - name: open
@@ -505,7 +504,7 @@ steps:
     inputs: { draft: !cel "steps.openNext.result.draft.id" }
 ---
 # A draft the layer has moved under is refused until it is rebased.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: stale }
 steps:
   - name: seed
@@ -633,7 +632,7 @@ steps:
 ---
 # One conflict of each class, built by both sides writing the same key, then each
 # decided each way. Convergent changes are merged without asking.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: conflicts }
 steps:
   # The published state both sides start from.
@@ -1148,7 +1147,7 @@ steps:
 # constant side for the classes the author calls mechanical, invoke any invocable
 # for the rest, then resolve. Two classes go to a constant here and the others
 # to a scripted decider.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: automation }
 steps:
   - name: seed_a2
@@ -1391,7 +1390,7 @@ steps:
       expected: []
 ---
 # A draft closed while a session on it runs ends that session.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: closedDraft }
 steps:
   - name: open
@@ -1499,7 +1498,7 @@ steps:
 ---
 # A cursor is bound to what it was read from: the published state, or one draft
 # as it stood. It resumes nothing else.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cursors }
 steps:
   - name: seed_q1

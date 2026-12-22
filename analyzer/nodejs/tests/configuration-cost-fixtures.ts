@@ -285,7 +285,7 @@ export function costLibrary(n: number, entries = n): string {
       "      else: 2",
     );
   }
-  for (let i = n; i < entries; i++) lines.push("  - kind: Run.Value", `    metadata: { name: value${i} }`, "    value: 1");
+  for (let i = n; i < entries; i++) lines.push("  - kind: Telo.Value", `    metadata: { name: value${i} }`, "    value: 1");
   lines.push("invoke: !ref chosen");
   return `${lines.join("\n")}\n`;
 }
@@ -296,9 +296,9 @@ export function paddingRow(p: number): string {
   for (let i = 0; i < p; i++) {
     lines.push("---", "kind: Telo.Definition", `metadata: { name: Pad${i} }`, "extends: Telo.Operation",
       "schema: { type: object, properties: { a: { type: boolean }, b: { type: boolean } } }", "resources:",
-      `  - !if { metadata: { name: x }, if: !cel "self.a", then: { kind: Run.Value, value: 1 } }`,
-      `  - !if { metadata: { name: y }, if: !cel "self.b", then: { kind: Run.Value, value: 2 } }`,
-      "  - { kind: Run.Value, metadata: { name: main }, value: 0 }", "invoke: !ref main");
+      `  - !if { metadata: { name: x }, if: !cel "self.a", then: { kind: Telo.Value, value: 1 } }`,
+      `  - !if { metadata: { name: y }, if: !cel "self.b", then: { kind: Telo.Value, value: 2 } }`,
+      "  - { kind: Telo.Value, metadata: { name: main }, value: 0 }", "invoke: !ref main");
   }
   return `${lines.join("\n")}\n`;
 }
@@ -311,7 +311,7 @@ export function bodyInputRow(n: number): string {
   for (let i = 1; i <= n; i++) {
     lines.push("---", "kind: Telo.Definition", `metadata: { name: Body${i} }`, "extends: Telo.Operation",
       "schema: { type: object, properties: {} }", "resources:",
-      `  - !if { metadata: { name: main }, if: !cel "variables.flag${i}", then: { kind: Run.Value, value: 1 }, else: { kind: Run.Value, value: 2 } }`,
+      `  - !if { metadata: { name: main }, if: !cel "variables.flag${i}", then: { kind: Telo.Value, value: 1 }, else: { kind: Telo.Value, value: 2 } }`,
       "invoke: !ref main");
   }
   return `${lines.join("\n")}\n`;
@@ -406,7 +406,7 @@ export function flagSequenceInTryRefused(n: number): string {
     "targets:",
     "  - !ref sequence",
     "---",
-    "kind: Run.Value",
+    "kind: Telo.Value",
     "metadata: { name: target }",
     "value: 1",
     "---",

@@ -58,7 +58,6 @@ metadata:
     manifest --json` reads with what is recorded for the requested ref.
 imports:
   Console: ../../../../../../modules/console
-  Run: ../../../../../../modules/run
 variables:
   group: { type: string, arg: { position: 0 }, default: "" }
   verb: { type: string, arg: { position: 1 }, default: "" }
@@ -68,7 +67,7 @@ variables:
 targets:
   - !ref answer
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: answer }
 steps:
   - name: verbGate

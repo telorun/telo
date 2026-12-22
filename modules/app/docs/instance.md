@@ -59,13 +59,13 @@ Only ports are reported: the scheme, TLS, host and path are configuration inside
 
 ## Lifecycle
 
-The child starts when this resource runs — from the application's `targets:`, or from a `Run.Sequence`'s — and not before, so it orders against migrations and other start-up work like any other service.
+The child starts when this resource runs — from the application's `targets:`, or from a `Telo.Sequence`'s — and not before, so it orders against migrations and other start-up work like any other service.
 
 Starting waits for the child's own `targets:` to be dispatched, which means a server it declares is already listening: a step that follows can call it without polling or retrying. A child being read as a channel is the exception, and must be — an interactive child blocks on its first prompt, so its targets are never all dispatched, and waiting for that would wait until it was finished. There, the markers a reader waits for are what orders the conversation.
 
 While a child runs it holds the application open, exactly as a listening socket or an armed schedule does. A supervisor whose only resources are children therefore stays up while any of them runs and exits when the last one finishes, with no server bolted on beside it. When the child exits, its hold is released and its code is reported.
 
-Shutting down waits for the child to finish tearing down, so this application never outlives a child still holding a port.
+Shutting down waits for the child to finish tearing down, so this application never outlives a child still holding a port. This holds while the child is still starting too: stopping the application, or ending the scope that holds the child, cancels a child whose targets are not all dispatched yet instead of waiting for them, and the start fails with `ERR_INVOKE_CANCELLED`. A child application of that child is stopped the same way.
 
 ## Inputs are supplied by name
 
@@ -177,7 +177,7 @@ child declares:
   fields (`NEED_FIELD_UNDECLARED`, `NEED_SLOT_MISMATCH`, `SCHEMA_VIOLATION`).
 
 These checks cover an `App.Instance` wherever it is declared — at the top
-level, in a `with:` scope, or inline in a step (`invoke: { kind: Run.Sequence,
+level, in a `with:` scope, or inline in a step (`invoke: { kind: Telo.Sequence,
 with: [ … ] }`, the shape a test takes) — with one limit: an expression handed to
 a child declared in a `with:` scope or inline in a step is **not** type-checked
 against the child's declarations. Its literals are checked; an expression of the
@@ -196,7 +196,7 @@ members are checked when each child boots.
 An application cannot be imported, so a test reaches one by running it. Declaring it in a sequence's `with:` block ties it to the test:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: App.Instance

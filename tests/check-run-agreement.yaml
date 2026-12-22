@@ -1282,7 +1282,7 @@ source: ./__fixtures__/check-run-agreement/template-entry-schema/lib/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "the Run.Sequence entry 'body': / is missing required property 'steps'"
+      message: "the Telo.Sequence entry 'body': / is missing required property 'steps'"
 ---
 kind: Assert.Manifest
 metadata: { name: templateDuplicateEntry }
@@ -1350,7 +1350,7 @@ metadata: { name: templateEntrySchemaAtRuntime }
 source: ./__fixtures__/check-run-agreement/template-entry-schema/telo.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Job: the Run.Sequence entry 'body': / is missing required property 'steps'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Job: the Telo.Sequence entry 'body': / is missing required property 'steps'" }
   runFails: "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED"
 ---
 kind: Assert.Manifest
@@ -1517,7 +1517,7 @@ metadata: { name: duplicateNameAtRuntime }
 source: ./__fixtures__/check-run-agreement/duplicate-name/telo.yaml
 expect:
   errors:
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/Job: resource Run.Value/Job collides with resource Telo.Definition/Job declared earlier — the kernel registers both under 'Job' in one namespace, so boot fails with ERR_DUPLICATE_RESOURCE. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/Job: resource Telo.Value/Job collides with resource Telo.Definition/Job declared earlier — the kernel registers both under 'Job' in one namespace, so boot fails with ERR_DUPLICATE_RESOURCE. Rename one of them." }
   runFails: "ERR_DUPLICATE_RESOURCE"
 ---
 # A module naming its own kinds by its own name — the canonical `<module>.<Kind>`
@@ -1583,8 +1583,8 @@ metadata: { name: scopedNameOutOfReachAtRuntime }
 source: ./__fixtures__/check-run-agreement/scoped-name-out-of-reach/telo.yaml
 expect:
   errors:
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/probe: step invoke at 'steps[0].invoke.steps[0].invoke' → resource 'scopedValue' not found" }
-    - { code: SCOPED_NAME_OUT_OF_REACH, message: "Run.Sequence/probe: 'scopedValue' is declared in 'with:' of Run.Sequence/probe, but this inline declaration is created where 'probe' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'." }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/probe: step invoke at 'steps[0].invoke.steps[0].invoke' → resource 'scopedValue' not found" }
+    - { code: SCOPED_NAME_OUT_OF_REACH, message: "Telo.Sequence/probe: 'scopedValue' is declared in 'with:' of Telo.Sequence/probe, but this inline declaration is created where 'probe' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'." }
   runFails: "scopedValue"
 ---
 # A CLEAN library whose exported sequence has inline step targets naming the
@@ -1621,8 +1621,8 @@ metadata: { name: readsGeneratedNameAtRuntime }
 source: ./__fixtures__/check-run-agreement/forwarded-inline-step/reads-generated-name.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_FIELD, message: "Run.Sequence/readGenerated: !cel: 'resources.SequenceProbeSteps0Command' is not defined (available: readGenerated, readBare, Lib, Run)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Run.Sequence/readBare: !cel: 'resources.probe' is not defined (available: readGenerated, readBare, Lib, Run)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Sequence/readGenerated: !cel: 'resources.SequenceProbeSteps0Command' is not defined (available: readGenerated, readBare, Lib)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Sequence/readBare: !cel: 'resources.probe' is not defined (available: readGenerated, readBare, Lib)" }
   runFails: "SequenceProbeSteps0Command"
 ---
 # A staged file with no pin, which a kernel will not read because nothing can
@@ -2011,7 +2011,7 @@ metadata: { name: moduleCallNotCallableAtRuntime }
 source: ./__fixtures__/check-run-agreement/module-call-unresolved/telo.yaml
 expect:
   errors:
-    - { code: FUNCTION_NOT_CALLABLE, message: "Run.Sequence/greet: CEL at 'steps[0].value' calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine' — its kind extends 'Telo.Operation', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step." }
+    - { code: FUNCTION_NOT_CALLABLE, message: "Telo.Sequence/greet: CEL at 'steps[0].value' calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine' — its kind extends 'Telo.Operation', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step." }
   runFails: "CEL calls 'Console.writeLine', which names the Console.WriteLine resource 'writeLine'"
 ---
 # A call to a function the calling module does not declare…
@@ -2029,7 +2029,7 @@ metadata: { name: moduleCallMissingAtRuntime }
 source: ./__fixtures__/check-run-agreement/module-call-missing/telo.yaml
 expect:
   errors:
-    - { code: FUNCTION_UNRESOLVED, message: "Run.Sequence/flow: CEL at 'steps[0].value' calls 'Self.missing', which names no function this module can reach. A CEL function is a resource of a kind extending 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'missing'." }
+    - { code: FUNCTION_UNRESOLVED, message: "Telo.Sequence/flow: CEL at 'steps[0].value' calls 'Self.missing', which names no function this module can reach. A CEL function is a resource of a kind extending 'Telo.Callable' in the module 'Self' names; an imported one must also be listed in that library's 'exports.resources'. Here, this module declares no resource named 'missing'." }
   runFails: "this module declares no resource named 'missing'"
 ---
 # A call to a function the imported library declares and keeps private…
@@ -2047,7 +2047,7 @@ metadata: { name: moduleCallNotExportedAtRuntime }
 source: ./__fixtures__/check-run-agreement/module-call-not-exported/telo.yaml
 expect:
   errors:
-    - { code: FUNCTION_NOT_EXPORTED, message: "Run.Sequence/flow: CEL at 'steps[0].value' calls 'Provider.hidden', but the library imported as 'Provider' does not list 'hidden' in its 'exports.resources', so it is private to that library. Export it there, or call a function the library does export." }
+    - { code: FUNCTION_NOT_EXPORTED, message: "Telo.Sequence/flow: CEL at 'steps[0].value' calls 'Provider.hidden', but the library imported as 'Provider' does not list 'hidden' in its 'exports.resources', so it is private to that library. Export it there, or call a function the library does export." }
   runFails: "does not list 'hidden' in its 'exports.resources'"
 ---
 # A call to a function an import RE-EXPORTS reaches it through the export table,
@@ -2828,7 +2828,7 @@ metadata: { name: callableStepInvokeAtRuntime }
 source: ./__fixtures__/check-run-agreement/callable-step-invoke/telo.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "Run.Sequence/flow: reference at 'steps[0].invoke' → 'Self.Sign' (CallableStepInvokeLib.Sign) extends 'Telo.Callable', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Sequence/flow: reference at 'steps[0].invoke' → 'Self.Sign' (CallableStepInvokeLib.Sign) extends 'Telo.Callable', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'" }
   runFails: "Self.Sign (CallableStepInvokeLib.Sign) 'sign' extends 'Telo.Callable', which is entered through call — a call enters a 'Telo.Operation' or a 'Telo.Task'."
 ---
 # Abstracts whose `extends` names no kind — reported where they are written…
@@ -2915,8 +2915,8 @@ metadata: { name: exportedInstanceShapeAtRuntime }
 source: ./__fixtures__/check-run-agreement/exported-instance-shape/runtime.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/go: inputs at 'steps[0].inputs.amount' do not satisfy priced's declared inputType: /amount must be integer" }
-  runFails: "Run.Sequence/priced: inputs do not satisfy the declared inputType: Invalid value passed: {\"amount\":\"not a number\"}. Error: /amount must be integer"
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/go: inputs at 'steps[0].inputs.amount' do not satisfy priced's declared inputType: /amount must be integer" }
+  runFails: "Telo.Sequence/priced: inputs do not satisfy the declared inputType: Invalid value passed: {\"amount\":\"not a number\"}. Error: /amount must be integer"
 ---
 # A local resource sharing the exported instance's name: each call is checked
 # against the resource it names — clean where it is written, and run by the kernel.
@@ -3638,7 +3638,7 @@ expect:
   errors:
     - code: UNTAGGED_INTERPOLATION
       message: "the imported library 'UntaggedUnreadableLib'"
-  runFails: !literal "[UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'UntaggedUnreadableLib' holds a plain string with '${{' that no hole can be read out of (Run.Value/say 'value'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
+  runFails: !literal "[UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'UntaggedUnreadableLib' holds a plain string with '${{' that no hole can be read out of (Telo.Value/say 'value'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
 ---
 # An `!interpolate` hole CEL's `string()` cannot convert.
 kind: Assert.Manifest
@@ -3730,8 +3730,8 @@ metadata: { name: standInSiblingCallSiteAtRuntime }
 source: ./__fixtures__/check-run-agreement/stand-in-sibling-call-site/telo.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/call: inputs at 'steps[0].inputs.cfg' do not satisfy consume's declared inputType: /cfg is missing required property 'b'" }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"cfg\":{\"a\":\"5s\"}}. Error: /cfg is missing required property 'b'"
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/call: inputs at 'steps[0].inputs.cfg' do not satisfy consume's declared inputType: /cfg is missing required property 'b'" }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"cfg\":{\"a\":\"5s\"}}. Error: /cfg is missing required property 'b'"
 ---
 # A `default:` inside a union alternative is never applied when the union is
 # decided, so an alternative requiring a member it merely defaults is not
@@ -3767,8 +3767,8 @@ metadata: { name: standInIdenticalCallSiteAtRuntime }
 source: ./__fixtures__/check-run-agreement/stand-in-identical-call-site/telo.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/call: inputs at 'steps[0].inputs.tags' do not satisfy consume's declared inputType: /tags must NOT have duplicate items (items ## 0 and 1 are identical)" }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"tags\":[\"abc\",\"abc\"]}. Error: /tags must NOT have duplicate items"
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/call: inputs at 'steps[0].inputs.tags' do not satisfy consume's declared inputType: /tags must NOT have duplicate items (items ## 0 and 1 are identical)" }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"tags\":[\"abc\",\"abc\"]}. Error: /tags must NOT have duplicate items"
 ---
 # …and at a resource's own field evaluated per call, which nothing expands at
 # creation.
@@ -3803,8 +3803,8 @@ metadata: { name: celArgumentTypeAtRuntime }
 source: ./__fixtures__/check-run-agreement/cel-argument-type/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/call: CEL at 'steps[0].inputs.count' returns 'string' but consume's declared inputType expects 'integer'." }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":\"abc\"}. Error: /count must be integer"
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/call: CEL at 'steps[0].inputs.count' returns 'string' but consume's declared inputType expects 'integer'." }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":\"abc\"}. Error: /count must be integer"
 ---
 # …a list an expression computes, held element by element: a literal element
 # beside a function's declared result…
@@ -3821,8 +3821,8 @@ metadata: { name: celComputedListElementAtRuntime }
 source: ./__fixtures__/check-run-agreement/cel-computed-list-element/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/call: CEL at 'steps[0].inputs.messages' produces a value that does not fit what consume's declared inputType expects: /: no alternative matches — /role: source is \"tool\", which target does not allow (\"user\"); /toolCallId: required by target but missing from source." }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"messages\":[{\"role\":\"tool\",\"content\":\"x\"},{\"role\":\"user\",\"content\":\"hello\"}]}. Error: /messages/0 is missing required property 'toolCallId'"
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/call: CEL at 'steps[0].inputs.messages' produces a value that does not fit what consume's declared inputType expects: /: no alternative matches — /role: source is \"tool\", which target does not allow (\"user\"); /toolCallId: required by target but missing from source." }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"messages\":[{\"role\":\"tool\",\"content\":\"x\"},{\"role\":\"user\",\"content\":\"hello\"}]}. Error: /messages/0 is missing required property 'toolCallId'"
 ---
 # …and a value its producer declares nullable where the contract takes no null.
 kind: Assert.Manifest
@@ -3838,8 +3838,8 @@ metadata: { name: celArgumentNullableAtRuntime }
 source: ./__fixtures__/check-run-agreement/cel-argument-nullable/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/call: CEL at 'steps[1].inputs.failure' reads 'steps.attempt.result.error', which may be null, but consume's declared inputType expects 'object', which does not admit null. Guard it: 'steps.attempt.result.error != null ? steps.attempt.result.error : <a value for the null case>'." }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"failure\":null}. Error: /failure must be object"
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/call: CEL at 'steps[1].inputs.failure' reads 'steps.attempt.result.error', which may be null, but consume's declared inputType expects 'object', which does not admit null. Guard it: 'steps.attempt.result.error != null ? steps.attempt.result.error : <a value for the null case>'." }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"failure\":null}. Error: /failure must be object"
 ---
 # …the same nullable shape declared behind a reference, which the checker reads
 # as the shape it names…
@@ -3856,8 +3856,8 @@ metadata: { name: celArgumentNullableRefAtRuntime }
 source: ./__fixtures__/check-run-agreement/cel-argument-nullable-ref/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/call: CEL at 'steps[1].inputs.failure' reads 'steps.attempt.result.error', which may be null, but consume's declared inputType expects 'object', which does not admit null. Guard it: 'steps.attempt.result.error != null ? steps.attempt.result.error : <a value for the null case>'." }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"failure\":null}. Error: /failure must be object"
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/call: CEL at 'steps[1].inputs.failure' reads 'steps.attempt.result.error', which may be null, but consume's declared inputType expects 'object', which does not admit null. Guard it: 'steps.attempt.result.error != null ? steps.attempt.result.error : <a value for the null case>'." }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"failure\":null}. Error: /failure must be object"
 ---
 # …and a producer declared `number` into an integer slot: an integer is a
 # number, a number is not an integer.
@@ -3874,8 +3874,8 @@ metadata: { name: celArgumentFractionAtRuntime }
 source: ./__fixtures__/check-run-agreement/cel-argument-fraction/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/call: CEL at 'steps[1].inputs.count' reads 'steps.measured.result.ratio', declared 'number', but consume's declared inputType expects 'integer'." }
-  runFails: "Run.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":2.5}. Error: /count must be integer"
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/call: CEL at 'steps[1].inputs.count' reads 'steps.measured.result.ratio', declared 'number', but consume's declared inputType expects 'integer'." }
+  runFails: "Telo.Value/consume: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":2.5}. Error: /count must be integer"
 ---
 # A number written literally in a pure `value:` step is an int when integral,
 # as the same number written in CEL is: multiplied by a double it is reported
@@ -3893,7 +3893,7 @@ metadata: { name: literalStepNumberAtRuntime }
 source: ./__fixtures__/check-run-agreement/literal-step-number/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/scale: !cel: no \"*\" is declared over int, double" }
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/scale: !cel: no \"*\" is declared over int, double" }
   runFails: "Step \"scaled\": Expression !cel \"steps.count.result * 2.0\" failed: no overload of \"*\" takes (int, double)"
 ---
 # A step whose `value:` checks to a uint or bytes is read as that type, so
@@ -3923,7 +3923,7 @@ metadata: { name: loopSeedAdvanceAtRuntime }
 source: ./__fixtures__/check-run-agreement/loop-seed-advance/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Run.Sequence/count: !cel: no \"+\" is declared over int, double" }
+    - { code: CEL_TYPE_ERROR, message: "Telo.Sequence/count: !cel: no \"+\" is declared over int, double" }
   runFails: "Step \"turn\": Expression !cel \"steps.turn.result + 1.0\" failed: no overload of \"+\" takes (int, double)"
 ---
 # A template body's `value:` step reading `self` stays an expression: the number
@@ -4055,7 +4055,7 @@ kind: Assert.Manifest
 metadata: { name: templateInputsCelAtRuntime }
 source: ./__fixtures__/check-run-agreement/template-inputs-cel/computed.yaml
 expect:
-  runFails: "Run.Value/body: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":\"abc\"}. Error: /count must be integer"
+  runFails: "Telo.Value/body: inputs do not satisfy the declared inputType: Invalid value passed: {\"count\":\"abc\"}. Error: /count must be integer"
 ---
 # `!interpolate` at a host-path slot: a plain string whatever its text, refused
 # statically at the slot and at creation by the slot's own schema.
@@ -4717,7 +4717,7 @@ source: ./__fixtures__/check-run-agreement/projection-derivation/own-contract-ap
 expect:
   errors:
     - { code: SCHEMA_PROJECTION_INVALID, message: "'x-telo-schema-projection-from' has no 'pikc'. It declares 'from', 'pick', 'omit'." }
-  runFails: "Run.Sequence ownContract: InvokeError: declared `inputType` could not be projected: 'x-telo-schema-projection-from' has no 'pikc'"
+  runFails: "Telo.Sequence ownContract: InvokeError: declared `inputType` could not be projected: 'x-telo-schema-projection-from' has no 'pikc'"
 ---
 kind: Assert.Manifest
 metadata: { name: projectionNamedContract }
@@ -4733,7 +4733,7 @@ source: ./__fixtures__/check-run-agreement/projection-derivation/named-contract-
 expect:
   errors:
     - { code: SCHEMA_PROJECTION_INVALID, message: "'x-telo-schema-projection-from' has no 'pikc'. It declares 'from', 'pick', 'omit'." }
-  runFails: "Run.Sequence namedContract: InvokeError: declared `inputType` could not be projected: 'x-telo-schema-projection-from' has no 'pikc'"
+  runFails: "Telo.Sequence namedContract: InvokeError: declared `inputType` could not be projected: 'x-telo-schema-projection-from' has no 'pikc'"
 ---
 # A resource whose contract cannot be projected fails when it is CREATED: the
 # application dispatches nothing from the library and still does not boot.
@@ -4743,7 +4743,7 @@ source: ./__fixtures__/check-run-agreement/projection-derivation/declared-only.y
 expect:
   errors:
     - { code: SCHEMA_PROJECTION_INVALID, message: "'x-telo-schema-projection-from' has no 'pikc'. It declares 'from', 'pick', 'omit'." }
-  runFails: "Run.Sequence ownContract: InvokeError: declared `inputType` could not be projected"
+  runFails: "Telo.Sequence ownContract: InvokeError: declared `inputType` could not be projected"
 ---
 # A reference slot behind a local `$ref`, in a root `anyOf` branch, under a root
 # `additionalProperties` and at depth 1 and 3 of a recursive shape is a Phase-5
@@ -4987,7 +4987,7 @@ source: ./__fixtures__/check-run-agreement/reference-name-field/object-form/lib/
 expect:
   errors:
     - code: INVALID_REFERENCE_FORM
-      message: "Run.Sequence/main: object reference '{ kind, name }' at 'steps[0].invoke' is not supported; write it as '!ref greeting'"
+      message: "Telo.Sequence/main: object reference '{ kind, name }' at 'steps[0].invoke' is not supported; write it as '!ref greeting'"
 ---
 # …and read as that reference in a dependency, as published artifacts carrying
 # it have always run: the silent consumer runs.
@@ -4996,7 +4996,7 @@ metadata: { name: referenceObjectFormAtRuntime }
 source: ./__fixtures__/check-run-agreement/reference-name-field/object-form/telo.yaml
 expect:
   errors:
-    - { code: INVALID_REFERENCE_FORM, message: "Run.Sequence/main: object reference '{ kind, name }' at 'steps[0].invoke' is not supported; write it as '!ref greeting'" }
+    - { code: INVALID_REFERENCE_FORM, message: "Telo.Sequence/main: object reference '{ kind, name }' at 'steps[0].invoke' is not supported; write it as '!ref greeting'" }
   runs: true
 ---
 # An author-written `__ref` key — the marker only resolution writes — is
@@ -5007,7 +5007,7 @@ source: ./__fixtures__/check-run-agreement/reference-name-field/marker-form/lib/
 expect:
   errors:
     - code: INVALID_REFERENCE_FORM
-      message: "Run.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'"
+      message: "Telo.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'"
 ---
 # …and, from a consumer, when the import loads the library.
 kind: Assert.Manifest
@@ -5015,8 +5015,8 @@ metadata: { name: referenceMarkerFormAtRuntime }
 source: ./__fixtures__/check-run-agreement/reference-name-field/marker-form/telo.yaml
 expect:
   errors:
-    - { code: INVALID_REFERENCE_FORM, message: "Run.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'" }
-  runFails: "[ERR_INVALID_REFERENCE_FORM] RuntimeError: Run.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'"
+    - { code: INVALID_REFERENCE_FORM, message: "Telo.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'" }
+  runFails: "[ERR_INVALID_REFERENCE_FORM] RuntimeError: Telo.Sequence/main: '__ref' at 'steps[0].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeting'"
 ---
 # A `!ref` to a resource of a kind declaring a `name` field, forwarded through
 # a template body's `self.<field>`, stays a reference: nothing is extracted from
@@ -5045,7 +5045,7 @@ metadata: { name: valueSchemaContextAtRuntime }
 source: ./__fixtures__/check-run-agreement/value-schema-context/telo.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithoutTurn: inputs at 'steps[0].inputs' do not satisfy caller's declared inputType: /context is missing required property 'turnId'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithoutTurn: inputs at 'steps[0].inputs' do not satisfy caller's declared inputType: /context is missing required property 'turnId'" }
   runFails: "Self.Caller (ValueSchemaContextLib.Caller)/caller: inputs do not satisfy the declared inputType: Invalid value passed: {\"context\":{}}. Error: /context is missing required property 'turnId'"
 ---
 # An `x-telo-value-schema-from` location the kind's own schema cannot hold a
@@ -5318,8 +5318,8 @@ metadata: { name: contractDefaultBehindRefLocalAtRuntime }
 source: ./__fixtures__/check-run-agreement/contract-default-behind-ref/local.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
   runFails: "Self.LocalTarget (ContractDefaultBehindRef.LocalTarget)/localTarget: inputs do not satisfy the declared inputType: Invalid value passed: {}. Error: / is missing required property 'depth'"
 ---
 kind: Assert.Manifest
@@ -5327,8 +5327,8 @@ metadata: { name: contractDefaultBehindRefNamedAtRuntime }
 source: ./__fixtures__/check-run-agreement/contract-default-behind-ref/named.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
   runFails: "Self.NamedTarget (ContractDefaultBehindRef.NamedTarget)/namedTarget: inputs do not satisfy the declared inputType: Invalid value passed: {}. Error: / is missing required property 'depth'"
 ---
 # A default on a PROPERTY of a node the contract reaches through its own `$defs`
@@ -5339,8 +5339,8 @@ metadata: { name: contractDefaultBehindRefFilled }
 source: ./__fixtures__/check-run-agreement/contract-default-behind-ref/filled.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callLocal: inputs at 'steps[0].inputs' do not satisfy localTarget's declared inputType: / is missing required property 'depth'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callNamed: inputs at 'steps[0].inputs' do not satisfy namedTarget's declared inputType: / is missing required property 'depth'" }
   runs: true
 ---
 # The named shape a contract field names is judged AS THE FIELD RESOLVES — here
@@ -6846,7 +6846,7 @@ metadata: { name: urlCallSiteAtRuntime }
 source: ./__fixtures__/check-run-agreement/url-call-site/telo.yaml
 expect:
   errors:
-    - { code: URL_INVALID, message: "Run.Sequence/caller: inputs at 'steps[0].inputs.url' do not satisfy hostOf's declared inputType: /url is not a Telo.Url: its scheme must be one of postgres, postgresql" }
+    - { code: URL_INVALID, message: "Telo.Sequence/caller: inputs at 'steps[0].inputs.url' do not satisfy hostOf's declared inputType: /url is not a Telo.Url: its scheme must be one of postgres, postgresql" }
   runFails: "ERR_URL_INVALID: not a Telo.Url — its scheme must be one of postgres, postgresql"
 ---
 # A `Telo.Url` variable's `default:` reports the type's own code. Only a root
@@ -8127,8 +8127,8 @@ metadata: { name: throwDisplayMessageComputedAtRuntime }
 source: ./__fixtures__/check-run-agreement/throw-display-message-computed/telo.yaml
 expect:
   errors:
-    - { code: TEXT_ARGUMENT_COMPUTED, message: "Run.Sequence/refuse: the value at 'steps[0].throw.displayMessage' is computed, and this slot takes a literal text or the record of a text already shown (`!cel \"error.displayMessage\"`): a text an expression produces can be neither checked nor translated. Write the text itself, with its values beside it" }
-  runFails: "Run.Sequence/refuse: the value at 'steps[0].throw.displayMessage' is computed"
+    - { code: TEXT_ARGUMENT_COMPUTED, message: "Telo.Sequence/refuse: the value at 'steps[0].throw.displayMessage' is computed, and this slot takes a literal text or the record of a text already shown (`!cel \"error.displayMessage\"`): a text an expression produces can be neither checked nor translated. Write the text itself, with its values beside it" }
+  runFails: "Telo.Sequence/refuse: the value at 'steps[0].throw.displayMessage' is computed"
 ---
 # A code's display message naming a `data` property the error may arrive
 # without: only a required string or number property is a value every such
@@ -8172,7 +8172,7 @@ metadata: { name: rethrowInFinallyAtRuntime }
 source: ./__fixtures__/check-run-agreement/rethrow-in-finally/telo.yaml
 expect:
   errors:
-    - { code: RETHROW_WITHOUT_CAUGHT_ERROR, message: "Run.Sequence/refuse: Step 'again' re-raises a caught failure where the failure may be absent: in a finally: branch nothing has failed when the try succeeded. Move the rethrow into a catch: branch." }
+    - { code: RETHROW_WITHOUT_CAUGHT_ERROR, message: "Telo.Sequence/refuse: Step 'again' re-raises a caught failure where the failure may be absent: in a finally: branch nothing has failed when the try succeeded. Move the rethrow into a catch: branch." }
   runFails: "Step \"again\" is a rethrow with no caught failure to re-raise"
 ---
 kind: Assert.Manifest
@@ -8188,11 +8188,11 @@ metadata: { name: rethrowOutsideCatchAtRuntime }
 source: ./__fixtures__/check-run-agreement/rethrow-outside-catch/telo.yaml
 expect:
   errors:
-    - { code: RETHROW_WITHOUT_CAUGHT_ERROR, message: "Run.Sequence/refuse: Step 'again' re-raises a caught failure outside every catch: branch, where there is none to re-raise. Move it into a catch: branch, or throw a new error with throw:." }
+    - { code: RETHROW_WITHOUT_CAUGHT_ERROR, message: "Telo.Sequence/refuse: Step 'again' re-raises a caught failure outside every catch: branch, where there is none to re-raise. Move it into a catch: branch, or throw a new error with throw:." }
   runFails: "Step \"again\" is a rethrow with no caught failure to re-raise"
 ---
 # A member of an `x-telo-scope` array is a declaration of its holder's module:
-# a misspelled field and an unresolved `!ref` inside one — in `Run.Sequence`'s
+# a misspelled field and an unresolved `!ref` inside one — in `Telo.Sequence`'s
 # `with:` and in a third-party kind's `members:`, found through `x-telo-scope`
 # alone — two members of one scope sharing a name, and two members holding each
 # other, are reported at the library that writes them…
@@ -8202,16 +8202,16 @@ source: ./__fixtures__/check-run-agreement/scope-members/lib/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "Run.Value/answer: / is missing required property 'value'"
+      message: "Telo.Value/answer: / is missing required property 'value'"
     - code: UNRESOLVED_REFERENCE
-      message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found"
+      message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found"
     - code: SCHEMA_VIOLATION
       message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)"
     - code: UNRESOLVED_REFERENCE
       message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found"
     - code: DUPLICATE_RESOURCE_NAME
-      message: "in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails"
-    - { code: DEPENDENCY_CYCLE, message: "Run.Sequence \"first\"" }
+      message: "in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails"
+    - { code: DEPENDENCY_CYCLE, message: "Telo.Sequence \"first\"" }
 ---
 # …and, from a consumer whose check reports at the library's file what a dependency's
 # members, refused by the kernel when each scope opens.
@@ -8220,12 +8220,12 @@ metadata: { name: scopeMemberSequenceSchemaAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/sequence-schema.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "is missing required property 'value'"
 ---
 kind: Assert.Manifest
@@ -8233,12 +8233,12 @@ metadata: { name: scopeMemberSequenceRefAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/sequence-ref.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "Resource not found for invocation: .nowhere"
 ---
 kind: Assert.Manifest
@@ -8246,12 +8246,12 @@ metadata: { name: scopeMemberHostSchemaAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/host-schema.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "'answr' is not allowed"
 ---
 kind: Assert.Manifest
@@ -8259,12 +8259,12 @@ metadata: { name: scopeMemberHostRefAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/host-ref.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "Resource 'nowhere' not found in module context"
 ---
 kind: Assert.Manifest
@@ -8272,12 +8272,12 @@ metadata: { name: scopeMemberSequenceDuplicateAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/sequence-duplicate.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "Resource 'answer' is already registered"
 ---
 kind: Assert.Manifest
@@ -8285,12 +8285,12 @@ metadata: { name: scopeMemberSequenceCycleAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-members/sequence-cycle.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Value/answer: / is missing required property 'value'" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Value/answer: / is missing required property 'value'" }
     - { code: SCHEMA_VIOLATION, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: / must NOT have additional properties ('answr' is not allowed)" }
-    - { code: DUPLICATE_RESOURCE_NAME, message: "Run.Value/answer: resource Run.Value/answer collides with resource Run.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Run.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Value/answer: resource Telo.Value/answer collides with resource Telo.Value/answer declared earlier — the kernel registers both under 'answer' in the 'with' scope of Telo.Sequence/sequenceDuplicate, so opening that scope fails. Rename one of them." }
     - { code: UNRESOLVED_REFERENCE, message: "Kinds.Target (ScopeMemberKinds.Target)/answer: reference at 'target' → resource 'nowhere' not found" }
     - { code: DEPENDENCY_CYCLE, message: "Circular dependency detected:" }
-    - { code: UNRESOLVED_REFERENCE, message: "Run.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Telo.Sequence/inner: step invoke at 'steps[0].invoke' → resource 'nowhere' not found" }
   runFails: "Local reference 'second' is registered but not initialized yet"
 ---
 # A CEL typo inside a scope member. An exported resource's expressions are typed
@@ -8302,10 +8302,10 @@ source: ./__fixtures__/check-run-agreement/scope-members/cel.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
-      message: "Run.Value/answer: !cel: 'variables.limt' is not defined (available: limit)"
+      message: "Telo.Value/answer: !cel: 'variables.limt' is not defined (available: limit)"
     - code: CEL_UNKNOWN_FIELD
       message: "Kinds.Target (ScopeMemberKinds.Target)/answer: !cel: 'variables.limt' is not defined (available: limit)"
-  runFails: "[CEL_UNKNOWN_FIELD] Run.Value/answer: !cel: 'variables.limt' is not defined"
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Value/answer: !cel: 'variables.limt' is not defined"
 ---
 # `resources.<member>` is readable only inside the regions of the resource
 # declaring the scope, as the kernel's scope run binds it: a member's own field
@@ -8316,8 +8316,8 @@ source: ./__fixtures__/check-run-agreement/scope-members/cel-sibling.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
-      message: "Run.Value/second: !cel: 'resources.first' is not defined"
-  runFails: "[CEL_UNKNOWN_FIELD] Run.Value/second: !cel: 'resources.first' is not defined"
+      message: "Telo.Value/second: !cel: 'resources.first' is not defined"
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Value/second: !cel: 'resources.first' is not defined"
 ---
 # …an inner sequence's steps reading an outer member are refused…
 kind: Assert.Manifest
@@ -8326,8 +8326,8 @@ source: ./__fixtures__/check-run-agreement/scope-members/cel-nested.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
-      message: "Run.Sequence/inner: !cel: 'resources.outer' is not defined"
-  runFails: "[CEL_UNKNOWN_FIELD] Run.Sequence/inner: !cel: 'resources.outer' is not defined"
+      message: "Telo.Sequence/inner: !cel: 'resources.outer' is not defined"
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Sequence/inner: !cel: 'resources.outer' is not defined"
 ---
 # …and the holder's own steps read a started member's observed state.
 kind: Assert.Manifest
@@ -8429,11 +8429,11 @@ metadata: { name: expansionRepeatAtRuntime }
 source: ./__fixtures__/check-run-agreement/expansion/repeat/app.yaml
 expect:
   errors:
-    - { code: REPEAT_OUTSIDE_TEMPLATE, message: "Run.Sequence/outside: '!for-each' outside a template body: a repeat's source is a consumer's literal data, which only a template receives. Write the items out, or move the repetition into a Telo.Definition's template body." }
+    - { code: REPEAT_OUTSIDE_TEMPLATE, message: "Telo.Sequence/outside: '!for-each' outside a template body: a repeat's source is a consumer's literal data, which only a template receives. Write the items out, or move the repetition into a Telo.Definition's template body." }
     - { code: REPEAT_POSITION_INVALID, message: "Telo.Definition/Repeated: '!for-each' at the value of a field: a repeat emits list items, a family's members, a splice's entries or steps, never one field's value. Put it in a list, or under a '...' key to emit entries of this mapping." }
     - { code: REPEAT_POSITION_INVALID, message: "Telo.Definition/Repeated: A '...' key holds a '!for-each' or a list of them, whose entries it splices into this mapping; here it holds something else. Write the entries as plain keys, or splice them with '!for-each'." }
     - { code: REPEAT_SHAPE_INVALID, message: "Telo.Definition/Repeated: The 'key:' of '!for-each' is written only on a repeat spliced under a '...' key, which it keys." }
-  runFails: "[REPEAT_OUTSIDE_TEMPLATE] Run.Sequence/outside: '!for-each' outside a template body"
+  runFails: "[REPEAT_OUTSIDE_TEMPLATE] Telo.Sequence/outside: '!for-each' outside a template body"
 ---
 # A `!ref` outside the grammar…
 kind: Assert.Manifest
@@ -8449,8 +8449,8 @@ metadata: { name: refMemberInvalidAtRuntime }
 source: ./__fixtures__/check-run-agreement/expansion/ref-member/app.yaml
 expect:
   errors:
-    - { code: REF_MEMBER_INVALID, message: "Run.Sequence/sequence: '!ref Run.value.extra' is not a reference: '.' at offset 9 is not allowed there. A reference is '<name>', '<Alias>.<name>', or '<family>[<binding>.key]' / '<family>[<binding>.index]' (one index per family depth, no alias), with no whitespace." }
-  runFails: "[REF_MEMBER_INVALID] Run.Sequence/sequence: '!ref Run.value.extra' is not a reference"
+    - { code: REF_MEMBER_INVALID, message: "Telo.Sequence/sequence: '!ref Run.value.extra' is not a reference: '.' at offset 9 is not allowed there. A reference is '<name>', '<Alias>.<name>', or '<family>[<binding>.key]' / '<family>[<binding>.index]' (one index per family depth, no alias), with no whitespace." }
+  runFails: "[REF_MEMBER_INVALID] Telo.Sequence/sequence: '!ref Run.value.extra' is not a reference"
 ---
 # A tag at a value the loader reads before anything is expanded — an import —
 # refused at load, whether the file is the entry or a dependency.
@@ -8791,7 +8791,7 @@ expect:
       message: "The condition of '!if' calls 'Self.native', which needs the runtime's host"
     - code: BRANCH_CONDITION_INVALID
       message: "The condition of '!if' calls 'Self.afterEpoch', which re-evaluates per call"
-  runFails: "[BRANCH_CONDITION_INVALID] Run.Value/byNative: The condition of '!if' calls 'Self.native'"
+  runFails: "[BRANCH_CONDITION_INVALID] Telo.Value/byNative: The condition of '!if' calls 'Self.native'"
 ---
 # One name chosen as a named shape in one configuration and an instance in the
 # other, refused by check and by run.
@@ -9121,8 +9121,8 @@ metadata: { name: familyIndexOutsideBodyAtRuntime }
 source: ./__fixtures__/check-run-agreement/families/consumer/outside.yaml
 expect:
   errors:
-    - { code: REF_MEMBER_INVALID, message: "Run.Sequence/sequence: '!ref noop[each.key]' indexes a family member, but a family is declared only inside a template body, where a loop's binding names the member; outside one there is nothing to index. Reference the resource by its name." }
-  runFails: "[REF_MEMBER_INVALID] Run.Sequence/sequence: '!ref noop[each.key]' indexes a family member"
+    - { code: REF_MEMBER_INVALID, message: "Telo.Sequence/sequence: '!ref noop[each.key]' indexes a family member, but a family is declared only inside a template body, where a loop's binding names the member; outside one there is nothing to index. Reference the resource by its name." }
+  runFails: "[REF_MEMBER_INVALID] Telo.Sequence/sequence: '!ref noop[each.key]' indexes a family member"
 ---
 # A template body's `resources` holds its own entries: a sibling's observed
 # state and a family's member are read typed and at run, and a body entry
@@ -9159,8 +9159,8 @@ source: ./__fixtures__/check-run-agreement/body-resources/outside.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
-      message: "Run.Sequence/outside: !cel: 'resources.counters' is not defined"
-  runFails: "[CEL_UNKNOWN_FIELD] Run.Sequence/outside: !cel: 'resources.counters' is not defined"
+      message: "Telo.Sequence/outside: !cel: 'resources.counters' is not defined"
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Sequence/outside: !cel: 'resources.counters' is not defined"
 ---
 # …through a family's index too: the read is of the family's kind, whatever the key.
 kind: Assert.Manifest
@@ -9224,7 +9224,7 @@ source: ./__fixtures__/check-run-agreement/template-entry-views/lib/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "the Run.Value entry 'answer': /bindings must be object"
+      message: "the Telo.Value entry 'answer': /bindings must be object"
 ---
 # …never at a consumer, whose check judges the entry as it instantiates it,
 # while the kernel refuses the entry when the consumer's instance creates it.
@@ -9233,7 +9233,7 @@ metadata: { name: templateBodyLiteralAtRuntime }
 source: ./__fixtures__/check-run-agreement/template-entry-views/telo.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Greeting: the Run.Value entry 'answer': /bindings must be object" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Greeting: the Telo.Value entry 'answer': /bindings must be object" }
   runFails: "/bindings must be object [ERR_RESOURCE_SCHEMA_VALIDATION_FAILED]"
 ---
 # A kind whose zone requirement sits at its schema ROOT, correlated through a
@@ -9473,7 +9473,7 @@ metadata: { name: durationBoundAtRuntime }
 source: ./__fixtures__/check-run-agreement/duration-bound/telo.yaml
 expect:
   errors:
-    - { code: SCHEMA_VIOLATION, message: "Run.Sequence/waits: /steps/0/timeout must be a Telo.Duration greater than 0s, not 0s" }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Sequence/waits: /steps/0/timeout must be a Telo.Duration greater than 0s, not 0s" }
   runFails: "/steps/0/timeout must be a Telo.Duration greater than 0s, not 0s"
 ---
 # An abstract extending another module's abstract is registered with its

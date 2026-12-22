@@ -16,7 +16,7 @@ expect:
     - { code: UNCOVERED_THROW_CODE, message: "'TARGET_FAILED'" }
     - { code: UNCOVERED_THROW_CODE, message: "'CONSUMER_FAILED'" }
 ---
-# Run.Sequence's union includes what its `targets:` entries throw.
+# Telo.Sequence's union includes what its `targets:` entries throw.
 kind: Assert.Manifest
 metadata: { name: testSequenceTargets }
 source: ./__fixtures__/sequence-targets-throws.yaml

@@ -60,11 +60,10 @@ kind: Telo.Application
 metadata: { name: ArticleToMarkdown }
 imports:
   Html: oci://ghcr.io/telorun/html@0.1.0
-  Run: oci://ghcr.io/telorun/run@0.27.1
 targets:
   - !ref convert
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: convert }
 steps:
   - name: parse

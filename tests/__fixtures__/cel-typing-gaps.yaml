@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../../modules/http-server
-  Run: ../../modules/run
 targets:
   - !ref server
 ---
@@ -33,7 +32,7 @@ mounts:
                 application/json:
                   body: !cel "result.totl"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: quote }
 inputType:
   kind: Telo.JsonSchema

@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
   description: References by a resolver's schemes are resolved for the model, once per uri per call, and kept as written everywhere else.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -25,7 +24,7 @@ targets:
 ---
 # The resolver: what an upload's bytes are, as text, read from the caller's
 # conversation. Named because the event assertion counts its dispatches.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: fetchUpload }
 inputType:
   kind: Telo.JsonSchema
@@ -57,7 +56,7 @@ kind: Ai.Tools
 metadata: { name: attachTools }
 tools:
   - tool:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         - { type: file, mediaType: text/plain, uri: "upload:a" }
         - { type: file, mediaType: text/plain, uri: "upload:b" }
@@ -197,7 +196,7 @@ steps:
           model: !ref echo
           resolver:
             schemes: [upload]
-            invoke: { kind: Run.Value, value: { next: "upload:again" } }
+            invoke: { kind: Telo.Value, value: { next: "upload:again" } }
             inputs: {}
             result: !cel "{'type': 'file', 'mediaType': 'text/plain', 'uri': result.next}"
         inputs:
@@ -231,7 +230,7 @@ kind: Assert.Manifest
 metadata: { name: missingContextRefusedAtRuntime }
 source: ./__fixtures__/resolver-context-app.yaml
 expect:
-  errors: [{ code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithoutContext: inputs at 'steps[0].inputs' do not satisfy reader's declared inputType: /context is missing required property 'conversationId'" }]
+  errors: [{ code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithoutContext: inputs at 'steps[0].inputs' do not satisfy reader's declared inputType: /context is missing required property 'conversationId'" }]
   runFails: "Ai.Text (AI.Text)/reader: inputs do not satisfy the declared inputType: Invalid value passed: {\"prompt\":\"hello\",\"context\":{}}. Error: /context is missing required property 'conversationId'"
 ---
 # A tool turn names the call it answers: the Message contract refuses one that

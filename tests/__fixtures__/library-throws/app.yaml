@@ -10,7 +10,7 @@ metadata:
     that matters: a lookup that asked the flat set first would bind the
     library's internal reference to this unrelated resource, and its (empty)
     union would be reported as the entry point's.
-imports: { Http: ../../../modules/http-server, Run: ../../../modules/run, Lib: ./lib }
+imports: { Http: ../../../modules/http-server, Lib: ./lib }
 ports: { http: { env: PORT, default: 8099, protocol: http } }
 targets:
   - !ref server
@@ -36,6 +36,6 @@ routes:
         content: { application/json: { body: { error: rejected } } }
 ---
 # Same name as the library's internal guard, and unrelated to it.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: guard }
 value: { unrelated: true }

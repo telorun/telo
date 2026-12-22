@@ -7,11 +7,10 @@ metadata:
   description: Test fixture exporting a stdio server listing one resources bundle twice.
 imports:
   Mcp: ../../../../../
-  Run: ../../../../../../run
 exports:
   resources: [server]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 value:
   text: ok

@@ -7,7 +7,6 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ../lib
-  Run: ../../../../../modules/run
 targets:
   - !ref Lib.probe
 ---
@@ -17,7 +16,7 @@ metadata:
 handler: !cel "'target'"
 routes: []
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: target
 value: 1

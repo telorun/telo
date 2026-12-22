@@ -16,7 +16,7 @@ kind: Tesseract.Recognizer
 metadata: { name: recognizer }
 languages: [!ref Tesseract.eng]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readReceipt }
 inputType:
   kind: Telo.JsonSchema
@@ -90,13 +90,12 @@ A PDF is not an image. Render its pages with `PDF.Rasterizer` first; the rasteri
 imports:
   Tesseract: oci://ghcr.io/telorun/tesseract@0.1.0
   Pdf: oci://ghcr.io/telorun/pdf@0.9.0
-  Run: oci://ghcr.io/telorun/run@0.27.1
 ---
 kind: Pdf.Rasterizer
 metadata: { name: rasterizer }
 scale: 2
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readFirstPage }
 inputType:
   kind: Telo.JsonSchema

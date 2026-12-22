@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: UntypedStepAccess
+  version: 1.0.0
+imports:
+  JavaScript: ../../../modules/javascript
+targets:
+  - !ref testUntypedAccess
+---
+# Script with no outputType — result should be untyped (any access allowed)
+kind: JavaScript.Script
+metadata:
+  name: compute
+code: |
+  function main() {
+    return { anything: 42 }
+  }
+---
+kind: Telo.Sequence
+metadata:
+  name: testUntypedAccess
+steps:
+  - name: step1
+    invoke: !ref compute
+  - name: step2
+    inputs:
+      val: !cel "steps.step1.result.anything"
+      deep: !cel "steps.step1.result.some.deeply.nested.field"
+    invoke:
+      kind: JavaScript.Script
+      code: |
+        function main(input) { return input }

@@ -7,12 +7,11 @@ metadata:
     object form, which the kernel refuses at create() as the analyzer's
     INVALID_REFERENCE_FORM twin.
 exports: { kinds: [Op] }
-imports: { Run: ../../../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Op }
 extends: Telo.Operation
 schema: { type: object, properties: { name: { type: string } } }
 resources:
-  - { kind: Run.Value, metadata: { name: real }, value: ok }
-invoke: { kind: Run.Value, name: real }
+  - { kind: Telo.Value, metadata: { name: real }, value: ok }
+invoke: { kind: Telo.Value, name: real }

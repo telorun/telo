@@ -25,7 +25,6 @@ metadata:
     producer still sending when the consumer gives up; no manifest can express
     one, since `Stream.Of` emits instantly and CEL has no side effects.
 imports:
-  Run: ../modules/run
   Server: ../modules/http-server
   Http: ../modules/http-client
   Stream: ../modules/stream
@@ -53,7 +52,7 @@ items:
 kind: Sse.Encoder
 metadata: { name: sseEncoder }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pong }
 value: { ok: true }
 ---

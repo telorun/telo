@@ -13,7 +13,6 @@ metadata:
     member is dispatched once across the two executions, and exactly three steps
     (two emitted, one wait) are handed to the resume as recorded.
 imports:
-  Run: ../../run
   Durable: ../../durable
   Local: ../
   Journal: ../../durable-journal-file
@@ -32,7 +31,7 @@ kind: Journal.Journal
 metadata: { name: journal }
 directory: !cel "variables.journalDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: closing }
 value: { stage: closed }
 ---
@@ -65,7 +64,7 @@ resources:
     metadata: { name: tasks }
     in: !cel "self.jobs"
     emit:
-      kind: Run.Value
+      kind: Telo.Value
       value: !cel "each.value.label"
   - kind: Local.Workflow
     metadata: { name: flow }

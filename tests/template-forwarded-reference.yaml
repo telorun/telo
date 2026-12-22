@@ -10,7 +10,6 @@ metadata:
     the kernel for the handler's `{kind, name}` and the kernel knew only the
     reference spellings, not an instance.
 imports:
-  Run: ../modules/run
   Lib: ./__fixtures__/template-forwarded-reference
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
@@ -31,14 +30,14 @@ with:
           kind: Lib.Routes
           routes:
             - request: { path: /place-order, method: POST }
-              handler: { kind: Run.Value, value: { placed: true } }
+              handler: { kind: Telo.Value, value: { placed: true } }
               returns:
                 - status: 200
                   content:
                     application/json:
                       body: !cel "result"
             - request: { path: /cancel-order, method: POST }
-              handler: { kind: Run.Value, value: { cancelled: true } }
+              handler: { kind: Telo.Value, value: { cancelled: true } }
               returns:
                 - status: 200
                   content:

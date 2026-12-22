@@ -3,14 +3,14 @@
 # first lists its tools.
 kind: Telo.Library
 metadata: { name: TextToolsUnknown }
-imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml, Run: ../../../../run }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
 exports: { resources: [agent] }
 ---
 kind: Ai.Tools
 metadata: { name: fileTools }
 tools:
   - name: apply_changes
-    tool: { kind: Run.Value, value: { wrote: true } }
+    tool: { kind: Telo.Value, value: { wrote: true } }
     parameters: { type: object, properties: { changes: { type: array } } }
 ---
 # The tool is advertised as `files_apply_changes`.

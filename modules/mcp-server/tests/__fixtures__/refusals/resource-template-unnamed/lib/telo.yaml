@@ -7,11 +7,10 @@ metadata:
   description: Test fixture exporting a resource entry whose template has an expression naming no variable.
 imports:
   Mcp: ../../../../../
-  Run: ../../../../../../run
 exports:
   resources: [First]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 value:
   text: ok

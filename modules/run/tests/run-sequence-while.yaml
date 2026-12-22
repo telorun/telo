@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceWhile, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testWhileLoop
 ---
@@ -12,7 +12,7 @@ steps:
   - name: counter
     inputs: { n: 0 }
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { n: { type: number } } }
@@ -26,7 +26,7 @@ steps:
         inputs:
           n: !cel "steps.counter.result.n"
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           inputType:
             kind: Telo.JsonSchema
             schema: { type: object, properties: { n: { type: number } } }
@@ -42,12 +42,12 @@ steps:
 
   # --- while: loop body can reference outer steps ---
   - name: multiplier
-    invoke: { kind: Run.Value, value: { factor: 2 } }
+    invoke: { kind: Telo.Value, value: { factor: 2 } }
 
   - name: accumulator
     inputs: { total: 0 }
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { total: { type: number } } }
@@ -62,7 +62,7 @@ steps:
           total: !cel "steps.accumulator.result.total"
           factor: !cel "steps.multiplier.result.factor"
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           inputType:
             kind: Telo.JsonSchema
             schema:

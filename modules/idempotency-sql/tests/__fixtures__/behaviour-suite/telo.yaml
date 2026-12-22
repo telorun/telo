@@ -17,7 +17,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   IdempotencySql: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
   Timer: ../../../../timer
 resources:
@@ -57,7 +56,7 @@ kind: IdempotencySql.Once
 metadata: { name: onceFailing }
 ledger: !ref ledger
 invoke:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: write
       invoke: !ref writeEffect
@@ -76,7 +75,7 @@ inputs:
   key: !cel "inputs.key"
   fingerprint: !cel "inputs.?fingerprint.orValue(null)"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: once
       invoke: !ref once
@@ -94,7 +93,7 @@ connection: !ref connection
 inputs:
   key: !cel "inputs.key"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: once
       invoke: !ref onceExpiring
@@ -111,7 +110,7 @@ connection: !ref connection
 inputs:
   key: !cel "inputs.key"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: once
       invoke: !ref onceFailing
@@ -120,7 +119,7 @@ steps:
         inputs:
           key: !cel "inputs.key"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: countEffects }
 steps:
   - name: count
@@ -131,7 +130,7 @@ outputs:
   n: !cel "steps.count.result.rows[0].n"
 ---
 # A redelivery after commit finds the key and skips the work.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: runsOnce }
 steps:
   - name: first
@@ -150,7 +149,7 @@ steps:
       expected: [true, false, 1]
 ---
 # A body that throws rolls its key back with its writes, so a redelivery runs it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: failureForgetsKey }
 steps:
   - name: attempt
@@ -181,7 +180,7 @@ steps:
       expected: [BODY_FAILED, 0, true, 1]
 ---
 # The same fingerprint, or none, is a duplicate; a different one is refused.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: fingerprintConflict }
 steps:
   - name: first
@@ -221,7 +220,7 @@ steps:
         - 1
 ---
 # A key older than retention reads as absent at the write, swept or not.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: expiredKeyRunsAgain }
 steps:
   - name: first
@@ -244,7 +243,7 @@ steps:
 ---
 # A ledger nothing started reclaims expired rows once it has been written to; a
 # sweep runs at least once a second when retention is that short.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: sweepRemovesExpired }
 steps:
   - name: record

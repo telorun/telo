@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
   description: An agent's step budget ends a run by throwing, returning or concluding, and marks the result.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -21,7 +20,7 @@ targets:
   - !ref convergedRunHasNoLimit
   - !ref throwsByDefault
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: counter }
 value: { counted: true }
 ---

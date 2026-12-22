@@ -2,7 +2,6 @@ kind: Telo.Application
 metadata: { name: Web, version: 1.0.0 }
 imports:
   Http: ../../../../../../modules/http-server
-  Run: ../../../../../../modules/run
 ports:
   http: { env: WEB_PORT, protocol: http }
   plain: { env: PLAIN_PORT, protocol: http, exposure: local }
@@ -29,7 +28,7 @@ metadata: { name: api }
 routes:
   - request: { path: /hello, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { probe: { type: string } } }

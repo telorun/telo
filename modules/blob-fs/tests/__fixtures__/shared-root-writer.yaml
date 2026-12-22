@@ -8,7 +8,6 @@ metadata:
 imports:
   Blob: ../../../blob
   BlobFs: ../../
-  Run: ../../../run
 variables:
   root:
     env: BLOB_SHARED_ROOT
@@ -21,7 +20,7 @@ kind: BlobFs.Store
 metadata: { name: store }
 root: !cel "variables.root"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: write }
 steps:
   - name: put

@@ -140,7 +140,7 @@ imports:
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -202,7 +202,7 @@ routes:
       path: /ping
       method: GET
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         message: pong
     returns:
@@ -240,7 +240,7 @@ imports:
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -369,7 +369,7 @@ routes:
       path: /ping
       method: GET
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         message: ${word}
     returns:

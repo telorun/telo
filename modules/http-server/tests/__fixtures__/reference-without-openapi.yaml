@@ -7,11 +7,10 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../../
-  Run: ../../../run
 targets:
   - !ref server
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: ping }
 value: { ok: true }
 ---

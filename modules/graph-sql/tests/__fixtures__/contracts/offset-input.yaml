@@ -14,7 +14,7 @@ targets:
   - !ref appSchema
   - !ref list
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: list }
 steps:
   - name: nodes

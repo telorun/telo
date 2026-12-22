@@ -10,7 +10,6 @@ imports:
   Mcp: ../
   McpClient: ../../mcp-client
   Http: ../../http-server
-  Run: ../../run
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
@@ -24,7 +23,7 @@ tools:
       - name: empty
         description: Echoes the map it was dispatched.
         argumentsSchema: { type: object }
-        handler: { kind: Run.Value, value: !cel "inputs" }
+        handler: { kind: Telo.Value, value: !cel "inputs" }
         inputs: {}
         result:
           content: [{ type: text, text: echo }]
@@ -32,7 +31,7 @@ tools:
       - name: written
         description: Echoes the map it was dispatched.
         argumentsSchema: { type: object }
-        handler: { kind: Run.Value, value: !cel "inputs" }
+        handler: { kind: Telo.Value, value: !cel "inputs" }
         inputs:
           city: !cel "request.arguments.city"
           inputs: own

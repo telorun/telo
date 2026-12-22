@@ -1,0 +1,125 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebDataKeepsYourChangesTest
+  version: 1.0.0
+  description: >-
+    Disables one site and activates an edit of another, then starts the
+    application again over the same state directory: the disabled site stays
+    off, the edited revision stays active, and no site is added a second time.
+imports:
+  App: ../../../modules/app
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Sites: ./__fixtures__/sites
+variables:
+  stateRoot:
+    env: COLLECT_WEB_DATA_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: assertFirstRuns }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [base], properties: { base: { type: string } } }
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "${{ inputs.base }}/api/crawl/sites" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.body.rows.map(s, [s.name, s.lastOutcome])"
+      expected: [[books, completed], [hockey, completed], [quotes, completed]]
+---
+# The stand-in sites listen before the application is created, which is given their port.
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIn }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref Sites.pages }]
+targets: [!ref standIn]
+steps:
+  - { name: id, value: !cel "uuidv4()" }
+  - name: first
+    invoke: !ref firstStart
+    inputs: { run: !cel "steps.id.result" }
+  - name: second
+    invoke: !ref secondStart
+    inputs: { run: !cel "steps.id.result" }
+---
+kind: Telo.Sequence
+metadata: { name: firstStart }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-kept-' + inputs.run)" } }
+    variables:
+      booksUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/books/"
+      quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
+      delay: 0s
+targets:
+  - !ref first
+steps:
+  - name: awaitRuns
+    retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertFirstRuns
+    inputs: { base: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}" }
+  - name: disable
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/api/crawl/sites/hockey/disable"
+  - name: edit
+    # A hang guard: saving a site judges its definition, which takes seconds on a
+    # loaded machine, past the client's 10 s default.
+    invoke: { kind: HttpClient.Request, method: PATCH, timeout: 120000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/api/crawl/sites/quotes"
+      headers: { content-type: application/merge-patch+json }
+      body: { maxPages: 1 }
+  - name: activate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/api/crawl/sites/quotes/activate"
+      body: { revision: 2 }
+---
+kind: Telo.Sequence
+metadata: { name: secondStart }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [run], properties: { run: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-kept-' + inputs.run)" } }
+    variables:
+      booksUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/books/"
+      quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
+      delay: 0s
+targets:
+  - !ref second
+steps:
+  - name: sites
+    # The restarted application judges every stored site before it answers, past the client's 10 s default on a loaded machine.
+    invoke: { kind: HttpClient.Request, method: GET, timeout: 120000 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/api/crawl/sites" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.sites.result.body.rows.map(s, [s.name, s.enabled, s.latestRevision])"
+      expected: [[books, true, 0], [hockey, false, 1], [quotes, true, 2]]
