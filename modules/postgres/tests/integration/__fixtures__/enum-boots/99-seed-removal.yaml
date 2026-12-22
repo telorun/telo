@@ -18,7 +18,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -94,7 +93,7 @@ enums: [!ref messageRole]
 tables: [!ref messages, !ref people, !ref roles]
 reclaim: { afterVersions: 1, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   # RECORDED, not deleted — the row is still there while the grace window runs.

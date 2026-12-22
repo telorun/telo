@@ -6,7 +6,7 @@ Run another Telo application as a resource of this one. `App.Instance` starts th
 
 - **Applications cannot be imported** — an application is a root, run directly. Running one is how a manifest reaches another manifest, and it is the only way to test the file a user actually copies.
 - **Supervise several as one** — three copies of the same application, each with its own identity and port, declared in one file and started together.
-- **Test a server without restructuring it** — declare the child in a `Run.Sequence`'s `with:` block; it is listening before the first step and gone after the last one, so the port is free again and the run exits on its own.
+- **Test a server without restructuring it** — declare the child in a `Telo.Sequence`'s `with:` block; it is listening before the first step and gone after the last one, so the port is free again and the run exits on its own.
 - **Inputs by name, checked before anything runs** — you supply `variables` / `secrets` / `ports` / `needs` under the names the child declares, never the environment variables it binds them to. `telo check` follows `source` to the child's manifest and refuses a name it does not declare, a value its declaration refuses and a source that is not an application.
 - **Any free port, read back typed** — `ports: { http: 0 }` has the child take a free port, and `status.ports.http` reads the number it got. `telo check` types `status.ports` from the child's own `ports:`, so a misspelled port name is caught before the test runs.
 - **Storage of its own** — a child's durable directory and other needs are supplied under `needs:`, as a `!ref` handed over whole or as the need type's fields, ahead of its environment and host values; a test gives each child it starts its own directory. Under a parent with `TELO_HOST_STATE_DIR`, a child's directories are answered beneath `<state dir>/apps/<path>` (`apps/web`, `apps/Admin.web`).
@@ -23,7 +23,7 @@ Run another Telo application as a resource of this one. `App.Instance` starts th
 ## Example
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: App.Instance

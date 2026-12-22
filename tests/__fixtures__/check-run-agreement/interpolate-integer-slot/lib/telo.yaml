@@ -2,7 +2,6 @@
 # whatever the holes hold — here at the library, and at creation for a consumer.
 kind: Telo.Library
 metadata: { name: InterpolateIntegerSlotLib }
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [counted] }
 ---
 kind: Telo.Definition
@@ -11,7 +10,7 @@ extends: Telo.Operation
 schema: { type: object, properties: { count: { type: integer, x-telo-eval: runtime } } }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.count"
 ---

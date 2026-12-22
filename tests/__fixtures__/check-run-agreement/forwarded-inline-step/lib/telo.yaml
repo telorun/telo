@@ -6,7 +6,6 @@ metadata:
   name: ForwardedInlineStep
   version: 1.0.0
 imports:
-  Run: ../../../../../modules/run
   Shell: ../../../../../modules/shell
 exports:
   resources: [probe]
@@ -14,11 +13,11 @@ exports:
 kind: Shell.LocalHost
 metadata: { name: host }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: base }
 value: 41
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 steps:
   - name: command
@@ -29,7 +28,7 @@ steps:
       host: !ref host
   - name: nested
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: deep
           invoke: !ref base

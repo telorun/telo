@@ -6,7 +6,6 @@ imports:
   QueueSql: ../../../queue-sql
   Queue: ../..
   Sql: ../../../sql
-  Run: ../../../run
   SQLite: ../../../sqlite
 targets:
   - !ref appSchema
@@ -44,7 +43,7 @@ kind: Sql.Transaction
 metadata: { name: otherTx }
 connection: !ref otherDb
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: enqueue
       invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref jobs }

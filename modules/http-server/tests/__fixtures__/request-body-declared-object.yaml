@@ -4,9 +4,8 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: countItems }
 inputType:
   kind: Telo.JsonSchema

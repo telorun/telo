@@ -69,7 +69,7 @@ journal:
 ---
 # Finished keys older than retention lose their records and read as removed; a
 # second pass forgets the markers, so the keys are unknown again.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: expiry }
 steps:
   - name: first
@@ -117,7 +117,7 @@ steps:
 ---
 # A journal with no `retention` keeps ended keys until they are removed, while
 # its `markerRetention` still bounds how long a removal answers "removed".
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: markerRetention }
 steps:
   - name: kept
@@ -159,7 +159,7 @@ steps:
       expected: { count: 0, kept: finished, gone: unknown }
 ---
 # Replay from the start and from an offset: ids are 1-based and gap-free.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: roundTrip }
 steps:
   - name: turn
@@ -200,7 +200,7 @@ steps:
         resumedIds: [2, 3]
 ---
 # A record replays with its CEL types: an int64 past 2^53 and bytes survive.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: typedValues }
 steps:
   - name: typed
@@ -235,7 +235,7 @@ steps:
 ---
 # A drain that fails records its error; a reader replays the records, then
 # raises the same code, message and data.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: failedReplaysCode }
 steps:
   - name: turn
@@ -246,7 +246,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.fail)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: boom
             throw: { code: ERR_TEST_BOOM, message: "the producer failed", data: { reason: planned } }
@@ -280,7 +280,7 @@ steps:
 # A reader that arrives before the writer waits for the key, then gets it all.
 # The late writer runs in the background: draining a one-value stream whose tap
 # waits, then writes the key.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: unknownKeyWaits }
 steps:
   - name: trigger
@@ -290,7 +290,7 @@ steps:
     invoke:
       kind: Stream.Tap
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - { name: later, invoke: { kind: Timer.Delay }, inputs: { duration: "100ms" } }
           - name: turn
@@ -315,7 +315,7 @@ steps:
       actual: !cel "steps.all.result.items"
       expected: [{ id: 1, data: x }, { id: 2, data: y }]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: removal }
 steps:
   - name: turn
@@ -353,7 +353,7 @@ steps:
         invoke: !ref Assert.equals
         inputs: { actual: !cel "error.code", expected: ERR_JOURNAL_KEY_REMOVED }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: secondWriterBusy }
 steps:
   - name: turn
@@ -382,7 +382,7 @@ steps:
 # each heartbeat ten seconds of slack, so a loaded machine's stall of several
 # seconds cannot fail it; the heartbeat's own cadence is proven with fake timers
 # in the module's unit tests.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pausedWriterStaysLive }
 steps:
   - name: turn
@@ -420,7 +420,7 @@ steps:
 ---
 # A key removed while a reader is between pages raises the removal, never a
 # short replay that ends as if the key had finished.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: removedAcrossPages }
 steps:
   - name: many
@@ -454,7 +454,7 @@ steps:
 # A reader waiting on a key nobody writes is ended by its invocation's
 # cancellation, well before the journal's thirty-second writer timeout: a step
 # bound elapsing cancels the read, and the step fails as timed out.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cancelledRead }
 steps:
   - name: bounded
@@ -462,7 +462,7 @@ steps:
       - name: drain
         timeout: 300
         invoke:
-          kind: Run.Sequence
+          kind: Telo.Sequence
           steps:
             - name: open
               invoke: !ref source
@@ -480,7 +480,7 @@ steps:
 # A failed key is continued with `resume`: the log is kept and ids follow the
 # last one, so a reader that hit the failure after id 1 reconnects from there and
 # receives the continuation, then the new ending.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: resumeContinuesFailed }
 steps:
   - name: turn
@@ -491,7 +491,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.fail)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - { name: boom, throw: { code: ERR_TEST_BOOM, message: "the producer failed" } }
     inputs: { input: !cel "steps.turn.result.output" }
@@ -540,7 +540,7 @@ steps:
 ---
 # `resume` claims a key never written like any claim, and still refuses a
 # finished key as busy and a removed one as removed.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: resumeKeyStates }
 steps:
   - name: turn
@@ -587,7 +587,7 @@ steps:
 # A key whose writer is alive is not taken over: a resume attempted while the
 # writer is paused inside its own input is refused as busy, and the writer then
 # finishes undisturbed.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: resumeLiveWriterBusy }
 steps:
   - name: turn
@@ -598,7 +598,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.contend)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: rival
             invoke: !ref items
@@ -632,7 +632,7 @@ steps:
 ---
 # A snapshot read of a finished key: every entry, a page from an offset capped by
 # `limit`, and the state alone at `limit: 0` — each with the key's last id.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readSnapshot }
 steps:
   - name: turn
@@ -669,7 +669,7 @@ steps:
 # A snapshot read reports every state without waiting or raising: a key never
 # written, a claimed key nothing has written to yet, a failed key with its
 # recorded error, and a removed key.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readStates }
 steps:
   - name: unknown
@@ -689,7 +689,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.fail)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: boom
             throw: { code: ERR_TEST_BOOM, message: "the producer failed", data: { reason: planned } }
@@ -740,7 +740,7 @@ steps:
 # again under the same writer succeeds unchanged, and a sink given that writer
 # adopts the key and finishes it. Neither claim took over a failure, so both
 # report no error.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimAdopted }
 steps:
   - name: first
@@ -777,7 +777,7 @@ steps:
           entries: [{ id: 1, data: a }, { id: 2, data: b }]
 ---
 # A claim is refused for a key another writer holds, and for a removed key.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimRefusals }
 steps:
   - name: held
@@ -813,7 +813,7 @@ steps:
 # over: a reader opened before any sink runs tails the key instead of raising the
 # old failure, and receives what the adopting sink appends after the claimed last
 # id.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimResumeTakesOver }
 steps:
   - name: turn
@@ -824,7 +824,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.fail)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: boom
             throw: { code: ERR_TEST_BOOM, message: "the producer failed", data: { reason: planned } }
@@ -869,7 +869,7 @@ steps:
 # error its sink recorded, rather than being refused or taken over again. The
 # claim reports the ending's error: none for the finished key, the recorded one
 # for the failed key.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimSameWriterEnded }
 steps:
   - name: claimFinished
@@ -898,7 +898,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.fail)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: boom
             throw: { code: ERR_TEST_BOOM, message: "the producer failed", data: { reason: planned } }
@@ -941,7 +941,7 @@ steps:
 ---
 # Nothing heartbeats a claim no sink adopts: once its writer's timeout has
 # passed, a snapshot read reports it failed as abandoned.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimGoesStale }
 steps:
   - name: claimed
@@ -975,7 +975,7 @@ steps:
 # A resuming claim by another writer takes over a claim that went stale while
 # open: it fails the key as abandoned first, then reports that failure as the
 # error it took over.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimResumeStale }
 steps:
   - name: claimed
@@ -1010,7 +1010,7 @@ steps:
 # which it does before pulling anything — so the order is the data's, not a
 # timer's. The second is refused before it appends, and the log holds only the
 # first's records.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: claimOneDrain }
 steps:
   - name: claimed
@@ -1024,7 +1024,7 @@ steps:
       kind: Stream.Tap
       when: !cel "has(item.contend)"
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         steps:
           - name: rival
             invoke: !ref items
@@ -1062,7 +1062,7 @@ steps:
 # A cancel reaches a writer that is idle waiting for input: the sink's wait on its
 # own key wakes, the key fails with ERR_JOURNAL_CANCELLED well before the input
 # yields, and a reader tailing the key raises that code.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cancelIdleWriter }
 steps:
   - name: trigger
@@ -1117,7 +1117,7 @@ steps:
 ---
 # What a cancel answers for each state of a key. A stale writer's key is failed
 # as lost, so a cancel never keeps a dead writer alive.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cancelOutcomes }
 steps:
   - name: turn

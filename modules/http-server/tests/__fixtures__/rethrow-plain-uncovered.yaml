@@ -4,12 +4,11 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
   JavaScript: ../../../javascript
 ---
 # try invokes a resource (can throw a plain Error → INTERNAL_ERROR in the catch);
 # catch rethrows error.code. The handler's resolved union is {INTERNAL_ERROR}.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: invokeThenRethrow
 steps:

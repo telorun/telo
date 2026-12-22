@@ -5,11 +5,10 @@ metadata:
 imports:
   Multipart: ../..
   Stream: ../../../stream
-  Run: ../../../run
 ---
 # A limit is an integer of at least 1; "no limit" is the reader's omitted input,
 # never a zero.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: zeroLimits }
 steps:
   - name: source

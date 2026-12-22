@@ -62,7 +62,7 @@ connection: !ref db
 inputs:
   order: !cel "inputs.order"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: insert
       invoke: !ref insertOrder

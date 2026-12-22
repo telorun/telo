@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: LeaseTtlNotADuration, version: 1.0.0 }
-imports: { Lease: ../../, KvStoreMemory: ../../../kv-store-memory, Run: ../../../run }
+imports: { Lease: ../../, KvStoreMemory: ../../../kv-store-memory }
 ---
 kind: KvStoreMemory.Store
 metadata: { name: mem }
@@ -9,4 +9,4 @@ kind: Lease.Critical
 metadata: { name: lock }
 store: !ref mem
 ttl: 10 minutes
-invoke: { kind: Run.Value, value: { ok: 1 } }
+invoke: { kind: Telo.Value, value: { ok: 1 } }

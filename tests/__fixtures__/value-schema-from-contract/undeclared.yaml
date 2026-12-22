@@ -5,7 +5,6 @@ metadata:
   version: 1.0.0
 imports:
   Kinds: ./kinds.yaml
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 targets:
   - !ref main
@@ -24,7 +23,7 @@ kind: Kinds.Once
 metadata: { name: onceChild }
 invoke: !ref childBody
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: call

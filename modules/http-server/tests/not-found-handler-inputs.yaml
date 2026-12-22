@@ -9,7 +9,6 @@ metadata:
     shape to the canonical sibling form would break (the handler would see
     only request.* and not the manifest-computed inputs).
 imports:
-  Run: ../../run
   Http: ../
   JS: ../../javascript
   HttpClient: ../../http-client
@@ -21,7 +20,7 @@ targets:
 # The "echo path" invocable used as the not-found target. It reads `inputs.path`
 # (the value the sibling `inputs:` block produces) and returns it verbatim, so
 # the test can assert that `inputs:` actually reached the handler.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echoPath }
 inputType:
   kind: Telo.JsonSchema

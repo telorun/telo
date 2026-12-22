@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: DesktopHostBoot, version: 1.0.0 }
-imports: { Run: ../../../../modules/run, Assert: ../../../../modules/assert }
+imports: { Assert: ../../../../modules/assert }
 ports: { http: { env: DESKTOP_HOST_TEST_PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
@@ -14,7 +14,7 @@ needs:
 targets:
   - !ref verify
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: verify }
 steps:
   - name: check

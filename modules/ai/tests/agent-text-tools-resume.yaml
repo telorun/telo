@@ -11,7 +11,6 @@ metadata:
 imports:
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
-  Run: ../../run
   Assert: ../../assert
 targets:
   - !ref gatedTextCallResumes
@@ -24,7 +23,7 @@ metadata: { name: resumeTools }
 tools:
   - name: apply_changes
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -41,7 +40,7 @@ tools:
       properties: { changes: { type: array } }
   - name: multiply
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: integer }, b: { type: integer } } }
@@ -53,7 +52,7 @@ tools:
       properties: { a: { type: integer }, b: { type: integer } }
   - name: note
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { text: { type: string } } }

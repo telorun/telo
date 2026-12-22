@@ -8,7 +8,7 @@ metadata:
     encoding does not read. Both answer the same problem, each finding a JSON
     Pointer into the request as CEL reads it (`/body/items/0/name`,
     `/body/items/0/at`) with its keyword and params and no prose.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -28,7 +28,7 @@ routes:
               items:
                 type: object
                 properties: { name: { type: string, maxLength: 3 }, at: { x-telo-type: Telo.Timestamp } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
 ---

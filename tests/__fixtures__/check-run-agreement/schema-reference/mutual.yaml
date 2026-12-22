@@ -2,7 +2,6 @@
 # so no init order is needed between them, and they boot in either order.
 kind: Telo.Application
 metadata: { name: SchemaReferenceMutual, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Node }
@@ -11,7 +10,7 @@ schema:
   type: object
   properties: { peer: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: ok }
+  - { kind: Telo.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Self.Node

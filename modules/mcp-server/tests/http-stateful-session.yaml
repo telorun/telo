@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: McpHttpStatefulSessionTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Mcp: ../
   Http: ../../http-server
   JS: ../../javascript
@@ -75,7 +74,7 @@ code: |
     };
   }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pingImpl }
 value: { pong: true }
 ---

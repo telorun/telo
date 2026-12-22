@@ -8,12 +8,10 @@ metadata:
   description: >-
     Fixture library whose call site passes a database address the target's URL input
     refuses, which both telo check and the kernel refuse.
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [caller]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: hostOf }
 inputType:
   kind: Telo.JsonSchema
@@ -27,7 +25,7 @@ steps:
   - name: host
     value: !cel "inputs.url.host"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: caller }
 steps:
   - name: call

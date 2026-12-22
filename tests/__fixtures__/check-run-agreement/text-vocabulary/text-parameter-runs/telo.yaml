@@ -5,8 +5,6 @@ metadata:
   name: TextCallApp
   version: 1.0.0
 lang: en
-imports:
-  Run: ../../../../../modules/run
 targets:
   - !ref flow
 ---
@@ -23,7 +21,7 @@ returns:
   schema: { type: string }
 body: !cel "'translated'"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: flow
 steps:

@@ -16,7 +16,6 @@ imports:
   Durable: ../../durable
   Local: ../
   Journal: ../../durable-journal-file
-  Run: ../../run
   Timer: ../../timer
   Assert: ../../assert
 variables:
@@ -40,7 +39,7 @@ kind: Journal.Journal
 metadata: { name: waitingJournal }
 directory: !cel "variables.waitingDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: work }
 value: { done: true }
 ---

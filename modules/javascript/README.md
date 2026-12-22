@@ -16,9 +16,9 @@ There is no single replacement, because what replaces a script depends on what t
 ## Why use this
 
 - **Callable from anywhere** — usable from HTTP handlers, sequence steps, workflow nodes, or any invocable slot.
-- **Typed inputs and outputs** — `inputType` / `outputType` accept inline JSON Schema or a named `Type.JsonSchema`; the runtime validates inputs before `main` runs.
+- **Typed inputs and outputs** — `inputType` / `outputType` accept inline JSON Schema or a named `Telo.JsonSchema`; the runtime validates inputs before `main` runs.
 - **Async-aware** — `main` may be `async`; the kernel awaits the return value.
-- **Structured errors** — thrown `Error`s surface through the normal `Run.Sequence` `try/catch` flow.
+- **Structured errors** — thrown `Error`s surface through the normal `Telo.Sequence` `try/catch` flow.
 
 ## Kinds
 
@@ -54,14 +54,14 @@ The `code` field must define a `main` function. The kernel calls it with the inv
 
 - `main` may be `async` — the kernel awaits its return.
 - The returned value is the full result; property access (`result.sum`) works downstream.
-- Throwing an `Error` surfaces as an invocation error through the normal `Run.Sequence` `try/catch` flow.
+- Throwing an `Error` surfaces as an invocation error through the normal `Telo.Sequence` `try/catch` flow.
 
 ## Typed inputs and outputs
 
-`inputType` and `outputType` accept either an inline JSON Schema or a named `Type.JsonSchema` reference. They drive analyzer validation and the editor's autocomplete — the runtime itself also validates inputs before `main` runs.
+`inputType` and `outputType` accept either an inline JSON Schema or a named `Telo.JsonSchema` reference. They drive analyzer validation and the editor's autocomplete — the runtime itself also validates inputs before `main` runs.
 
 ```yaml
-kind: Type.JsonSchema
+kind: Telo.JsonSchema
 metadata:
   name: Email
 schema:
@@ -83,7 +83,7 @@ code: |
 ## Using it in a sequence
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: PriceItem
 steps:

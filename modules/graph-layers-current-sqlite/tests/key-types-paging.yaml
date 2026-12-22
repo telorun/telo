@@ -9,7 +9,6 @@ metadata:
     traversal over a pair of binary keys. A tail carries a key in the value
     domain's own encoding, so the key comes back as the value it was read as.
 imports:
-  Run: ../../run
   Sql: ../../sql
   SQLite: ../../sqlite
   Graph: ../../graph
@@ -108,7 +107,7 @@ kind: Assert.Equals
 metadata: { name: check }
 ---
 # What a drain has gathered so far.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: gathered }
 inputType:
   kind: Telo.JsonSchema

@@ -9,7 +9,7 @@ metadata:
     is held; a literal outside one is refused by `telo check` at a resource's
     own field and at a call's `inputs:`, naming the bound and the value, and a
     bound that reads as no duration is refused where the type is declared.
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref verifyDurationBounds
 ---
@@ -17,7 +17,7 @@ kind: Telo.Definition
 metadata:
   name: Pause
   description: Reads back a bounded duration as its canonical text.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [lasts]

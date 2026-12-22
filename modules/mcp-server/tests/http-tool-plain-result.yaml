@@ -7,7 +7,6 @@ metadata:
     in its plain encoding — a timestamp as RFC 3339 `Z` text, a duration as
     seconds — never type-tagged. A caught error's `data` is written the same way.
 imports:
-  Run: ../../run
   Mcp: ../
   McpClient: ../../mcp-client
   Http: ../../http-server
@@ -25,7 +24,7 @@ tools:
         description: The next free slot and its length.
         argumentsSchema: { type: object }
         handler:
-          kind: Run.Value
+          kind: Telo.Value
           value:
             at: !cel "timestamp('2026-01-15T09:30:00+02:00')"
             took: !cel "duration('1h30m')"

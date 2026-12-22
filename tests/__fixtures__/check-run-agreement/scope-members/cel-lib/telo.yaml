@@ -1,4 +1,4 @@
-# A CEL typo inside an `x-telo-scope` member — inside `Run.Sequence`'s `with:`
+# A CEL typo inside an `x-telo-scope` member — inside `Telo.Sequence`'s `with:`
 # and inside a third-party kind's `members:`. `telo check` reports each at the
 # member's path inside the resource declaring the scope.
 kind: Telo.Library
@@ -9,7 +9,6 @@ metadata:
     Fixture library whose exported resources each declare a scope member with
     a CEL expression reading a variable the library does not declare.
 imports:
-  Run: ../../../../../modules/run
   Kinds: ../kinds
 variables:
   limit:
@@ -20,11 +19,11 @@ exports:
     - sequenceCel
     - hostCel
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: sequenceCel
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: answer
     value: !cel "variables.limt"

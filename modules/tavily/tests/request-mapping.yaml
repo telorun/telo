@@ -7,7 +7,6 @@
 kind: Telo.Application
 metadata: { name: TavilyRequestMappingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Tavily: ..
   Http: ../../http-client
   Server: ../../http-server
@@ -29,7 +28,7 @@ kind: Tavily.WebSearchEngine
 metadata: { name: unfiltered }
 request: !ref request
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 value: {}
 ---

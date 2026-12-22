@@ -15,7 +15,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   GraphLayers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   base:
@@ -72,7 +71,7 @@ hops:
   - relationship: !ref knows
   - relationship: !ref knows
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: liveBases }
 steps:
   # A write to a base is visible above it on the next read.

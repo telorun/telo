@@ -8,7 +8,7 @@ metadata:
     `expected:` literal comes out of YAML as. With a raw `!==` the two rendered
     identically in the failure report and compared unequal, which made every
     integer-valued expression in an event payload unassertable.
-imports: { Assert: ../, Run: ../../run }
+imports: { Assert: ../ }
 targets:
   - !ref emitIntegers
   - !ref expectIntegerPayload
@@ -23,7 +23,7 @@ steps:
       total: !cel "size(['a', 'b', 'c'])"
       next: !cel "size(['a', 'b', 'c']) + 1"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       metadata: { name: Counter }
       inputType:
         kind: Telo.JsonSchema

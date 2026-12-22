@@ -22,7 +22,6 @@ metadata:
 
     Offline: a local server scripted by model id.
 imports:
-  Run: ../../run
   Anthropic: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -88,7 +87,7 @@ model: claude-test
 request: !ref nobodyRequest
 maxTokens: 256
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

@@ -6,7 +6,6 @@ metadata:
 imports:
   Ai: ../../
   AiEcho: ./ai-echo.yaml
-  Run: ../../../run
 targets:
   - !ref calls
 ---
@@ -64,7 +63,7 @@ system:
   - { type: text, text: You are terse. }
   - { type: text, text: Answer in one line., cacheBreakpoint: true }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: calls }
 steps:
   - name: textString

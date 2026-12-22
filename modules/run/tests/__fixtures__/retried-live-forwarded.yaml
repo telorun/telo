@@ -6,12 +6,11 @@ metadata:
   name: RetriedLiveForwarded
   version: 1.0.0
 imports:
-  Run: ../../
   Stream: ../../../stream
 targets:
   - !ref boot
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: boot }
 steps:
   - name: source
@@ -24,7 +23,7 @@ steps:
       payload: !cel "steps.source.result.output"
     invoke: !ref handler
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: handler }
 inputType:
   kind: Telo.JsonSchema

@@ -3,7 +3,6 @@
 # the entry's declared output refuses any other answer.
 kind: Telo.Application
 metadata: { name: TemplateInputsShapeRoot, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - name: stamped
     invoke: !ref stamp
@@ -22,7 +21,7 @@ metadata:
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     inputType: !ref Window
     outputType: { kind: Telo.JsonSchema, schema: { type: boolean, const: true } }

@@ -33,7 +33,7 @@ function recordingContext() {
   return { ctx, registered };
 }
 
-const inline = (value: number) => ({ kind: "Run.Value", value });
+const inline = (value: number) => ({ kind: "Telo.Value", value });
 
 describe("StepEngine.resolveInvokes — a body assembled in code", () => {
   it("names every inline target through the shared rule, at every nesting form", () => {
@@ -81,19 +81,19 @@ describe("StepEngine.resolveInvokes — a body assembled in code", () => {
       inlineStepTargetName(owner, ["steps", "1", "then", "0"], "taken"),
     );
     // The step now holds the reference, not the declaration.
-    expect((steps[0] as { invoke: unknown }).invoke).toEqual(kindRef("Run.Value", "SequenceBuiltSteps0First"));
+    expect((steps[0] as { invoke: unknown }).invoke).toEqual(kindRef("Telo.Value", "SequenceBuiltSteps0First"));
   });
 
   it("leaves a resolved reference as it is and registers nothing", () => {
     const { ctx, registered } = recordingContext();
     const steps = [
-      { name: "call", invoke: kindRef("Run.Value", "SequenceSeqSteps0Call") },
+      { name: "call", invoke: kindRef("Telo.Value", "SequenceSeqSteps0Call") },
     ] as unknown as Step[];
 
     new StepEngine(ctx, { kind: "Sequence", resourceName: "seq" }).resolveInvokes(steps);
 
     expect(registered).toEqual([]);
-    expect((steps[0] as { invoke: unknown }).invoke).toEqual(kindRef("Run.Value", "SequenceSeqSteps0Call"));
+    expect((steps[0] as { invoke: unknown }).invoke).toEqual(kindRef("Telo.Value", "SequenceSeqSteps0Call"));
   });
 });
 

@@ -9,7 +9,6 @@ metadata:
     override, two clients with different CAs side by side, and a kind that
     extends Http.Client and maps its own fields onto the TLS settings.
 imports:
-  Run: ../../run
   Http: ../
   Server: ../../http-server
   Assert: ../../assert
@@ -105,7 +104,7 @@ routes:
     returns:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pong }
 value: {}
 ---

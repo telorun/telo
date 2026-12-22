@@ -13,7 +13,6 @@ metadata:
     Offline: a local server that answers only the client's key, and stands for
     the proxy too.
 imports:
-  Run: ../../run
   OpenAI: ../
   Ai: ../../ai
   Http: ../../http-client
@@ -50,7 +49,7 @@ metadata: { name: proxiedModel }
 model: gpt-test
 request: { kind: Http.Request, client: !ref proxied }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

@@ -7,11 +7,10 @@ metadata:
   description: "Test fixture: reads through the shared store."
 imports:
   Store: ../store
-  Run: ../../../../modules/run
 exports:
   resources: [readMarks]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: readMarks
 steps:

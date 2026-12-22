@@ -39,7 +39,6 @@ kind: Telo.Application
 metadata: { name: ReadScan, version: 1.0.0 }
 imports:
   Tesseract: oci://ghcr.io/telorun/tesseract@0.1.0
-  Run: oci://ghcr.io/telorun/run@0.27.1
 targets:
   - !ref readScan
 ---
@@ -47,7 +46,7 @@ kind: Tesseract.Recognizer
 metadata: { name: recognizer }
 languages: [!ref Tesseract.eng]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readScan }
 steps:
   - name: read

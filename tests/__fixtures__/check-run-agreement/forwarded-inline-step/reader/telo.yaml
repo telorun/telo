@@ -8,22 +8,21 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ../lib
-  Run: ../../../../../modules/run
 exports:
   resources: [readGenerated, readBare]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readGenerated }
 steps:
   - name: read
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       value: !cel "resources.SequenceProbeSteps0Command"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readBare }
 steps:
   - name: read
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       value: !cel "resources.probe"

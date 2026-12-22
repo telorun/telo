@@ -12,7 +12,6 @@ metadata:
     analyzer/runtime schema agreement, not just for the embedding module.
     Offline: the model is config only, no /embeddings call is ever made.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Embedding: ../../embedding
@@ -55,7 +54,7 @@ steps:
     inputs:
       probe: !cel resources.model
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { probe: {} } } }
       value:
         queryPrompt: !cel "'queryPrompt' in inputs.probe ? inputs.probe.queryPrompt : null"

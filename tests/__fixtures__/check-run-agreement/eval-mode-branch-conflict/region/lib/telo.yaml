@@ -2,12 +2,11 @@
 # other.
 kind: Telo.Library
 metadata: { name: EvalModeRegionConflictLib }
-imports: { Run: ../../../../../../modules/run }
 exports: { kinds: [Card] }
 ---
 kind: Telo.Definition
 metadata: { name: Card, description: A card whose union branches disagree about the context of one field. }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   properties:

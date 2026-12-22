@@ -7,13 +7,12 @@ metadata:
     their derived environment names: the need path's segments and the field.
     An optional need with nothing set reads null.
 imports:
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
   Orders: ../orders
 targets:
   - !ref verify
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: verify }
 steps:
   - name: describe

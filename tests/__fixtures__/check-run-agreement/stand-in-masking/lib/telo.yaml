@@ -4,7 +4,6 @@
 # first and must not hide the literal's.
 kind: Telo.Library
 metadata: { name: StandInMasking }
-imports: { Run: ../../../../../modules/run }
 variables: { seconds: { type: string } }
 exports: { resources: [timed] }
 ---
@@ -18,7 +17,7 @@ schema:
     code: { type: string, pattern: "^[A-Z]{3}$" }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.timeout"
 ---

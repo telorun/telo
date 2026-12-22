@@ -5,7 +5,7 @@ metadata:
   description: |
     A mount naming an address need served on another port than the server's is
     refused when the server initializes, naming the need and both ports.
-imports: { Http: ../../../, Run: ../../../../run, Assert: ../../../../assert }
+imports: { Http: ../../../, Assert: ../../../../assert }
 ports:
   http: { env: PORT, default: 0, protocol: http }
   status: { env: STATUS_PORT, default: 0, protocol: http }
@@ -20,7 +20,7 @@ routes:
     returns:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: serve }
 with:
   - kind: Http.Server
@@ -39,7 +39,7 @@ targets:
   - !ref server
 steps: []
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: attempt

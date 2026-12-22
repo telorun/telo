@@ -35,7 +35,6 @@ metadata: { name: Search, version: 1.0.0 }
 imports:
   Tavily: oci://ghcr.io/telorun/tavily@0.2.0
   Http: oci://ghcr.io/telorun/http-client@0.22.3
-  Run: oci://ghcr.io/telorun/run@0.27.1
   Console: oci://ghcr.io/telorun/console@0.18.1
 secrets:
   tavilyKey: { env: TAVILY_API_KEY, type: string }
@@ -55,7 +54,7 @@ request:
       kind: Http.BearerToken
       token: !cel "secrets.tavilyKey"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: search }
 steps:
   - name: found

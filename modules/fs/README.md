@@ -9,7 +9,7 @@ it in memory.
 
 ## Kinds
 
-All are `Telo.Operation` — invoke them from a `Run.Sequence` or wrap them as
+All are `Telo.Operation` — invoke them from a `Telo.Sequence` or wrap them as
 `Ai.Tools` for an agent.
 
 - **[`Fs.File`](docs/file.md)** — read a file. `{ path, encoding?, maxBytes? }` →
@@ -183,7 +183,7 @@ cwd: !cel "variables.workspace"
 kind: Fs.FileEdit
 metadata: { name: EditFile }
 cwd: !cel "variables.workspace"
-# invoked from a Run.Sequence (or wrapped as an Ai.Tools tool):
+# invoked from a Telo.Sequence (or wrapped as an Ai.Tools tool):
 #   - name: Read
 #     invoke: !ref ReadFile
 #     inputs: { path: telo.yaml }                                    # → { content, size, sha256 }

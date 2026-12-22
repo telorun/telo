@@ -14,7 +14,7 @@ metadata:
     A counted entry reads the WHOLE capture and does not consume a position, so the
     number does not change when an unrelated expectation moves, and the two forms can
     be mixed in one list without either changing what the other means.
-imports: { Assert: ../, Run: ../../run }
+imports: { Assert: ../ }
 targets:
   - !ref emit
   - !ref counted
@@ -23,11 +23,11 @@ targets:
 ---
 # Dispatched three times; its neighbour once. Nothing here records anything about
 # itself — what happened is read off the dispatch stream.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: tick }
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: once }
 value: { ok: true }
 ---

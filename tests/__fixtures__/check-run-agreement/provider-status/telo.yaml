@@ -7,7 +7,6 @@ metadata:
   version: 1.0.0
 imports:
   Status: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref check
@@ -22,7 +21,7 @@ metadata:
   name: first
 port: 1
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: check
 steps:

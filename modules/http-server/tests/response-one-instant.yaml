@@ -6,7 +6,6 @@ metadata:
     A route's response mapping is one expansion pass: its headers, its cookies and
     its body read the same `clock.now`.
 imports:
-  Run: ../../run
   Http: ../
   HttpDispatch: ../../http-dispatch
   HttpClient: ../../http-client
@@ -61,6 +60,6 @@ routes:
           application/json:
             body: { now: !cel "string(clock.now)" }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: stamp }
 value: {}

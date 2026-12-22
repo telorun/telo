@@ -17,7 +17,6 @@ metadata:
     is a CONTROL through `OpenAI.ChatModel` itself, so a failure says which half
     is at fault instead of blaming the alias for a broken fixture.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -50,7 +49,7 @@ metadata: { name: oldStreaming }
 model: gpt-stream
 request: !ref fakeRequest
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

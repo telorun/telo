@@ -9,12 +9,10 @@ metadata:
     only runs them meets the same refusal at dispatch. The step's `inputs:` is
     refused as well on a kind that inherits its step body, and a row's text one
     named shape down.
-imports:
-  Run: ../../../../modules/run
 exports:
   resources: [callWithBadLiteral, badQuota, wideQuota]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: stampInput
 inputType:
@@ -26,7 +24,7 @@ inputType:
       at: { x-telo-type: Telo.Timestamp }
 value: !cel "string(inputs.at)"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: callWithBadLiteral
 steps:
@@ -39,7 +37,7 @@ kind: Telo.Definition
 metadata:
   name: Steps
   description: A sequence of steps run in order.
-extends: Run.Sequence
+extends: Telo.Sequence
 ---
 kind: Self.Steps
 metadata:
@@ -52,7 +50,7 @@ steps:
 ---
 # A negative number is not an unsigned integer, which no JSON Schema keyword can
 # say.
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: badQuota
 outputType:
@@ -68,7 +66,7 @@ value:
 # The largest uint written as a plain number: past 2^53 a number is already some
 # other integer (this one reads as 2^64), so it is refused and written as a CEL
 # uint instead (`!cel "18446744073709551615u"`).
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: wideQuota
 outputType:
@@ -92,7 +90,7 @@ schema:
 ---
 # The same unreadable text one named shape down: the row's type is checked
 # through the shape it names.
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: badWindow
 outputType:

@@ -4,7 +4,6 @@ kind: Telo.Application
 metadata: { name: PublishedNotFoundProblem }
 imports:
   Http: oci://ghcr.io/telorun/http-server@0.39.1#sha256-JfwpvR09XIVnlP3rvCYBlrBX0f9oSuuEaxdDC8ftAds
-  Run: oci://ghcr.io/telorun/run@0.29.1#sha256-EMlCpjQJfCDI8XUNNqx6z5q02zinb6Gd_yMgJ4_mcqQ
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -18,7 +17,7 @@ mounts:
     mount: !ref api
 notFoundHandler:
   invoke:
-    kind: Run.Sequence
+    kind: Telo.Sequence
     steps:
       - name: missing
         throw: { code: NOPE }

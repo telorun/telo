@@ -3,7 +3,6 @@
 # reaching the choice holds it with the branch taken.
 kind: Telo.Application
 metadata: { name: DeadBranchTarget, version: 1.0.0 }
-imports: { Run: ../../../modules/run }
 targets:
   - !ref main
 --- !if
@@ -16,7 +15,7 @@ then:
 else:
   kind: Telo.Sequence
   with:
-    - kind: Run.Value
+    - kind: Telo.Value
       metadata: { name: target }
       outputType:
         kind: Telo.JsonSchema

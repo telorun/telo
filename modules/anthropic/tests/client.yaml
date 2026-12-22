@@ -13,7 +13,6 @@ metadata:
     Offline: a local server that answers only the client's key, and stands for
     the proxy too.
 imports:
-  Run: ../../run
   Anthropic: ../
   Ai: ../../ai
   Http: ../../http-client
@@ -53,7 +52,7 @@ model: claude-test
 request: { kind: Http.Request, client: !ref proxied }
 maxTokens: 16
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

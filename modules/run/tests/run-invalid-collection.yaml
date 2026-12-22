@@ -13,14 +13,14 @@ metadata: { name: badIteration }
 inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { thing: {} } } }
 collection: !cel "inputs.thing"
 steps:
-  - { name: noop, invoke: { kind: Run.Value, value: { ok: true } } }
+  - { name: noop, invoke: { kind: Telo.Value, value: { ok: true } } }
 ---
 kind: Run.Projection
 metadata: { name: badProjection }
 inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { thing: {} } } }
 collection: !cel "inputs.thing"
 steps:
-  - { name: noop, invoke: { kind: Run.Value, value: { ok: true } } }
+  - { name: noop, invoke: { kind: Telo.Value, value: { ok: true } } }
 ---
 kind: Telo.Sequence
 metadata: { name: verify }

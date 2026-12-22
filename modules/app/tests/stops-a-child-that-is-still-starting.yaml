@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: StopsAChildThatIsStillStartingTest
+  version: 1.0.0
+  description: >-
+    An application whose own child application is still starting when the scope
+    holding it ends is stopped at once, and so is the child's child: ending the
+    scope does not wait for the slow startup to finish.
+imports: { App: ../, Timer: ../../timer, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: scoped }
+with:
+  - kind: App.Instance
+    metadata: { name: supervisor }
+    source: ./__fixtures__/supervisor/telo.yaml
+    awaitStart: false
+targets:
+  - !ref supervisor
+steps:
+  # Long enough for the supervisor to be waiting on its slow child.
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 500ms } }
+  - name: leaving
+    value: !cel "clock.now"
+# The instant the scope's steps are over: what follows is the scope being torn down.
+outputs: { at: !cel "steps.leaving.result" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: run
+    invoke: !ref scoped
+  - name: ended
+    value: !cel "clock.now"
+  # The slow child's startup lasts 8s; stopping it takes a fraction of that.
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.ended.result - steps.run.result.at < duration('4s')"
+      expected: true

@@ -15,7 +15,6 @@ metadata:
 
     Offline: a local server answers 400 with a provider-shaped body.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -52,7 +51,7 @@ metadata: { name: buffered }
 model: gpt-test
 request: !ref throwingRequest
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: refusal }
 value:
   error: { message: "The model `gpt-test` does not exist.", code: model_not_found }

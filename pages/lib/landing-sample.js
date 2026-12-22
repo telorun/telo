@@ -324,12 +324,11 @@ metadata:
 imports:
   Fs: oci://ghcr.io/telorun/fs@<version>
   Collection: oci://ghcr.io/telorun/collection@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
   Console: oci://ghcr.io/telorun/console@<version>
 targets:
   - !ref Report
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: Report
 steps:
@@ -379,7 +378,6 @@ $ telo ./telo.yaml
 metadata:
   name: Welcome
 imports:
-  Run: oci://ghcr.io/telorun/run@<version>
   Console: oci://ghcr.io/telorun/console@<version>
 variables:
   name:
@@ -402,7 +400,7 @@ outputType:
 value:
   message: !cel "'Hello, ' + variables.name + '!'"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: Main
 steps:
@@ -423,7 +421,7 @@ Hello, Telo!
 
 $ telo check ./telo.yaml
 
-telo.yaml:38:20  error  Run.Sequence/Main:
+telo.yaml:38:20  error  Telo.Sequence/Main:
   CEL at 'steps[1].inputs.output':
   'steps.Build.result.mesage' is not defined
   (available: message)
@@ -479,11 +477,10 @@ imports:
   # instances are reachable as !ref Greeting.<name>.
   Greeting: ./greeting
   Console: oci://ghcr.io/telorun/console@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
 targets:
   - !ref Main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Main }
 steps:
   - name: Evening
@@ -544,7 +541,6 @@ metadata:
 imports:
   Http: oci://ghcr.io/telorun/http-server@<version>
   HttpClient: oci://ghcr.io/telorun/http-client@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
   Assert: oci://ghcr.io/telorun/assert@<version>
 include: [ ../api.yaml ]
 logging:
@@ -552,7 +548,7 @@ logging:
 targets:
   - !ref Test
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Test }
 # Created when the sequence starts, torn down when it ends — so the
 # port is freed and the process exits on its own.
@@ -617,7 +613,6 @@ metadata:
 imports:
   Sql: oci://ghcr.io/telorun/sql@<version>
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
 targets:
   - !ref Migrate
   - !ref Main
@@ -647,7 +642,7 @@ migrations:
       INSERT OR IGNORE INTO accounts (name, balance)
       VALUES ('alice', 100), ('bob', 0)
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: Main
 steps:
@@ -665,7 +660,7 @@ steps: !ref TransferSteps
 inputs:
   amount: !cel "inputs.amount"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: TransferSteps
 steps:

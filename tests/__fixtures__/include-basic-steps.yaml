@@ -4,7 +4,7 @@ steps:
   - name: addNumbers
     inputs: { a: 10, b: 20 }
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: number }, b: { type: number } } }

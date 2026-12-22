@@ -10,7 +10,6 @@ lang: en
 imports:
   Http: ../
   HttpClient: ../../http-client
-  Run: ../../run
   Assert: ../../assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -20,7 +19,7 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /lang, method: GET }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content: { application/json: { body: { lang: !cel "request.lang" } } }

@@ -11,7 +11,6 @@ metadata:
     refuses.
 imports:
   Acc: ../../kinds
-  Run: ../../../../../../modules/run
 exports:
   resources: [probe]
 ---
@@ -37,7 +36,7 @@ metadata:
 model: !ref Todo
 rowStyle: !path "row.txt"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: probe
 steps:

@@ -7,7 +7,6 @@ metadata:
 imports:
   Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
-  Run: ../../../modules/run
 variables:
   dialect:
     env: DIALECT
@@ -22,7 +21,7 @@ cases:
     kind: SQLite.Connection
     file: ":memory:"
   memory:
-    kind: Run.Value
+    kind: Telo.Value
     valeu: 1
 ---
 kind: Sql.Query

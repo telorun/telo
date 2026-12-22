@@ -9,7 +9,6 @@ metadata:
   description: >-
     Fixture library exporting a callable kind that answers with the type its
     instance's shape declares for `id`, inherited properties included.
-imports: { Run: ../../../modules/run }
 exports: { kinds: [IdType] }
 ---
 kind: Telo.Definition
@@ -23,7 +22,7 @@ schema:
   additionalProperties: false
   properties: { idType: { const: string } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "self.idType"
 invoke: !ref body

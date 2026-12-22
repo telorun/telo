@@ -3,7 +3,7 @@ metadata:
   name: RunBindingsTest
   version: 1.0.0
   description: |
-    Named `bindings:` on Run.Value and Run.Choice: a binding declared before the
+    Named `bindings:` on Telo.Value and Run.Choice: a binding declared before the
     one it reads (order is derived, not declared), a binding shared by several
     decision rows, and one that would throw if it were evaluated — proving a
     binding nothing reads is never computed.
@@ -14,7 +14,7 @@ targets:
 ---
 # `net` is declared first and reads `gross`/`discount`, which are declared after
 # it: the evaluation order comes from the references, not the manifest order.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: priceLine }
 inputType:
   kind: Telo.JsonSchema

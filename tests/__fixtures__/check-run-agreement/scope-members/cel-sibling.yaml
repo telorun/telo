@@ -5,20 +5,18 @@ kind: Telo.Application
 metadata:
   name: ScopeMemberCelSiblingApp
   version: 1.0.0
-imports:
-  Run: ../../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: first
     value: 1
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata:
       name: second
     value: !cel "resources.first"

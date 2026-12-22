@@ -16,7 +16,6 @@ metadata:
     assertion on the kernel's dispatch record is that the catch and the step
     after the sink never ran.
 imports:
-  Run: ../../run
   Http: ../
   HttpClient: ../../http-client
   Mcp: ../../mcp-server
@@ -31,15 +30,15 @@ targets:
   - !ref dispatches
 ---
 # Named for the dispatch record: each must be seen never to have run.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: bufferedHandler }
 value: { handled: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: caughtInTry }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: afterSink }
 value: {}
 ---
@@ -77,7 +76,7 @@ routes:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
   - request: { path: /raised, method: POST }
     maxBodyBytes: !cel "variables.raisedLimit"
-    handler: { kind: Run.Value, value: { handled: true } }
+    handler: { kind: Telo.Value, value: { handled: true } }
     returns:
       - { status: 200, content: { application/json: { body: { ok: true } } } }
   - request: { path: /lowered, method: POST }
@@ -116,7 +115,7 @@ tools:
       - name: noop
         description: Does nothing.
         argumentsSchema: { type: object }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         inputs: {}
         result:
           content:

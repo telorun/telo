@@ -11,7 +11,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -32,7 +31,7 @@ access:
       password: postgres
       path: /postgres
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: describeTable

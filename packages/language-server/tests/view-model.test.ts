@@ -135,7 +135,7 @@ it("draws the module graph in the configuration the request names", async () => 
     owner: canonical(entry),
     configuration: { "variables.dialect": "memory" },
   });
-  expect([kindOfDb(byDefault), kindOfDb(picked)]).toEqual(["SQLite.Connection", "Run.Value"]);
+  expect([kindOfDb(byDefault), kindOfDb(picked)]).toEqual(["SQLite.Connection", "Telo.Value"]);
   expect(picked.configurations.selected).toEqual({ "variables.dialect": "memory" });
 });
 

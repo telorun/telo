@@ -9,7 +9,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: SCHEMA_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/schema-boots.db }
@@ -78,7 +77,7 @@ connection: !ref db
 version: !cel "module.version"
 tables: [!ref users, !ref sessions, !ref memberships]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seed }
 steps:
   - name: insert

@@ -2,7 +2,6 @@
 # kernel neither injects nor waits for the target, and it boots.
 kind: Telo.Application
 metadata: { name: SchemaReferenceSelf, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Node }
@@ -11,7 +10,7 @@ schema:
   type: object
   properties: { parent: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: ok }
+  - { kind: Telo.Value, metadata: { name: body }, value: ok }
 invoke: !ref body
 ---
 kind: Self.Node

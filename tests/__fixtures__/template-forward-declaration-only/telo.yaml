@@ -10,7 +10,6 @@ metadata:
     Test fixture: template bodies and inheritance mappings forwarding a path past
     a reference into the declaration of the resource it names, never into the
     members of its instance.
-imports: { Run: ../../../modules/run }
 exports: { kinds: [Source, Labeled, Reader, TitleReader, CollectionEcho, Lister] }
 ---
 kind: Telo.Definition
@@ -44,7 +43,7 @@ schema:
   type: object
   properties: { source: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     value:
       collection: !cel "self.source.collection.name"
@@ -60,7 +59,7 @@ schema:
   type: object
   properties: { source: { x-telo-ref: { kind: Self.Labeled, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     value: !cel "self.source.title"
 invoke: !ref read
@@ -94,7 +93,7 @@ schema:
   properties:
     sources: { type: array, items: { x-telo-ref: { kind: Self.Source, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     value:
       - !for-each

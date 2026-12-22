@@ -8,11 +8,10 @@ metadata:
   description: Fixture library exporting a sequence that calls another library's instance with a refused argument.
 imports:
   Lib: ../lib
-  Run: ../../../../../modules/run
 exports:
   resources: [go]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: go
 steps:

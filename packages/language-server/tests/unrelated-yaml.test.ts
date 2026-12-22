@@ -14,7 +14,7 @@ writeFileSync(
 const kubernetes = join(module, "chart", "deployment.yaml");
 writeFileSync(kubernetes, "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: app\n");
 const stray = join(module, "stray.yaml");
-writeFileSync(stray, "kind: Run.Sequence\nmetadata:\n  name: stray\nsteps: []\n");
+writeFileSync(stray, "kind: Telo.Sequence\nmetadata:\n  name: stray\nsteps: []\n");
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 

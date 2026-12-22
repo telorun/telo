@@ -25,7 +25,7 @@ schema:
       type: object
       additionalProperties: { type: object, properties: { type: { type: string, enum: [integer, text] } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: columns }
     value:
       id: integer
@@ -48,7 +48,7 @@ schema:
   type: object
   properties: { mode: { type: string, enum: [x, y], default: x } }
 resources:
-  - { kind: Run.Value, metadata: { name: value }, value: ok }
+  - { kind: Telo.Value, metadata: { name: value }, value: ok }
 invoke: !ref value
 ---
 kind: Self.Holder
@@ -65,7 +65,7 @@ schema:
   type: object
   properties: { target: { x-telo-ref: { kind: Self.Holder, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: value }
     value: !if
       if: !cel "self.target.mode == 'x'"
@@ -90,7 +90,7 @@ schema:
   type: object
   properties: { columns: { type: array, items: { type: string } } }
 resources:
-  - { kind: Run.Value, metadata: { name: value }, value: ok }
+  - { kind: Telo.Value, metadata: { name: value }, value: ok }
 invoke: !ref value
 ---
 kind: Telo.Definition
@@ -101,7 +101,7 @@ schema:
   properties:
     tables: { type: array, items: { x-telo-ref: { kind: Self.Table, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: names }
     value:
       - !for-each
@@ -153,7 +153,7 @@ schema:
   type: object
   properties: { wrapped: { x-telo-ref: { kind: Self.Wrapped, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: value }
     value: !if
       if: !cel "self.wrapped.mode == 'y'"
@@ -175,7 +175,7 @@ schema:
   properties:
     items: { type: array, items: { x-telo-ref: { kind: Self.Wrapped, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: value }
     value:
       fixed: 0

@@ -1,0 +1,191 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebData
+  version: 1.0.0
+  categories: [Data, Scheduling, UI]
+  description: |
+    Scrape websites on a schedule and keep what they list: books from a catalogue, quotes with their authors, and tables of team statistics. A manager page adds and edits sites, starts and stops runs, shows run history, failures and linked files, and a records page searches everything collected.
+lang: en
+imports:
+  App: ../../modules/app
+  Crawl: ../../modules/crawl
+  CrawlSqlite:
+    source: ../../modules/crawl-sqlite
+    needs: { store: !ref state }
+  CrawlUi: ../../modules/crawl-ui
+  Records: ./records.yaml
+  SQLite: ../../modules/sqlite
+  Crud: ../../modules/crud
+  CrudUi: ../../modules/crud-ui
+  Http: ../../modules/http-server
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets:
+  # Started first: it creates the tables the pages read.
+  - !ref worker
+  - !ref server
+  - name: openUi
+    invoke: !ref openUi
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+ports: { http: { env: PORT, protocol: http, default: 8083 } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
+variables:
+  booksUrl: { env: BOOKS_URL, type: string, x-telo-type: Telo.Url, default: "https://books.toscrape.com/" }
+  quotesUrl: { env: QUOTES_URL, type: string, x-telo-type: Telo.Url, default: "https://quotes.toscrape.com/" }
+  teamsUrl: { env: TEAMS_URL, type: string, x-telo-type: Telo.Url, default: "https://www.scrapethissite.com/pages/forms/" }
+  # The least time between two requests to one host.
+  delay: { env: CRAWL_DELAY, type: string, x-telo-type: Telo.Duration, default: 1s }
+  # The model proposing a site's settings, and Anthropic's API or a gateway to it.
+  model: { env: MODEL, type: string, default: claude-haiku-5-5 }
+  anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
+# Only proposing a site needs the key.
+secrets: { anthropicApiKey: { env: ANTHROPIC_API_KEY, type: string, default: "" } }
+---
+# The crawler runs as an application of its own over the same state directory,
+# so its storage and this application's are one.
+kind: App.Instance
+metadata: { name: worker }
+source: ./worker.yaml
+# The path, not the need: a directory is forwarded whole only once.
+needs: { state: { path: !cel "resources.state.path" } }
+variables:
+  booksUrl: !cel "variables.booksUrl"
+  quotesUrl: !cel "variables.quotesUrl"
+  teamsUrl: !cel "variables.teamsUrl"
+  delay: !cel "variables.delay"
+  model: !cel "variables.model"
+  anthropicUrl: !cel "variables.anthropicUrl"
+secrets: { anthropicApiKey: !cel "secrets.anthropicApiKey" }
+---
+# The pages manage the worker's sites through the store, holding none of its handlers.
+kind: Crawl.RemoteCrawler
+metadata: { name: crawler }
+name: collect
+sites: !ref CrawlSqlite.sites
+---
+# The records the worker collects.
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.state.path.joinPath('records.db')"
+---
+kind: Telo.JsonSchema
+metadata: { name: NewItem }
+schema:
+  type: object
+  additionalProperties: false
+  required: [site, pageType, url, data, collectedAt]
+  properties:
+    site: { type: string, title: Site }
+    pageType: { type: string, title: Page type }
+    url: { type: string, title: Page }
+    data: { type: string, title: Record }
+    collectedAt: { type: string, title: Collected }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+extends: NewItem
+schema: { type: object, required: [id], properties: { id: { type: string } } }
+---
+kind: Crud.Collection
+metadata: { name: items }
+model: !ref Item
+table: !ref Records.items
+schemas: { list: !ref Item, create: !ref NewItem, update: !ref NewItem }
+query:
+  filters: [{ property: site, operator: eq }]
+  sort: [{ property: site }, { property: collectedAt }]
+  search: { properties: [data] }
+---
+kind: CrudUi.CollectionSource
+metadata: { name: itemsSource }
+collection: !ref items
+basePath: /api/items
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+# The sites, one screen per page. Adding opens in a drawer.
+kind: Ui.Page
+metadata: { name: sitesPage }
+path: /
+title: Sites
+children:
+  - type: composite
+    ref:
+      kind: CrawlUi.SiteList
+      api: !ref crawlApi
+      basePath: /api/crawl
+      create:
+        label: New site
+        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+      press:
+        label: Open the site
+        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+---
+kind: Ui.Page
+metadata: { name: newSitePage }
+path: /new-site
+title: New site
+children:
+  - { type: text, text: "To collect records, add a page type on the Manage tab of the saved site and choose its handler: page keeps one record per matching page, rows one per entry of a field keyed rows." }
+  - type: composite
+    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
+---
+kind: Ui.Page
+metadata: { name: sitePage }
+path: /sites/{site}
+title: Site
+children:
+  - type: composite
+    ref:
+      kind: CrawlUi.SiteDetail
+      api: !ref crawlApi
+      basePath: /api/crawl
+---
+kind: Ui.Page
+metadata: { name: recordsPage }
+path: /records
+title: Records
+children:
+  - { type: text, text: Collected records, style: title }
+  - { type: text, text: "Everything collected so far, one row for each record: the site and page type, what was read, and the page it came from. Search looks inside the records and Site narrows to one site. Deleting a row removes that record until a later run collects it again.", style: muted }
+  - type: composite
+    ref:
+      kind: CrudUi.Admin
+      source: !ref itemsSource
+      layout: { kind: Ui.TableLayout, columns: [site, pageType, data, url] }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Collect web data
+theme: !ref UiReact.defaultTheme
+pages: [!ref sitesPage, !ref newSitePage, !ref sitePage, !ref recordsPage]
+layout:
+  kind: Ui.PageLayout
+  header:
+    - type: pane
+      ref:
+        kind: Ui.Navbar
+        title: Collect web data
+        navigation:
+          items:
+            - { type: page, page: !ref sitesPage }
+            - { type: page, page: !ref recordsPage }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+openapi: { info: { title: Collect web data, version: 1.0.0 } }
+mounts:
+  - { path: /api/crawl, mount: !ref crawlApi }
+  - { path: /api/items, mount: { kind: Crud.Api, connection: !ref db, plural: items, singular: item, collection: !ref items } }
+  - { path: /docs, mount: { kind: Http.Reference } }
+  - { path: /, mount: !ref ui }
+---
+kind: Telo.OpenUrl
+metadata: { name: openUi }

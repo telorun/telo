@@ -67,7 +67,7 @@ model: !ref Painter
 The result is `{ images, finishReason, usage?, text? }` — see the [provider contract](./ai-image-model.md) for the full shape. `images[].data` is **raw bytes**, so it goes straight into `Fs.FileWrite`, `Image.Overlay`, or a multimodal message part.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: MakePoster }
 steps:
   - name: Generate

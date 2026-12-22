@@ -1,11 +1,11 @@
 kind: Telo.Application
 metadata: { name: TemplatingEnginesTagged, version: 1.0.0 }
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref testTagged
 ---
 # Mixed templating engines on the same field type. Each step exercises one
-# delivery mode and asserts the value the Run.Value controller actually
+# delivery mode and asserts the value the Telo.Value controller actually
 # received — !cel evaluates the expression, !literal keeps the string
 # verbatim (the literal `${{...}}` text is passed through, not interpolated),
 # and !interpolate joins text with its holes.
@@ -18,7 +18,7 @@ steps:
       a: !cel "1.0 + 2.0"
       b: !cel "10.0 * 4.0"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: number }, b: { type: number } } }
@@ -40,7 +40,7 @@ steps:
     inputs:
       raw: !literal "Hello ${{ this is not interpolated }}"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { raw: { type: string } } }
@@ -66,7 +66,7 @@ steps:
       interpolated: !interpolate "answer is ${{ 42 }}"
       celField: !cel "100.0 - 58.0"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:

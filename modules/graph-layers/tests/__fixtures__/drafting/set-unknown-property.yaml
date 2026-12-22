@@ -13,7 +13,7 @@ targets:
   - !ref appSchema
   - !ref decide
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: decide }
 steps:
   - name: session

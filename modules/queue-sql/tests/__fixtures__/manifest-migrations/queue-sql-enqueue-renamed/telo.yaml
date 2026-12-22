@@ -5,7 +5,6 @@ imports:
   Jobs: ../../../..
   Engine: ../../../../../queue-sqlite
   Sql: ../../../../../sql
-  Run: ../../../../../run
   SQLite: ../../../../../sqlite
 targets:
   - !ref appSchema
@@ -39,7 +38,7 @@ kind: Sql.Transaction
 metadata: { name: place }
 connection: !ref db
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: one
       invoke: { kind: Jobs.Enqueue, queue: !ref jobs }

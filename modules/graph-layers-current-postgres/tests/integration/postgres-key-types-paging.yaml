@@ -11,7 +11,6 @@ metadata:
 
     NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
 imports:
-  Run: ../../../run
   Pg:
     source: ../../../postgres/tests/__fixtures__/container
     variables: { engineUrl: !cel "variables.engineUrl" }
@@ -162,7 +161,7 @@ kind: Assert.Equals
 metadata: { name: check }
 ---
 # What a drain has gathered so far.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: gathered }
 inputType:
   kind: Telo.JsonSchema

@@ -32,7 +32,6 @@ metadata:
     `nodejs/tests/replay.test.ts`, where the handle is stepped directly and the
     decision case is asserted properly.
 imports:
-  Run: ../../run
   Durable: ../../durable
   Local: ../
   Journal: ../../durable-journal-file
@@ -58,7 +57,7 @@ directory: !cel "variables.journalDir"
 ---
 # The effects. They keep no state of their own: what happened to them is read
 # off the dispatch record, so they are exactly as trivial as the test needs.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: chargeCard }
 outputType:
   kind: Telo.JsonSchema
@@ -68,7 +67,7 @@ outputType:
     properties: { charged: { type: boolean } }
 value: { charged: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: sendMail }
 outputType:
   kind: Telo.JsonSchema

@@ -36,7 +36,7 @@ request:
   kind: Http.Request
   client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18851", timeout: 2000 }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: errors }
 value:
   denied: { status: 422, code: SUBSCRIPTION_TOKEN_INVALID, detail: The provided subscription token is invalid. }

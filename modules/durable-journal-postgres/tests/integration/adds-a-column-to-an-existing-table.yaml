@@ -22,7 +22,6 @@ metadata:
 
     NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL. Kept out of `tests/` proper for exactly that reason.
 imports:
-  Run: ../../../run
   Pg:
     source: ../../../postgres/tests/__fixtures__/container
     variables: { engineUrl: !cel "variables.engineUrl" }
@@ -52,7 +51,7 @@ kind: Sql.Query
 metadata: { name: query }
 connection: !ref db
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: work }
 value: { done: true }
 ---

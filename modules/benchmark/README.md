@@ -4,7 +4,7 @@ Load and performance benchmarking. `Benchmark.Suite` drives weighted scenarios a
 
 ## Why use this
 
-- **Target-agnostic** — HTTP calls, SQL queries, a local `Run.Sequence` — anything that is a `Telo.Operation` is a valid scenario target.
+- **Target-agnostic** — HTTP calls, SQL queries, a local `Telo.Sequence` — anything that is a `Telo.Operation` is a valid scenario target.
 - **Weighted scenarios** — run mixed workloads in parallel with per-scenario `weight`.
 - **Threshold gating** — `report.thresholds` exits non-zero when `p99` / `p95` / `p50` / `errorRate` are breached; drop straight into CI.
 - **Result validation** — per-scenario CEL `validate` expression flags failed responses without halting the suite.
@@ -110,7 +110,7 @@ report:
       errorRate: 0.01
 ```
 
-If any threshold is breached after the run completes, `Benchmark.Suite` exits non-zero — useful as a gate in a `Run.Sequence` or CI pipeline.
+If any threshold is breached after the run completes, `Benchmark.Suite` exits non-zero — useful as a gate in a `Telo.Sequence` or CI pipeline.
 
 ### Report shape
 

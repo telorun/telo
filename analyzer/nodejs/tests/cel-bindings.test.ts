@@ -4,7 +4,7 @@ import { StaticAnalyzer } from "../src/analyzer.js";
 import { resolveBindingOrder } from "../src/cel-bindings.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
-/** Minimal Run.Value-shaped definition: a `bindings:` map whose names are in
+/** Minimal Telo.Value-shaped definition: a `bindings:` map whose names are in
  *  scope both inside itself and inside `value`, wired with the generic
  *  `x-telo-bindings-from` annotation. Mirrors the real `std/run` schema. */
 const valueDef = {

@@ -20,7 +20,7 @@ import {
 describe("an InvokeError's input pointer and location", () => {
   it("keeps both out of its JSON and out of the error a catch reads", () => {
     const err = new InvokeError("ERR_ASSERTION_FAILED", "differs", { a: 1 }, { inputPointer: "/expected/rows" });
-    attachLocation(err, { kind: "Run.Sequence", name: "check", module: "file:///app/telo.yaml", pointer: "/steps/1/inputs" });
+    attachLocation(err, { kind: "Telo.Sequence", name: "check", module: "file:///app/telo.yaml", pointer: "/steps/1/inputs" });
 
     expect(err.inputPointer).toBe("/expected/rows");
     expect(JSON.parse(JSON.stringify(err))).toEqual({ name: "InvokeError", code: "ERR_ASSERTION_FAILED", data: { a: 1 } });
@@ -35,9 +35,9 @@ describe("an InvokeError's input pointer and location", () => {
 
   it("keeps the first location attached", () => {
     const err = new InvokeError("X", "x");
-    attachLocation(err, { kind: "Run.Sequence", name: "inner" });
-    attachLocation(err, { kind: "Run.Sequence", name: "outer", pointer: "/steps/0/inputs" });
-    expect(err.location).toEqual({ kind: "Run.Sequence", name: "inner" });
+    attachLocation(err, { kind: "Telo.Sequence", name: "inner" });
+    attachLocation(err, { kind: "Telo.Sequence", name: "outer", pointer: "/steps/0/inputs" });
+    expect(err.location).toEqual({ kind: "Telo.Sequence", name: "inner" });
   });
 });
 

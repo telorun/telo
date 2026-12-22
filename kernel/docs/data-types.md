@@ -1,5 +1,5 @@
 ---
-description: "Type system: Type.JsonSchema and Type.Cue resources for structured validation with CEL business rules and fail-fast enforcement"
+description: "Type system: Telo.JsonSchema and Type.Cue resources for structured validation with CEL business rules and fail-fast enforcement"
 ---
 
 # Telo Data Types
@@ -17,12 +17,12 @@ The Telo engine enforces strict, type-safe boundaries between resources. Every p
 
 Instead of a centralized dictionary, types are defined as independent resources. This allows for better modularity and specific engine selection per type.
 
-### 2.1 Type.JsonSchema
+### 2.1 Telo.JsonSchema
 
 Standard validation for common data structures. Use `rules` for cross-field business invariants that JSON Schema cannot express natively. Each rule requires a `code`; `message` is an optional inline hint for convenience.
 
 ```yaml
-kind: Type.JsonSchema
+kind: Telo.JsonSchema
 metadata:
   name: BankAccount
 schema:
@@ -102,7 +102,7 @@ kind: JavaScript.Script
 metadata:
   name: ProcessWithdrawal
 inputType:
-  kind: Type.JsonSchema
+  kind: Telo.JsonSchema
   schema:
     type: object
     properties:
@@ -131,7 +131,7 @@ Modules encapsulate their internal types and only expose what is necessary throu
 # Inside billing-telo.yaml
 exports:
   types:
-    PublicInvoice: InvoiceType # Points to a Type.JsonSchema resource
+    PublicInvoice: InvoiceType # Points to a Telo.JsonSchema resource
 ```
 
 ### Importing (Consumer Side)

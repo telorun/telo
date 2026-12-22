@@ -13,7 +13,7 @@ steps:
     inputs:
       n: !cel "item"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { n: {} } } }
       value:
         doubled: !cel "double(inputs.n) * 2.0"
@@ -53,7 +53,7 @@ steps:
     inputs:
       ordinal: !cel "index + 1"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { ordinal: {} } } }
       value:
         ordinal: !cel "inputs.ordinal"

@@ -1,4 +1,5 @@
 import {
+  ERR_INVOKE_CANCELLED,
   InvokeError,
   type InvokeContext,
   isKindRef,
@@ -137,6 +138,28 @@ export class Instance implements TextChannel {
     });
     this.run_ = run;
 
+    // A stop that arrives while the child is still starting has no inverse to run yet, and the
+    // waits below never observe it. Cancelling the child settles `ports` and `started`.
+    let cancelling: Promise<void> | undefined;
+    const unlink = runCtx?.cancellation.onCancelled((reason) => {
+      cancelling = run.cancel(reason ?? `application ${this.resource.metadata.name} cancelled`);
+    });
+    try {
+      await this.awaitStarted(run);
+    } finally {
+      unlink?.();
+    }
+    if (cancelling) {
+      await cancelling;
+      throw new InvokeError(
+        ERR_INVOKE_CANCELLED,
+        `App.Instance "${this.resource.metadata.name}" was cancelled while the application ` +
+          `was starting, and the application was stopped.`,
+      );
+    }
+  }
+
+  private async awaitStarted(run: RuntimeRun): Promise<void> {
     // Both streams are drained for as long as the child lives: an unread stream
     // accumulates in this process's memory, and a child that dies mid-test must
     // leave its reason in the parent's output rather than being diagnosed from

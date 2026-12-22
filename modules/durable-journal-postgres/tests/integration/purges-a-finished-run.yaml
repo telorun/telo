@@ -19,7 +19,6 @@ imports:
   Journal: ../../
   Postgres: ../../../postgres
   Sql: ../../../sql
-  Run: ../../../run
   Timer: ../../../timer
   Assert: ../../../assert
 variables:
@@ -43,7 +42,7 @@ metadata: { name: journal }
 connection: !ref db
 table: !cel "'telo_durable_retention_test'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: work }
 value: { done: true }
 ---
@@ -85,7 +84,7 @@ metadata: { name: outcome }
 journal: !ref journal
 wait: 20s
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 with:
   # Only the quick workflow's resumer: it lists and purges runs recorded under its own

@@ -35,4 +35,4 @@ cases:
   sqlite:
     kind: SQLite.Connection
   memory:
-    kind: Run.Value
+    kind: Telo.Value

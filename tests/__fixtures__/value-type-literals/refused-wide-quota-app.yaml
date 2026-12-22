@@ -3,12 +3,11 @@ metadata:
   name: RefusedWideQuotaApp
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Refused: ./refused-inputs-lib
 targets:
   - !ref readWideQuota
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: readWideQuota
 steps:

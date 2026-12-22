@@ -5,7 +5,6 @@
 # for the stand-in.
 kind: Telo.Application
 metadata: { name: CelUnderAdditionalProperties }
-imports: { Run: ../../../modules/run }
 targets:
   - !ref main
 ---
@@ -22,11 +21,11 @@ schema:
       description: !interpolate The token to send; typically `${{ secrets.token }}`.
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.labels"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: labelled

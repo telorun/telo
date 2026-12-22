@@ -7,14 +7,13 @@ metadata:
 imports:
   Ai: ../../../
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 ---
 kind: Ai.Agent
 metadata: { name: agent }
 model:
   kind: AiEcho.EchoModel
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readsResult }
 steps:
   - name: run

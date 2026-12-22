@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceInputs, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testInputs
 ---
@@ -17,7 +17,7 @@ steps:
       - name: loud
         inputs: { name: !cel "inputs.name" }
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           inputType:
             kind: Telo.JsonSchema
             schema: { type: object, properties: { name: { type: string } } }
@@ -27,7 +27,7 @@ steps:
       - name: quiet
         inputs: { name: !cel "inputs.name" }
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           inputType:
             kind: Telo.JsonSchema
             schema: { type: object, properties: { name: { type: string } } }

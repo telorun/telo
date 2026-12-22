@@ -3,18 +3,16 @@
 kind: Telo.Application
 metadata:
   name: InterpolateHoleNullable
-imports:
-  Run: ../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: say
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:

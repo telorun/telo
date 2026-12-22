@@ -1,6 +1,6 @@
 # Timer
 
-Time-based primitives for Telo manifests. `Timer.Delay` waits for a duration, then completes — usable as a `Run.Sequence` step, an HTTP handler, or any invoke target.
+Time-based primitives for Telo manifests. `Timer.Delay` waits for a duration, then completes — usable as a `Telo.Sequence` step, an HTTP handler, or any invoke target.
 
 ## Why use this
 
@@ -22,11 +22,10 @@ kind: Telo.Application
 metadata: { name: paced-pipeline, version: 1.0.0 }
 imports:
   Timer: oci://ghcr.io/telorun/timer@0.4.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
   Console: oci://ghcr.io/telorun/console@0.12.0
 targets: [ !ref Paced ]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Paced }
 steps:
   - name: Wait

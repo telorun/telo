@@ -2,11 +2,10 @@ kind: Telo.Application
 metadata: { name: Plain, version: 1.0.0 }
 imports:
   Console: ../../../../../../modules/console
-  Run: ../../../../../../modules/run
 targets:
   - !ref say
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: say }
 steps:
   - name: say

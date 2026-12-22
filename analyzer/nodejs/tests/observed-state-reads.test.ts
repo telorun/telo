@@ -166,7 +166,7 @@ describe("reading observed state of a resource nothing can start", () => {
     } as unknown as ResourceManifest;
 
     const login = {
-      kind: "Run.Sequence",
+      kind: "Telo.Sequence",
       metadata: { name: "login" },
       steps: [
         { name: "listen", invoke: makeTaggedSentinel("ref", "loopback") },
@@ -215,7 +215,7 @@ describe("reading observed state of a resource nothing can start", () => {
       },
     } as unknown as ResourceManifest;
     const login = (steps: unknown[]) =>
-      ({ kind: "Run.Sequence", metadata: { name: "login" }, steps }) as unknown as ResourceManifest;
+      ({ kind: "Telo.Sequence", metadata: { name: "login" }, steps }) as unknown as ResourceManifest;
     const read = { name: "use", invoke: makeTaggedSentinel("ref", "browser") };
     const reader = consumer("url", "resources.loopback.status.redirectUri");
     const run = app([makeTaggedSentinel("ref", "login")]);

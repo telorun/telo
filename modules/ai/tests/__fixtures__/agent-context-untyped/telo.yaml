@@ -6,9 +6,8 @@ metadata:
   version: 1.0.0
 imports:
   Ai: ../../..
-  Run: ../../../../run
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: recorder }
 inputType:
   kind: Telo.JsonSchema

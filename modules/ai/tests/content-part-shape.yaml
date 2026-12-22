@@ -8,7 +8,7 @@ metadata:
     written, with the finding on the key at fault, and the same part as a computed
     value is refused at dispatch — identically through all four operations, none
     of which checks a part by hand.
-imports: { Run: ../../run, Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref literalPartsRefused
   - !ref computedPartRefused
@@ -62,7 +62,7 @@ model: !ref echoStream
 ---
 # An image part carrying neither bytes nor a reference, built at run time so no
 # static check sees it.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: malformedMessages }
 value: !cel "[{'role': 'user', 'content': [{'type': 'image', 'mediaType': 'image/png'}]}]"
 ---

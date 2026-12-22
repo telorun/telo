@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: AgentToolMappingTest, version: 1.0.0 }
-imports: { Run: ../../run, Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
 targets:
   - !ref testMapping
 ---
@@ -10,7 +10,7 @@ emitToolCall: { name: greet, arguments: { who: "world" } }
 ---
 # Greeter's input shape ({ target }) diverges from the model-facing parameters
 # ({ who }); the tool entry's `inputs:`/`result:` mappings bridge the gap.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: greeter }
 inputType:
   kind: Telo.JsonSchema

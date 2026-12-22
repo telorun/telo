@@ -7,8 +7,6 @@ metadata:
     declare. A consumer analyzing this library's exported instance must still
     report it — the read is checked, and checked against THIS library's block
     (the diagnostic names `onlyInLib`, never the importing app's variables).
-imports:
-  Run: ../../../../modules/run
 variables:
   onlyInLib:
     type: string
@@ -16,7 +14,7 @@ variables:
 exports:
   resources: [ work ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 inputType:
   kind: Telo.JsonSchema
@@ -27,7 +25,7 @@ inputType:
 value:
   echoed: !cel "inputs.text"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: work }
 steps:
   - name: echo

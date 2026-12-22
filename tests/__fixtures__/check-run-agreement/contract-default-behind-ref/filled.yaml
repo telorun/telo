@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./lib
-  Run: ../../../../modules/run
 targets:
   - !ref calls
 ---
@@ -16,7 +15,7 @@ kind: Lib.OptionsTarget
 metadata:
   name: optionsTarget
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: calls
 steps:

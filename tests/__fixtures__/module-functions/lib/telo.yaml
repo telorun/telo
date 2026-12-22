@@ -10,7 +10,6 @@ metadata:
     Fixture library whose resources call functions it declares, from a
     compile-time field, a step guard, a pure step, a failing call and a
     template body.
-imports: { Run: ../../../../modules/run }
 exports: { kinds: [Greeter], resources: [flow] }
 ---
 kind: Telo.Definition
@@ -61,22 +60,22 @@ metadata:
 extends: Telo.Operation
 schema: { type: object, properties: { who: { type: string } }, required: [who] }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "Self.greet(self.who)"
 invoke: !ref body
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: flow }
 steps:
   - name: compiled
     invoke: !ref early
   - name: guarded
     when: !cel "Self.double(2) == 4"
-    invoke: { kind: Run.Value, value: guard passed }
+    invoke: { kind: Telo.Value, value: guard passed }
   - name: skipped
     when: !cel "Self.double(2) == 5"
-    invoke: { kind: Run.Value, value: guard failed }
+    invoke: { kind: Telo.Value, value: guard failed }
   - name: greeting
     value: !cel "Self.greet('telo', '?')"
   - name: attempt

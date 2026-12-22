@@ -31,7 +31,7 @@ schema:
     request:
       x-telo-ref: { kind: Http.Request, use: call }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: search }
     inputType: !ref WebSearch.Query
     outputType: !ref WebSearch.Results
@@ -191,4 +191,4 @@ At most `count` items of `items` from `offset`, and `next`, the offset of the fi
 
 ## Testing an engine
 
-Test offline: stand an `Http.Server` with an `Http.Api` up in a `Run.Sequence`'s `with:`, point the engine's `Http.Client` at it, and serve the vendor's documented bodies. To assert on the request the engine sends, echo it back — a route's `returns:` can put `json(request.query)` (or `json(request.body)`) into a result's title — and compare it with `Assert.Equals` after `parseJson`. Serve each test on a port of its own, raise every declared code, and compare instants as their text (`string(r.publishedAt)`).
+Test offline: stand an `Http.Server` with an `Http.Api` up in a `Telo.Sequence`'s `with:`, point the engine's `Http.Client` at it, and serve the vendor's documented bodies. To assert on the request the engine sends, echo it back — a route's `returns:` can put `json(request.query)` (or `json(request.body)`) into a result's title — and compare it with `Assert.Equals` after `parseJson`. Serve each test on a port of its own, raise every declared code, and compare instants as their text (`string(r.publishedAt)`).

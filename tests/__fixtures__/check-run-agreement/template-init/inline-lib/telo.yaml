@@ -2,11 +2,10 @@
 kind: Telo.Library
 metadata: { name: TemplateInitInline }
 exports: { kinds: [Inline] }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Inline }
 extends: Telo.Task
 schema: { type: object }
 targets:
-  - { kind: Run.Value, value: 1 }
+  - { kind: Telo.Value, value: 1 }

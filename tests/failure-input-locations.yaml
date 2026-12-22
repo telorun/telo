@@ -14,10 +14,10 @@ kind: Assert.Manifest
 metadata: { name: inlineTarget }
 source: ./__fixtures__/failure-input-locations/inline-target.yaml
 expect:
-  runFails: "inline-target.yaml:17:63  Assert.Equals \"SequenceCompareSteps1Matches\": rows[1]: expected 3, got 2"
+  runFails: "inline-target.yaml:16:63  Assert.Equals \"SequenceCompareSteps1Matches\": rows[1]: expected 3, got 2"
 ---
 kind: Assert.Manifest
 metadata: { name: refTarget }
 source: ./__fixtures__/failure-input-locations/ref-target.yaml
 expect:
-  runFails: "ref-target.yaml:20:29  Assert.Equals \"matcher\": rows[1]: expected 3, got 2"
+  runFails: "ref-target.yaml:19:29  Assert.Equals \"matcher\": rows[1]: expected 3, got 2"

@@ -5,12 +5,11 @@ metadata:
   name: ScopeMemberCelStatusApp
   version: 1.0.0
 imports:
-  Run: ../../../../modules/run
   Kinds: ./kinds
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 with:

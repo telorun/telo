@@ -5,7 +5,6 @@ metadata:
   description: Smoke test for the kernel's CEL stdlib handlers (currently exercises json()).
 imports:
   Assert: ../../../modules/assert
-  Run: ../../../modules/run
 targets:
   - !ref jsonString
   - !ref jsonNumber
@@ -16,7 +15,7 @@ targets:
   - !ref jsonInterpolated
   - !ref jsonLargeInt
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonString }
 steps:
   - name: stringify
@@ -25,7 +24,7 @@ steps:
       actual: !cel "json(\"hello\")"
       expected: '"hello"'
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonNumber }
 steps:
   - name: stringify
@@ -34,7 +33,7 @@ steps:
       actual: !cel "json(42)"
       expected: '42'
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonBool }
 steps:
   - name: stringify
@@ -43,7 +42,7 @@ steps:
       actual: !cel "json(true)"
       expected: 'true'
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonNull }
 steps:
   - name: stringify
@@ -52,7 +51,7 @@ steps:
       actual: !cel "json(null)"
       expected: 'null'
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonStringList }
 steps:
   - name: stringify
@@ -64,7 +63,7 @@ steps:
 # Build a structured value through a step, then stringify it. This mirrors how
 # Mcp.Tools' `result.content[0].text` packages handler output as a JSON string
 # for the MCP client.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: buildPayload }
 value:
   results:
@@ -72,7 +71,7 @@ value:
     - { id: "std/bar@2.0.0" }
   count: 2
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonStructured }
 steps:
   - name: build
@@ -86,7 +85,7 @@ steps:
 ---
 # Embeds json() inside an interpolated string — the path used by Mcp.Tools'
 # `result.content[0].text` to ship structured payloads as an MCP text block.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonInterpolated }
 steps:
   - name: stringify
@@ -100,7 +99,7 @@ steps:
 # safe range (±2^53) round-trip cleanly. Larger values lose precision — that's
 # accepted behaviour for Telo manifests, which never carry > 2^53 integer
 # values in practice. This test pins the safe-range round-trip.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: jsonLargeInt }
 steps:
   - name: stringify

@@ -3,7 +3,6 @@
 # directions.
 kind: Telo.Application
 metadata: { name: DispatchRef }
-imports: { Run: ../../../modules/run }
 targets:
   - invoke: !ref op
 ---
@@ -12,7 +11,7 @@ metadata: { name: Op }
 extends: Telo.Operation
 schema: { type: object, properties: { name: { type: string } } }
 resources:
-  - { kind: Run.Value, metadata: { name: real }, value: ok }
+  - { kind: Telo.Value, metadata: { name: real }, value: ok }
 invoke: !ref real
 ---
 kind: Self.Op

@@ -2,14 +2,13 @@
 # without the declaration's `metadata`, and `metadata` on a value-position tag.
 kind: Telo.Library
 metadata: { name: BranchShapeLib }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Sequence
 metadata: { name: sequence }
 with:
   - !if
     if: true
-    then: { kind: Run.Value, value: 1 }
+    then: { kind: Telo.Value, value: 1 }
 steps:
   - name: pick
     value: !switch

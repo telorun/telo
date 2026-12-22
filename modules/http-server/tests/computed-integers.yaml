@@ -7,7 +7,7 @@ metadata:
     `!cel` integer is a 64-bit integer, not the number a YAML literal is: the
     proxy hop count, a static mount's cache lifetime, the CORS preflight status
     and cache lifetime, and the status a not-found handler's result answers with.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -16,7 +16,7 @@ kind: Http.Api
 metadata: { name: api }
 routes:
   - request: { path: /ip, method: GET }
-    handler: { kind: Run.Value, value: !cel "inputs" }
+    handler: { kind: Telo.Value, value: !cel "inputs" }
     inputs:
       ip: !cel "request.ip"
     returns:
@@ -35,7 +35,7 @@ with:
       optionsSuccessStatus: !cel "200"
       cacheControl: !cel "300"
     notFoundHandler:
-      invoke: { kind: Run.Value, value: { status: !cel "400 + 10", body: { gone: true } } }
+      invoke: { kind: Telo.Value, value: { status: !cel "400 + 10", body: { gone: true } } }
     mounts:
       - path: /
         mount: !ref api

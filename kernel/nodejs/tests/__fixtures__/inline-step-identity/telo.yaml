@@ -17,45 +17,45 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seq }
 steps:
   - name: first
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }
   - name: nested
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - name: deep
-          invoke: { kind: Run.Value, value: 11 }
+          invoke: { kind: Telo.Value, value: 11 }
 ---
 kind: Run.Loop
 metadata: { name: poll }
 maxIterations: 1
 steps:
   - name: tick
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }
 ---
 kind: Run.Iteration
 metadata: { name: iter }
 collection: [1]
 steps:
   - name: each
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }
 ---
 kind: Run.Projection
 metadata: { name: proj }
 collection: [1]
 steps:
   - name: each
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }
 ---
 kind: Durable.Idempotent
 metadata: { name: region }
 reason: the body only computes a constant, so running it again changes nothing
 steps:
   - name: write
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }
 ---
 kind: Journal.Journal
 metadata: { name: journal }
@@ -66,4 +66,4 @@ metadata: { name: flow }
 journal: !ref journal
 steps:
   - name: prepare
-    invoke: { kind: Run.Value, value: 1 }
+    invoke: { kind: Telo.Value, value: 1 }

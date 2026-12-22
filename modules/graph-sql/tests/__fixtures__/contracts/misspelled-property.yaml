@@ -14,7 +14,7 @@ targets:
   - !ref appSchema
   - !ref write
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: write }
 steps:
   - name: create

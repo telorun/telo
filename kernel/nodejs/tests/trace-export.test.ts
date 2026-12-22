@@ -36,7 +36,7 @@ describe("trace export", () => {
   it("exports every finished span with its identity, outcome and declared attributes, never its payload", async () => {
     const { kernel, spans, text } = await bootApp();
 
-    await kernel.invoke("Run.Sequence.turn", { turnId: "turn-7", note: "private note text" });
+    await kernel.invoke("Telo.Sequence.turn", { turnId: "turn-7", note: "private note text" });
     await kernel.teardown();
 
     const byName = new Map(spans().map((span) => [span.msg as string, span]));
@@ -52,7 +52,7 @@ describe("trace export", () => {
     }
     expect(measure.attributes).toMatchObject({
       "telo.span.outcome": "ok",
-      "telo.resource.kind": "Run.Value",
+      "telo.resource.kind": "Telo.Value",
       "telo.resource.name": "measure",
       "telo.agent.turn.id": "turn-7",
       "app.context.id": "ctx-1",
@@ -73,7 +73,7 @@ describe("trace export", () => {
     aborted.abort("client went away");
 
     await expect(
-      kernel.invoke("Run.Value.measure", { turnId: "t", note: "n" }, { signal: aborted.signal }),
+      kernel.invoke("Telo.Value.measure", { turnId: "t", note: "n" }, { signal: aborted.signal }),
     ).rejects.toMatchObject({ code: "ERR_INVOKE_CANCELLED" });
     await kernel.teardown();
 
@@ -90,7 +90,7 @@ describe("trace export", () => {
       startEvents += 1;
     });
 
-    await kernel.invoke("Run.Sequence.turn", { turnId: "turn-8", note: "n" });
+    await kernel.invoke("Telo.Sequence.turn", { turnId: "turn-8", note: "n" });
     await kernel.teardown();
 
     expect(spans()).toEqual([]);
@@ -101,7 +101,7 @@ describe("trace export", () => {
   it("produces one record per finished span", async () => {
     const { kernel, spans } = await bootApp();
 
-    await kernel.invoke("Run.Sequence.turn", { turnId: "turn-9", note: "n" });
+    await kernel.invoke("Telo.Sequence.turn", { turnId: "turn-9", note: "n" });
     await kernel.teardown();
 
     expect(spans().map((span) => span.msg).sort()).toEqual(["invoke measure", "invoke refuse", "invoke turn", expect.stringMatching(/^startup /)]);
@@ -149,7 +149,7 @@ kind: Telo.LogTraceSink
 metadata:
   name: traces
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: measure
 value: { done: true }
@@ -171,7 +171,7 @@ value: { done: true }
   it("exports no span through an unlisted trace sink", async () => {
     const { kernel, read, cleanup } = await bootUnlisted();
 
-    await kernel.invoke("Run.Value.measure", {});
+    await kernel.invoke("Telo.Value.measure", {});
     kernel.logging.kernelLogger().info("a record for every attached sink");
     await kernel.teardown();
 

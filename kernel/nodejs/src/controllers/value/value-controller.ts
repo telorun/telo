@@ -4,8 +4,7 @@ import type { ResourceContext, ResourceInstance, ResourceManifest } from "@telor
  * `Telo.Value` — a value shaped from its inputs by CEL.
  *
  * A kernel built-in for the reason `Telo.Sequence` is: the standalone value
- * shaper must not need an import. It binds and expands through the same SDK
- * seam its deprecated twin's controller uses, so the two cannot answer differently.
+ * shaper must not need an import.
  */
 interface ValueManifest extends ResourceManifest {
   bindings?: Record<string, unknown>;

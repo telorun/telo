@@ -5,7 +5,6 @@ metadata:
   name: SweeperCaller
   version: 1.0.0
 imports:
-  Run: ../../../../../modules/run
   Lib:
     source: ./sweeper
     resources:
@@ -13,7 +12,7 @@ imports:
 targets:
   - !ref caller
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: caller
 steps:

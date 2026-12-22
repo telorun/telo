@@ -8,7 +8,6 @@ metadata:
     child falls back to when nothing is supplied.
 imports:
   Console: ../../../../console
-  Run: ../../../../run
 variables:
   who:
     env: GREET_WHO
@@ -17,7 +16,7 @@ variables:
 targets:
   - !ref greet
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: greet }
 steps:
   - name: say

@@ -4,19 +4,18 @@ metadata:
   version: 1.0.0
   description: |
     Regression fixture for cross-import handler injection. Defines an Http.Api
-    (`api`) whose route handler is a `!ref` to a library-INTERNAL Run.Value
+    (`api`) whose route handler is a `!ref` to a library-INTERNAL Telo.Value
     (`Greet`). The handler's module (run) is imported only HERE, never by
     the consumer — so the consumer preloads the Http.Api controller (it imports
     http-server) but NOT the handler's controller. Mounting this Api must still
     inject the live `Greet` instance across the import boundary.
 imports:
   Http: ../../../
-  Run: ../../../../run
 exports:
   resources:
     - api
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: greet }
 inputType:
   kind: Telo.JsonSchema

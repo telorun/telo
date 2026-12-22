@@ -7,7 +7,7 @@ metadata:
     clients presenting a certificate signed by clientCa, and reports the
     request's TLS session as request.tls — null on a plain socket. Certificates
     are test fixtures in __fixtures__/tls.
-imports: { Run: ../../run, Http: ../, Client: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, Client: ../../http-client, Assert: ../../assert }
 ports:
   http: { env: TELO_TEST_PORT, protocol: https, default: 0 }
   http2: { env: TELO_TEST_PORT_2, protocol: https, default: 0 }
@@ -70,7 +70,7 @@ routes:
             body:
               tls: !cel "request.tls"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pong }
 value: {}
 ---

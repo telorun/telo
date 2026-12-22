@@ -1,18 +1,16 @@
 # An indexed `!ref` in the application's own sequence, outside any template body.
 kind: Telo.Application
 metadata: { name: FamilyIndexedApp }
-imports:
-  Run: ../../../../../modules/run
 targets:
   - !ref sequence
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: noop }
 steps:
   - name: noop
     value: 1
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: sequence }
 steps:
   - name: call

@@ -60,15 +60,15 @@ kind: Journal.Journal
 metadata: { name: journal }
 directory: !cel "variables.journalDir"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: matched }
 value: { matched: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: done }
 value: { done: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: projected }
 value: { projected: true }
 ---
@@ -115,7 +115,7 @@ inputs:
 steps:
   - name: guarded
     when: !cel "int(clock.now) * 1000 + clock.now.getMilliseconds() < inputs.guardUntil"
-    invoke: { kind: Run.Value, value: { guarded: true } }
+    invoke: { kind: Telo.Value, value: { guarded: true } }
   # The collection is a fresh uuid, so the element the body sees is different
   # on every evaluation. `before` completes on the first pass and is replayed;
   # `item` on the resume comes from the collection the journal handed back.

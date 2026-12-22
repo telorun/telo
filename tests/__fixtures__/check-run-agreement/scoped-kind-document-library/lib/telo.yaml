@@ -5,10 +5,9 @@
 # at a consumer's `imports:` entry reaching the library.
 kind: Telo.Library
 metadata: { name: ScopedKindDocumentLib }
-imports: { Run: ../../../../../modules/run }
 exports: { resources: [probe] }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 with:
   - kind: Telo.Definition

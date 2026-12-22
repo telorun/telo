@@ -64,7 +64,7 @@ first-class.
 `isError: true` on the server response is converted to an
 `ERR_MCP_TOOL_ERROR` throw — the success path of `Mcp.ToolsCall` never
 observes the `isError` field. Map this throw in a surrounding
-`Run.Sequence` try/catch (or HTTP route `catches:` block) when you want to
+`Telo.Sequence` try/catch (or HTTP route `catches:` block) when you want to
 render the LLM-readable failure message as user-facing content.
 
 ```yaml

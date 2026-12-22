@@ -7,8 +7,6 @@ metadata:
   description: >-
     Fixture library whose contract reaches a span attribute mark through an
     array item.
-imports:
-  Run: ../../../../../../modules/run
 exports:
   resources: [throughItems]
 ---
@@ -20,7 +18,7 @@ schema:
   properties:
     id: { type: string, x-telo-span-attribute: app.step.id }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: throughItems
 inputType:

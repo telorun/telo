@@ -7,7 +7,6 @@ metadata:
   version: 1.0.0
 imports:
   Fx: ../kinds
-  Run: ../../../../modules/run
 variables:
   fallback:
     env: TELO_TEST_URL_FALLBACK
@@ -22,7 +21,7 @@ metadata: { name: database }
 fields:
   url: mysql://db/app
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: hostOf }
 inputType:
   kind: Telo.JsonSchema
@@ -37,7 +36,7 @@ steps:
   - name: host
     value: !cel "inputs.url.host + inputs.label + variables.fallback.host"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: caller }
 steps:
   - name: call
@@ -51,7 +50,7 @@ steps:
       url: postgres://db/app
 ---
 # A slot typed by another field (`outputs:` by `outputType`).
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: address }
 outputType:
   kind: Telo.JsonSchema

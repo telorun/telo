@@ -4,12 +4,11 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 variables:
   apiKey:
     type: string
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: handler
 inputType:

@@ -9,25 +9,24 @@ metadata:
     resource pending forever, failing at dispatch with "Resource not found for
     invocation".
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 targets:
   - !ref scoped
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: scoped
 with:
   # Created fresh when the scope opens. Its init() resolves the inline `invoke:`
   # below into a resource registered under a generated name — which only
   # dispatches if it was registered into the scope, not the module.
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata:
       name: innerSeq
     steps:
       - name: step
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           value: !cel "41 + 1"
 targets:
   - !ref innerSeq

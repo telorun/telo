@@ -11,7 +11,6 @@ metadata:
 imports:
   Observed: ./__fixtures__/observed-state/telo.yaml
   Assert: ../../../modules/assert
-  Run: ../../../modules/run
 targets:
   # The service must be started before anything reads its observed state — the
   # segment does not exist until then.
@@ -36,7 +35,7 @@ metadata:
 ---
 # Reading observed state at a call site: a step's `inputs:` resolves while the
 # application runs, which is exactly where reported values are legal.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: readsTopLevel
 steps:
@@ -73,7 +72,7 @@ steps:
 ---
 # A `with:`-scoped resource publishes like any other, and its name resolves
 # inside the scope's regions only.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: readsScoped
 with:

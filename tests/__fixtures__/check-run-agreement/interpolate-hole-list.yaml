@@ -3,16 +3,14 @@
 kind: Telo.Application
 metadata:
   name: InterpolateHoleList
-imports:
-  Run: ../../../modules/run
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: say
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       value: !interpolate "items ${{ [1, 2] }}"

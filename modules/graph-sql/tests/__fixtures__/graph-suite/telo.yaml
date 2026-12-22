@@ -13,7 +13,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   Sql: ../../../../sql
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   connection:
@@ -138,7 +137,7 @@ hops:
     minHops: 1
     maxHops: 3
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: nodeWrites }
 steps:
   - name: createAlice
@@ -216,7 +215,7 @@ steps:
     invoke: !ref createDocument
     inputs: { key: doc2, properties: { title: Trees } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: nodeReads }
 steps:
   - name: getAlice
@@ -314,7 +313,7 @@ steps:
         more: !cel "has(steps.findRest.result.next)"
       expected: { keys: [d, e], more: false }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: relationshipWrites }
 steps:
   - name: aKnowsB
@@ -439,7 +438,7 @@ steps:
     invoke: !ref createAuthored
     inputs: { source: c, target: doc2, properties: { role: author } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: relationshipReads }
 steps:
   - name: fromCarol
@@ -481,7 +480,7 @@ steps:
       actual: !cel "steps.page.result.relationships.map(r, [r.source, r.target])"
       expected: [[b, c], [c, a]]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: traversals }
 steps:
   - name: alicesFriends
@@ -607,7 +606,7 @@ steps:
       actual: !cel "steps.traverseRefused.result"
       expected: GRAPH_NODE_NOT_FOUND
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: deletions }
 steps:
   - name: dropCarolKnowsDave
@@ -672,7 +671,7 @@ steps:
 ---
 # The operations open no transaction of their own: inside one, they join it, so
 # a rollback takes their writes with it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: rollback }
 steps:
   - name: failedTransaction
@@ -682,7 +681,7 @@ steps:
           kind: Sql.Transaction
           connection: !ref connection
           steps:
-            kind: Run.Sequence
+            kind: Telo.Sequence
             steps:
               - name: createTemp
                 invoke: !ref createPerson
@@ -724,7 +723,7 @@ steps:
 ---
 # A computed input the analyzer cannot see is held to the same derived contract
 # at dispatch: a misspelled property, and a key of the wrong type.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: computedInputs }
 steps:
   - name: misspelled

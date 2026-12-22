@@ -9,7 +9,6 @@ metadata:
     caller's payload; a pager alert must arrive as the full event envelope, with
     the library's configured source inside it.
 imports:
-  Run: ../../../../modules/run
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
@@ -30,7 +29,7 @@ with:
           schema:
             body: { type: object, additionalProperties: true }
             headers: { type: object, properties: { x-team: { type: string } } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 200
             when: !cel "request.headers['x-team'] == 'billing' && request.body.text == 'disk almost full'"
@@ -40,7 +39,7 @@ with:
           path: /pager
           method: POST
           schema: { body: { type: object, additionalProperties: true } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 202
             when: !cel >-

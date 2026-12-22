@@ -3,7 +3,6 @@
 # binds what `telo check` accepted. Checks clean AND runs.
 kind: Telo.Application
 metadata: { name: TextRecordContract, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - !ref main
 ---
@@ -20,12 +19,12 @@ outputType:
     properties: { title: { $ref: "telo://manifest#/$defs/TextRecord" } }
 invoke: !ref record
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: record }
     value:
       title: { text: Hello, context: null, lang: en, computed: false }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - { name: titled, invoke: { kind: Self.Titled } }

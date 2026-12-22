@@ -17,7 +17,7 @@ how the grant was obtained.
 The program binds a socket on `127.0.0.1`, prints a URL, and waits. The browser
 comes back to that socket. RFC 8252 puts native applications here deliberately.
 
-`RedirectListener` is a `Telo.Service` declared in a `Run.Sequence`'s `with:`
+`RedirectListener` is a `Telo.Service` declared in a `Telo.Sequence`'s `with:`
 block and listed in its `targets:`. That ordering matters: `targets:` run before
 the steps, so the socket is bound — and already accepting — before the consent
 URL is built. The port it got is reported as observed state:

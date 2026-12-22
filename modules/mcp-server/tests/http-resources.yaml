@@ -10,7 +10,6 @@ metadata:
     with -32002, maps a thrown code through `catches:`, and advertises the
     resources capability without the prompts one.
 imports:
-  Run: ../../run
   Mcp: ../
   Http: ../../http-server
   HttpClient: ../../http-client
@@ -29,11 +28,11 @@ inputs:
     accept: application/json, text/event-stream
   responseType: text
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readConfig }
 value: { text: "mode=test" }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readForecast }
 inputType:
   kind: Telo.JsonSchema
@@ -41,11 +40,11 @@ inputType:
 value:
   text: !cel "'Sunny in ' + inputs.city"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readFallback }
 value: { text: fallback }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: readLogo }
 value:
   data: !cel "b'hello'"

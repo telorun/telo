@@ -7,7 +7,6 @@ metadata:
 imports:
   SQLite: ../../../
   SqlRepository: ../../../../sql-repository
-  Run: ../../../../run
 targets:
   - !ref appSchema
   - !ref write
@@ -29,7 +28,7 @@ metadata: { name: appSchema }
 connection: !ref db
 tables: [!ref documents]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: write }
 steps:
   - name: insert

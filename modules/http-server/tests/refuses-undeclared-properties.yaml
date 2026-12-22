@@ -8,7 +8,7 @@ metadata:
     behaviour answered 201 while discarding what the client sent — a misspelled
     field is the common case, and it was indistinguishable from success until
     someone read the row back. A schema that leaves the object open still accepts.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -87,7 +87,7 @@ routes:
           application/json:
             body: !cel "result.received"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 inputType:
   kind: Telo.JsonSchema

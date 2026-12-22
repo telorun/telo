@@ -5,11 +5,10 @@
 # and so does the load's analysis before anything runs.
 kind: Telo.Application
 metadata: { name: ScopedKindDocumentApp }
-imports: { Run: ../../../../modules/run }
 targets:
   - !ref probe
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 with:
   - kind: Telo.Definition

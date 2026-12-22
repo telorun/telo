@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: BodyResourcesStartupFamilyApp, version: 1.0.0 }
 imports:
-  Run: ../../../../modules/run
   Config: ../../../../modules/config
   Kinds: ../scope-members/kinds
 targets:
@@ -24,7 +23,7 @@ resources:
     storeRef: { name: nothing }
     keys:
       runs: !cel "string(resources.counters['alpha'].status.runs)"
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: main }
     steps:
       - { name: noop, value: 1 }

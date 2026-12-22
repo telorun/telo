@@ -5,12 +5,11 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./lib
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref verify
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: verify
 steps:

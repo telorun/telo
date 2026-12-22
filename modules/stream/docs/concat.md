@@ -33,7 +33,7 @@ only after everything before it was delivered, and never when a reader stops ear
 | Field | Type | Purpose |
 | --- | --- | --- |
 | `sources` | list, at least one | The producers, in the order their streams are joined. **Required.** |
-| `sources[].invoke` | reference | Any `Telo.Operation` — a `!ref` or an inline declaration — that returns `{ output: <stream> }`. `telo check` verifies that shape against what the source declares it returns — its own `outputType`, its kind's, or the keys of a `Run.Sequence`'s `outputs:` — and reports `REFERENCE_OUTPUT_MISMATCH` at the slot when it cannot be. **Required.** |
+| `sources[].invoke` | reference | Any `Telo.Operation` — a `!ref` or an inline declaration — that returns `{ output: <stream> }`. `telo check` verifies that shape against what the source declares it returns — its own `outputType`, its kind's, or the keys of a `Telo.Sequence`'s `outputs:` — and reports `REFERENCE_OUTPUT_MISMATCH` at the slot when it cannot be. **Required.** |
 | `sources[].inputs` | map, CEL leaves | The source's arguments, evaluated when it is invoked. `telo check` holds them to that source's own `inputType`, so a misspelled argument is an error before it runs. Omitted, the source is called with no arguments. |
 
 ## Inputs / Output

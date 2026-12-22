@@ -6,7 +6,6 @@
 kind: Telo.Application
 metadata: { name: BravePagingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Brave: ..
   WebSearch: ../../web-search
   Http: ../../http-client
@@ -23,7 +22,7 @@ request:
   client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 # Offset 9 reports more results: the engine must still issue no cursor there.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: canned }
 value:
   "0": { items: [a1, a2, a3, a4, a5], more: true }

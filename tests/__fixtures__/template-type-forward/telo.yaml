@@ -8,7 +8,6 @@ metadata:
   description: >-
     Fixture library exporting a callable kind that takes its input type from
     each instance and hands it to the value it composes.
-imports: { Run: ../../../modules/run }
 exports: { kinds: [Shaped] }
 ---
 kind: Telo.Definition
@@ -22,7 +21,7 @@ schema:
   additionalProperties: false
   properties: { model: { x-telo-ref: { kind: Telo.Type, use: schema } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     inputType: !cel "self.model"
     value: !cel "inputs"

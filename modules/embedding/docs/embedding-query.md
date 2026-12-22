@@ -39,7 +39,7 @@ kind: Embedding.Query
 metadata: { name: queryVector }
 model: !ref textEmbedding
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: search }
 steps:
   - name: embedQuery

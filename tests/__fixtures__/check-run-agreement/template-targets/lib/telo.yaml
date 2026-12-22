@@ -2,14 +2,13 @@
 kind: Telo.Library
 metadata: { name: TemplateTargetsLib }
 exports: { kinds: [Starts] }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Starts }
 extends: Telo.Service
 schema: { type: object }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: first }
     steps:
       - { name: noop, value: 1 }

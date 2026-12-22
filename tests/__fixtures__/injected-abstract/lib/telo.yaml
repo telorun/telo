@@ -7,7 +7,6 @@ metadata:
     a slot that requires that same abstract.
 imports:
   Sql: ../../../../modules/sql
-  Run: ../../../../modules/run
 resources:
   connection:
     kind: Sql.Connection
@@ -21,7 +20,7 @@ kind: Sql.Query
 metadata: { name: query }
 connection: !ref connection
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: read }
 steps:
   - name: rows

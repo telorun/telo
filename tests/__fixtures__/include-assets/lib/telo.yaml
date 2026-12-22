@@ -8,12 +8,10 @@ metadata:
     carried the IMPORTER's manifest URL the library would read the consumer's
     directory — silently returning the consumer's file whenever one happens to
     sit at the same relative path.
-imports:
-  Run: ../../../../modules/run
 exports:
   resources: [libTheme]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: libTheme }
 value:
   theme: !include-text assets/lib-theme.txt

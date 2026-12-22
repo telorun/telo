@@ -7,7 +7,6 @@ metadata:
   description: >-
     Fixture library whose kind names a member by the key of a value that has
     none.
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Caller }
@@ -20,5 +19,5 @@ schema:
       type: array
       items: { type: string, x-telo-value-schema-from: { from: /model, member: "0#" } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { called: true } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { called: true } }
 invoke: !ref body

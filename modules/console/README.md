@@ -45,7 +45,7 @@ Reach for the `Console.WriteLine` / `Console.Write` / `Console.ReadLine` **kinds
 ## Example
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: Greeter
 steps:
@@ -61,7 +61,7 @@ steps:
 
 ## Console.WriteLine
 
-Writes `inputs.output` to stdout followed by a newline. Pass `output` via the step's `inputs:` so its CEL (`!cel`, `!interpolate` holes) resolves against the caller's scope (variables, secrets, resource snapshots, and — inside a `Run.Sequence` — `steps.<name>.result`).
+Writes `inputs.output` to stdout followed by a newline. Pass `output` via the step's `inputs:` so its CEL (`!cel`, `!interpolate` holes) resolves against the caller's scope (variables, secrets, resource snapshots, and — inside a `Telo.Sequence` — `steps.<name>.result`).
 
 ```yaml
 - name: Greet
@@ -106,7 +106,7 @@ metadata:
   name: Stdout
 ```
 
-Inside a `Run.Sequence`, wire an upstream stream to the resource's `input`:
+Inside a `Telo.Sequence`, wire an upstream stream to the resource's `input`:
 
 ```yaml
 - name: Print

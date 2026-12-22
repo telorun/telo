@@ -4,7 +4,6 @@
 # consumer.
 kind: Telo.Library
 metadata: { name: StandInIdenticalOwnField }
-imports: { Run: ../../../../../modules/run }
 variables: { word: { type: string } }
 exports: { resources: [thing] }
 ---
@@ -21,7 +20,7 @@ schema:
       items: { type: string }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.tags"
 ---

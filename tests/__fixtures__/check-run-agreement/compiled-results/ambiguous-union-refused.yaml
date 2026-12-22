@@ -2,7 +2,6 @@
 # neither branch's `x`.
 kind: Telo.Application
 metadata: { name: AmbiguousUnion, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - invoke: !ref holder
 ---
@@ -18,7 +17,7 @@ schema:
         - { type: object, properties: { x: { type: boolean } } }
         - { type: object, properties: { x: { type: integer } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: out }
     value: !cel "self.cfg"
 invoke: !ref out

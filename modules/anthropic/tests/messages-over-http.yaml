@@ -20,7 +20,6 @@ metadata:
 
     Offline: a local server scripted by model id.
 imports:
-  Run: ../../run
   Anthropic: ../
   Ai: ../../ai
   Http: ../../http-client
@@ -112,11 +111,11 @@ model: !ref echo
 system:
   - { type: text, text: You are terse., cacheBreakpoint: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: marked }
 value:
   messages:

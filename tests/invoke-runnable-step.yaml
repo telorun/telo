@@ -1,6 +1,6 @@
-# A Run.Sequence step `invoke:` may target a pure Runnable (the schema allows
+# A Telo.Sequence step `invoke:` may target a pure Runnable (the schema allows
 # `telo#Runnable` beside `telo#Invocable`); the runtime dispatches it via run().
-# Also exercises a Run.Sequence as a boot target (run+invoke dual instance).
+# Also exercises a Telo.Sequence as a boot target (run+invoke dual instance).
 kind: Telo.Application
 metadata: { name: InvokeRunnableStep, version: 1.0.0 }
 imports: { Sql: ../modules/sql, SQLite: ../modules/sqlite, Assert: ../modules/assert }

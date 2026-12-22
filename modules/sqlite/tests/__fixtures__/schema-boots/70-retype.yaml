@@ -20,7 +20,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: SCHEMA_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/schema-boots.db }
@@ -75,7 +74,7 @@ version: !cel "module.version"
 ledger: clash
 tables: [!ref clashTableB]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: attemptRetype

@@ -187,7 +187,7 @@ routes:
           properties: { input: { type: array, items: { type: string } } }
           required: [input]
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -206,12 +206,12 @@ routes:
       path: /fixture-bucket/*
       method: PUT
       schema: { body: { x-telo-type: { name: Telo.Stream } } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200 }
   - request: { path: /fixture-bucket/oci/example.test/queue/0.6.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-queue-0.6.0.yaml
     returns:
       - status: 200
@@ -220,7 +220,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/queue-sql/0.6.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-queue-sql-0.6.0.yaml
     returns:
       - status: 200
@@ -229,7 +229,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/queue-pg/0.7.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-queue-pg-0.7.0.yaml
     returns:
       - status: 200
@@ -238,7 +238,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/durable/1.0.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-durable-1.0.0.yaml
     returns:
       - status: 200
@@ -247,7 +247,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/durable-local/1.0.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-durable-local-1.0.0.yaml
     returns:
       - status: 200
@@ -256,7 +256,7 @@ routes:
             body: !cel "result"
   - request: { path: /fixture-bucket/oci/example.test/journal/1.0.0/telo.yaml, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: !include-text __fixtures__/recorded-origin/reexport-journal-1.0.0.yaml
     returns:
       - status: 200

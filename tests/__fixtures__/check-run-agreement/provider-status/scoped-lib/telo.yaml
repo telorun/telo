@@ -12,11 +12,10 @@ metadata:
     library's own check reports.
 imports:
   Status: ../kinds
-  Run: ../../../../../modules/run
 exports:
   resources: [check]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: check
 with:

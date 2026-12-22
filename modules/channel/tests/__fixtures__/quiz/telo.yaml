@@ -8,11 +8,10 @@ metadata:
     a conversation is the only way to reach it.
 imports:
   Console: ../../../../console
-  Run: ../../../../run
 targets:
   - !ref quiz
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: quiz }
 steps:
   - name: name

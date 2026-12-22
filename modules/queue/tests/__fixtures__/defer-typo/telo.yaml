@@ -3,13 +3,13 @@ metadata:
   name: QueueDeferTypo
   version: 1.0.0
   description: A drain whose defer reads a member the handler does not return.
-imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
+imports: { Queue: ../../.., Fixture: ../kinds }
 ---
 kind: Fixture.PlainQueue
 metadata: { name: pages }
 messageType: { kind: Telo.JsonSchema, schema: { type: object } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 outputType:
   kind: Telo.JsonSchema

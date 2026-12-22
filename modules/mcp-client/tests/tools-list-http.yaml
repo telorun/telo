@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: McpClientToolsListHttpTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Mcp: ../../mcp-server
   McpClient: ../
   Http: ../../http-server
@@ -9,7 +8,7 @@ imports:
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: pingImpl }
 value: { pong: true }
 ---

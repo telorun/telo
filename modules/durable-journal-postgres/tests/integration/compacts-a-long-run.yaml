@@ -19,7 +19,6 @@ imports:
   Journal: ../../
   Postgres: ../../../postgres
   Sql: ../../../sql
-  Run: ../../../run
   Assert: ../../../assert
 variables:
   engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
@@ -42,7 +41,7 @@ metadata: { name: journal }
 connection: !ref db
 table: !cel "'telo_durable_compaction_test'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: work }
 outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [done], properties: { done: { type: boolean } } } }
 value: { done: true }

@@ -6,7 +6,6 @@ metadata:
 imports:
   Anthropic: ../../
   Http: ../../../http-client
-  Run: ../../../run
 variables:
   cap:
     env: ANTHROPIC_FIXTURE_CAP
@@ -30,7 +29,7 @@ request: !ref request
 maxTokens: 256
 options: !cel "{'maxTokens': variables.cap}"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: nothing

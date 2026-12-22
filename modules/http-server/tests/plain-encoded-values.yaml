@@ -8,7 +8,7 @@ metadata:
     duration as seconds, bytes as base64url — with no response schema to say so.
     Inbound, a body field declared `Telo.Timestamp` arrives in CEL as a
     timestamp, and text its encoding does not read is a 400.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -18,7 +18,7 @@ metadata: { name: api }
 routes:
   - request: { path: /values, method: GET }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         at: !cel "timestamp('2026-01-15T09:30:00+02:00')"
         took: !cel "duration('1h30m')"
@@ -39,7 +39,7 @@ routes:
           type: object
           properties: { at: { x-telo-type: Telo.Timestamp } }
           required: [at]
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - status: 200
         content:

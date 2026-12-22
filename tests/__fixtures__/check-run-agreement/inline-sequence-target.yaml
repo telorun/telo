@@ -6,19 +6,18 @@ metadata:
   name: InlineSequenceTarget
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Assert: ../../../modules/assert
 targets:
   - !ref seq
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seq }
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: expected }
     value: 1
 targets:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     steps:
       - name: ran
         inputs:
@@ -27,4 +26,4 @@ targets:
         invoke: { kind: Assert.Equals }
 steps:
   - name: done
-    invoke: { kind: Run.Value, value: true }
+    invoke: { kind: Telo.Value, value: true }

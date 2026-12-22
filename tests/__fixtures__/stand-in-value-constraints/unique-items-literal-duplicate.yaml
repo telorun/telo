@@ -3,14 +3,12 @@
 kind: Telo.Application
 metadata:
   name: UniqueItemsLiteralDuplicate
-imports:
-  Run: ../../../modules/run
 variables:
   word: { env: STAND_IN_WORD, type: string, default: abc }
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -23,7 +21,7 @@ steps:
         - same
         - same
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

@@ -10,7 +10,6 @@ metadata:
     which instance of it answered a call.
 lifecycle: shared
 imports:
-  Run: ../../../../modules/run
   Counter: ../counter
 exports:
   resources: [read]
@@ -19,7 +18,7 @@ kind: Counter.Ordinal
 metadata:
   name: ordinal
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: read
 steps:

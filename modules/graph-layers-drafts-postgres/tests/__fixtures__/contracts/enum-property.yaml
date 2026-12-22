@@ -6,7 +6,6 @@ imports:
   Postgres: ../../../../postgres
   Graph: ../../../../graph
   Layers: ../../..
-  Run: ../../../../run
 targets:
   - !ref probe
 ---
@@ -59,7 +58,7 @@ nodes: [!ref person]
 layers: !ref graphLayers
 drafts: !ref graphDrafts
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 steps:
   - name: call

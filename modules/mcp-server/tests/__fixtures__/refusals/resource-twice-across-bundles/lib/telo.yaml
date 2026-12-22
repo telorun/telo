@@ -7,11 +7,10 @@ metadata:
   description: Test fixture exporting an HTTP endpoint whose two resources bundles share an entry.
 imports:
   Mcp: ../../../../../
-  Run: ../../../../../../run
 exports:
   resources: [server]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 value:
   text: ok

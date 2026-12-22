@@ -19,13 +19,13 @@ metadata:
 imports:
   Run: ${RUN}
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: seq
 steps:
   - name: first
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       value: ${value}
 `;
 }

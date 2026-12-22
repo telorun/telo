@@ -7,11 +7,10 @@ metadata:
   version: 1.0.0
 imports:
   Lib: ./lib
-  Run: ../../../../modules/run
 targets:
   - !ref go
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: priced
 inputType:
@@ -25,7 +24,7 @@ steps:
   - name: echo
     value: !cel "inputs.text"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: go
 steps:

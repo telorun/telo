@@ -18,9 +18,9 @@ importer's transaction without the library naming a transaction it cannot see:
 kind: Sql.Transaction
 metadata: { name: accountTx }
 connection: !ref appDb
-steps: !ref accountWrites      # a Run.Sequence, or any Telo.Executable
+steps: !ref accountWrites      # a Telo.Sequence, or any Telo.Executable
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: accountWrites }
 steps:
   - name: insert

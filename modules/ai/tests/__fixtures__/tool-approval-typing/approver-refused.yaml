@@ -9,7 +9,6 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 variables:
   reviewerName:
     env: REVIEWER_NAME
@@ -19,7 +18,7 @@ variables:
 kind: AiEcho.EchoModel
 metadata: { name: echo }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: reviewer }
 inputType:
   kind: Telo.JsonSchema

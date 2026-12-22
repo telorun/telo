@@ -12,7 +12,6 @@ imports:
   Graph: ../../../../graph
   GraphLayers: ../../../../graph-layers
   Layers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: REVISIONED_STORAGE_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/revisioned-storage-boots.db }
@@ -94,7 +93,7 @@ layers: !ref graphLayers
 changesets: !ref graphChangesets
 changesetBases: !ref graphChangesetBases
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertNothingTombstoned

@@ -9,7 +9,7 @@ metadata:
     carries a `source` field naming the rung that produced it, so a precedence
     mistake shows up as a wrong string rather than as a coincidentally equal
     status code.
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -44,7 +44,7 @@ steps:
 # checks this slot against `outputType`, and both a literal string and a string-typed
 # expression at a boolean field are what it rejects. A `dyn` value's type is unknown
 # statically, so what it EVALUATES to is the runtime failure under test.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: producesInvalidOutput }
 outputType:
   kind: Telo.JsonSchema
@@ -55,7 +55,7 @@ value:
 # Requires an integer it is handed a non-numeric string for, so the kernel's
 # ambient ERR_INPUT_INVALID is raised — named by no entry at any rung, which is
 # how the last-resort 500 problem is reached.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: requiresIntegerInput }
 inputType:
   kind: Telo.JsonSchema

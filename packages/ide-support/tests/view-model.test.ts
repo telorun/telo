@@ -77,7 +77,7 @@ describe("buildViewModel configurations", () => {
     const picked = await dialect({ "variables.dialect": "memory" });
     const box = (m: typeof byDefault) => m.moduleGraph!.nodes.find((n) => n.name === "db")!;
     expect(box(picked).id).toBe(box(byDefault).id);
-    expect([box(byDefault).kind, box(picked).kind]).toEqual(["SQLite.Connection", "Run.Value"]);
+    expect([box(byDefault).kind, box(picked).kind]).toEqual(["SQLite.Connection", "Telo.Value"]);
     expect(box(picked).choice?.selected).toBe("memory");
   });
 });

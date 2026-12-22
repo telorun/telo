@@ -50,7 +50,6 @@ metadata:
 
     NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
 imports:
-  Run: ../../../run
   Pg:
     source: ../../../postgres/tests/__fixtures__/container
     variables: { engineUrl: !cel "variables.engineUrl" }
@@ -503,7 +502,7 @@ inputs:
 # What a drain has gathered so far: the keys, the rows read sequentially over
 # every page and both tables, and whether every page after the first fetched no
 # more than the first did, on each table.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: tallied }
 inputType:
   kind: Telo.JsonSchema

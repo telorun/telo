@@ -158,7 +158,7 @@ routes:
           properties: { input: { type: array, items: { type: string } } }
           required: [input]
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:
@@ -182,7 +182,7 @@ routes:
       path: /fixture-bucket/*
       method: PUT
       schema: { body: { x-telo-type: { name: Telo.Stream } } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200 }
 ---

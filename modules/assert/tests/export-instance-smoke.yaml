@@ -6,12 +6,12 @@ metadata:
     Verifies `std/assert` exports the config-free assertions (`equals`,
     `matches`, `contains`) as ready-made singletons, referenced with
     `!ref Assert.<name>` — no locally declared instance. Crucially this
-    exercises the cross-module ref inside a `Run.Sequence` step, whose
+    exercises the cross-module ref inside a `Telo.Sequence` step, whose
     `steps` are an `x-telo-scope`: resolution goes through the scope handle
     at runtime (not Phase 5 injection), so it confirms the scope path routes
     a non-`Self` alias into the import's exported instances. A failing
     assertion would throw and fail the test.
-imports: { Assert: ../, Run: ../../run }
+imports: { Assert: ../ }
 targets:
   - !ref check
 ---

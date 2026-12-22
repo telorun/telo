@@ -757,3 +757,40 @@ steps:
         apiKeyIsRelation: true
         kvIsRelation: true
     invoke: { kind: Assert.Equals }
+  # A role is the end of every chain, not a contract with backends to choose
+  # from: a kind extending one stays a hit of its own, with its module's version,
+  # and its hit does not name the role twice.
+  - name: seedRoleModule
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version)
+        VALUES (9829, 'oci://cfd.test/p/role-ping', 'oci', '1.0.0')
+        ON CONFLICT DO NOTHING
+  - name: seedRoleVersion
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions
+          (module_id, version, digest, module_name, description, manifest_key, root_kind, deprecated_reason)
+        VALUES (9829, '1.0.0', 'sha256:test', 'RolePing', 'Answers a probe.', 'test', 'Library', '')
+        ON CONFLICT DO NOTHING
+  - name: seedRoleKinds
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds
+          (module_id, version, name, role, abstract, exported, description,
+           categories, category_labels, extends_kind, extends_ref, runtimes, portable,
+           deprecated_reason, replaced_by_kind, replaced_by_ref)
+        VALUES (9801, '1.0.0', 'Operation', 'Telo.Operation', TRUE, TRUE, 'Work called with inputs, the cfdrole role.', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, FALSE, DEFAULT, DEFAULT, DEFAULT),
+               (9829, '1.0.0', 'Ping', 'Telo.Operation', FALSE, TRUE, 'Answers a cfdrole probe.', DEFAULT, DEFAULT, 'Operation', 'oci://cfd.test/p/telo', ARRAY['nodejs']::text[], FALSE, DEFAULT, DEFAULT, DEFAULT)
+        ON CONFLICT DO NOTHING
+  - name: roleSearch
+    invoke: !ref Search.searchResources
+    inputs: { q: cfdrole, category: "", runtime: "", fold: true }
+  - name: assertRoleNotFolded
+    inputs:
+      actual: !cel "Self.shape(steps.roleSearch.result.modules)"
+      expected: ["RolePing.Ping []", "Telo.Operation []"]
+    invoke: { kind: Assert.Equals }

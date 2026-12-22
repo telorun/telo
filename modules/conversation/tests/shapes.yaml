@@ -2,31 +2,31 @@
 # inputType is the shape is validated against it.
 kind: Telo.Application
 metadata: { name: ConversationShapesTest, version: 1.0.0 }
-imports: { Conversation: .., Run: ../../run, Assert: ../../assert }
+imports: { Conversation: .., Assert: ../../assert }
 targets:
   - !ref accepts
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkSpec }
 inputType: !ref Conversation.Spec
 value: true
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkEvent }
 inputType: !ref Conversation.Event
 value: true
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkEntry }
 inputType: !ref Conversation.Entry
 value: true
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkTurn }
 inputType: !ref Conversation.TurnRequest
 value: true
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkSummary }
 inputType: !ref Conversation.ConversationSummary
 value: true

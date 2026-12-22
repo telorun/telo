@@ -72,6 +72,7 @@ Both are queued for the crawler's workers and read back when done.
 | `GET /previews/{preview}` | `200` the preview: `state`, its times, `result` once completed, `failure` with its message |
 | `GET /sites/{name}/previews/latest` | `200` the site's newest preview; `404 ERR_CRAWL_PREVIEW_NOT_FOUND` before the first |
 | `POST /proposals` `{ proposer, site, instructions, handlers, samples?, maxMarkupLength?, repairs? }` | `202 { proposal }`; the body is a `Crawl.ProposalInput` without `actor` — who asks is the request's principal |
+| `POST /sites/{name}/proposals` `{ proposer, instructions }` | `202 { proposal }` — a proposal for a saved site: its latest revision gives the start addresses, hosts, page limit, pacing, schedule, sign-in, client, link filter and review threshold, and every handler of the crawler is allowed; `404 ERR_CRAWL_REVISION_NOT_FOUND` for a site with no saved revision |
 | `GET /proposals?site&proposal.in&limit&cursor` | the proposals, newest first, `site` optional |
 | `GET /proposals/{proposal}` | `200` the proposal: `state`, the draft `revision` it saved, `review`, the pages it was verified on, `failure` with its message |
 

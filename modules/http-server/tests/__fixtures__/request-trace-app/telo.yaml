@@ -6,7 +6,7 @@ metadata:
     Test fixture: a server with a guarded mount (`/api`, which refuses a request
     without `Bearer good`) and an unguarded one (`/probes`), exporting every span
     to the OTLP/JSON collector at OTLP_ENDPOINT.
-imports: { Http: ../../../, Run: ../../../../run, Otlp: ../../../../otlp }
+imports: { Http: ../../../, Otlp: ../../../../otlp }
 ports: { http: { env: PORT, default: 0, protocol: http } }
 variables: { otlpEndpoint: { env: OTLP_ENDPOINT, type: string } }
 tracing:
@@ -22,7 +22,7 @@ metadata: { name: api }
 routes:
   - request: { path: /items, method: GET }
     handler:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: items, value: [] }
     returns:
@@ -33,7 +33,7 @@ metadata: { name: probes }
 routes:
   - request: { path: /ready, method: GET }
     handler:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: ready, value: true }
     returns:
@@ -48,7 +48,7 @@ mounts:
     mount: !ref api
     guard:
       invoke:
-        kind: Run.Sequence
+        kind: Telo.Sequence
         inputType:
           kind: Telo.JsonSchema
           schema:

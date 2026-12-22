@@ -194,7 +194,7 @@ describe("StartupProfiler", () => {
     });
     // A kernel that reports no memory leaves the row without memory fields.
     profiler.recordResourceCreate({
-      resource: { id: "quiet", kind: "Run.Value", name: "v" },
+      resource: { id: "quiet", kind: "Telo.Value", name: "v" },
       startedAtMs: 30,
       durationMs: 1,
       outcome: "created",

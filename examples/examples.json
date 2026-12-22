@@ -22,7 +22,7 @@
       "id": "background-work",
       "title": "Background work",
       "description": "Work that happens without a request: queues, schedules, leases and durable workflows, each with a page to watch it.",
-      "examples": ["job-queue", "nightly-report", "exclusive-worker", "approval-workflow"]
+      "examples": ["job-queue", "nightly-report", "exclusive-worker", "approval-workflow", "collect-web-data"]
     },
     {
       "id": "integrations",

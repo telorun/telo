@@ -22,7 +22,6 @@ metadata:
     Offline: a local server answers every call with the request it received,
     encoded as the model's own answer text.
 imports:
-  Run: ../../run
   OpenAI: ../
   Http: ../../http-client
   Server: ../../http-server
@@ -52,7 +51,7 @@ metadata: { name: failedRun }
 model: gpt-failed-run
 request: !ref echoRequest
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

@@ -8,7 +8,6 @@ metadata:
 imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
-  Run: ../../../../run
 exports:
   resources: [callWithoutSessionId]
 ---
@@ -20,7 +19,7 @@ failOn:
   code: ERR_MODEL_REACHED
   reason: the model received a request
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: recorder }
 inputType:
   kind: Telo.JsonSchema
@@ -70,7 +69,7 @@ toolProviders:
   - provider: !ref turnTools
   - provider: !ref sessionTools
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: callWithoutSessionId }
 steps:
   - name: call

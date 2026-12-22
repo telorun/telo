@@ -8,7 +8,6 @@ metadata:
   version: 1.0.0
 imports:
   Kinds: ./kinds
-  Run: ../../../../modules/run
 targets:
   - !ref calls
 ---
@@ -30,7 +29,7 @@ metadata:
 readers:
   - !ref plainReader
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: calls
 steps:

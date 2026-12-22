@@ -9,8 +9,6 @@ metadata:
   description: >-
     Fixture library whose shape rule calls one of its own functions, which no
     validation can reach.
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [priced]
 ---
@@ -36,7 +34,7 @@ returns:
   schema: { type: boolean }
 body: !cel "amount > 0"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: priced
 inputType: !ref Money

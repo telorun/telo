@@ -1,10 +1,10 @@
 kind: Telo.Application
 metadata: { name: UnknownEventType, version: 1.0.0 }
-imports: { Conversation: ../../.., Run: ../../../../run }
+imports: { Conversation: ../../.. }
 targets:
   - !ref refused
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: checkEvent }
 inputType: !ref Conversation.Event
 value: true

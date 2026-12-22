@@ -7,7 +7,6 @@ metadata:
     from the derived one, and supplied whole to the library — which then reads
     nothing from its own derived names.
 imports:
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
   Fx: ../types
   Orders:
@@ -23,7 +22,7 @@ needs:
 targets:
   - !ref verify
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: verify }
 steps:
   - name: describe

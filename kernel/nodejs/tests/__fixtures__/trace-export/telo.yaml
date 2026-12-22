@@ -4,8 +4,6 @@ kind: Telo.Application
 metadata:
   name: TraceExportApp
   version: 1.0.0
-imports:
-  Run: ../../../../../modules/run
 variables:
   exportSpans:
     env: EXPORT_SPANS
@@ -24,7 +22,7 @@ tracing:
 ---
 # One turn: a call whose contract marks span attributes, then a call that is
 # refused and caught.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: turn
 inputType:
@@ -60,7 +58,7 @@ schema:
   properties:
     id: { type: string, x-telo-span-attribute: app.step.id }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: measure
 inputType:
@@ -88,7 +86,7 @@ outputType:
 value:
   length: !cel "size(inputs.note)"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: refuse
 steps:

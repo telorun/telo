@@ -59,7 +59,6 @@ kind: Telo.Application
 metadata: { name: form-stamper, version: 1.0.0 }
 imports:
   Pdf: oci://ghcr.io/telorun/pdf@0.4.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref StampForm ]
 ---
 kind: Pdf.Rasterizer
@@ -71,7 +70,7 @@ metadata: { name: AddFields }
 ---
 # Render page 1, then place a text field using coordinates measured on the
 # image — the render's scale is wired through, so the two can't drift.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: StampForm }
 inputs:
   document: {}                  # the PDF's bytes

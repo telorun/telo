@@ -1,0 +1,123 @@
+# The websites the example's tests crawl: small copies of the pages it reads,
+# with the same markup.
+kind: Telo.Library
+metadata:
+  name: StandInSites
+  version: 1.0.0
+  description: >-
+    Test fixture: a book catalogue, a quote list, a paged table of team
+    statistics, a report with linked files and the robots.txt that refuses two
+    of its pages.
+imports: { Http: ../../../../../modules/http-server }
+exports: { resources: [pages] }
+---
+kind: Http.Api
+metadata: { name: pages }
+routes:
+  - request: { path: /robots.txt, method: GET }
+    returns:
+      - status: 200
+        content: { text/plain: { body: "User-agent: *\nDisallow: /lessons/\nDisallow: /faq/\n" } }
+
+  # The quote list, at the root as the real one is.
+  - request: { path: /, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body>
+              <div class="quote"><span class="text">First.</span><small class="author">Ada</small>
+              <a class="tag">one</a><a class="tag">two</a></div>
+              <div class="quote"><span class="text">Second.</span><small class="author">Alan</small></div>
+              <a href="/login">Login</a><a href="/page/2/">Next</a>
+              </body></html>
+  - request: { path: /page/2/, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body>
+              <div class="quote"><span class="text">Third.</span><small class="author">Grace</small>
+              <a class="tag">three</a></div>
+              </body></html>
+
+  - request: { path: /login, method: GET }
+    returns:
+      - { status: 200, content: { text/html: { body: "<html><body><form></form></body></html>" } } }
+
+  - request: { path: /books/, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body>
+              <a href="catalogue/category/all/index.html">All</a>
+              <a href="catalogue/one/index.html">One</a>
+              <a href="catalogue/two/index.html">Two</a>
+              </body></html>
+  - request: { path: /books/catalogue/one/index.html, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body><article class="product_page"><div class="product_main">
+              <h1>One</h1><p class="price_color">£10.00</p><p class="availability">In stock</p>
+              <p class="star-rating Three"></p></div>
+              <table><tr><th>UPC</th><td>upc-one</td></tr></table></article></body></html>
+  - request: { path: /books/catalogue/two/index.html, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body><article class="product_page"><div class="product_main">
+              <h1>Two</h1><p class="price_color">£20.00</p><p class="availability">In stock</p>
+              <p class="star-rating Five"></p></div>
+              <table><tr><th>UPC</th><td>upc-two</td></tr></table></article></body></html>
+
+  - request:
+      path: /pages/forms/
+      method: GET
+      schema: { query: { type: object, properties: { page_num: { type: integer }, per_page: { type: integer } } } }
+    returns:
+      - status: 200
+        when: !cel "'page_num' in request.query"
+        content:
+          text/html:
+            body: >-
+              <html><body><table><tr class="team"><td class="name">Owls</td><td class="year">1991</td>
+              <td class="wins">30</td><td class="losses">40</td></tr></table></body></html>
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body><table>
+              <tr class="team"><td class="name">Bears</td><td class="year">1990</td>
+              <td class="wins">44</td><td class="losses">24</td></tr>
+              <tr class="team"><td class="name">Hawks</td><td class="year">1990</td>
+              <td class="wins">31</td><td class="losses">30</td></tr>
+              </table>
+              <a href="/pages/forms/?page_num=2">2</a><a href="/pages/forms/?per_page=50">50</a>
+              <a href="/faq/">FAQ</a><a href="/lessons/">Lessons</a>
+              </body></html>
+
+  - request: { path: /report/, method: GET }
+    returns:
+      - status: 200
+        content:
+          text/html:
+            body: >-
+              <html><body><h1>Report</h1><a href="report.pdf">PDF</a><a href="report.txt">TEXT</a>
+              <a href="/elsewhere">Elsewhere</a></body></html>
+  - request: { path: /report/report.pdf, method: GET }
+    returns:
+      - status: 200
+        content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+  - request: { path: /report/report.txt, method: GET }
+    returns:
+      - status: 200
+        content: { text/plain: { body: "The report.\n" } }

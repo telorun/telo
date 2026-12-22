@@ -14,7 +14,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
-  Run: ../../../../run
 variables:
   dbFile: { env: REVISIONED_STORAGE_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/revisioned-storage-boots.db }
 targets:
@@ -134,7 +133,7 @@ connection: !ref db
 ---
 # What that release's store left after one write outside a draft: the layer at
 # revision 1, the changeset that is that revision, and the row it published.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seed }
 steps:
   - name: layer

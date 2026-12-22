@@ -4,7 +4,7 @@ import { detectContext, lookupRefConstraints, navigateSchema } from "../src/comp
 /** A schema that mimics the shape of an `x-telo-ref` slot: the property
  *  itself has no `properties` of its own — the object form lives inside an
  *  `anyOf` branch. Without anyOf peeling, completion at the slot returns
- *  nothing. Mirrors `Http.Api.routes[].handler` / `Run.Sequence.steps[].invoke`. */
+ *  nothing. Mirrors `Http.Api.routes[].handler` / `Telo.Sequence.steps[].invoke`. */
 const refSlotParent = {
   type: "object",
   properties: {
@@ -141,7 +141,7 @@ describe("lookupRefConstraints", () => {
 describe("detectContext — indented kind", () => {
   it("returns kind ctx with docKind+yamlPath for indented kind lines", () => {
     const text = [
-      "kind: Run.Sequence",
+      "kind: Telo.Sequence",
       "metadata:",
       "  name: Foo",
       "steps:",
@@ -156,7 +156,7 @@ describe("detectContext — indented kind", () => {
     expect(ctx).toBeDefined();
     expect(ctx!.type).toBe("kind");
     if (ctx!.type === "kind") {
-      expect(ctx.docKind).toBe("Run.Sequence");
+      expect(ctx.docKind).toBe("Telo.Sequence");
       expect(ctx.yamlPath).toEqual(["steps", "invoke"]);
     }
   });

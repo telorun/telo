@@ -25,7 +25,6 @@ metadata:
     Offline: a local server scripted by model id, and under a second mount one
     that answers with the request body it received as the answer text.
 imports:
-  Run: ../../run
   OpenAI: ../
   Ai: ../../ai
   Http: ../../http-client
@@ -131,11 +130,11 @@ model: !ref echoResponses
 system:
   - { type: text, text: You are terse., cacheBreakpoint: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: marked }
 value:
   messages:

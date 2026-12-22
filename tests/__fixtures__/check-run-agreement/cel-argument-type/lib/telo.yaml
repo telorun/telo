@@ -4,12 +4,10 @@
 kind: Telo.Library
 metadata:
   name: CelArgumentType
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [call]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: call
 steps:
@@ -18,7 +16,7 @@ steps:
     inputs:
       count: !cel "'abc'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

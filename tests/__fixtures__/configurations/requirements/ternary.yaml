@@ -4,7 +4,6 @@ kind: Telo.Application
 metadata:
   name: TernaryBinding
 imports:
-  Run: ../../../../modules/run
   Lib:
     source: ./keyed-lib
     secrets:
@@ -15,7 +14,7 @@ secrets:
   aKey: { env: A_KEY, type: string }
   bKey: { env: B_KEY, type: string }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: chosen }
 value: !if
   if: !cel "variables.p == 'a'"

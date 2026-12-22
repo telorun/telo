@@ -5,13 +5,12 @@ metadata:
   description: Boot 0 — start from no database, so the ledger read later is this run's own.
 imports:
   Fs: ../../../../fs
-  Run: ../../../../run
 variables:
   dbFile: { env: DRAFTED_STORAGE_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/drafted-storage-boots.db }
 targets:
   - !ref reset
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: reset }
 steps:
   - name: removeStaleDatabase

@@ -82,7 +82,7 @@ describe("telo describe", () => {
       binding: { env: "WEBHOOK_TOKEN" },
       type: "string",
       required: false,
-      readBy: [{ resource: "OrderWebhook\u0000Run.Sequence\u0000handleDelivery", path: "steps[0].if" }],
+      readBy: [{ resource: "OrderWebhook\u0000Telo.Sequence\u0000handleDelivery", path: "steps[0].if" }],
     });
     expect(outline.entryPoints.find((e: any) => e.handlerName === "shipPending").match).toEqual({
       every: { tag: "cel", source: "duration(variables.sweepEvery)", type: "google.protobuf.Duration" },

@@ -6,14 +6,13 @@ metadata:
   version: 1.0.0
 imports:
   WebSearch: ../..
-  Run: ../../../run
 resources:
   engine: { kind: WebSearch.Engine }
 exports:
   resources:
     - firstPage
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: firstPage }
 inputType:
   kind: Telo.JsonSchema

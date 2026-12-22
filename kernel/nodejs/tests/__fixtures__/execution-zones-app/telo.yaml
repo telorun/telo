@@ -1,4 +1,4 @@
-# Every body goes through a Run.Sequence rather than naming the requirer
+# Every body goes through a Telo.Sequence rather than naming the requirer
 # directly. That is not incidental: a `steps: !ref <requirer>` wiring is an
 # init-order cycle, because both the body slot and the requirer's own zone-
 # bearing ref are Phase-5 injection sites, while a step's `invoke:` resolves at
@@ -9,7 +9,6 @@ metadata:
   version: 1.0.0
 imports:
   Zone: ../execution-zones/telo.yaml
-  Run: ../../../../../modules/run
 ---
 kind: Zone.Session
 metadata:
@@ -28,7 +27,7 @@ metadata:
 session: !ref sessionA
 steps: !ref bodyA
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: bodyA
 steps:
@@ -46,7 +45,7 @@ metadata:
 session: !ref sessionB
 steps: !ref bodyB
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: bodyB
 steps:
@@ -107,7 +106,7 @@ metadata:
 session: !ref sessionB
 steps: !ref crossBody
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: crossBody
 steps:
@@ -127,7 +126,7 @@ metadata:
 session: !ref sessionA
 steps: !ref rootBodyA
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: rootBodyA
 steps:
@@ -144,7 +143,7 @@ metadata:
 session: !ref sessionB
 steps: !ref rootCrossBody
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: rootCrossBody
 steps:

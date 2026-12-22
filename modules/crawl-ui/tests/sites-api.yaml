@@ -187,6 +187,14 @@ steps:
         instructions: Articles only.
         handlers: [article]
         actor: { kind: user, id: mallory }
+  # The saved site and every handler are filled in, so only the proposer is wrong.
+  - name: proposedForSite
+    invoke: !ref call
+    inputs:
+      url: /sites/blog/proposals
+      method: POST
+      headers: { content-type: application/json }
+      body: { proposer: ai, instructions: Articles only. }
   - { name: noSite, invoke: !ref call, inputs: { url: /runs } }
   - { name: handlers, invoke: !ref call, inputs: { url: /handlers } }
   - { name: chosenHandlers, invoke: !ref call, inputs: { url: "/handlers?key.in=nope" } }
@@ -227,6 +235,7 @@ steps:
         revisions: !cel "[steps.revisions.result.body.total, steps.revisions.result.body.rows.map(r, [r.site, r.revision, r.savedBy]), steps.revisions.result.body.next != null]"
         chosenRevisions: !cel "[steps.chosenRevisions.result.body.total, steps.chosenRevisions.result.body.rows.map(r, r.revision), steps.chosenRevisions.result.body.next]"
         proposedWithActor: !cel "[steps.proposedWithActor.result.status, steps.proposedWithActor.result.body.code, steps.proposedWithActor.result.body.data.issues.map(i, [i.pointer, i.keyword, i.params])]"
+        proposedForSite: !cel "[steps.proposedForSite.result.status, steps.proposedForSite.result.body.code, steps.proposedForSite.result.body.data.issues.map(i, i.pointer)]"
         noSite: !cel "[steps.noSite.result.status, steps.noSite.result.body.code, steps.noSite.result.body.data.issues.map(i, [i.pointer, i.keyword])]"
         handlers: !cel "[steps.handlers.result.body, steps.chosenHandlers.result.body, steps.credentials.result.body]"
         json: !cel "[steps.parsed.result.body, steps.unparsed.result.status, steps.unparsed.result.body.data.issues, steps.formatted.result.body.text]"
@@ -259,6 +268,7 @@ steps:
         revisions: [4, [[blog, 4, { kind: system, id: ui }]], true]
         chosenRevisions: [1, [2], null]
         proposedWithActor: [400, ERR_INPUT_INVALID, [[/body/actor, additionalProperties, { additionalProperty: actor }]]]
+        proposedForSite: [400, ERR_CRAWL_SITE_INVALID, [/body/proposer]]
         noSite: [400, ERR_INPUT_INVALID, [[/query/site, required]]]
         handlers:
           - rows: [{ key: article, record: { type: object, required: [title], properties: { title: { type: string } } } }]

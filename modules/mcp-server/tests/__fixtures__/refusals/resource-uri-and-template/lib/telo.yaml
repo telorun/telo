@@ -7,11 +7,10 @@ metadata:
   description: Test fixture exporting a resource entry declaring both a URI and a template.
 imports:
   Mcp: ../../../../../
-  Run: ../../../../../../run
 exports:
   resources: [First]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 value:
   text: ok

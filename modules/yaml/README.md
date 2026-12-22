@@ -22,10 +22,9 @@ kind: Telo.Application
 metadata: { name: parse-demo }
 imports:
   Yaml: oci://ghcr.io/telorun/yaml@0.6.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref ParseExample ]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: ParseExample }
 steps:
   - name: parse

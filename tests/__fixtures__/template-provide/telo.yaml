@@ -8,7 +8,6 @@ metadata:
   description: >-
     Fixture library exporting value sources composed from other value sources
     and from callable values.
-imports: { Run: ../../../modules/run }
 exports: { kinds: [Greeting, Shouted, ShoutedWithInputs, Read] }
 ---
 kind: Telo.Definition
@@ -19,7 +18,7 @@ extends: Telo.Provider
 schema: { type: object, required: [who], properties: { who: { type: string } } }
 outputType: { type: object, required: [greeting], properties: { greeting: { type: string } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: text }
     value:
       greeting: !cel "'hello ' + self.who"

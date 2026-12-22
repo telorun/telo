@@ -4,11 +4,10 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # Handler's resolved throw union is {FOO} (via `throw:` step literal code). A
 # catches: entry referencing 'BOGUS' is not in that union → UNDECLARED_THROW_CODE.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: alwaysThrowsFoo
 steps:

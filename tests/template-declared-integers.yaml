@@ -8,7 +8,7 @@ metadata:
     the consumer wrote, and in a choice decided over a declaration the consumer
     references. A bare `self.<path>` forward still hands the controller the
     value as written.
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref test
 ---
@@ -60,7 +60,7 @@ metadata: { name: Endpoint }
 extends: Telo.Operation
 schema: { type: object, properties: { port: { type: integer } } }
 resources:
-  - { kind: Run.Value, metadata: { name: value }, value: ok }
+  - { kind: Telo.Value, metadata: { name: value }, value: ok }
 invoke: !ref value
 ---
 kind: Self.Endpoint
@@ -74,7 +74,7 @@ schema:
   type: object
   properties: { target: { x-telo-ref: { kind: Self.Endpoint, use: dependency } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: value }
     value: !if
       if: !cel "self.target.port * 2 == 160"

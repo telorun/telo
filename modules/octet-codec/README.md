@@ -23,7 +23,6 @@ metadata: { name: octet-uploads, version: 1.0.0 }
 imports:
   Octet: oci://ghcr.io/telorun/octet-codec@0.6.0
   Stream: oci://ghcr.io/telorun/stream@0.5.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref Collect ]
 ---
 kind: Stream.Of
@@ -32,7 +31,7 @@ metadata: { name: Chunks }
 kind: Octet.Decoder
 metadata: { name: ReadBytes }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Collect }
 steps:
   - name: source

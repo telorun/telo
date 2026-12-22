@@ -485,10 +485,10 @@ schema:
   additionalProperties: false
   required: [url, mediaType, size, fileName, lastModified, referrer, link, firstSeenAt, lastSeenAt, lastRun, changedAt, goneAt]
   properties:
-    url: { type: string, description: The file's address after redirects. }
-    mediaType: { type: string, description: "Its media type as its first 4 KiB prove it, else as the server declared it (`application/pdf`)." }
-    size: { type: [integer, "null"], description: "Its length in bytes, from `Content-Length` or a body that ended within 4 KiB; null when unknown." }
-    fileName: { type: [string, "null"], description: "The file name its `Content-Disposition` gives; null when none." }
+    url: { title: Address, type: string, description: The file's address after redirects. }
+    mediaType: { title: Media type, type: string, description: "Its media type as its first 4 KiB prove it, else as the server declared it (`application/pdf`)." }
+    size: { title: Size in bytes, type: [integer, "null"], description: "Its length in bytes, from `Content-Length` or a body that ended within 4 KiB; null when unknown." }
+    fileName: { title: File name, type: [string, "null"], description: "The file name its `Content-Disposition` gives; null when none." }
     lastModified:
       description: "When the server says it last changed (`Last-Modified`); null when it says nothing."
       anyOf:
@@ -500,11 +500,12 @@ schema:
       anyOf:
         - { $ref: "telo://Self/Link" }
         - { type: "null" }
-    firstSeenAt: { x-telo-type: Telo.Timestamp, description: When a run first found it. }
-    lastSeenAt: { x-telo-type: Telo.Timestamp, description: When a run last found it. }
+    firstSeenAt: { title: First seen, x-telo-type: Telo.Timestamp, description: When a run first found it. }
+    lastSeenAt: { title: Last seen, x-telo-type: Telo.Timestamp, description: When a run last found it. }
     lastRun: { type: string, description: The run that last found it. }
-    changedAt: { x-telo-type: Telo.Timestamp, description: "When it was first found, or last found with another ETag, `Last-Modified` or size." }
+    changedAt: { title: Changed, x-telo-type: Telo.Timestamp, description: "When it was first found, or last found with another ETag, `Last-Modified` or size." }
     goneAt:
+      title: Gone since
       description: When it first answered 404 or 410 since it last answered; null while it answers.
       anyOf:
         - { x-telo-type: Telo.Timestamp }
@@ -562,15 +563,18 @@ schema:
   additionalProperties: false
   properties:
     urls:
-      description: Pages fetched first, at depth 0.
+      title: Start addresses
+      description: "Full addresses fetched first, such as https://acme.example/news/."
       type: array
       items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
     sitemaps:
-      description: Sitemaps or sitemap indexes whose in-scope entries are crawled at depth 0.
+      title: Sitemaps
+      description: "Sitemap files whose pages are fetched too, such as https://acme.example/sitemap.xml."
       type: array
       items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
     sitemapsFromRobots:
-      description: Also read the sitemaps the seed hosts' robots.txt lists.
+      title: Read sitemaps from robots.txt
+      description: "Also fetch the pages of the sitemaps the site's robots.txt lists."
       type: boolean
 ---
 kind: Telo.JsonSchema
@@ -582,15 +586,18 @@ schema:
   additionalProperties: false
   properties:
     hosts:
-      description: Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers every subdomain. Omitted, the hosts of the seeds.
+      title: Allowed hosts
+      description: "Such as acme.example, or *.acme.example for every subdomain. Empty: the hosts of the start addresses."
       type: array
       items: { type: string, minLength: 1 }
     include:
-      description: RE2 patterns over the URL's text; when present, a URL must match one.
+      title: Only addresses matching
+      description: "Regular expressions, such as /news/. When any is given, an address must match one."
       type: array
       items: { type: string, format: regex }
     exclude:
-      description: RE2 patterns over the URL's text; a URL matching one is not fetched.
+      title: Skip addresses matching
+      description: "Regular expressions, such as /login. A matching address is not fetched."
       type: array
       items: { type: string, format: regex }
 ---
@@ -603,10 +610,12 @@ schema:
   additionalProperties: false
   properties:
     delay:
-      description: The wait after a response before that slot of the host makes its next request.
+      title: Wait between requests
+      description: "Pause after a response before the next request to that host, such as 1s or 500ms."
       x-telo-type: { name: Telo.Duration, minimum: 0s }
     concurrency:
-      description: Requests in flight to one host at once.
+      title: Requests at once
+      description: "How many requests one host gets at the same time."
       type: integer
       minimum: 1
 ---
@@ -620,7 +629,8 @@ schema:
   required: [every]
   properties:
     every:
-      description: The time from one run's start to the next's; a run that takes longer is followed at once.
+      title: Run every
+      description: "Time from the start of one run to the next, such as 24h, 6h or 30m."
       x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
 ---
 kind: Telo.JsonSchema
@@ -632,7 +642,8 @@ schema:
   additionalProperties: false
   properties:
     maxExtractionFailureRatio:
-      description: Flags the site when more than this share of its last completed run's pages failed extraction.
+      title: Allowed failure share
+      description: "From 0 to 1. With 0.1 the site is flagged when over a tenth of the last run's pages could not be read."
       type: number
       minimum: 0
       maximum: 1
@@ -646,15 +657,18 @@ schema:
   additionalProperties: false
   properties:
     urls:
-      description: RE2 patterns over the page's URL; one must match.
+      title: Address patterns
+      description: "Regular expressions, such as /product/. The page address must match one."
       type: array
       items: { type: string, format: regex }
     selector:
-      description: A CSS selector that must match an element of the page.
+      title: Page has element
+      description: "A CSS selector the page must contain, such as .product."
       type: string
       format: css-selector
     when:
-      description: "CEL source of a condition over `page`, judged when the site is saved (`page.depth > 0`)."
+      title: Condition
+      description: "A CEL condition over the page, such as page.depth > 0."
       type: string
       minLength: 1
 ---
@@ -668,7 +682,8 @@ schema:
   required: [fields]
   properties:
     fields:
-      description: The values to read, by name.
+      title: Fields
+      description: "The values to read from a matching page, each under a name of your choice."
       type: object
       minProperties: 1
       additionalProperties: { $ref: "telo://Html/Field" }
@@ -687,13 +702,15 @@ schema:
   dependencies: { extract: [handler] }
   properties:
     name:
-      description: The page type's name, given to the handler and the link condition as `pageType`.
+      title: Name
+      description: "A word for this kind of page, such as article or product."
       type: string
       minLength: 1
-    match: { $ref: "telo://Self/PageTypeMatch", description: What a page must satisfy; empty or omitted matches every page. }
-    extract: { $ref: "telo://Self/ExtractionDefinition", description: "The fields read from a matching page, handed to the handler as `record`." }
+    match: { title: Which pages, $ref: "telo://Self/PageTypeMatch", description: "Every condition given must hold. Empty matches every page." }
+    extract: { title: What to read, $ref: "telo://Self/ExtractionDefinition", description: "Needs a handler to receive what is read." }
     handler:
-      description: The key, in the crawler's handlers, of the operation a matching page is given to.
+      title: Handler
+      description: "What receives each matching page. The crawler's author provides the choices."
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/handlers }
@@ -717,22 +734,22 @@ schema:
   properties:
     selector:
       title: Link selector
-      description: "The CSS selector of elements whose `href` is a link; omitted, `a[href], area[href]`."
+      description: "CSS selector of the links to read. Empty reads every link on a page."
       type: string
       format: css-selector
     follow:
       title: Follow when
-      description: "CEL source of a condition over `link`, `page` and `pageType`, judged when the site is saved."
+      description: "A CEL condition a link must meet, such as link.path.startsWith('/page/'). Empty follows every link."
       type: string
       minLength: 1
     filter:
       title: Link filter
-      description: The key, in the crawler's link filters, of the filter judging the links the other rules keep.
+      description: "A program of the crawler that picks which links to keep. The list is empty when the crawler has none."
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/linkFilters }
-    inputs: { title: Link filter inputs, $ref: "telo:Crawl/LinkFilterInputs", description: The filter's other arguments. }
-    maxFilterCalls: { title: Filter calls per run, description: The most filter calls one run makes., type: integer, minimum: 0 }
+    inputs: { title: Link filter inputs, $ref: "telo:Crawl/LinkFilterInputs", description: "What the link filter is told, as JSON. Only used with a link filter." }
+    maxFilterCalls: { title: Filter calls per run, description: "The most times one run asks the link filter.", type: integer, minimum: 0 }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -748,32 +765,36 @@ schema:
   required: [name, seeds]
   properties:
     name:
-      description: The site's identity in its crawler's store.
+      title: Name
+      description: "A short name for the site: letters, digits, dot, dash or underscore."
       type: string
       pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
       maxLength: 100
-    seeds: { $ref: "telo://Self/Seeds", description: Where a run starts. }
-    scope: { $ref: "telo://Self/Scope", description: Which URLs the site's runs may fetch. }
-    maxDepth: { type: integer, minimum: 0, description: "How many links away from a seed a page may be. Omitted, no limit." }
-    maxPages: { type: integer, minimum: 1, description: "Fetches allowed in one run across every replica. Omitted, no limit." }
-    politeness: { $ref: "telo://Self/Politeness", description: Pacing the site asks of every host; it can only make the crawler's floor stricter. }
-    links: { $ref: "telo:Crawl/LinkRulesDefinition", description: Which links of an HTML page are followed. }
+    seeds: { title: Start from, $ref: "telo://Self/Seeds", description: "Where each run begins. Give at least one start address or sitemap." }
+    scope: { title: Address limits, $ref: "telo://Self/Scope", description: "Which addresses runs may fetch." }
+    maxDepth: { title: Link depth, type: integer, minimum: 0, description: "How many links away from a start address a page may be. Empty: no limit." }
+    maxPages: { title: Pages per run, type: integer, minimum: 1, description: "The most pages one run fetches. Empty: no limit." }
+    politeness: { title: Politeness, $ref: "telo://Self/Politeness", description: "How gently the site is crawled. It can only be slower than the crawler's own limit." }
+    links: { title: Links to follow, $ref: "telo:Crawl/LinkRulesDefinition", description: "Which links found on a page are fetched next." }
     credential:
-      description: The key, in the crawler's credentials, of the credential the site's requests carry.
+      title: Credential
+      description: "Sign-in the requests carry. The list is empty when the crawler has none."
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/credentials }
     client:
-      description: The key, in the crawler's clients, of the HTTP client the site is fetched through.
+      title: HTTP client
+      description: "The connection, such as a proxy, the site is fetched through. The list is empty when the crawler has none."
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/clients }
-    schedule: { $ref: "telo://Self/Schedule", description: "How often the site is crawled again; omitted, runs start only when asked for." }
+    schedule: { title: Schedule, $ref: "telo://Self/Schedule", description: "How often the site is crawled again on its own." }
     pageTypes:
-      description: How a page is classified, in order; the first that matches wins.
+      title: Page types
+      description: "What to read, and from which pages. The first type a page matches wins; without any, nothing is read."
       type: array
       items: { $ref: "telo://Self/PageTypeDefinition" }
-    review: { $ref: "telo://Self/Review", description: When the site is flagged for review. }
+    review: { title: Review, $ref: "telo://Self/Review", description: "When the site is flagged as needing attention." }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -835,9 +856,9 @@ schema:
   additionalProperties: false
   required: [revision, savedAt, savedBy]
   properties:
-    revision: { type: integer, minimum: 1, description: The revision's number. }
-    savedAt: { x-telo-type: Telo.Timestamp, description: When it was saved. }
-    savedBy: { $ref: "telo://Self/Actor", description: Who saved it. }
+    revision: { title: Revision, type: integer, minimum: 1, description: The revision's number. }
+    savedAt: { title: Saved, x-telo-type: Telo.Timestamp, description: When it was saved. }
+    savedBy: { title: Saved by, $ref: "telo://Self/Actor", description: Who saved it. }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -934,11 +955,11 @@ schema:
   properties:
     name:
       title: Name
-      description: The site's identity in its crawler's store.
+      description: "The site the draft is for: an existing name gets a new draft, a new name creates a site."
       type: string
       pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
       maxLength: 100
-    seeds: { title: Seeds, $ref: "telo:Crawl/Seeds", description: Where a run starts and sampling begins. }
+    seeds: { title: Start from, $ref: "telo:Crawl/Seeds", description: "Where the sample pages are taken from." }
     scope:
       title: Scope
       description: The hosts the site may fetch.
@@ -946,10 +967,11 @@ schema:
       additionalProperties: false
       properties:
         hosts:
-          description: Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers every subdomain. Omitted, the hosts of the seeds.
+          title: Allowed hosts
+          description: "Such as acme.example. Empty: the hosts of the start addresses."
           type: array
           items: { type: string, minLength: 1 }
-    maxPages: { title: Pages per run, type: integer, minimum: 1, description: "Fetches allowed in one run across every replica. Omitted, no limit." }
+    maxPages: { title: Pages per run, type: integer, minimum: 1, description: "The most pages one run of the site fetches. Empty: no limit." }
     politeness: { title: Politeness, $ref: "telo:Crawl/Politeness", description: Pacing the site asks of every host. }
     credential:
       title: Credential
@@ -993,23 +1015,25 @@ schema:
   properties:
     actor: { $ref: "telo://Self/Actor", description: "Who asks, recorded with the draft saved." }
     proposer:
-      description: The key, in the crawler's proposers, of the operation answering candidates.
+      title: Proposer
+      description: "The program that works out the settings. The list is empty when the crawler has none."
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/proposers }
-    site: { $ref: "telo:Crawl/ProposalSite", description: "What the caller fixes of the site; a proposal answers its page types, link rules, scope patterns and depth." }
-    instructions: { type: string, description: "What the site's page types should capture, handed to the proposer." }
+    site: { title: Site, $ref: "telo:Crawl/ProposalSite", description: "What you decide yourself; the proposer works out the rest." }
+    instructions: { title: Instructions, type: string, description: "Say what to read, in your own words, such as: the title, price and stock of each product." }
     handlers:
-      description: The handler keys a proposed page type may name; at least one page type must name one.
+      title: Handlers allowed
+      description: "Which handlers the proposed page types may use. Choose at least one."
       type: array
       minItems: 1
       items:
         type: string
         minLength: 1
         x-telo-known-values: { keysOf: /crawler/handlers }
-    samples: { type: integer, minimum: 1, maximum: 20, description: Pages sampled for the proposer; 5 when omitted. }
-    maxMarkupLength: { type: integer, minimum: 0, description: "The most code points of markup per sampled page; 20,000 when omitted." }
-    repairs: { type: integer, minimum: 0, maximum: 10, description: Candidates asked again with the last one's problems; 2 when omitted. }
+    samples: { title: Sample pages, type: integer, minimum: 1, maximum: 20, description: "How many pages the proposer is shown, 1 to 20. Empty: 5." }
+    maxMarkupLength: { title: Page size limit, type: integer, minimum: 0, description: "The most characters of each sample page shown. Empty: 20000." }
+    repairs: { title: Retries, type: integer, minimum: 0, maximum: 10, description: "How many times a failing answer is sent back, 0 to 10. Empty: 2." }
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -1071,22 +1095,23 @@ schema:
   additionalProperties: false
   required: [proposal, name, state, actor, createdAt, startedAt, finishedAt, revision, failure]
   properties:
-    proposal: { type: string, description: "The proposal's id (`prp_…`)." }
-    name: { type: string, description: The site proposed. }
-    state: { type: string, enum: [pending, running, completed, failed], description: Where the proposal is. }
-    actor: { $ref: "telo://Self/Actor", description: Who asked for it. }
-    createdAt: { x-telo-type: Telo.Timestamp, description: When it was asked for. }
+    proposal: { title: Proposal, type: string, description: "The proposal's id (`prp_…`)." }
+    name: { title: Site, type: string, description: The site proposed. }
+    state: { title: State, type: string, enum: [pending, running, completed, failed], description: Where the proposal is. }
+    actor: { title: Asked by, $ref: "telo://Self/Actor", description: Who asked for it. }
+    createdAt: { title: Asked, x-telo-type: Telo.Timestamp, description: When it was asked for. }
     startedAt:
       description: When a worker first took it; null while pending.
       anyOf:
         - { x-telo-type: Telo.Timestamp }
         - { type: "null" }
     finishedAt:
+      title: Finished
       description: When it completed or failed; null before.
       anyOf:
         - { x-telo-type: Telo.Timestamp }
         - { type: "null" }
-    revision: { type: [integer, "null"], description: The draft revision it saved; null unless it completed. }
+    revision: { title: Draft revision, type: [integer, "null"], description: The draft revision it saved; null unless it completed. }
     failure:
       description: Why it failed; null unless it did.
       anyOf:

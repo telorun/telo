@@ -1,0 +1,113 @@
+kind: Telo.Application
+metadata:
+  name: CollectWebDataListsLinkedFilesTest
+  version: 1.0.0
+  description: >-
+    Adds a site with no page type through the manager's API, activates it, and
+    reads the files its run found: the PDF and the text file the report links,
+    and nothing outside the site's scope.
+imports:
+  App: ../../../modules/app
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Sites: ./__fixtures__/sites
+variables:
+  stateRoot:
+    env: COLLECT_WEB_DATA_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+# Every site's run is over: the three of the example and the one added.
+kind: Telo.Sequence
+metadata: { name: assertRuns }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [base, expected]
+    properties: { base: { type: string }, expected: { type: array } }
+steps:
+  - name: read
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "${{ inputs.base }}/api/crawl/sites" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.body.rows.map(s, [s.name, s.lastOutcome])"
+      expected: !cel "inputs.expected"
+---
+# The stand-in sites listen before the application is created, which is given their port.
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIn }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref Sites.pages }]
+targets: [!ref standIn]
+steps:
+  - name: run
+    invoke: !ref scenario
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+    needs: { state: { path: !cel "variables.stateRoot.joinPath('collect-web-data-files-' + uuidv4())" } }
+    variables:
+      booksUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/books/"
+      quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
+      teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
+      delay: 0s
+targets:
+  - !ref app
+steps:
+  # What the New site form sends.
+  - name: add
+    # A hang guard: saving a site judges its definition, which takes seconds on a
+    # loaded machine, past the client's 10 s default.
+    invoke: { kind: HttpClient.Request, method: POST, timeout: 120000 }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites"
+      body:
+        name: report
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/report/"] }
+        scope: { include: [/report/] }
+        maxDepth: 1
+        maxPages: 4
+        schedule: { every: 24h }
+  - name: activate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/report/activate"
+      body: { revision: 1 }
+  - name: awaitRuns
+    retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertRuns
+    inputs:
+      base: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}"
+      expected: [[books, completed], [hockey, completed], [quotes, completed], [report, completed]]
+  - name: files
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/files?site=report" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        added: !cel "[steps.add.result.status, steps.activate.result.status]"
+        types: !cel "steps.files.result.body.rows.map(f, f.mediaType).filter(t, t == 'application/pdf')"
+        total: !cel "steps.files.result.body.total"
+        names: !cel >-
+          steps.files.result.body.rows.map(f, f.url.endsWith('/report/report.pdf') || f.url.endsWith('/report/report.txt'))
+      expected:
+        added: [201, 204]
+        types: [application/pdf]
+        total: 2
+        names: [true, true]

@@ -4,7 +4,6 @@
 # contract when the instance is created.
 kind: Telo.Library
 metadata: { name: ProjectionAgreementLib }
-imports: { Run: ../../../../../modules/run }
 exports:
   resources: [secondHop, cycle, unknownEntry, computedEntry, unsetSelector, unknownKey, twoProjections, kindPick, dataShaped, relay]
 ---
@@ -22,7 +21,7 @@ schema:
         properties:
           type: { type: string, enum: [text], x-telo-schema-map: { text: { type: string } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 # Derives its projection from the shape it references.
@@ -36,7 +35,7 @@ schema:
     shape: { x-telo-ref: { kind: Self.Shape, use: schema } }
     key: { type: string, x-telo-eval: compile }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 # Derives its projection from itself, so the derivation never ends.
@@ -46,7 +45,7 @@ extends: Telo.Provider
 x-telo-schema-projection-from: ""
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 # Two answers to what a declaration projects to.
@@ -65,7 +64,7 @@ schema:
         type: object
         properties: { type: { type: string, x-telo-schema-map: { text: { type: string } } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 # A declaration cannot project to one entry.
@@ -79,7 +78,7 @@ schema:
     shape: { x-telo-ref: { kind: Self.Shape, use: schema } }
     key: { type: string }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 kind: Telo.Definition
@@ -92,7 +91,7 @@ schema:
     node:
       x-telo-ref: { kind: [Self.Node, Self.Mirror, Self.Both, Self.Picky, Self.Relay], use: schema }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body
@@ -108,7 +107,7 @@ schema:
   type: object
   properties: { node: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body
@@ -123,7 +122,7 @@ schema:
   type: object
   properties: { node: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 # `meta` is plain data, whatever it looks like: a pointer never continues
@@ -134,7 +133,7 @@ extends: Telo.Operation
 inputType: { type: object, properties: { row: { x-telo-schema-projection-from: /meta } } }
 schema: { type: object, properties: { meta: { type: object } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body
@@ -149,7 +148,7 @@ schema:
   type: object
   properties: { node: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body
@@ -165,7 +164,7 @@ schema:
   type: object
   properties: { node: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body
@@ -180,7 +179,7 @@ schema:
   type: object
   properties: { node: { x-telo-ref: { kind: Self.Node, use: schema } } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body

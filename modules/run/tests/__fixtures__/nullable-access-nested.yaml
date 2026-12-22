@@ -2,13 +2,11 @@ kind: Telo.Library
 metadata:
   name: NullableAccessNestedFixture
   version: 1.0.0
-imports:
-  Run: ../..
 ---
 # A finally nested inside a catch: the innermost branch governs, so error is
 # nullable there — unguarded error.code must still be flagged even though the
 # catch (non-null) branch encloses it.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: nestedFinally
 steps:
@@ -16,14 +14,14 @@ steps:
     try:
       - name: work
         invoke:
-          kind: Run.Value
+          kind: Telo.Value
           value: 1
     catch:
       - name: inner
         try:
           - name: more
             invoke:
-              kind: Run.Value
+              kind: Telo.Value
               value: 1
         finally:
           - name: cleanup

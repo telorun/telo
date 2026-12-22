@@ -4,7 +4,6 @@ metadata:
   name: OptionalSupplied
   version: 1.0.0
 imports:
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
   Kinds: ./kinds
   Lib:
@@ -19,7 +18,7 @@ metadata:
   name: mine
 label: mine
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: verify
 steps:

@@ -7,18 +7,16 @@ metadata:
     unrecognized name resolved to `undefined` and the slot quietly lost its
     identity — the failure `X_TELO_REF_INVALID_USE` exists to prevent for `use`
     tokens. The vocabulary is closed, so a name is a built-in or it is a mistake.
-imports:
-  Run: ../../modules/run
 targets:
   - !ref typo
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: typo }
 steps:
   - name: produce
     invoke: !ref misspelled
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: misspelled }
 outputType:
   kind: Telo.JsonSchema

@@ -9,7 +9,6 @@ metadata:
     comes from the annotations on the kind that alias resolves to.
 imports:
   Http: ../../../../modules/http-server
-  Run: ../../../../modules/run
 exports:
   resources:
     - greetApi
@@ -35,7 +34,7 @@ routes:
           application/json:
             body: !cel "result"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: sayHello }
 inputType:
   kind: Telo.JsonSchema

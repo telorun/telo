@@ -44,7 +44,7 @@ kind: IdempotencySql.Once
 metadata: { name: once }
 ledger: !ref ledger
 invoke:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: write
       invoke: { kind: Sql.Command, connection: !ref db }
@@ -72,7 +72,7 @@ inputs:
   writer: !cel "variables.role"
   fail: !cel "variables.fail"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: once
       invoke: !ref once
@@ -83,13 +83,13 @@ steps:
           writer: !cel "inputs.writer"
           fail: !cel "inputs.fail"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: holder }
 steps:
   - name: record
     invoke: !ref guarded
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: late }
 steps:
   - name: start

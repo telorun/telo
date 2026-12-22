@@ -11,7 +11,6 @@ metadata:
     Offline: a local server stands in for the model and answers with the tools
     array it was sent.
 imports:
-  Run: ../../run
   Ai: ../../ai
   AiMcp: ../
   Stub: ./__fixtures__/stub-mcp.yaml
@@ -33,7 +32,7 @@ with:
           path: /chat/completions
           method: POST
           schema: { body: { type: object, additionalProperties: true } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 200
             content:

@@ -3,7 +3,6 @@
 # only where the member is left out.
 kind: Telo.Application
 metadata: { name: NamedShapeChoice }
-imports: { Run: ../../../modules/run }
 variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
 targets:
   - !ref main
@@ -18,7 +17,7 @@ schema:
       if: !cel "variables.flag1"
       then: { type: integer }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: target }
 outputType: !ref Result
 value: { x: 1 }

@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: PipelineWithServer, version: 1.0.0 }
 imports:
-  Run: ../modules/run
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
@@ -10,7 +9,7 @@ ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 kind: Telo.Sequence
 metadata: { name: testServerWithLifecycle }
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: greetingHandler }
     inputType:
       kind: Telo.JsonSchema

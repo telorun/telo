@@ -8,7 +8,6 @@ imports:
   SQLite: ../../../../sqlite
   Stream: ../../../../stream
   Timer: ../../../../timer
-  Run: ../../../../run
 variables:
   dbFile: { env: CROSS_PROCESS_DB_FILE, type: string, x-telo-type: Telo.HostPath }
 targets:
@@ -23,7 +22,7 @@ store:
     file: !cel "variables.dbFile"
 retention: "1h"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: write }
 steps:
   - name: letTheReaderWait

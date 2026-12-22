@@ -11,7 +11,6 @@ imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
   Layers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: LAYERED_STORAGE_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/layered-storage-boots.db }
@@ -64,7 +63,7 @@ columns:
   id: { type: text, nullable: false }
   body: { type: text }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: peopleColumns

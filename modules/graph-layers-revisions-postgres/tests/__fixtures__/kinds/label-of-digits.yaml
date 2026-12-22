@@ -7,7 +7,6 @@ imports:
   Postgres: ../../../../postgres
   Layers: ../../..
   GraphLayers: ../../../../graph-layers
-  Run: ../../../../run
 ---
 kind: Postgres.Connection
 metadata: { name: db }
@@ -55,7 +54,7 @@ layers: !ref graphLayers
 changesets: !ref graphChangesets
 changesetBases: !ref graphChangesetBases
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: label }
 steps:
   - name: digits

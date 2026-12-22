@@ -9,12 +9,11 @@ metadata:
     Fixture library whose step expression calls a function another library
     keeps private.
 imports:
-  Run: ../../../../../modules/run
   Provider: ./provider
 exports:
   resources: [flow]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: flow
 steps:

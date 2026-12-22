@@ -14,7 +14,7 @@ targets:
 kind: Run.Detach
 metadata: { name: nightly }
 invoke:
-  kind: Run.Value
+  kind: Telo.Value
   inputType:
     kind: Telo.JsonSchema
     schema:

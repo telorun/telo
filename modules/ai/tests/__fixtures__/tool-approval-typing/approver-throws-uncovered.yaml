@@ -9,7 +9,6 @@ imports:
   Ai: ../../..
   AiEcho: ../ai-echo.yaml
   Http: ../../../../http-server
-  Run: ../../../../run
 ---
 kind: Ai.Agent
 metadata: { name: agent }
@@ -17,7 +16,7 @@ model:
   kind: AiEcho.EchoModel
 approver:
   invoke:
-    kind: Run.Sequence
+    kind: Telo.Sequence
     steps:
       - name: unavailable
         throw:

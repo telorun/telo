@@ -7,13 +7,12 @@ metadata:
   version: 1.0.0
   description: Fixture library calling a function its import re-exports.
 imports:
-  Run: ../../../../../modules/run
   Assert: ../../../../../modules/assert
   Outer: ../outer
 exports:
   resources: [flow]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: flow
 steps:

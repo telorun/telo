@@ -12,7 +12,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -62,7 +61,7 @@ prepare:
     statement: "DROP SCHEMA IF EXISTS telo_pg_enum_boots_other CASCADE"
 reclaim: { afterVersions: 1, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertReclaimed

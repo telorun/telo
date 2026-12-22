@@ -5,7 +5,6 @@ metadata:
   name: ComputedNotText
 imports:
   Html: ../../
-  Run: ../../../run
 variables:
   n:
     env: COMPUTED_NOT_TEXT_N
@@ -14,7 +13,7 @@ variables:
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: main }
 steps:
   - name: parse

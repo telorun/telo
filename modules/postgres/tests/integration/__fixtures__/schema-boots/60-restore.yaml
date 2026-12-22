@@ -15,7 +15,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -98,7 +97,7 @@ tables: [!ref users, !ref sessions, !ref sessionEvents]
 # now — which is what makes the revival load-bearing rather than incidental.
 reclaim: { afterVersions: 1, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertRevived

@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceSwitch, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testSwitch
 ---
@@ -66,7 +66,7 @@ steps:
 
   # --- switch: data-driven dispatch ---
   - name: computeRole
-    invoke: { kind: Run.Value, value: { role: "admin" } }
+    invoke: { kind: Telo.Value, value: { role: "admin" } }
 
   - name: routeByRole
     switch: !cel "steps.computeRole.result.role"

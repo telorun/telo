@@ -148,7 +148,7 @@ describe("template body: dispatch slots", () => {
     // The kernel tests METHOD PRESENCE at dispatch, so a declared capability
     // says nothing about whether a dispatch works. A rule here rejected
     // `Ai.Buffered`, a shipping module dispatching `invoke:` to a
-    // `Run.Sequence` — declared `Telo.Task`, and implementing `invoke()`
+    // `Telo.Sequence` — declared `Telo.Task`, and implementing `invoke()`
     // over an inputs/outputs contract, which runs correctly.
     const diags = analyze(
       queryKind,

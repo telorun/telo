@@ -9,10 +9,12 @@
 // A module the hub already knows (`/register/status` says anything but
 // `unknown`) is skipped. Every other failure is reported and makes the run exit
 // non-zero; a rate-limit refusal stops the run, since every later request would
-// be refused too.
+// be refused too. A publisher API key granting `register:unlimited` skips the
+// hub's per-address limit.
 //
 // Usage: node scripts/register-modules.mjs [--dry-run]
 // Env:   TELO_HUB (default http://localhost:8040)
+//        TELO_HUB_TOKEN (optional publisher API key, sent as a bearer token)
 
 import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
@@ -20,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HUB = (process.env.TELO_HUB ?? "http://localhost:8040").replace(/\/+$/, "");
+const TOKEN = process.env.TELO_HUB_TOKEN ?? "";
 const DRY_RUN = process.argv.includes("--dry-run");
 const IMPORTABLE = ["modules/", "blueprints/"];
 
@@ -55,7 +58,10 @@ async function registrationStatus(ref) {
 async function register(ref) {
   const res = await fetch(`${HUB}/register`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(TOKEN ? { authorization: `Bearer ${TOKEN}` } : {}),
+    },
     body: JSON.stringify({ ref }),
   });
   return { status: res.status, body: await readJson(res) };

@@ -11,12 +11,11 @@ metadata:
     consumer's (which never imports run under the alias `Run`).
 imports:
   Http: ../../../
-  Run: ../../../../run
 exports:
   resources:
     - api
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: localGreet }
 value: { message: "ref handler in scope-lib" }
 ---
@@ -28,7 +27,7 @@ routes:
       path: /inline
       method: GET
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value: { message: "inline handler in scope-lib" }
     returns:
       - status: 200

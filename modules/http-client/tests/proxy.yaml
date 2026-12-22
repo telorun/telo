@@ -10,7 +10,6 @@ metadata:
     Offline: one local server stands for both the proxy (the origin's host does
     not exist) and the direct origin.
 imports:
-  Run: ../../run
   Http: ../
   Server: ../../http-server
   Assert: ../../assert
@@ -55,7 +54,7 @@ metadata: { name: direct }
 baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 proxy: !cel "null"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

@@ -7,16 +7,16 @@ metadata:
     a predicate: an expression inside an entry leaves the list a value, the
     reference in each entry arrives as the live instance, and an entry of the
     wrong shape is refused.
-imports: { Run: ../modules/run, Lib: ./__fixtures__/value-branch-reference, Assert: ../modules/assert }
+imports: { Lib: ./__fixtures__/value-branch-reference, Assert: ../modules/assert }
 targets:
   - !ref verify
   - !ref wrongShape
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: light }
 value: 1
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: dark }
 value: 2
 ---

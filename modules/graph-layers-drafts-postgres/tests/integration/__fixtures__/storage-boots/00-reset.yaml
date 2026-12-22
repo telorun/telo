@@ -10,7 +10,6 @@ imports:
   Graph: ../../../../../graph
   GraphLayers: ../../../../../graph-layers
   Layers: ../../../..
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -101,7 +100,7 @@ connection: !ref db
 kind: Assert.Equals
 metadata: { name: check }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: drop

@@ -18,7 +18,6 @@ metadata:
 imports:
   Sql: ../../../
   SQLite: ../../../../sqlite
-  Run: ../../../../run
 exports:
   resources:
     - billingWrites # billingDb and billingTx stay internal
@@ -34,7 +33,7 @@ metadata:
 connection: !ref billingDb
 steps: !ref billingWrites
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: billingWrites
 steps:

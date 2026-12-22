@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceWhen, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testWhenGuard
 ---
@@ -25,7 +25,7 @@ steps:
 
   # Data-driven guard: step only runs when a prior result satisfies the condition.
   - name: compute
-    invoke: { kind: Run.Value, value: { ready: true } }
+    invoke: { kind: Telo.Value, value: { ready: true } }
 
   - name: dataDrivenStep
     when: !cel "steps.compute.result.ready == true"

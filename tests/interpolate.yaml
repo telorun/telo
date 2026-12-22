@@ -8,7 +8,7 @@ metadata:
     duration as its plain encoding, bytes as UTF-8, a number and a bool as CEL
     writes them. A hole may hold a map literal or a string containing a brace,
     and a hole yielding the opening delimiter writes it literally.
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 variables:
   window:
     env: INTERPOLATE_TEST_WINDOW
@@ -23,7 +23,7 @@ metadata: { name: test }
 steps:
   - name: render
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema:

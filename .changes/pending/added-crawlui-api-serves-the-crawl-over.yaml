@@ -1,0 +1,5 @@
+units:
+  modules/crawl-ui: Added
+body: "CrawlUi.Api serves the crawl over HTTP; CrawlUi.SiteList, SiteCreate and
+  SiteDetail are its screens: a list, a short new-site form, and a site with a Manage
+  tab and a two-box proposal form."

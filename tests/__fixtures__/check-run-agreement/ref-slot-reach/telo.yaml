@@ -9,33 +9,32 @@ metadata:
   version: 1.0.0
 imports:
   Reach: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref main
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: five
 value: 5
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
   - name: viaDefs
     invoke: { kind: Reach.ViaDefs, target: !ref five }
   - name: viaDefsInline
-    invoke: { kind: Reach.ViaDefs, target: { kind: Run.Value, value: 6 } }
+    invoke: { kind: Reach.ViaDefs, target: { kind: Telo.Value, value: 6 } }
   - name: viaRootAnyOf
     invoke: { kind: Reach.ViaRootAnyOf, target: !ref five }
   - name: viaRootAnyOfInline
-    invoke: { kind: Reach.ViaRootAnyOf, target: { kind: Run.Value, value: 7 } }
+    invoke: { kind: Reach.ViaRootAnyOf, target: { kind: Telo.Value, value: 7 } }
   - name: viaRootMap
     invoke:
       kind: Reach.ViaRootMap
       named: !ref five
-      inline: { kind: Run.Value, value: 8 }
+      inline: { kind: Telo.Value, value: 8 }
   - name: refShallowInlineDeep
     invoke:
       kind: Reach.ViaRecursion
@@ -43,12 +42,12 @@ steps:
         target: !ref five
         next:
           next:
-            target: { kind: Run.Value, value: 9 }
+            target: { kind: Telo.Value, value: 9 }
   - name: inlineShallowRefDeep
     invoke:
       kind: Reach.ViaRecursion
       node:
-        target: { kind: Run.Value, value: 10 }
+        target: { kind: Telo.Value, value: 10 }
         next:
           next:
             target: !ref five
@@ -57,7 +56,7 @@ steps:
       kind: Reach.ScopeViaAnyOf
       pick: eleven
       with:
-        - kind: Run.Value
+        - kind: Telo.Value
           metadata: { name: eleven }
           value: 11
   - name: scopeViaDefs
@@ -65,7 +64,7 @@ steps:
       kind: Reach.ScopeViaDefs
       pick: twelve
       with:
-        - kind: Run.Value
+        - kind: Telo.Value
           metadata: { name: twelve }
           value: 12
   - name: check

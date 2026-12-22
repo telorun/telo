@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: SlowStart
+  version: 1.0.0
+  description: >-
+    A child application for the App.Instance tests whose startup takes a long
+    time: its one target is a wait, so its targets are not all dispatched until
+    the wait is over.
+imports: { Timer: ../../../../timer }
+targets:
+  - { invoke: { kind: Timer.Delay }, inputs: { duration: 8s } }

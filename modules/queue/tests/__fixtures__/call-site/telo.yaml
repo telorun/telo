@@ -6,7 +6,6 @@ metadata:
 imports:
   Queue: ../../..
   Fixture: ../kinds
-  Run: ../../../../run
 targets:
   - !ref place
 ---
@@ -21,7 +20,7 @@ messageType:
     properties:
       orderId: { type: string }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: place }
 steps:
   - name: missingProperty

@@ -29,7 +29,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   GraphLayers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   base: { kind: GraphLayers.Store, description: "Layer `base`, built on nothing." }
@@ -69,7 +68,7 @@ kind: Assert.Equals
 metadata: { name: check }
 ---
 # What a drain has gathered so far.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: gathered }
 inputType:
   kind: Telo.JsonSchema

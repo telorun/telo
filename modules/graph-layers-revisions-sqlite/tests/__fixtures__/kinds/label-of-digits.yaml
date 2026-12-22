@@ -7,7 +7,6 @@ imports:
   SQLite: ../../../../sqlite
   Layers: ../../..
   GraphLayers: ../../../../graph-layers
-  Run: ../../../../run
 ---
 kind: SQLite.Connection
 metadata: { name: db }
@@ -52,7 +51,7 @@ layers: !ref graphLayers
 changesets: !ref graphChangesets
 changesetBases: !ref graphChangesetBases
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: label }
 steps:
   - name: digits

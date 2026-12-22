@@ -27,7 +27,7 @@ schema:
         - { $ref: "telo://Self/Count" }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.wait"
 ---

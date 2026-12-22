@@ -37,13 +37,12 @@ kind: Telo.Library
 metadata: { name: InvoiceReader, version: 1.0.0 }
 imports:
   Ocr: oci://ghcr.io/telorun/ocr@0.2.0
-  Run: oci://ghcr.io/telorun/run@0.27.1
 resources:
   recognizer: { kind: Ocr.Recognizer }
 exports:
   resources: [readHeader]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: readHeader }
 inputType:
   kind: Telo.JsonSchema

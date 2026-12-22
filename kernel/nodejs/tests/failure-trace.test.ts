@@ -31,22 +31,22 @@ describe("the frames a failure gains at each exit", () => {
     const error = await failure("failure-location/nested.yaml");
     expect(summary(failureFramesOf(error))).toEqual([
       "Assert.Equals",
-      "Run.Sequence#/steps/1",
-      "Run.Sequence#/steps/0",
+      "Telo.Sequence#/steps/1",
+      "Telo.Sequence#/steps/0",
       "Telo.Application#/targets/0",
     ]);
     expect(failureFramesOf(error)[3]).toMatchObject({
       name: "FailureNested",
-      position: { line: 7, column: 16 },
+      position: { line: 6, column: 16 },
     });
   });
 
   it("name a template body's entry with no position", async () => {
     const error = await failure("failure-location/template-body.yaml");
     const frames = failureFramesOf(error);
-    expect(frames[1]).toMatchObject({ kind: "Run.Sequence", name: "SequenceBodySteps0Inner" });
+    expect(frames[1]).toMatchObject({ kind: "Telo.Sequence", name: "SequenceBodySteps0Inner" });
     expect(frames[1]).not.toHaveProperty("position");
-    expect(frames[2]).toMatchObject({ kind: "Run.Sequence", name: "body" });
+    expect(frames[2]).toMatchObject({ kind: "Telo.Sequence", name: "body" });
     expect(frames[2]).not.toHaveProperty("position");
   });
 

@@ -7,7 +7,6 @@ metadata:
     the one whose slot observes it: the constraints the consumer is handed, and
     compared against, are the root's — the outermost need of the chain.
 imports:
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
   Kinds: ../consume/kinds
   Outer:
@@ -24,7 +23,7 @@ needs:
 targets:
   - !ref verify
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: verify }
 steps:
   - name: check

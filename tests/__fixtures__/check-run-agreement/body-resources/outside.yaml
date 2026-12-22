@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: BodyResourcesOutsideApp, version: 1.0.0 }
 imports:
-  Run: ../../../../modules/run
   Config: ../../../../modules/config
   Kinds: ../scope-members/kinds
 targets:
@@ -19,7 +18,7 @@ resources:
     in: !cel "self.jobs"
     emit: { kind: Kinds.Counter }
   - { kind: Kinds.Counter, metadata: { name: tally } }
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: main }
     steps:
       - { name: noop, value: 1 }
@@ -29,7 +28,7 @@ kind: Self.Pipeline
 metadata: { name: pipeline }
 jobs: { alpha: {} }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outside }
 steps:
   - name: read

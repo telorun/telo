@@ -32,7 +32,7 @@ mounts:
   - path: /probes
     mount: !ref probes
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: requireToken }
 inputType:
   kind: Telo.JsonSchema

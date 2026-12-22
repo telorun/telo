@@ -1,5 +1,5 @@
 ---
-description: "Ai.Text: single-turn buffered LLM call. Manifest fields, invocation inputs (prompt vs messages, system override, options), output shape, and Run.Sequence integration."
+description: "Ai.Text: single-turn buffered LLM call. Manifest fields, invocation inputs (prompt vs messages, system override, options), output shape, and Telo.Sequence integration."
 sidebar_label: Ai.Text
 ---
 
@@ -194,12 +194,12 @@ runtime inputs.system  >  manifest system  >  inline messages[0] when role: syst
 
 If the messages array already starts with `role: system`, a runtime/manifest system **replaces** that message's content. Otherwise the system message is **prepended**. Either way, exactly one system message ends up in the canonical messages array.
 
-## Run.Sequence integration
+## Telo.Sequence integration
 
-`Ai.Text` is a regular operation, so it slots straight into `Run.Sequence`:
+`Ai.Text` is a regular operation, so it slots straight into `Telo.Sequence`:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: SummarizeArticle }
 steps:
   - name: Summarize

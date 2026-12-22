@@ -7,7 +7,6 @@ metadata:
   description: Fixture library whose tag template reads an undeclared member of the tag.
 imports:
   Kinds: ../kinds
-  Run: ../../../../../modules/run
 exports:
   resources: [go]
 ---
@@ -17,7 +16,7 @@ metadata:
 tags:
   first: !cel "tag.cod"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: go
 steps:

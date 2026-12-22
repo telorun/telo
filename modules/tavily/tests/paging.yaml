@@ -5,7 +5,6 @@
 kind: Telo.Application
 metadata: { name: TavilyPagingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Tavily: ..
   WebSearch: ../../web-search
   Http: ../../http-client
@@ -23,7 +22,7 @@ request:
 ---
 # More results than Tavily's maximum exist for `deep`; the mock serves as many as
 # `max_results` asks for.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: canned }
 value:
   paging: [a1, a2, a3, a4, a5, a6, a7]

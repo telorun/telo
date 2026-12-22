@@ -208,7 +208,7 @@ properties:
 properties:
   handler: { ${HANDLER} }`,
     body: `handler:
-  kind: Run.Value
+  kind: Telo.Value
   value: 1`,
     expected: [],
   },
@@ -268,7 +268,7 @@ extends: ${placement.role ?? "Telo.Provider"}
 schema:
 ${placement.schema.replace(/^/gm, "  ")}
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: reading }
     value: !cel "1"
 ${placement.role ? "invoke" : "provide"}: !ref reading
@@ -278,12 +278,12 @@ metadata:
   name: bus
 ${placement.body}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: target
 value: 1
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: probe
 steps:
@@ -392,7 +392,7 @@ schema:
   properties:
     handler: { ${HANDLER} }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: reading }
     value: !cel "1"
 provide: !ref reading
@@ -413,7 +413,7 @@ metadata:
   name: bus
 handler: !cel "'target'"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: target
 value: 1

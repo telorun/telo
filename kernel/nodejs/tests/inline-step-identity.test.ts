@@ -53,7 +53,7 @@ describe("inline step targets keep the identity the step engine gave them", () =
 
     for (const { name, identity } of identities) {
       expect(identity, name).toEqual({
-        kind: name.endsWith("Nested") ? "Run.Sequence" : "Run.Value",
+        kind: name.endsWith("Nested") ? "Telo.Sequence" : "Telo.Value",
         name,
         origin: { module: root.source },
       });

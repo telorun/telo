@@ -22,7 +22,7 @@ imports:
 targets:
   - !ref seq
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: seq
 with:
@@ -63,7 +63,7 @@ function importEntry(error: unknown): unknown {
   return { code: (error as { code?: unknown }).code, diagnostic };
 }
 
-const AT_MEMBER = { origin: expect.objectContaining({ resource: { kind: "Run.Sequence", name: "seq" }, path: "with[0]" }) };
+const AT_MEMBER = { origin: expect.objectContaining({ resource: { kind: "Telo.Sequence", name: "seq" }, path: "with[0]" }) };
 
 describe("a scoped import whose source names no module", () => {
   it("refuses a source that does not resolve as ERR_IMPORT_UNRESOLVED", async () => {

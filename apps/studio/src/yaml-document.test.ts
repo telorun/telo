@@ -825,7 +825,7 @@ describe("applyEdit relocate", () => {
   // A step body: the shape a relocate exists for, since a `move` cannot leave
   // the sequence it started in.
   const sequence = [
-    "kind: Run.Sequence",
+    "kind: Telo.Sequence",
     "metadata:",
     "  name: flow",
     "steps:",
@@ -949,11 +949,11 @@ describe("saving a module with expansion tags", () => {
     const { loaded: { documents } } = parseModuleDocument("/ws/telo.yaml", FIXTURE);
     let docs = applyEdit(documents, 1, { op: "set", pointer: "/extends", value: "Telo.Task" });
     docs = applyEdit(docs, 1, { op: "set", pointer: "/resources/0/as", value: "shop" });
-    docs = applyEdit(docs, 2, { op: "set", pointer: "/cases/memory/kind", value: "Run.Sequence" });
+    docs = applyEdit(docs, 2, { op: "set", pointer: "/cases/memory/kind", value: "Telo.Sequence" });
     expect(serializeModuleDocument(docs)).toBe(
       FIXTURE.replace("extends: Telo.Service", "extends: Telo.Task")
         .replace("as: store\n", "as: shop\n")
-        .replace("kind: Run.Value", "kind: Run.Sequence"),
+        .replace("kind: Telo.Value", "kind: Telo.Sequence"),
     );
   });
 });

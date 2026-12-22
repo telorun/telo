@@ -3,14 +3,12 @@
 kind: Telo.Application
 metadata:
   name: UniqueItemsIdenticalCallSite
-imports:
-  Run: ../../../modules/run
 variables:
   word: { env: STAND_IN_WORD, type: string, default: abc }
 targets:
   - !ref main
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:
@@ -21,7 +19,7 @@ steps:
         - !cel "variables.word"
         - !cel "variables.word"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata:
   name: consume
 inputType:

@@ -11,7 +11,6 @@ metadata:
     tree written anywhere in it.
 imports:
   Shape: ../../../kinds
-  Run: ../../../../../../../modules/run
 exports:
   resources: [probe]
 ---
@@ -20,7 +19,7 @@ metadata:
   name: lone
 trees: !cel "[]"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: probe
 steps:

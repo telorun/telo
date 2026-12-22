@@ -1,6 +1,6 @@
 kind: Telo.Library
 metadata: { name: FixedConversation, version: 0.1.0 }
-imports: { Conversation: ../../.., Run: ../../../../run }
+imports: { Conversation: ../../.. }
 exports: { kinds: [Endpoint, ReadSpec] }
 ---
 kind: Telo.Definition
@@ -14,7 +14,7 @@ schema:
     attachments: { $ref: "telo:Conversations/AttachmentOffer" }
     operations: { $ref: "telo:Conversations/Operations" }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: spec }
     outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:Conversations/Spec" } }
     value:
@@ -40,7 +40,7 @@ schema:
   properties:
     conversation: { x-telo-ref: { kind: Conversation.Conversation, use: dependency } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: read }
     outputType:
       kind: Telo.JsonSchema

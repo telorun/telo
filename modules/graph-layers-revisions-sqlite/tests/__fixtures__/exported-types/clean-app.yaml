@@ -12,7 +12,6 @@ imports:
   Layers: ../../..
   Graph: ../../../../graph
   GraphLayers: ../../../../graph-layers
-  Run: ../../../../run
   Assert: ../../../../assert
 targets:
   - !ref appSchema
@@ -69,7 +68,7 @@ changesetBases: !ref graphChangesetBases
 kind: Assert.Equals
 metadata: { name: check }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: use }
 steps:
   - name: sharedAda

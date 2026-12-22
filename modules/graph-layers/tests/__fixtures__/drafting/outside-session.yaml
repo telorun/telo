@@ -17,7 +17,7 @@ targets:
   - !ref decideNode
   - !ref decideLink
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: listNodes }
 steps:
   - name: call
@@ -27,7 +27,7 @@ steps:
       node: !ref person
     inputs: {}
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: listLinks }
 steps:
   - name: call
@@ -37,7 +37,7 @@ steps:
       relationship: !ref knows
     inputs: {}
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: decideNode }
 steps:
   - name: call
@@ -47,7 +47,7 @@ steps:
       node: !ref person
     inputs: { key: a, take: mine }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: decideLink }
 steps:
   - name: call

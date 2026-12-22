@@ -9,7 +9,6 @@ metadata:
 imports:
   Sql: ../../../../sql
   SQLite: ../../../../sqlite
-  Run: ../../../../run
   Assert: ../../../../assert
 variables:
   dbFile: { env: INTERNAL_COLUMN_BOOTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./.telo/internal-column-boots.db }
@@ -55,7 +54,7 @@ internalColumns:
   name: { type: text, primaryKey: true }
   head_revision: { type: integer, nullable: false, default: 0 }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: insert

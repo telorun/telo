@@ -151,7 +151,7 @@ metadata: { name: standInApi }
 routes:
   - request: { path: /embeddings, method: POST }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         data:
           - { embedding: [1.0, 0.0, 0.0] }
@@ -164,7 +164,7 @@ routes:
       path: /fixture-bucket/*
       method: PUT
       schema: { body: { x-telo-type: { name: Telo.Stream } } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200 }
 ---

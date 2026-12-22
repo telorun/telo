@@ -18,7 +18,7 @@ steps:
     inputs:
       who: !cel "item"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { who: {} } } }
       value:
         notified: !cel "inputs.who"
@@ -29,6 +29,6 @@ filter:
   - { type: "*" }
 expect:
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { notified: x } }
+    payload: { ref: { kind: Telo.Value }, outputs: { notified: x } }
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { notified: y } }
+    payload: { ref: { kind: Telo.Value }, outputs: { notified: y } }

@@ -25,11 +25,10 @@ kind: Telo.Application
 metadata: { name: Notes, version: 1.0.0 }
 imports:
   SecretScan: oci://ghcr.io/telorun/secret-scan@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
 targets:
   - !ref save
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: save }
 inputType:
   kind: Telo.JsonSchema

@@ -3,7 +3,6 @@
 # declarations they reference; `Write` types its inputs through all of them.
 kind: Telo.Library
 metadata: { name: ProjectionKinds }
-imports: { Run: ../../../../../../modules/run }
 exports: { kinds: [Shape, Node, Link, Write] }
 ---
 kind: Telo.Definition
@@ -26,7 +25,7 @@ schema:
             x-telo-schema-map: { text: { type: string }, number: { type: number } }
           nullable: { type: boolean, default: false }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 kind: Telo.Definition
@@ -41,7 +40,7 @@ schema:
     key: { type: string }
     secret: { type: string }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 kind: Telo.Definition
@@ -55,7 +54,7 @@ schema:
     shape: { x-telo-ref: { kind: Self.Shape, use: schema } }
     source: { x-telo-ref: { kind: Self.Node, use: schema } }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: {} }
+  - { kind: Telo.Value, metadata: { name: body }, value: {} }
 provide: !ref body
 ---
 kind: Telo.Definition
@@ -76,7 +75,7 @@ schema:
     node: { x-telo-ref: { kind: Self.Node, use: schema } }
     link: { x-telo-ref: { kind: Self.Link, use: schema } }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     value: !cel "inputs"
 invoke: !ref body

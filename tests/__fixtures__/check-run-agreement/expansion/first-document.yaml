@@ -1,7 +1,7 @@
 --- !if
 metadata: { name: first }
 if: true
-then: { kind: Run.Value, value: 1 }
+then: { kind: Telo.Value, value: 1 }
 ---
 kind: Telo.Application
 metadata:

@@ -25,7 +25,6 @@ metadata:
 
     NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL. Kept out of `tests/` proper for exactly that reason.
 imports:
-  Run: ../../../run
   Pg:
     source: ../../../postgres/tests/__fixtures__/container
     variables: { engineUrl: !cel "variables.engineUrl" }
@@ -62,7 +61,7 @@ table: !cel "'telo_durable_legacy_test'"
 # What the recorded step would produce if it ran again — a value that is plainly
 # not the one in the journal, so a re-execution cannot pass the assertion by
 # coincidence.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: charge }
 value: 1
 ---

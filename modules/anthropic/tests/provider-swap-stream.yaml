@@ -19,7 +19,6 @@ metadata:
     naming `ERR_MODEL_RATE_LIMITED`, and reaches the reading route's `catches:`
     with `retryAfterSeconds` 7, under either.
 imports:
-  Run: ../../run
   App: ../../app
   HttpClient: ../../http-client
   Server: ../../http-server
@@ -40,7 +39,7 @@ metadata: { name: openaiChecksClean }
 source: ./__fixtures__/swap-stream/openai-app.yaml
 expect: {}
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: noop }
 value: {}
 ---

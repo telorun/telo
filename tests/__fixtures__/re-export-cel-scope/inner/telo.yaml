@@ -14,12 +14,11 @@ metadata:
   version: 1.0.0
   description: Fixture library whose exported sequence calls a function through its own import alias.
 imports:
-  Run: ../../../../modules/run
   Text: ../text
 exports:
   resources: [innerGreet]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: innerGreet
 steps:

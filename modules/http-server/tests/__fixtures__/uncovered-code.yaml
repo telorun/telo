@@ -4,11 +4,10 @@ metadata:
   version: 1.0.0
 imports:
   Http: ../..
-  Run: ../../../run
 ---
 # Handler resolves to union {A, B} via passthrough in both branches. The route
 # covers A but neither B nor a catch-all → UNCOVERED_THROW_CODE on B.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: throwsAOrB
 steps:

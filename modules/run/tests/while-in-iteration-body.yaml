@@ -29,7 +29,7 @@ steps:
       limit: !cel "item"
       reached: !cel "steps.total.result"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { limit: {}, reached: {} } }
@@ -43,6 +43,6 @@ filter:
   - { type: "*" }
 expect:
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { limit: 2, reached: 2 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { limit: 2, reached: 2 } }
   - event: "*.Invoked"
-    payload: { ref: { kind: Run.Value }, outputs: { limit: 3, reached: 3 } }
+    payload: { ref: { kind: Telo.Value }, outputs: { limit: 3, reached: 3 } }

@@ -5,8 +5,6 @@ metadata:
   name: ExportedInstanceShapeLib
   version: 1.0.0
   description: Fixture library exporting a sequence whose input contract is a named shape.
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [priced]
 ---
@@ -19,7 +17,7 @@ schema:
   properties:
     amount: { type: integer }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: priced
 inputType: !ref Money

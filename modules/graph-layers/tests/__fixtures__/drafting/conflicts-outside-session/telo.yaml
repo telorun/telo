@@ -12,7 +12,7 @@ imports:
 exports:
   resources: [appSchema, outside]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outside }
 steps:
   - name: listNodes

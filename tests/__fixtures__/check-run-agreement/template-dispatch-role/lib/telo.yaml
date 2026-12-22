@@ -3,14 +3,13 @@
 kind: Telo.Library
 metadata: { name: TemplateDispatchRoleLib }
 exports: { kinds: [Answers] }
-imports: { Run: ../../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Answers }
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: answer }
     steps:
       - { name: noop, value: 1 }

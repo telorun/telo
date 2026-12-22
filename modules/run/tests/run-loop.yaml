@@ -14,7 +14,7 @@ steps:
     inputs:
       n: !cel "iteration"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { n: {} } } }
       value:
         seen: !cel "inputs.n"
@@ -29,7 +29,7 @@ metadata: { name: badCap }
 inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { cap: {} } } }
 maxIterations: !cel "inputs.cap"
 steps:
-  - { name: tick, invoke: { kind: Run.Value, value: { ok: true } } }
+  - { name: tick, invoke: { kind: Telo.Value, value: { ok: true } } }
 ---
 kind: Telo.Sequence
 metadata: { name: verifyLoop }
@@ -72,7 +72,7 @@ steps:
     inputs:
       label: !cel "'#' + string(iteration + 1)"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { label: {} } } }
       value:
         label: !cel "inputs.label"

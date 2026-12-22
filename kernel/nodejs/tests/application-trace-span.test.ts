@@ -36,11 +36,11 @@ describe("application trace span — the app is a trace participant", () => {
 
     // A bare `!ref` to a sequence — an operation — is invoked once with `{}`
     // through the chokepoint, so it emits its own span parented to the app.
-    expect(seq).toMatchObject({ capability: "invoke", ref: { kind: "Run.Sequence", name: "seq" } });
+    expect(seq).toMatchObject({ capability: "invoke", ref: { kind: "Telo.Sequence", name: "seq" } });
     expect(seq?.parentSpanId).toBe(app?.spanId);
 
     // The sequence's step invoke nests under the sequence.
-    expect(echo).toMatchObject({ capability: "invoke", ref: { kind: "Run.Value", name: "echo" } });
+    expect(echo).toMatchObject({ capability: "invoke", ref: { kind: "Telo.Value", name: "echo" } });
     expect(echo?.parentSpanId).toBe(seq?.spanId);
 
     await kernel.teardown();

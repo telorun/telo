@@ -46,7 +46,7 @@ The revision number identifies the layer's state now; what a strategy keeps of e
 - the view rule holds: a relationship is in the session's view only while both its endpoints resolve there.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: importBatch }
 steps:
   - name: open

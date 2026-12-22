@@ -2,8 +2,6 @@
 kind: Telo.Library
 metadata:
   name: NamedContractLib
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [namedContract]
 ---
@@ -15,7 +13,7 @@ schema:
   properties:
     row: { x-telo-schema-projection-from: { from: "", pikc: /y } }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: namedContract
 inputType: !ref SloppyRow

@@ -41,7 +41,7 @@ directory: !cel "variables.journalDir"
 ---
 # The per-item effect. It keeps no state: what happened to it is read off the
 # dispatch record.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: handleItem }
 value: { handled: true }
 ---

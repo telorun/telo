@@ -49,11 +49,10 @@ imports:
   Stream: oci://ghcr.io/telorun/stream@0.5.0
   PlainText: oci://ghcr.io/telorun/plain-text-codec@0.6.0
   Gzip: oci://ghcr.io/telorun/gzip@0.4.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref pipeline ]
 ---
 # Stream.Of(strings) → PlainText.Encoder(bytes) → Gzip.Encoder(gzip bytes)
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pipeline }
 steps:
   - name: source

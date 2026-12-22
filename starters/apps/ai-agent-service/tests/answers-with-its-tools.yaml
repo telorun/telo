@@ -9,7 +9,6 @@ metadata:
     tools reach their tables, that each conversation keeps its own history, and
     that an empty message is refused.
 imports:
-  Run: ../../../../modules/run
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
@@ -38,7 +37,7 @@ with:
           path: /chat/completions
           method: POST
           schema: { body: { type: object, additionalProperties: true } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           # A tool has just answered: reply from what it said.
           - status: 200

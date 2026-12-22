@@ -15,7 +15,6 @@ metadata:
     developer's database. Run only by the hub's own suite through that command. The embedder is a local stand-in returning a fixed
     three-dimension vector, since this test is about the lexical instance arm.
 imports:
-  Run: ../../../../modules/run
   Http: ../../../../modules/http-server
   Sql: ../../../../modules/sql
   Postgres: ../../../../modules/postgres
@@ -82,7 +81,7 @@ metadata: { name: embedderApi }
 routes:
   - request: { path: /embeddings, method: POST }
     handler:
-      kind: Run.Value
+      kind: Telo.Value
       value:
         data:
           - { embedding: [1.0, 0.0, 0.0] }

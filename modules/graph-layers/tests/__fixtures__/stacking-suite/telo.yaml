@@ -21,7 +21,6 @@ metadata:
 imports:
   Graph: ../../../../graph
   GraphLayers: ../../..
-  Run: ../../../../run
   Assert: ../../../../assert
 resources:
   base:
@@ -216,7 +215,7 @@ store: !ref top
 # above until a pin moves, and a move that changes nothing makes no revision.
 #
 # Leaves: middle → [base]; top → [middle, side].
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pinning }
 steps:
   # A layer is registered by its first write; a draft opened and discarded is
@@ -498,7 +497,7 @@ steps:
 # the removal shows what lies beneath again.
 #
 # Relies on: middle → [base]; top → [middle, side].
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: removals }
 steps:
   - name: baseR1
@@ -598,12 +597,12 @@ steps:
 # and half staged in the draft (…2); then `side` changes them all.
 #
 # Relies on: top → [middle, side]. Leaves the same.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: upgrade }
 steps:
   - name: sideSeed
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: a1, invoke: !ref sideCreatePerson, inputs: { key: ua1, properties: { name: A1, age: 1 } } }
         - { name: a2, invoke: !ref sideCreatePerson, inputs: { key: ua2, properties: { name: A2, age: 1 } } }
@@ -622,7 +621,7 @@ steps:
   # What `top` had published before the upgrade.
   - name: topPublished
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: a1, invoke: !ref topUpdatePerson, inputs: { key: ua1, properties: { age: 10 } } }
         - { name: b1, invoke: !ref topUpdatePerson, inputs: { key: ub1, properties: { age: 10 } } }
@@ -655,7 +654,7 @@ steps:
   # removal of a node `top` links to, and — for `g` — exactly what `top` states.
   - name: sideMoves
     invoke:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: a1, invoke: !ref sideUpdatePerson, inputs: { key: ua1, properties: { name: A1x } } }
         - { name: a2, invoke: !ref sideUpdatePerson, inputs: { key: ua2, properties: { name: A2x } } }
@@ -984,7 +983,7 @@ steps:
 # move is clean.
 #
 # Relies on: top → [middle, side]. Leaves the same.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pinnedLinks }
 steps:
   - name: sideO2
@@ -1106,7 +1105,7 @@ steps:
 # included. Labelling ends none.
 #
 # Relies on: top → [middle, side]. Leaves the same.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: cursors }
 steps:
   - name: sideC1
@@ -1236,7 +1235,7 @@ steps:
 # revisions it is pinned to.
 #
 # Relies on: middle → [base]; `base` revision 2 labelled `v1` by `pinning`.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: labels }
 steps:
   - name: again
@@ -1347,7 +1346,7 @@ steps:
 # its stack would hold the base at two revisions — and takes both in one call.
 #
 # Leaves: left → [base]; right → [base]; apex → [left, right].
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: diamond }
 steps:
   - name: baseG1
@@ -1422,7 +1421,7 @@ steps:
 # one, and a result that is no legal stack is refused with nothing changed.
 #
 # Relies on: left → [base]; right → [base]; apex → [left, right]; middle → [base].
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: rebasedPins }
 steps:
   # Different bases: the draft moves `left`, a sibling adds `side`.
@@ -1637,7 +1636,7 @@ steps:
 # again then changes nothing.
 #
 # Relies on: right → [base], with `p5` stated by `base` alone.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: equalWrites }
 steps:
   - name: own

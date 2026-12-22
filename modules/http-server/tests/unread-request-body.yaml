@@ -9,7 +9,6 @@ metadata:
     Nothing is asserted about the connection: whether it is closed afterwards
     depends on the host.
 imports:
-  Run: ../../run
   Http: ../
   HttpClient: ../../http-client
   Stream: ../../stream
@@ -26,7 +25,7 @@ routes:
       method: POST
       schema: { body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
     maxBodyBytes: 64
-    handler: { kind: Run.Value, value: { handled: true } }
+    handler: { kind: Telo.Value, value: { handled: true } }
     returns:
       - status: 200
         content: { application/json: { body: { ok: true, note: answered without reading the body } } }

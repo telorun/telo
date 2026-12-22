@@ -6,7 +6,6 @@
 kind: Telo.Application
 metadata: { name: SearxngPagingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   SearXNG: ..
   WebSearch: ../../web-search
   Http: ../../http-client
@@ -24,7 +23,7 @@ request:
 ---
 # Page 10000 has items so that reading it would show: no position names it, so
 # the engine must never ask for it.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: canned }
 value:
   "1": [a1, a2, a3, a4, a5]

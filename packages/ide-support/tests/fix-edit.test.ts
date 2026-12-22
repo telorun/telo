@@ -36,7 +36,7 @@ describe("renderFixReplacement", () => {
 
   it("leaves a plain scalar plain when the new value survives unquoted", () => {
     // A kind name: quoting it would be a correct but noisy diff.
-    expect(renderFixReplacement("Run.Sequenc", "Run.Sequence")).toBe("Run.Sequence");
+    expect(renderFixReplacement("Run.Sequenc", "Telo.Sequence")).toBe("Telo.Sequence");
   });
 
   it("promotes a plain scalar to double quotes when the value would reparse", () => {
@@ -73,7 +73,7 @@ describe("isPlainSafe", () => {
 
   it("accepts ordinary values, including ones merely containing a colon", () => {
     // `a:b` is a plain scalar — only `: ` opens a mapping.
-    for (const safe of ["Run.Sequence", "a:b", "nowIso()", "x-1"]) {
+    for (const safe of ["Telo.Sequence", "a:b", "nowIso()", "x-1"]) {
       expect(isPlainSafe(safe), safe).toBe(true);
     }
   });

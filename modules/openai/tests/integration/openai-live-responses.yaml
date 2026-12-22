@@ -16,7 +16,6 @@ metadata:
     this directory; CI: secret on the workflow).
 secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string, default: "" } }
 imports:
-  Run: ../../../run
   OpenAI: ../../
   Http: ../../../http-client
   Ai: ../../../ai
@@ -46,7 +45,7 @@ reasoning: { effort: low }
 ---
 # A reading no model can guess: an answer carrying it is proof the tool ran,
 # where a plausible temperature is proof of nothing.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: fluxReading }
 value: { flux: 7331, unit: mSv }
 ---

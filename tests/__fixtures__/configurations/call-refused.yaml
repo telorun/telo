@@ -2,7 +2,6 @@
 # one whose body reads the clock.
 kind: Telo.Application
 metadata: { name: CallRefused }
-imports: { Run: ../../../modules/run }
 variables:
   env:
     env: APP_ENV
@@ -28,14 +27,14 @@ params: []
 returns: { schema: { type: boolean } }
 body: !cel "now() > timestamp('2000-01-01T00:00:00Z')"
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: byNative }
 value: !if
   if: !cel "Self.native(variables.env)"
   then: 1
   else: 2
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: byClock }
 value: !if
   if: !cel "Self.afterEpoch()"

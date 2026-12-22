@@ -1,13 +1,13 @@
 kind: Telo.Application
 metadata: { name: RunValueTest, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testObject
   - !ref testConstant
   - !ref testScalar
 ---
 # Object result shaped from inputs — the value-binding case (concat + arithmetic).
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: shape }
 inputType:
   kind: Telo.JsonSchema
@@ -19,14 +19,14 @@ value:
   product: !cel "inputs.a * inputs.b"
 ---
 # Constant result with no inputs — a plain literal array, any shape.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: parts }
 value:
   - { type: text, text: page rendered }
   - { type: image, data: aGVsbG8=, mediaType: image/png }
 ---
 # Scalar result — `value` need not be an object.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 inputType:
   kind: Telo.JsonSchema

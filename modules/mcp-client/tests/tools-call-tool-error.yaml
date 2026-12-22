@@ -1,7 +1,6 @@
 kind: Telo.Application
 metadata: { name: McpClientToolErrorTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   Mcp: ../../mcp-server
   McpClient: ../
   Http: ../../http-server
@@ -12,8 +11,8 @@ targets: [ !ref testRun ]
 # Handler renders an isError: true envelope so the server returns a successful
 # JSON-RPC response carrying the soft tool-failure shape. Mcp.Tools.Call must
 # convert this into an ERR_MCP_TOOL_ERROR throw, which the surrounding
-# Run.Sequence try/catch then observes.
-kind: Run.Value
+# Telo.Sequence try/catch then observes.
+kind: Telo.Value
 metadata: { name: weatherImpl }
 inputType:
   kind: Telo.JsonSchema

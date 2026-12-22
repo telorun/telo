@@ -7,11 +7,10 @@ metadata:
   description: Test fixture exporting a prompt entry declaring an empty name.
 imports:
   Mcp: ../../../../../
-  Run: ../../../../../../run
 exports:
   resources: [First]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: answer }
 value:
   text: ok

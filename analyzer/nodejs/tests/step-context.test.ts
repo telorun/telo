@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
-/** Minimal Run.Sequence-shaped definition: a `steps` array with a step that
+/** Minimal Telo.Sequence-shaped definition: a `steps` array with a step that
  *  may carry either an `invoke` (real result-producer) or a `try`/`then`
  *  branch (control-flow wrapper that does not produce a result). The
  *  `x-telo-topology-role` annotations let `buildStepContextSchema` walk the

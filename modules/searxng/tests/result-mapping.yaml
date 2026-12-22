@@ -7,7 +7,6 @@
 kind: Telo.Application
 metadata: { name: SearxngResultMappingTest, version: 1.0.0 }
 imports:
-  Run: ../../run
   SearXNG: ..
   Http: ../../http-client
   Server: ../../http-server
@@ -22,7 +21,7 @@ request:
   kind: Http.Request
   client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: canned }
 value:
   results:

@@ -14,7 +14,7 @@ targets:
   - !ref appSchema
   - !ref wrong
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: wrong }
 steps:
   - name: session

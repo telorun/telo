@@ -5,12 +5,11 @@ metadata:
   version: 1.0.0
 imports:
   RecordStream: ../../../
-  Run: ../../../../run
 ---
 kind: RecordStream.EndHandler
 metadata: { name: ending }
 handler:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   inputType:
     kind: Telo.JsonSchema
     schema:

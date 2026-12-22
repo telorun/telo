@@ -114,7 +114,7 @@ node: !ref person
 Every store names the two bookkeeping tables, and the schema lists them. Then stage and publish:
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: addPerson }
 steps:
   - name: open

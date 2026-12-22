@@ -92,7 +92,7 @@ inputType:
     properties:
       order: {}
 outputType:
-  kind: Type.JsonSchema
+  kind: Telo.JsonSchema
   schema:
     type: object
     required: [tier, cost]

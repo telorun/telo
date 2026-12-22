@@ -35,7 +35,6 @@ metadata: { name: Search, version: 1.0.0 }
 imports:
   Exa: oci://ghcr.io/telorun/exa@0.2.0
   Http: oci://ghcr.io/telorun/http-client@0.22.3
-  Run: oci://ghcr.io/telorun/run@0.27.1
   Console: oci://ghcr.io/telorun/console@0.18.1
 secrets:
   exaKey: { env: EXA_API_KEY, type: string }
@@ -56,7 +55,7 @@ request:
       header: x-api-key
       key: !cel "secrets.exaKey"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: search }
 steps:
   - name: found

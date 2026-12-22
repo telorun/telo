@@ -4,15 +4,13 @@ metadata:
   version: 1.0.0
   description: "Test fixture: a singleton that takes a URL as a config input."
 lifecycle: shared
-imports:
-  Run: ../../../../modules/run
 variables:
   url:
     x-telo-type: Telo.Url
 exports:
   resources: [hostOf]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: hostOf }
 steps: []
 outputs:

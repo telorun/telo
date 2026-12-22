@@ -14,7 +14,7 @@ metadata:
     failure with no code — a crash, or the framework refusing an unparseable
     body — is the bare problem of its status.
 lang: en
-imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -97,21 +97,21 @@ routes:
               data: !cel "problem.data"
 
   - request: { path: /html, method: GET }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 200, content: { text/html: { body: "<p>hello</p>" } } }
 
   # The only entry needs `ok`, which the handler never returns: no entry matches,
   # and the server is left with a failure that carries no code.
   - request: { path: /crash, method: GET }
-    handler: { kind: Run.Value, value: { ok: false } }
+    handler: { kind: Telo.Value, value: { ok: false } }
     returns:
       - status: 200
         when: !cel "result.ok == true"
         content: { application/json: { body: { ok: true } } }
 
   - request: { path: /documents, method: POST, schema: { body: { type: object } } }
-    handler: { kind: Run.Value, value: {} }
+    handler: { kind: Telo.Value, value: {} }
     returns:
       - { status: 201, content: { application/json: { body: { ok: true } } } }
 ---

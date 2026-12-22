@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: RunSequenceIf, version: 1.0.0 }
-imports: { Run: ../, Assert: ../../assert }
+imports: { Assert: ../../assert }
 targets:
   - !ref testIfBranches
 ---
@@ -51,7 +51,7 @@ steps:
 
   # --- data-driven condition: branch chosen by a prior step result ---
   - name: setup
-    invoke: { kind: Run.Value, value: { value: 42 } }
+    invoke: { kind: Telo.Value, value: { value: 42 } }
 
   - name: dataDrivenIf
     if: !cel "steps.setup.result.value == 42"
@@ -176,7 +176,7 @@ steps:
 
   # --- if/elseif: data-driven dispatch via a prior step ---
   - name: setupRole
-    invoke: { kind: Run.Value, value: { role: "editor" } }
+    invoke: { kind: Telo.Value, value: { role: "editor" } }
 
   - name: elseIfDataDriven
     if: !cel "steps.setupRole.result.role == 'admin'"

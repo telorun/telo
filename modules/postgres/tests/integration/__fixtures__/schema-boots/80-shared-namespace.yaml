@@ -18,7 +18,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../
-  Run: ../../../../../run
   Assert: ../../../../../assert
 variables:
   dbHost: { env: DB_HOST, type: string }
@@ -58,7 +57,7 @@ tables: [!ref notes]
 # rather than incidental: were `users` tombstoned here, it would be dropped.
 reclaim: { afterVersions: 1, afterDuration: 0ms }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: assertNothingTombstoned

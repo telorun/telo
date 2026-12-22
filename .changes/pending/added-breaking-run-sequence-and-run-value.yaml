@@ -1,0 +1,5 @@
+units:
+  modules/run: Added
+body: "Breaking: Run.Sequence and Run.Value are removed; write kind: Telo.Sequence or
+  kind: Telo.Value, which need no import, and drop the run import when nothing else uses
+  it."

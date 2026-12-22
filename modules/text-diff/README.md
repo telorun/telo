@@ -29,11 +29,10 @@ kind: Telo.Application
 metadata: { name: Notes, version: 1.0.0 }
 imports:
   TextDiff: oci://ghcr.io/telorun/text-diff@<version>
-  Run: oci://ghcr.io/telorun/run@<version>
 targets:
   - !ref describeEdit
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: describeEdit }
 inputType:
   kind: Telo.JsonSchema

@@ -4,7 +4,6 @@
 # here, and by the kernel at creation for a consumer.
 kind: Telo.Library
 metadata: { name: StandInSiblingOwnField }
-imports: { Run: ../../../../../modules/run }
 variables: { seconds: { type: string } }
 exports: { resources: [thing] }
 ---
@@ -23,7 +22,7 @@ schema:
   $defs: { Base: { type: object, required: [b] } }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.cfg"
 ---

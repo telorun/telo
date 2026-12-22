@@ -14,7 +14,6 @@ metadata:
 imports:
   Sql: ../../../../../sql
   Postgres: ../../../../../postgres
-  Run: ../../../../../run
 variables:
   dbHost: { env: DB_HOST, type: string }
   dbPort: { env: DB_PORT, type: integer }
@@ -147,7 +146,7 @@ connection: !ref db
 ---
 # What that release's store left after one write outside a draft: the layer at
 # revision 1, the changeset that is that revision, and the row it published.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: seed }
 steps:
   - name: layer

@@ -8,7 +8,6 @@ metadata:
     while the tool-result part's `output` keeps what the tool returned whole. The
     echo model answers with what it was fed, so its text is the model-facing result.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -19,7 +18,7 @@ targets:
 kind: Ai.Tools
 metadata: { name: noteTools }
 tools:
-  - tool: { kind: Run.Value, value: { note: "abcdéfgh" } }
+  - tool: { kind: Telo.Value, value: { note: "abcdéfgh" } }
     name: readNote
     parameters: { type: object }
     result: !cel "result.note"

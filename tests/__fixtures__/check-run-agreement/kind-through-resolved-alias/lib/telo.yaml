@@ -8,8 +8,8 @@ metadata:
   version: 1.0.0
   description: Fixture library whose alias names a module lacking the kind it spells.
 imports:
-  Run: ../own
   Deps: ../deps
+  Run: ../own
 ---
 kind: Run.Sequence
 metadata:

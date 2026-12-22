@@ -1,11 +1,11 @@
 kind: Telo.Application
 metadata: { name: PipelineWithResourcesBasic, version: 1.0.0 }
-imports: { Run: ../modules/run, Assert: ../modules/assert }
+imports: { Assert: ../modules/assert }
 ---
 kind: Telo.Sequence
 metadata: { name: testWithResources }
 with:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: sharedHelper }
     inputType:
       kind: Telo.JsonSchema

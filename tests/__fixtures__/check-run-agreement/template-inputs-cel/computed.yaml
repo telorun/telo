@@ -4,7 +4,6 @@
 # refuses it.
 kind: Telo.Application
 metadata: { name: TemplateInputsCelComputed, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 targets:
   - name: called
     invoke: !ref call
@@ -14,7 +13,7 @@ metadata: { name: Counted, description: Hands its body a fixed count. }
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: body }
     inputType:
       kind: Telo.JsonSchema

@@ -28,7 +28,6 @@ metadata:
     wait starts, so a body that hands its own address out needs the address to be a
     property of its inputs.
 imports:
-  Run: ../../run
   Durable: ../../durable
   Local: ../
   Journal: ../../durable-journal-file
@@ -49,11 +48,11 @@ directory: !cel "variables.journalDir"
 ---
 # The two effects the assertion counts. They keep no state: what happened to them
 # is read off the dispatch record, not from inside the work.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: before }
 value: { stage: before }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: after }
 value: { stage: after }
 ---

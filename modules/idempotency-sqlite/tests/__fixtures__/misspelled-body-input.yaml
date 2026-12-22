@@ -8,7 +8,6 @@ imports:
   Idempotency: ../..
   Sql: ../../../sql
   SQLite: ../../../sqlite
-  Run: ../../../run
 targets:
   - !ref appSchema
   - invoke: !ref placeOrder
@@ -41,14 +40,14 @@ connection: !ref db
 inputs:
   key: !cel "inputs.key"
 steps:
-  kind: Run.Sequence
+  kind: Telo.Sequence
   steps:
     - name: once
       invoke:
         kind: IdempotencySql.Once
         ledger: !ref ledger
         invoke:
-          kind: Run.Sequence
+          kind: Telo.Sequence
           inputType:
             kind: Telo.JsonSchema
             schema:

@@ -20,7 +20,6 @@ metadata:
     slots, and at creation or dispatch wherever a consumer reaches it without
     reading the file that holds it.
 imports:
-  Run: ../modules/run
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
@@ -40,7 +39,7 @@ targets:
 ---
 # Renders whatever instant it is handed. `string(timestamp)` has no string
 # overload, so a row that reached it as text fails at dispatch.
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: stamp }
 inputType:
   kind: Telo.JsonSchema
@@ -59,7 +58,7 @@ kind: Telo.Definition
 metadata:
   name: Window
   description: A time window with a key, read back as its closing instant and key length.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [opens, lasts, key]
@@ -94,7 +93,7 @@ kind: Telo.Definition
 metadata:
   name: Holder
   description: Renders the instant its schema-from payload carries.
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [payload]
@@ -109,7 +108,7 @@ kind: Telo.Definition
 metadata:
   name: Row
   description: A value row whose shape is fixed by its declared output type.
-extends: Run.Value
+extends: Telo.Value
 ---
 kind: Telo.Definition
 metadata: { name: Steps, description: A sequence of steps run in order. }
@@ -141,7 +140,7 @@ metadata:
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: inner }
     inputType:
       kind: Telo.JsonSchema
@@ -224,7 +223,7 @@ steps:
   # state: `+ 1u` has no overload for an int or for text.
   - name: fromValueRow
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       outputType:
         kind: Telo.JsonSchema
         schema:
@@ -245,7 +244,7 @@ steps:
   # the same declared output and arrives as itself.
   - name: widestQuota
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       outputType:
         kind: Telo.JsonSchema
         schema:
@@ -327,51 +326,51 @@ steps:
       expect:
         errors:
           - code: CONTRACT_INPUTS_MISMATCH
-            message: "Run.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType"
+            message: "Telo.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType"
           - code: CONTRACT_INPUTS_MISMATCH
             message: "Self.Steps (RefusedInputs.Steps)/inheritedCallWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType"
           - code: SCHEMA_VIOLATION
-            message: "Run.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615"
+            message: "Telo.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615"
           - code: SCHEMA_VIOLATION
-            message: "Run.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint"
+            message: "Telo.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint"
           - code: SCHEMA_VIOLATION
-            message: "Run.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp"
+            message: "Telo.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp"
   - name: refusedInputsAtDispatch
     invoke:
       kind: Assert.Manifest
       source: ./__fixtures__/value-type-literals/refused-inputs-app.yaml
       expect:
         errors:
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-          - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
           - { code: CONTRACT_INPUTS_MISMATCH, message: "Self.Steps (RefusedInputs.Steps)/inheritedCallWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-        runFails: "Run.Value/stampInput: inputs do not satisfy the declared inputType: Invalid value passed: {\"at\":\"15/01/2026 09:30\"}. Error: /at must be a Telo.Timestamp"
+        runFails: "Telo.Value/stampInput: inputs do not satisfy the declared inputType: Invalid value passed: {\"at\":\"15/01/2026 09:30\"}. Error: /at must be a Telo.Timestamp"
   - name: refusedQuotaAtDispatch
     invoke:
       kind: Assert.Manifest
       source: ./__fixtures__/value-type-literals/refused-quota-app.yaml
       expect:
         errors:
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-          - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
           - { code: CONTRACT_INPUTS_MISMATCH, message: "Self.Steps (RefusedInputs.Steps)/inheritedCallWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-        runFails: "Run.Value/badQuota: result do not satisfy the declared outputType: Invalid value passed: {\"quota\":-5}. Error: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615"
+        runFails: "Telo.Value/badQuota: result do not satisfy the declared outputType: Invalid value passed: {\"quota\":-5}. Error: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615"
   - name: refusedWideQuotaAtDispatch
     invoke:
       kind: Assert.Manifest
       source: ./__fixtures__/value-type-literals/refused-wide-quota-app.yaml
       expect:
         errors:
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
-          - { code: SCHEMA_VIOLATION, message: "Run.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-          - { code: CONTRACT_INPUTS_MISMATCH, message: "Run.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/wideQuota: `value` does not satisfy the type declared at `outputType`: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact, so write a wider one as a CEL uint (!cel \"18446744073709551615u\")" }
+          - { code: SCHEMA_VIOLATION, message: "Telo.Value/badWindow: `value` does not satisfy the type declared at `outputType`: /window/at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
+          - { code: CONTRACT_INPUTS_MISMATCH, message: "Telo.Sequence/callWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
           - { code: CONTRACT_INPUTS_MISMATCH, message: "Self.Steps (RefusedInputs.Steps)/inheritedCallWithBadLiteral: inputs at 'steps[0].inputs.at' do not satisfy stampInput's declared inputType: /at must be a Telo.Timestamp — text written in the manifest or an environment variable is read only as RFC 3339 text (2026-01-15T09:30:00Z), and a computed value must already be one" }
-        runFails: "Run.Value/wideQuota: result do not satisfy the declared outputType: Invalid value passed: {\"quota\":18446744073709552000}. Error: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact"
+        runFails: "Telo.Value/wideQuota: result do not satisfy the declared outputType: Invalid value passed: {\"quota\":18446744073709552000}. Error: /quota must be a Telo.Uint64, an integer from 0 to 18446744073709551615; a plain number beyond 9007199254740991 is not exact"
   # The derived slots a step's `inputs:` does not cover, each refused on the leaf
   # holding the text: a route's `inputs:` pointer and an `x-telo-schema-from`
   # slot.
@@ -411,4 +410,4 @@ steps:
       expect:
         errors:
           - code: TEMPLATE_TARGET_MISMATCH
-            message: "inputs does not satisfy Run.Value's contract"
+            message: "inputs does not satisfy Telo.Value's contract"

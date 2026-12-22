@@ -7,7 +7,6 @@ metadata:
   name: InlineStepNestedInline
   version: 1.0.0
 imports:
-  Run: ../../../modules/run
   Shell: ../../../modules/shell
   Assert: ../../../modules/assert
 targets:
@@ -16,7 +15,7 @@ targets:
 ---
 # A step's inline Shell.Command whose `host:` is inline. It died with "'host'
 # must be a `!ref`".
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: shelled }
 steps:
   - name: command
@@ -33,10 +32,10 @@ steps:
 ---
 # The same, with the step-bearing sequence declared inside a `with:` scope: its
 # target and that target's host are created in the scope, per scope run.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: scopedShell }
 with:
-  - kind: Run.Sequence
+  - kind: Telo.Sequence
     metadata: { name: inner }
     steps:
       - name: command
@@ -49,4 +48,4 @@ targets:
   - !ref inner
 steps:
   - name: done
-    invoke: { kind: Run.Value, value: true }
+    invoke: { kind: Telo.Value, value: true }

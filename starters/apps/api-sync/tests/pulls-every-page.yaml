@@ -9,7 +9,6 @@ metadata:
     cache the second time it is asked for; and the manual trigger must be
     refused once its rate limit is spent.
 imports:
-  Run: ../../../../modules/run
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
@@ -42,7 +41,7 @@ with:
               type: object
               required: [ _page, _limit ]
               properties: { _page: { type: integer }, _limit: { type: integer } }
-        handler: { kind: Run.Value, value: {} }
+        handler: { kind: Telo.Value, value: {} }
         returns:
           - status: 200
             when: !cel "request.query._page == 1"

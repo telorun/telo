@@ -109,7 +109,7 @@ function models() {
 async function toolsWith(ctx: ResourceContext, run: () => Promise<unknown>) {
   // No identity stamped by injection here, so the reference's own kind and name
   // (what the slot holds before injection) name the dispatch.
-  const tool = { kind: "Run.Value", name: "lookupValue", invoke: run };
+  const tool = { kind: "Telo.Value", name: "lookupValue", invoke: run };
   return createTools(
     {
       metadata: { name: "tools" },
@@ -176,7 +176,7 @@ describe("agent spans", () => {
         opened: { "gen_ai.tool.name": "lookup", "gen_ai.tool.call.id": "call-1" },
         outcome: "ok",
       });
-      expect(dispatched).toEqual([{ kind: "Run.Value", name: "lookupValue", parent: tool!.id }]);
+      expect(dispatched).toEqual([{ kind: "Telo.Value", name: "lookupValue", parent: tool!.id }]);
       // A step is one model call, on the finished record as on the span.
       expect(records.find((r) => / finished$/.test(r.message))?.attributes["ai.agent.steps"]).toBe(2);
     });

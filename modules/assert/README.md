@@ -23,7 +23,7 @@ Inline assertions for Telo manifests — pluggable matchers that compare actual 
 
 ## Exported instances
 
-`Equals`, `Matches`, and `Contains` are config-free — the comparison args arrive at invoke time — so the library ships them as ready-made singletons via `exports.resources`. Reference them with `!ref Assert.<name>` (including inside a `Run.Sequence` step) instead of declaring an instance:
+`Equals`, `Matches`, and `Contains` are config-free — the comparison args arrive at invoke time — so the library ships them as ready-made singletons via `exports.resources`. Reference them with `!ref Assert.<name>` (including inside a `Telo.Sequence` step) instead of declaring an instance:
 
 | Export | Kind |
 | --- | --- |
@@ -32,7 +32,7 @@ Inline assertions for Telo manifests — pluggable matchers that compare actual 
 | `Assert.contains` | `Assert.Contains` |
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: Check }
 steps:
   - name: Total
@@ -51,7 +51,6 @@ kind: Telo.Application
 metadata: { name: AssertApp, version: 1.0.0 }
 imports:
   Assert: oci://ghcr.io/telorun/assert@0.10.5
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref check ]
 ---
 kind: Telo.Value
@@ -60,7 +59,7 @@ value: { total: 42 }
 ---
 # `actual` / `expected` are invoke inputs, not resource fields — the matchers
 # themselves are config-free.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: check }
 steps:
   - name: add

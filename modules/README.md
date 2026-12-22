@@ -39,7 +39,6 @@ For how modules are defined, imported, and composed, see the [Module Specificati
 | [sql](./sql/README.md) | PostgreSQL and SQLite via `Sql.Connection`, `Sql.Query`, `Sql.Command`, `Sql.Selection`, `Sql.Transaction`, and migrations. |
 | [sql-repository](./sql-repository/README.md) | Domain-shaped CRUD over a table via `SqlRepository.Read/Create/Delete`. |
 | [s3](https://hub.telo.run/module/oci/ghcr.io/telorun/s3/) | S3-compatible object storage. |
-| [type](./type/README.md) | Named data types via `Type.JsonSchema`. |
 | [yaml](./yaml/README.md) | YAML parsing primitives. |
 
 ### Workflow & Control Flow

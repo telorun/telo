@@ -88,7 +88,7 @@ describe("refSlotReadingSchema", () => {
       properties: {
         step: {
           type: "object",
-          kind: "Run.Sequence",
+          kind: "Telo.Sequence",
           properties: { table: { "x-telo-ref": { kind: "Sql.Table", use: "dependency" } } },
         },
       },

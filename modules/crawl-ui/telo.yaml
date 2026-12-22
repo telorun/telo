@@ -6,15 +6,15 @@ metadata:
   license: MIT
   categories: [Data, Observability]
   description: >-
-    A website crawl manager page from one declaration: every crawled site with
-    its runs, pages crawled, links followed and failures with what to change,
-    the files each site links to with a type filter, and forms to create, edit,
-    preview, propose, activate, enable, disable, start and delete sites, from an
-    application that holds none of the crawler's secrets.
+    Screens for managing a website crawl: the list of crawled sites with their
+    last run, a short form adding a site, and each site's editable settings,
+    runs, failures, revisions, linked files and previews, with buttons to start,
+    enable, disable and delete, from an application that holds none of the
+    crawler's secrets.
 requires: { telo: ">=0.148.0" }
 lang: en
 imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, I18n: ../i18n }
-exports: { kinds: [Api, Admin], resources: [SitePatchEntry] }
+exports: { kinds: [Api, SiteList, SiteCreate, SiteDetail], resources: [SitePatchEntry] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: ShownFailure, description: "Why pages of a crawl run failed, its message written out as text." }
@@ -540,6 +540,48 @@ resources:
            ?'urls': has(inputs.options.urls) ? optional.of(inputs.options.urls) : optional.none(),
            ?'maxMarkupLength': has(inputs.options.maxMarkupLength) ? optional.of(inputs.options.maxMarkupLength) : optional.none()}
     outputs: { preview: !cel "steps.started.result.preview" }
+  # A proposal for a saved site keeps what its owner decided, and may use every
+  # handler the crawler has.
+  - kind: Telo.Sequence
+    metadata: { name: proposeSiteRoute }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [name, actor, options]
+        properties: { name: { type: string }, actor: { $ref: "telo:Crawl/Actor" }, options: { type: object, required: [proposer, instructions], properties: { proposer: { type: string }, instructions: { type: string } } } }
+    steps:
+      - name: current
+        invoke: !ref getSite
+        inputs: { name: !cel "inputs.name" }
+      - name: saved
+        if: !cel "steps.current.result.definition == null"
+        then:
+          - name: refused
+            throw:
+              code: ERR_CRAWL_REVISION_NOT_FOUND
+              message: !interpolate "site '${{ inputs.name }}' has no saved revision to propose for"
+              data: { name: !cel "inputs.name", revision: !cel "steps.current.result.latestRevision" }
+      - name: catalog
+        invoke: !ref getCatalog
+      - name: started
+        invoke: !ref startProposal
+        inputs:
+          actor: !cel "inputs.actor"
+          proposer: !cel "inputs.options.proposer"
+          instructions: !cel "inputs.options.instructions"
+          handlers: !cel "steps.catalog.result.handlers.map(key, key)"
+          site: !cel >-
+            cel.bind(d, steps.current.result.definition,
+              {'name': inputs.name, 'seeds': d.seeds,
+               ?'maxPages': d.?maxPages, ?'politeness': d.?politeness, ?'credential': d.?credential,
+               ?'client': d.?client, ?'schedule': d.?schedule, ?'review': d.?review,
+               ?'scope': has(d.scope) && has(d.scope.hosts) ? optional.of({'hosts': d.scope.hosts}) : optional.none(),
+               ?'links': has(d.links)
+                 ? optional.of({?'filter': d.links.?filter, ?'inputs': d.links.?inputs, ?'maxFilterCalls': d.links.?maxFilterCalls})
+                 : optional.none()})
+    outputs: { proposal: !cel "steps.started.result.proposal" }
   # The newest preview of a site, read whole.
   - kind: Telo.Sequence
     metadata: { name: latestPreviewRoute }
@@ -957,6 +999,16 @@ resources:
                         : []
       - request:
           method: POST
+          path: "/sites/{name}/proposals"
+          schema: { body: { $ref: "telo:CrawlUi/ProposalOptions" } }
+        handler: !ref proposeSiteRoute
+        inputs: { name: !cel "request.params.name", actor: !cel "Self.actorOf(request.principal)", options: !cel "request.body" }
+        returns:
+          - status: 202
+            content: { application/json: { body: { proposal: !cel "result.proposal" } } }
+        catches: [*requestSiteInvalid, *requestShapeInvalid]
+      - request:
+          method: POST
           path: "/sites/{name}/previews"
           schema:
             body:
@@ -1132,16 +1184,26 @@ resources:
             content: { application/json: { body: { text: !cel "json(request.body.value)" } } }
 ---
 kind: Telo.JsonSchema
-metadata: { name: Selection, description: "The site the crawl manager shows, and the revision, run and proposal chosen of it." }
+metadata: { name: RevisionChoice, description: The revision whose definition is shown. }
 schema:
   type: object
   additionalProperties: false
-  required: [site]
   properties:
-    site: { type: string, minLength: 1, title: Site }
-    revision: { type: integer, minimum: 1, title: Revision, description: "The revision whose definition is shown; the latest when empty." }
-    run: { type: string, minLength: 1, title: Run }
-    proposal: { type: string, minLength: 1, title: Proposal }
+    revision: { type: integer, minimum: 1, title: Revision, description: "The latest when empty." }
+---
+kind: Telo.JsonSchema
+metadata: { name: RunChoice, description: The run whose counts and failures are shown. }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { run: { type: string, minLength: 1, title: Run, description: "Pick a run to see its pages and failures." } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ProposalChoice, description: The proposal shown. }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { proposal: { type: string, minLength: 1, title: Proposal, description: "Pick a proposal to see how it went." } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: SiteName, description: A crawled site named by its name. }
@@ -1167,12 +1229,12 @@ schema:
   type: object
   additionalProperties: false
   properties:
-    samples: { type: integer, minimum: 1, maximum: 20, title: Pages, description: "Pages fetched in all; 1 when empty." }
+    samples: { type: integer, minimum: 1, maximum: 20, title: Pages to fetch, description: "From 1 to 20. Empty fetches one." }
     urls:
       type: array
       maxItems: 20
-      title: First pages
-      description: Pages fetched first; the site's seeds when empty.
+      title: Addresses to try first
+      description: "Full addresses, such as https://acme.example/products/2, pressing Enter after each. Empty tries the site's start addresses."
       items: { type: string, format: uri }
 ---
 kind: Telo.JsonSchema
@@ -1185,6 +1247,27 @@ schema:
     name: { type: string, minLength: 1 }
     samples: { type: integer, minimum: 1, maximum: 20 }
     urls: { type: array, maxItems: 20, items: { type: string, format: uri } }
+---
+kind: Telo.JsonSchema
+metadata: { name: ProposalOptions, description: What a proposal for a saved site is asked beside the site's own settings. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [proposer, instructions]
+  properties:
+    proposer: { type: string, minLength: 1, title: Proposer, description: "Who works out the settings." }
+    instructions: { type: string, minLength: 1, title: What to collect, description: "In your own words, such as: the title, price and stock of each product." }
+---
+kind: Telo.JsonSchema
+metadata: { name: SiteProposalStart, description: A proposal for a saved site asked for. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, proposer, instructions]
+  properties:
+    name: { type: string, minLength: 1 }
+    proposer: { type: string, minLength: 1 }
+    instructions: { type: string, minLength: 1 }
 ---
 kind: Telo.JsonSchema
 metadata: { name: RunStarted, description: The run a start answered. }
@@ -1200,13 +1283,11 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
-  name: Admin
+  name: SiteList
   description: >-
-    A crawl manager drawn on a page: every crawled site with its runs, pages
-    crawled, links followed and failures, buttons to start, enable, disable and
-    delete one, a form adding a site, and for the chosen site its state, an
-    editor of its page types and extraction fields, its revisions, runs, files,
-    previews and proposals. A site declared in a manifest is read-only.
+    Every crawled site with its last run, pages crawled, links followed and
+    failed pages, and buttons to start, enable, disable and delete one. A create
+    button and pressing a site open pages you declare.
 extends: Ui.Composite
 schema:
   type: object
@@ -1217,14 +1298,168 @@ schema:
   properties:
     api:
       title: API
-      description: The crawl manager API the page reads and writes.
+      description: The crawl manager API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+    create:
+      title: Create
+      description: >-
+        The button adding a site: where it goes, usually a page holding the
+        new-site form opened in a drawer, and its name. Omitted, no button.
+      $ref: "telo://Ui/Press"
+    press:
+      title: Press
+      description: >-
+        What pressing a site does, over `row.name`: usually the page showing
+        that site. Omitted, nothing.
+      $ref: "telo://Ui/Press"
+      x-telo-context:
+        type: object
+        properties:
+          row:
+            type: object
+            properties: { name: { type: string } }
+            x-telo-context-eval: delegated
+resources:
+  - kind: DataModel.Collection
+    metadata: { name: siteCollection }
+    model: !ref SiteRow
+    key: name
+    label: name
+    query: { filters: [{ property: name, operator: in }], sort: [] }
+    schemas: { update: !ref SiteEntry }
+  - { kind: Ui.CollectionEndpoint, metadata: { name: siteEndpoint }, collection: !ref siteCollection, basePath: !cel "self.basePath + '/sites'" }
+  - { kind: Ui.CollectionSource, metadata: { name: sites }, collection: !ref siteCollection, basePath: !ref siteEndpoint }
+  - kind: Ui.Listing
+    metadata: { name: siteList }
+    source: !ref sites
+    model: !ref SiteRow
+    reloadEvery: 30s
+    sort: { choosable: false }
+    layout:
+      kind: Ui.TableLayout
+      columns: [name, enabled, declared, review, runStartedAt, lastOutcome, lastFinishedAt, crawled, failurePages]
+    delete: true
+    create: !cel "self.create"
+    press: !cel "self.press"
+    rowActions:
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          outputModel: !ref RunStarted
+          url: { path: !cel "self.basePath + '/sites/{name}/runs'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/runs'"]
+        inputs: { name: !cel "row.name" }
+        label: Start run
+        enabled:
+          - { condition: !cel "row.enabled", message: The site is disabled. }
+          - { condition: !cel "row.currentRun == null", message: A run is in progress. }
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          url: { path: !cel "self.basePath + '/sites/{name}/enable'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'"]
+        inputs: { name: !cel "row.name" }
+        label: Enable
+        enabled: [{ condition: !cel "!row.enabled", message: Already enabled. }]
+      - mutation:
+          kind: Ui.Mutation
+          inputModel: !ref SiteName
+          url: { path: !cel "self.basePath + '/sites/{name}/disable'", pathParams: { name: !cel "input.name" } }
+          invalidates: [!cel "self.basePath + '/sites'"]
+        inputs: { name: !cel "row.name" }
+        label: Disable
+        enabled: [{ condition: !cel "row.enabled", message: Already disabled. }]
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: text, text: Sites, style: heading }
+        - { type: text, text: "The websites being crawled, and how the last run of each went. Open a site to see its runs, failures, settings and files. Start run crawls it now. Disable stops its run and holds further ones until you press Enable. Deleting a site also deletes its run history.", style: muted }
+        - { type: composite, ref: !ref siteList }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SiteCreate
+  description: >-
+    A form adding a crawled site as a draft revision from its name, start
+    addresses and schedule; the rest of its settings are edited on the site's
+    own screen. It closes what it was opened in once saved.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref crawlApi, basePath: /api/crawl }
+  properties:
+    api:
+      title: API
+      description: The crawl manager API the screen reads and writes.
       x-telo-ref: { kind: Self.Api, use: schema }
     basePath:
       title: Base path
       description: The app-relative path `api` is mounted at.
       type: string
 resources:
-  # The collections the page reads, each at its route below the base path.
+  # A new site, saved as a draft revision; the rest is set where it is managed.
+  - kind: Ui.Form
+    metadata: { name: newSite }
+    model: !ref Crawl.SiteDefinition
+    afterSubmit: close
+    fields:
+      - name
+      - { kind: Ui.ObjectField, property: seeds, model: !ref Crawl.Seeds, fields: [urls] }
+      - { kind: Ui.ObjectField, property: schedule, model: !ref Crawl.Schedule }
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref Crawl.SiteDefinition
+        url: !cel "self.basePath + '/sites'"
+        invalidates: [!cel "self.basePath + '/sites'"]
+      inputs:
+        name: !cel "values.name"
+        seeds: !cel "values.seeds"
+        schedule: !cel "values.schedule"
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      type: stack
+      children:
+        - { type: text, text: "Name the site, say where to start and how often to run, pressing Enter after each address. Save stores a draft: open the site, say what to read on its Manage tab, then press Activate latest on Overview to start crawling it.", style: muted }
+        - { type: composite, ref: !ref newSite }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SiteDetail
+  description: >-
+    One crawled site, a tab at a time: its state and current run, its settings
+    to edit and save as a new draft, its runs with their failures, revisions,
+    files, previews and proposals. It reads the site's name from the page path's
+    `{site}` variable.
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref crawlApi, basePath: /api/crawl }
+  properties:
+    api:
+      title: API
+      description: The crawl manager API the screen reads and writes.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
   - kind: DataModel.Collection
     metadata: { name: siteCollection }
     model: !ref SiteRow
@@ -1287,6 +1522,12 @@ resources:
       basePath: !cel "self.basePath + '/handlers'"
       collection: { kind: DataModel.Collection, model: !ref HandlerRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
   - kind: Ui.CollectionOptions
+    metadata: { name: proposerOptions }
+    model: !ref KeyRow
+    value: !path "row.key"
+    label: !cel "row.key"
+    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/proposers'" }
+  - kind: Ui.CollectionOptions
     metadata: { name: linkFilterOptions }
     model: !ref KeyRow
     value: !path "row.key"
@@ -1304,26 +1545,11 @@ resources:
     value: !path "row.key"
     label: !cel "row.key"
     endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/clients'" }
-  - kind: Ui.CollectionOptions
-    metadata: { name: proposerOptions }
-    model: !ref KeyRow
-    value: !path "row.key"
-    label: !cel "row.key"
-    endpoint: { kind: Ui.CollectionEndpoint, collection: !ref keyCollection, basePath: !cel "self.basePath + '/proposers'" }
-  # The site, revision, run and proposal shown, kept in the page's address.
   - kind: Ui.Form
-    metadata: { name: crawlSelection }
-    model: !ref Selection
-    state: { key: crawlSelection, address: true }
+    metadata: { name: revisionChoice }
+    model: !ref RevisionChoice
+    state: { key: revisionChoice, address: true }
     fields:
-      - kind: Ui.ChoiceField
-        property: site
-        options:
-          kind: Ui.CollectionOptions
-          model: !ref SiteRow
-          value: !path "row.name"
-          label: !cel "row.name"
-          endpoint: !ref siteEndpoint
       - kind: Ui.ChoiceField
         property: revision
         options:
@@ -1332,7 +1558,12 @@ resources:
           value: !path "row.revision"
           label: !cel "string(row.revision)"
           endpoint: !ref revisionEndpoint
-          filters: { site: !cel "values.site" }
+          filters: { site: !cel "params.site" }
+  - kind: Ui.Form
+    metadata: { name: runChoice }
+    model: !ref RunChoice
+    state: { key: runChoice, address: true }
+    fields:
       - kind: Ui.ChoiceField
         property: run
         options:
@@ -1341,7 +1572,12 @@ resources:
           value: !path "row.run"
           label: !cel "row.run"
           endpoint: !ref runEndpoint
-          filters: { site: !cel "values.site" }
+          filters: { site: !cel "params.site" }
+  - kind: Ui.Form
+    metadata: { name: proposalChoice }
+    model: !ref ProposalChoice
+    state: { key: proposalChoice, address: true }
+    fields:
       - kind: Ui.ChoiceField
         property: proposal
         options:
@@ -1350,59 +1586,52 @@ resources:
           value: !path "row.proposal"
           label: !cel "row.proposal"
           endpoint: !ref proposalEndpoint
-          filters: { site: !cel "values.site" }
-  - kind: Ui.Listing
-    metadata: { name: siteList }
-    source: !ref sites
-    model: !ref SiteRow
-    reloadEvery: 30s
-    sort: { choosable: false }
-    layout:
-      kind: Ui.TableLayout
-      columns: [name, enabled, declared, review, latestRevision, runStartedAt, lastOutcome, lastFinishedAt, crawled, linksFollowed, filterCalls, filterCacheHits, failurePages]
-    delete: true
-    rowActions:
-      - mutation:
-          kind: Ui.Mutation
-          inputModel: !ref SiteName
-          outputModel: !ref RunStarted
-          url: { path: !cel "self.basePath + '/sites/{name}/runs'", pathParams: { name: !cel "input.name" } }
-          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/runs'"]
-        inputs: { name: !cel "row.name" }
-        label: Start run
-        enabled:
-          - { condition: !cel "row.enabled", message: The site is disabled. }
-          - { condition: !cel "row.currentRun == null", message: A run is in progress. }
-      - mutation:
-          kind: Ui.Mutation
-          inputModel: !ref SiteName
-          url: { path: !cel "self.basePath + '/sites/{name}/enable'", pathParams: { name: !cel "input.name" } }
-          invalidates: [!cel "self.basePath + '/sites'"]
-        inputs: { name: !cel "row.name" }
-        label: Enable
-        enabled: [{ condition: !cel "!row.enabled", message: Already enabled. }]
-      - mutation:
-          kind: Ui.Mutation
-          inputModel: !ref SiteName
-          url: { path: !cel "self.basePath + '/sites/{name}/disable'", pathParams: { name: !cel "input.name" } }
-          invalidates: [!cel "self.basePath + '/sites'"]
-        inputs: { name: !cel "row.name" }
-        label: Disable
-        enabled: [{ condition: !cel "row.enabled", message: Already disabled. }]
-  # A new site, saved as a draft revision.
+          filters: { site: !cel "params.site" }
   - kind: Ui.Form
-    metadata: { name: newSite }
-    model: !ref Crawl.SiteDefinition
-    afterSubmit: again
+    metadata: { name: previewSite }
+    model: !ref PreviewOptions
+    afterSubmit: keep
+    onSubmit:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref PreviewStart
+        outputModel: !ref RequestQueued
+        url: { path: !cel "self.basePath + '/sites/{name}/previews'", pathParams: { name: !cel "input.name" } }
+        invalidates: [!cel "self.basePath + '/sites/*/previews/latest'"]
+      inputs: { name: !cel "data.name", samples: !cel "values.samples", urls: !cel "values.urls" }
+      label: Start preview
+  - kind: Ui.Form
+    metadata: { name: proposeSite }
+    model: !ref ProposalOptions
+    afterSubmit: keep
     fields:
-      - name
-      - &seedsField { kind: Ui.ObjectField, property: seeds, model: !ref Crawl.Seeds }
-      - &scopeField { kind: Ui.ObjectField, property: scope, model: !ref Crawl.Scope }
+      - { kind: Ui.ChoiceField, property: proposer, options: !ref proposerOptions }
+      - instructions
+    onSubmit:
+      label: Start proposal
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref SiteProposalStart
+        outputModel: !ref RequestQueued
+        url: { path: !cel "self.basePath + '/sites/{name}/proposals'", pathParams: { name: !cel "input.name" } }
+        invalidates: [!cel "self.basePath + '/proposals'"]
+      inputs: { name: !cel "data.name", proposer: !cel "values.proposer", instructions: !cel "values.instructions" }
+  # The site's settings as the latest revision holds them.
+  - kind: Ui.Form
+    metadata: { name: editSite }
+    model: !ref SiteEntry
+    record: { source: !ref sites, key: !cel "data.name" }
+    initialValues: !cel "data.definition"
+    afterSubmit: keep
+    onSuccess:
+      - { kind: Ui.Toast, text: "Saved as a draft. Press Activate latest on the Overview tab to put it to use." }
+    fields:
+      - { kind: Ui.ObjectField, property: seeds, model: !ref Crawl.Seeds }
+      - { kind: Ui.ObjectField, property: scope, model: !ref Crawl.Scope }
       - maxDepth
       - maxPages
-      - &politenessField { kind: Ui.ObjectField, property: politeness, model: !ref Crawl.Politeness }
-      - &linksField
-        kind: Ui.ObjectField
+      - { kind: Ui.ObjectField, property: politeness, model: !ref Crawl.Politeness }
+      - kind: Ui.ObjectField
         property: links
         model: !ref Crawl.LinkRulesDefinition
         fields:
@@ -1415,11 +1644,10 @@ resources:
             parse: !cel "self.basePath + '/json/parse'"
             format: !cel "self.basePath + '/json/format'"
           - maxFilterCalls
-      - &credentialField { kind: Ui.ChoiceField, property: credential, options: !ref credentialOptions }
-      - &clientField { kind: Ui.ChoiceField, property: client, options: !ref clientOptions }
-      - &scheduleField { kind: Ui.ObjectField, property: schedule, model: !ref Crawl.Schedule }
-      - &pageTypesField
-        kind: Ui.RepeaterField
+      - { kind: Ui.ChoiceField, property: credential, options: !ref credentialOptions }
+      - { kind: Ui.ChoiceField, property: client, options: !ref clientOptions }
+      - { kind: Ui.ObjectField, property: schedule, model: !ref Crawl.Schedule }
+      - kind: Ui.RepeaterField
         property: pageTypes
         model: !ref Crawl.PageTypeDefinition
         fields:
@@ -1436,7 +1664,7 @@ resources:
                 fields:
                   - selector
                   - type
-                  - &fieldAttr { kind: Ui.InputField, property: attr, visible: !cel "values.type in ['attr', 'url']" }
+                  - &fieldAttr { kind: Ui.InputField, property: attr, visible: !cel "has(values.type) && values.type in ['attr', 'url']" }
                   - many
                   - nullable
                   - kind: Ui.RepeaterField
@@ -1444,168 +1672,144 @@ resources:
                     model: !ref Html.Field
                     fields: [selector, type, *fieldAttr, many, nullable]
           - { kind: Ui.ChoiceField, property: handler, options: !ref handlerOptions }
-      - &reviewField { kind: Ui.ObjectField, property: review, model: !ref Crawl.Review }
-    onSubmit:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: !ref Crawl.SiteDefinition
-        url: !cel "self.basePath + '/sites'"
-        invalidates: [!cel "self.basePath + '/sites'"]
-      inputs:
-        name: !cel "values.name"
-        seeds: !cel "values.seeds"
-        scope: !cel "values.scope"
-        maxDepth: !cel "values.maxDepth"
-        maxPages: !cel "values.maxPages"
-        politeness: !cel "values.politeness"
-        links: !cel "values.links"
-        credential: !cel "values.credential"
-        client: !cel "values.client"
-        schedule: !cel "values.schedule"
-        pageTypes: !cel "values.pageTypes"
-        review: !cel "values.review"
-  # The chosen site, kept as written by the form above and edited here.
-  - kind: Ui.Form
-    metadata: { name: editSite }
-    model: !ref SiteEntry
-    record: { source: !ref sites, key: !cel "data.name" }
-    initialValues: !cel "data.definition"
-    afterSubmit: keep
-    fields:
-      - *seedsField
-      - *scopeField
-      - maxDepth
-      - maxPages
-      - *politenessField
-      - *linksField
-      - *credentialField
-      - *clientField
-      - *scheduleField
-      - *pageTypesField
-      - *reviewField
-  - kind: Ui.Form
-    metadata: { name: previewSite }
-    model: !ref PreviewOptions
-    afterSubmit: keep
-    onSubmit:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: !ref PreviewStart
-        outputModel: !ref RequestQueued
-        url: { path: !cel "self.basePath + '/sites/{name}/previews'", pathParams: { name: !cel "input.name" } }
-        invalidates: [!cel "self.basePath + '/sites/*/previews/latest'"]
-      inputs: { name: !cel "data.name", samples: !cel "values.samples", urls: !cel "values.urls" }
-      label: Start preview
-  - kind: Ui.Form
-    metadata: { name: proposeSite }
-    model: !ref ProposalEntry
-    afterSubmit: keep
-    fields:
-      - { kind: Ui.ChoiceField, property: proposer, options: !ref proposerOptions }
-      - kind: Ui.ObjectField
-        property: site
-        model: !ref Crawl.ProposalSite
-        fields: [name, *seedsField, maxPages, *scheduleField]
-      - instructions
-      - { kind: Ui.ChoiceField, property: handlers, options: !ref handlerOptions }
-      - samples
-      - maxMarkupLength
-      - repairs
-    onSubmit:
-      label: Start proposal
-      mutation:
-        kind: Ui.Mutation
-        inputModel: !ref ProposalEntry
-        outputModel: !ref RequestQueued
-        url: !cel "self.basePath + '/proposals'"
-        invalidates: [!cel "self.basePath + '/proposals'"]
-      inputs:
-        proposer: !cel "values.proposer"
-        site: !cel "values.site"
-        instructions: !cel "values.instructions"
-        handlers: !cel "values.handlers"
-        samples: !cel "values.samples"
-        maxMarkupLength: !cel "values.maxMarkupLength"
-        repairs: !cel "values.repairs"
+      - { kind: Ui.ObjectField, property: review, model: !ref Crawl.Review }
   - kind: Ui.View
     metadata: { name: view }
     content:
       type: stack
       children:
-        - { type: text, text: Sites, style: heading }
-        - { type: composite, ref: !ref siteList }
-        - { type: text, text: New site, style: heading }
-        - { type: composite, ref: !ref newSite }
-        - { type: composite, ref: !ref crawlSelection }
+        - { type: text, text: { text: "Site {$site}", values: { site: !cel "params.site" } }, style: heading }
         - type: tabs
           address: { name: crawlTab }
           tabs:
             - text: Overview
               children:
+                - { type: text, text: "How this site stands now. Active revision is the version of the settings that runs use, Latest revision the newest saved one; Activate latest puts that one to use. Review says why the site needs attention: a draft waiting, settings the crawler cannot use, or too many pages it could not read. Change the settings on the Manage tab.", style: muted }
                 - type: query
                   query: &siteQuery
                     kind: Ui.Query
-                    form: !ref crawlSelection
                     model: !ref SiteAnswer
-                    url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "form.site" } }
+                    url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "params.site" } }
                     reloadEvery: 5s
                   content:
-                    - type: columns
+                    - type: stack
                       children:
-                        - { type: value, text: Enabled, value: !cel "data.enabled" }
-                        - { type: value, text: Declared, value: !cel "data.declared" }
-                        - { type: value, text: Active revision, value: !cel "data.activeRevision" }
-                        - { type: value, text: Latest revision, value: !cel "data.latestRevision" }
-                        - { type: value, text: Review, value: !cel "data.review" }
-                    - type: button
-                      action:
-                        mutation:
-                          kind: Ui.Mutation
-                          inputModel: !ref Activation
-                          url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
-                          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
-                        inputs: { name: !cel "data.name", revision: !cel "data.latestRevision" }
-                        label: Activate latest
-                        enabled:
-                          - { condition: !cel "!data.declared", message: Declared in a manifest; change it there. }
-                          - { condition: !cel "data.latestRevision > 0 && data.activeRevision != data.latestRevision", message: The latest revision is already active. }
-                    - type: list
-                      heading: Issues
-                      rows: !cel "data.issues"
-                      columns:
-                        - { header: Where, value: !cel "row.pointer" }
-                        - { header: Code, value: !cel "row.code" }
-                        - { header: Problem, value: !cel "row.message" }
-                    - { type: value, text: Current run, value: !cel "data.currentRun.counts" }
-                    - type: list
-                      heading: Current run failures
-                      rows: !cel "data.currentRun.failures"
-                      columns: &failureColumns
-                        - { header: Code, value: !cel "row.code" }
-                        - { header: Pages, value: !cel "row.pages" }
-                        - { header: Message, value: !cel "row.displayMessage" }
-                        - { header: Examples, value: !cel "row.examples" }
-                    - { type: value, text: Last run, value: !cel "data.lastRun.counts" }
-                    - type: list
-                      heading: Last run failures
-                      rows: !cel "data.lastRun.failures"
-                      columns: *failureColumns
-            - text: Edit
+                        - type: columns
+                          children:
+                            - type: stack
+                              children:
+                                - { type: text, text: Enabled, style: muted }
+                                - { type: value, value: !cel "data.enabled" }
+                            - type: stack
+                              children:
+                                - { type: text, text: Declared, style: muted }
+                                - { type: value, value: !cel "data.declared" }
+                            - type: stack
+                              children:
+                                - { type: text, text: Active revision, style: muted }
+                                - { type: value, value: !cel "data.activeRevision" }
+                            - type: stack
+                              children:
+                                - { type: text, text: Latest revision, style: muted }
+                                - { type: value, value: !cel "data.latestRevision" }
+                            - type: stack
+                              children:
+                                - { type: text, text: Review, style: muted }
+                                - { type: value, value: !cel "data.review" }
+                        - type: bar
+                          start:
+                            - type: button
+                              action:
+                                mutation:
+                                  kind: Ui.Mutation
+                                  inputModel: !ref Activation
+                                  url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
+                                  invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
+                                inputs: { name: !cel "data.name", revision: !cel "data.latestRevision" }
+                                label: Activate latest
+                                enabled:
+                                  - { condition: !cel "!data.declared", message: Declared in a manifest; change it there. }
+                                  - { condition: !cel "data.latestRevision > 0 && data.activeRevision != data.latestRevision", message: The latest revision is already active. }
+                        - { type: text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
+                        - type: list
+                          heading: Issues
+                          visible: !cel "size(data.issues) > 0"
+                          rows: !cel "data.issues"
+                          columns:
+                            - { header: Where, value: !cel "row.pointer" }
+                            - { header: Code, value: !cel "row.code" }
+                            - { header: Problem, value: !cel "row.message" }
+                        - { type: text, text: Current run, style: muted, visible: !cel "data.currentRun != null" }
+                        - { type: value, value: !cel "data.currentRun.counts", visible: !cel "data.currentRun != null" }
+                        - type: list
+                          heading: Current run failures
+                          visible: !cel "data.currentRun != null && size(data.currentRun.failures) > 0"
+                          rows: !cel "data.currentRun.failures"
+                          columns: &failureColumns
+                            - { header: Code, value: !cel "row.code" }
+                            - { header: Pages, value: !cel "row.pages" }
+                            - { header: Message, value: !cel "row.displayMessage" }
+                            - { header: Examples, value: !cel "row.examples" }
+                        - { type: text, text: Last run, style: muted, visible: !cel "data.lastRun != null" }
+                        - { type: value, value: !cel "data.lastRun.counts", visible: !cel "data.lastRun != null" }
+                        - type: list
+                          heading: Last run failures
+                          visible: !cel "data.lastRun != null && size(data.lastRun.failures) > 0"
+                          rows: !cel "data.lastRun.failures"
+                          columns: *failureColumns
+            - text: Manage
               children:
                 - type: query
-                  query: *siteQuery
+                  query:
+                    kind: Ui.Query
+                    model: !ref SiteAnswer
+                    url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "params.site" } }
                   content:
                     - { type: text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
+                    - { type: text, text: "Change how this site is crawled and what is read from its pages. Saving stores a new draft, and runs keep the settings in use until you press Activate latest on the Overview tab. In a box taking several values, press Enter after each.", style: muted, visible: !cel "!data.declared" }
                     - { type: composite, ref: !ref editSite, visible: !cel "!data.declared" }
+            - text: Runs
+              children:
+                - { type: text, text: "Every time this site was crawled, newest first, a run in progress included. Choose one under Run, below the list, to see how many pages it handled and why any failed.", style: muted }
+                - type: composite
+                  ref:
+                    kind: Ui.Listing
+                    source: !ref runs
+                    model: !ref RunEntry
+                    filters: { site: !cel "params.site" }
+                    reloadEvery: 5s
+                    sort: { choosable: false }
+                    layout: { kind: Ui.TableLayout, columns: [run, revision, outcome, startedAt, finishedAt] }
+                - { type: composite, ref: !ref runChoice }
+                - type: query
+                  query:
+                    kind: Ui.Query
+                    form: !ref runChoice
+                    model: !ref ShownRun
+                    url:
+                      path: !cel "self.basePath + '/sites/{site}/runs/{run}'"
+                      pathParams: { site: !cel "params.site", run: !cel "form.run" }
+                    reloadEvery: 5s
+                  # Until one is chosen the address does not resolve, which is not a failure.
+                  failure:
+                    - { type: text, text: Choose a run to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { type: value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                  content:
+                    - { type: text, text: Counts, style: muted }
+                    - { type: value, value: !cel "data.counts" }
+                    - type: list
+                      heading: Failures
+                      rows: !cel "data.failures"
+                      columns: *failureColumns
             - text: Revisions
               children:
+                - { type: text, text: "Every saved version of the settings. Activate makes runs use that version, whether the newest or an older one to go back, and stops a run in progress. Choose one under Revision, below the list, to see a summary of it; the Manage tab shows the latest in full. A site declared in code has none.", style: muted }
                 - type: composite
                   ref:
                     kind: Ui.Listing
                     source: !ref revisions
                     model: !ref RevisionEntry
-                    form: !ref crawlSelection
-                    filters: { site: !cel "form.site" }
+                    filters: { site: !cel "params.site" }
                     sort: { choosable: false }
                     layout: { kind: Ui.TableLayout, columns: [revision, savedAt, savedBy] }
                     rowActions:
@@ -1616,47 +1820,24 @@ resources:
                           invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
                         inputs: { name: !cel "row.site", revision: !cel "row.revision" }
                         label: Activate
+                - { type: composite, ref: !ref revisionChoice }
                 - type: query
                   query:
                     kind: Ui.Query
-                    form: !ref crawlSelection
+                    form: !ref revisionChoice
                     model: !ref SiteAnswer
                     url:
                       path: !cel "self.basePath + '/sites/{site}'"
-                      pathParams: { site: !cel "form.site" }
+                      pathParams: { site: !cel "params.site" }
                       queryParams: { revision: !cel "form.revision" }
                   content:
-                    - { type: value, text: Revision, value: !cel "data.revision" }
-                    - { type: value, text: Definition, value: !cel "data.definition" }
-            - text: Runs
-              children:
-                - type: composite
-                  ref:
-                    kind: Ui.Listing
-                    source: !ref runs
-                    model: !ref RunEntry
-                    form: !ref crawlSelection
-                    filters: { site: !cel "form.site" }
-                    reloadEvery: 5s
-                    sort: { choosable: false }
-                    layout: { kind: Ui.TableLayout, columns: [run, revision, outcome, startedAt, finishedAt] }
-                - type: query
-                  query:
-                    kind: Ui.Query
-                    form: !ref crawlSelection
-                    model: !ref ShownRun
-                    url:
-                      path: !cel "self.basePath + '/sites/{site}/runs/{run}'"
-                      pathParams: { site: !cel "form.site", run: !cel "form.run" }
-                    reloadEvery: 5s
-                  content:
-                    - { type: value, text: Counts, value: !cel "data.counts" }
-                    - type: list
-                      heading: Failures
-                      rows: !cel "data.failures"
-                      columns: *failureColumns
+                    - { type: text, text: Revision, style: muted }
+                    - { type: value, value: !cel "data.revision" }
+                    - { type: text, text: Definition, style: muted }
+                    - { type: value, value: !cel "data.definition" }
             - text: Files
               children:
+                - { type: text, text: "Files the crawled pages link to, such as PDFs and images, including ones that have since disappeared. Use the filters to narrow the list; the Gone since switch keeps only the files that are still there.", style: muted }
                 - type: composite
                   ref:
                     kind: Ui.Filters
@@ -1671,8 +1852,7 @@ resources:
                         kind: Ui.Listing
                         source: !ref files
                         model: !ref FileEntry
-                        form: !ref crawlSelection
-                        filters: { site: !cel "form.site" }
+                        filters: { site: !cel "params.site" }
                         sort: { choosable: false }
                         layout: { kind: Ui.TableLayout, columns: [url, mediaType, topLevelType, size, fileName, firstSeenAt, lastSeenAt, changedAt, goneAt] }
             - text: Preview
@@ -1680,17 +1860,20 @@ resources:
                 - type: query
                   query: *siteQuery
                   content:
-                    - { type: composite, ref: !ref previewSite }
+                    - { type: text, text: "This site is declared in code and has no saved settings, so it cannot be previewed here.", visible: !cel "data.definition == null" }
+                    - { type: text, text: "Try the latest saved settings on a few real pages without starting a run: nothing is saved or collected. It shows which page type each page matches, what is read from it and which links would be followed. Both boxes may stay empty. Press Start preview; the result appears below in a few seconds.", style: muted, visible: !cel "data.definition != null" }
+                    - { type: composite, ref: !ref previewSite, visible: !cel "data.definition != null" }
                 - type: query
                   query:
                     kind: Ui.Query
-                    form: !ref crawlSelection
                     model: !ref PreviewAnswer
-                    url: { path: !cel "self.basePath + '/sites/{site}/previews/latest'", pathParams: { site: !cel "form.site" } }
+                    url: { path: !cel "self.basePath + '/sites/{site}/previews/latest'", pathParams: { site: !cel "params.site" } }
                     reloadEvery: 5s
                   content:
-                    - { type: value, text: State, value: !cel "data.state" }
-                    - { type: value, text: Failure, value: !cel "data.failure.displayMessage" }
+                    - { type: text, text: State, style: muted }
+                    - { type: value, value: !cel "data.state" }
+                    - { type: text, text: Failure, style: muted }
+                    - { type: value, value: !cel "data.failure.displayMessage" }
                     - type: list
                       heading: Problems
                       rows: !cel "data.result.findings"
@@ -1711,28 +1894,40 @@ resources:
                     - { type: text, text: No preview yet. }
             - text: Propose
               children:
-                - { type: composite, ref: !ref proposeSite }
+                - type: query
+                  query: *siteQuery
+                  content:
+                    - { type: text, text: "This site is declared in code and has no saved settings, so nothing can be proposed for it here.", visible: !cel "data.definition == null" }
+                    - { type: text, text: "Say what you want collected. The proposer, such as an AI model, studies a few pages of this site and works out which pages to read, what to take from them and which links to follow. A result that passes a check on real pages is saved as a draft: look at it on the Manage tab, then press Activate latest on Overview. Follow progress in the list below.", style: muted, visible: !cel "data.definition != null" }
+                    - { type: composite, ref: !ref proposeSite, visible: !cel "data.definition != null" }
                 - type: composite
                   ref:
                     kind: Ui.Listing
                     source: !ref proposals
                     model: !ref ProposalListEntry
-                    form: !ref crawlSelection
-                    filters: { site: !cel "form.site" }
+                    filters: { site: !cel "params.site" }
                     reloadEvery: 5s
                     sort: { choosable: false }
                     layout: { kind: Ui.TableLayout, columns: [proposal, state, actor, createdAt, finishedAt, revision, failure] }
+                - { type: composite, ref: !ref proposalChoice }
                 - type: query
                   query:
                     kind: Ui.Query
-                    form: !ref crawlSelection
+                    form: !ref proposalChoice
                     model: !ref ProposalAnswer
                     url: { path: !cel "self.basePath + '/proposals/{proposal}'", pathParams: { proposal: !cel "form.proposal" } }
                     reloadEvery: 5s
+                  # Until one is chosen the address does not resolve, which is not a failure.
+                  failure:
+                    - { type: text, text: Choose a proposal to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { type: value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
                   content:
-                    - { type: value, text: State, value: !cel "data.state" }
-                    - { type: value, text: Draft revision, value: !cel "data.revision" }
-                    - { type: value, text: Failure, value: !cel "data.failure.displayMessage" }
+                    - { type: text, text: State, style: muted }
+                    - { type: value, value: !cel "data.state" }
+                    - { type: text, text: Draft revision, style: muted }
+                    - { type: value, value: !cel "data.revision" }
+                    - { type: text, text: Failure, style: muted }
+                    - { type: value, value: !cel "data.failure.displayMessage" }
                     - type: list
                       heading: Verification
                       rows: !cel "data.verification"

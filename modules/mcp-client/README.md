@@ -28,7 +28,6 @@ kind: Telo.Application
 metadata: { name: my-mcp-app, version: 1.0.0 }
 imports:
   McpClient: oci://ghcr.io/telorun/mcp-client@0.7.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref GetWeather ]
 secrets:
   MCP_TOKEN: { env: MCP_TOKEN, type: string }
@@ -44,7 +43,7 @@ kind: McpClient.ToolsCall
 metadata: { name: CallGetWeather }
 client: !ref RemoteMcp
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: GetWeather }
 steps:
   - name: Call
@@ -59,7 +58,7 @@ steps:
 A server's prompts are reached through the client directly — invoke any `Mcp.Client` with `method: prompts/list` (optionally `params: { cursor }`) or `method: prompts/get` with `params: { name, arguments }`, and the step's result is the server's `result` payload unchanged: `{ prompts, nextCursor? }` for a list, `{ description?, messages }` for a render. Both transports carry both methods.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: RenderReview }
 steps:
   - name: render

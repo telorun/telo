@@ -7,8 +7,6 @@ metadata:
     importer does. The read sits in a step's `inputs:` — a slot carrying an
     `x-telo-context`, which is where the kernel-globals merge applies and where
     the consumer's variable contract used to be imposed on it.
-imports:
-  Run: ../../../../modules/run
 variables:
   onlyInLib:
     type: string
@@ -16,7 +14,7 @@ variables:
 exports:
   resources: [ work ]
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: echo }
 inputType:
   kind: Telo.JsonSchema
@@ -27,7 +25,7 @@ inputType:
 value:
   echoed: !cel "inputs.text"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: work }
 steps:
   - name: echo

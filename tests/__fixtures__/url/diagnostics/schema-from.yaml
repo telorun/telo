@@ -2,7 +2,6 @@
 # whose scheme that shape's argument refuses.
 kind: Telo.Application
 metadata: { name: UrlSchemaFrom, version: 1.0.0 }
-imports: { Run: ../../../../modules/run }
 ---
 kind: Telo.Definition
 metadata: { name: Carrier }
@@ -18,7 +17,7 @@ schema:
 ---
 kind: Telo.Definition
 metadata: { name: Holder }
-extends: Run.Value
+extends: Telo.Value
 schema:
   type: object
   required: [payload]

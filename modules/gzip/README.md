@@ -30,7 +30,6 @@ imports:
   Gzip: oci://ghcr.io/telorun/gzip@0.4.0
   Tar: oci://ghcr.io/telorun/tar@0.4.0
   PlainText: oci://ghcr.io/telorun/plain-text-codec@0.6.0
-  Run: oci://ghcr.io/telorun/run@0.13.0
 targets: [ !ref ReadManifest ]
 ---
 kind: Gzip.Decoder
@@ -43,7 +42,7 @@ kind: PlainText.Decoder
 metadata: { name: ToText }
 ---
 # A `.tar.gz` payload: gunzip, pull one entry out of the archive, read it as text.
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: ReadManifest }
 inputs:
   archive: {}                   # a Stream<Uint8Array> — an upload, a file read, …

@@ -250,7 +250,7 @@ Rules instead of a model — a sequence at the same slot:
 ```yaml
 approver:
   invoke:
-    kind: Run.Sequence
+    kind: Telo.Sequence
     inputType:
       kind: Telo.JsonSchema
       schema:

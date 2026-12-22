@@ -318,7 +318,7 @@ describe("buildImportUpgrades", () => {
   });
 
   it("returns undefined for a file with no module doc or no imports", async () => {
-    expect(await build("kind: Run.Sequence\n", versions)).toBeUndefined();
+    expect(await build("kind: Telo.Sequence\n", versions)).toBeUndefined();
     expect(
       await build("kind: Telo.Application\nmetadata:\n  name: App\n", versions),
     ).toBeUndefined();

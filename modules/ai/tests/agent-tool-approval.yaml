@@ -13,7 +13,6 @@ metadata:
     approved, telling the model it was denied when it is not — and the model is
     given every result in the order the calls were asked for.
 imports:
-  Run: ../../run
   Ai: ../
   AiEcho: ./__fixtures__/ai-echo.yaml
   Stream: ../../stream
@@ -29,7 +28,7 @@ metadata: { name: bankTools }
 tools:
   - name: transfer
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { amount: { type: integer } } }
@@ -43,7 +42,7 @@ tools:
     approval: !cel "arguments.amount > 100"
   - name: multiply
     tool:
-      kind: Run.Value
+      kind: Telo.Value
       inputType:
         kind: Telo.JsonSchema
         schema: { type: object, properties: { a: { type: integer }, b: { type: integer } } }

@@ -2,7 +2,6 @@
 # clean at check, refused at creation when the value it yields is malformed.
 kind: Telo.Application
 metadata: { name: CssSelectorComputed }
-imports: { Run: ../../../modules/run }
 variables: { sel: { env: CSS_SELECTOR_COMPUTED_SEL, type: string, default: "svg|a" } }
 targets:
   - name: pick
@@ -16,7 +15,7 @@ schema:
   properties: { selector: { type: string, format: css-selector, x-telo-eval: compile } }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.selector"
 ---

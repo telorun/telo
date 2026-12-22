@@ -7,7 +7,6 @@ metadata:
     Not a runnable test; loaded by tests/fit-static-checks.yaml.
 imports:
   Image: ../../
-  Run: ../../../run
 targets:
   - !ref outOfRange
 ---
@@ -22,7 +21,7 @@ maxPixels: 0
 kind: Image.Fit
 metadata: { name: fit }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: outOfRange }
 steps:
   - name: noWidth

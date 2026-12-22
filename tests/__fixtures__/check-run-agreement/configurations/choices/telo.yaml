@@ -4,7 +4,6 @@
 # that is a list.
 kind: Telo.Library
 metadata: { name: ChoicesLib }
-imports: { Run: ../../../../../modules/run }
 variables:
   name: { type: string, default: x }
   mode: { type: string, enum: [a, b], default: a }
@@ -34,6 +33,6 @@ steps:
 --- !if
 metadata: { name: listed }
 if: !cel "variables.flag"
-then: { kind: Run.Value, value: 1 }
+then: { kind: Telo.Value, value: 1 }
 else:
-  - { kind: Run.Value, value: 2 }
+  - { kind: Telo.Value, value: 2 }

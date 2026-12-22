@@ -12,7 +12,6 @@ metadata:
   version: 1.0.0
 imports:
   Acc: ./kinds
-  Run: ../../../../modules/run
   Assert: ../../../../modules/assert
 targets:
   - !ref main
@@ -81,7 +80,7 @@ metadata:
 model: !ref Todo
 rowStyle: !path "row.owner.name"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: main
 steps:

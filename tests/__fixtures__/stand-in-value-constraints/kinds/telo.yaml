@@ -2,7 +2,6 @@
 # shape of `OTLP.Sink.timeout`.
 kind: Telo.Library
 metadata: { name: StandInKinds }
-imports: { Run: ../../../../modules/run }
 exports: { kinds: [Timed, Waiting, Retrying, Branched, Tagged] }
 ---
 kind: Telo.Definition
@@ -15,7 +14,7 @@ schema:
     count: { type: integer, x-telo-eval: compile }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.timeout"
 ---
@@ -34,7 +33,7 @@ schema:
   $defs: { Seconds: { type: string, pattern: "^\\d+s$" }, Count: { type: integer } }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.wait"
 ---
@@ -63,7 +62,7 @@ schema:
             base: { type: string, pattern: "^\\d+s$" }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.retry"
 ---
@@ -90,7 +89,7 @@ schema:
           properties: { kind: { const: b }, t: { type: string, pattern: "^\\d+s$" } }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.cfg"
 ---
@@ -108,6 +107,6 @@ schema:
       items: { type: string }
 invoke: !ref echo
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: echo }
     value: !cel "self.tags"

@@ -8,9 +8,8 @@ metadata:
     argument is *any* in both directions, which is what keeps every producer and
     consumer that has not declared an element checking exactly as it did before
     type arguments existed.
-imports: { Run: ../../modules/run }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consumeBytes }
 inputType:
   kind: Telo.JsonSchema
@@ -20,7 +19,7 @@ inputType:
     required: [input]
 value: { ok: true }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: consumeAnything }
 inputType:
   kind: Telo.JsonSchema
@@ -30,7 +29,7 @@ inputType:
     required: [input]
 value: { ok: true }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: pipeline }
 inputType:
   kind: Telo.JsonSchema

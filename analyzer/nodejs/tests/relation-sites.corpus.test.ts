@@ -44,14 +44,14 @@ function relationFixture(choices: boolean): string {
       ? ["  - !if", '    if: !cel "variables.flag1"', "    then: { invoke: !ref taker, inputs: { b: 2 } }"]
       : ["  - { invoke: !ref taker, inputs: { b: 2 } }"]),
     "---",
-    "kind: Run.Value",
+    "kind: Telo.Value",
     "metadata: { name: taker }",
     "inputType:",
     "  kind: Telo.JsonSchema",
     "  schema: { type: object, additionalProperties: false, properties: { a: { type: integer } } }",
     "value: 1",
     "---",
-    "kind: Run.Value",
+    "kind: Telo.Value",
     "metadata: { name: shaped }",
     ...(choices
       ? ["outputType: !if", '  if: !cel "variables.flag1"', "  then:"]
@@ -60,10 +60,10 @@ function relationFixture(choices: boolean): string {
     `${choices ? "    " : "  "}schema: { type: object, properties: { a: { type: integer } } }`,
     "value: { a: 1 }",
     "---",
-    "kind: Run.Sequence",
+    "kind: Telo.Sequence",
     "metadata: { name: main }",
     "with:",
-    "  - kind: Run.Value",
+    "  - kind: Telo.Value",
     "    metadata: { name: first }",
     "    value: 0",
     ...(choices
@@ -71,7 +71,7 @@ function relationFixture(choices: boolean): string {
           "  - !if",
           '    if: !cel "variables.flag2"',
           "    then:",
-          "      kind: Run.Value",
+          "      kind: Telo.Value",
           "      metadata: { name: inner }",
           "      outputType:",
           "        kind: Telo.JsonSchema",
@@ -79,7 +79,7 @@ function relationFixture(choices: boolean): string {
           "      value: {}",
         ]
       : [
-          "  - kind: Run.Value",
+          "  - kind: Telo.Value",
           "    metadata: { name: inner }",
           "    outputType:",
           "      kind: Telo.JsonSchema",
@@ -90,8 +90,8 @@ function relationFixture(choices: boolean): string {
     "  - name: s",
     "    value: 1",
     ...(choices
-      ? ["  - !if", '    if: !cel "variables.flag1"', "    then:", "      invoke: { kind: Run.Value, valu: 1 }"]
-      : ["  - invoke: { kind: Run.Value, valu: 1 }"]),
+      ? ["  - !if", '    if: !cel "variables.flag1"', "    then:", "      invoke: { kind: Telo.Value, valu: 1 }"]
+      : ["  - invoke: { kind: Telo.Value, valu: 1 }"]),
     ...(choices
       ? ["  - !if", '    if: !cel "variables.flag2"', "    then: { name: call, invoke: !ref taker, inputs: { b: 1 } }"]
       : ["  - { name: call, invoke: !ref taker, inputs: { b: 1 } }"]),
@@ -103,7 +103,7 @@ function relationFixture(choices: boolean): string {
     "  kind: Telo.JsonSchema",
     "  schema: { type: object, properties: { a: { type: integer } } }",
     "resources:",
-    "  - kind: Run.Value",
+    "  - kind: Telo.Value",
     "    metadata: { name: inner }",
     "    value: 1",
     "invoke: !ref inner",
@@ -139,6 +139,7 @@ describe("relation sites inside a declaration's options", () => {
       "CONTRACT_INPUTS_MISMATCH steps[2].inputs",
       "CONTRACT_INPUTS_MISMATCH targets[1].inputs",
       "SCHEMA_VIOLATION steps[1]",
+      "SCHEMA_VIOLATION steps[1].invoke",
       "SCHEMA_VIOLATION steps[1].invoke.value",
       "SCHEMA_VIOLATION steps[1].name",
       "TEMPLATE_TARGET_MISMATCH result.a",
@@ -161,11 +162,11 @@ const TARGET_PRESENCE = [
   "metadata: { name: target }",
   'if: !cel "variables.flag1"',
   "then:",
-  "  kind: Run.Value",
+  "  kind: Telo.Value",
   "  inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }",
   "  value: 1",
   "---",
-  "kind: Run.Sequence",
+  "kind: Telo.Sequence",
   "metadata: { name: main }",
   "steps:",
   "  - name: call",
@@ -186,7 +187,7 @@ describe("a relation site reading a reference", () => {
     expect(found).toEqual([
       [
         "steps[0].inputs",
-        "Run.Sequence/main: inputs at 'steps[0].inputs' do not satisfy target's declared inputType: / must NOT have additional properties ('x' is not allowed) (when variables.flag1 is true)",
+        "Telo.Sequence/main: inputs at 'steps[0].inputs' do not satisfy target's declared inputType: / must NOT have additional properties ('x' is not allowed) (when variables.flag1 is true)",
       ],
     ]);
   }, 120_000);

@@ -4,14 +4,12 @@ kind: Telo.Application
 metadata:
   name: UrlComputedCall
   version: 1.0.0
-imports:
-  Run: ../../../../modules/run
 variables:
   address: { env: TELO_TEST_URL_ADDRESS, type: string, default: "mysql://db/app" }
 targets:
   - !ref caller
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: hostOf }
 inputType:
   kind: Telo.JsonSchema
@@ -25,7 +23,7 @@ steps:
   - name: host
     value: !cel "inputs.url.host"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: caller }
 steps:
   - name: call

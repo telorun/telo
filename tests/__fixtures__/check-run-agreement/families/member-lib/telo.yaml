@@ -2,7 +2,6 @@
 # source: nothing proves that member exists.
 kind: Telo.Library
 metadata: { name: FamilyMemberLib }
-imports: { Run: ../../../../../modules/run }
 exports: { kinds: [Tasks] }
 ---
 kind: Telo.Definition
@@ -18,7 +17,7 @@ resources:
     metadata: { name: tasks }
     in: !cel "self.jobs"
     emit:
-      kind: Run.Sequence
+      kind: Telo.Sequence
       steps:
         - { name: noop, value: 1 }
 targets:

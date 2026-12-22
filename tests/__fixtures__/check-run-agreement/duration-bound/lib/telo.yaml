@@ -4,19 +4,17 @@
 kind: Telo.Library
 metadata:
   name: DurationBoundLib
-imports:
-  Run: ../../../../../modules/run
 exports:
   resources: [waits]
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: echo
 steps:
   - name: done
     value: true
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata:
   name: waits
 steps:

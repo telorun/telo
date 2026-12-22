@@ -17,7 +17,7 @@ steps:
     inputs:
       x: !cel "item"
     invoke:
-      kind: Run.Value
+      kind: Telo.Value
       inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { x: {} } } }
       value:
         text: !cel "inputs.x"

@@ -9,7 +9,7 @@ metadata:
   description: >-
     Fixture library whose contracts name its own shape and an imported shape of
     the same name.
-imports: { Run: ../../../../../modules/run, Types: ../types }
+imports: { Types: ../types }
 exports: { resources: [ownKind, importedKind, ownInstance] }
 ---
 kind: Telo.JsonSchema
@@ -22,7 +22,7 @@ extends: Telo.Operation
 outputType: !ref Money
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { amount: 1 } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { amount: 1 } }
 invoke: !ref body
 ---
 kind: Telo.Definition
@@ -31,7 +31,7 @@ extends: Telo.Operation
 outputType: !ref Types.Money
 schema: { type: object }
 resources:
-  - { kind: Run.Value, metadata: { name: body }, value: { cents: 1 } }
+  - { kind: Telo.Value, metadata: { name: body }, value: { cents: 1 } }
 invoke: !ref body
 ---
 kind: Self.OwnMoney
@@ -40,7 +40,7 @@ metadata: { name: ownKind }
 kind: Self.ImportedMoney
 metadata: { name: importedKind }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: ownInstance }
 outputType: !ref Money
 steps:

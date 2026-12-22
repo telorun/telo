@@ -36,7 +36,7 @@ actually sent. The refusal is two checks, in this order: `mislabelled`, then the
 route's own accept list against `mediaType`.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: storeAvatar }
 inputType:
   kind: Telo.JsonSchema

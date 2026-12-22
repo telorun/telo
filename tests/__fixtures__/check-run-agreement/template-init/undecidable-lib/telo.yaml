@@ -3,9 +3,8 @@
 kind: Telo.Library
 metadata: { name: TemplateInitUndecidable }
 exports: { kinds: [Reads] }
-imports: { Run: ../../../../../modules/run }
 ---
-kind: Run.Value
+kind: Telo.Value
 metadata: { name: other }
 value: 1
 ---
@@ -14,7 +13,7 @@ metadata: { name: Reads }
 extends: Telo.Operation
 schema: { type: object }
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: value }
     value: !if
       if: !cel "resources.other.x == 1"

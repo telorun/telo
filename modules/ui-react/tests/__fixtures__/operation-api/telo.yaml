@@ -8,7 +8,7 @@ metadata:
     Test fixture: an operation served at one URL that validates the posted
     record against a named input shape and answers with a fixed record
     declared against a named output shape.
-imports: { Http: ../../../../http-server, Run: ../../../../run }
+imports: { Http: ../../../../http-server }
 exports: { kinds: [Operation] }
 ---
 kind: Telo.Definition
@@ -28,7 +28,7 @@ schema:
     answer: { type: object }
 mount: !ref api
 resources:
-  - kind: Run.Value
+  - kind: Telo.Value
     metadata: { name: answered }
     value: !cel "self.answer"
   - kind: Http.Api

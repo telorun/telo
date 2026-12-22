@@ -114,7 +114,7 @@ chunk as it arrives; `Stream.FlatMap` keeps only the exit record; the sequence b
 its code — one stream, with no stage holding the output.
 
 ```yaml
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: build }
 steps:
   - name: command

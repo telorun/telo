@@ -5,7 +5,7 @@ metadata:
   version: 1.0.0
   description: The queue kinds in ordinary use.
 requires: { telo: ">=0.129.0" }
-imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
+imports: { Queue: ../../.., Fixture: ../kinds }
 targets:
   - !ref placeOrder
 ---
@@ -37,7 +37,7 @@ kind: Queue.Enqueue
 metadata: { name: enqueueOrder }
 queue: !ref orders
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: placeOrder }
 steps:
   - name: enqueue
@@ -64,7 +64,7 @@ steps:
     invoke: !ref backfill
     inputs: { idPrefix: acme/ }
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: fulfil }
 inputType:
   kind: Telo.JsonSchema
@@ -76,7 +76,7 @@ steps:
   - name: done
     value: !cel "inputs.orderId"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: park }
 inputType:
   kind: Telo.JsonSchema
@@ -107,7 +107,7 @@ onDead:
     orderId: !cel "message != null ? message.orderId : null"
     code: !cel "error.code"
 ---
-kind: Run.Sequence
+kind: Telo.Sequence
 metadata: { name: probe }
 outputType:
   kind: Telo.JsonSchema
