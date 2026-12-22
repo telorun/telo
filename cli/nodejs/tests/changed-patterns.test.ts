@@ -55,13 +55,13 @@ afterEach(() => {
 describe("telo changed — what a matched file depends on", () => {
   it("covers a telo.yaml's directory and every relatively-imported sibling", () => {
     const root = repo();
-    moduleAt(root, "apps/agent", { Chat: "./chat", Assert: "../../modules/assert" });
-    moduleAt(root, "apps/agent/chat");
+    moduleAt(root, "apps/shop", { Chat: "./chat", Assert: "../../modules/assert" });
+    moduleAt(root, "apps/shop/chat");
     moduleAt(root, "modules/assert");
 
-    expect(scopeOf(root).coverage("apps/agent/telo.yaml")).toEqual([
-      "/apps/agent/**",
-      "/apps/agent/chat/**",
+    expect(scopeOf(root).coverage("apps/shop/telo.yaml")).toEqual([
+      "/apps/shop/**",
+      "/apps/shop/chat/**",
       "/modules/assert/**",
     ]);
   });

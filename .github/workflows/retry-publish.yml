@@ -23,7 +23,7 @@ on:
   # Safe here: nothing is checked out and no event field is run as code; the run id,
   # attempt and name are read through `env:` by one `gh` call.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    # The image, CLI, Studio, VS Code and site workflows are called by Publish, so
+    # The image, CLI, VS Code and site workflows are called by Publish, so
     # their jobs belong to its run; `Publish Docker Images` is listed for its
     # by-hand dispatch.
     workflows:

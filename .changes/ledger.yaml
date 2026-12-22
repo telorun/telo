@@ -9,40 +9,6 @@ units:
         rust: sha256-Le642p9xqdw1OZOtxjjgWu7e5WPtNVxdjgU4pTiSNkg
       npm:
         nodejs: sha256-JbZ0Nk8gyZBdn5OqC0PHjRCYrWoeGRv6Wc5mrNdCV8I
-  apps/agent:
-    version: 0.7.0
-    layers:
-      cargo:
-        .: sha256-7dviiiVAiE51cAwMvE5mAN0OUZWbMk1p37kEAbPZbR0
-      docker:
-        .: sha256-3FDka_IfEfohi1TabvaV4yKHHiBMzYYzgkwdnGb9v_I
-      helm:
-        chart: sha256-NW0LgAkyt6JJpv8W3UVIEDNj402fjn_Z0rDVH9j78rY
-      payload: sha256-49e_hF_Eapysm3YVJ0taIbmDu6Vm7XBoPQuwiFJyXJQ
-  apps/authoring-agent:
-    version: 0.48.0
-    registry: oci://ghcr.io/telorun
-    layers:
-      docker:
-        .: sha256-o3LNE1KvvvbBq8TW2uIhPZPhKYaQuQ308WI_ea3idD0
-      telo:
-        .:
-          chat/telo.yaml:assets: sha256-o88QircNVvOW7v9tJ7948Z7XI2eTZD1TtudPytghWkA
-          chat/telo.yaml:manifest: sha256-FBxzdi97sIOqFyvaDPN0_3lPcb-K4ZMGHwPKDjrcSCg
-          chat/telo.yaml:sbom: sha256-zc0YfdoHMDzhkfI7PUZjzeOW7BQO2aa83DfyzTAq1uM
-          common: sha256-3EcCVuGNx4VHEvop733_ZjT7-oiGStrHPtx0g48Qqew
-          manifest: sha256-KnrLObHfwTHSFHX05q5F_F07wIY-7qxPAxgbJ33PpDA
-          sbom: sha256-S_RPpYjQt70hNT-8Rq1C9bUPScBnpostojeTfSPrJYU
-  apps/control-plane:
-    version: 0.7.0
-    layers:
-      cargo:
-        .: sha256-QSzyVyLYV7T59SsB7K1GlPaixgYiEquaf74ivrUk_dM
-      docker:
-        .: sha256-no32Qgs_g8pAzKhp5CVSQPD88rtR3Eg5xnDykzJanLw
-      helm:
-        chart: sha256-HoJ_TsTB3-Xgc8yoJSbFS3XrThDKPIQhgnP_1wkO3vM
-      payload: sha256-A38OwMfduQufOiXTPi31jnUlHL0IlJNcb6SCdmrTAoQ
   apps/docker-runner:
     version: 0.24.0
     layers:
@@ -95,19 +61,6 @@ units:
         chart: sha256-HVIzqXXNQfTsgbLtLQ3euhi5so8z4qmef3puGzZ-HCQ
       npm:
         .: sha256-MGUXPOI-dW1S6n1HW2rWn_4IAMXxOODkTe35vujJhYo
-  apps/studio:
-    version: 0.49.0
-    layers:
-      docker:
-        .: sha256-4QmcFd0RMbOE9cQhtHfAPuzIqFJmVhnkKpFU3Rbg4LI
-      helm:
-        chart: sha256-O_d61JdOpDcK4GP9vmAM5OzNLrieE0ehwKU_rjuLrPo
-  apps/studio-server:
-    version: 0.5.0
-    layers:
-      cargo:
-        .: sha256-RFUafvoHye2uSpQ5tK22OZo4cqB9qM_yPqH5_6yVw0E
-      payload: sha256-avr9EmJ00biwnN0i8q0z5ZUUUySRc-MkkK_-mTDD_mQ
   blueprints/agent-app:
     version: 0.17.0
     registry: oci://ghcr.io/telorun/blueprints
@@ -3201,11 +3154,6 @@ units:
           controller/js: sha256-yiZUAuQzFD6cRHhAjhUziyY8nozWWx6VbKzgGg4HbAQ
           manifest: sha256-0wMI8DDUVmg8V2haEQ5rD6Zh61vuu-OK5jvFJD8wC3s
           sbom: sha256-lIa0DYeixAEUCjs22J9C6G5LLH_qnee-2dz5tNOyGuo
-  packages/agent-protocol:
-    version: 0.5.0
-    layers:
-      cargo:
-        .: sha256-sy8pd2xerNlXDurE-syrIuESmsRAlCV2nZf077QX3Tw
   packages/application-archive:
     version: 0.3.0
     layers:

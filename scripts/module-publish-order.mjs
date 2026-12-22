@@ -21,10 +21,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Areas whose modules are importable libraries, published as OCI module
-// artifacts. Applications are released as container images, except the authoring
-// agent, which is also published as an artifact so a runner can name it with
-// `AGENT_MODULE_REF`; its chat library ships inside that artifact.
-const IMPORTABLE_AREAS = ["modules/", "blueprints/", "apps/authoring-agent"];
+// artifacts. Applications are released as container images.
+const IMPORTABLE_AREAS = ["modules/", "blueprints/"];
 
 /** The module rows of `telo release order`: one per unit and package, so a unit
  *  shipping an image or an npm package beside its module has other rows too. */

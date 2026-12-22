@@ -14,9 +14,9 @@ Everything Telo runs for you on a machine, a deployed application or an editor s
 
 | Where | How it runs | Read |
 | --- | --- | --- |
-| **Your computer** | `telo-studio-server` runs the whole stack — Studio, the control plane and an agent on the **This computer** driver — as one executable on Windows, macOS and Linux, on loopback only, with no Docker. One command starts it, and deleting one directory removes it. Desktop apps open their windows on your screen. | [Studio](/build/studio) |
-| **A Linux machine with Docker or systemd** | Install the control plane once, then enroll each machine: the agent runs applications in containers (Docker driver) or as systemd units (systemd driver), behind a proxy that holds the certificates. | [Self-hosting](/deploy/self-hosting), [Machines without Docker](/deploy/machines) |
-| **A Kubernetes cluster** | One `helm install` of the `telo-control-plane` chart runs the whole stack there — the control plane, Studio and the agent that makes the cluster its own target — or the `telo-agent` chart enrolls the cluster as a target of a control plane elsewhere; applications and sessions run in namespaces the agent makes. | [Kubernetes](/deploy/kubernetes) |
+| **Your computer** | `telo-studio-server` runs the whole stack — Studio, the control plane and an agent on the **This computer** driver — as one executable on Windows, macOS and Linux, on loopback only, with no Docker. One command starts it, and deleting one directory removes it. Desktop apps open their windows on your screen. | [Studio](https://github.com/telorun/platform/blob/main/docs/studio.md) |
+| **A Linux machine with Docker or systemd** | Install the control plane once, then enroll each machine: the agent runs applications in containers (Docker driver) or as systemd units (systemd driver), behind a proxy that holds the certificates. | [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md), [Machines without Docker](https://github.com/telorun/platform/blob/main/docs/machines.md) |
+| **A Kubernetes cluster** | One `helm install` of the `telo-control-plane` chart runs the whole stack there — the control plane, Studio and the agent that makes the cluster its own target — or the `telo-agent` chart enrolls the cluster as a target of a control plane elsewhere; applications and sessions run in namespaces the agent makes. | [Kubernetes](https://github.com/telorun/platform/blob/main/docs/kubernetes.md) |
 
 **To try Telo, use `https://cp.telo.run`.** It is the public control plane: sign in with your Telo account, run editor sessions and share a local run (`telo run --share`) at once. Apps there get an address under `telorun.dev` and live briefly (a session idle for 5 minutes or running for 6 hours is suspended, and kept for 30 days), and nothing can be deployed to it. To keep an app up, deploy it to Telo Cloud or to a control plane of your own.
 
@@ -28,7 +28,7 @@ A control plane hosted by your organization under its own domain, with Studio se
 
 | Model | When it fits | How to package |
 | --- | --- | --- |
-| **`telo deploy`** | Machines or clusters of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](/deploy/self-hosting) and [Deploy from CI](/deploy/from-ci). |
+| **`telo deploy`** | Machines or clusters of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) and [Deploy from CI](/deploy/from-ci). |
 | **Bare CLI** | VMs, bare metal, dev boxes, CI agents. `telo` invoked under systemd / pm2 / Docker Compose / your supervisor. | `npm install -g @telorun/cli`, then run `telo /path/to/manifest.yaml`. |
 | **Docker image** | Long-running services (HTTP servers, workers, schedulers). Most workloads. | `FROM telorun/node:<ver>-slim` + your manifest. See [Docker image](/deploy/docker). |
 | **Standalone binary** | A machine with nothing installed, a single file to copy, or an image without Node. | `telo package`; see [Packaging an application](/learn/packaging-an-app). |
@@ -38,7 +38,7 @@ On machines you run yourself, **`telo deploy`** does the steps below for you: it
 
 **Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Operation` kinds only, and no need types — and is not a production path today.
 
-**Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](/deploy/kubernetes) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](/deploy/production#kubernetes) has the manifest.
+**Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](https://github.com/telorun/platform/blob/main/docs/kubernetes.md) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](/deploy/production#kubernetes) has the manifest.
 
 ## Shared prep
 

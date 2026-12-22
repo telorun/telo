@@ -36,9 +36,6 @@ variables:
     # A blueprint imports published modules too. See `test-suite.yaml`;
     # `blueprints/test-suite.yaml` runs them.
     - "blueprints/**"
-    # Generated and gitignored — the authoring agent's e2e output. See
-    # `test-suite.yaml` for why discovering it also double-ran its nested suite.
-    - "workspace/**"
 
     # POSIX-only. These four drive the host shell in its own language — `printf`,
     # `pwd`, and `"$VAR"` expansion — none of which cmd.exe speaks, so on Windows

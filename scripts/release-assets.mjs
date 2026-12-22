@@ -2,7 +2,7 @@
 // Attaches files to the GitHub Release of a tag — draft or published, as it stands.
 //
 // The Publish run creates the release as a draft and the standalone CLI's job
-// publishes it, so the jobs that add a `.vsix`, a Studio build or the docs site
+// publishes it, so the jobs that add a `.vsix` or the docs site
 // find it in either state. A file whose name the release already holds is replaced
 // (a re-run attaches the same names). The release is never created here: one that
 // does not exist means the run's `release` job did not make it, and that is refused.

@@ -8,7 +8,7 @@ description: Package a Telo manifest as an OCI container using the telorun/node 
 
 The `telorun/node` image ships a Telo kernel and CLI on top of a Node.js base. Your Dockerfile adds the manifest and a pre-warmed controller cache; the container runs `telo <manifest>` on start.
 
-To run applications on machines of your own without writing a Dockerfile, see [Self-hosting](/deploy/self-hosting): `telo deploy` builds and prepares what this page builds by hand, and a [control plane](/deploy/self-hosting) can also be the registry mirror described below.
+To run applications on machines of your own without writing a Dockerfile, see [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md): `telo deploy` builds and prepares what this page builds by hand, and a [control plane](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) can also be the registry mirror described below.
 
 ## Two-stage Dockerfile
 

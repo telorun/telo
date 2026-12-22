@@ -2,22 +2,15 @@
 /**
  * The license boundary check.
  *
- * The root `LICENSE` lists every directory under each license; each listed
- * directory carries its own `LICENSE`, and everything else is MIT. One rule
- * keeps the two separable — nothing MIT depends on anything that is not — and
- * a declaration nothing checks drifts the first time a package gains a
- * convenient import. Fails when:
+ * The root `LICENSE` lists every directory; each listed directory carries
+ * its own `LICENSE`, and everything else is MIT. A declaration nothing checks
+ * drifts the first time a package gains a different one. Fails when:
  *
- * - a top-level directory, or one under `apps/`, `packages/` or `ide/`, is in
- *   neither list of the root `LICENSE`, or is in both, or a listed one is gone;
+ * - a top-level directory, or one under `apps/`, `packages/` or `ide/`, is not
+ *   in the root `LICENSE`, or a listed one is gone;
  * - a listed directory has no `LICENSE`, or its text is not the MIT text at the
- *   end of the root `LICENSE` (MIT) or the one Sustainable Use text shared by
- *   every Sustainable Use directory;
- * - an MIT package or crate declares anything but MIT, or a Sustainable Use one
- *   declares MIT or points at a license file other than its directory's own;
- * - an MIT package names a Sustainable Use workspace package in its
- *   dependencies, dev dependencies or peer dependencies, or an MIT crate has a
- *   path dependency on a Sustainable Use crate; any crate declares no license;
+ *   end of the root `LICENSE`;
+ * - a package or crate declares anything but MIT, or no license;
  * - a module root has no `LICENSE`, or its module doc does not declare
  *   `license: MIT`.
  *
@@ -41,7 +34,6 @@ const MANIFEST_DIRECTORIES = ["modules", "blueprints", "apps/hub"];
 
 const NOT_A_MODULE_ROOT = /(^|\/)(tests|__fixtures__|example)\//;
 const NOT_A_PACKAGE = /(^|\/)(tests|__fixtures__)\//;
-const SUSTAINABLE_USE_HEADING = "# SUSTAINABLE USE LICENSE";
 
 const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
   cwd: repoRoot,
@@ -78,12 +70,10 @@ const listed = (heading) => {
   return dirs;
 };
 const mitDirectories = listed("MIT License");
-const sustainableUseDirectories = listed("Sustainable Use License");
 
 const beneath = (file, directories) => directories.some((dir) => file.startsWith(`${dir}/`));
-const isSustainableUse = (file) => beneath(file, sustainableUseDirectories);
 
-// Every directory is in exactly one list.
+// Every directory is listed.
 const actual = new Set();
 for (const file of tracked) {
   const [top, child] = file.split("/");
@@ -92,12 +82,9 @@ for (const file of tracked) {
   else if (file.split("/").length > 2) actual.add(`${top}/${child}`);
 }
 for (const dir of actual) {
-  const inMit = mitDirectories.includes(dir);
-  const inSustainableUse = sustainableUseDirectories.includes(dir);
-  if (!inMit && !inSustainableUse) failures.push(`${dir}/ is in neither list of the root LICENSE; add it to the MIT or the Sustainable Use list.`);
-  if (inMit && inSustainableUse) failures.push(`${dir}/ is in both lists of the root LICENSE.`);
+  if (!mitDirectories.includes(dir)) failures.push(`${dir}/ is not in the root LICENSE; add it to the MIT list.`);
 }
-for (const dir of [...mitDirectories, ...sustainableUseDirectories]) {
+for (const dir of mitDirectories) {
   if (!actual.has(dir)) failures.push(`${dir}/ is listed in the root LICENSE but does not exist.`);
 }
 
@@ -111,25 +98,6 @@ for (const dir of mitDirectories) {
   if (text === undefined) failures.push(`${dir}/ is an MIT directory with no LICENSE of its own.`);
   else if (text !== mitText) failures.push(`${dir}/LICENSE is not the MIT text at the end of the root LICENSE.`);
 }
-let sustainableUseText;
-for (const dir of sustainableUseDirectories) {
-  const text = licenseOf(dir);
-  if (text === undefined) {
-    failures.push(`${dir}/ is a Sustainable Use directory with no LICENSE of its own.`);
-  } else if (!text.startsWith(SUSTAINABLE_USE_HEADING)) {
-    failures.push(`${dir}/LICENSE does not start with "${SUSTAINABLE_USE_HEADING}".`);
-  } else if (sustainableUseText === undefined) {
-    sustainableUseText = text;
-  } else if (text !== sustainableUseText) {
-    failures.push(`${dir}/LICENSE differs from ${sustainableUseDirectories[0]}/LICENSE; every Sustainable Use directory carries the same text.`);
-  }
-}
-
-/** The Sustainable Use directory's own LICENSE, as a path from the repository root. */
-const ownLicense = (file) => {
-  const dir = sustainableUseDirectories.find((candidate) => file.startsWith(`${candidate}/`));
-  return posix.join(dir, "LICENSE");
-};
 
 // npm packages.
 const packages = new Map();
@@ -139,26 +107,8 @@ for (const file of tracked) {
   if (typeof pkg.name === "string") packages.set(pkg.name, { file, pkg });
 }
 for (const { file, pkg } of packages.values()) {
-  if (isSustainableUse(file)) {
-    const pointed = /^SEE LICENSE IN (.+)$/.exec(pkg.license ?? "")?.[1];
-    if (!pointed || posix.join(posix.dirname(file), pointed) !== ownLicense(file)) {
-      failures.push(`${file} is Sustainable Use and declares ${JSON.stringify(pkg.license)}; it must declare "SEE LICENSE IN <path>" naming ${ownLicense(file)}.`);
-    }
-    continue;
-  }
   if (pkg.license !== "MIT") {
-    failures.push(`${file} is MIT and declares ${JSON.stringify(pkg.license)}; it must declare "MIT".`);
-  }
-  const named = new Set([
-    ...Object.keys(pkg.dependencies ?? {}),
-    ...Object.keys(pkg.devDependencies ?? {}),
-    ...Object.keys(pkg.peerDependencies ?? {}),
-  ]);
-  for (const name of named) {
-    const target = packages.get(name);
-    if (target && isSustainableUse(target.file)) {
-      failures.push(`${file} is MIT and depends on ${name} (${target.file}), which is Sustainable Use. An MIT package may depend only on MIT packages.`);
-    }
+    failures.push(`${file} declares ${JSON.stringify(pkg.license)}; it must declare "MIT".`);
   }
 }
 
@@ -169,25 +119,10 @@ const crates = tracked.filter(
 for (const file of crates) {
   const text = read(file);
   const license = text.match(/^license = "([^"]*)"/m)?.[1];
-  const licenseFile = text.match(/^license-file = "([^"]*)"/m)?.[1];
-  if (!license && !licenseFile) {
-    failures.push(`${file} declares no license; a crate names "MIT" or its directory's license file.`);
-    continue;
-  }
-  if (isSustainableUse(file)) {
-    if (!licenseFile || posix.join(posix.dirname(file), licenseFile) !== ownLicense(file)) {
-      failures.push(`${file} is Sustainable Use; it must declare license-file naming ${ownLicense(file)}.`);
-    }
-    continue;
-  }
-  if (license !== "MIT") {
+  if (!license) {
+    failures.push(`${file} declares no license; a crate names "MIT".`);
+  } else if (license !== "MIT") {
     failures.push(`${file} is MIT and must declare license = "MIT".`);
-  }
-  for (const [, relative] of text.matchAll(/\bpath = "([^"]+)"/g)) {
-    const target = posix.join(posix.dirname(file), relative, "Cargo.toml");
-    if (crates.includes(target) && isSustainableUse(target)) {
-      failures.push(`${file} is MIT and has a path dependency on ${target}, which is Sustainable Use.`);
-    }
   }
 }
 
@@ -211,5 +146,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `licenses ok — ${packages.size} packages, ${crates.length} crates, ${mitDirectories.length} MIT and ${sustainableUseDirectories.length} Sustainable Use directories.`,
+  `licenses ok — ${packages.size} packages, ${crates.length} crates, ${mitDirectories.length} directories.`,
 );

@@ -7,9 +7,6 @@ services:
       - "${PROXY_PORT:-8060}:8060"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
-    environment:
-      # The port the browser reaches the proxy at, which the control plane's address names.
-      PROXY_PORT: ${PROXY_PORT:-8060}
     # Network aliases so containers on the compose network can resolve the same
     # *.telo.localhost hostnames the browser uses. Browser → OS `.localhost` rule → 127.0.0.1:8060 → proxy container.
     # Container → docker DNS alias → proxy container:8060. Same URL works for
@@ -19,10 +16,8 @@ services:
         aliases:
           - telo.localhost
           - hub.telo.localhost
-          - studio.telo.localhost
           - storage.telo.localhost
           - pages.telo.localhost
-          - cp.telo.localhost
   hub:
     image: telorun/hub:${DOCKER_TAG:-latest}
     build:
@@ -101,165 +96,6 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
-
-  studio:
-    image: node:24-slim
-    command: 'sh -c "corepack enable && exec pnpm run --filter @telorun/studio dev"'
-    init: true
-    volumes:
-      - .:/telo
-    working_dir: /telo
-
-  # The editor's backend: a control plane and the agent of this machine, built from this checkout, which run
-  # the sessions the studio edits in. The Docker socket is the agent's alone. See "The editor stack" in
-  # apps/studio/README.md, "The editor stack".
-  control-plane:
-    image: telo-dev/control-plane:local
-    build:
-      context: .
-      dockerfile: ./apps/control-plane/Dockerfile
-      target: production
-      args:
-        # Runs sessions on this checkout's telo (`X+unreleased`, what the dev studio's engine is), from the
-        # image the `runtime` service pushes. Never a release build, as in docker-compose.deploy.yml.
-        TELO_REQUIRE_RELEASE_ROOTS: "0"
-        CARGO_FEATURES: unreleased-runtime
-    read_only: true
-    stop_grace_period: 60s
-    # The state volume is created root-owned, and the image is `scratch`.
-    user: "0:0"
-    environment:
-      TELO_CONTROL_PLANE_PUBLIC_URL: http://cp.telo.localhost:${PROXY_PORT:-8060}
-      # The dev proxy (this network) appends whom it heard from.
-      TELO_CONTROL_PLANE_TRUSTED_PROXIES: 10.213.0.0/24
-      # The machine's own target, made at the first start; the control plane then keeps run/enrollment-token for
-      # the agent. Its base domain is the one the proxy routes to the agent: sessions are at
-      # <label>.apps.telo.localhost. It takes no session until `--max-sessions` gives it room (apps/studio/README.md).
-      TELO_CONTROL_PLANE_LOCAL_TARGET: local
-      TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN: apps.telo.localhost
-      TELO_CONTROL_PLANE_UNRELEASED_IMAGES: registry:5000/telo/node:unreleased
-      # The registry's certificate is of an authority of this stack's own.
-      SSL_CERT_FILE: /etc/telo-runtime-tls/ca.crt
-    volumes:
-      - control-plane-state:/var/lib/telo-control-plane
-      - runtime-tls:/etc/telo-runtime-tls:ro
-    # The runtime image is read when a session starts, so the control plane does not wait for its build.
-    depends_on:
-      runtime-tls:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "/telo-control-plane", "tokens", "list"]
-      interval: 2s
-      timeout: 5s
-      retries: 60
-
-  # An authority and the registry's certificate, for `registry` and `localhost`, made once.
-  runtime-tls:
-    image: alpine/openssl:3.5.4@sha256:42c7389ef077aed0eb4e96d0abbd094083d701bbaff1313073b061c0c9cd8278
-    entrypoint: ["sh", "-euc"]
-    command:
-      - |
-        cd /tls
-        [ -s ca.crt ] && [ -s registry.crt ] && exit 0
-        openssl req -x509 -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 3650 \
-          -keyout ca.key -out ca.crt -subj "/CN=telo runtime registry" \
-          -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
-        openssl req -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
-          -keyout registry.key -out registry.csr -subj "/CN=registry"
-        printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
-          "extendedKeyUsage=serverAuth" "subjectAltName=DNS:registry,DNS:localhost,IP:127.0.0.1" > registry.ext
-        openssl x509 -req -days 825 -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
-          -extfile registry.ext -out registry.crt
-        rm registry.csr registry.ext ca.key ca.srl
-        chmod 0644 ca.crt registry.crt
-        chmod 0600 registry.key
-    volumes:
-      - runtime-tls:/tls
-
-  # Where this checkout's runtime image is pushed: `registry:5000` here, 127.0.0.1:5000 on the machine, which
-  # Docker pushes to without asking for a trusted certificate.
-  registry:
-    image: registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
-    restart: unless-stopped
-    environment:
-      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
-      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.crt
-      REGISTRY_HTTP_TLS_KEY: /certs/registry.key
-    ports:
-      - 127.0.0.1:5000:5000
-    volumes:
-      - runtime-tls:/certs:ro
-      - runtime-registry:/var/lib/registry
-    depends_on:
-      runtime-tls:
-        condition: service_completed_successfully
-
-  # This checkout's runtime image (`cli/nodejs/Dockerfile`, target lean-slim), built by the machine's engine and
-  # pushed; run again after a change: `docker compose up runtime`.
-  runtime:
-    image: docker:26-cli@sha256:f13cbf1ea352bdbdc825a9233fc56716bdf818e4f608f63280a1aa0b3dc1f2f7
-    working_dir: /src
-    entrypoint: ["sh", "-euc"]
-    command:
-      - |
-        docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5000/telo/node:unreleased .
-        docker push localhost:5000/telo/node:unreleased
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/src:ro
-    depends_on:
-      registry:
-        condition: service_started
-
-  # Lets the studio dev server's origin sign in (`studio.telo.localhost`, which the proxy gives the control
-  # plane's address in its /config.json).
-  studio-origin:
-    image: telo-dev/control-plane:local
-    user: "0:0"
-    read_only: true
-    command: ["origins", "add", "http://studio.telo.localhost:${PROXY_PORT:-8060}"]
-    environment:
-      TELO_CONTROL_PLANE_PUBLIC_URL: http://cp.telo.localhost:${PROXY_PORT:-8060}
-    volumes:
-      - control-plane-state:/var/lib/telo-control-plane
-    depends_on:
-      control-plane:
-        condition: service_healthy
-
-  # The agent of this machine on the docker driver, on the host's network as an install runs it. Its listener
-  # is at the gateway of this stack's network, where the dev proxy leads every session and application host.
-  agent:
-    image: telo-dev/agent:local
-    build:
-      context: .
-      dockerfile: ./apps/agent/Dockerfile
-      target: production
-    container_name: telo-agent
-    read_only: true
-    network_mode: host
-    cap_add: [NET_ADMIN]
-    environment:
-      TELO_AGENT_DRIVER: docker
-      TELO_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
-      TELO_AGENT_CONFIG: >-
-        {update: manual, proxy: {behind: {listen: "10.213.0.1:8061", trustedProxies: ["10.213.0.0/24"],
-        publicListener: {scheme: http, port: ${PROXY_PORT:-8060}}}}}
-    # `.localhost` names resolve to loopback on the host, where the proxy publishes its port.
-    extra_hosts:
-      - "cp.telo.localhost:127.0.0.1"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      # A host path: the agent hands it to the containers it starts.
-      - /var/lib/telo-agent:/var/lib/telo-agent
-      - type: volume
-        source: control-plane-state
-        target: /var/lib/telo-control-plane/run
-        volume: { subpath: run }
-    depends_on:
-      control-plane:
-        condition: service_healthy
-      proxy:
-        condition: service_started
 
   hub-web:
     image: telorun/hub-web:${DOCKER_TAG:-latest}
@@ -351,20 +187,7 @@ services:
       - storage-data:/data
 
 volumes:
-  control-plane-state:
-  runtime-tls:
-  runtime-registry:
   hub-cache:
   storage-data:
   db-data:
   embedder-cache:
-
-networks:
-  default:
-    # A fixed range: the agent's listener is at its gateway and the proxy is the only address trusted there.
-    ipam:
-      config:
-        - subnet: 10.213.0.0/24
-    # Applications are closed to every network carrying this label.
-    labels:
-      deploy.telo.run/role: control-plane

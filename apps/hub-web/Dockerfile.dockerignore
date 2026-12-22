@@ -18,7 +18,6 @@
 !scripts/render-builtin-vocabulary.mjs
 !scripts/generate-artifact-axes.mjs
 !scripts/copy-validation-limits.mjs
-!scripts/stage-authoring-primer.mjs
 !sdk/value-types
 !sdk/zone-attributes
 !sdk/error-codes

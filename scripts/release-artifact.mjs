@@ -12,7 +12,7 @@
 // (the keys this tree embeds, the one attached), with every file held to its signed hash.
 //
 // Usage: node scripts/release-artifact.mjs push --dir <dir> [--repository ghcr.io/telorun/releases]
-//        node scripts/release-artifact.mjs pull --product <telo|control-plane> --version <v> --dir <dir>
+//        node scripts/release-artifact.mjs pull --product telo --version <v> --dir <dir>
 //        <dir> holds release.dsse.json, release-keys.dsse.json and every file the payload lists.
 
 import { createHash } from "node:crypto";

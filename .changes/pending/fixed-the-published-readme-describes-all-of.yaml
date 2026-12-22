@@ -1,0 +1,8 @@
+units:
+  cli: Fixed
+  analyzer: Fixed
+  templating: Fixed
+  packages/ide-support: Fixed
+  packages/glob: Fixed
+body: The published README describes all of Telo as MIT; the hosted platform's programs
+  now live in telorun/platform.

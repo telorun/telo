@@ -226,7 +226,7 @@ covers.
 ## Open in Studio
 
 Once the hub reports a version `ready`, a link opens it in the web build of
-[Telo Studio](/build/studio):
+[Telo Studio](https://github.com/telorun/platform/blob/main/docs/studio.md):
 
 ```
 https://studio.telo.run/?open=<encodeURIComponent("oci://<host>/<repo>@<version>#sha256-<pin>")>
@@ -236,7 +236,7 @@ The `#` before the pin must be encoded as `%23`. Studio reads the manifest
 through the hub's manifest cache, verifies it against the pin, and copies the
 manifest alone into the browser's workspace — its payload layers stay in the
 registry. The link's form and each refusal are documented under
-[Open a manifest by link](/build/studio#open-a-manifest-by-link).
+[Open a manifest by link](https://github.com/telorun/platform/blob/main/docs/studio.md#open-a-manifest-by-link).
 
 ## What the Rust build can run
 

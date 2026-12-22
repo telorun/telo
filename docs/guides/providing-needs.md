@@ -674,7 +674,7 @@ Spec: `kernel/specs/desktop-host.md` §5.
 
 ## Deployed with `telo deploy`
 
-A [control plane](/deploy/self-hosting) is the host of what `telo deploy` deploys to
+A [control plane](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) is the host of what `telo deploy` deploys to
 it, and supplies needs by kind, per app and stage:
 
 - **Public addresses** — each `Telo.PublicUrl` need is `https://<label>.<base domain>`

@@ -74,15 +74,6 @@
       "matchStrings": ["\\n  lucide:\\n    version: (?<currentValue>\\S+)\\n"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "lucide-static"
-    },
-    {
-      "customType": "regex",
-      "description": "The stock images the agent runs: Caddy and lego",
-      "managerFilePatterns": ["/^apps/agent/upstream-releases\\.json$/"],
-      "matchStrings": [
-        "\"repository\": \"docker\\.io/(?:library/)?(?<depName>[^\"]+)\",\\s+\"tag\": \"(?<currentValue>[^\"]+)\",\\s+\"digest\": \"(?<currentDigest>sha256:[a-f0-9]{64})\""
-      ],
-      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -130,18 +121,6 @@
           "node scripts/renovate-release-fragments.mjs --kind {{#if isVulnerabilityAlert}}Security{{else}}Fixed{{/if}} --body 'Updated {{{depName}}} to {{{newVersion}}}.'"
         ],
         "fileFilters": [".changes/pending/*.yaml", "modules/*/telo.yaml"],
-        "executionMode": "update"
-      }
-    },
-    {
-      "description": "A stock image's update pins its platforms, then adds its fragment",
-      "matchFileNames": ["apps/agent/upstream-releases.json"],
-      "postUpgradeTasks": {
-        "commands": [
-          "node apps/agent/scripts/pin-upstream-releases.mjs",
-          "node scripts/renovate-release-fragments.mjs --kind {{#if isVulnerabilityAlert}}Security{{else}}Fixed{{/if}} --body 'Updated {{{depName}}} to {{{newVersion}}}.'"
-        ],
-        "fileFilters": [".changes/pending/*.yaml", "apps/agent/upstream-releases.json"],
         "executionMode": "update"
       }
     }

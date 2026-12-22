@@ -1,0 +1,4 @@
+units:
+  apps/hub-web: Fixed
+body: The hub web image's build context no longer admits the removed authoring-primer
+  staging script, and its README no longer links the Studio directory.

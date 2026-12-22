@@ -126,12 +126,10 @@ if (!ociRegistry) {
 
 const queued = new Set();
 
-// The importable set — MODULES, BLUEPRINTS and the authoring agent (whose chat
-// library ships inside the agent's own artifact), deliberately NOT the full `telo-workspace.yaml` set, which also declares
+// The importable set — MODULES and BLUEPRINTS, deliberately NOT the full `telo-workspace.yaml` set, which also declares
 // the other `apps/*`. Those are released as container images (see
 // `.github/workflows/publish-docker.yml`) and no artifact of theirs is pushed here.
-// The agent is the exception: a runner names it by OCI reference. The workspace
-// anchor answers "what does `telo release` version?"; this answers the narrower
+// The workspace anchor answers "what does `telo release` version?"; this answers the narrower
 // "what is importable?", and the two are different questions. Taken from the
 // release model, so a module at any depth is included.
 const importable = importableManifests().filter((abs) => existsSync(abs));

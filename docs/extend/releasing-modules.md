@@ -60,8 +60,9 @@ A unit ships through **anchors**: an ecosystem plus a directory inside the unit.
 `ecosystem: telo` is a module; `ecosystem: [telo, docker]` a module that also
 ships the image its `Dockerfile` builds; `{ npm: nodejs, cargo: rust }` a Node
 package and its Rust twin, which then carry **one version** and one changelog.
-`apps/studio` is one unit with an npm package, an image and a chart, so a
-Dockerfile-only or chart-only change releases it with a single changelog entry.
+`{ npm: ., docker: ., helm: chart }` is one unit with an npm package, an image
+and a chart, so a Dockerfile-only or chart-only change releases it with a single
+changelog entry.
 A Dockerfile beside a module makes it an image only when the entry lists
 `docker`; nothing infers it. A module lists no anchors for its own npm and Cargo
 packages — they are found from its controller locators' `local_path` and its

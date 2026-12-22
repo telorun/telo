@@ -41,7 +41,7 @@ inputs:
     description: '"true" pushes the one platform built to `name` by digest, with no tag; `tags` is then ignored.'
     default: "false"
   name:
-    description: The image's full name (`docker.io/telorun/control-plane`) a push by digest goes to.
+    description: The image's full name (`docker.io/telorun/node`) a push by digest goes to.
     default: ""
 
 outputs:

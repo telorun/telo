@@ -16,7 +16,7 @@ Edit only:
 - `.claude/agents/*.md`
 - the project memory: `~/.claude/projects/-home-pasi-projects-telorun-telo/memory/` (`MEMORY.md` and its files)
 
-Never touch: this skill's own files, the authoring-agent primer (`apps/authoring-agent/chat/primer.md`), hub guides (`apps/hub/guides/`), `plans/`, `docs/`, module docs, `.claude/loops/`, `.claude/settings*.json`, `.claude/hooks/`, skill scripts (`*.mjs`, `*.sh`), or any source code.
+Never touch: this skill's own files, hub guides (`apps/hub/guides/`), `plans/`, `docs/`, module docs, `.claude/loops/`, `.claude/settings*.json`, `.claude/hooks/`, skill scripts (`*.mjs`, `*.sh`), or any source code.
 
 ## Step 1: Mine
 

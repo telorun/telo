@@ -105,9 +105,9 @@ The architecture is inspired by Kubernetes-style manifests: declarative resource
 
 ## License
 
-In plain terms: Telo is free to use, including commercially. The runtime, the command-line tool, the editor tooling, the modules, the SDK, the examples, the docs and the website are MIT. The control plane, the agent, Studio and the authoring agent, which make up Telo's hosted platform, are source-available under the Sustainable Use License: you can build, host and sell your own products with them, but you cannot offer them to others as a managed service without a commercial licence from CodeNet Sp. z o.o. (contact@codenet.pl). Details: [Licensing](https://telo.run/learn/licensing).
+In plain terms: Telo is free to use, including commercially. The runtime, the command-line tool, the editor tooling, the modules, the SDK, the examples, the docs and the website are MIT. The control plane, the agent, Studio and the authoring agent, which make up Telo's hosted platform, live in the separate [`telorun/platform`](https://github.com/telorun/platform) repository and are source-available under the Sustainable Use License: you can build, host and sell your own products with them, but you cannot offer them to others as a managed service without a commercial licence from CodeNet Sp. z o.o. (contact@codenet.pl). Details: [Licensing](https://telo.run/learn/licensing).
 
-Every directory carries its own `LICENSE`. The root [LICENSE](LICENSE) opens with the list of directories under each license and holds the MIT text, which covers everything else. No MIT package depends on a Sustainable Use one; `pnpm run check:licenses` enforces that and that every directory's `LICENSE` matches the list.
+Every directory carries its own `LICENSE`, and the root [LICENSE](LICENSE) holds the MIT text. The platform's programs depend on Telo, never the reverse; `pnpm run check:licenses` enforces that every directory's `LICENSE` matches the list.
 
 ## Contribution Note
 
