@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [apps/hub, apps/hub-web, scripts, .github]

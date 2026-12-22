@@ -23,5 +23,5 @@ spec:
             value: /
       backendRefs:
         - name: {{ include "hub.name" . }}
-          port: {{ .Values.service.port }}
+          port: 8040
 {{- end }}

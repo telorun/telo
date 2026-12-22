@@ -75,7 +75,7 @@ Merging that release PR publishes the final `0.85.0` in one run (the order is un
 - the modules the PR versioned;
 - the publication commit, tagged `v0.85.0` (and `modules-0.85-1` when modules published), and the Record release dispatch (below);
 - `telorun/node:0.85.0` with the variants, and the `latest`, `<major>.<minor>` and `<major>` tags, each only if no higher final names the same scope;
-- once the artifact check passes, each built from the tag: the images of the hub and hub-web, and the hub chart when its unit's version moved;
+- once the artifact check passes, each built from the tag: the images of the hub and hub-web, and the hub and hub-web charts when their units' versions moved (the hub chart carries the hub-web chart of the same commit, so a hub-web release is a hub release too);
 - the VS Code Marketplace, forward only;
 - the standalone CLI, signed with its bundles (below), the telo.sh redirect (forward only), and the GitHub Release `v0.85.0` marked latest unless a higher one is;
 - `site-root.tar.gz` on the release, and the docs deploy.

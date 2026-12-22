@@ -1,6 +1,6 @@
 # Telo Hub API — default values.
 #
-# The chart deploys the hub and nothing it depends on. Three things are
+# The chart deploys the hub, and by default its site, and nothing they depend on. Three things are
 # supplied: a PostgreSQL database with the `vector` and `pg_trgm` extensions
 # available, an S3-compatible bucket, and an OpenAI-compatible embeddings
 # server. Every credential is read from a Secret you name; none is rendered
@@ -33,9 +33,6 @@ resources:
 podAnnotations: {}
 nodeSelector: {}
 tolerations: []
-
-service:
-  port: 8040
 
 # PostgreSQL. The Secret's value is a whole connection string
 # (`postgres://user:password@host:5432/hub`). The hub creates its own tables
@@ -116,6 +113,14 @@ registerRateLimit:
 # Further environment variables, as a list of `{ name, value }` or
 # `{ name, valueFrom }` entries.
 extraEnv: []
+
+# The hub's site (the hub-web chart; its values are listed there). On by default:
+# set a route host under `web.ingress` or `web.httpRoute`, plus
+# `web.hubBrowserApiOrigin` (the hub's public origin, `https://<its own host>`),
+# or turn it off with `web.enabled: false`. The site needs a host other than the hub's.
+web:
+  enabled: true
+  hubApiOrigin: http://telo-hub:8040
 
 # Gateway API route for everything on the hub's host.
 httpRoute:

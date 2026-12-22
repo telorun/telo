@@ -14,7 +14,6 @@ packages:
     packages/canvas-protocol,
     packages/editor-protocol,
     packages/language-server,
-    apps/studio,
     modules/ui,
     modules/ui-react,
   ]
@@ -57,7 +56,6 @@ None.
 - `telo/insertChoices` — an engine-served request: what may be dropped at a pointer of a resource.
 - `canvases` — a view-model member: each canvas subject of the module and the shown resources it reaches.
 - `answerSampleRequest` — an `@telorun/ui` export that answers a renderer's read or write of `ui`'s wire with sample data.
-- Studio's **Canvas** view and its toolbar: Design / Interact, App, Data (Sample, Empty, Loading, Failure), Time, Width, a field per variable the page reads, and the options the canvas export offers.
 
 **Changed**
 
@@ -103,6 +101,8 @@ None.
 
 ## Solution
 
+The platform half — Studio's Canvas view and toolbar, the frame and its isolation, and editing over the drawn page — is `plans/2026-12-15-visual-page-canvas.md` in telorun/platform.
+
 ### What an author gets
 
 The author selects the Todos page and opens the **Canvas** tab. It works in every mode, Edit only included; nothing is run and no control plane is contacted.
@@ -111,30 +111,6 @@ The author selects the Todos page and opens the **Canvas** tab. It works in ever
 
 - The page as the app draws it: `ui-react`'s own renderer, the App's theme, tokens, header and navigation.
 - The listing's derived columns, over sample rows made from the `Todo` model. Property `examples` come first, then `default`, then a deterministic generator, so the same page always shows the same rows.
-
-**The toolbar**
-
-- **Design / Interact.**
-- **App** — shown when several apps list the page. It defaults to one in the page's own module, else the first in workspace order, and the choice is remembered per workspace and resource.
-- **Data** — Sample, Empty, Loading, or Failure (401, 404, 412, 500, no answer). It applies to the whole canvas and can be overridden for a selected read node.
-- **Time** — live or a fixed instant.
-- **Width** — presets and free resize.
-- **Variables** — a field per root variable the page's compile-time expressions read, starting at its `default:`.
-- **Options the canvas export offers** — for `ui-react`: the language, from the App's translation catalogs; the time zone; and a field per `request` member the page's and layout's per-request expressions read. For example, an `x-role` field appears when a node's `when:` reads that header, and typing `admin` shows the node.
-
-**Design mode**
-
-- **Select:** hovering outlines a node, and clicking selects it in the detail panel, as a selection on the module canvas does.
-- **Move:** dragging a node to another place in any node list moves it in the YAML, across files when the target list is written elsewhere.
-- **Insert:** the palette offers only what fits the spot under the pointer: the node branches the schema allows there and the composite kinds a reference slot accepts, other modules' kinds included. A dropped composite is written inline at its slot.
-- **Edit text:** double-clicking a plain authored text edits it in place. A text with placeholders or selectors opens its form instead.
-- **Resources off the canvas:** selecting a resource the page reaches, such as a listing, opens the canvas at a page that places it, with its drawn items selected.
-
-Every change is an ordinary YAML edit through Studio's existing operations: one history entry per file, judged by `telo check`. The canvas redraws from the new text.
-
-**Interact mode**
-
-The page works: dialogs open, forms validate, and a write is answered from the sample data or the chosen failure. Nothing leaves the frame.
 
 ### Declaring and finding a canvas
 
@@ -148,13 +124,7 @@ The page works: dialogs open, forms validate, and a write is answered from the s
 
 `UiReact.App` declares `shows: [Ui.Page]`. A second renderer declares its own canvas on its own App kind, with no change to `ui`.
 
-**Finding.** The engine's view model lists, per module, each canvas subject and the resources of a `shows` kind it reaches. The reach is the walk `UI_PAGE_UNROUTED` already makes, through dependency and call references. Studio offers the Canvas view for:
-
-- a subject, opened at its first shown resource;
-- a shown resource;
-- a resource a shown resource reaches.
-
-When no subject reaches a selected page, the view names the kinds whose `canvas.shows` accepts its kind.
+**Finding.** The engine's view model lists, per module, each canvas subject and the resources of a `shows` kind it reaches. The reach is the walk `UI_PAGE_UNROUTED` already makes, through dependency and call references.
 
 ### Building the page with no app
 
@@ -194,8 +164,6 @@ A stand-in behaves as follows:
 **How a stand-in is shown**
 
 - The canvas export draws a placeholder where the authored node placed it, naming the resource, its kind and the reason, for example "Acme.Gallery 'photos' cannot be built in the canvas: its controller imports node:fs". The placeholder offers Select.
-- When the shown resource itself cannot be built, the view lists each failed declaration with its reason.
-- These are canvas notices and never enter the Problems list.
 
 **Requests.** The page is invoked per request through the subject's portable core, with the toolbar's options as the request.
 
@@ -229,23 +197,11 @@ The frame describes what it drew, and Studio does all the editing.
 - each drop zone, meaning every node list and every reference slot placing a composite: its declaration, pointer, axis, and the rectangles of its items and gaps;
 - each editable text: its declaration, pointer, rectangle, computed text style and drawn value.
 
-**What Studio does**
-
-- It draws an overlay above the frame in Design mode and removes it in Interact mode.
-- It asks the engine `telo/insertChoices` for the palette and the validity of a drop: the union branches the analyzer's branch selection allows at that pointer, and the kinds an `x-telo-ref` slot accepts from the module's imports.
-- It applies every drop as a move, relocate or insert by pointer.
-- It draws its own text editor over an editable text and commits an ordinary field update.
-
-The frame never proposes an edit; a message posing as one changes nothing.
+`telo/insertChoices` answers the palette and the validity of a drop: the union branches the analyzer's branch selection allows at that pointer, and the kinds an `x-telo-ref` slot accepts from the module's imports.
 
 ### Isolation
 
-- **The frame:** `sandbox="allow-scripts"` only, an opaque origin, delivered as `srcdoc` with its own content-security policy:
-  - `connect-src 'none'`, `form-action 'none'`, `base-uri 'none'`;
-  - scripts, styles, fonts and images from `blob:` and `data:` only.
 - **Its bytes:** everything arrives over one transferred message port and becomes `blob:` URLs inside the frame. That covers the canvas host, `@telorun/sdk` and `@telorun/cel` (one copy each), controller entries, browser entries and module files.
-- **Message checks:** Studio checks that every message comes from that frame's window and validates it against `@telorun/canvas-protocol`.
-- **What the frame cannot do:** it reaches no server, no storage of Studio's, no cookie, no top navigation, and on the desktop no shell command.
 
 ### Workspace controllers
 
@@ -259,13 +215,13 @@ The language engine of the module's telo version builds workspace controller bun
 
 ### Packages and contracts
 
-- **`@telorun/resource-factory`, `@telorun/module-build`, `@telorun/canvas-host`.** All three are on the telo version line, are MIT and are browser-safe. The canvas host is fetched, verified and cached by Studio like the language engine, for the version the module is edited against.
+- **`@telorun/resource-factory`, `@telorun/module-build`, `@telorun/canvas-host`.** All three are on the telo version line, are MIT and are browser-safe.
 - **The canvas host's role in the controller protocol.** It runs the controller-protocol vectors for every message it serves, and keeps a list stating every message of the inventory as served or refused (`ERR_CONTROLLER_HOST_INCOMPATIBLE`).
 - **`@telorun/canvas-protocol`.** MIT, its own release unit, with its README as the spec and a vector set. It carries:
   - **Studio → frame:** open (subject, shown resource), options, viewport, scroll, mode, and reload at a revision.
   - **Frame → Studio:** drawn reports, options offered, failures, and log.
   - **The export contract the canvas host calls**, handing the export: the subject's materialized declaration, the design-time `ResourceContext`, the shown declaration, the options, the sample generator and the report channel.
-- **Host neutrality.** The protocol is host-neutral; this plan builds Studio's host.
+- **Host neutrality.** The protocol is host-neutral; the platform half builds Studio's host.
 
 ### Verify
 
@@ -277,24 +233,10 @@ The language engine of the module's telo version builds workspace controller bun
 - The controller-protocol vectors pass against the canvas host, and every inventory message appears in its served or refused list.
 - For a fixture module, the bundle the language engine builds is byte-identical to the one the kernel builds.
 
-**Editing**
+**Generality**
 
-- Dragging a node into a composite's children written in another file yields two file edits that pass `telo check`.
-- A node or composite kind declared in an invented test library appears in the palette and drops correctly, with no change to Studio, `ui` or `ui-react`.
-- A forged edit message from the frame changes nothing.
-- A node behind `when:` on a request header appears and disappears as that header's field changes.
-- Switching Data to Failure draws each read node's `failure` tree, and Sample draws byte-identical rows across reloads.
-
-**Isolation and generality**
-
-- From inside the frame:
-  - `fetch` to any origin is refused;
-  - storage throws;
-  - `top.location` cannot be set;
-  - on the desktop, no shell command succeeds.
-- No env-file read is issued while a canvas is open, and a page reading `secrets.x` draws with a sample.
 - An invented second renderer (`Acme.App` with `shows: [Ui.Page]`) draws a page using only the canvas host, `@telorun/canvas-protocol` and `@telorun/ui`.
-- `pnpm run check:module-mentions` stays clean over the new core packages, and Studio names no `Ui` or `UiReact` kind.
+- `pnpm run check:module-mentions` stays clean over the new core packages.
 
 ### Documentation and release
 
@@ -303,7 +245,7 @@ The language engine of the module's telo version builds workspace controller bun
 - The module-artifact spec lists `<bundle>.kinds.json`; the controller-protocol spec names the canvas host as a second host.
 - `docs/guides/what-you-get.md` gains "A visual page editor".
 - The authoring-agent primer and the hub UI guide describe `canvas:`.
-- The root `CLAUDE.md` (Monorepo Structure, licence list), `kernel/nodejs/CLAUDE.md` and `apps/studio/CLAUDE.md` are updated.
+- The root `CLAUDE.md` (Monorepo Structure, licence list) and `kernel/nodejs/CLAUDE.md` are updated.
 - Each new directory carries its `LICENSE` and joins `release.units` (the three telo-line packages join `release.groups.telo`).
 - Every touched unit ships a fragment, and `telo release floor` is measured for `ui-react`.
 
@@ -321,7 +263,6 @@ The language engine of the module's telo version builds workspace controller bun
 - **Node identity is `{ module, name, pointer }`, not file, line and column.** A line breaks on any edit above it, and the AST operations take pointers.
 - **Studio owns every edit; the frame only reports geometry.** Edit meaning comes from schemas the engine reads generically, and every write starts from a user gesture in trusted DOM.
 - **Sample data from the models; no backend, no recorded fixtures.** The read answerer lives in `@telorun/ui` because only `ui` knows its wire, and the generator in the canvas host so data rows and inputs agree.
-- **An opaque, networkless frame, not a separate user-content origin.** It gives the same separation from Studio's credentials without a wildcard host and certificate for every Studio deployment.
 - **Workspace controllers are compiled by the language engine with the kernel's build definition.** Building in the frame rebuilds on every open (an opaque origin has no storage). Building in Studio proper uses Studio's version, not the module's. Prebuilt-only bundles need a build after every edit.
 - **`@telorun/canvas-protocol` is its own package, outside `editor-protocol`.** It is a contract between editors and module code, versioned by its ABI rather than by telo generation.
 
@@ -353,10 +294,3 @@ schema:
   type: object
   # …unchanged
 ```
-
-With this in place, the author of a Todos app selects the `todos` page:
-
-- The Canvas tab draws it with the App's theme and navigation, and the listing's Task / Done / Due columns over sample todos.
-- Dragging the heading below the table reorders the page's `children`.
-- Dropping a `button` from the palette inserts it with its form open.
-- Setting the `x-role` field to `admin` shows the admin-only node.

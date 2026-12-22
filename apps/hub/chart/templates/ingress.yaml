@@ -30,5 +30,5 @@ spec:
               service:
                 name: {{ include "hub.name" . }}
                 port:
-                  number: {{ .Values.service.port }}
+                  number: 8040
 {{- end }}

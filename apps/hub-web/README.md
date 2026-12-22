@@ -465,6 +465,45 @@ The `hub-web` job of `.github/workflows/publish-docker.yml` builds the
 pushes `telorun/hub-web` tagged `sha-<short>`, `latest` when it moves forward,
 plus `<version>` when this package's `version` moved in that commit.
 
+## Helm chart
+
+`apps/hub-web/chart` is a Helm chart for the site, published as
+`oci://ghcr.io/telorun/charts/hub-web`. Its version is this package's, and it
+deploys the `telorun/hub-web` image of that version. The hub's own chart carries
+it as `web`; installed alone, it reads a hub that already runs:
+
+```sh
+helm install hub-web oci://ghcr.io/telorun/charts/hub-web \
+  --set hubApiOrigin=http://telo-hub.hub.svc:8040 \
+  --set hubBrowserApiOrigin=https://telo.example.com \
+  --set ingress.enabled=true --set ingress.host=hub.example.com
+```
+
+| Value | Meaning |
+|---|---|
+| `hubApiOrigin` | Required. `HUB_API_ORIGIN`. |
+| `hubBrowserApiOrigin` | `HUB_BROWSER_API_ORIGIN`, set only when non-empty. |
+| `siteOrigin` | `SITE_ORIGIN`. Empty, it is `https://<ingress.host>` or `https://<first httpRoute hostname>`. |
+| `oidc.issuer`, `oidc.clientId` | `OIDC_ISSUER` and `OIDC_CLIENT_ID`; both or neither. |
+| `plausibleScriptUrl` | `PLAUSIBLE_SCRIPT_URL`. |
+| `replicas` | Default 2; a PodDisruptionBudget (`maxUnavailable: 1`) is rendered only above 1. |
+| `image.repository`, `image.tag`, `image.digest`, `image.pullPolicy`, `imagePullSecrets` | The tag defaults to the chart's `appVersion`; a digest wins over a tag. |
+| `resources`, `podAnnotations`, `nodeSelector`, `tolerations`, `extraEnv` | Passed to the pod. |
+| `ingress.*`, `httpRoute.*` | The site's route on its own host: `enabled`, `className`, `annotations`, `host`, `tlsSecretName` / `enabled`, `hostnames`, `parentRefs`. |
+
+The Service is `telo-hub-web` on port 8050; probes read `GET /health`, which
+never calls the hub, so a hub outage does not restart the site. The pod runs as
+uid 1000 on a read-only root filesystem with `/tmp` writable, no capabilities
+and no service account token. The chart renders no Secret.
+
+An install is refused, naming the key to set, when `hubApiOrigin` is empty;
+when there is no route and no `siteOrigin`, or both routes are enabled with
+different first hosts and no `siteOrigin`, or a route's first host is a
+wildcard and `siteOrigin` is empty; when only one of `oidc.issuer` and
+`oidc.clientId` is set; when an enabled route lacks its `host` / `hostnames` or
+`parentRefs`; when an origin is not `scheme://host[:port]`; and for any key the
+chart does not have.
+
 ## End-to-end tests
 
 `apps/hub-web/test-suite-e2e.yaml` (the tests in `tests/e2e/`) runs only through

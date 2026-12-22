@@ -1,0 +1,68 @@
+# Telo Hub site — default values.
+#
+# A stateless site that reads a hub API. It has no Secret: nothing it reads is
+# a credential (the OIDC client is public).
+
+# Required: the hub origin the site reads from, `scheme://host[:port]`.
+hubApiOrigin: ""
+
+# The hub origin a reader's browser calls (search, register). Empty uses
+# `hubApiOrigin`, which is right only when readers can reach it.
+hubBrowserApiOrigin: ""
+
+# This site's own origin, for canonicals and the sitemap. Empty is
+# `https://<ingress.host>` or `https://<first httpRoute hostname>`.
+siteOrigin: ""
+
+# Sign-in. Both or neither; `issuer` is a bare origin.
+oidc:
+  issuer: ""
+  clientId: ""
+
+# The Plausible script every page loads; empty loads nothing third-party.
+plausibleScriptUrl: ""
+
+# The site keeps no state replicas must agree on; above one, a
+# PodDisruptionBudget keeps a node drain from taking every pod.
+replicas: 2
+
+image:
+  repository: telorun/hub-web
+  # EMPTY: the tag is the chart's own appVersion. Set it only to deliberately run another one.
+  tag: ""
+  # Deploy by digest (`sha256:…`) instead of by tag. When set, `tag` is ignored.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 384Mi
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+
+# Further environment variables, as a list of `{ name, value }` entries.
+extraEnv: []
+
+# The site needs a host of its own. Enable one route; both only with `siteOrigin` set.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Required when enabled.
+  host: ""
+  # Name of a TLS Secret for `host`; empty leaves TLS to the controller.
+  tlsSecretName: ""
+
+httpRoute:
+  enabled: false
+  # Required when enabled.
+  hostnames: []
+  # Required when enabled: the Gateway listener(s) this route attaches to.
+  parentRefs: []

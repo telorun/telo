@@ -65,7 +65,9 @@ release:
     - { path: packages/secret-seed, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/release-signature, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     # Built from the repository root: its `Dockerfile.dockerignore` admits only what the image builds from.
-    - { path: apps/hub-web, ecosystem: { npm: ., docker: { ".": { context: . } } } }
+    - path: apps/hub-web
+      ecosystem: { npm: ., docker: { ".": { context: . } }, helm: chart }
+      version: package.json
     # The VS Code extension: a .vsix, whose files are what `stage-vsix.mjs` stages and vsce packs.
     - path: ide/vscode
       version: package.json

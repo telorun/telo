@@ -1,0 +1,13 @@
+{{- if gt (int .Values.replicas) 1 }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "hub-web.name" . }}
+  labels:
+    {{- include "hub-web.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "hub-web.selectorLabels" . | nindent 6 }}
+{{- end }}

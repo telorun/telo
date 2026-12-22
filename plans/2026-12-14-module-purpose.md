@@ -2,7 +2,7 @@
 status: draft
 priority: high
 depends-on: []
-packages: [sdk, analyzer, cli, apps/hub, apps/studio, apps/authoring-agent, examples, starters, blueprints, scripts, docs]
+packages: [sdk, analyzer, cli, apps/hub, examples, starters, blueprints, scripts, docs]
 refinement: not-started
 ---
 
@@ -36,7 +36,6 @@ None.
 
 - Hub search with no `purpose` — returns no module whose purpose is `example` or `starter`.
 - `pnpm run check:examples` — refuses a module listed in `examples/examples.json` or `starters/starters.json` without the matching purpose, and a `starters.json` `category` that disagrees with its module's root kind.
-- Studio's "Start from a starter" — the copied root document has no `metadata.purpose`.
 - `examples/*`, `blueprints/*/example/` and `starters/{apps,libs}/*` — declare their purpose.
 
 **Removed**
@@ -64,6 +63,8 @@ None.
 
 ## Solution
 
+The platform half — Studio's starter copies dropping `metadata.purpose`, and the authoring agent's chat primer — is `plans/2026-12-14-module-purpose.md` in telorun/platform.
+
 ### The key
 
 `metadata.purpose` is one optional string in the `metadata:` block every module already has. The `ModuleMetadata` built-in fragment declares it as a `string` with `examples: [solution, example, starter]` — the values Telo names and acts on — and no enum: like every metadata key, the vocabulary is open, so a publisher may write any value and the hub indexes and filters it. Absent means the module is used as its root kind says: an application is run, a library is imported. The kernel does not read it; it is discovery data, like `categories` and `deprecated`.
@@ -90,10 +91,6 @@ The metadata pass knows `purpose` as a `string` key, so a non-string is `METADAT
 - Ingest stores the purpose from each version's `telo module manifest --json` report as declared.
 - The hub's MCP instructions name the filter and say examples and starters are opt-in, within their 4096-character limit.
 
-### Studio and the authoring agent
-
-Studio's "Start from a starter" and its other copy paths remove `metadata.purpose` from the copied root document, because the copy is the user's own module. The authoring agent's primer looks up patterns with `purpose: [example]` and starters with `purpose: [starter]`, and declares a purpose only on a module the user publishes as a solution, example or starter.
-
 ### Migration
 
 - `purpose: example` — every root manifest listed in `examples/examples.json`, and every `blueprints/*/example/telo.yaml`.
@@ -104,7 +101,6 @@ Studio's "Start from a starter" and its other copy paths remove `metadata.purpos
 ### Documentation and release
 
 - The root `CLAUDE.md` module-metadata line, `examples/CLAUDE.md`, `starters/README.md`, `apps/hub/CLAUDE.md` and `apps/hub/README.md` (default, echo, refusal, `hidden.purpose`), and the analyzer guide's metadata section (the one key whose value is checked, and why).
-- `apps/authoring-agent/chat/primer.md`, as above.
 - `docs/extend/` page on publishing a module: when to declare a purpose and what each named value means.
 - `telo release floor` for every module writing `purpose`, and a fragment via `telo release add` for every released unit touched.
 
@@ -116,7 +112,6 @@ Studio's "Start from a starter" and its other copy paths remove `metadata.purpos
 - Over a fixture of a product declaring `solution`, its companion app and its seeder app declaring nothing, `entry: [application], purpose: [solution]` returns only the product, and `entry: [application]` returns all three.
 - A module declaring `purpose: provisioner` appears in a default search and under `purpose: [provisioner]`; `purpose: [blueprint]` on a hub where nothing declares it is `ERR_UNKNOWN_PURPOSE` naming the declared purposes; `purpose: [starter]` on an empty hub is an empty list.
 - `check:examples` fails when a listed example drops its purpose, and when a `starters.json` `category` disagrees with its root kind.
-- A starter copied through Studio has no `metadata.purpose`.
 
 ## Decisions
 
@@ -130,7 +125,6 @@ Studio's "Start from a starter" and its other copy paths remove `metadata.purpos
 - **One value per module**, because each test is about the reader's relationship to the module; a list would make one module two hub rows with conflicting uses.
 - **Helper apps declare nothing, and a solution's parts are not grouped.** Their relations are derived (imports, publisher, repository) and the product's README names them; a declared "part of" relation has no trust rule on an open registry.
 - **The JSON catalogs stay as curation**, checked against the key, because tracks and reading order are not classification.
-- **Copies drop the key**, because a copied starter is the user's own module, not a starter.
 
 ## Examples
 

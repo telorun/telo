@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": { "type": "object" },
+    "replicas": { "description": "Admitted so validate-values.yaml explains the refusal.", "type": ["integer", "string", "number", "boolean", "object", "array", "null"] },
+    "replicaCount": { "description": "Admitted so validate-values.yaml explains the refusal.", "type": ["integer", "string", "number", "boolean", "object", "array", "null"] },
+    "web": {
+      "description": "The hub-web chart's values, held to its own schema.",
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } }
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1, "pattern": "^[^@: ]+(:[0-9]+)?(/[^@: ]+)*$" },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "limits": { "type": "object" }, "requests": { "type": "object" } }
+    },
+    "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+    "tolerations": { "type": "array", "items": { "type": "object" } },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "existingSecret": { "$ref": "#/definitions/secretKey" } }
+    },
+    "bucket": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "endpoint": { "type": "string" },
+        "forcePathStyle": { "type": "boolean" },
+        "existingSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "accessKeyIdKey": { "type": "string" },
+            "secretAccessKeyKey": { "type": "string" }
+          }
+        }
+      }
+    },
+    "embedder": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": { "type": "string" },
+        "model": { "type": "string" },
+        "dimensions": { "type": ["integer", "null"], "minimum": 1 },
+        "batchSize": { "type": ["integer", "null"], "minimum": 1 },
+        "queryPrompt": { "type": "string" },
+        "passagePrompt": { "type": "string" },
+        "apiKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "existingSecret": { "$ref": "#/definitions/secretKey" } }
+        }
+      }
+    },
+    "seedRefs": { "type": "array", "items": { "type": "string" } },
+    "tracking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "enabled": { "type": "boolean" }, "cron": { "type": "string" } }
+    },
+    "ingestRev": { "type": ["integer", "null"], "minimum": 0 },
+    "vectorMinScore": { "type": ["number", "string", "null"] },
+    "registerRateLimit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "limit": { "type": ["integer", "null"], "minimum": 0 }, "window": { "type": "string" } }
+    },
+    "extraEnv": { "type": "array", "items": { "type": "object", "required": ["name"] } },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hostnames": { "type": "array", "items": { "type": "string", "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$" } },
+        "parentRefs": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+        "host": { "type": "string", "pattern": "^[A-Za-z0-9.-]*$" },
+        "tlsSecretName": { "type": "string" }
+      }
+    }
+  },
+  "definitions": {
+    "secretKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string" }, "key": { "type": "string" } }
+    }
+  }
+}

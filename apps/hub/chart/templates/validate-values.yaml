@@ -1,11 +1,33 @@
 {{/*
 Refuse a replica count rather than ignore it.
 
-Helm IGNORES unknown values keys, so `--set replicas=2` would install one pod
-and report success. The hub is one instance by design — its `/register` rate
-limiter counts in process memory — and saying so here is the only place an
-operator scaling it would be told.
+The closed values.schema.json admits `replicas` and `replicaCount` so this
+message, not a bare "additional property", is what an operator reads. The hub
+is one instance by design — its /register rate limiter counts in process
+memory.
 */}}
 {{- if or (hasKey .Values "replicas") (hasKey .Values "replicaCount") }}
-{{- fail "the hub runs as ONE instance and takes no replica count: its /register rate limiter counts in process memory. See apps/hub/README.md." }}
+{{- fail "the hub runs as ONE instance and takes no replica count: its /register rate limiter counts in process memory. See the hub README, \"Deploy on Kubernetes\"." }}
+{{- end }}
+
+{{/*
+The site's settings that only the hub chart can check. Helm gives the site
+chart its own values alone, so the hub's host and the browser origin are
+compared here.
+*/}}
+{{- if .Values.web.enabled }}
+{{- if not .Values.web.hubBrowserApiOrigin }}
+{{- fail "web.hubBrowserApiOrigin is required while web.enabled is true: the hub's public origin as a reader's browser reaches it, such as https://<the hub's own host>. To deploy the hub alone, set web.enabled=false." }}
+{{- end }}
+{{- $hubHosts := list }}
+{{- if .Values.ingress.enabled }}{{- $hubHosts = append $hubHosts .Values.ingress.host }}{{- end }}
+{{- if .Values.httpRoute.enabled }}{{- $hubHosts = concat $hubHosts .Values.httpRoute.hostnames }}{{- end }}
+{{- $webHosts := list }}
+{{- if .Values.web.ingress.enabled }}{{- $webHosts = append $webHosts .Values.web.ingress.host }}{{- end }}
+{{- if .Values.web.httpRoute.enabled }}{{- $webHosts = concat $webHosts .Values.web.httpRoute.hostnames }}{{- end }}
+{{- range $webHosts }}
+{{- if has . $hubHosts }}
+{{- fail (printf "web.ingress.host / web.httpRoute.hostnames must differ from the hub's own host (%s): the hub already routes / on it, so the site needs a host of its own" .) }}
+{{- end }}
+{{- end }}
 {{- end }}

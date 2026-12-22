@@ -58,6 +58,8 @@ and nothing else here waits for it.
 
 None.
 
+The platform half — Studio's configuration picker, its reference picker and YAML round-trip over the new forms, and runners and Studio reading `requiredWhen` and assigning ports — is `plans/2026-10-15-template-expansion.md` in telorun/platform.
+
 ## Delivery order
 
 One plan, four parts, landing in this order — each part is merged only once the
@@ -281,8 +283,8 @@ conformance vectors (text → parsed form or refusal). Every consumer reads the
 parsed form: rename (renaming a family edits the head; renaming an `as:` edits
 every index naming it), go-to-definition (the head goes to the family's tag, a
 binding to its `as:` or tag), completion (inside `[` only bindings iterating
-the family's source at that depth, after `.` the allowed member), studio's
-reference picker, the module graph (an edge to the family box), and the
+the family's source at that depth, after `.` the allowed member), the module
+graph (an edge to the family box), and the
 kernel, which substitutes binding values at expansion.
 
 #### Step repeats
@@ -613,8 +615,7 @@ is one of its values. An entry no configuration reads is never required.
 - `telo module manifest --json` gives each `application` input a
   `requiredWhen` list of assignments keyed by path
   (`[{ "secrets.openaiApiKey": "absent" }]`), absent when the input is
-  unconditional. Runners and studio read it to ask for what the chosen
-  configuration needs.
+  unconditional.
 - **Ports under a runner.** Runners expose and assign every declared `ports:`
   entry in every configuration, and `Kernel.PortsResolved` lists every port. A
   port's per-configuration requiredness governs only `telo run`'s own input
@@ -1123,21 +1124,17 @@ integer's domain cannot be enumerated.
 
 - The language server publishes each diagnostic with `data.configurations`
   and the labelled message.
-- Studio's module graph gets a configuration picker — for a library module
-  including its `resources.<input>` presence dimensions — defaulting to each
-  dimension's `default:` (a presence dimension to `absent`) and otherwise the
-  first value of its domain, and draws the selected configuration. A
-  declaration-position choice is one box identified by its name, its
-  alternatives keyed by `then` / `else` / case key, and the picker changes the
-  box's kind, never its identity. A field-value `!if` shows an "absent"
-  alternative. A repeat in a list or a mapping is one row identified by its
+- In the module graph's view model, a declaration-position choice is one box
+  identified by its name, its alternatives keyed by `then` / `else` / case key,
+  and Studio's configuration picker changes the box's kind, never its
+  identity. A field-value `!if` shows an "absent" alternative. A repeat in a list or a mapping is one row identified by its
   source path (plus its ordinal among repeats of the same source in that
   container); a family is one box with a repeat marker, identified by its name;
   no per-element rows are drawn. None is a new kind of containment.
 - Completion inside a family index offers only the valid bindings; rename of an
   `as:` rewrites every index naming it.
-- The formatter and studio's YAML round-trip preserve all three tags, their
-  mappings and `...` keys where written, writing a declaration-position tag's
+- The formatter preserves all three tags, their mappings and `...` keys where
+  written, writing a declaration-position tag's
   `metadata` first.
 
 ### Polyglot
@@ -1413,15 +1410,13 @@ defect, at creation for a consumer's value, at load for a document — pinned in
   `resources:` entry is accepted; `metadata` on a value-position tag is
   `BRANCH_SHAPE_INVALID` and `metadata` inside a branch is
   `BRANCH_CASE_INVALID`.
-- A runner session assigns every declared port in every configuration,
-  including an admin port whose server is not chosen.
 - Every error code above has its `ERR_` twin pinned in
   `tests/check-run-agreement.yaml` at the declaring library and at a silent
   consumer.
 - The `...` splice and the indexed-`!ref` conformance vectors pass in both
   loaders, and both produce identical sentinels for every tag form; a splice
-  round-trips unchanged through the Node parser, the Rust parser, studio's
-  save and the formatter, and yaml-language-server opens it with no error in
+  round-trips unchanged through the Node parser, the Rust parser and the
+  formatter, and yaml-language-server opens it with no error in
   its 1.1 and 1.2 modes.
 - The analysis time of an app combining the database and model-provider
   examples is recorded at one, two and four configurations, and only the

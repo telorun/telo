@@ -1,0 +1,16 @@
+apiVersion: v2
+name: hub-web
+description: Telo Hub site — module pages, the sitemap and robots.txt for a Telo Hub API, served by a stateless pod you route to on its own host.
+type: application
+# BOTH are the `apps/hub-web` unit's version, written by `telo release apply`
+# (the unit's `helm` anchor): the chart deploys exactly one image,
+# `telorun/hub-web`, tagged with that version.
+version: 0.4.0
+appVersion: "0.4.0"
+kubeVersion: ">=1.30.0-0"
+keywords:
+  - telo
+  - hub
+home: https://telo.run
+sources:
+  - https://github.com/telorun/telo

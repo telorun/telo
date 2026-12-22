@@ -10,6 +10,6 @@ spec:
     {{- include "hub.selectorLabels" . | nindent 4 }}
   ports:
     - name: http
-      port: {{ .Values.service.port }}
+      port: 8040
       targetPort: http
       protocol: TCP

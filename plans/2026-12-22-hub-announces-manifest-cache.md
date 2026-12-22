@@ -2,8 +2,8 @@
 status: draft
 priority: medium
 depends-on: []
-packages: [apps/hub, apps/studio, packages/language-host, packages/ide-support, analyzer/nodejs, docs]
-refinement: not-started
+packages: [apps/hub, packages/language-host, packages/ide-support, analyzer/nodejs, docs]
+refinement: ready
 ---
 
 # The hub announces where its manifests are published
@@ -12,10 +12,9 @@ refinement: not-started
 
 A browser editor needs two addresses of one deployment: the hub API (`hubUrl`, default `https://telo.sh`) and the hub's static manifest cache (`manifestCacheUrl`, default `https://manifests.telo.sh`), the public bucket a browser reads `oci://` imports from because it cannot speak the OCI protocol. The hub is the only party that writes that bucket and knows what is in it, yet every client is told its address separately.
 
-- **A self-hosted hub needs two settings in every user's Studio.** A user who sets `hubUrl` to their own hub and forgets `manifestCacheUrl` gets version lists from their hub and manifests from the public bucket: imports of their private modules fail to resolve, or resolve to another deployment's content under the same ref.
+- **A self-hosted hub needs two settings in every user's Studio.** A user who sets `hubUrl` to their own hub and forgets `manifestCacheUrl` gets version lists from their hub and manifests from the public bucket: imports of their private modules fail to resolve.
 - **The pairing is hardcoded in a core package.** The analyzer carries `https://manifests.telo.sh` as a constant and uses it as the default of its manifest-cache source and URL helper. A caller that forgets to pass a base silently reads the public bucket.
-- **Studio already has this bug.** The `manifestCacheUrl` setting is honored by the editor's manifest sources and the version-compatibility check, but the editor loader and the engine's remote reader each also build a manifest-cache source with the default as their fallback.
-- **The hub's write address cannot be handed to clients.** The hub writes through `MANIFEST_BUCKET_ENDPOINT`, often an internal address (`http://storage:9000` in the compose file). Nothing carries the address a browser should read.
+- **The hub's write address cannot be handed to clients.** The hub writes through `MANIFEST_BUCKET_ENDPOINT`, often an internal address (`http://storage:9000` in the compose file). Nothing carries the addresses a browser should read.
 
 ## Constraints
 
@@ -25,24 +24,19 @@ None.
 
 **Added**
 
-- `GET /.well-known/telo-hub` on the hub: anonymous, `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`; answers a JSON document with members `protocol` (always `telo-hub`) and `manifestCache` (the absolute base URL of the manifest cache, always ending in `/`).
-- Hub env var `MANIFEST_BUCKET_PUBLIC_URL`, hub variable `bucketPublicUrl`, hub chart value `bucket.publicUrl`: the address a browser reads the manifest cache from; required.
-- Hub boot refusal `ERR_MANIFEST_VALIDATION_FAILED` naming `bucketPublicUrl` when it is missing or is not `https://`, or `http://` on `localhost`, `*.localhost`, `127.0.0.0/8` or `[::1]`.
-- Studio `localStorage` key `telo-studio:hub-discovery:v1:<hub address>`: the last discovery document a hub answered.
-- Studio refusal on an `oci://` read when the hub has announced no manifest cache and none is stored: "the hub at `<hub>` has not said where its manifest cache is: <reason>".
-- Hub client read in `@telorun/language-host`: the discovery document, validated and normalized, with the reason when it is refused.
+- `GET <hubUrl>/.well-known/telo-hub` on the hub: anonymous, `Access-Control-Allow-Origin: *`, `Cache-Control: public, max-age=300`; answers a JSON document with one member, `manifestCaches` — an ordered array of absolute base URLs, each ending in `/`, possibly empty.
+- Hub env var `MANIFEST_CACHES`, hub variable `manifestCaches`, hub chart value `manifestCaches` (top level, beside `seedRefs`): a JSON array of absolute `http(s)` URLs, default `[]`.
+- `discover()` on the hub client in `@telorun/language-host`, returning `HubDiscovery` (the validated `manifestCaches`) or a refusal carrying its reason.
 
 **Changed**
 
-- `docker-compose.yml` and every hub integration and e2e environment set `MANIFEST_BUCKET_PUBLIC_URL`.
-- The analyzer's manifest-cache source and cache-URL helper take the base as a required argument.
-- `@telorun/ide-support`'s per-version manifest-cache URL takes the base as a required argument.
-- Studio's version-compatibility check reads "not known" instead of "incompatible" when no base is known.
+- `docker-compose.yml` and the hub e2e environment that exercises the route set `MANIFEST_CACHES` to a loopback address the browser can reach; the hub chart gains the `manifestCaches` value in `values.yaml` and `values.schema.json` (array of strings matching `^https?://`, as `seedRefs` is declared), rendered to `MANIFEST_CACHES` as `seedRefs` is; the public hub's deployment sets `["https://manifests.telo.sh"]`.
+- The analyzer's `ManifestCacheSource` takes the ordered, non-empty list of bases as its required constructor argument, falls through to the next only when a cache answers 404 or 410, and its combined not-found error carries each cache's status as structured fields.
+- The analyzer's `manifestCacheUrl` and `@telorun/ide-support`'s `moduleManifestCacheUrl` take the base as a required argument.
 
 **Removed**
 
-- Studio setting `manifestCacheUrl` (the field leaves the Settings window; a stored value is dropped on load).
-- The analyzer's exported constant `MANIFEST_CACHE_BASE_URL`, and the default base of its manifest-cache source and URL helper.
+- The analyzer's exported constant `MANIFEST_CACHE_BASE_URL`, and the default base of `ManifestCacheSource` and `manifestCacheUrl`.
 
 ## Vocabulary
 
@@ -50,49 +44,109 @@ None.
 
 ## Impact
 
-- **Performance:** None. One anonymous request per hub address per page load, off the init path, answered from a stored copy when the hub is slow.
-- **Complexity:** One route, one hub setting and one Studio resolver, replacing a setting, a core-package constant and three stray defaults; the hub client gains one read.
+- **Performance:** None.
+- **Complexity:** One route, one hub list setting and an ordered not-found fallthrough in the analyzer's manifest-cache source; this replaces a core-package constant.
 
 ## Solution
 
-**The hub names its cache.** The hub serves one discovery document at `/.well-known/telo-hub`, beside no other discovery: it is the pattern the control plane already uses at `/.well-known/telo-deploy`, and the one Cargo (`config.json` with `dl` and `api`), OIDC and Matrix converge on for "one configured address, the rest learned from it". The document carries `protocol: telo-hub` and `manifestCache`; it grows only by added members and clients ignore members they do not know. Its value is the operator's `MANIFEST_BUCKET_PUBLIC_URL`, with a trailing `/` added when missing. The setting is separate from `MANIFEST_BUCKET_ENDPOINT`, which stays the address the hub writes to, and it is required: a hub that cannot say where its public cache is serves a cache no client can find, and the operator, not an editor user, is the one who can fix that, so the hub refuses to boot. The same address rule (https anywhere; http only on loopback and `localhost` names) is applied by the hub when it loads the variable and by the client when it reads the document.
+The platform half — Studio's resolver, its stored discovery document, the one manifest-cache reader, the refusals and the removed `manifestCacheUrl` setting — is `plans/2026-12-22-hub-announces-manifest-cache.md` in telorun/platform.
 
-**Studio asks the hub it is configured with.** The one setting is `hubUrl`. Once per page load per hub address, and again when `hubUrl` changes, Studio reads the discovery document (5 s bound, no credential) through the hub client in `@telorun/language-host` — the one reader of the hub's answers, so a later browser host gets it free. A successful answer is stored under the new `localStorage` key, shared by every workspace as the engine catalog is. While the read is in flight, `oci://` reads wait for it; when it fails or times out and a stored answer exists, the stored base is used, so manifest reads keep working through a hub outage, which is why the bucket is bound directly to its own domain. A hub that answers no document (an older hub) or one that fails the address rule, with nothing stored, leaves no base: every `oci://` read fails naming the hub and the reason, and the compatibility check says "not known".
+**The hub names its caches.** The hub serves one discovery document at `<hubUrl>/.well-known/telo-hub`, relative to the hub address like every other hub route: the OIDC pattern (discovery appended to the issuer) and Cargo's `config.json` at the index root converge on "one configured address, the rest learned from it". It differs on purpose from the control plane's `telo-deploy`, which uses the origin-root inserted form because only that one names an OAuth resource; a hub behind a path prefix (`https://acme.dev/hub`) needs no route outside its prefix. The document has one member, `manifestCaches`; it grows only by added members and clients ignore members they do not know. Its entries are the operator's `MANIFEST_CACHES`, a trailing `/` added when missing; the member is always present and `[]` means "none". `MANIFEST_BUCKET_ENDPOINT` stays the address the hub writes to. The setting is optional: a hub serving only the CLI or MCP has no browser-readable cache and must still boot. The variable is declared as an array of strings matching `^https?://`, the only hub-side check, so a malformed entry (`storage:9000`, `ftp://…`) stops the boot through the kernel's variable validation as `ERR_MANIFEST_VALIDATION_FAILED` naming `manifestCaches`. The route's `max-age=300` is the hub's declared freshness: `discover()` honors the HTTP cache, so an operator's edit reaches a user on the first page load after five minutes.
 
-**One resolver feeds every reader.** A single Studio module holds the resolved base; the editor's manifest sources, the editor loader, the engine's remote reader (which forgets its remembered misses when the base changes), the version-compatibility check and `canvas-image` all take it from there. The analyzer stays free of configuration and of any deployment: its manifest-cache source and the cache-URL helpers take the base as a required argument, `MANIFEST_CACHE_BASE_URL` is gone, and so is ide-support's default. Studio passes the resolved base in.
+**An ordered list, because a private cache holds only what the hub tracks.** A self-hosted hub's cache has its own modules, not the public standard library; every starter's pinned `oci://ghcr.io/telorun/...` import would 404 there. The operator opts the public cache in by listing it after their own. Readers move to the next cache only on a 404 or 410 and never on a transport failure or 5xx, so an outage of the first cache is not silently masked; the default is the empty list, so a private hub's module paths never reach a public cache unless its operator says so (Go's `GOPROXY` list is the precedent). Pinned refs stay hash-verified, so a substituted source is safe.
+
+**The hub client reads the document.** `discover()` lives in `@telorun/language-host` beside `listVersions` and `searchRefs`, the one reader of the hub's answers, so a later browser host gets it free. A malformed document (`manifestCaches` missing, not an array, or an entry that is not an absolute `http:` / `https:` URL) is refused whole, naming the entry.
+
+**The analyzer stays free of configuration and of any deployment:** `ManifestCacheSource` takes the ordered list as a required argument, `MANIFEST_CACHE_BASE_URL` is gone, and so is the default of `manifestCacheUrl` and `moduleManifestCacheUrl`.
 
 **Scope.** Only clients that read the bucket consume the document, which today is Studio alone: the CLI resolves origin-direct and never reads the bucket, and VS Code reads through the kernel's transports with pins verified and uses the hub only for version lists and ref search, so `telo.hubUrl` stays its one setting.
 
-**Release order.** The hub route ships and deploys before the Studio that requires it; the public hub sets `MANIFEST_BUCKET_PUBLIC_URL` to `https://manifests.telo.sh`.
+**Release order.** The hub route ships and deploys before the Studio that requires it; the public hub sets `MANIFEST_CACHES` to `["https://manifests.telo.sh"]`.
 
-**Docs and bookkeeping.** The hub README documents the route, the env table row and the chart value; `docs/build/studio.md` drops the setting; `apps/hub/CLAUDE.md`, `apps/studio/CLAUDE.md` and `analyzer/nodejs/CLAUDE.md` state the new rule. Fragments: `apps/hub` and `apps/studio` and `packages/language-host` an `Added` each; `analyzer` and `packages/ide-support` an `Added` each stating that the base is now a required argument and the constant is removed, run through `telo release add`.
+**Docs and bookkeeping.** The hub README documents the route, the env table row and the chart value, and states that each entry must be reachable from users' browsers, over https when Studio is served over https; `apps/hub/CLAUDE.md` and `analyzer/nodejs/CLAUDE.md` state the new rule; any hub guide naming the setting is updated. Fragments, each of kind `Added` (`Changed` and `Removed` are refused under `maxBump: minor`): `apps/hub`, `packages/language-host`, `analyzer` and `packages/ide-support`; the last two state that the base is now a required argument and the constant is removed; all run through `telo release add`.
 
 ## Decisions
 
-- **A well-known document, not a member on an existing route or a header.** A member on `/refs` or `/modules` ties bootstrap to a route with another purpose and cache lifetime; a header needs CORS exposure that every proxy in front of the hub must keep. `telo-deploy` already set the precedent.
-- **`manifestCache` on the wire, `bucket.publicUrl` for the operator.** "Manifest cache" is the one word Telo already uses for this concept; "public URL" is what tells the read address apart from the write `endpoint` the operator already sets.
-- **Required on the hub, refused at boot.** Announcing nothing makes clients fall back to a default belonging to another deployment; announcing `null` moves the error to editor users who cannot fix it; deriving it from the endpoint announces an internal address.
-- **No override and no built-in default on the client.** Any second source lets the cache a client reads come from a different deployment than the hub it asks for versions, which is the bug being removed. An override is also a second setting every self-hoster's users would again be told to write.
-- **Last-known-good beats a hardcoded pair.** A stored copy keeps reads independent of the hub's uptime without a core package carrying one deployment's address.
-- **The analyzer takes the base as a required argument.** A deployment address in a core package becomes a silent default at every call site that forgets the base, which is how the stray defaults came about.
+- **A well-known document under the hub address, not a member on an existing route, a header, or the origin-root inserted form.** A member on `/refs` or `/modules` ties bootstrap to a route with another purpose and cache lifetime; a header needs CORS exposure that every proxy in front of the hub must keep; the inserted form puts one route outside the hub's own path space, costing every prefixed deployment an ingress rule.
+- **`manifestCaches` on the wire and for the operator.** "Manifest cache" is the one word Telo already uses for this concept; the plural says it is a list. The env var, variable and chart value carry the same name because the list may name caches that are not this hub's own bucket.
+- **An ordered list with not-found fallthrough, not one address.** One address leaves a self-hosted hub's Studio unable to resolve any public module the hub does not track; seeding every public module in use is the other cost, and the bucket is static, so a pull-through cache or registering on a miss (a write on a read path, needing a live hub) is not available.
+- **The setting is optional, with only a declared-schema check on the hub and no address rule on the client.** A hub with no browser editor must boot; "announce nothing" is the empty list, one spelling. A client copy of the browser's mixed-content rule is stricter than the browser where it is wrong (a plain-http deployment), and skipping a failing entry would send a private hub's paths to a public cache the operator listed second.
+- **No discriminator member in the document.** The path names the protocol and a validated `manifestCaches` rejects unrelated JSON.
+- **The route's `max-age=300` stands and `discover()` honors the HTTP cache.** Freshness belongs to the owner of the data; revalidating on every page load needs ETags on the hub and a policy every future client copies, for a list that changes at deploys.
+- **The analyzer takes the list as a required argument.** A deployment address in a core package becomes a silent default at every call site that forgets the base, which is how the stray defaults came about.
 - **The CLI and VS Code do not consume it.** Neither reads the bucket; a fetch and a stored value there would have no reader.
 
-Verify:
+## Verify
 
-- `curl -i <hub>/.well-known/telo-hub` from another origin returns the exact document with `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`; a hub e2e test pins it with `Assert.Equals`.
-- Booting the hub with `MANIFEST_BUCKET_PUBLIC_URL` unset, or set to `http://storage:9000`, exits with `ERR_MANIFEST_VALIDATION_FAILED` naming `bucketPublicUrl`; set to `https://manifests.acme.dev`, the document answers `https://manifests.acme.dev/`.
-- A Studio test against a mock hub announcing `http://cache.test/`: the editor's manifest sources, the editor loader, the engine's remote reader and the compatibility check all fetch under that base.
-- The same test with the mock hub then made unreachable and the page reloaded: reads continue from the stored base; with nothing stored and a 404 discovery, an `oci://` import's error names the hub.
-- `grep -r manifests.telo.sh` finds no hit in the analyzer, ide-support or Studio sources; the setting `manifestCacheUrl` is absent from Studio and a stored one is dropped on load.
+- `curl -i <hub>/.well-known/telo-hub` from another origin returns the exact document with `Access-Control-Allow-Origin: *` and `Cache-Control: public, max-age=300`; a hub e2e test pins it with `Assert.Equals` (exactly one member).
+- Booting the hub with `MANIFEST_CACHES` unset serves `{"manifestCaches":[]}`; set to `["https://manifests.acme.dev"]` it serves `{"manifestCaches":["https://manifests.acme.dev/"]}`; set to `["storage:9000"]` or `["ftp://acme.dev"]` it refuses to boot with `ERR_MANIFEST_VALIDATION_FAILED` naming `manifestCaches`.
+- The analyzer's not-found error carries each cache's status as structured fields; `new ManifestCacheSource([])` throws.
+- `grep -r manifests.telo.sh` finds no hit in the analyzer or ide-support sources.
 - Neither the CLI nor VS Code makes a request to `/.well-known/telo-hub`.
 - The hub client's tests run under both of the package's environments (Node and jsdom).
 
-## Complete example after the change
+## Examples
 
-A user of a self-hosted hub sets one Studio setting, `hubUrl` to `https://hub.acme.dev`. The hub is deployed with `bucket.publicUrl` set to `https://manifests.acme.dev`, and answers:
+**Wire — a self-hosted hub that lists its own cache, then the public one.**
 
-```json
-{ "protocol": "telo-hub", "manifestCache": "https://manifests.acme.dev/" }
+```
+$ curl -i https://hub.acme.dev/.well-known/telo-hub
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Cache-Control: public, max-age=300
+Content-Type: application/json
+
+{ "manifestCaches": ["https://manifests.acme.dev/", "https://manifests.telo.sh/"] }
 ```
 
-Every `oci://` import in the user's workspace then resolves under `https://manifests.acme.dev/`, with no second setting; if `hub.acme.dev` is down on the next page load, the stored copy of that document keeps the imports resolving.
+A hub that serves only the CLI answers `{ "manifestCaches": [] }`. An older hub answers 404.
+
+**Configuration — Before and After.**
+
+Before, a self-hoster told every user two settings in Studio:
+
+```
+hubUrl:           https://hub.acme.dev
+manifestCacheUrl: https://manifests.acme.dev
+```
+
+After, the operator sets the list once on the hub, and each user sets one setting:
+
+```yaml
+# docker-compose.yml, hub service
+environment:
+  MANIFEST_BUCKET_ENDPOINT: http://storage:9000
+  MANIFEST_CACHES: '["https://manifests.acme.dev","https://manifests.telo.sh"]'
+```
+
+```yaml
+# hub chart values
+manifestCaches:
+  - https://manifests.acme.dev
+  - https://manifests.telo.sh
+```
+
+```
+hubUrl: https://hub.acme.dev
+```
+
+**Programmatic surface — Before and After** (analyzer and `@telorun/ide-support`).
+
+```
+Before: new ManifestCacheSource()                       // reads manifests.telo.sh
+        manifestCacheUrl(ref)                           // under manifests.telo.sh
+        moduleManifestCacheUrl(ref, version)            // ide-support, under manifests.telo.sh
+After:  new ManifestCacheSource(["https://manifests.acme.dev/", "https://manifests.telo.sh/"])
+        manifestCacheUrl(ref, "https://manifests.acme.dev/")
+        moduleManifestCacheUrl(ref, version, "https://manifests.acme.dev/")
+        new ManifestCacheSource([])                     // throws: a manifest cache source needs at least one base
+```
+
+**Refused case.**
+
+```
+$ MANIFEST_CACHES='["storage:9000"]' <start the hub>
+# the boot stops with ERR_MANIFEST_VALIDATION_FAILED, the kernel's aggregate variable
+# error, naming the variable `manifestCaches` and its first entry (the exact wording
+# is the kernel's, captured from this run into the hub e2e assertion)
+```
