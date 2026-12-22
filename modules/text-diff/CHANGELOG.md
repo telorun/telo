@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.0 - 2026-11-09
 ### Added
 * Adds ApplyPatch, a function kind, and its ready-made applyPatch instance: applies SEARCH/REPLACE sections to a text in order and returns the patched text, or a refusal naming the code and the failing section; a patch that does not apply is a returned result, never an error.

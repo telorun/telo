@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* The hub site shows each kind's role, read from the hub API's `role`, and needs a hub release that sends it.
+
 ## 0.3.2 - 2026-12-16
 ### Fixed
 * The registration status client no longer reads a nextAttemptAt field; a failed module is read again when its digest, the ingest revision or the hub version changes.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.3.0 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

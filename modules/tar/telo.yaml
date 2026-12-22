@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Tar
-  version: 0.9.3
+  version: 0.10.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -10,7 +10,7 @@ metadata:
     and contents, or pull a single named file out of an existing archive. Combined
     with gzip compression this reads and writes `.tar.gz` payloads — the packaging
     format registries and container images ship in.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports: { kinds: [Extract, Pack] }
 ---
 # Build a tar archive from an ordered list of `{ path, contents }` entries and

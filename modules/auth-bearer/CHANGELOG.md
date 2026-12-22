@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.6.0 - 2026-12-13
 ### Added
 * Docs note that Authz.RbacPolicy never reads a principal's asserted roles and permissions.

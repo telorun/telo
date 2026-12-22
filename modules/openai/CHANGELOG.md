@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0 - 2026-12-21
+### Added
+* `ImageModel` is a `Telo.Operation`, as its `Ai.ImageModel` contract now is.
+
+  - Breaking: `ImageModel` is no longer a provider, so a slot naming `Telo.Provider` refuses it.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+* Openai models take an Http.Proxy and Http.Tls through their http-client.
+
 ## 0.26.0 - 2026-12-13
 ### Added
 * Re-export the ai module's operations and shapes (Text, TextStream, Agent, AgentStream, Image, Buffered, Tools, StructuredOutput, Message, ContentPart, AcceptedContent and more) under this module's alias, so an application calling an OpenAI model imports this module alone. The provider's own ceiling shape is renamed OpenAIAcceptedContent, so that AcceptedContent under this alias is ai's shape; a manifest naming OpenAI.AcceptedContent for the provider ceiling now writes OpenAI.OpenAIAcceptedContent.

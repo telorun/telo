@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: CrawlSql
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Storage]
@@ -10,7 +10,7 @@ metadata:
     settings and saved revisions, its schedule and claims, run history with
     counts and failures, the files it links to and queued preview requests, in
     one table that crawler replicas and the applications managing sites share.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 imports: { Sql: ../sql, Crawl: ../crawl }
 exports:
   kinds: [SiteStore]

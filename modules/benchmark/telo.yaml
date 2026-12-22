@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Benchmark
-  version: 0.12.5
+  version: 0.13.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Testing, Performance]
@@ -11,7 +11,7 @@ metadata:
     programs it starts, or drives weighted load against resources inside the
     running app. Results carry their spread across rounds, errors are grouped
     with samples, and thresholds fail the run in CI.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.136.0" }
     reason: Comparison reads a Telo program's boot time from its startup span, which kernels before this release do not write.

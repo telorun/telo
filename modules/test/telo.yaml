@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Test
-  version: 0.16.0
+  version: 0.17.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Testing]
@@ -10,7 +10,7 @@ metadata:
     several at a time, reporting pass and failure per test. Hands the finished run to
     reporters that write a JUnit XML file or show failures in a GitHub Actions job, so
     failed tests are found without scrolling the log.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.145.0" }
     reason: An older runtime ignores isolation and runs every test in this process.

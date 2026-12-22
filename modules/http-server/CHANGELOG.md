@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.51.0 - 2026-12-21
+### Added
+* `Http.Server` takes an operation as a content type parser and as the not-found handler.
+
+  - Breaking: `contentTypeParsers[].parser` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Breaking: `notFoundHandler.invoke` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - A content type parser now runs as a dispatched invocation, with its own span.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+* Request parts are read into the type their schema declares, cookies included, and judged by the runtime's validator.
+  - A query, path, header or cookie value reads as integer, number or boolean per its schema.
+  - A request schema accepts Telo formats such as css-selector and typed members such as Telo.Duration.
+
 ## 0.50.0 - 2026-12-13
 ### Added
 * `Http.Authorization` takes its policy's inputs as an `inputs` map like every other call site: `authorization: { policy, inputs: { action, resource? } }`. The policy slot passes `principal` and `context` itself, so the policy's input contract judges the written inputs at `telo check` (a missing `action` is `CONTRACT_INPUTS_MISMATCH`). The old `authorization: { policy, action, resource? }` spelling is rewritten at load by the library migration `HTTP_AUTHORIZATION_INPUTS_MOVED`, and `telo migrate` writes it back.

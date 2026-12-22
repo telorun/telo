@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Html.Field is a shape a contract can take for a field map, ERR_HTML_FIELD_MISSING, ERR_HTML_FIELD_CONVERSION and ERR_HTML_NOT_SERIALIZABLE name a failing field by path in data.field, and @telorun/html runs an extraction from another module.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.0 - 2026-12-07
 ### Added
 * Html.Extraction reads a link as a typed URL: a field with type url resolves an attribute against the document's base URL and returns a Telo.Url, and an attribute that does not resolve is ERR_HTML_FIELD_CONVERSION. Every Html base URL is now a Telo.Url instead of a string — Html.Parsed baseUrl, the Html.JsonTree baseUrl input and the Html.Metadata baseUrl output — so compare its text with string(baseUrl).

@@ -1,7 +1,0 @@
-units:
-  modules/crud-ui: Added
-  modules/alerting-ui: Added
-  modules/alert-rules-ui: Added
-  modules/metrics-ui: Added
-body: "Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as
-  a step, boot target or route (REFERENCE_KIND_MISMATCH)."

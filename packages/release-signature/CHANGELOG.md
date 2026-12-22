@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-21
+### Added
+* Releases signed by the platform repository's release key verify.
+
 ## 0.3.0 - 2026-12-13
 ### Added
 * A release payload of `release: 2` lists `libc` (`gnu`, `musl` or `null`) on every file that has an `os`, with `os` and `arch` in the OCI vocabulary. Both generations are read into one model: a `release: 1` payload is normalised by a frozen reading of the v1 asset grammar (a `cli` linux file's `libc` from its name, `x64` read as `amd64`, every other file `null`), so no consumer parses a file name.

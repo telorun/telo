@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* telo cel functions lists the CEL macros after the functions, in text and with --json (category: macro).
+* `telo` reports a kind's role instead of its capability, and `telo describe` shows an inline declaration as `declares <Kind>`.
+
+  - Breaking: `telo describe -o json` is `outlineVersion: 3`: its `inline` / `reference` rows are replaced by a row's `declaration` / `declares`, and a kind's `capability` by `role`.
+
+  - `telo module manifest --json` adds `kinds: [{ name, role }]`.
+
+  - Breaking: `telo module kinds --json` replaces `capability` with `role`, `null` for none.
+
+  - `telo search` shows each matched kind's role, read from the hub's `role`.
+
+  - `telo migrate` rewrites `capability:`, `Telo.Invocable` and `Telo.Runnable` to the new spellings.
+
 ## 0.147.0 - 2026-12-20
 ### Added
 * `telo describe` shows an inline declaration as `declares <Kind>`; `-o json` is `outlineVersion: 2`, its `inline` / `reference` rows replaced by a row's `declaration` / `declares`.

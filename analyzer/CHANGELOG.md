@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.148.0 - 2026-12-21
+### Added
+* A kind's role is the root of its `extends:` chain, replacing `capability:`, and the module graph describes inline declarations, write sites, branches and boot rows more fully.
+
+  - Breaking: write `extends: Telo.Operation` / `Telo.Task` for `capability:`, `Telo.Invocable` and `Telo.Runnable`; old spellings load with warnings, except as the next line says.
+
+  - Breaking: a module whose kind reaches a role only by `capability:` (KIND_ROLE_MISSING), or writes a body key its role does not dispatch, is refused; a migrated artifact names `telo upgrade`.
+
+  - Breaking: every definition and abstract reaches one role through `extends:`, else KIND_ROLE_MISSING; extending `Telo.Executable` or `Telo.Template` is EXTENDS_NOT_DECLARABLE.
+
+  - Breaking: a template body key must match the kind's role (TEMPLATE_DISPATCH_ROLE_MISMATCH), and a concrete kind needs a controller or a body (KIND_IMPLEMENTATION_MISSING).
+
+  - Breaking: `mount:` is written only on a kind extending `Telo.Mount`, and its target must be a mount (REFERENCE_KIND_MISMATCH); a `Telo.Type` kind writes no body key.
+
+  - Breaking: a task takes no arguments and answers nothing: non-empty `inputs:` to it is REFERENCE_KIND_MISMATCH and its step result is null. Extend `Telo.Operation` instead.
+
+  - A slot admitting a task refuses `passes`, `restInputs`, `inputType`, `outputType` and `outputTo` under its X_TELO_REF_INVALID_* code; name `Telo.Operation` there.
+
+  - A slot's `kind: Telo.Executable` beside one of those keys still loads, read as `Telo.Operation`, with the warning X_TELO_REF_ADMITS_TASK.
+
+  - `Telo.Sequence` is a `Telo.Operation`; a bare `targets:` entry takes an executable or a service, and an operation there is invoked once with `{}`.
+
+  - A role slot's `REFERENCE_KIND_MISMATCH` names the candidate's role and the roles the slot takes.
+
+  - Breaking: the capability exports of @telorun/analyzer are now role ones (`kindRole`, `declarableRoles`), and `AnalysisRegistry.kindsExtending` is now `assignableKinds`.
+
+  - Breaking: the manifest path functions are no longer exported from @telorun/analyzer; import them from @telorun/sdk. A data.path under a dotted key is now quoted: tokens["font.body"].
+
+  - `!cel` or `!interpolate` in an unevaluated field (`metadata.description`, a step's or boot entry's `name`, `invoke`/`ref`, a `cases` key) is CEL_IN_NON_EVAL_FIELD; write a literal.
+
+  - An inline declaration at any site is a module graph node with a stable, name-anchored id docked on its row or slot, and every port and dispatch site says whether it accepts one (acceptsInline).
+
+  - A module graph port states what a new value is written with: addMembers beside addPath, members on a synthesized slot, and addAlternatives; a site no value makes valid is withheld.
+
+  - A module graph row array and each step row's branch list state addEntries: one judged new entry per branch of the item's union, with its variant, title and the paths written null (unfilled).
+
+  - The module graph reports a step's branch arrays (then, else, do, try, catch, finally), empty or unwritten ones included, as the row's branches.
+
+  - The module graph labels each boot target row start or invoke, draws a row per exports.browser entry, and says what names fill exports.kinds and exports.resources.
+
+  - A templated kind's module graph root carries display (the definition's kind and name), and an operation or provider kind's root is its invoke: / provide: slot as one row.
+
+  - SchemaLinker.kindSchema returns a kind's author-facing schema with inherited properties folded in, self-contained.
+
+  - The analyzer exports METADATA_STAMPS, the keys the loader stamps onto a module's metadata.
+
+  - The built-in vocabulary marks layers, filesIntegrity and requires readOnly, and an Application's lifecycle deprecated.
+
+  - Rust telo check refuses retry: and timeout: on a boot entry with ERR_UNSUPPORTED_MANIFEST_FEATURE instead of running the entry once, unbounded.
+
+  - AnalysisRegistry.newDeclaration states the required constants, lists and objects a new declaration of a kind starts with, judged to add no error beyond the unwritten members.
+
+  - The module graph lists each declarable built-in kind (Telo.Sequence, …) in its kinds, marked builtin, with its instances.
+* `Telo.Component` is a new role for a drawn piece of interface: whatever holds it calls it, and it is refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).
+
+  - Breaking: a template body accepts targets by kind, so an operation or provider body naming a component is refused: name it only from a component's `invoke:` or the slot of its holder.
+  - Breaking: a template's `targets:` refuses a `!ref` to a mount or a provider (REFERENCE_KIND_MISMATCH): list tasks, services or operations there.
+* The analyzer judges more of what a manifest says without running it.
+  - x-telo-known-values accepts a value assignable to the declared kind, not only the exact kind.
+  - x-telo-ref outputTo refines a list item and a fed member of the target.
+  - Schema projection follows named shapes, and x-telo-synthesized-schema takes a mergePatch operator.
+  - x-telo-eval: runtime marks cover exactly their subtree: a sibling reading a runtime region binding at a compile site is now CEL_UNKNOWN_IDENTIFIER, so mark it runtime; ERR_RUNTIME_EVAL_WITHOUT_INVOKE is removed.
+  - An inline invoke step is accepted in the root Application's targets:.
+  - CEL macros are known to the checker with two-variable forms.
+### Fixed
+* A forwarded shape no longer loses its scope and an imported shape in a template keeps its $ref, so telo check agrees with the run on both.
+* Malformed documents and reads of steps that cannot have run are refused by telo check, and the module graph offers write sites and edges it withheld or dropped.
+
+  - A document whose kind: is a number, boolean, list or mapping, or whose metadata.name is not text, is refused as SCHEMA_VIOLATION at that key instead of crashing telo check and the editor.
+
+  - A step invoke: neither !ref <name> nor an inline { kind: <Kind> } is INVALID_REFERENCE; a scope member or template entry whose kind is not text is SCHEMA_VIOLATION.
+
+  - telo check refuses an inline declaration in a Telo.Application targets: entry's invoke: (INVALID_REFERENCE), as the run does; declare the resource and reference it with !ref.
+
+  - A key holding ., [, ] or " is one quoted key in concrete paths (tokens["font.body"]), so a reference slot under it is a module-graph port with a write site; Rust telo check agrees.
+
+  - Every step list, branches included, states where a new step goes, named step<N>, so its header handle appends a step again; adding to a list under a nested key appends after its last item.
+
+  - An unnamed declaration in a list slot keeps its module-graph id while edited (<owner>#inline:<slot>/<index>), and references inside an inline declaration at a plain slot are edges again.
+
+  - A Telo.Target's bare !ref entries are rows of its targets list in the module graph, labelled start.
+
+  - The module graph offers no dispatch at invoke on an if, throw or other step whose branch has no invoke key, and only the union branch a field's written value takes.
+
+  - An application with an unset array of content items no longer draws a rail line per nested reference slot on its canvas node.
+
+  - The module graph docks a declaration the loader extracted on the slot or step row it was written at, so an editor draws it in that slot, not as a box of its own.
+
+  - `X_TELO_REF_INVALID_PASSES` under a property or `passes` key with a dot names its place with the key quoted (`schema.properties["a.b"]`); `INVALID_REFERENCE_FORM` under such a key is reported once.
+
+  - A read of `steps.<name>` that no run can hold (a later step, the reading step, an excluded branch) is `STEP_RESULT_UNAVAILABLE`; move the step earlier or guard with `has()`.
+
 ## 0.147.0 - 2026-12-20
 ### Added
 * A `capability:` is no longer an `extends:` parent; role slots accept a kind by its capability.

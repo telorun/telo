@@ -1,4 +1,0 @@
-units:
-  cli: Added
-body: "telo cel functions lists the CEL macros after the functions, in text and with
-  --json (category: macro)."

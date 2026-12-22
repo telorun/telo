@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * `Auth.normalizeIdentifier(text)` and its TypeScript twin `normalizeIdentifier` (the `@telorun/auth` code specifier) give a user identifier one normal form: NFKC, lower-case, NFKC, trim. Identifiers equal under it are one identifier to every `Auth.PasswordVerifier`; the package is renamed `@telorun/auth`.

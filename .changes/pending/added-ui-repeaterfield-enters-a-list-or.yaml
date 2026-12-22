@@ -1,4 +1,0 @@
-units:
-  modules/ui: Added
-body: Ui.RepeaterField enters a list or a map of records as rows, each row a nested
-  record of fields over its own model (UI_REPEATER_PROPERTY_INVALID).

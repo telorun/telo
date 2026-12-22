@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Collection
-  version: 0.9.3
+  version: 0.10.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -11,7 +11,7 @@ metadata:
     state, order by several computed sort keys, deduplicate by a computed key, split
     into batches, and join two collections on matching keys. Pure data transforms —
     a list in, a list out, no I/O and no control flow.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports: { kinds: [GroupBy, Summarize, Fold, Sort, Distinct, Chunk, Join] }
 ---
 # Partition a collection by a CEL key tuple, reduce each group into a row, order

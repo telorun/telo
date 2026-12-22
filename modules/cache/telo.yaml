@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Cache
-  version: 0.15.2
+  version: 0.16.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Performance, Storage]
@@ -10,7 +10,7 @@ metadata:
     entry is fresh for its TTL, then stale for a grace period, then gone. Read or
     write entries directly, or wrap an expensive call in a read-through cache that
     serves the cached value and refreshes in the background or on demand.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."

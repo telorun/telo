@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: YAML
-  version: 0.11.3
+  version: 0.12.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -10,7 +10,7 @@ metadata:
     front matter, API payloads. Multi-document files come back as a list of documents
     in source order, and invalid input fails with the parser's line and column rather
     than silently.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.148.0" }
 exports: { kinds: [Parse] }
 ---
 # Yaml.Parse — UTF-8 string → parsed YAML documents. Multi-doc-aware

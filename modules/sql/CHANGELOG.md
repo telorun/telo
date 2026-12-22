@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0 - 2026-12-21
+### Added
+* A SQL dialect states isMissingTable(error), and the exported isMissingTable(connection, error) tells a table not yet created from a database that cannot be reached; a dialect without it fails telo check.
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.34.0 - 2026-12-20
 ### Added
 * Requires the telo release that provides the kernel clock its timers run on; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

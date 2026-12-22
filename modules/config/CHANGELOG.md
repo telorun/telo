@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-21
+### Added
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.11.0 - 2026-11-27
 ### Added
 * A schema an environment variable store or an Env entry declares is typed as JSON Schema, so a pattern RE2 cannot read is refused by telo check and at load, at the pattern. Breaking: such a pattern is now refused before the app runs.

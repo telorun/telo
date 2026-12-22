@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 - 2026-12-21
+### Added
+* `Stream.Concat` takes operations as its sources.
+
+  - Breaking: `Concat` `sources[].invoke` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.15.1 - 2026-11-08
 ### Fixed
 * Documentation links now point at telo.run pages and hub module pages instead of the repository tree.

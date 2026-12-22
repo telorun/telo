@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
+  - Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * Authz.Permissions, Authz.DeclaredRoles, Authz.DeclaredAssignments and Authz.RbacPolicy decide a request from permissions, roles and assignments written in the manifest, keyed by issuer and subject and never from the roles a token asserts; a mistyped permission, role or literal action fails telo check. Authz.Authorize checks an action inside a handler, Authz.GetEffectivePermissions lists what a caller holds, Authz.CelPolicy gains rbac and the rule root effective, and the @telorun/authz code specifier carries the role and assignment lookup contracts.

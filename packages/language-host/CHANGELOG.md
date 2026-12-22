@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-21
+### Added
+* The host offers engines of editor protocol generation 3, beside those of generations 1 and 2.
+
 ## 0.10.0 - 2026-12-20
 ### Added
 * The host routes telo/kindSchema and names engine versions for a picker.

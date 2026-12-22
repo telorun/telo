@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.4.3 - 2026-11-27
 ### Fixed
 * A language's `code` refuses `osd` with `not:` beside an RE2 pattern instead of a lookahead, so the module loads where schema patterns are RE2; it accepts exactly the codes it accepted before, and `osd` now reads `matches a shape that is not allowed here`.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 - 2026-12-21
+### Added
+* An agent tool takes an operation.
+
+  - Breaking: a tool's `invoke` takes a `Telo.Operation` and refuses a task; point it at an operation.
+
+  - Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
+
 ## 0.15.0 - 2026-12-13
 ### Fixed
 * Imports only the SQLite backend and writes the query and command kinds under its alias.

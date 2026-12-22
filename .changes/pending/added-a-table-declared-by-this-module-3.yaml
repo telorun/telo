@@ -1,4 +1,0 @@
-units:
-  modules/graph-layers-revisions-postgres: Added
-body: A table declared by this module accepts `collation` on a `text`, `varchar`, `char`
-  or `citext` column, as the Postgres table kind does.

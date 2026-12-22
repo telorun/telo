@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 - 2026-12-21
+### Added
+* Its kinds state their role with `extends:` instead of `capability:`.
+
 ## 0.10.0 - 2026-12-07
 ### Added
 * Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.

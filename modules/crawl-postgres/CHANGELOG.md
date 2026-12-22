@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-21
+### Added
+* Break: the migration ledger is named by the stack's name (telo_schema_<name>_*), so tables of the default ledger are no longer read; keep the same name and re-create. Adds the sites and stack members.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A PostgreSQL wiring for the crawl module: one import over a connection gives a crawler its frontier and state, plus a target that creates the tables, so crawler replicas share one frontier and a crawl resumes after a restart.

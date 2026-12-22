@@ -1,4 +1,0 @@
-units:
-  modules/prometheus: Fixed
-body: Prometheus requests are sent through the client's send, so its TLS, proxy,
-  redirect limit, retry policy and a single re-ask after a 401 apply.

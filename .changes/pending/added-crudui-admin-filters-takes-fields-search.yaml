@@ -1,4 +1,0 @@
-units:
-  modules/crud-ui: Added
-body: "`CrudUi.Admin.filters` takes `fields`, `search`, `presets` and `policy`: write
-  `placement`, `apply` and `state` under `filters.policy`, or run `telo migrate`."
