@@ -123,6 +123,13 @@ jobs:
       - name: Check documentation version pins
         run: pnpm run check:docs
 
+      # The hub and hub-web charts in every configuration, as strictly as Flux's post-render
+      # reads them, with the values each must refuse refused and no cluster needed (the hub
+      # chart carries hub-web of this tree, vendored offline by the script). The install is
+      # `e2e.yml`'s.
+      - name: Render the charts' configurations
+        run: node scripts/chart-e2e.mjs render
+
       # The controller protocol's spec and its message set are two halves of one
       # contract, and either half can be edited without the other. A wrong
       # inventory row reads as authoritative to whoever implements a second

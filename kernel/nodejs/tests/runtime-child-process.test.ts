@@ -71,7 +71,7 @@ describe("a child application in a process of its own", () => {
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
-  });
+  }, POLLING_TEST_MS);
 
   it("whose process dies without a word fails with ERR_CHILD_PROCESS_EXITED, rendered on its stderr", async () => {
     const run = await seamOver(new LocalFileSource()).run(fixture("crash.yaml"), PROCESS);

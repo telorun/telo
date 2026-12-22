@@ -813,11 +813,12 @@ dimensions, so a model returning longer vectors cannot be used.
 
 ## Deploy on Kubernetes
 
-`apps/hub/chart` is a Helm chart for the hub alone, published as
+`apps/hub/chart` is a Helm chart for the hub, published as
 `oci://ghcr.io/telorun/charts/hub`. Its version is the hub's, and it deploys
-the `telorun/hub` image of that version. The database, the bucket and the
-embeddings server are yours to supply; every credential is read from a Secret
-you name.
+the `telorun/hub` image of that version. It carries the hub's site, the
+[`hub-web` chart](../hub-web/README.md#helm-chart), as the dependency `web`,
+on by default. The database, the bucket and the embeddings server are yours to
+supply; every credential is read from a Secret you name.
 
 ```sh
 kubectl create secret generic hub-db \
@@ -831,15 +832,33 @@ helm install hub oci://ghcr.io/telorun/charts/hub \
   --set bucket.name=telo-manifests \
   --set bucket.endpoint=https://<account>.r2.cloudflarestorage.com \
   --set bucket.existingSecret.name=hub-bucket \
-  --set embedder.baseUrl=http://embedder/v1
+  --set embedder.baseUrl=http://embedder/v1 \
+  --set ingress.enabled=true --set ingress.host=telo.example.com \
+  --set web.ingress.enabled=true --set web.ingress.host=hub.example.com \
+  --set web.hubBrowserApiOrigin=https://telo.example.com
 ```
 
 Those five values are required and an install without one is refused, naming
 it. The rest of the configuration table above has a value of its own in
 `values.yaml` (`embedder.model`, `seedRefs`, `tracking.cron`, …), each left to
 the hub's default when empty; `embedder.apiKey.existingSecret` names the Secret
-holding `EMBEDDER_API_KEY`. `ingress` and `httpRoute` expose the service, both
-off by default.
+holding `EMBEDDER_API_KEY`. `ingress` and `httpRoute` expose the API, both off
+by default; the Service listens on 8040.
+
+**The site.** Every `web.*` key other than `web.enabled` is a value of the
+`hub-web` chart. With `web.enabled` on (the default), the install is refused
+until the site has its address, and there are two ways out:
+
+- **Set the web settings**: a route host under `web.ingress` or `web.httpRoute`
+  (a host other than the hub's own, which the API already routes `/` on), and
+  `web.hubBrowserApiOrigin`, the hub's public origin as a reader's browser
+  reaches it. `web.hubApiOrigin` defaults to `http://telo-hub:8040` and the
+  site's own origin is derived from its route host.
+- **Deploy the API alone**: `--set web.enabled=false`; no `telo-hub-web` object
+  is rendered.
+
+A misspelled or removed key (`service.port` is gone: the site reads the hub on
+8040) is refused by the chart's schema.
 
 - **One instance.** There is no replica count, and setting one is refused: the
   `/register` rate limiter counts in process memory. A rollout stops the old

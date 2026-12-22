@@ -36,6 +36,7 @@ jobs:
     outputs:
       hub: ${{ steps.hub.outputs.run }}
       live: ${{ steps.live.outputs.run }}
+      site: ${{ steps.site.outputs.run }}
 
     steps:
       - name: Checkout code
@@ -132,6 +133,25 @@ jobs:
           else
             echo "run=true" >> $GITHUB_OUTPUT
           fi
+
+      # The hub-web chart and what it deploys (the site's sources and its image's Dockerfile), the hub chart that
+      # carries it, the script and this workflow. Not the rest of `apps/hub`: the hub chart is only rendered, and
+      # `test.yml` renders it on every change that reaches it.
+      - name: Decide whether the hub-web chart changed
+        id: site
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          run() { echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$EVENT_NAME" = "pull_request" ] || run
+          git fetch --no-tags origin "$BASE_REF" || true
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD") || run
+          if grep -qE '^(apps/hub-web/|apps/hub/chart/|pnpm-lock\.yaml$|scripts/chart-e2e\.mjs$|\.github/workflows/e2e\.yml$)' <<<"$changed"; then run; fi
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "No hub-web chart changes — skipping the hub-web chart install." >> "$GITHUB_STEP_SUMMARY"
 
   # `pnpm run test:e2e:hub` — the same command a developer runs — stands up a
   # fresh discovery-hub stack (db=pgvector, storage, embedder, hub, and hub-web on
@@ -263,3 +283,56 @@ jobs:
           path: |
             e2e-logs/
             examples/.telo.debug.jsonl
+
+  # The hub-web chart alone (`scripts/chart-e2e.mjs`, the `site` shape): its image built from this tree and loaded
+  # into a kind cluster with ingress-nginx, the chart installed, its pods Ready as uid 1000 on a read-only root and
+  # `/health` answered through the Ingress; it runs only when the site's chart is reached.
+  # The hub chart that carries it is rendered by `test.yml`; its pod needs PostgreSQL, a bucket and an embedder.
+  chart-hub-web:
+    name: Chart (kind, hub-web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.28.2
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
+
+      - name: Build the hub-web image
+        run: docker build -f apps/hub-web/Dockerfile --target production -t telorun/hub-web:e2e .
+
+      - name: Create the kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.27.0
+          cluster_name: telo
+          wait: 120s
+
+      - name: Load the image
+        run: kind load docker-image --name telo telorun/hub-web:e2e
+
+      - name: Install the chart
+        run: node scripts/chart-e2e.mjs all --shape site --hub-web-image telorun/hub-web:e2e
+
+      - name: Show the cluster on failure
+        if: failure()
+        run: |
+          kubectl get pods,deployments,services,ingresses -A -o wide || true
+          kubectl -n hub-web describe pods || true
+          kubectl -n hub-web logs -l app.kubernetes.io/name=telo-hub-web --tail 100 || true

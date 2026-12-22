@@ -1,0 +1,37 @@
+{{/*
+Refusals no schema can state: combinations of keys. Shape (types, origins,
+unknown keys) is values.schema.json's.
+*/}}
+{{- if not .Values.hubApiOrigin }}
+{{- fail "hubApiOrigin is required: the origin the site reads the hub from, such as http://telo-hub.hub.svc:8040" }}
+{{- end }}
+{{- if and .Values.oidc.issuer (not .Values.oidc.clientId) }}
+{{- fail "oidc.clientId is required when oidc.issuer is set" }}
+{{- end }}
+{{- if and .Values.oidc.clientId (not .Values.oidc.issuer) }}
+{{- fail "oidc.issuer is required when oidc.clientId is set" }}
+{{- end }}
+{{- if .Values.ingress.enabled }}
+{{- if not .Values.ingress.host }}
+{{- fail "ingress.host is required when ingress.enabled is true" }}
+{{- end }}
+{{- end }}
+{{- if .Values.httpRoute.enabled }}
+{{- if not .Values.httpRoute.hostnames }}
+{{- fail "httpRoute.hostnames is required when httpRoute.enabled is true" }}
+{{- end }}
+{{- if not .Values.httpRoute.parentRefs }}
+{{- fail "httpRoute.parentRefs is required when httpRoute.enabled is true" }}
+{{- end }}
+{{- end }}
+{{- if not .Values.siteOrigin }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+{{- fail "siteOrigin is required when neither ingress nor httpRoute is enabled: the site cannot know its own address (under the hub chart, set web.siteOrigin or enable web.ingress / web.httpRoute)" }}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.httpRoute.enabled (ne .Values.ingress.host (first .Values.httpRoute.hostnames)) }}
+{{- fail "siteOrigin is required when ingress.host and the first httpRoute.hostnames entry differ: the site cannot tell which one is its address" }}
+{{- end }}
+{{- if and (not .Values.ingress.enabled) (contains "*" (first .Values.httpRoute.hostnames)) }}
+{{- fail "siteOrigin is required when httpRoute.hostnames starts with a wildcard: a wildcard is not an address" }}
+{{- end }}
+{{- end }}

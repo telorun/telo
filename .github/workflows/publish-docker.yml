@@ -427,14 +427,18 @@ jobs:
     # Every `helm` row among the units the release moved (`publish-charts.mjs`),
     # after the images: a chart's `version` and `appVersion` are its unit's version,
     # the tag the image job just pushed, so a chart never names an image the run did
-    # not build. `always()` is load-bearing: a skipped kernel job up the chain would
-    # otherwise skip this one.
+    # not build. The hub chart carries the hub-web chart, which names the hub-web image
+    # at hub-web's own version: a release moving hub-web's chart moves hub-web, and so
+    # the hub (an import edge), in the same plan, so the `hub-web` job pushes that tag
+    # (a candidate's included) before the hub chart that names it. `always()` is
+    # load-bearing: a skipped kernel job up the chain would otherwise skip this one.
     if: |
       always() &&
       needs.context.result == 'success' &&
       needs.context.outputs.apps == 'true' &&
-      (needs.hub.result == 'success' || needs.hub.result == 'skipped')
-    needs: [context, hub]
+      (needs.hub.result == 'success' || needs.hub.result == 'skipped') &&
+      (needs.hub-web.result == 'success' || needs.hub-web.result == 'skipped')
+    needs: [context, hub, hub-web]
     runs-on: ubuntu-latest
     permissions:
       contents: read

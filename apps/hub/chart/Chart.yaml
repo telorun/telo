@@ -1,6 +1,6 @@
 apiVersion: v2
 name: hub
-description: Telo Hub API — federated discovery over Telo modules, served over HTTP and MCP. Deploys the hub alone; its database, manifest bucket and embeddings server are supplied.
+description: Telo Hub API — federated discovery over Telo modules, served over HTTP and MCP. Can carry the hub site; its database, manifest bucket and embeddings server are supplied.
 type: application
 # BOTH are the hub unit's version — `metadata.version` in `apps/hub/telo.yaml` —
 # written by `telo release apply` (the unit's `helm` anchor): the chart deploys
@@ -13,3 +13,10 @@ keywords:
 home: https://telo.run
 sources:
   - https://github.com/telorun/telo
+dependencies:
+  # The site's chart of the same commit, carried inside this one; its values are `web.*`.
+  - name: hub-web
+    alias: web
+    version: 0.4.0
+    repository: file://../../hub-web/chart
+    condition: web.enabled

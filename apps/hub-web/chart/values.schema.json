@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "description": "Read by a parent chart's condition; nothing here uses it.", "type": "boolean" },
+    "global": { "type": "object" },
+    "hubApiOrigin": { "$ref": "#/definitions/originOrEmpty" },
+    "hubBrowserApiOrigin": { "$ref": "#/definitions/originOrEmpty" },
+    "siteOrigin": { "$ref": "#/definitions/originOrEmpty" },
+    "oidc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "issuer": { "$ref": "#/definitions/originOrEmpty" }, "clientId": { "type": "string" } }
+    },
+    "plausibleScriptUrl": { "type": "string", "pattern": "^(|https?://[^@\\s]+)$" },
+    "replicas": { "type": "integer", "minimum": 1 },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1, "pattern": "^[^@: ]+(:[0-9]+)?(/[^@: ]+)*$" },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "limits": { "type": "object" }, "requests": { "type": "object" } }
+    },
+    "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+    "tolerations": { "type": "array", "items": { "type": "object" } },
+    "extraEnv": { "type": "array", "items": { "type": "object", "required": ["name"] } },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "className": { "type": "string" },
+        "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+        "host": { "type": "string", "pattern": "^[A-Za-z0-9.-]*$" },
+        "tlsSecretName": { "type": "string" }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hostnames": { "type": "array", "items": { "type": "string", "pattern": "^(\\*\\.)?[A-Za-z0-9.-]+$" } },
+        "parentRefs": { "type": "array", "items": { "type": "object" } }
+      }
+    }
+  },
+  "definitions": {
+    "originOrEmpty": {
+      "description": "scheme://host[:port], or empty.",
+      "type": "string",
+      "pattern": "^(|https?://[^/?#@\\s]+)$"
+    }
+  }
+}
