@@ -52,8 +52,7 @@ adapters). Rules are generic; "In Telo" lines map them.
    the third-party fake received. Setup goes through the same surfaces or the shipped seed /
    migration. A system with no UI ends at its public API.
    In Telo: an app — HTTP or its UI in, response or later read out; the CLI — process in, stdout,
-   exit code and files out; Studio — browser in and out, control plane real; agent and control
-   plane — the operator's CLI or API in, the deployed app answering at its public URL out.
+   exit code and files out.
 6. **Each behaviour at the lowest level where it can fail for its real reason, asserted at one level
    only.** Rules, decisions, validation, branching → unit. Correctness resting on a counterpart's
    semantics (constraints, isolation, queries, migrations, paging, serialization round trips, wire

@@ -115,7 +115,7 @@ be bound is refused at start (`ERR_HEALTH_LISTEN_UNAVAILABLE`), as is a value
 that is not an address (`ERR_HEALTH_LISTEN_INVALID`). The Rust kernel refuses
 the variable.
 
-An [agent](/deploy/self-hosting#what-a-deploy-does-to-connections) sets it
+An [agent](https://github.com/telorun/platform/blob/main/docs/self-hosting.md#what-a-deploy-does-to-connections) sets it
 for every instance it runs, and routes to a new version only once `/readyz` answers
 `200` and its main port accepts connections.
 
@@ -295,7 +295,7 @@ helm install telo-agent oci://ghcr.io/telorun/charts/telo-agent \
 
 The Secret `telo-agent-enrollment` holds the token `telo deploy targets enroll`
 prints for the cluster. The chart's values, the routing and certificate choices and
-what the agent makes in the cluster are in [Kubernetes](/deploy/kubernetes).
+what the agent makes in the cluster are in [Kubernetes](https://github.com/telorun/platform/blob/main/docs/kubernetes.md).
 
 Notes specific to Telo:
 

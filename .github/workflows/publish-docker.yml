@@ -422,51 +422,6 @@ jobs:
           tags: ${{ steps.imgtags.outputs.tags }}
           repository: telorun/hub-web
 
-  # The web build of Studio, the image Telo Cloud serves at `studio.telo.run` — the
-  # `apps/studio` unit's `docker` row, on GHCR.
-  studio-web:
-    name: Build ghcr.io/telorun/studio-web
-    if: needs.context.outputs.apps == 'true'
-    needs: context
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write # zizmor: ignore[excessive-permissions] pushes the image to GHCR
-      security-events: write # uploads the Trivy findings
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0 # tags for the forward-only `latest`
-          fetch-tags: true
-          persist-credentials: false
-
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Compute studio-web image tags
-        id: imgtags
-        env:
-          MOVED_UNITS: ${{ needs.context.outputs.units }}
-          SHORT_SHA: ${{ needs.context.outputs.short-sha }}
-        run: node scripts/image-tags.mjs --key apps/studio --sha "$SHORT_SHA"
-
-      - name: Build & push studio-web
-        if: steps.imgtags.outputs.version != ''
-        uses: $/.github/actions/build-scan-push-image
-        with:
-          context: .
-          file: apps/studio/Dockerfile
-          target: production
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.imgtags.outputs.tags }}
-          repository: telorun/studio-web
-
   charts:
     name: Publish the Helm charts
     # Every `helm` row among the units the release moved (`publish-charts.mjs`),
@@ -478,9 +433,8 @@ jobs:
       always() &&
       needs.context.result == 'success' &&
       needs.context.outputs.apps == 'true' &&
-      (needs.hub.result == 'success' || needs.hub.result == 'skipped') &&
-      (needs.studio-web.result == 'success' || needs.studio-web.result == 'skipped')
-    needs: [context, hub, studio-web]
+      (needs.hub.result == 'success' || needs.hub.result == 'skipped')
+    needs: [context, hub]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -514,68 +468,3 @@ jobs:
         run: |
           echo "${GITHUB_TOKEN}" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
           node scripts/publish-charts.mjs
-
-  authoring-agent:
-    name: Build telorun/authoring-agent
-    # Outside candidates: the immutable :<version>-slim when the agent's
-    # release-owned metadata.version moved in the release, :sha-<short>-slim always,
-    # and :latest-slim when it moves forward. Its base is
-    # telorun/node:<base-version>-slim — the telo this run released, else the
-    # branch's last release; both exist, which a development version would not.
-    # `always()` lets this job run when the kernel job was skipped.
-    if: |
-      always() &&
-      needs.context.result == 'success' &&
-      needs.context.outputs.apps == 'true' &&
-      (needs.kernel-release.result == 'success' || needs.kernel-release.result == 'skipped')
-    needs: [context, kernel-release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write # uploads the Trivy findings
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0 # the release commit's parent for the version bump, tags for the forward-only `latest`
-          fetch-tags: true
-          persist-credentials: false
-
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - name: Install the release scripts' dependencies
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
-
-      # `<destination>:<version>` and `:sha-*` when the release moved the unit, and
-      # `:latest` for a final no released version exceeds (`image-tags.mjs`).
-      - name: Compute authoring-agent image tags
-        id: imgtags
-        env:
-          MOVED_UNITS: ${{ needs.context.outputs.units }}
-          SHORT_SHA: ${{ needs.context.outputs.short-sha }}
-        run: node scripts/image-tags.mjs --key apps/authoring-agent --sha "$SHORT_SHA" --suffix -slim
-
-      # The image embeds the Telo half of the prompt, which the install above,
-      # running no script, did not stage into the build context.
-      - name: Stage the authoring primer
-        run: node scripts/stage-authoring-primer.mjs
-
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build & push authoring-agent
-        if: steps.imgtags.outputs.version != ''
-        uses: $/.github/actions/build-scan-push-image
-        with:
-          context: apps/authoring-agent
-          file: apps/authoring-agent/Dockerfile
-          target: production
-          build-args: |
-            TELO_NODE_VERSION=${{ needs.context.outputs.base-version }}
-          tags: ${{ steps.imgtags.outputs.tags }}
-          repository: telorun/authoring-agent

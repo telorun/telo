@@ -34,7 +34,6 @@ function prepareClone() {
   run("pnpm", ["install", "--frozen-lockfile"]);
   run("pnpm", ["-r", "--if-present", "build"]);
   run("cargo", ["fetch", "--locked"]);
-  run("cargo", ["fetch", "--locked", "--manifest-path", "apps/studio/src-tauri/Cargo.toml"]);
 }
 
 function main() {

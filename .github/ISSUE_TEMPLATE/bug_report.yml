@@ -13,7 +13,7 @@ body:
     attributes:
       label: Affects
       description: >-
-        One per line: `kernel`, `analyzer`, `cli`, `editor`, `studio`, `hub`,
+        One per line: `kernel`, `analyzer`, `cli`, `editor`, `hub`,
         `docs`, or a module as `ref@version`
         (`oci://ghcr.io/telorun/http-server@0.44.2`).
     validations:

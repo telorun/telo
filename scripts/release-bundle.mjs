@@ -1,16 +1,13 @@
 #!/usr/bin/env node
 // An air-gapped bundle: one plain tar of an OCI image layout that `docker load` reads and a
-// control plane reads by seeking (`release fetch --bundle`), for one platform.
+// control plane reads by seeking, for one platform.
 //
 // For each signed release given (a directory holding `release.dsse.json`,
 // `release-keys.dsse.json` and the files its payload lists) it holds:
 //   - every image the payload names, for the platform: its index, its platform manifest, config
 //     and layers, byte for byte as the registry serves them, so every digest the signature
-//     states holds. The images Compose runs (roles `control-plane` and `deploy-agent`) are what
-//     `docker load` names: `index.json` gives each its tag (`io.containerd.image.name`), and
-//     `manifest.json` lists it for an engine that loads the older form, so it is named
-//     `<repository>:<tag>`. Every other image is served from the control plane's mirror alone
-//     and is left unnamed, so a load leaves nothing in the engine that uninstall would not remove;
+//     states holds. Every image is served from the control plane's mirror alone and is left
+//     unnamed, so a `docker load` leaves nothing in the engine;
 //   - the release's artifact (`release-artifact.mjs`): its manifest, listed in `index.json` with
 //     its `artifactType`, and its blobs.
 // Files given with `--file` lie at the tar's root (`THIRD_PARTY_NOTICES`). Every entry is a
@@ -27,8 +24,6 @@ import { parseReference, registryClient } from "./release-registry.mjs";
 
 const BLOCK = 512;
 const MANIFEST_TYPES = ["application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json"];
-/** The roles of the images an install runs through Compose, which a bundle has `docker load` name. */
-export const LOADED_ROLES = new Set(["control-plane", "deploy-agent"]);
 
 /** A ustar header of a regular file. */
 export function tarHeader(name, size) {
@@ -97,12 +92,6 @@ export class TarWriter {
 const blobName = (digest) => `blobs/sha256/${digest.slice("sha256:".length)}`;
 const digestOf = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
-/** The name a loaded image goes by in `manifest.json`: Docker Hub's prefix left out, as `docker save` writes it. */
-export function familiarName(repository, tag) {
-  const short = repository.replace(/^docker\.io\//, "").replace(/^library\//, "");
-  return `${short}:${tag}`;
-}
-
 async function* streamed(stream) {
   const reader = stream.getReader();
   for (;;) {
@@ -112,7 +101,7 @@ async function* streamed(stream) {
   }
 }
 
-/** Writes `image` (as a payload lists it) for `platform` into `tar`; answers its `index.json` and `manifest.json` entries. */
+/** Writes `image` (as a payload lists it) for `platform` into `tar`; answers its `index.json` entry. */
 async function addImage(tar, image, platform, options) {
   const { registry, repository } = parseReference(`${image.repository}@${image.digest}`);
   const client = registryClient(registry, repository, options);
@@ -132,24 +121,7 @@ async function addImage(tar, image, platform, options) {
     const { stream } = await client.openBlob(blob.digest);
     await tar.add(blobName(blob.digest), blob.size, streamed(stream));
   }
-  const name = `${image.repository}:${image.tag}`;
-  const loaded = LOADED_ROLES.has(image.role);
-  return {
-    index: {
-      mediaType,
-      digest: wanted.digest,
-      size: pulled.bytes.length,
-      platform: { os, architecture: arch },
-      ...(loaded ? { annotations: { "io.containerd.image.name": name, "org.opencontainers.image.ref.name": image.tag } } : {}),
-    },
-    load: loaded
-      ? {
-          Config: blobName(manifest.config.digest),
-          RepoTags: [familiarName(image.repository, image.tag)],
-          Layers: manifest.layers.map((layer) => blobName(layer.digest)),
-        }
-      : null,
-  };
+  return { mediaType, digest: wanted.digest, size: pulled.bytes.length, platform: { os, architecture: arch } };
 }
 
 /** Writes the bundle of `releases` (directories) for `platform` to `out`. */
@@ -159,7 +131,6 @@ export async function writeBundle({ out, platform, releases, files = [], options
   const tar = new TarWriter(partial);
   try {
     const index = [];
-    const load = [];
     const imagesSeen = new Set();
     const images = [];
     for (const dir of releases) {
@@ -167,9 +138,7 @@ export async function writeBundle({ out, platform, releases, files = [], options
       for (const image of artifact.payload.images) {
         if (imagesSeen.has(image.digest)) continue;
         imagesSeen.add(image.digest);
-        const entry = await addImage(tar, image, platform, options);
-        index.push(entry.index);
-        if (entry.load) load.push(entry.load);
+        index.push(await addImage(tar, image, platform, options));
         images.push(`${image.repository}:${image.tag}`);
       }
       for (const blob of artifact.blobs) {
@@ -185,7 +154,7 @@ export async function writeBundle({ out, platform, releases, files = [], options
     }
     for (const { name, path } of files) await tar.addBytes(name, readFileSync(path));
     await tar.addBytes("oci-layout", Buffer.from(`${JSON.stringify({ imageLayoutVersion: "1.0.0" })}\n`));
-    await tar.addBytes("manifest.json", Buffer.from(`${JSON.stringify(load)}\n`));
+    await tar.addBytes("manifest.json", Buffer.from("[]\n"));
     const indexBytes = Buffer.from(
       `${JSON.stringify({ schemaVersion: 2, mediaType: "application/vnd.oci.image.index.v1+json", manifests: index })}\n`,
     );

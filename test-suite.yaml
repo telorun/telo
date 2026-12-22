@@ -48,13 +48,6 @@ variables:
     # as PUBLISHED modules too. Same split: `blueprints/test-suite.yaml` runs them,
     # and CI invokes it.
     - "blueprints/**"
-    # GENERATED, and gitignored: the authoring agent's e2e writes the apps it
-    # builds here, so this directory does not exist on a clean checkout and its
-    # contents are whatever the last run produced. Discovering it also ran the
-    # generated apps' tests TWICE — once directly, once through their own nested
-    # suite manifest — and the two copies raced for the same fixed ports, failing
-    # a different one each run.
-    - "workspace/**"
   filter:
     type: string
     arg: { position: 0 }

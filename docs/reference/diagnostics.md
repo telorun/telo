@@ -736,7 +736,7 @@ Raised by `modules/desktop` on the control channel (`kernel/specs/desktop-host.m
 
 ### Deploying
 
-Reported by `telo deploy` and `telo auth login` / `logout` / `status` for a control plane (the `ERR_SHARE_*` rows by `telo run --share` and `telo shares`), on stderr as `error  <message>  <code>` and under `-o json` as `{ ok: false, problem: { code, message } }`; each exits 1. What a control plane refuses or a deployment ends with is its own code (`insufficient_role`, `inputs_missing`, `rollout_failed`, …), printed the same way. See [Self-hosting](/deploy/self-hosting) and [Deploy from CI](/deploy/from-ci).
+Reported by `telo deploy` and `telo auth login` / `logout` / `status` for a control plane (the `ERR_SHARE_*` rows by `telo run --share` and `telo shares`), on stderr as `error  <message>  <code>` and under `-o json` as `{ ok: false, problem: { code, message } }`; each exits 1. What a control plane refuses or a deployment ends with is its own code (`insufficient_role`, `inputs_missing`, `rollout_failed`, …), printed the same way. See [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md) and [Deploy from CI](/deploy/from-ci).
 
 | Code | What it means and what to do |
 | --- | --- |

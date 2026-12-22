@@ -18,20 +18,10 @@ examples and docs:
     packages/release-signature/  packages/runner-protocol/
     packages/secret-seed/  packages/share-tunnel/
 
-Sustainable Use License — the hosted platform:
-
-    apps/agent/  apps/authoring-agent/  apps/control-plane/  apps/router/
-    apps/studio/  apps/studio-server/
-    packages/agent-protocol/  packages/process-containment/
-    packages/sessions/
-
 Third-party components keep their original licenses, as stated in the
 LICENSE and notice files that accompany them.
 
 All other content of this repository is licensed under the MIT License below.
-
-For commercial licensing of the Sustainable Use portions, managed hosting
-exemptions, or enterprise inquiries, contact <contact@codenet.pl>.
 
 ---
 

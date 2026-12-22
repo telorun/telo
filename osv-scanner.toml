@@ -85,16 +85,6 @@ effectiveUntil = 2027-02-17
 reason = "Fix only in a major: serialize-javascript 6.0.2 is pinned by Docusaurus's webpack plugins (copy-webpack-plugin, css-minimizer-webpack-plugin) in the documentation site's build; the fix is in 7.x. Build-time only, over trusted configuration, and nothing it serializes ships. Ends when Docusaurus moves to serialize-javascript 7."
 
 [[IgnoredVulns]]
-id = "GHSA-22p9-wv53-3rq4"
-effectiveUntil = 2027-02-17
-reason = "Fix only in a major: linkify-it 3.0.3 is pinned by ansi-to-react 6.2.6 in Studio; the fixes are in linkify-it 5.x. Ends when ansi-to-react moves to linkify-it 5 or Studio drops it."
-
-[[IgnoredVulns]]
-id = "GHSA-v245-v573-v5vm"
-effectiveUntil = 2027-02-17
-reason = "Fix only in a major: linkify-it 3.0.3 is pinned by ansi-to-react 6.2.6 in Studio; the fixes are in linkify-it 5.x. Ends when ansi-to-react moves to linkify-it 5 or Studio drops it."
-
-[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 effectiveUntil = 2027-02-17
 reason = "Fix only in a major: minimatch 10.2.6 comes from vscode-languageclient and @vscode/vsce (extension build, trusted patterns); fixed in minimatch 11. Ends when they move to minimatch 11."
@@ -174,37 +164,32 @@ id = "GHSA-4x64-245j-54h4"
 effectiveUntil = 2027-03-10
 reason = "Fix only in a major: css-what 6.2.2 is pinned by css-select 5 (^6.1.0) under Docusaurus in the documentation site's build and under @vscode/vsce in extension packaging; the fix is css-what 8.1.0. Build-time only, over selectors Telo itself writes, and nothing it parses ships. Ends when those move to css-select 7 or later."
 
-# --- Rust (Cargo.lock, apps/studio/src-tauri/Cargo.lock) ---
+# --- Rust (Cargo.lock) ---
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2024-0429"
 effectiveUntil = 2027-02-17
-reason = "Fix only in a major: glib 0.18.5's unsound VariantStrIter is fixed in glib 0.20, a breaking release, and glib 0.18 is held by the gtk-rs 0.18 line that tauri, tao and wry use on Linux (alias GHSA-wrw7-89jp-8q8g). Vulnerable code not reached: nothing in Telo iterates a glib Variant of strings. Ends when tauri / wry / tao move to gtk-rs 0.20 or later."
+reason = "Fix only in a major: glib 0.18.5's unsound VariantStrIter is fixed in glib 0.20, a breaking release, and glib 0.18 is held by the gtk-rs 0.18 line that tao and wry use on Linux (alias GHSA-wrw7-89jp-8q8g). Vulnerable code not reached: nothing in Telo iterates a glib Variant of strings. Ends when wry / tao move to gtk-rs 0.20 or later."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2024-0370"
 effectiveUntil = 2027-02-17
-reason = "No fix exists: proc-macro-error is unmaintained and has no patched release; it is a build-time dependency of glib-macros 0.18 (gtk-rs 0.18, via tauri / wry / tao). Ends when gtk-rs 0.18 is replaced by a line that does not use it."
+reason = "No fix exists: proc-macro-error is unmaintained and has no patched release; it is a build-time dependency of glib-macros 0.18 (gtk-rs 0.18, via wry / tao). Ends when gtk-rs 0.18 is replaced by a line that does not use it."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
 effectiveUntil = 2027-02-17
-reason = "No fix exists in the line in use: zvariant is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host (root workspace) and is pulled by tauri-plugin-opener and the keyring's secret-service store (Studio's workspace). Ends when those move to zbus 6."
+reason = "No fix exists in the line in use: zvariant is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
 effectiveUntil = 2027-02-17
-reason = "No fix exists in the line in use: zbus_names 4 is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host (root workspace) and is pulled by tauri-plugin-opener and the keyring's secret-service store (Studio's workspace). Ends when those move to zbus 6."
+reason = "No fix exists in the line in use: zbus_names 4 is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6."
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
 effectiveUntil = 2027-02-17
-reason = "No fix exists in the line in use: zvariant_derive is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host (root workspace) and is pulled by tauri-plugin-opener and the keyring's secret-service store (Studio's workspace). Ends when those move to zbus 6."
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0543"
-effectiveUntil = 2027-02-17
-reason = "No fix exists: chrono is unmaintained, with every version affected. It is reached only through serde_with in Studio's Tauri workspace. Ends when the dependents move to jiff or time."
+reason = "No fix exists in the line in use: zvariant_derive is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6."
 
 [[IgnoredVulns]]
 id = "GHSA-p4f5-76q4-ffq7"

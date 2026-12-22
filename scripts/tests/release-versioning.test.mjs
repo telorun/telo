@@ -178,17 +178,17 @@ describe("what a Publish run publishes", () => {
       "docker.io/telorun/hub:0.28.0-rc.1-slim",
       "docker.io/telorun/hub:sha-abc1234-slim",
     ]);
-    assert.deepEqual(imageTags({ units, key: "apps/studio", sha: "abc1234", releasedVersions: [] }), { version: "", tags: [] });
+    assert.deepEqual(imageTags({ units, key: "apps/other", sha: "abc1234", releasedVersions: [] }), { version: "", tags: [] });
   });
 
   it("pushes the chart of every helm row the release moved to its destination's registry", () => {
     const order = [
-      { key: "apps/agent", ecosystem: "helm", path: "apps/agent/chart", version: "0.26.0", destination: "oci://ghcr.io/telorun/charts/agent" },
+      { key: "apps/worker", ecosystem: "helm", path: "apps/worker/chart", version: "0.26.0", destination: "oci://ghcr.io/telorun/charts/worker" },
       { key: "apps/hub", ecosystem: "helm", path: "apps/hub/chart", version: "0.27.0", destination: "oci://ghcr.io/telorun/charts/hub" },
     ];
-    assert.deepEqual(chartsToPublish({ units: [{ key: "apps/agent", version: "0.26.0" }], order }), [
-      { key: "apps/agent", path: "apps/agent/chart", destination: "oci://ghcr.io/telorun/charts/agent", version: "0.26.0" },
+    assert.deepEqual(chartsToPublish({ units: [{ key: "apps/worker", version: "0.26.0" }], order }), [
+      { key: "apps/worker", path: "apps/worker/chart", destination: "oci://ghcr.io/telorun/charts/worker", version: "0.26.0" },
     ]);
-    assert.equal(pushBase("oci://ghcr.io/telorun/charts/agent"), "oci://ghcr.io/telorun/charts");
+    assert.equal(pushBase("oci://ghcr.io/telorun/charts/worker"), "oci://ghcr.io/telorun/charts");
   });
 });

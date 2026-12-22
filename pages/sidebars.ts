@@ -53,7 +53,7 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         { type: "doc", id: "docs/build/overview", label: "Overview" },
-        { type: "doc", id: "docs/build/studio", label: "Telo Studio" },
+        { type: "link", label: "Telo Studio", href: "https://github.com/telorun/platform/blob/main/docs/studio.md" },
         { type: "doc", id: "ide/vscode/README", label: "VS Code extension" },
         { type: "doc", id: "docs/coding-agents", label: "Working with coding agents" },
         { type: "doc", id: "docs/authoring-primer", label: "Authoring primer" },
@@ -74,9 +74,9 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         { type: "doc", id: "docs/deploy/overview", label: "Overview" },
-        { type: "doc", id: "docs/deploy/self-hosting", label: "Self-hosting" },
-        { type: "doc", id: "docs/deploy/machines", label: "Machines without Docker" },
-        { type: "doc", id: "docs/deploy/kubernetes", label: "Kubernetes" },
+        { type: "link", label: "Self-hosting", href: "https://github.com/telorun/platform/blob/main/docs/self-hosting.md" },
+        { type: "link", label: "Machines without Docker", href: "https://github.com/telorun/platform/blob/main/docs/machines.md" },
+        { type: "link", label: "Kubernetes", href: "https://github.com/telorun/platform/blob/main/docs/kubernetes.md" },
         { type: "doc", id: "docs/deploy/from-ci", label: "Deploy from CI" },
         { type: "doc", id: "docs/deploy/docker", label: "Docker image" },
         { type: "doc", id: "docs/deploy/lambda", label: "AWS Lambda" },

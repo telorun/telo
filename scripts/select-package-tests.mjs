@@ -15,10 +15,6 @@
 //   suites              whether the example / starter / blueprint suites and the
 //                       cross-platform manifest checks run
 //   rust                whether the cargo job runs
-//   shell               whether Studio's desktop shell crate (`apps/studio/src-tauri`, its own
-//                       workspace, no path dependency) is built and tested on Windows and macOS
-//   deploy              whether the control plane's and the agent's tests that drive
-//                       a container engine run, and their memory is measured
 //   core                { mode, buildArgs, testArgs } for the analyzer, kernel, CLI
 //                       alone — the macOS and Windows core jobs and the Linux analyzer corpus job. mode
 //                       is "full" (all three run) or "none"; every runtime change, shared
@@ -48,16 +44,8 @@ const SHARED =
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|vitest[^/]*|\.npmrc|\.github\/workflows\/test\.yml|scripts\/select-package-tests\.mjs)$/;
 const INERT = /\.md$|^(docs|\.changes|\.claude|\.github|\.vscode)\//;
 const SUITES = /^(examples|starters|blueprints)\//;
-/** Crates and what they read. A component in Rust alone keeps its vectors beside its sources; the install
-    scripts are run by the control plane's tests, and its image is built by the deploy jobs. */
-const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain|^packages\/agent-protocol\/conformance\/|^packages\/sessions\/vectors\/|^packages\/runner-protocol\/vectors\/|^apps\/control-plane\/(.*\.sql$|install\/|Dockerfile(\.dockerignore)?$)|^apps\/agent\/(config-schema\.json$|upstream-releases\.json$|tests\/front-proxies\/|install\/|Dockerfile(\.dockerignore)?$)/;
-/** Studio's desktop shell: a crate outside the root Cargo workspace, which no other job compiles. */
-const SHELL = /^apps\/studio\/src-tauri\//;
-/** The control plane, the agent and every crate they are built from. */
-const DEPLOY =
-  /^apps\/(control-plane|agent)\/|^packages\/(agent-protocol|http-transport|deploy-protocol|release-signature|secret-seed|application-archive|oci-client)\/|^Cargo\.(toml|lock)$/;
-/** The deploy protocol's runner, which the control plane's own tests run. */
-const RUNNER = /^packages\/deploy-protocol\/nodejs\/(src|bin)\//;
+/** Crates and what they read. A component in Rust alone keeps its vectors beside its sources. */
+const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain/;
 /** What a component's Node package and its crate both read: the vectors, schema and embedded files above them. */
 const TWINNED =
   /^packages\/(application-archive|deploy-protocol|release-signature|secret-seed)\/(conformance\/|[^/]+-schema\.json$|release-[^/]+\.json$)/;
@@ -159,20 +147,16 @@ export function selectPackageTests(changed, packages) {
     packageIntegration: true,
     suites: true,
     rust: true,
-    shell: true,
-    deploy: true,
   });
 
   const touched = new Set();
   let suites = false;
   let rust = false;
-  const deploy = changed.some((file) => DEPLOY.test(file));
-  const shell = changed.some((file) => SHELL.test(file));
   for (const file of changed) {
     if (RUNTIME.test(file)) return everything(`\`${file}\` is part of the runtime or the standard library`);
     if (SHARED.test(file)) return everything(`\`${file}\` is something every package stands on`);
     if (SUITES.test(file)) suites = true;
-    if (RUST.test(file) || TWINNED.test(file) || RUNNER.test(file)) rust = true;
+    if (RUST.test(file) || TWINNED.test(file)) rust = true;
     const owner = ownerOf(file, packages);
     if (owner) touched.add(owner.name);
     else if (!INERT.test(file) && !SUITES.test(file) && !RUST.test(file)) {
@@ -195,8 +179,6 @@ export function selectPackageTests(changed, packages) {
       packageIntegration: false,
       suites,
       rust,
-      shell,
-      deploy,
     };
   }
   return {
@@ -208,8 +190,6 @@ export function selectPackageTests(changed, packages) {
     packageIntegration: has("test:integration").length > 0,
     suites,
     rust,
-    shell,
-    deploy,
   };
 }
 

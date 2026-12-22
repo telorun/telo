@@ -18,7 +18,7 @@ understanding what just happened.
 
 Open [Telo Studio](https://studio.telo.run) in your browser. It runs in the
 browser with nothing to install, and has a desktop build for local workspaces.
-See [Telo Studio](/build/studio).
+See [Telo Studio](https://github.com/telorun/platform/blob/main/docs/studio.md).
 
 ## Install
 

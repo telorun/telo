@@ -404,7 +404,7 @@ directory holding either a marker with a `deploy:` block or a `.telo/deploy.json
 wins — the file `telo deploy projects link` writes outside a workspace, `{ version: 1,
 controlPlane, project }`. With neither, a command uses the only control plane signed
 in to and its only project, or is refused naming them. See
-[Self-hosting](/deploy/self-hosting).
+[Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md).
 
 ## What happens when the file is wrong
 

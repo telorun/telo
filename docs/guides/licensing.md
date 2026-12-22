@@ -8,7 +8,8 @@ Telo is free to use, including for commercial work. Almost all of it is MIT:
 the runtime, the command-line tool, the editor tooling, the SDK, the standard
 library, the documentation and the website. One thing is reserved: you may not
 sell Telo's hosted platform — the control plane, the agent, Studio and the
-authoring agent — as a service. This page says what that means in plain terms. It is a summary, not legal advice; the licence texts decide.
+authoring agent, which live in the separate
+[`telorun/platform`](https://github.com/telorun/platform) repository — as a service. This page says what that means in plain terms. It is a summary, not legal advice; the licence texts decide.
 
 ## What is free
 
@@ -38,7 +39,7 @@ application you build that happens to run on Telo.
 
 | Licence | Covers | Why it matters to you |
 | --- | --- | --- |
-| **MIT** | The runtime that loads, checks and runs your application, the command-line tool, the editor tooling (the VS Code extension included), the debug wire format and debug UI, the standard-library modules you build with, the SDK for writing your own modules, the expression engine, the documentation, the website, the examples and the starters, and everything not listed under Sustainable Use | Anything you write against these, and anything you build on or embed from them, is entirely yours. MIT places almost no conditions on it. |
+| **MIT** | The runtime that loads, checks and runs your application, the command-line tool, the editor tooling (the VS Code extension included), the debug wire format and debug UI, the standard-library modules you build with, the SDK for writing your own modules, the expression engine, the documentation, the website, the examples and the starters: everything else Telo ships | Anything you write against these, and anything you build on or embed from them, is entirely yours. MIT places almost no conditions on it. |
 | **Sustainable Use** ("fair-code") | The hosted platform: the control plane, the agent and the local stack built from them, Studio and the authoring agent | The source is public and free to use, but the resale restriction above applies. |
 
 "Fair-code" and "source-available" mean the same here: you can read and use the
@@ -46,10 +47,10 @@ code, but the resale restriction means the Sustainable Use part is not "open
 source" in the strict sense. Releases published before the runtime became MIT
 keep the licence they were published under.
 
-Your application's own files stay in your repository and are yours. No MIT
-package depends on a Sustainable Use one, which an automated check enforces. The
-[LICENSE](../../LICENSE) file opens with the exact list of directories under each
-licence, and every directory carries its own licence text.
+Your application's own files stay in your repository and are yours. The
+platform's programs depend on Telo, never the reverse: nothing MIT depends on
+a Sustainable Use program. Every Telo package carries its
+own licence text, and so does the platform.
 
 ## Contact
 
@@ -58,4 +59,4 @@ Commercial licensing, managed-hosting exemptions and enterprise inquiries:
 CodeNet Sp. z o.o.
 
 The licence texts are the [MIT License](../../LICENSE) and the
-[Sustainable Use License](../../apps/studio/LICENSE).
+[Sustainable Use License](https://github.com/telorun/platform/blob/main/LICENSE).

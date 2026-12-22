@@ -664,7 +664,7 @@ Under `-o json` it writes a versioned document (`reportVersion: 1`, a `dimension
 
 ### `telo deploy <application>`
 
-Deploys an application to a control plane — one you host ([Self-hosting](/deploy/self-hosting)), or any host of the deploy protocol — and manages what runs there. The application is a path (`.`, `..` or anything holding `/`) or a published one, `oci://<host>/<repository>@<version or digest>[#<pin>]`. **A bare first word is always a command**, so no app name is reserved: `telo deploy` alone prints the help, `telo deploy <command> --help` that command's own — its usage, its options, then the group's — and a word that is neither a command nor a path is refused (exit 2) and sends nothing.
+Deploys an application to a control plane — one you host ([Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md)), or any host of the deploy protocol — and manages what runs there. The application is a path (`.`, `..` or anything holding `/`) or a published one, `oci://<host>/<repository>@<version or digest>[#<pin>]`. **A bare first word is always a command**, so no app name is reserved: `telo deploy` alone prints the help, `telo deploy <command> --help` that command's own — its usage, its options, then the group's — and a word that is neither a command nor a path is refused (exit 2) and sends nothing.
 
 ```bash
 telo deploy ./apps/shop                       # check, pack, upload, roll out, follow
@@ -793,7 +793,7 @@ telo cel eval "'a-' + string(1+2)"
 
 ## Embedding
 
-`import { main } from "@telorun/cli"` runs the CLI on an argument list (`main(["--version"])`); importing the package runs nothing. `@telorun/cli/release-binary` exports the verified download of a published telo release for a platform, cached under the user cache. The CLI is MIT and serves no runner session: to run applications on this machine for an editor, use `telo-studio-server`, which bundles it.
+`import { main } from "@telorun/cli"` runs the CLI on an argument list (`main(["--version"])`); importing the package runs nothing. `@telorun/cli/release-binary` exports the verified download of a published telo release for a platform, cached under the user cache. The CLI is MIT and serves no runner session: to run applications on this machine for an editor, use `telo-studio-server` from [Telo Studio](https://github.com/telorun/platform/blob/main/docs/studio.md), which bundles it.
 
 ## Examples
 

@@ -45,7 +45,7 @@ Follow this strictly:
 - **the core packages name no module, in any way**: `analyzer/`, `kernel/`, `sdk/`, `cel/` and `templating/` (both languages, and their data) never mention a specific module, its kinds or package names — in code, data, comments or examples; tests use invented names (`Acme.Server`). `pnpm run check:module-mentions` is the textual backstop; judge meaning as well
 - never decide alone — send the options to `decider` and follow its answer: an architectural decision (package boundaries, dependency direction, where code lives), a new kind, named shape, module or top-level key name (never avoid the term established systems converge on because Telo uses the word elsewhere — only an identical name in the identical namespace collides), and a feature you cannot implement as established or planned. Bring the user its answer, not a menu. Inside a skill do what it decides without stopping; outside one, under the file-edit gate; stop for the user only when it overrules something they explicitly asked for
 - a reused name, tag, annotation or key keeps its meaning: before reusing one, state what it promises — what runs it, when, over what — and check the new use keeps every promise; one it breaks gets its own name
-- UI primitives use Radix (`radix-ui`, as in `apps/studio/src/components/ui/*`); wrap a missing one via shadcn before rolling your own. Icons come from `lucide-react`; no inline `<svg>`.
+- UI primitives use Radix (`radix-ui`, as in `apps/hub-web/app/components/ui/*`); wrap a missing one via shadcn before rolling your own. Icons come from `lucide-react`; no inline `<svg>`.
 - `JS.Script` is **deprecated** (`DEPRECATED_KIND`): never write or propose one — it can be neither type-checked nor visually edited. Value shaping / branching / iteration is the step grammar with CEL; reaching an API nothing exposes is a new resource kind. Existing uses migrate as they are touched.
 - examples and starters follow `examples/CLAUDE.md` (self-contained, `Telo.OpenUrl`, the `site` need, a UI or API docs); an example is listed once in `examples/examples.json`, has a README of the fixed five sections whose "Try this" steps each link a test, keeps remote-service tests in `tests/live/`, and passes `pnpm run check:examples`
 - never add Docusaurus or other rendering-tool frontmatter to `README.md` files; labels and ordering belong in `pages/sidebars.ts`
@@ -91,7 +91,7 @@ Telo is a declarative runtime: YAML manifests describe desired state, the kernel
 
 **Scope: everything is on the table** — every transport, protocol and backend domain. Design abstractions for breadth, not the current consumer: between a generic primitive and a use-case shortcut, **default to the generic primitive**, and do not YAGNI on cross-cutting primitives (codecs, streams, schedulers, retry policies, …). Cross-cutting concerns Telo intends to cover: data shape, streaming & I/O, reliability, performance, coordination (execution zones), observability (logging, tracing, metrics, health), security, time & scheduling, configuration, lifecycle, i18n, inputs & boundaries, errors. A concern touching more than one consumer belongs in a shared primitive (kernel built-in or transport-neutral package), not inside one module.
 
-**Topology-driven:** the analyzer and studio never hardcode knowledge of specific kinds; resource-specific behaviour is expressed via `x-telo-*` annotations in `Telo.Definition` schemas and resolved generically.
+**Topology-driven:** the analyzer and the editors never hardcode knowledge of specific kinds; resource-specific behaviour is expressed via `x-telo-*` annotations in `Telo.Definition` schemas and resolved generically.
 
 **Browser compatibility:** `analyzer` runs in the browser without polyfills — no Node built-ins (`fs`, `path`, `url`, `child_process`, …); Node adapters belong in the consumer (kernel, IDE extension, CLI).
 
@@ -116,8 +116,7 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 | `sdk/nodejs/`, `templating/nodejs/`, `cel/nodejs/`, `message-format/nodejs/`, `cli/nodejs/`, `release/nodejs/` | the package's `CLAUDE.md` |
 | `packages/*/` | the package's `CLAUDE.md`, else its `README.md` (the spec) |
 | `ide/vscode/` | `packages/language-host/CLAUDE.md` |
-| `packages/sessions/` | `packages/sessions/CLAUDE.md` |
-| `apps/<name>/` | `apps/<name>/CLAUDE.md` (the agent and studio-server also read sessions') |
+| `apps/hub/` | `apps/hub/CLAUDE.md` |
 | `modules/` | `modules/CLAUDE.md` — controller delivery, integration tests, stdlib notes |
 | `examples/`, `starters/` | `examples/CLAUDE.md` |
 | `.github/`, CI | `.github/CLAUDE.md` |
@@ -133,9 +132,9 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 - `cli/nodejs/` — the `telo` CLI. Every CLI-owned write goes through the `Output` seam, never `console.*`.
 - `release/nodejs/` — `@telorun/release`, the release planner behind `telo release`.
 - `modules/` — the standard library (not every module that exists — discovery goes through the hub).
-- `apps/studio/` (editor), `apps/hub/` (discovery hub + authoring guides), `apps/authoring-agent/`, `apps/control-plane/` (deployments, editor sessions, the authorization server and the share relay) + `apps/agent/` (`telo-agent`: the one agent that runs deployed apps and editor sessions on a machine or cluster; drivers docker, systemd, kubernetes and host) + `apps/studio-server/` (`telo-studio-server`: both as libraries, the agent on its host driver, the whole stack on one computer, loopback only) + `apps/router/` (`telo-router`, the session router behind an edge's wildcard route; version fixed, released with the agent), `packages/runner-protocol` (the protocol Studio speaks to a control plane for sessions), `packages/sessions` (the Rust session model; today the session supervisor: each session's front and the app slot), and `packages/process-containment` (every child of the host driver and of a session front ends with its owner: a Job Object per child on Windows, a process group and a keeper on Linux and macOS).
+- `apps/hub/` (discovery hub + authoring guides), `apps/hub-web/` (the hub's web UI) and `packages/runner-protocol` (the protocol an editor speaks to a control plane for sessions). The hosted platform's programs — Studio, the authoring agent, the control plane, the agent, the router and the studio server — live in the separate `telorun/platform` repository, which pins a telo release as its submodule `telo/`. Their pages (Studio, self-hosting, Kubernetes, machines, environment variables) are in its `docs/`.
 - Editor stack: `packages/ide-support` (features), `packages/language-server` (one telo version's engine), `packages/language-host` (version selection, routing), `packages/editor-protocol` (the contract), `ide/vscode`.
-- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `agent-protocol` and `http-transport` are Rust only. Each README is the spec.
+- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `http-transport` is Rust only. Each README is the spec.
 - `tests/` — integration manifests; `examples/`, `starters/`, `blueprints/` — sample applications.
 - **Rust half** — `kernel/rust`, `cli/rust` (+ `desktop-host`), `analyzer/rust`, `templating/rust`, `cel/rust` (+ `value`), `message-format/rust`, `sdk/rust` (+ `core`, `abi`), `release/rust`. **File layout mirrors the Node packages one-for-one** (kebab-case → snake_case); a Rust file with no Node twin says why in its header. `kernel/rust` is deliberately narrow (see its README). `telorun-abi` exists because the kernel must **not** depend on `telorun-sdk`, whose Cargo-feature backend selection would compile napi into the kernel; the kernel and analyzer depend only on `telorun-sdk-core`, which stays free of features, I/O and a JSON Schema validator.
 
@@ -320,12 +319,12 @@ A published module is one OCI artifact of several layers (`manifest`, `controlle
 
 ## Licensing — MANDATORY
 
-**No MIT package depends on a Sustainable Use package** — dev and peer dependencies and Cargo path dependencies included. MIT is the default and covers what an author installs, links against or sees; Sustainable Use covers what serves the hosted platform (sessions, process containment, agent protocol, control plane, agent, router, studio server, studio, authoring agent). Every top-level directory and every one under `apps/`, `packages/` and `ide/` carries its own `LICENSE`, and the root `LICENSE` opens with the one list of which directory is under which; a new directory joins a list there and gets its `LICENSE` in the same change. `pnpm run check:licenses` enforces both. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
+**Everything in this repository is MIT** — it carries no Sustainable Use directory. The platform's programs (in `telorun/platform`) depend on telo, never the reverse: no MIT package depends on a Sustainable Use one, dev and peer dependencies and Cargo path dependencies included. MIT covers what an author installs, links against or sees. Every top-level directory and every one under `apps/`, `packages/` and `ide/` carries its own `LICENSE`, and the root `LICENSE` opens with the one list of which directory is under which; a new directory joins that list and gets its `LICENSE` in the same change. `pnpm run check:licenses` enforces both. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
 
 ## Keep CLAUDE.md up to date
 
 Sync this file — and the nested `CLAUDE.md` of every package you changed — after any significant architectural change. Package detail belongs in the nested guide; this file keeps only what applies across the repo, and every guide stays minimal.
 
-## Keep the authoring agent in sync — MANDATORY
+## Keep the authoring primer in sync — MANDATORY
 
-`docs/authoring-primer.md` encodes the current Telo surface; the authoring agent's system prompt is that page followed by `apps/authoring-agent/chat/primer.md`. **Any change to Telo's architecture includes a matching `docs/authoring-primer.md` update in the same change**; a change to the agent's own tools or messages updates `chat/primer.md`. A change to the UI, container-testing or library-design surface also updates the matching hub guide in `apps/hub/guides/`.
+`docs/authoring-primer.md` encodes the current Telo surface; the authoring agent in `telorun/platform` stages it as the first half of its system prompt. **Any change to Telo's architecture includes a matching `docs/authoring-primer.md` update in the same change.** A change to the UI, container-testing or library-design surface also updates the matching hub guide in `apps/hub/guides/`.

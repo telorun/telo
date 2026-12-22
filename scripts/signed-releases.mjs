@@ -5,7 +5,7 @@
 // the rows that name it (the rotation in `packages/release-signature/README.md`).
 //
 // Run by Record release on main, after the record of `--tag`: the rows of every release of that
-// tag's line — each `v*` tag and each `apps/control-plane@*` tag whose release commit the tag's
+// tag's line — each `v*` tag whose release commit the tag's
 // release commit holds and main's history does not — read from the `release.dsse.json` and
 // `release-keys.dsse.json` attached to its GitHub release. A release with no signature attached
 // adds no row (one published before signing, or whose signing job has not run yet: the job
@@ -25,14 +25,12 @@ import { ROOT } from "./version-line.mjs";
 const signature = await import(pathToFileURL(join(ROOT, "packages", "release-signature", "nodejs", "dist", "index.js")).href);
 
 export const SIGNED_RELEASES = join(ROOT, "packages", "release-signature", "signed-releases.json");
-const PATTERNS = ["refs/tags/v*", "refs/tags/apps/control-plane@*"];
+const PATTERNS = ["refs/tags/v*"];
 
 /** What a release tag is a release of, or null for a tag no signed release is made under. */
 export function productOf(tag) {
   const telo = /^v(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/.exec(tag);
   if (telo) return { product: "telo", version: telo[1] };
-  const controlPlane = /^apps\/control-plane@(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/.exec(tag);
-  if (controlPlane) return { product: "control-plane", version: controlPlane[1] };
   return null;
 }
 

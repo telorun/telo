@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Which shared pointers a release may move: Docker's `latest`, `<major>` and
-// `<major>.<minor>` tags, Studio pages, the VS Code Marketplace.
+// `<major>.<minor>` tags, the VS Code Marketplace.
 //
 // A pointer moves only forward. The comparison is against the repo's own final
 // tags (`v<major>.<minor>.<patch>`, created by the Publish run before anything
@@ -9,7 +9,7 @@
 // version when no final tag names a higher one in the pointer's scope. Re-running
 // an old publish therefore moves nothing, and a candidate moves no pointer at all.
 //
-// An app image (hub, hub-web, authoring-agent) has a
+// An app image (hub, hub-web) has a
 // version of its own, so its `latest` is judged by that, not by the CLI's: it moves
 // when no release tag (`v*`, `modules-*`, `packages-*`) holds a higher version of
 // the image's own version file. The tags are the repo's record of what published,

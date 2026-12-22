@@ -7,7 +7,7 @@ serves the sitemap and `robots.txt`. A module has a crawlable 200 page, and a
 sitemap entry, the moment the hub has ingested it — nothing is rebuilt or
 deployed.
 
-Same UI idiom as [`apps/studio`](../studio): Radix primitives (`radix-ui`) in
+The UI uses Radix primitives (`radix-ui`) in
 `app/components/ui/*`, `lucide-react` icons, Tailwind v4 tokens in
 `app/globals.css`.
 

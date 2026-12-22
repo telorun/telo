@@ -51,7 +51,6 @@ jobs:
           sarif_file: zizmor.sarif
           category: zizmor
 
-      # cargo-deny, once per Cargo workspace.
       - name: cargo-deny (.)
         if: ${{ !cancelled() }}
         run: |
@@ -65,19 +64,6 @@ jobs:
         with:
           sarif_file: cargo-deny-root.sarif
           category: cargo-deny/.
-      - name: cargo-deny (apps/studio/src-tauri)
-        if: ${{ !cancelled() }}
-        run: |
-          status=0
-          cargo deny --manifest-path apps/studio/src-tauri/Cargo.toml --config deny.toml --format sarif check advisories bans sources > cargo-deny-shell.sarif || status=$?
-          cargo deny --manifest-path apps/studio/src-tauri/Cargo.toml --config deny.toml check advisories bans sources || true
-          exit $status
-      - name: Upload cargo-deny (apps/studio/src-tauri) SARIF
-        if: ${{ !cancelled() && hashFiles('cargo-deny-shell.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: cargo-deny-shell.sarif
-          category: cargo-deny/apps/studio/src-tauri
 
       # OSV-Scanner over the whole tree, uploaded under one category so no alert of main reads as
       # fixed on a pull request. Push and schedule fail on any unsuppressed advisory; a pull
@@ -94,7 +80,6 @@ jobs:
             --config=osv-scanner.toml
             --lockfile=pnpm-lock.yaml
             --lockfile=Cargo.lock
-            --lockfile=apps/studio/src-tauri/Cargo.lock
       - name: Upload OSV-Scanner SARIF
         if: ${{ !cancelled() && hashFiles('osv-scanner.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
@@ -127,7 +112,6 @@ jobs:
             --config=.osv-scanner-pr.toml
             --lockfile=pnpm-lock.yaml
             --lockfile=Cargo.lock
-            --lockfile=apps/studio/src-tauri/Cargo.lock
       - name: Check out this pull request
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: git checkout -f --detach "$GITHUB_SHA"
@@ -142,7 +126,6 @@ jobs:
             --config=.osv-scanner-pr.toml
             --lockfile=pnpm-lock.yaml
             --lockfile=Cargo.lock
-            --lockfile=apps/studio/src-tauri/Cargo.lock
       # A scan exits non-zero both on findings and when it cannot scan; only the second writes no results.
       - name: Check that both scans completed
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
