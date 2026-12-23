@@ -1,6 +1,6 @@
 {
   "name": "@telorun/playwright-local-build",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "description": "Build-only package for the playwright-local module: type-checks its sources and runs its unit tests. Never published; playwright-core is staged by the module's sources: and only its types are used here.",

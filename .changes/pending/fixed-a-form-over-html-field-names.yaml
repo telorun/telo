@@ -1,4 +1,0 @@
-units:
-  modules/html: Fixed
-body: A form over Html.Field names its boxes in plain words (Selector, Read as, Every
-  match, May be missing) and each hint says what to type.

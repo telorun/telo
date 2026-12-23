@@ -1,5 +1,0 @@
-units:
-  apps/hub: Fixed
-body: search_resources lists a kind that extends only a built-in role such as
-  Telo.Operation as a hit of its own with its module and version, and no longer repeats
-  the role as its extends.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.149.0 - 2026-12-23
+### Added
+* Breaking: `ManifestCacheSource` (an ordered list), `manifestCacheUrl` and `moduleManifestCacheUrl` require the cache base as an argument; pass it in place of the removed `MANIFEST_CACHE_BASE_URL`.
+### Fixed
+* The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * The editor features read kind roles, answer inherited kind schemas, carry display on templated roots and colour a form field's CEL.

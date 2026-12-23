@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-23
+### Added
+* The hub client has discover(), reading the hub's /.well-known/telo-hub document and returning its validated manifestCaches, or refusing a hub that does not serve one or a malformed document.
+
 ## 0.11.0 - 2026-12-21
 ### Added
 * The host offers engines of editor protocol generation 3, beside those of generations 1 and 2.

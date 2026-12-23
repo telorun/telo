@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6 - 2026-12-23
+### Fixed
+* The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.
+
 ## 0.4.5 - 2026-12-13
 ### Fixed
 * The test-only serde_json pin moves to 1.0.157; nothing the crate ships changes.

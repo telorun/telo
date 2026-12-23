@@ -1,5 +1,0 @@
-units:
-  modules/playwright-ai: Added
-body: "New module `playwright-ai`: hand an `Ai.Agent` a real browser with the exported
-  `tools` over a `Playwright.Host`, and code execution behind approval with
-  `unsafeTools`."

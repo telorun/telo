@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 - 2026-12-23
+### Added
+* A site's `render: { renderer, urls? }` loads matching pages with a renderer such as a browser.
+  - A saved site names a renderer by a key of the crawler's `renderers`.
+  - A render that ends at another URL is a redirect; `baseUrl` carries an address a script changed.
+  - A failed render asks the client once: a download is recorded as a file, otherwise `ERR_CRAWL_RENDER_FAILED`.
+### Fixed
+* Forms and tables built on the crawl site and proposal shapes name every field and column in plain words, and each field's hint says what to type.
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * Crawl.Crawler is no longer a task: it is a wiring provider, and a site is stored and run through new kinds.

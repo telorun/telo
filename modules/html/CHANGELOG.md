@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1 - 2026-12-23
+### Fixed
+* A form over Html.Field names its boxes in plain words (Selector, Read as, Every match, May be missing) and each hint says what to type.
+### Security
+* Html.MainContent bundles domutils 4.1.2 instead of 4.0.2, past the denial-of-service advisories fixed in 4.1.0; the module never ran the affected functions.
+
 ## 0.5.0 - 2026-12-21
 ### Added
 * Html.Field is a shape a contract can take for a field map, ERR_HTML_FIELD_MISSING, ERR_HTML_FIELD_CONVERSION and ERR_HTML_NOT_SERIALIZABLE name a failing field by path in data.field, and @telorun/html runs an extraction from another module.
