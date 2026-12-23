@@ -7,7 +7,7 @@ export interface NestedModuleOrigin {
   /** The artifact's root module, as this load reached it. */
   root: LoadedModule;
   /** The ref the root was requested by, pin removed: the parent as written
-   *  (`oci://ghcr.io/telorun/authoring-agent@0.29.3`), never its digest. */
+   *  (`oci://ghcr.io/acme/shop@0.29.3`), never its digest. */
   parent: string;
   /** The nested module's path inside the artifact. */
   path: string;

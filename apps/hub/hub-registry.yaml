@@ -62,7 +62,7 @@ variables:
     items: { type: string }
     minItems: 1
     default: [telo]
-  ingestRev: { type: integer, default: 9 }
+  ingestRev: { type: integer, default: 15 }
   # The hub's own version, which keys a recorded failure beside `ingestRev`.
   hubVersion: { type: string, default: "" }
   # The one ref a `Telo.Builtins` root may be registered at — the built-in

@@ -29,6 +29,7 @@ Thumbs.db
 .codex
 .claude/*.lock
 .claude/loops
+/DEFECTS.md
 
 # NodeJS
 node_modules/
@@ -122,6 +123,7 @@ go/*/vendor/
 
 # Rust
 target/
+!kernel/nodejs/src/controllers/target/
 rust/target/
 rust/*/target/
 rust/*.rs.bk

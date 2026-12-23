@@ -22,11 +22,11 @@ import { writeOriginDigests } from "../src/manifest-sources/origin-digests.js";
  * the first bundled controller.
  */
 
-const REF = "oci://ghcr.io/telorun/console@0.9.0";
+const REF = "oci://ghcr.io/acme/widgets@0.9.0";
 const DIGEST = `sha256:${"ef".repeat(32)}`;
-const REF_PATH = path.join("oci", "ghcr.io", "telorun", "console", DIGEST.replace(":", "-"));
+const REF_PATH = path.join("oci", "ghcr.io", "acme", "widgets", DIGEST.replace(":", "-"));
 /** Where the module's layer trees live: named by the tag as written. */
-const HOME_PATH = path.join("oci", "ghcr.io", "telorun", "console", "0.9.0");
+const HOME_PATH = path.join("oci", "ghcr.io", "acme", "widgets", "0.9.0");
 
 let root: string;
 let entryDir: string;
@@ -46,7 +46,7 @@ async function seed(manifestsRoot: string): Promise<string> {
   const dir = path.join(manifestsRoot, REF_PATH);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, "telo.yaml"), "kind: Telo.Library\n");
-  await writeOriginDigests(manifestsRoot, new Map([["oci://ghcr.io/telorun/console@0.9.0", DIGEST]]));
+  await writeOriginDigests(manifestsRoot, new Map([["oci://ghcr.io/acme/widgets@0.9.0", DIGEST]]));
   return dir;
 }
 

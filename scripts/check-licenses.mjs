@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 /**
- * The license boundary check.
+ * The license check.
  *
- * The root `LICENSE` lists every directory; each listed directory carries
- * its own `LICENSE`, and everything else is MIT. A declaration nothing checks
- * drifts the first time a package gains a different one. Fails when:
+ * Everything is MIT: the root `LICENSE` is the MIT text, and what ships carries
+ * a copy of it. Fails when:
  *
- * - a top-level directory, or one under `apps/`, `packages/` or `ide/`, is not
- *   in the root `LICENSE`, or a listed one is gone;
- * - a listed directory has no `LICENSE`, or its text is not the MIT text at the
- *   end of the root `LICENSE`;
+ * - a `LICENSE` holding the root's copyright line is not the root's text;
+ * - a published npm package ships no `LICENSE`: none beside its `package.json`
+ *   and none its `prepack` copies in from an existing file;
  * - a package or crate declares anything but MIT, or no license;
  * - a module root has no `LICENSE`, or its module doc does not declare
  *   `license: MIT`.
  *
+ * Any other `LICENSE` is a third-party component's own text and is left alone.
  * A module root is a `telo.yaml` beneath a manifest directory, outside `tests/`,
  * `__fixtures__/` and `example/`: an artifact is cut from that directory, so the
  * text has to sit inside it. Test, fixture and example manifests declare nothing.
@@ -26,10 +25,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Directories whose children, not themselves, carry a license. */
-const CONTAINERS = ["apps", "packages", "ide"];
-
-/** The MIT directories whose `telo.yaml` files are module roots. */
+/** The directories whose `telo.yaml` files are module roots. */
 const MANIFEST_DIRECTORIES = ["modules", "blueprints", "apps/hub"];
 
 const NOT_A_MODULE_ROOT = /(^|\/)(tests|__fixtures__|example)\//;
@@ -46,58 +42,21 @@ const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--excl
 const read = (file) => readFileSync(join(repoRoot, file), "utf8");
 const failures = [];
 
-// The root map: the header lists directories, the MIT text follows the rule.
-const rootLicense = read("LICENSE");
-const separator = rootLicense.indexOf("\n---\n");
-if (separator < 0) {
-  console.error("✗ LICENSE has no '---' line between the directory map and the MIT text.");
+const mitText = read("LICENSE");
+const copyright = mitText.split("\n").find((line) => line.startsWith("Copyright"));
+if (!mitText.startsWith("MIT License\n") || copyright === undefined) {
+  console.error("✗ LICENSE is not the MIT text with a Copyright line.");
   process.exit(1);
 }
-const mitText = rootLicense.slice(separator + "\n---\n".length).replace(/^\n+/, "");
-const listed = (heading) => {
-  const lines = rootLicense.slice(0, separator).split("\n");
-  const start = lines.findIndex((line) => line.startsWith(heading));
-  if (start < 0) {
-    console.error(`✗ LICENSE has no paragraph starting "${heading}".`);
-    process.exit(1);
-  }
-  const dirs = [];
-  let i = start + 1;
-  while (i < lines.length && !lines[i].startsWith("    ")) i++;
-  for (; i < lines.length && lines[i].startsWith("    "); i++) {
-    for (const token of lines[i].trim().split(/\s+/)) dirs.push(token.replace(/\/$/, ""));
-  }
-  return dirs;
-};
-const mitDirectories = listed("MIT License");
+
+// Every copy of our license is the root's text.
+const licenses = tracked.filter((file) => posix.basename(file) === "LICENSE" && file !== "LICENSE");
+for (const file of licenses) {
+  const text = read(file);
+  if (text.includes(copyright) && text !== mitText) failures.push(`${file} is not the text of the root LICENSE.`);
+}
 
 const beneath = (file, directories) => directories.some((dir) => file.startsWith(`${dir}/`));
-
-// Every directory is listed.
-const actual = new Set();
-for (const file of tracked) {
-  const [top, child] = file.split("/");
-  if (child === undefined || top.startsWith(".")) continue;
-  if (!CONTAINERS.includes(top)) actual.add(top);
-  else if (file.split("/").length > 2) actual.add(`${top}/${child}`);
-}
-for (const dir of actual) {
-  if (!mitDirectories.includes(dir)) failures.push(`${dir}/ is not in the root LICENSE; add it to the MIT list.`);
-}
-for (const dir of mitDirectories) {
-  if (!actual.has(dir)) failures.push(`${dir}/ is listed in the root LICENSE but does not exist.`);
-}
-
-// Each listed directory carries the exact text of its license.
-const licenseOf = (dir) => {
-  const file = posix.join(dir, "LICENSE");
-  return existsSync(join(repoRoot, file)) ? read(file) : undefined;
-};
-for (const dir of mitDirectories) {
-  const text = licenseOf(dir);
-  if (text === undefined) failures.push(`${dir}/ is an MIT directory with no LICENSE of its own.`);
-  else if (text !== mitText) failures.push(`${dir}/LICENSE is not the MIT text at the end of the root LICENSE.`);
-}
 
 // npm packages.
 const packages = new Map();
@@ -109,6 +68,18 @@ for (const file of tracked) {
 for (const { file, pkg } of packages.values()) {
   if (pkg.license !== "MIT") {
     failures.push(`${file} declares ${JSON.stringify(pkg.license)}; it must declare "MIT".`);
+  }
+  if (pkg.private === true) continue;
+  const dir = posix.dirname(file);
+  if (existsSync(join(repoRoot, dir, "LICENSE"))) continue;
+  const copied = [...(pkg.scripts?.prepack ?? "").matchAll(/\bcp (\S*LICENSE) \S/g)].map((m) => m[1]);
+  if (copied.length === 0) {
+    failures.push(`${file} is published with no LICENSE; add one beside it or copy one in its prepack.`);
+  }
+  for (const source of copied) {
+    if (!existsSync(join(repoRoot, dir, source))) {
+      failures.push(`${file} copies ${source} in its prepack, which does not exist.`);
+    }
   }
 }
 
@@ -146,5 +117,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `licenses ok — ${packages.size} packages, ${crates.length} crates, ${mitDirectories.length} directories.`,
+  `licenses ok — ${packages.size} packages, ${crates.length} crates, ${licenses.length + 1} license files.`,
 );

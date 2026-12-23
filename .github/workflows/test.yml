@@ -137,8 +137,8 @@ jobs:
       - name: Check the controller protocol
         run: pnpm run check:controller-protocol
 
-      # Every directory is listed in the root LICENSE with its own text, and every
-      # package, crate and module root declares MIT.
+      # Every published package and module root ships the root LICENSE text, and
+      # every package, crate and module root declares MIT.
       - name: Check the license boundary
         run: pnpm run check:licenses
 

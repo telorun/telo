@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata:
+  name: MisplacedExpectMember
+  version: 1.0.0
+  description: Places an expectation beside `expect` instead of inside it.
+imports: { Assert: ../../.. }
+targets:
+  - !ref check
+---
+kind: Assert.Manifest
+metadata: { name: check }
+source: ./misplaced-expect-member.yaml
+expect: {}
+stdout: "never read\n"

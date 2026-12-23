@@ -139,7 +139,7 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       return { declaration, module: declaration ? moduleOf(declaration) : undefined };
     },
     readDeclaration: namedShapeReading(listRequests(manifests)),
-    emitted: (value, _instance, forward, self) =>
+    emitted: (value, instance, forward, self) =>
       forward ? forwardMarker(forward) : self ? selfForwardMarker(value, self) : value,
     decidedValue: (holder, source) => inputs.decidedValue(holder, source),
     ...(inputs.lift ? { lift: inputs.lift } : {}),

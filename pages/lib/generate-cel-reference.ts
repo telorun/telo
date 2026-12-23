@@ -1,12 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import {
-  buildCelEnvironment,
-  celBuiltinFunctions,
-  celFunctionCatalog,
-  type CelFunctionInfo,
-} from "@telorun/templating";
+import { buildCelEnvironment, celBuiltinFunctions, celFunctionCatalog } from "@telorun/templating";
+
+type CelFunctionInfo = ReturnType<typeof celFunctionCatalog>[number];
 
 const CATEGORY_LABELS: Record<string, string> = {
   conversion: "Conversion",
