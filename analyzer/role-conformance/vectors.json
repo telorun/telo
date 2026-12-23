@@ -4,12 +4,14 @@
       "name": "Telo.Callable",
       "entryPoint": "call",
       "observedState": "none",
+      "acquiresAtInit": false,
       "dispatchTargets": {}
     },
     {
       "name": "Telo.Component",
       "entryPoint": "invoke",
       "observedState": "dispatch",
+      "acquiresAtInit": false,
       "dispatchTargets": {
         "invoke": [
           "Telo.Component",
@@ -21,6 +23,7 @@
       "name": "Telo.Mount",
       "entryPoint": "mount",
       "observedState": "none",
+      "acquiresAtInit": false,
       "dispatchTargets": {
         "mount": [
           "Telo.Mount"
@@ -31,6 +34,7 @@
       "name": "Telo.Operation",
       "entryPoint": "invoke",
       "observedState": "dispatch",
+      "acquiresAtInit": false,
       "dispatchTargets": {
         "invoke": [
           "Telo.Operation"
@@ -41,6 +45,7 @@
       "name": "Telo.Provider",
       "entryPoint": "provide",
       "observedState": "init",
+      "acquiresAtInit": true,
       "dispatchTargets": {
         "provide": [
           "Telo.Operation",
@@ -52,6 +57,7 @@
       "name": "Telo.Service",
       "entryPoint": "start",
       "observedState": "dispatch",
+      "acquiresAtInit": false,
       "dispatchTargets": {
         "run": [
           "Telo.Service",
@@ -67,12 +73,14 @@
       "name": "Telo.Sink",
       "entryPoint": "write",
       "observedState": "none",
+      "acquiresAtInit": false,
       "dispatchTargets": {}
     },
     {
       "name": "Telo.Task",
       "entryPoint": "run",
       "observedState": "dispatch",
+      "acquiresAtInit": false,
       "dispatchTargets": {
         "run": [
           "Telo.Service",
@@ -88,12 +96,14 @@
       "name": "Telo.Template",
       "entryPoint": "none",
       "observedState": "none",
+      "acquiresAtInit": false,
       "dispatchTargets": {}
     },
     {
       "name": "Telo.Type",
       "entryPoint": "none",
       "observedState": "none",
+      "acquiresAtInit": false,
       "dispatchTargets": {}
     }
   ],

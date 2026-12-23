@@ -184,30 +184,11 @@ The creation order comes from the analyzer's dependency graph (`prepare()` → `
 
 ### 5.5 Child Context Initialization
 
-The `ResourceContext` interface (implemented by `ResourceContextImpl`) provides methods for controllers that spawn child contexts:
+A controller that needs resources of its own opens a child context with `ctx.spawnChildContext()`: attached to the context that owns the controller's resource, reading its scope, with the same factory. What the controller registers there with `registerManifest()` is created by the child's own `initializeResources()`, by the same loop (§5.4), and unwound by its `teardownResources()`, which the controller calls or, where it does not, the owner's teardown does.
 
-```typescript
-/**
- * Create a child EvaluationContext attached to the current module context.
- * The child inherits the module's createInstance factory.
- */
-spawnChildContext(): EvaluationContext {
-  const child = new EvaluationContext(
-    this.moduleContext.context,
-    this.moduleContext.createInstance,   // ← inherited
-    this.moduleContext.secretValues,
-  );
-  return this.moduleContext.spawnChild(child);
-}
+A child context records the resource that opened it. Everything created in it stands only while that resource does, and what its resources read or start is held against that resource: when a reconcile replaces something they read, it replaces the resource, which opens the child again ([lifecycle](./resource-lifecycle.md) §2.2). A child opened from another context — a child's own `spawnChildContext()`, or `ctx.moduleContext`'s — belongs to the resource being created or served at that moment, else to whatever the context it was opened from belongs to. Where that is the module itself, it is held against the module's document: an edit to what the child read replaces the library's import, and in the application restarts it.
 
-/**
- * Initialize pending resources on a child context.
- * Uses the inherited createInstance factory.
- */
-async initializeChildContext(ctx: EvaluationContext): Promise<void> {
-  await this.kernel.initializeContext(ctx);  // → ctx.initializeResources()
-}
-```
+`ctx.withManifests(manifests, body)` is the two around one call: it creates `manifests` in a child context, runs `body` and unwinds them.
 
 ### 5.6 Design Benefits
 

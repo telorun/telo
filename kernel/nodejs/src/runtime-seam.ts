@@ -9,6 +9,7 @@ import {
   type RuntimeSeam,
   type TraceCarrier,
 } from "@telorun/sdk";
+import type { ChildHolder } from "./child-applications.js";
 import type { ChildRuntime } from "./child-runtime.js";
 import type { Kernel } from "./kernel.js";
 
@@ -36,19 +37,23 @@ export class KernelRuntimeSeam implements RuntimeSeam {
     },
     /** The span the asking resource is in when it asks, which the child's boot run continues. */
     private readonly traceCarrier?: () => TraceCarrier | undefined,
+    /** The resource asking, where its kind runs a child application a reconcile
+     *  reaches (`child-applications.ts`). */
+    private readonly holder?: () => ChildHolder | undefined,
   ) {}
 
   async run(source: string, options?: RuntimeRunOptions): Promise<RuntimeRun> {
     const runtime = this.runtimeFor(options?.isolation, "run");
     const traceParent = options?.traceParent ?? this.traceCarrier?.();
-    const run = await runtime.run(source, options, {
+    const child = await runtime.run(source, options, {
       ...(this.caller !== undefined ? { caller: this.caller } : {}),
       ...(this.child ? { child: this.child } : {}),
       ...(traceParent ? { traceParent } : {}),
     });
-    // A kernel's teardown ends the children it started that are still running.
-    this.kernel.adoptChildRun(run);
-    return run;
+    // A kernel's teardown ends the children it started that are still running,
+    // and a reconcile reaches each through the resource that runs it.
+    this.kernel.adoptChildRun(child, source, this.holder?.());
+    return child.run;
   }
 
   async check(source: string, options?: RuntimeCheckOptions): Promise<RuntimeCheckResult> {

@@ -1,0 +1,4 @@
+units:
+  modules/mcp-client: Fixed
+body: An MCP client whose session provider a template forwards into the slot reports
+  that provider's name in its snapshot, so reloads under `telo run --watch` keep it.

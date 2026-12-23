@@ -1,0 +1,34 @@
+{
+  "name": "Runtime.DiscardReconcile",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Drop what Runtime.PrepareReconcile prepared and keep what runs. Sent only by a kernel to a child application it started over the runtime-seam link (kernel/specs/runtime-seam.md); a controller never sends it.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "run": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "run"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Every replacement is unwound; also when nothing was held.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

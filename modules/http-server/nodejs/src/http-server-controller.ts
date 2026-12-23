@@ -245,6 +245,8 @@ class HttpServer implements ResourceInstance {
   /** Fastify's `close()` is the inverse of everything registered on the
    *  instance, so two effects name it; running it twice is a no-op. */
   private closed = false;
+  /** Present only on a server built under a watch generation. */
+  private liveReload: LiveReload | undefined;
   private readonly app: FastifyInstance;
   private readonly listener: ConnectionListener;
   private readonly address: string;
@@ -1109,7 +1111,10 @@ class HttpServer implements ResourceInstance {
     this.app.addHook("onRequest", async (request) => this.malformedTargets.restore(request.raw));
     this.installRequestSpan();
     // Before every mount and access check; present only under a watch generation.
-    if (this.ctx.watchGeneration !== undefined) new LiveReload(this.ctx.watchGeneration).install(this.app);
+    if (this.ctx.watchGeneration !== undefined) {
+      this.liveReload = new LiveReload(this.ctx.watchGeneration);
+      this.liveReload.install(this.app);
+    }
     this.installUnknownHostRefusal();
     this.installUnreadBodyClose();
     this.installBufferedPayload();
@@ -1685,6 +1690,19 @@ class HttpServer implements ResourceInstance {
         result: undefined,
         inverse: this.ctx.acquireHold(`http server ${this.resource.metadata.name}`),
       }))
+      .effect("announce watch generations", async () => {
+        const liveReload = this.liveReload;
+        // A kernel older than ctx.onWatchGenerationChanged never moves a generation.
+        const subscribe = this.ctx.onWatchGenerationChanged;
+        const unsubscribe =
+          liveReload && typeof subscribe === "function"
+            ? subscribe.call(this.ctx, (generation) => liveReload.announce(generation))
+            : () => {};
+        // A cycle may have moved the generation between building this server and subscribing.
+        const generation = this.ctx.watchGeneration;
+        if (liveReload && generation !== undefined && generation !== liveReload.current) liveReload.announce(generation);
+        return { result: undefined, inverse: unsubscribe };
+      })
       .effect("listening socket", async () => {
         await this.app.ready();
         await this.listener.listen();

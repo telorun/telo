@@ -73,6 +73,9 @@ export async function resolveModuleFileUri(
   relative: string,
   source: string,
   lookup: ModuleFileLookup,
+  /** Told of a file on disk an edit may change, with the host's time just before
+   *  it is read. */
+  embedded?: (uri: string, readAt: number) => void,
 ): Promise<string> {
   // An absolute URI names its own location; a bare absolute path is already
   // resolved and must not be rebased onto the module directory.
@@ -112,6 +115,7 @@ export async function resolveModuleFileUri(
   const uri = new URL(relative, base).href;
   const module = lookup.getDeclaringModule(source);
   if (module) await assertStagedFilesAt(uri, module, lookup);
+  embedded?.(uri, Date.now());
   return uri;
 }
 

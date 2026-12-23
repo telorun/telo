@@ -48,19 +48,41 @@ function headerValue(value: unknown): string | undefined {
  * Exists only for a server built under `ctx.watchGeneration`.
  */
 export class LiveReload {
-  private readonly tag: string;
-  private readonly tagBytes: number;
+  private tag = "";
+  /** The tag each request met on arrival: a page is stamped with the generation of the handler that rendered it. */
+  private readonly tags = new WeakMap<FastifyRequest, string>();
   private readonly open = new Set<{ response: ServerResponse; keepalive: NodeJS.Timeout }>();
 
-  constructor(private readonly generation: string) {
+  constructor(private generation: string) {
+    this.setGeneration(generation);
+  }
+
+  private setGeneration(generation: string): void {
+    this.generation = generation;
     this.tag = `<script src="${LIVE_RELOAD_CLIENT_PATH}" data-generation="${generation.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" async></script>`;
-    this.tagBytes = Buffer.byteLength(this.tag);
+  }
+
+  /** The generation pages rendered from now on carry. */
+  get current(): string {
+    return this.generation;
+  }
+
+  private tagOf(request: FastifyRequest): string {
+    return this.tags.get(request) ?? this.tag;
+  }
+
+  /** Pages rendered from now on carry `generation`, and every open stream hears it as a new `hello`. */
+  announce(generation: string): void {
+    this.setGeneration(generation);
+    const hello = `event: hello\ndata: ${JSON.stringify({ generation })}\n\n`;
+    for (const entry of this.open) entry.response.write(hello);
   }
 
   /** Answers the two paths before any route, mount or access check, and ends open streams at close. */
   install(app: FastifyInstance): void {
     (app as unknown as { decorate(name: string, value: unknown): void }).decorate("teloLiveReload", this);
     app.addHook("onRequest", async (request, reply) => {
+      this.tags.set(request, this.tag);
       const path = pathOf(request.url);
       if (path !== LIVE_RELOAD_EVENTS_PATH && path !== LIVE_RELOAD_CLIENT_PATH) return;
       if (request.method !== "GET") {
@@ -118,10 +140,10 @@ export class LiveReload {
   }
 
   /** Rewrites the headers an appended tag invalidates. */
-  private rewriteHeaders(reply: FastifyReply): void {
+  private rewriteHeaders(reply: FastifyReply, tag: string): void {
     const length = headerValue(reply.getHeader("content-length"));
     if (length !== undefined && /^\d+$/.test(length)) {
-      reply.header("Content-Length", String(Number(length) + this.tagBytes));
+      reply.header("Content-Length", String(Number(length) + Buffer.byteLength(tag)));
     }
     reply.removeHeader("etag");
     reply.removeHeader("last-modified");
@@ -130,20 +152,21 @@ export class LiveReload {
 
   /** `onSend`: appends the tag to a buffered or file-streamed body. */
   onSend(request: FastifyRequest, reply: FastifyReply, payload: unknown): unknown {
+    const tag = this.tagOf(request);
     if (typeof payload === "string") {
       if (!this.injects(request, reply)) return payload;
-      this.rewriteHeaders(reply);
-      return payload + this.tag;
+      this.rewriteHeaders(reply, tag);
+      return payload + tag;
     }
     if (payload instanceof Uint8Array) {
       if (!this.injects(request, reply)) return payload;
-      this.rewriteHeaders(reply);
-      return Buffer.concat([payload, Buffer.from(this.tag)]);
+      this.rewriteHeaders(reply, tag);
+      return Buffer.concat([payload, Buffer.from(tag)]);
     }
     if (payload instanceof Readable) {
       if (!this.injects(request, reply)) return payload;
-      this.rewriteHeaders(reply);
-      return this.appended(payload);
+      this.rewriteHeaders(reply, tag);
+      return this.appended(payload, tag);
     }
     return payload;
   }
@@ -156,17 +179,18 @@ export class LiveReload {
     source: AsyncIterable<T>,
   ): AsyncIterable<T | string> {
     if (!this.injects(request, reply, status)) return source;
-    this.rewriteHeaders(reply);
-    return this.followedByTag(source);
+    const tag = this.tagOf(request);
+    this.rewriteHeaders(reply, tag);
+    return this.followedByTag(source, tag);
   }
 
-  private appended(source: Readable): Readable {
-    return Readable.from(this.followedByTag(source), { objectMode: false });
+  private appended(source: Readable, tag: string): Readable {
+    return Readable.from(this.followedByTag(source, tag), { objectMode: false });
   }
 
-  private async *followedByTag<T>(source: AsyncIterable<T>): AsyncGenerator<T | string> {
+  private async *followedByTag<T>(source: AsyncIterable<T>, tag: string): AsyncGenerator<T | string> {
     for await (const chunk of source) yield chunk;
-    yield this.tag;
+    yield tag;
   }
 }
 

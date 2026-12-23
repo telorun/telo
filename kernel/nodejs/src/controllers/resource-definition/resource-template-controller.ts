@@ -60,7 +60,9 @@ import {
   type RefPositionHost,
 } from "../../refuse-computed-ref-slots.js";
 import { declarationOfInstance } from "../../instance-declaration.js";
+import type { EvaluationContext as KernelEvaluationContext } from "../../evaluation-context.js";
 import type { ModuleContext } from "../../module-context.js";
+import type { ResourceContextImpl } from "../../resource-context.js";
 import { declaringContextOf } from "./declaring-context.js";
 import { forwardedValue } from "../../reference-crossing.js";
 import {
@@ -247,9 +249,6 @@ export function createTemplateController(definition: {
  *  compiling, and absent reads as "no positions", which is what a context that
  *  cannot enumerate them already meant. */
 refPositions: RefPositionHost & TemplateHost): ControllerInstance {
-  // The definition's own host lookup; an instance reads through the view of the
-  // module declaring its kind (below).
-  const hostShapes = refPositions.shapeLookup;
   // Whether an instance starts anything is known from the definition; WHAT it
   // starts is decided per instance, after its body is expanded.
   const hasTargets = Array.isArray(definition.targets) && definition.targets.length > 0;
@@ -264,14 +263,18 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       const authorSchema = refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.schema;
       const definingContext = declaringContextOf(resource, ctx, definition);
       // A body entry's kind is read through the lookup `telo check` reads it
-      // with, for the configuration of the module that declares the template.
-      const view = definingContext.analysisView;
-      const shapes = view?.shapeLookup ?? hostShapes;
-      const selfScalars = declaredViewPaths(authorSchema, shapes);
+      // with, for the configuration of the module that declares the template —
+      // asked for each time, so the instance keeps no load it outlives.
+      const view = () => definingContext.analysisView;
+      const shapes = (): NamedShapeLookup => (view() ?? refPositions).shapeLookup;
+      const selfScalars = declaredViewPaths(authorSchema, shapes());
       // An `if` is judged by the node validator holding the named shapes this
       // module's configuration reads, applying no default.
       const defaults = authorSchema
-        ? schemaDefaults(authorSchema, { external: shapes, decide: schemaIfJudgement(shapeNodeValidator(shapes)) })
+        ? schemaDefaults(authorSchema, {
+            external: (id) => shapes()(id),
+            decide: (part, value, keys) => schemaIfJudgement(shapeNodeValidator(shapes()))(part, value, keys),
+          })
         : undefined;
       // `self` is read lazily: Phase 5 injection mutates `resource`'s ref slots
       // (e.g. `connection: !ref Db` → the live instance) AFTER create() but before
@@ -336,6 +339,8 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       // kind from colliding by name and lets a debug consumer nest them under
       // their parent. `ctx.ownerPrefix` makes the id robust when templates nest.
       const childContext = definingContext.spawnChildContext();
+      // Its entries are part of this instance in what they read and start too.
+      (childContext as KernelEvaluationContext).opener = (ctx as ResourceContextImpl).holder;
       childContext.owner = {
         kind: resource.kind,
         name: resource.metadata.name,
@@ -653,12 +658,12 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         const reading: NestedKindReading = {
           schema,
           sites: mergeCelEvalSites(
-              celEvalSites(schema, shapes),
+              celEvalSites(schema, shapes()),
               celEvalSites(
                 (role ? resolveDef(role)?.schema : undefined) as
                   | Record<string, any>
                   | undefined,
-                shapes,
+                shapes(),
               ),
               implicitEvalSites(def),
             ),
@@ -708,7 +713,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
                 refuseComputedRefSlots(
                   `Template '${resource.kind}/${resource.metadata.name}': the ` +
                     `${entry?.kind} entry '${entry?.metadata?.name}'`,
-                  (view ?? refPositions).referencePositionsOf(entry as ResourceManifest),
+                  (view() ?? refPositions).referencePositionsOf(entry as ResourceManifest),
                   { forwardable: true },
                 );
                 const nested = nestedKindReading(template?.kind);

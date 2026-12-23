@@ -15,10 +15,10 @@ When the need's two variables (`TELO_NEED_<NEED>__ENDPOINT`, `__TOKEN`, or the n
 
 ## Under `telo run --watch`
 
-`telo run --watch` keeps one host for the whole session, so the windows and tray icons stay up across edits while the application restarts behind them:
+`telo run --watch` keeps one host for the whole session, so the windows and tray icons stay up across edits, whether an edit replaces only what it changed or starts the application again:
 
 - A window the next generation declares again is **adopted**: it keeps its place, size and maximized state, and its page reloads through the application's live reload (`Http.Server`). Only what the edit changed is applied — a new `title`, `size`, `minSize`, `resizable` or `onClose` is set on the live window, a changed `visible` shows or hides it, a changed `path` loads the new page. A tray icon's icon, tooltip and menu are replaced in place, and its menu items run the new generation's actions.
-- A window or tray icon the next generation no longer declares closes once that generation has started.
+- A window or tray icon the edited application no longer declares closes once the edit is applied.
 - An edit the application refuses (a manifest that does not load, a boot failure) is shown in the startup window, and the windows stay as they were; the next good edit closes it. Closing it never ends the session.
 - Changing the need's own parameters (`identifier`, `productName`, `icon`, `port`, `showInDock`, `callbackPaths`, `splashScreen`) restarts the host: the windows close and the application starts as on a fresh launch. Removing the need ends the hosting and the session goes on as a plain watch.
 - The session ends on `Desktop.Quit`, when the OS quits the application, or when the user closes the last visible window with no tray icon open — with the exit status of a run without `--watch`.

@@ -1,5 +1,6 @@
 import { RuntimeError, type ResourceInstance } from "@telorun/sdk";
 import type { EntryPoint } from "@telorun/analyzer";
+import { liveInstance } from "./live-instance.js";
 
 /**
  * The role each kernel-created instance's kind reaches and the entry point it is
@@ -31,13 +32,25 @@ export function bindEntryPoint(instance: ResourceInstance, entryPoint: EntryPoin
 /** The entry point `instance` is entered through; undefined for an instance no
  *  kernel created. */
 export function entryPointOfInstance(instance: object): EntryPoint | undefined {
-  return ENTRY_POINTS.get(instance)?.entryPoint;
+  return ENTRY_POINTS.get(liveInstance(instance))?.entryPoint;
+}
+
+/** Every method some role is entered through. */
+export const ENTRY_POINT_METHODS: ReadonlySet<PropertyKey> = new Set(
+  Object.values(ENTRY_METHODS).filter((method) => method !== undefined),
+);
+
+/** The method `instance` is entered through; undefined for a kind the kernel
+ *  never enters. */
+export function entryMethodOf(instance: object): string | undefined {
+  const entryPoint = entryPointOfInstance(instance);
+  return entryPoint && ENTRY_METHODS[entryPoint];
 }
 
 /** The role `instance`'s kind reaches; undefined for an instance no kernel
  *  created. */
 export function roleOfInstance(instance: object): string | undefined {
-  return ENTRY_POINTS.get(instance)?.role;
+  return ENTRY_POINTS.get(liveInstance(instance))?.role;
 }
 
 /**

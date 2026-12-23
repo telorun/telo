@@ -1,4 +1,4 @@
-import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
+import { getRefIdentity, RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
 import { labelsOf, quotedText, sameWritten, type ValueLabel } from "./spec-texts.js";
 import type { Provided, SpecNode } from "./composite.js";
 import { sourceAt } from "./collection-source.js";
@@ -40,7 +40,7 @@ type ListedEntry = FieldConfig | unknown;
 
 /** Whether a `fields` entry is a property and operator rather than a filter kind. */
 const isPlainEntry = (entry: ListedEntry): entry is FieldConfig =>
-  typeof (entry as FieldConfig | null)?.operator === "string";
+  typeof entry === "object" && entry !== null && !getRefIdentity(entry) && typeof (entry as FieldConfig).operator === "string";
 
 interface PresetConfig {
   label: TextRecord;

@@ -73,6 +73,13 @@ off the kernel's dispatch chokepoint, and a direct call is silently outside all
 five. Across a process boundary you could not do it anyway — what you hold is a
 proxy exposing only the entry points of the target kind's role.
 
+**A slot that only dispatches never hands you the instance**, in process either.
+What you hold there is a proxy: the target's identity and its role's entry points,
+resolved to the live instance at each dispatch. In process, any other member is
+still answered by the live instance, and its first read writes a `debug` record,
+`telo.ref.use_undeclared`; across a process it is not there at all. Declare
+`dependency` in the slot's `use` for a target you also read.
+
 **You never evaluate a Telo expression.** A compiled CEL value is code, and code
 belongs to the side that compiled it. In a manifest crossing the boundary, every
 unevaluated expression appears as a placeholder object, and you ask the kernel to

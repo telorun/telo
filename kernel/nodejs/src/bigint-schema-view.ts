@@ -19,6 +19,7 @@
  */
 
 import {
+  getRefIdentity,
   isCelRecord,
   isCelUint,
   isOpaqueSchemaValue,
@@ -91,8 +92,9 @@ function render(value: unknown, container: object, key: string | number): unknow
   if (!value || typeof value !== "object") return value;
   // A CEL value is opaque here, not a container: it is a PLAIN object carrying a type
   // key, so testing the prototype alone would descend into a duration or a uint and rebuild
-  // it without its brand — which `instanceof` used to prevent by accident.
-  if (!isCelRecord(value)) return value;
+  // it without its brand — which `instanceof` used to prevent by accident. Nor is a
+  // live resource its controller built as a plain object.
+  if (!isCelRecord(value) || getRefIdentity(value)) return value;
   let changed = false;
   const out: Record<string, unknown> = {};
   for (const [entryKey, item] of Object.entries(value as Record<string, unknown>)) {

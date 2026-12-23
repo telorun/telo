@@ -51,7 +51,8 @@ aside or footer.
 
 An application names the layout every page is drawn in, and a `pages` entry
 may name another for one page: `Ui.PageRoute`, `{ page, layout }`, both
-references the application invokes (`use: call`).
+references the application invokes and whose assets and header reads it reads
+(`use: [call, dependency]`).
 
 ```yaml
 pages:

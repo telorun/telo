@@ -100,6 +100,11 @@ flight finds an emptying map. A detached task is the case that matters, because
 its ambient scope is the uncancellable root and nothing else ever tells it to
 stop.
 
+A dispatch through a handle ends the same way when its target was withdrawn and
+has not been rebuilt: at once, never waiting for the rebuild. What a
+reconciliation replaces by building beside it is never withdrawn — it finishes
+the dispatches it is serving first.
+
 That miss used to be `ERR_RESOURCE_NOT_FOUND`, which says *your manifest names a
 resource that does not exist* — a durable claim about the author's code, made
 about a condition that lasts as long as the shutdown. A durable run recorded it

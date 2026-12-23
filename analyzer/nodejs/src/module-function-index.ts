@@ -190,6 +190,12 @@ export function plainCallables(requests: DeclarationRequests): CallableSource {
   };
 }
 
+/** Of `declared`, one name's declarations, those of the module instance at `importPath`. */
+function declaredAt(declared: readonly NamedShapeDeclarationAt[], importPath: readonly string[] | undefined): NamedShapeDeclarationAt[] {
+  const instance = new Set(ofInstance(declared.map((each) => each.manifest), importPath));
+  return declared.filter((each) => instance.has(each.manifest));
+}
+
 export type CallableDerivation = "signature" | "flags" | "body";
 
 let indexObserver: (() => void) | undefined;
@@ -494,8 +500,10 @@ export class ModuleFunctionIndex {
 
     const ownNames = owned ? this.scope.rootModules : new Set<string>([module]);
     if (receiver === SELF_ALIAS || ownNames.has(receiver)) {
+      const declared = this.declared.get(module)?.get(name) ?? [];
+      const own = declaredAt(declared, importPathOf(caller));
       return this.conditioned(
-        this.declared.get(module)?.get(name) ?? [],
+        own.length > 0 ? own : declared,
         owned ? { status: "unresolved", reason: `this module declares no resource named '${name}'.` } : UNKNOWN,
       );
     }
@@ -516,14 +524,13 @@ export class ModuleFunctionIndex {
       ];
     }
     const exports = this.exported.get(targetModule)?.get(name) ?? [];
-    const instance = new Set(ofInstance(exports.map((each) => each.manifest), importPathThrough(caller, receiver)));
     const declared = (importDoc?.metadata as { declaredResources?: unknown } | undefined)?.declaredResources;
     const otherwise: SharedResolution = !Array.isArray(declared)
       ? UNKNOWN
       : declared.includes(name)
         ? { status: "not-exported", alias: receiver, name }
         : { status: "unresolved", reason: `the library imported as '${receiver}' declares no resource named '${name}'.` };
-    return this.conditioned(exports.filter((each) => instance.has(each.manifest)), otherwise);
+    return this.conditioned(declaredAt(exports, importPathThrough(caller, receiver)), otherwise);
   }
 
   /** What one class is, memoised by its identity. */

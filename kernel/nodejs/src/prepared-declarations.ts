@@ -143,11 +143,46 @@ function isPlainMap(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+type BoundDeclaration = Parameters<DeclarationCrossing["declarationBound"]>[0];
+
 /** The caller's declaration of record, as the load's crossing holds it, and
  *  the pointer to the caller inside it (a scope member is held by its holder). */
 export interface CallerRecord {
   readonly start: ResourceManifest;
   readonly prefix: readonly string[];
+  /** The same caller's record in another load's crossing, where it has one. */
+  readonly in: (crossing: DeclarationCrossing) => CallerRecord | undefined;
+}
+
+/** The scope member `name` of the scope `field` of `outer`'s caller. */
+function memberRecord(outer: CallerRecord | undefined, field: string, name: string): CallerRecord | undefined {
+  if (!outer) return undefined;
+  const members = valueAt(outer.start, [...outer.prefix, field]);
+  const index = Array.isArray(members)
+    ? members.findIndex((m) => (m as { metadata?: { name?: unknown } } | null)?.metadata?.name === name)
+    : -1;
+  if (index < 0) return undefined;
+  return {
+    start: outer.start,
+    prefix: [...outer.prefix, field, String(index)],
+    in: (crossing) => memberRecord(outer.in(crossing), field, name),
+  };
+}
+
+/** The entry `name` of the body `outer`'s caller, a templated consumer, runs. */
+function bodyEntryRecord(outer: CallerRecord | undefined, crossing: DeclarationCrossing, name: string): CallerRecord | undefined {
+  if (!outer) return undefined;
+  // A consumer held inside its record (a scope member) is a declaration of record itself.
+  const held = outer.prefix.length > 0 ? valueAt(outer.start, outer.prefix) : outer.start;
+  if (held === null || typeof held !== "object" || Array.isArray(held)) return undefined;
+  const start = crossing.bodyEntry(held as ResourceManifest, [name]);
+  return start && { start, prefix: [], in: (other) => bodyEntryRecord(outer.in(other), other, name) };
+}
+
+/** The declaration `reference` binds, a caller's own. */
+function boundRecord(crossing: DeclarationCrossing, reference: BoundDeclaration): CallerRecord | undefined {
+  const start = crossing.declarationBound(reference);
+  return start && { start, prefix: [], in: (other) => boundRecord(other, reference) };
 }
 
 /** Where a caller's declaration of record is, by the contexts its resource was
@@ -169,35 +204,19 @@ export function callerRecord(
       ? outermostDeclarationOf(holderContext.resourceInstances.get(holderName)?.instance)
       : undefined;
     if (!field || !holderContext || !holder) return undefined;
-    const outer = callerRecord(crossing, holderContext, holder, importPathOf);
-    if (!outer) return undefined;
-    const members = valueAt(outer.start, [...outer.prefix, field]);
-    const index = Array.isArray(members)
-      ? members.findIndex((m) => (m as { metadata?: { name?: unknown } } | null)?.metadata?.name === name)
-      : -1;
-    return index < 0 ? undefined : { start: outer.start, prefix: [...outer.prefix, field, String(index)] };
+    return memberRecord(callerRecord(crossing, holderContext, holder, importPathOf), field, name);
   }
   const instance = templateInstanceOf(context);
   if (instance) {
     const consumer = outermostDeclarationOf(instance);
     const consumerContext = consumer ? declarationScopeOf(consumer) : undefined;
     if (!consumer || !(consumerContext instanceof EvaluationContext)) return undefined;
-    const outer = callerRecord(crossing, consumerContext, consumer, importPathOf);
-    if (!outer) return undefined;
-    // A consumer held inside its record (a scope member) is a declaration of record itself.
-    const held = outer.prefix.length > 0 ? valueAt(outer.start, outer.prefix) : outer.start;
-    if (held === null || typeof held !== "object" || Array.isArray(held)) return undefined;
-    const start = crossing.bodyEntry(held as ResourceManifest, [name]);
-    return start ? { start, prefix: [] } : undefined;
+    return bodyEntryRecord(callerRecord(crossing, consumerContext, consumer, importPathOf), crossing, name);
   }
   const module = (declaration.metadata as { module?: unknown }).module;
   if (typeof module !== "string") return undefined;
   const importPath = importPathOf(context);
-  const start = crossing.declarationBound({
-    name,
-    bound: { module, ...(importPath.length > 0 ? { importPath } : {}) },
-  });
-  return start ? { start, prefix: [] } : undefined;
+  return boundRecord(crossing, { name, bound: { module, ...(importPath.length > 0 ? { importPath } : {}) } });
 }
 
 /** `pointer`, self-relative to the caller, as a pointer into its record. */
@@ -231,26 +250,36 @@ export function mappedReferences(
 }
 
 /**
- * The declarations the stored document's call targets name, keyed by the
- * reference object each mapping placed: each crossed from the caller's own
+ * The declaration each mapping reaches: crossed from the caller's own
  * declaration along its pointer and resolved where the reference reached was
  * written, as Phase-5 injection and the creation-time decoding resolve it.
  * Undefined for a pointer that reaches none.
  */
-export function mappedTargets(
+export function mappedDeclarations(
   mapping: readonly ReferenceMapping[],
-  document: unknown,
   caller: { readonly declaration: ResourceManifest | undefined; readonly context: IEvaluationContext },
   readDeclaration: (declaration: ResourceManifest) => ResourceManifest,
+): Map<ReferenceMapping, ResourceManifest | undefined> {
+  const scope = caller.context as unknown as WrittenScope;
+  return new Map(
+    mapping.map((each) => {
+      const keys = pointerSegments(each.pointer);
+      const crossed = keys ? crossReferences(caller.declaration, keys, scope, readDeclaration, caller.declaration) : undefined;
+      return [each, crossed ? crossedDeclarationOf(crossed, scope) : undefined];
+    }),
+  );
+}
+
+/** What each mapping reaches, keyed by the reference object it placed in the
+ *  stored document. */
+export function mappedTargets(
+  reached: ReadonlyMap<ReferenceMapping, ResourceManifest | undefined>,
+  document: unknown,
 ): Map<object, ResourceManifest | undefined> {
   const targets = new Map<object, ResourceManifest | undefined>();
-  const scope = caller.context as unknown as WrittenScope;
-  for (const { at, pointer } of mapping) {
+  for (const [{ at }, declaration] of reached) {
     const placed = valueAt(document, at);
-    if (!placed || typeof placed !== "object") continue;
-    const keys = pointerSegments(pointer);
-    const crossed = keys ? crossReferences(caller.declaration, keys, scope, readDeclaration, caller.declaration) : undefined;
-    targets.set(placed, crossed ? crossedDeclarationOf(crossed, scope) : undefined);
+    if (placed && typeof placed === "object") targets.set(placed, declaration);
   }
   return targets;
 }

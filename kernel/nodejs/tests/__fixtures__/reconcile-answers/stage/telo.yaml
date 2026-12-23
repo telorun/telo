@@ -1,0 +1,15 @@
+# One instance for both duets and the application.
+kind: Telo.Library
+metadata: { name: Stage }
+lifecycle: shared
+imports: { Acme: ../acme }
+exports: { resources: [echoes] }
+---
+kind: Acme.Greeter
+metadata: { name: echoes }
+text: stage
+store: !ref boards
+---
+kind: Acme.Store
+metadata: { name: boards }
+file: boards

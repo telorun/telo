@@ -193,18 +193,20 @@ describe("ctx.resolveCoReferrers", () => {
 
   /** An application announcing `Joined` to the listeners named, rewritten in
    *  place for a reconcile. */
-  async function reconcilable(): Promise<(listeners: string[]) => Promise<string>> {
+  async function reconcilable(): Promise<(listeners: string[], translation?: string) => Promise<string>> {
     const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "telo-co-referrers-")));
     dirs.push(dir);
     const appPath = path.join(dir, "telo.yaml");
     const listener = (name: string) =>
       `---\nkind: Co.Listener\nmetadata: { name: ${name} }\ntopic: !ref Joined\nlabel: ${name}\n`;
-    return async (listeners) => {
+    return async (listeners, translation = "Zapisz") => {
       await fs.writeFile(
         appPath,
         `kind: Telo.Application\nmetadata: { name: CoReconcile }\n` +
           `imports: { Co: ${path.join(FIXTURES, "kinds")} }\n` +
           `---\nkind: Co.Topic\nmetadata: { name: Joined }\nschema: { type: object }\n` +
+          `---\nkind: Telo.TextTranslations\nmetadata: { name: polish }\nlang: pl\n` +
+          `texts: [{ text: Save, translation: ${translation} }]\n` +
           `---\nkind: Co.Announce\nmetadata: { name: announce }\ntopic: !ref Joined\n` +
           listeners.map(listener).join(""),
       );
@@ -224,7 +226,7 @@ describe("ctx.resolveCoReferrers", () => {
     await write(["early", "late"]);
     const outcome = await kernel.reconcile();
     expect(outcome.restartRequired).toBeUndefined();
-    expect(outcome.reinitialized).toEqual(["late"]);
+    expect(outcome.reinitialized).toEqual(["Co.Listener/late"]);
     expect(root.resourceInstances.get("announce")!.instance).toBe(announcer);
     expect((await announce(kernel)).ran).toEqual(["early", "late"]);
   }, 60_000);
@@ -233,11 +235,12 @@ describe("ctx.resolveCoReferrers", () => {
     const write = await reconcilable();
     const kernel = await boot(await write(["early"]));
     let during: unknown;
-    // Raised inside the reconcile, between the unwind and the re-index.
+    // Raised inside the reconcile, between the unwind of a provider restarted in
+    // place and the re-index.
     kernel.on("*", async (event) => {
-      if (event.name.endsWith(".late.Initialized")) during = await announce(kernel).catch((error) => error);
+      if (event.name.endsWith(".polish.Initialized")) during = await announce(kernel).catch((error) => error);
     });
-    await write(["early", "late"]);
+    await write(["early", "late"], "Zachowaj");
     await kernel.reconcile();
     expect(during).toMatchObject({
       code: "ERR_INVOKE_CANCELLED",
@@ -348,10 +351,11 @@ describe("the kernel's co-referrer refusals", () => {
     kernel ??= await boot(path.join(FIXTURES, "guards.yaml"));
     const scope = (
       kernel as unknown as {
-        rootContext: { createScopeHandle(manifests: unknown[]): { run(fn: () => Promise<void>): Promise<void> } };
+        rootContext: { createScopeHandle(manifests: unknown[], holder: unknown): { run(fn: () => Promise<void>): Promise<void> } };
       }
     ).rootContext.createScopeHandle(
       manifests.map((m) => ({ ...m, metadata: { ...(m.metadata as object), module: "CoGuards" } })),
+      { kind: "Telo.Sequence", metadata: { name: "holder", module: "CoGuards" } },
     );
     try {
       await scope.run(async () => {});

@@ -29,9 +29,9 @@ A controller can also reach a sibling with `ctx.moduleContext.getInstance(name)`
 
 A declared slot is the only thing that puts an **edge** in the manifest. That edge is what orders teardown, so a consumer's inverses run while what it holds is still alive, and it is what tells a host which other resources become invalid when one is rebuilt. A name passed to `getInstance` is invisible to both: nothing in the manifest says the caller is holding anything.
 
-The kernel therefore **records** a by-name resolution taken while the module is still initializing — the window in which a caller can keep what it gets. A resolution taken afterwards is not recorded, because it re-resolves on the next dispatch and there is nothing to invalidate. The consequence of being recorded is that the resource named can no longer be rebuilt on its own: a host reconciling a changed manifest has to rebuild the whole module context instead, since any resource in it might be the holder.
+The kernel therefore **records** a by-name resolution taken while a resource is created or initialized — the window in which a caller can keep what it gets — against that resource. A resolution taken in a dispatch is not recorded, because it re-resolves on the next one and there is nothing to invalidate. The consequence of being recorded is that the resource is rebuilt whenever the one it named is: `Kernel.reconcile()` treats the two as bound, even where the caller only ever dispatches the target.
 
-That is a fallback to what a host does today, so nothing gets worse — but it is a real loss of precision, and it applies to the resource that was *named*, not to the one that named it. Declare an `x-telo-ref` slot wherever a slot can express the relationship; the kernel injects the live instance before `init()` runs, so the caller pays nothing at run time either.
+That is wider than a slot would be, and it orders nothing at teardown. Declare an `x-telo-ref` slot wherever a slot can express the relationship; the kernel injects the live instance before `init()` runs, so the caller pays nothing at run time either.
 
 `resolveDeclaredInstance(name)` is the same lookup without the recording, and is reserved for a name that came out of a declared slot already — a `!ref` that reached the controller as a raw sentinel instead of being injected. Using it to avoid the recording does not make the edge exist; it only hides its absence from the host that needs it.
 
@@ -65,11 +65,19 @@ The **bare string form** (`x-telo-ref: KvStore.Store`) is still accepted and dec
 | `trigger.inbound` | I register the target; control reaches it after my invocation, driven by a request or a timer, with a guaranteed-fresh ambient context. |
 | `trigger.consumer` | I register it; control reaches it when someone drains a value I returned, so no guarantee holds either way. |
 
-The line between `dependency` and `call` is **bound entry point, not method call**. The entry points are `invoke()` / `provide()` / `run()` — the methods the kernel dispatches, traces, contract-checks and zone-tracks. A `Sql.Connection` slot is a `dependency` even though the controller calls `query()` on it, and so is an `Embedding` model whose `embed()` does the real work — a domain method is not dispatch, no matter how much it does. An `Ai.Text` / `Ai.Agent` model slot is a `call` because the controller drives the bound `invoke()`; the streaming variants hold the same kind as a `dependency`, because `stream()` is a convention method nothing in the kernel can observe.
+The line between `dependency` and `call` is **bound entry point, not method call**. The entry points are `invoke()` / `provide()` / `run()` — the methods the kernel dispatches, traces, contract-checks and zone-tracks. A `Sql.Connection` slot is a `dependency` even though the controller calls `query()` on it, and so is an `Embedding` model whose `embed()` does the real work — a domain method is not dispatch, no matter how much it does. A `Cache.View`'s source slot is a `call` because the controller drives the bound `invoke()`. A controller that does both declares both: a model slot whose target is invoked and whose accepted media types are read from its `snapshot()` is `use: [call, dependency]`.
 
 The trigger source lives **inside the value** rather than in a sibling key: a sibling can be omitted, has no place in a case map, and would need its own diagnostic to police what an enum enforces structurally.
 
-**`use` is a set.** A slot may dispatch its target more than one way within a single invocation — `Cache.View` calls inline on a miss and refreshes detached on a stale hit — so it writes `use: [call, detached]`. Each consumer states its own reduction: exceptions propagate if **any** member is `call`, an ambient scope's lifetime extends only if **every** member is.
+**`use` is a set.** A slot may dispatch its target more than one way within a single invocation — `Cache.View` calls inline on a miss and refreshes detached on a stale hit — so it writes `use: [call, detached]`. Each consumer states its own reduction: exceptions propagate if **any** member is `call`, an ambient scope's lifetime extends only if **every** member that transfers control is.
+
+**A slot that only dispatches hands its holder a handle, not the instance.** Where every `use` a slot can take is `call`, `detached`, `trigger.inbound` or `trigger.consumer`, the controller receives the target's identity and its role's entry points, and each dispatch reaches the instance live at that moment, so the target can be replaced without its holder. Any other member — `snapshot()`, a domain method, a field — is answered by the live instance, and its first use writes one record at `debug`:
+
+```text
+telo.ref.use_undeclared  Acme.Gateway routes[0].verifier is a dispatch-only reference; "snapshot" is read outside dispatch. Add `dependency` to its `use`.
+```
+
+What the controller derived from that read would be stale once the target is replaced, so from then on every controller holding the handle depends on the target as if its slot had said `dependency`; saying so keeps that to the slots that read. One resource is one handle wherever it is held, so two slots naming it hold equal values. A slot that includes `dependency`, or declares no `use`, receives the instance. `telo check` cannot see what a controller's code reads, so a missing `dependency` shows only in that record.
 
 **A slot whose mode is chosen by configuration declares a case map** keyed on a sibling field:
 
@@ -506,7 +514,7 @@ Both read ONE traversal of a kind's schema (the reach, §9 Phase 1), which recor
 
 The SDK exports type markers and TypeBox builders for both reference slots and scope slots as separate named exports to avoid type/value collisions.
 
-`Injected<T>` transforms the raw config shape into the controller's view — `KindRef<U>` fields become live instances and `ScopeRef` fields become `ScopeHandle` objects:
+`Injected<T>` transforms the raw config shape into the controller's view — `KindRef<U>` fields become what the slot holds (the live instance, or a handle on it at a slot that only dispatches, §2) and `ScopeRef` fields become `ScopeHandle` objects:
 
 ```typescript
 // SDK
@@ -588,7 +596,7 @@ The TypeBox schema object can be used directly as the `schema` field in a `Telo.
 
 Phase 5 (injection) is kernel-only because it works with live `ResourceInstance` objects that do not exist in the analyzer's domain. The kernel reads the resource's concrete sites from the analysis registry — the same enumeration `telo check` reads — and at each one:
 
-- Substitutes a `{kind, name}` reference value with the resolved live instance, in place.
+- Substitutes a `{kind, name}` reference value in place with the resolved live instance, or with its dispatch-only handle where every `use` of the slot dispatches (§2).
 - Replaces a scope field's manifest array with a `ScopeHandle` that the controller calls to open the scope at runtime.
 
 Both replacements happen before `init()` is called.
@@ -689,11 +697,11 @@ Circular dependency detected:
 Resources are initialized in topological order. Before a resource's `init()` is called, the kernel:
 
 1. Reads the resource's concrete sites — the reach's enumeration, not a dotted path the kernel walks itself — so a slot behind a local `$ref`, in a root union branch, under a root `additionalProperties` or at any depth of a recursive shape is reached exactly as a plain `properties` slot is.
-2. At each reference site holding `{kind, name}`: resolves it to the live `ResourceInstance` (already initialized, guaranteed by topological order) and substitutes it in place. A cross-module reference whose import has not published yet, or a local one registered but not initialized, defers the resource to a later pass of the init loop.
+2. At each reference site holding `{kind, name}`: resolves it to the live `ResourceInstance` (already initialized, guaranteed by topological order) and substitutes it — or, at a slot that only dispatches, its handle — in place. A cross-module reference whose import has not published yet, or a local one registered but not initialized, defers the resource to a later pass of the init loop.
 3. A reference naming a scope-local resource names nothing at boot, so it remains a `{kind, name}` pair; the controller resolves it at runtime via `ScopeContext.getInstance(name)` after opening the scope.
 4. At each scope site (a named top-level property, §7), replaces the manifest array with a `ScopeHandle` the controller calls to open the scope at runtime.
 
-The controller receives a config object where singleton reference fields are live instances, scope-path reference fields are untouched `{kind, name}` pairs, and scope fields are `ScopeHandle` objects. Scoped resources are never initialized at this point — they initialize on demand when the controller calls `ScopeHandle.run()`.
+The controller receives a config object where singleton reference fields hold their target, scope-path reference fields are untouched `{kind, name}` pairs, and scope fields are `ScopeHandle` objects. Scoped resources are never initialized at this point — they initialize on demand when the controller calls `ScopeHandle.run()`.
 
 ---
 
@@ -742,6 +750,6 @@ The kernel maintains two parallel definition stores: `ControllerRegistry.definit
 
 ### `ensureKindRef` and `withManifests`
 
-`ctx.ensureKindRef()` inspects a config value, registers it as a manifest if it has fields beyond `kind`/`name`, and returns a normalized `{kind, name}` reference; it also rescues a raw `!ref` sentinel into that shape. (It was called `resolveChildren`; that name is deprecated and now delegates here.) `ctx.withManifests()` handles scoped execution at controller `run()` time — it creates a child `EvaluationContext`, initializes the provided manifests in it, runs a callback, then tears the child context down.
+`ctx.ensureKindRef()` inspects a config value, registers it as a manifest if it has fields beyond `kind`/`name`, and returns a normalized `{kind, name}` reference; it also rescues a raw `!ref` sentinel into that shape. (It was called `resolveChildren`; that name is deprecated and now delegates here.) `ctx.withManifests()` handles scoped execution at controller `run()` time — it creates a child `EvaluationContext`, initializes the provided manifests in it, runs a callback, then tears the child context down. What the resources of such a child, or of one `ctx.spawnChildContext()` opens, read of other declarations counts as read by the resource that opened it, so a reload rebuilds that one.
 
 For a LOADED manifest, Phase 2 has already extracted every inline declaration — step targets included — so a composer's `StepEngine.resolveInvokes` hands `ensureKindRef` a `{kind, name}` it returns unchanged. What it still registers is a body assembled at runtime, which never passes through load: a template body's children and steps built in code. It cannot be removed while those exist.

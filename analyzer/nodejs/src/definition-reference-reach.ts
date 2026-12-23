@@ -107,6 +107,14 @@ interface CachedSites {
   reach: KindReach;
   data: unknown;
   sites: ReachSite[];
+  /** The root's member each site was reached through, as {@link rootContainer} reads it. */
+  containers: unknown[];
+}
+
+/** The member of `data` a site lies in. */
+function rootContainer(data: unknown, site: ReachSite): unknown {
+  const [key] = site.keys;
+  return key === undefined ? data : (data as Record<string | number, unknown>)[key];
 }
 
 /** The canonical id of the named shape a non-local `$ref` names: the id itself
@@ -360,7 +368,8 @@ export class DefinitionReferenceReach {
    * Memoized per resource object and reach. A cached list stands while every site still
    * holds the value it was enumerated over: the passes that rewrite a manifest
    * (inline extraction, `!ref` resolution, Phase-5 substitution, scope handles)
-   * each replace the value at a site, which is what invalidates it.
+   * each replace the value at a site, which is what invalidates it; one that writes
+   * on copies of the containers above a site replaces the root's member.
    */
   referenceSites(
     resource: ResourceManifest,
@@ -384,9 +393,10 @@ export class DefinitionReferenceReach {
       cached &&
       cached.data === data &&
       cached.sites.every(
-        (site) =>
+        (site, i) =>
           site.holder === undefined ||
-          (site.holder as Record<string | number, unknown>)[site.key!] === site.data,
+          ((site.holder as Record<string | number, unknown>)[site.key!] === site.data &&
+            rootContainer(data, site) === cached.containers[i]),
       )
     ) {
       return cached.sites;
@@ -394,7 +404,7 @@ export class DefinitionReferenceReach {
     const sites = reachSites(reach.schema, data, reach.schemaFrom, true, reach.shapes);
     siteEnumerationObserver?.(sites.length);
     if (!byReach) this.resourceSites.set(resource, (byReach = new Map()));
-    byReach.set(reach, { reach, data, sites });
+    byReach.set(reach, { reach, data, sites, containers: sites.map((site) => rootContainer(data, site)) });
     return sites;
   }
 

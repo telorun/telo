@@ -1,0 +1,193 @@
+# An application whose every resource answers what it holds, was passed and may
+# ask for: whatever a load settles that a later one holds as written shows in
+# what one of them answers (`reconcile-answers.test.ts`).
+kind: Telo.Application
+metadata: { name: Concert }
+lang: en
+imports:
+  Acme: ./acme
+  Voices:
+    source: ./voices
+    variables: { word: given }
+    needs: { pace: { perMinute: 60 } }
+  Second: { source: ./duets, variables: { word: two }, resources: { store: !ref store } }
+  First: { source: ./duets, variables: { word: one }, resources: { store: !ref store } }
+  Stage: ./stage
+needs: { tempo: { kind: Voices.Pace, parameters: {} } }
+translations: { catalogs: [!ref polish] }
+---
+kind: Voices.Words
+metadata: { name: polish }
+lang: en
+messages: { hello: Hello }
+---
+kind: Telo.JsonSchema
+metadata: { name: Line }
+schema: { type: object, properties: { pause: { x-telo-type: Telo.Duration }, shape: { $ref: "telo://Voices/Shape" } } }
+---
+# Replaced by the edits, and held by nobody.
+kind: Acme.Greeter
+metadata: { name: other }
+text: Other
+---
+# Handed to both duets, which go with it.
+kind: Acme.Store
+metadata: { name: store }
+file: first
+---
+kind: Telo.Sequence
+metadata: { name: duets }
+steps:
+  - { name: first, invoke: !ref First.sings }
+  - { name: second, invoke: !ref Second.sings }
+  - { name: echoed, invoke: !ref Stage.echoes }
+outputs: { all: !cel "[steps.first.result.text, steps.second.result.text, steps.echoed.result.text]" }
+---
+kind: First.Speaks
+metadata: { name: speaks }
+word: speaks
+---
+# Mappings two hops from the controller, onto a kind of an import.
+kind: Telo.Definition
+metadata: { name: Loud }
+extends: Voices.Say
+schema: { type: object, additionalProperties: false, properties: { word: { type: string } } }
+base: { any: !cel "Self.shout(self.word)", note: !cel "self.word", wait: !cel "duration('2s')", place: !module-path data, title: Loudly }
+---
+kind: Telo.Definition
+metadata: { name: Louder }
+extends: Self.Loud
+schema: { type: object, additionalProperties: false, properties: { words: { type: array, items: { type: string } } } }
+base: { word: !cel "self.words.join(' ')" }
+---
+kind: Telo.Definition
+metadata: { name: Loudest }
+extends: Self.Loud
+---
+kind: Telo.Definition
+metadata: { name: Quiet }
+extends: Voices.Whisper
+---
+# A contract mapped onto the inherited one, one hop further out.
+kind: Telo.Definition
+metadata: { name: Answers }
+extends: Voices.Say
+inputType: { type: object, properties: { who: { type: string }, pause: { x-telo-type: Telo.Duration } } }
+inputs: { said: !cel "inputs.who + '?'", wait: !cel "duration('3s')" }
+outputType: { type: object, properties: { heard: {}, held: {} } }
+result: { heard: !cel "result.inputs", held: !cel "result.holds" }
+---
+kind: Telo.Definition
+metadata: { name: AnswersToo }
+extends: Self.Answers
+---
+kind: Telo.Function
+metadata: { name: shout }
+params: [{ name: word, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel "Voices.louder(word) + '!'"
+---
+kind: Self.Louder
+metadata: { name: louder }
+words: [so, loud]
+---
+kind: Self.Loudest
+metadata: { name: loudest }
+word: loud
+---
+kind: Self.Quiet
+metadata: { name: quiet }
+word: hush
+---
+kind: Self.AnswersToo
+metadata: { name: answers }
+note: !include-text note.txt
+wait: 1s
+---
+kind: Voices.Say
+metadata: { name: says }
+any: { list: [1, 2.5], text: "1s" }
+note: !include-text note.txt
+bytes: !include-bytes note.txt
+wait: 5s
+at: "2020-01-02T03:04:05Z"
+place: !module-path data/one.txt
+title: { text: Open, context: verb }
+shape: { wait: 7s }
+each: !cel "[Self.shout('each'), resources.asides.note, resources.tempo.perMinute, resources.Voices.solo.note]"
+---
+kind: Voices.Say
+metadata: { name: asides }
+note: aside
+asks: says
+---
+# Echoes the declaration of `says`, and calls it with a literal and a shape.
+kind: Voices.Echo
+metadata: { name: echo }
+of: !ref says
+after: !ref says
+title: Echoed
+---
+kind: Voices.Say
+metadata: { name: calls }
+to: !ref says
+inputs: { wait: 8s, shape: { wait: 9s } }
+asks: Voices.solo
+---
+kind: Voices.Say
+metadata: { name: prepares }
+to: !ref says
+prepares: |
+  kind: Self.Say
+  metadata: { name: stored }
+  any: !cel "'stored'"
+  wait: 1m
+  title: Stored
+  shape: { wait: 2m }
+  inputs: { wait: 3m }
+---
+kind: Voices.Hall
+metadata: { name: hall }
+stage: !ref says
+performs: !ref sings
+---
+kind: Voices.Sing
+metadata: { name: sings }
+hall: { kind: Voices.Hall, stage: !ref says, performs: !ref asides }
+---
+kind: Telo.Value
+metadata: { name: line }
+inputType: !ref Line
+value: { pause: !cel "string(inputs.pause)", told: !cel "Self.tells()" }
+---
+kind: Voices.Tell
+metadata: { name: tells }
+of: { kind: Voices.Say, note: !include-text note.txt, wait: 16s, place: !module-path data, title: Told }
+---
+kind: Telo.Sequence
+metadata: { name: fails }
+steps:
+  - name: tries
+    invoke: { kind: Voices.Say, note: refuses }
+    inputs: { said: nothing }
+---
+# Every member is made anew at each run, of what stands then.
+kind: Telo.Sequence
+metadata: { name: scene }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { pause: { x-telo-type: Telo.Duration } } } }
+with:
+  - { kind: Self.Louder, metadata: { name: actor }, words: [act] }
+  - { kind: Self.AnswersToo, metadata: { name: replies }, wait: 1s }
+  - { kind: Voices.Echo, metadata: { name: echoes }, of: !ref says, title: Again }
+  - { kind: Self.Quiet, metadata: { name: hushed }, word: scene }
+  - { kind: Voices.Say, metadata: { name: asking }, asks: says, wait: 12s, to: !ref says, inputs: { wait: 13s } }
+steps:
+  - { name: acts, invoke: !ref actor, inputs: { wait: 10s } }
+  - { name: answers, invoke: !ref replies, inputs: { who: you, pause: 11s } }
+  - { name: echoes, invoke: !ref echoes }
+  - { name: hushes, invoke: !ref hushed }
+  - { name: asks, invoke: !ref asking }
+  - { name: lines, invoke: !ref line, inputs: { pause: 14s } }
+  - { name: solo, invoke: !ref Voices.solo, inputs: { wait: 15s } }
+outputs:
+  all: !cel "[steps.acts.result, steps.answers.result, steps.echoes.result, steps.hushes.result, steps.asks.result, steps.lines.result, steps.solo.result]"

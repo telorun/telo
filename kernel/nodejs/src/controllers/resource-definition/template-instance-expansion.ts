@@ -205,12 +205,13 @@ export function expandTemplateInstance(inputs: InstanceExpansionInputs): Templat
   return withExtractedInlines(result.expansion, inputs);
 }
 
-/** An inline declaration is not a reference. */
+/** An inline declaration is not a reference, nor a live resource. */
 function isInline(value: unknown): value is Record<string, unknown> & { kind: string } {
   return (
     !!value &&
     typeof value === "object" &&
     !Array.isArray(value) &&
+    !handleOfInstance(value) &&
     typeof (value as { kind?: unknown }).kind === "string" &&
     !isResolvedReference(value) &&
     !isTaggedSentinel(value) &&

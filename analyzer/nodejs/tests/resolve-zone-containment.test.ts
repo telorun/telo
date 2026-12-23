@@ -115,6 +115,19 @@ const detachDef = {
   },
 };
 
+/** A caller that also reads its target. */
+const readingCallerDef = {
+  kind: "Telo.Definition",
+  metadata: { name: "ReadingCaller", module: "test" },
+  extends: "Telo.Operation",
+  schema: {
+    type: "object",
+    properties: {
+      invoke: { "x-telo-ref": { kind: "telo.Executable", use: ["call", "dependency"] } },
+    },
+  },
+};
+
 function registryOf(...defs: unknown[]): DefinitionRegistry {
   const registry = new DefinitionRegistry();
   for (const def of defs) registry.register(def as never);
@@ -129,6 +142,7 @@ const defs = registryOf(
   sequenceDef,
   workflowDef,
   detachDef,
+  readingCallerDef,
 );
 const resolveDef = (kind: string) => defs.resolve(kind);
 const schemaOf = (definition: ResourceDefinition) => defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
@@ -247,6 +261,20 @@ describe("findZoneRegions — the zone's lifetime stops at a detach", () => {
     expect(region!.boundaries).toHaveLength(1);
     expect(region!.boundaries[0]!.from.name).toBe("fireAndForget");
     expect(region!.boundaries[0]!.escaping).toEqual(["detached"]);
+  });
+});
+
+describe("findZoneRegions — a target that is called and also read", () => {
+  it("stays inside the region", () => {
+    const resources = [
+      { kind: "sql.Connection", metadata: { name: "db" } },
+      { kind: "test.Echo", metadata: { name: "write" } },
+      { kind: "test.ReadingCaller", metadata: { name: "body" }, invoke: ref("write") },
+      { kind: "sql.Transaction", metadata: { name: "tx" }, connection: ref("db"), steps: ref("body") },
+    ] as unknown as ResourceManifest[];
+    const [region] = findZoneRegions(buildCallGraph(resources, defs), resolveDef, "noSuspend", schemaOf);
+    expect(region!.contents.has(resourceId("test.Echo", "write"))).toBe(true);
+    expect(region!.boundaries).toEqual([]);
   });
 });
 

@@ -56,6 +56,10 @@ export interface RoleRosterEntry {
   /** When a resource of this role reports observed state; undefined for an
    *  entry that is no role. */
   readonly observedState: ObservedStateTiming | undefined;
+  /** A resource of this role may acquire in `init()` what only one instance can
+   *  hold, so a second is never built beside a running one; undefined for an
+   *  entry that is no role. */
+  readonly acquiresAtInit: boolean | undefined;
   readonly description: string;
   /** The roster entry this one extends (`Telo.Executable` for Operation and
    *  Task); undefined for every other entry. */
@@ -87,6 +91,7 @@ interface BuiltinDocument {
   declarable?: unknown;
   throwsAllowed?: unknown;
   observedState?: unknown;
+  acquiresAtInit?: unknown;
   extends?: unknown;
   dispatchTargets?: unknown;
 }
@@ -140,7 +145,7 @@ const ROSTER: readonly RoleRosterEntry[] = ROSTER_DOCUMENTS
   .map((doc) => {
     const where = `sdk/builtins/${String(doc.metadata?.name)}.json`;
     const role = Object.hasOwn(doc, "entryPoint");
-    // A role states both; a missing or unknown one is a defect in the vocabulary itself.
+    // A role states each; a missing or unknown one is a defect in the vocabulary itself.
     if (role && !ENTRY_POINTS.includes(doc.entryPoint as EntryPoint)) {
       throw new Error(`${where}: 'entryPoint' is one of ${ENTRY_POINTS.join(", ")}; found ${JSON.stringify(doc.entryPoint)}.`);
     }
@@ -150,6 +155,9 @@ const ROSTER: readonly RoleRosterEntry[] = ROSTER_DOCUMENTS
           `${JSON.stringify(doc.observedState)}.`,
       );
     }
+    if (role && typeof doc.acquiresAtInit !== "boolean") {
+      throw new Error(`${where}: a role states 'acquiresAtInit', true or false; found ${JSON.stringify(doc.acquiresAtInit)}.`);
+    }
     return {
       name: `${BUILTIN_PREFIX}${String(doc.metadata?.name)}`,
       role,
@@ -157,6 +165,7 @@ const ROSTER: readonly RoleRosterEntry[] = ROSTER_DOCUMENTS
       declarable: doc.declarable === true,
       throwsAllowed: doc.throwsAllowed === true,
       observedState: role ? (doc.observedState as ObservedStateTiming) : undefined,
+      acquiresAtInit: role ? (doc.acquiresAtInit as boolean) : undefined,
       description: typeof doc.metadata?.description === "string" ? doc.metadata.description : "",
       parent: typeof doc.extends === "string" ? doc.extends : undefined,
       dispatchTargets: readDispatchTargets(where, role, doc.dispatchTargets),
@@ -243,6 +252,12 @@ export function entryPointOf(name: string | undefined): EntryPoint | undefined {
  *  name that is no role. */
 export function observedStateOf(name: string | undefined): ObservedStateTiming | undefined {
   return name === undefined ? undefined : BY_NAME.get(name)?.observedState;
+}
+
+/** Whether a resource of role `name` may acquire in `init()` what only one
+ *  instance can hold, or undefined for a name that is no role. */
+export function acquiresAtInitOf(name: string | undefined): boolean | undefined {
+  return name === undefined ? undefined : BY_NAME.get(name)?.acquiresAtInit;
 }
 
 /** The roles beneath roster entry `name`, lexically sorted: `name` itself when

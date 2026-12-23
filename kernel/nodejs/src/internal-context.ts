@@ -9,8 +9,11 @@ import type {
 import type { LoadOptions, ResourceContext, ResourceManifest } from "@telorun/sdk";
 import type { ScopeConfig } from "./logging/scope-config.js";
 import type { EvaluationContext } from "./evaluation-context.js";
+import type { Holder } from "./holder.js";
 import type { ModuleContext } from "./module-context.js";
 import type { SchemaValidator } from "./schema-validator.js";
+import type { LibraryEntry } from "./controllers/module/library-scope.js";
+import type { RegisteredDefinitions } from "./controllers/resource-definition/registered-definitions.js";
 
 /** The kernel's analysis state an import reads its library's scope from. */
 export interface LibraryAnalysisHost {
@@ -27,6 +30,8 @@ export interface LibraryAnalysisHost {
   /** The graph the load read, whose scoped imports a library's own reading
    *  is stamped from. */
   loadedGraph: LoadedGraph | undefined;
+  /** Each library this load read, by its resolved URL. */
+  libraries: Map<string, LibraryEntry>;
   /** An import target as the loader read it — what the import's identity is
    *  judged on — with its expressions adopted like any loaded module's. */
   loadModule(url: string, options?: LoadOptions): Promise<LoadedModule>;
@@ -61,6 +66,8 @@ export interface BuiltinControllerContext extends ResourceContext {
    *  analyzed during `Kernel.load()`. */
   isImportValidatedAtLoad(url: string): boolean;
   libraryAnalysisHost(): LibraryAnalysisHost;
+  /** The kinds registered so far, each by the resource that registered it. */
+  registeredDefinitions(): RegisteredDefinitions;
   /** Load the controllers of the kinds a library's `declarations` create in
    *  `context` ahead of its init loop, each kind resolved through `registry`. */
   loadControllersEarly(
@@ -90,4 +97,7 @@ export interface BuiltinControllerContext extends ResourceContext {
   /** Rebuild the application's co-referrer index once a `shared` library a
    *  scoped import instantiated has initialized. */
   reindexCoReferrers(): void;
+  /** Whom what the resource reads and starts is recorded under — what the
+   *  context of a library this import owns is part of. */
+  readonly holder: Holder | undefined;
 }

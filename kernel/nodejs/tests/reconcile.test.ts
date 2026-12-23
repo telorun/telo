@@ -109,7 +109,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
 
     expect(outcome.restartRequired).toBeUndefined();
     // `beta` holds `alpha`, so it cannot survive alpha being replaced.
-    expect([...outcome.reinitialized].sort()).toEqual(["alpha", "beta"]);
+    expect([...outcome.reinitialized].sort()).toEqual(["Fixture.Node/alpha", "Fixture.Node/beta"]);
     expect(outcome.removed).toEqual([]);
 
     // Unwound consumer-first, rebuilt dependency-first, and `solo` never moved.
@@ -124,7 +124,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     const outcome = await app.kernel.reconcile();
 
     // Nothing holds `beta`, so the closure stops there.
-    expect(outcome.reinitialized).toEqual(["beta"]);
+    expect(outcome.reinitialized).toEqual(["Fixture.Node/beta"]);
     expect((await app.since()).slice(3)).toEqual(["~beta1", "beta2"]);
     await app.kernel.teardown();
   });
@@ -146,7 +146,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     await app.write({ alpha: "alpha1", beta: "beta1" });
     const outcome = await app.kernel.reconcile();
 
-    expect(outcome.removed).toEqual(["solo"]);
+    expect(outcome.removed).toEqual(["Fixture.Node/solo"]);
     expect(outcome.reinitialized).toEqual([]);
     expect((await app.since()).slice(3)).toEqual(["~solo1"]);
     await app.kernel.teardown();
@@ -157,7 +157,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     await app.write({ alpha: "alpha1", beta: "beta1", solo: "solo1" });
     const outcome = await app.kernel.reconcile();
 
-    expect(outcome.reinitialized).toEqual(["solo"]);
+    expect(outcome.reinitialized).toEqual(["Fixture.Node/solo"]);
     expect((await app.since()).slice(2)).toEqual(["solo1"]);
     await app.kernel.teardown();
   });
@@ -212,7 +212,7 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     await fs.writeFile(appPath, withLabel("a2"));
     const outcome = await kernel.reconcile();
 
-    expect([...outcome.reinitialized].sort()).toEqual(["alpha", "reader"]);
+    expect([...outcome.reinitialized].sort()).toEqual(["Fixture.Node/alpha", "Fixture.Node/reader"]);
     expect((await entries()).slice(2)).toEqual(["~from-a1", "~a1", "a2", "from-a2"]);
     await kernel.teardown();
   });
@@ -240,28 +240,31 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     const outcome = await kernel.reconcile();
 
     expect(outcome.restartRequired).toBeUndefined();
-    expect([...outcome.reinitialized].sort()).toEqual(["caller", "tag"]);
+    expect([...outcome.reinitialized].sort()).toEqual(["Fixture.Node/caller", "Telo.Function/tag"]);
     expect((await entries()).slice(2)).toEqual(["~c-1", "c-2"]);
     await kernel.teardown();
   });
 
-  it("refuses to narrow when a kind whose template calls the function is impacted", async () => {
-    // A kind's template is expanded per instance, into children bound through
-    // the definition, and nothing rebuilds a registered kind in place.
+  it("rebuilds the instances of a kind whose template calls the function, not the kind", async () => {
+    // A kind's template is expanded per instance, so the instance is what holds
+    // the function's result.
     const dir = await workspace();
     const appPath = path.join(dir, "telo.yaml");
     const withBody = (suffix: string): string =>
-      `kind: Telo.Application\nmetadata:\n  name: KindCallerApp\n  version: 1.0.0\nimports:\n  Fixture: ${LIB}\n---\nkind: Telo.Function\nmetadata:\n  name: tag\nparams:\n  - name: text\n    schema: { type: string }\nreturns:\n  schema: { type: string }\nbody: !cel "text + '-${suffix}'"\n---\nkind: Telo.Definition\nmetadata:\n  name: Tagged\nextends: Telo.Provider\nschema:\n  type: object\n  properties:\n    who: { type: string }\nresources:\n  - { kind: Telo.Value, metadata: { name: answer }, value: {} }\n  - kind: Fixture.Node\n    metadata:\n      name: body\n    label: !cel "Self.tag(self.who)"\nprovide: !ref answer\n`;
+      `kind: Telo.Application\nmetadata:\n  name: KindCallerApp\n  version: 1.0.0\nimports:\n  Fixture: ${LIB}\n---\nkind: Telo.Function\nmetadata:\n  name: tag\nparams:\n  - name: text\n    schema: { type: string }\nreturns:\n  schema: { type: string }\nbody: !cel "text + '-${suffix}'"\n---\nkind: Telo.Definition\nmetadata:\n  name: Tagged\nextends: Telo.Provider\nschema:\n  type: object\n  properties:\n    who: { type: string }\nresources:\n  - { kind: Telo.Value, metadata: { name: answer }, value: {} }\n  - kind: Fixture.Node\n    metadata:\n      name: body\n    label: !cel "Self.tag(self.who)"\nprovide: !ref answer\n---\nkind: Self.Tagged\nmetadata:\n  name: tagged\nwho: me\n`;
     await fs.writeFile(appPath, withBody("1"));
 
     const kernel = new Kernel({ sources: [new LocalFileSource()], env: {} });
     await kernel.load(appPath);
     await kernel.boot();
+    const journal = (kernel as unknown as { rootContext: any }).rootContext.resolveImportedInstance("Fixture", "journal");
 
     await fs.writeFile(appPath, withBody("2"));
     const outcome = await kernel.reconcile();
 
-    expect(outcome.restartRequired).toBe("a resource kind definition is in the impact set: Tagged");
+    expect(outcome.restartRequired).toBeUndefined();
+    expect([...outcome.reinitialized].sort()).toEqual(["Self.Tagged/tagged", "Telo.Function/tag"]);
+    expect(((await journal.provide()) as { entries: string[] }).entries.filter((e) => e !== "provider")).toEqual(["me-1", "~me-1", "me-2"]);
     await kernel.teardown();
   });
 
@@ -274,13 +277,10 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     await app.kernel.teardown();
   });
 
-  it("refuses to touch a boot target, and never sweeps the application document", async () => {
-    // Two guards cover this and the document one is first: the app doc HOLDS its
-    // targets, so the closure reaches it — and it is the one resource nothing
-    // here can rebuild, since only `installManifests` re-applies the targets,
-    // module metadata, environment and logging it carries. Behind it, the
-    // started guard would refuse the target itself: `runTargets()` is once per
-    // kernel, so a rebuilt target would be left constructed and idle.
+  it("restarts a boot target in place, and never sweeps the application document", async () => {
+    // The application document names its targets at a slot that only dispatches,
+    // so it outlives one, and the rebuilt target is started again where
+    // `runTargets()` started the one it replaces.
     const dir = await workspace();
     const appPath = path.join(dir, "telo.yaml");
     const withLabel = (label: string): string =>
@@ -300,25 +300,19 @@ describe("reconcile — rebuild what moved, leave the rest running", () => {
     await fs.writeFile(appPath, withLabel("job2"));
     const outcome = await kernel.reconcile();
 
-    expect(outcome.restartRequired).toBe("the application document is in the impact set");
-    // The guard behind it, still true of the same edit.
-    expect(ctx.wasStarted("job")).toBe(true);
-    // Untouched: still the instance that is running.
-    expect(await entries()).toEqual(["job1", "run:job1"]);
+    expect(outcome).toEqual({ reinitialized: ["Fixture.Task/job"], removed: [] });
+    expect((await entries()).slice(2)).toEqual(["~job1", "job2", "run:job2"]);
     await kernel.teardown();
   });
 
-  it("refuses to narrow a change inside an imported library", async () => {
+  it("replaces the import of a library whose document changed, and nothing of its kinds", async () => {
     const app = await bootApp({ alpha: "alpha1", beta: "beta1" });
     const libPath = path.join(path.dirname(app.appPath), "lib", "telo.yaml");
     const lib = await fs.readFile(libPath, "utf8");
     await fs.writeFile(libPath, lib.replace("version: 1.0.0", "version: 1.0.1"));
 
     const outcome = await app.kernel.reconcile();
-    // A library's resources live in the child context its import owns and never
-    // reach the entry-only manifest set the resource diff walks, so there is
-    // nothing here to narrow against.
-    expect(outcome.restartRequired).toContain("an imported module changed");
+    expect(outcome).toEqual({ reinitialized: ["Telo.Import/Fixture"], removed: [] });
     expect(await app.since()).toEqual(["alpha1", "beta1"]);
     await app.kernel.teardown();
   });
@@ -364,7 +358,7 @@ describe("reconcile — a failed reconciliation leaves the kernel as it was", ()
     memory.set("app", app());
     const outcome = await kernel.reconcile();
 
-    expect(outcome.restartRequired).toBe("an imported module changed: memory://lib/telo.yaml");
+    expect(outcome).toEqual({ reinitialized: ["Telo.Import/L"], removed: [] });
     await kernel.teardown();
   });
 

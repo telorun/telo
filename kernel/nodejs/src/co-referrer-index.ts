@@ -1,13 +1,14 @@
 import {
   CoReferrerSearch,
   isResolvedReference,
+  nodeIdFor,
   pointerSegments,
   type CoReferrerCall,
   type CoReferrerInstance,
   type DefResolver,
 } from "@telorun/analyzer";
 import { refSentinelTarget, type ResourceManifest } from "@telorun/sdk";
-import { authoredDeclarationOf } from "./declaration-scope.js";
+import { authoredDeclarationOf, declarationScopeOf } from "./declaration-scope.js";
 import type { EvaluationContext } from "./evaluation-context.js";
 import { declarationOfInstance } from "./instance-declaration.js";
 import type { ModuleContext } from "./module-context.js";
@@ -58,7 +59,8 @@ export class CoReferrerIndex {
      *  scoped import's tree. */
     excluded: ReadonlySet<ModuleContext> = new Set(),
   ) {
-    const rank = new Map(rootOrder.map((manifest, index) => [manifest, index]));
+    // By what each declares: a load reads anew what an earlier one left standing.
+    const rank = new Map(rootOrder.map((manifest, index) => [nodeIdFor(manifest), index]));
     const keys = new Map<EvaluationContext, CoReferrerInstance<IndexedDeclaration>>();
     const declarationsOf = (context: EvaluationContext, ordered: boolean): IndexedDeclaration[] => {
       let own = context.ownDeclarations();
@@ -67,8 +69,8 @@ export class CoReferrerIndex {
           .map((entry, index) => ({ entry, index }))
           .sort(
             (a, b) =>
-              (rank.get(a.entry[1]) ?? Number.MAX_SAFE_INTEGER) -
-                (rank.get(b.entry[1]) ?? Number.MAX_SAFE_INTEGER) || a.index - b.index,
+              (rank.get(nodeIdFor(a.entry[1])) ?? Number.MAX_SAFE_INTEGER) -
+                (rank.get(nodeIdFor(b.entry[1])) ?? Number.MAX_SAFE_INTEGER) || a.index - b.index,
           )
           .map(({ entry }) => entry);
       }
@@ -152,8 +154,12 @@ export function declarationNamedBy(
     const declared = context.resolveDeclaredManifest?.(ref.name, ref.alias);
     return declared ? (authoredDeclarationOf(declared) ?? declared) : undefined;
   }
-  const declared = declarationOfInstance(value);
-  return declared ? (authoredDeclarationOf(declared) ?? declared) : undefined;
+  const created = declarationOfInstance(value);
+  if (!created) return undefined;
+  // A reconcile may have replaced the declaration the instance was created from.
+  const scope = declarationScopeOf(created) as { declaredManifestFor?(name: string): ResourceManifest | undefined } | undefined;
+  const declared = scope?.declaredManifestFor?.(created.metadata.name) ?? created;
+  return authoredDeclarationOf(declared) ?? declared;
 }
 
 function valueAt(manifest: ResourceManifest, keys: readonly string[]): unknown {

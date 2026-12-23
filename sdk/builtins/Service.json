@@ -8,6 +8,7 @@
   "declarable": true,
   "throwsAllowed": false,
   "observedState": "dispatch",
+  "acquiresAtInit": false,
   "dispatchTargets": {
     "run": ["Telo.Service", "Telo.Task"],
     "targets": ["Telo.Executable", "Telo.Service"]

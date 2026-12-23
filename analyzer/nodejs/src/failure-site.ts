@@ -206,10 +206,11 @@ function isContainer(value: unknown): boolean {
   return Array.isArray(value) || (isPlainRecord(value) && !isTaggedSentinel(value));
 }
 
+/** A plain object that is data; a live resource its controller built as one is not. */
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  return (prototype === Object.prototype || prototype === null) && getRefIdentity(value) === undefined;
 }
 
 function pointerSegments(pointer: string): string[] {

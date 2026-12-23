@@ -165,7 +165,7 @@ schema:
     workflow:
       title: Workflow
       description: The workflow whose interrupted runs this poller continues.
-      x-telo-ref: { kind: Self.Workflow, use: [call] }
+      x-telo-ref: { kind: Self.Workflow, use: [call, dependency] }
     interval:
       title: Interval
       description: How often to look for interrupted runs; `5s` when omitted.

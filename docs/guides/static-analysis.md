@@ -171,7 +171,7 @@ When it starts but misbehaves:
 | `telo … --verbose` | Verbose kernel logging through boot and dispatch. |
 | `telo … --debug` | Writes a `.telo.debug.jsonl` event log next to the manifest — every kernel event in order. Best for "which step ran, with what?". |
 | `telo … --inspect` | Starts a live inspection endpoint (default `127.0.0.1:9230`) and opens the UI, holding the app open even when it would otherwise exit. `--no-open` suppresses the browser. |
-| `telo … --watch` | Restart on every manifest change while iterating. |
+| `telo … --watch` | Reload only what changed on every save while iterating. |
 
 ### When init fails
 

@@ -291,10 +291,11 @@ error, since the two are genuinely different code.
 
 When the module is a working copy and `local_path` resolves on disk, the loader
 builds the bundle from source instead, caching it under
-`<entry-manifest-dir>/.telo/cache/controller-src/`. Each cache entry is named by a digest
-covering **every input the build read** plus the build options — so an edit anywhere
-in the source graph produces a new entry rather than invalidating one, and two
-concurrent kernel processes that race produce identical bytes at identical paths.
+`<entry-manifest-dir>/.telo/cache/controller-src/`. A build is reused while **every
+input it read** and the build options are as they were — so an edit anywhere in the
+source graph builds again — and each cache entry is named by a digest of the bundle
+it holds, so two concurrent kernel processes that race produce identical bytes at
+identical paths.
 Each build is written to a private directory and renamed into place, so a reader
 sees a whole bundle or none. A build an edit superseded stays while it was used in
 the last 24 hours — a running kernel renews its mark every hour — and is then

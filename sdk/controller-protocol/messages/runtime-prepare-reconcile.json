@@ -1,0 +1,98 @@
+{
+  "name": "Runtime.PrepareReconcile",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Load the edited files and build every replacement beside what runs, seen by nobody, after preparing the child applications this one runs. Sent only by a kernel to a child application it started over the runtime-seam link (kernel/specs/runtime-seam.md); a controller never sends it.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "run": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "run"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "failure": {
+        "description": "A failure, and each one it carries under diagnostics. location is present on every one the child can place in a file it read, one of its static analysis included.",
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "location": {
+            "type": "object",
+            "required": [
+              "source",
+              "line",
+              "column"
+            ],
+            "properties": {
+              "source": {
+                "description": "The URL of the written manifest.",
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/failure"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "description": "Empty: prepared, and held until Runtime.ApplyReconcile or Runtime.DiscardReconcile, also when nothing would be replaced. With either member nothing is held and what runs is untouched.",
+    "type": "object",
+    "properties": {
+      "restartRequired": {
+        "description": "Why only starting the application anew takes the edit.",
+        "type": "string",
+        "minLength": 1
+      },
+      "failure": {
+        "description": "What refuses the edit. Every entry the child can place in a file carries its location.",
+        "$ref": "#/definitions/failure"
+      }
+    },
+    "maxProperties": 1,
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": true
+}

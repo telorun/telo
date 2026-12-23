@@ -11,7 +11,7 @@
  * declared inline like any other. The Rust half writes and reads the same
  * marker (`analyzer/rust/src/resolved_reference.rs`).
  */
-import type { ResourceDefinition } from "@telorun/sdk";
+import { getRefIdentity, type ResourceDefinition } from "@telorun/sdk";
 import type { RefIndex } from "@telorun/templating";
 import { effectiveAuthorSchema, type DefResolver } from "./extends-resolution.js";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
@@ -99,9 +99,15 @@ export function isResolvedReference(value: unknown): value is ResolvedReference 
 }
 
 /** True when `value` is an inline declaration: a plain object with a string
- *  `kind` that is not a resolved reference. */
+ *  `kind` that is neither a resolved reference nor a live resource a kernel
+ *  placed there. */
 export function isInlineDeclaration(value: unknown): value is Record<string, unknown> & { kind: string } {
-  return isPlainObject(value) && typeof value.kind === "string" && value[RESOLVED_REFERENCE_MARKER] !== true;
+  return (
+    isPlainObject(value) &&
+    getRefIdentity(value) === undefined &&
+    typeof value.kind === "string" &&
+    value[RESOLVED_REFERENCE_MARKER] !== true
+  );
 }
 
 /**

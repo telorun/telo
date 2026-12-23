@@ -5,6 +5,7 @@ import { StaticAnalyzer } from "../src/analyzer.js";
 import { KERNEL_BUILTINS } from "../src/builtins.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import {
+  acquiresAtInitOf,
   declarableRoles,
   dispatchKeysOf,
   entryPointOf,
@@ -26,6 +27,7 @@ const ROSTER_VECTORS = VECTORS.roster as Array<{
   name: string;
   entryPoint: string;
   observedState: string;
+  acquiresAtInit: boolean;
   dispatchTargets: Record<string, string[]>;
 }>;
 const ROW_VECTORS = VECTORS.rows as Array<{ id: string; extends?: unknown; code: string | null; message: string | null }>;
@@ -51,19 +53,21 @@ describe("the roster", () => {
     ]);
   });
 
-  it("states every role's entry point, when it reports observed state and what its body dispatches to", () => {
+  it("states every role's entry point, when it reports observed state, whether it acquires at init and what its body dispatches to", () => {
     const stated = roleRoster()
       .filter((e) => e.role)
       .map((e) => ({
         name: e.name,
         entryPoint: e.entryPoint,
         observedState: e.observedState,
+        acquiresAtInit: e.acquiresAtInit,
         dispatchTargets: e.dispatchTargets,
       }));
     expect(stated).toEqual(ROSTER_VECTORS);
-    for (const { name, entryPoint, observedState, dispatchTargets } of ROSTER_VECTORS) {
+    for (const { name, entryPoint, observedState, acquiresAtInit, dispatchTargets } of ROSTER_VECTORS) {
       expect(entryPointOf(name)).toBe(entryPoint);
       expect(observedStateOf(name)).toBe(observedState);
+      expect(acquiresAtInitOf(name)).toBe(acquiresAtInit);
       expect(dispatchKeysOf(name)).toEqual(TEMPLATE_DISPATCH_KEYS.filter((key) => key in dispatchTargets));
     }
   });

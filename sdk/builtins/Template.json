@@ -7,5 +7,6 @@
   "entryPoint": "none",
   "declarable": false,
   "throwsAllowed": false,
-  "observedState": "none"
+  "observedState": "none",
+  "acquiresAtInit": false
 }

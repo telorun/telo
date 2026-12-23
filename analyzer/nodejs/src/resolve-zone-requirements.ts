@@ -31,6 +31,7 @@ import {
 } from "./manifest-navigation.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { readProvidesZone, readRequiresZone, readZoneEnlists } from "./zone-slot.js";
+import { transfersControl } from "./ref-slot.js";
 import { ITEMS, MAP_VALUES, type Pattern, type PatternSegment } from "./reference-reach.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
@@ -457,23 +458,25 @@ export function requirementEdgeVerdict(edge: CallGraphEdge): RequirementEdgeVerd
       `reaches a slot whose use selector could not be resolved (${edge.unresolvedReason}), so whether the zone survives it cannot be decided statically; the runtime check remains the enforcement`,
     );
   }
-  if (edge.use.every((u) => u === "dependency" || u === "schema")) return { kind: "stop" };
-  if (edge.use.length > 1) {
+  // Reading a target (`dependency`) says nothing about when it runs.
+  const dispatches = edge.use.filter(transfersControl);
+  if (dispatches.length === 0) return { kind: "stop" };
+  if (dispatches.length > 1) {
     // The zone's lifetime extends through the edge only if EVERY member is
     // `call` — a set says several relations hold at once, not that one of
     // them might.
-    if (edge.use.every((u) => u === "call")) return { kind: "continue" };
+    if (dispatches.every((u) => u === "call")) return { kind: "continue" };
     // A member the runtime guarantees is cleared makes the set decidably
     // wrong, not undecidable: the detached dispatch is NEVER inside the
     // caller's zone, so the requirement — a universal claim — is violated on
     // that path. A cache view's detach is a case map, so a set appears only
     // where its detach really happens.
-    const guaranteedCleared = edge.use.filter((u) => u === "detached" || u === "trigger.inbound");
+    const guaranteedCleared = dispatches.filter((u) => u === "detached" || u === "trigger.inbound");
     if (guaranteedCleared.length > 0) {
       return emit(
         DiagnosticSeverity.Error,
         "ZONE_REQUIREMENT_UNSATISFIED",
-        `reaches a slot that dispatches its target several ways in one invocation ([${edge.use.join(", ")}]), and the ${guaranteedCleared.join(" / ")} dispatch is guaranteed a fresh context — so on that path the zone is gone`,
+        `reaches a slot that dispatches its target several ways in one invocation ([${dispatches.join(", ")}]), and the ${guaranteedCleared.join(" / ")} dispatch is guaranteed a fresh context — so on that path the zone is gone`,
       );
     }
     // A `trigger.consumer` member means a drain site MIGHT be inside the
@@ -481,10 +484,10 @@ export function requirementEdgeVerdict(edge: CallGraphEdge): RequirementEdgeVerd
     return emit(
       DiagnosticSeverity.Warning,
       "ZONE_REQUIREMENT_DEFERRED",
-      `reaches a slot whose declared use is the set [${edge.use.join(", ")}]; whether the zone survives depends on where the consumer drains it, so it cannot be decided statically and the runtime check remains the enforcement`,
+      `reaches a slot whose declared use is the set [${dispatches.join(", ")}]; whether the zone survives depends on where the consumer drains it, so it cannot be decided statically and the runtime check remains the enforcement`,
     );
   }
-  switch (edge.use[0]) {
+  switch (dispatches[0]) {
     case "call":
       return { kind: "continue" };
     case "detached":

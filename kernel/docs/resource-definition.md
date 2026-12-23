@@ -115,7 +115,7 @@ handler:
   x-telo-ref: Telo.Operation # must reference an operation
 ```
 
-At runtime, the field value is the live instance of the referenced resource rather than a plain identifier. The analyzer validates that the referenced resource exists and fulfills the declared contract.
+At runtime, the field value is the referenced resource rather than a plain identifier: its live instance, or — where the slot's `use` only dispatches — a handle whose every dispatch reaches the instance live at that moment. The analyzer validates that the referenced resource exists and fulfills the declared contract.
 
 To accept several kinds, list them; `Telo.Executable` covers both operations and tasks:
 

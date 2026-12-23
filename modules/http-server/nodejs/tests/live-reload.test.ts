@@ -23,10 +23,24 @@ const STATIC_ROOT = fileURLToPath(new URL("../../tests/__fixtures__/static-site"
 const PAGE = "<html><body>page</body></html>";
 
 const DOCUMENT = { "sec-fetch-dest": "document" };
+const generationListeners = new Set<(generation: string) => void>();
 const inverses: Array<() => unknown> = [];
 afterEach(async () => {
   for (const inverse of inverses.splice(0).reverse()) await inverse();
 });
+
+/** A handler held mid-request: `entered` says it is running, `release` lets it answer. */
+function hold() {
+  let release!: () => void;
+  let entered!: () => void;
+  return {
+    entered: new Promise<void>((resolve) => (entered = resolve)),
+    released: new Promise<void>((resolve) => (release = resolve)),
+    enter: () => entered(),
+    release: () => release(),
+  };
+}
+let held = hold();
 
 /** Routes standing where the application could answer: the reserved paths, pages of each shape, data. */
 const application = {
@@ -45,6 +59,16 @@ const application = {
       sink.setStatus(304);
       sink.setHeader("content-type", "text/html");
       await sink.stream(Readable.from([PAGE]));
+    });
+    scope.get("/slow", async (_request, reply) => {
+      held.enter();
+      await held.released;
+      return reply.type("text/html").send(PAGE);
+    });
+    scope.get("/slow-stream", async (_request, reply) => {
+      held.enter();
+      await held.released;
+      return reply.type("text/html").send(Readable.from([PAGE.slice(0, 5), PAGE.slice(5)]));
     });
     scope.get("/json", (_request, reply) => reply.send({ page: true }));
   },
@@ -80,7 +104,7 @@ async function heldSocket() {
   return { port, claimListener };
 }
 
-async function start(watchGeneration: string | undefined): Promise<string> {
+async function start(watchGeneration: string | undefined, moveBeforeRun?: string): Promise<string> {
   const chain = (steps: Array<() => Promise<any>>): any => ({
     effect: (_reason: string, body: () => Promise<any>) => chain([...steps, body]),
     perform: async () => {
@@ -97,6 +121,10 @@ async function start(watchGeneration: string | undefined): Promise<string> {
     translations: singleLanguageTranslations,
     resolveTimeZone: () => "UTC",
     log: NOOP_LOGGER,
+    onWatchGenerationChanged: (listener: (generation: string) => void) => {
+      generationListeners.add(listener);
+      return () => generationListeners.delete(listener);
+    },
     effect: (_reason: string, body: () => Promise<any>) => chain([body]),
     acquireHold: () => () => {},
     claimListener: held.claimListener,
@@ -121,6 +149,8 @@ async function start(watchGeneration: string | undefined): Promise<string> {
     ctx,
   );
   await (server!.init!(ctx) as any).perform();
+  // A cycle that completed between building the server and running it.
+  if (moveBeforeRun !== undefined) (ctx as { watchGeneration?: string }).watchGeneration = moveBeforeRun;
   await (server!.run!(ctx) as any).perform();
   return `http://127.0.0.1:${port}`;
 }
@@ -135,6 +165,38 @@ describe("page live reload under a watch generation", () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('event: hello\ndata: {"generation":"g1"}\n\n');
     for (const inverse of inverses.splice(0).reverse()) await inverse();
     expect(await reader.read()).toMatchObject({ done: true });
+  }, 10_000);
+
+  it("a generation change writes a hello on the open stream and tags later pages with it, until the server stops", async () => {
+    const origin = await start("g1");
+    const reader = (await fetch(`${origin}/_telo/live-reload/events`)).body!.getReader();
+    await reader.read();
+    for (const listener of generationListeners) listener("g2");
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('event: hello\ndata: {"generation":"g2"}\n\n');
+    expect(await (await fetch(`${origin}/page`, { headers: DOCUMENT })).text()).toBe(PAGE + TAG("g2"));
+    for (const inverse of inverses.splice(0).reverse()) await inverse();
+    expect(generationListeners.size).toBe(0);
+  }, 10_000);
+
+  it("announces the generation a cycle moved to between building the server and subscribing", async () => {
+    const origin = await start("g1", "g2");
+    const reader = (await fetch(`${origin}/_telo/live-reload/events`)).body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('event: hello\ndata: {"generation":"g2"}\n\n');
+    expect(await (await fetch(`${origin}/page`, { headers: DOCUMENT })).text()).toBe(PAGE + TAG("g2"));
+  }, 10_000);
+
+  it.each(["/slow", "/slow-stream"])("%s: a page rendered across a generation change carries the generation its request met", async (path) => {
+    held = hold();
+    const origin = await start("g1");
+    const pending = fetch(`${origin}${path}`, { headers: DOCUMENT });
+    await held.entered;
+    for (const listener of generationListeners) listener("generation-two");
+    held.release();
+    const response = await pending;
+    const body = await response.text();
+    expect(body).toBe(PAGE + TAG("g1"));
+    if (path === "/slow") expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(body)));
+    expect(await (await fetch(`${origin}/page`, { headers: DOCUMENT })).text()).toBe(PAGE + TAG("generation-two"));
   }, 10_000);
 
   it("serves the client script uncacheable, ahead of an application route at the same path", async () => {

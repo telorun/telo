@@ -71,8 +71,8 @@ targets:
 steps:
   # What the New site form sends.
   - name: add
-    # A hang guard: saving a site judges its definition, which takes seconds on a
-    # loaded machine, past the client's 10 s default.
+    # A hang guard, here and at `activate`: on a loaded machine the crawling
+    # application can take longer to answer than the client's 10 s default.
     invoke: { kind: HttpClient.Request, method: POST, timeout: 120000 }
     inputs:
       url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites"
@@ -84,7 +84,7 @@ steps:
         maxPages: 4
         schedule: { every: 24h }
   - name: activate
-    invoke: { kind: HttpClient.Request, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST, timeout: 120000 }
     inputs:
       url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/report/activate"
       body: { revision: 1 }

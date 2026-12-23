@@ -1,3 +1,4 @@
+import { workingFor } from "./outgoing-generation.js";
 import {
   celMapFromEntries,
   ERR_INVOKE_CANCELLED,
@@ -42,6 +43,8 @@ export class StreamOwner {
     readonly taskIssuer?: StreamOwner,
     /** For a scope run: the resource holding the scope, as a message names it. */
     readonly label?: string,
+    /** For a dispatch: the instance it entered. */
+    readonly serves?: object,
   ) {}
 
   /** Keep `holders` open until {@link releaseProvisional}. */
@@ -327,6 +330,8 @@ export class HeldStream {
   readonly stream: Stream<unknown>;
   private ownedBy: StreamOwner | undefined;
   private readonly producers = new Set<StreamOwner>();
+  /** The instance whose dispatch first returned it. */
+  private returnedBy: object | undefined;
   private active = 0;
   private settled: Settlement | undefined;
   private cancelledWith: string | undefined;
@@ -349,6 +354,11 @@ export class HeldStream {
 
   get isSettled(): boolean {
     return this.settled !== undefined;
+  }
+
+  /** Pulled on, it is still at work for `instance`, the first to have returned it. */
+  comesFrom(instance: object): void {
+    this.returnedBy ??= instance;
   }
 
   /** Keep `producer` open until this stream settles. */
@@ -427,7 +437,7 @@ export class HeldStream {
         if (this.cancelledWith !== undefined) return refuse();
         let step: IteratorResult<unknown>;
         try {
-          step = await source.next(...args);
+          step = await workingFor(this.returnedBy, () => source.next(...args));
         } catch (err) {
           if (this.cancelledWith !== undefined) return refuse(err);
           end("failed");

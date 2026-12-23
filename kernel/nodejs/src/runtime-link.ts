@@ -7,6 +7,7 @@ import {
   FrameRefusal,
   type Frame,
 } from "@telorun/sdk";
+import { isReconcileMessage, ReconcileExchange } from "./reconcile-exchange.js";
 
 /**
  * The link between a kernel and a child process it started (`kernel/specs/runtime-seam.md`):
@@ -26,6 +27,8 @@ interface LinkMessage {
   readonly answered: boolean;
   /** Carried only on a link whose `Runtime.Run` serves the parent's clock. */
   readonly servedClock?: true;
+  /** Carried only on a link whose `Runtime.Run` named a watch generation. */
+  readonly watched?: true;
 }
 
 /** Every message the link carries, who sends it, and whether it is answered. */
@@ -35,6 +38,9 @@ export const RUNTIME_LINK_MESSAGES: Readonly<Record<string, LinkMessage>> = {
   // A run child sends its own checks up; a checker never does (`RuntimeLink.serves`).
   "Runtime.Check": { from: "either", answered: true },
   "Runtime.Cancel": { from: "parent", answered: true },
+  "Runtime.PrepareReconcile": { from: "parent", answered: true },
+  "Runtime.ApplyReconcile": { from: "parent", answered: true },
+  "Runtime.DiscardReconcile": { from: "parent", answered: true },
   "Runtime.PortsResolved": { from: "child", answered: false },
   "Runtime.Started": { from: "child", answered: false },
   "Runtime.Exited": { from: "child", answered: false },
@@ -50,6 +56,7 @@ export const RUNTIME_LINK_MESSAGES: Readonly<Record<string, LinkMessage>> = {
   "Clock.Fired": { from: "parent", answered: false, servedClock: true },
   "Clock.Schedule": { from: "child", answered: false, servedClock: true },
   "Clock.Disarm": { from: "child", answered: false, servedClock: true },
+  "Watch.GenerationChanged": { from: "parent", answered: false, watched: true },
 };
 
 export interface LinkEnvelope {
@@ -140,6 +147,9 @@ export class RuntimeLink {
   private serves: "run" | "check" | undefined;
   /** Whether the `Runtime.Run` serves the parent's clock (`context.clock.mode` `served`). */
   private servesClock = false;
+  /** Whether the `Runtime.Run` named a watch generation (`context.watchGeneration`). */
+  private watched = false;
+  private readonly reconcile = new ReconcileExchange();
   session: string | null = null;
 
   constructor(
@@ -211,6 +221,7 @@ export class RuntimeLink {
       }
       this.pending.delete(envelope.id);
       const answer = envelope.payload;
+      this.reconcile.answered(envelope.type, answer.ok);
       const keys = Object.keys(answer);
       if (keys.length === 1 && keys[0] === "ok") waiting.resolve(answer.ok as Record<string, unknown>);
       else if (keys.length === 1 && keys[0] === "error") waiting.reject(answerError(answer.error));
@@ -220,6 +231,9 @@ export class RuntimeLink {
     if (message.from === this.end) throw new FrameRefusal(`the ${this.end} sends '${envelope.type}', it never receives one`);
     if (message.servedClock && !this.servesClock) {
       throw new FrameRefusal(`'${envelope.type}' crosses only a link whose Runtime.Run serves the parent's clock`);
+    }
+    if (message.watched && !this.watched) {
+      throw new FrameRefusal(`'${envelope.type}' crosses only a link whose Runtime.Run named a watch generation`);
     }
     if (this.end === "child") this.markServes(envelope.type, envelope.payload);
     else if (envelope.type === "Runtime.Check" && this.serves !== "run") {
@@ -233,6 +247,8 @@ export class RuntimeLink {
     if (envelope.type === "Runtime.Check" && envelope.payload.isolation !== "process") {
       throw new FrameRefusal("a Runtime.Check on the runtime link is a process check, stating isolation: process");
     }
+    const reconcileRefusal = this.reconcileRefusal(envelope.type);
+    if (reconcileRefusal) throw new FrameRefusal(reconcileRefusal);
     if (!message.answered) {
       this.handlers.notify(envelope.type, envelope.payload, data ?? new Uint8Array(0));
       return;
@@ -241,6 +257,13 @@ export class RuntimeLink {
       (ok) => this.answer(envelope, { ok }),
       (err) => this.answer(envelope, { error: errorAnswer(err) }),
     );
+  }
+
+  /** Why a reconcile message cannot cross now; one that can is taken as asked. */
+  private reconcileRefusal(type: string): string | undefined {
+    if (!isReconcileMessage(type)) return undefined;
+    if (this.serves !== "run") return `'${type}' reconciles a child running a manifest, and this link's runs none`;
+    return this.reconcile.ask(type);
   }
 
   private checkSession(envelope: LinkEnvelope): void {
@@ -258,6 +281,7 @@ export class RuntimeLink {
 
   private answer(envelope: LinkEnvelope, payload: Record<string, unknown>): void {
     if (this.isClosed) return;
+    this.reconcile.answered(envelope.type, payload.ok);
     this.write({ id: envelope.id, session: envelope.session, type: envelope.type, payload });
   }
 
@@ -290,13 +314,19 @@ export class RuntimeLink {
     if (message.servedClock && !this.servesClock) {
       throw new RuntimeError("ERR_CONTROLLER_PROTOCOL_VIOLATION", `'${type}' crosses only a link whose Runtime.Run serves the parent's clock.`);
     }
+    if (message.watched && !this.watched) {
+      throw new RuntimeError("ERR_CONTROLLER_PROTOCOL_VIOLATION", `'${type}' crosses only a link whose Runtime.Run named a watch generation.`);
+    }
+    const reconcileRefusal = this.reconcileRefusal(type);
+    if (reconcileRefusal) throw new RuntimeError("ERR_CONTROLLER_PROTOCOL_VIOLATION", `${reconcileRefusal}.`);
   }
 
   private markServes(type: string, payload: Record<string, unknown>): void {
     if (type === "Runtime.Run" && this.serves === undefined) {
       this.serves = "run";
-      const clock = (payload.context as { clock?: { mode?: unknown } } | undefined)?.clock;
-      this.servesClock = clock?.mode === "served";
+      const context = payload.context as { clock?: { mode?: unknown }; watchGeneration?: unknown } | undefined;
+      this.servesClock = context?.clock?.mode === "served";
+      this.watched = context?.watchGeneration !== undefined;
     } else if (type === "Runtime.Check") this.serves ??= "check";
   }
 

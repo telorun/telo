@@ -23,10 +23,41 @@ interface LazyControllerEntry {
   loading?: Promise<void>;
 }
 
+/** What is registered of one kind, shared by every fork that did not replace the kind. */
+interface KindRecord {
+  definition?: ResourceDefinition;
+  readonly controllers: Map<string, ControllerInstance>;
+  /** Each controller as its module exports it, which another load of the same
+   *  module answers again. */
+  readonly exported: Map<string, object>;
+  readonly lazy: Map<string, LazyControllerEntry>;
+}
+
 export class ControllerRegistry {
-  private controllersByKind: Map<string, Map<string, ControllerInstance>> = new Map();
-  private definitionsByKind: Map<string, ResourceDefinition> = new Map();
-  private lazyByKind: Map<string, Map<string, LazyControllerEntry>> = new Map();
+  private readonly byKind: Map<string, KindRecord>;
+
+  constructor(kinds: Iterable<readonly [string, KindRecord]> = []) {
+    this.byKind = new Map(kinds);
+  }
+
+  /**
+   * A registry holding what this one does, less the kinds of `replaced`, which
+   * are registered in it anew. A controller either loads of any other kind is
+   * loaded for both.
+   */
+  fork(replaced: ReadonlySet<string>): ControllerRegistry {
+    return new ControllerRegistry([...this.byKind].filter(([kind]) => !replaced.has(kind)));
+  }
+
+  /** What each controller of `kind` imported so far was exported as, by selection. */
+  exportedOf(kind: string): ReadonlyMap<string, object> {
+    return this.byKind.get(kind)?.exported ?? new Map();
+  }
+
+  /** Whether a controller of `kind` was imported, under any selection. */
+  hasLoaded(kind: string): boolean {
+    return (this.byKind.get(kind)?.controllers.size ?? 0) > 0;
+  }
 
   /**
    * Register a controller definition
@@ -35,7 +66,9 @@ export class ControllerRegistry {
     const namespace = definition.metadata.module;
     const name = definition.metadata.name;
     const kind = namespace && !name.includes(".") ? `${namespace}.${name}` : name;
-    this.definitionsByKind.set(kind, definition);
+    const record = this.byKind.get(kind);
+    if (record) record.definition = definition;
+    else this.byKind.set(kind, { definition, controllers: new Map(), exported: new Map(), lazy: new Map() });
   }
 
   /**
@@ -72,7 +105,7 @@ export class ControllerRegistry {
   }
 
   private lookup(kind: string, fingerprint: string): ControllerInstance | undefined {
-    const byFp = this.controllersByKind.get(kind);
+    const byFp = this.byKind.get(kind)?.controllers;
     if (!byFp) return undefined;
     return (
       byFp.get(fingerprint) ??
@@ -85,21 +118,21 @@ export class ControllerRegistry {
    * Check if any controller exists for this kind (any fingerprint, or just a definition).
    */
   hasController(kind: string): boolean {
-    return this.controllersByKind.has(kind) || this.definitionsByKind.has(kind);
+    return this.byKind.has(kind);
   }
 
   /**
    * Get definition for a kind
    */
   getDefinition(kind: string): ResourceDefinition | undefined {
-    return this.definitionsByKind.get(kind);
+    return this.byKind.get(kind)?.definition;
   }
 
   /**
    * Get all registered kinds
    */
   getKinds(): string[] {
-    return Array.from(this.definitionsByKind.keys());
+    return [...this.byKind.keys()];
   }
 
   /**
@@ -107,7 +140,7 @@ export class ControllerRegistry {
    * register-hook loop, which fires once per kind regardless of fingerprint.
    */
   getControllerKinds(): string[] {
-    return Array.from(this.controllersByKind.keys());
+    return [...this.byKind.keys()].filter((kind) => this.hasLoaded(kind));
   }
 
   /**
@@ -120,8 +153,8 @@ export class ControllerRegistry {
    */
   getControllerSchemas(schemaOf: (definition: ResourceDefinition) => unknown): object[] {
     const schemas: object[] = [];
-    for (const kind of this.controllersByKind.keys()) {
-      const definition = this.definitionsByKind.get(kind);
+    for (const kind of this.getControllerKinds()) {
+      const definition = this.getDefinition(kind);
       const schema = definition ? schemaOf(definition) : undefined;
       if (schema && typeof schema === "object") schemas.push(schema);
     }
@@ -138,10 +171,10 @@ export class ControllerRegistry {
     controller: ControllerInstance,
     fingerprint: string = DEFAULT_FINGERPRINT,
   ): void {
-    if (!this.definitionsByKind.has(kind)) {
+    const record = this.byKind.get(kind);
+    if (!record) {
       throw new Error(`Cannot register controller for kind ${kind} without definition`);
     }
-    const definition = this.definitionsByKind.get(kind);
     // The DEFINITION's schema is the resource-config contract, always. A
     // controller module's exports become the controller instance verbatim, so a
     // stray `export const schema` used to silently override the manifest — the
@@ -153,12 +186,8 @@ export class ControllerRegistry {
       inputType: controller.inputType,
       outputType: controller.outputType,
     };
-    let byFp = this.controllersByKind.get(kind);
-    if (!byFp) {
-      byFp = new Map();
-      this.controllersByKind.set(kind, byFp);
-    }
-    byFp.set(fingerprint, wrappedController);
+    record.controllers.set(fingerprint, wrappedController);
+    record.exported.set(fingerprint, controller);
   }
 
   /**
@@ -173,15 +202,11 @@ export class ControllerRegistry {
     fingerprint: string,
     load: () => Promise<void>,
   ): void {
-    if (!this.definitionsByKind.has(kind)) {
+    const record = this.byKind.get(kind);
+    if (!record) {
       throw new Error(`Cannot register lazy controller for kind ${kind} without definition`);
     }
-    let byFp = this.lazyByKind.get(kind);
-    if (!byFp) {
-      byFp = new Map();
-      this.lazyByKind.set(kind, byFp);
-    }
-    byFp.set(fingerprint, { load });
+    record.lazy.set(fingerprint, { load });
   }
 
   /**
@@ -200,7 +225,7 @@ export class ControllerRegistry {
     kind: string,
     fingerprint: string = DEFAULT_FINGERPRINT,
   ): Promise<boolean> {
-    const byFp = this.lazyByKind.get(kind);
+    const byFp = this.byKind.get(kind)?.lazy;
     if (!byFp) return false;
     const entry =
       byFp.get(fingerprint) ?? byFp.get(DEFAULT_FINGERPRINT) ?? byFp.values().next().value;
@@ -219,7 +244,7 @@ export class ControllerRegistry {
 
   /** Whether a deferred controller is registered for exactly this (kind, fingerprint). */
   hasLazyController(kind: string, fingerprint: string): boolean {
-    return this.lazyByKind.get(kind)?.has(fingerprint) ?? false;
+    return this.byKind.get(kind)?.lazy.has(fingerprint) ?? false;
   }
 
   /**
@@ -229,7 +254,7 @@ export class ControllerRegistry {
    * has received yet.
    */
   startLazyLoad(kind: string, fingerprint: string): Promise<void> | undefined {
-    const entry = this.lazyByKind.get(kind)?.get(fingerprint);
+    const entry = this.byKind.get(kind)?.lazy.get(fingerprint);
     if (!entry || entry.loading) return undefined;
     return begin(entry);
   }

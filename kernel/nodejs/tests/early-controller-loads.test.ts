@@ -33,7 +33,7 @@ function gatedLoad() {
 
 function setup() {
   const registry = new ControllerRegistry();
-  const early = new EarlyControllerLoads(registry, () => NOOP_LOGGER);
+  const early = new EarlyControllerLoads(() => registry, () => NOOP_LOGGER);
   const register = (kind: string, load: () => Promise<void>) => {
     const [module, name] = kind.split(".");
     registry.registerDefinition({ kind: "Telo.Definition", metadata: { module: module!, name: name! } } as ResourceDefinition);

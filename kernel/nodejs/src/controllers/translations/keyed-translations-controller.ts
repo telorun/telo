@@ -6,10 +6,7 @@ import type {
   ResourceManifest,
 } from "@telorun/sdk";
 import { RuntimeError } from "@telorun/sdk";
-import {
-  forgetRegisteredDefinition,
-  recordRegisteredDefinition,
-} from "../resource-definition/registered-definitions.js";
+import { registeredIn } from "../resource-definition/registered-definitions.js";
 
 /**
  * `Telo.KeyedTranslations` — registers the kind its document declares: the
@@ -33,11 +30,10 @@ class KeyedTranslationsDeclaration implements ResourceInstance {
       }
       ctx.registerDefinition(definition);
       await ctx.registerController(definition.metadata.module, definition.metadata.name, keyedCatalogController);
-      recordRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy());
+      registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
       return {
         result: undefined,
-        inverse: () =>
-          forgetRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy()),
+        inverse: () => registeredIn(ctx).forget(this),
       };
     });
   }

@@ -37,7 +37,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { readRefSlot, type RefSlot } from "./ref-slot.js";
 import { resolveSchemaReference } from "./schema-reference.js";
 import { schemaPattern, type SchemaPatternMatcher } from "@telorun/sdk";
@@ -78,6 +78,11 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 };
+
+/** A plain object a declaration holds, which a live resource a kernel placed in
+ *  it is not: its members are nobody's configuration. */
+const isWrittenObject = (value: unknown): value is Record<string, unknown> =>
+  isPlainObject(value) && getRefIdentity(value) === undefined;
 
 const patternCache = new Map<string, SchemaPatternMatcher | null>();
 
@@ -170,7 +175,7 @@ export function branchExcludes(
   path: ValuePath,
   resolveRef: NamedShapeResolver | undefined,
 ): boolean {
-  if (!isPlainObject(value)) return false;
+  if (!isWrittenObject(value)) return false;
   const keys = Object.keys(value).filter((key) => path.length > 0 || !RESOURCE_ENVELOPE.has(key));
   const ancestry = new Set<object>();
   const excludes = (node: unknown, at: Record<string, any>): boolean => {
@@ -284,7 +289,7 @@ export function walkValueSchema(
     ? new Map<string, { value: Record<string, unknown>; path: ValuePath; holder: Holder | undefined; typed: Set<string> | "all" }>()
     : undefined;
   const typeKeys = (value: unknown, path: ValuePath, holder: Holder | undefined, keys: "all" | readonly string[]) => {
-    if (!tracked || !isPlainObject(value)) return;
+    if (!tracked || !isWrittenObject(value)) return;
     const at = renderValuePath(path);
     let entry = tracked.get(at);
     if (!entry) tracked.set(at, (entry = { value, path, holder, typed: new Set() }));
@@ -345,7 +350,7 @@ export function walkValueSchema(
       }
       return;
     }
-    if (!isPlainObject(value)) return;
+    if (!isWrittenObject(value)) return;
     typeKeys(value, path, holder, typedKeysOf(declared, value));
     const properties = isPlainObject(declared.properties) ? declared.properties : {};
     const patterns = isPlainObject(declared.patternProperties) ? declared.patternProperties : {};

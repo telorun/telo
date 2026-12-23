@@ -185,8 +185,8 @@ describe("module calls in a module context", () => {
     ctx.registerManifest(manifest("importer", { value: compiled(["Billing.total"]) }));
     await ctx.initializeResources();
 
-    expect([...ctx.impactedBy(["fn"]).impacted].sort()).toEqual(["caller", "fn"]);
-    expect([...ctx.impactedBy(["Billing"]).impacted].sort()).toEqual(["Billing", "importer"]);
+    expect(ctx.createdHolding().get("caller")).toEqual(["fn"]);
+    expect(ctx.createdHolding().get("importer")).toEqual(["Billing"]);
   });
 
   it("keeps a coded failure's code when an expression fails", () => {

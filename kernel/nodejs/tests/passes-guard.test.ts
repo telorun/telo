@@ -22,9 +22,12 @@ async function createInScope(manifest: Record<string, unknown>): Promise<{ code?
   await kernel.boot();
   const scope = (
     kernel as unknown as {
-      rootContext: { createScopeHandle(manifests: unknown[]): { run(fn: () => Promise<void>): Promise<void> } };
+      rootContext: { createScopeHandle(manifests: unknown[], holder: unknown): { run(fn: () => Promise<void>): Promise<void> } };
     }
-  ).rootContext.createScopeHandle([{ ...manifest, metadata: { ...(manifest.metadata as object), module: "PassesGuard" } }]);
+  ).rootContext.createScopeHandle([{ ...manifest, metadata: { ...(manifest.metadata as object), module: "PassesGuard" } }], {
+    kind: "Telo.Sequence",
+    metadata: { name: "holder", module: "PassesGuard" },
+  });
   try {
     await scope.run(async () => {});
     return undefined;

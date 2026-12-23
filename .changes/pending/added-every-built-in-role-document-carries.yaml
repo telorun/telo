@@ -1,0 +1,4 @@
+units:
+  analyzer: Added
+body: Every built-in role document carries `acquiresAtInit`, printed by `telo builtins
+  <Role>`.

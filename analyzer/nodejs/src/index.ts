@@ -468,6 +468,7 @@ export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
 // kernel and the editor support alike.
 export {
   acceptsRole,
+  acquiresAtInitOf,
   answersCaller,
   builtinKindNames,
   declarableRoles,
@@ -880,9 +881,11 @@ export {
   refSentinelTarget,
   type RefSentinelTarget,
 } from "./ref-sentinel-target.js";
+// What a load's declarations read of one another, for a host replacing some of them.
+export type { EarlyBinding, EarlyBoundEdge, LoadReads } from "./load-reads.js";
 export type { RefFieldEntry, ValueBranchValidator } from "./reference-field-map.js";
 export { namedShapeReading } from "./named-shape-reading.js";
-export { isDeclarationReadSite, reachPositions, reachSites, type ReachPosition } from "./reach-sites.js";
+export { isDeclarationReadSite, isDispatchOnlySite, reachPositions, reachSites, type ReachPosition } from "./reach-sites.js";
 export {
   computedRefSlots,
   evaluatedCelSource,
@@ -919,6 +922,7 @@ export { SchemaSynthesis, SYNTHESIZED_SCHEMA, SYNTHESIZED_SCHEMA_INVALID } from 
 export type { SynthesisHost } from "./synthesized-schema.js";
 export {
   hasDeclaredUse,
+  isDispatchOnlySlot,
   isNeedConstraint,
   isRefSlot,
   isSchemaOnlySlot,

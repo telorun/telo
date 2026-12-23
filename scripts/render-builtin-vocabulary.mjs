@@ -151,6 +151,9 @@ for (const data of roster) {
         `${JSON.stringify(data.observedState)}.`,
     );
   }
+  if (typeof data.acquiresAtInit !== "boolean") {
+    fail(`${where}: a role states 'acquiresAtInit', true or false; found ${JSON.stringify(data.acquiresAtInit)}.`);
+  }
 }
 
 /** One schema property per library of the function catalog, admitting each version that

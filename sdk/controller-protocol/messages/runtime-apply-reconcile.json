@@ -1,0 +1,125 @@
+{
+  "name": "Runtime.ApplyReconcile",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Put what Runtime.PrepareReconcile prepared in the place of what it replaces, then restart what cannot stand twice. A link refuses one with nothing prepared. Sent only by a kernel to a child application it started over the runtime-seam link (kernel/specs/runtime-seam.md); a controller never sends it.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "run": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "run"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "failure": {
+        "description": "A failure, and each one it carries under diagnostics. location is present on every one the child can place in a file it read, one of its static analysis included.",
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "location": {
+            "type": "object",
+            "required": [
+              "source",
+              "line",
+              "column"
+            ],
+            "properties": {
+              "source": {
+                "description": "The URL of the written manifest.",
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/failure"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "description": "What was replaced, or the failure after which the application must be started anew.",
+    "type": "object",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "reinitialized": {
+            "description": "Every resource rebuilt, `<Kind>/<name>`: `<Kind>/<holder>.<field>` for one written inline, `<Kind>/<holder>/<name>` for one of a child application.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "removed": {
+            "description": "Every resource no longer declared, named the same way.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "reinitialized",
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "failure": {
+            "$ref": "#/definitions/failure"
+          }
+        },
+        "required": [
+          "failure"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": true
+}

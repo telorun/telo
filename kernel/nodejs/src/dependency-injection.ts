@@ -1,14 +1,20 @@
 import { ResourceInstance, RuntimeError } from "@telorun/sdk";
 import { isNeedFulfilment } from "./need-fulfilment.js";
-import { isResolvedReference } from "@telorun/analyzer";
+import { isDispatchOnlySite, isResolvedReference, type ReachSite } from "@telorun/analyzer";
 import { boundScopeOf } from "./declaration-scope.js";
+import { dispatchHandleOf, type SlotHolder } from "./dispatch-handle.js";
+import { liveInstance } from "./live-instance.js";
 import { referenceScopeOf, resolveInScope } from "./reference-crossing.js";
 
-/** One concrete reference site: the value written there and where it sits. */
-export interface InjectionSite {
-  data: unknown;
-  holder?: Record<string, unknown> | unknown[];
-  key?: string | number;
+/**
+ * What `holder` is handed for `held` — an instance, or
+ * another slot's handle on one — at `site`: a dispatch-only handle where every
+ * slot there dispatches and nothing else, the live instance anywhere else.
+ */
+export function heldAt(site: ReachSite, holder: SlotHolder, held: ResourceInstance): ResourceInstance {
+  return isDispatchOnlySite(site)
+    ? dispatchHandleOf(held, { fieldPath: site.refs[0]!.fieldPath, path: site.path }, holder)
+    : liveInstance(held);
 }
 
 /**
@@ -57,12 +63,14 @@ export function resolveReference(
 /**
  * Phase-5 substitution at ONE concrete reference site (the analyzer's reach
  * enumerates them): a `{kind, name}` reference there is replaced in place with
- * the live ResourceInstance `getInstance` returns. A value that is not a
+ * the live ResourceInstance `getInstance` returns, held as the slot says
+ * ({@link heldAt}). A value that is not a
  * reference (an instance already substituted, a value branch) is left as is, as
  * is a reference `getInstance` does not know.
  */
 export function injectAtSite(
-  site: InjectionSite,
+  site: ReachSite,
+  holder: SlotHolder,
   getInstance: (name: string, alias?: string) => ResourceInstance | undefined,
   isPending?: (name: string) => boolean,
 ): void {
@@ -84,6 +92,6 @@ export function injectAtSite(
   // A need's fulfilment stays a reference: a controller opens it through
   // `ctx.resolveNeed`, never as an instance it holds.
   if (instance && !isNeedFulfilment(instance)) {
-    (site.holder as Record<string | number, unknown>)[site.key!] = instance;
+    (site.holder as Record<string | number, unknown>)[site.key!] = heldAt(site, holder, instance);
   }
 }

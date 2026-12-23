@@ -6,7 +6,9 @@
  * A kind's display messages are the analysis registry's answer for the kind
  * (`EffectiveKind.displayMessages`): the nearest declaration along `extends`
  * per code, each the record creation settled (`{ text, context, lang,
- * computed }`, in the declaring module's language).
+ * computed }`, in the declaring module's language). A registry holds a kind
+ * nothing registered with it as it is written — every kind a reload leaves
+ * standing — and its record is then the one its running definition holds.
  *
  * Where an error leaves a dispatch, a code the kind declares with a
  * `displayMessage` gets it unless the error already carries one, and its `data`
@@ -21,6 +23,7 @@ import {
   builtinErrorCode,
   InvokeError,
   isTextRecord,
+  type ResourceDefinition,
   type TextRecord,
 } from "@telorun/sdk";
 import { SchemaValidationError, type SchemaValidator } from "./schema-validator.js";
@@ -34,24 +37,39 @@ export interface DeclaredDisplayMessage {
   readonly declarer: string;
 }
 
+/** The definition registered under a `<module>.<Name>`, as its creation settled it. */
+export type RegisteredDefinition = (kind: string) => ResourceDefinition | undefined;
+
 /** The display message `kind` declares for `code`, or — for an ambient code — the built-in one. */
-export function declaredDisplayMessageOf(kind: EffectiveKind | undefined, code: string): DeclaredDisplayMessage | undefined {
+export function declaredDisplayMessageOf(
+  kind: EffectiveKind | undefined,
+  code: string,
+  registered: RegisteredDefinition | undefined,
+): DeclaredDisplayMessage | undefined {
   const declared = kind?.displayMessages[code];
   if (declared) {
-    if (!isTextRecord(declared.displayMessage)) {
+    const record = isTextRecord(declared.displayMessage)
+      ? declared.displayMessage
+      : registeredDisplayMessage(registered?.(declared.declarer), code);
+    if (!isTextRecord(record)) {
       throw new Error(
         `${declared.declarer}: throws.codes.${code}.displayMessage reached a dispatch unsettled — a ` +
           `definition's texts are settled into records when it is created.`,
       );
     }
     return {
-      record: declared.displayMessage,
+      record,
       ...(declared.data ? { data: declared.data } : {}),
       declarer: declared.declarer,
     };
   }
   const builtin = builtinErrorCode(code);
   return builtin ? { record: builtin.record, ...(builtin.data ? { data: builtin.data } : {}), declarer: "Telo" } : undefined;
+}
+
+function registeredDisplayMessage(definition: ResourceDefinition | undefined, code: string): unknown {
+  const { codes } = (definition?.throws ?? {}) as { codes?: Record<string, { displayMessage?: unknown } | null> };
+  return codes?.[code]?.displayMessage;
 }
 
 /** Validates `data` against a JSON Schema; the issues, empty when it holds. */
@@ -103,12 +121,13 @@ export function settleDisplayMessage(
   kind: EffectiveKind | undefined,
   validate: ErrorDataValidator,
   where: string,
+  registered?: RegisteredDefinition,
 ): InvokeError {
-  const entry = declaredDisplayMessageOf(kind, err.code);
+  const entry = declaredDisplayMessageOf(kind, err.code, registered);
   if (!entry) return err;
   const refusal = errorDataRefusal(entry, err.code, err.data, validate, where);
   if (refusal) {
-    const own = declaredDisplayMessageOf(kind, refusal.code);
+    const own = declaredDisplayMessageOf(kind, refusal.code, registered);
     if (own) attachDisplayMessage(refusal, own.record);
     return refusal;
   }

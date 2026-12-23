@@ -1,0 +1,4 @@
+units:
+  modules/app: Added
+body: An edit to the application an `App.Instance` runs reloads that application under
+  `telo run --watch` and leaves its parent running.

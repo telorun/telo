@@ -7,7 +7,6 @@ import {
   type Clock,
   type ResolvedPort,
   type RuntimeFailure,
-  type RuntimeRun,
   type RuntimeRunOptions,
 } from "@telorun/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -16,7 +15,7 @@ import type { Socket } from "node:net";
 import { openLinkListener, type LinkListener } from "./child-link-listener.js";
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
-import { childRefusalContext, type ChildRunCaller } from "./child-runtime.js";
+import { childRefusalContext, type ChildPort, type ChildRun, type ChildRunCaller } from "./child-runtime.js";
 import { childEnvironment } from "./durable-directories.js";
 import type { KernelListeners } from "./held-listeners.js";
 import { hostEnv } from "./host-env.js";
@@ -24,6 +23,8 @@ import { withoutHostValues } from "./host-values.js";
 import type { Kernel } from "./kernel.js";
 import type { KernelClock } from "./kernel-clock.js";
 import { ManifestReadServer } from "./manifest-read.js";
+import { APPLY_RECONCILE, DISCARD_RECONCILE, PREPARE_RECONCILE, type ReconcileMessage } from "./reconcile-exchange.js";
+import type { ReconcileApplication, ReconcilePreparation } from "./reconciled-child.js";
 import type { ManifestChecker } from "./runtime-checkers.js";
 import { LinkChannels } from "./runtime-link-channels.js";
 import { ClockServer, readingOf, type ChildClock } from "./runtime-link-clock.js";
@@ -583,7 +584,7 @@ export function startChildRun(
   source: string,
   options: RuntimeRunOptions | undefined,
   runCaller: ChildRunCaller,
-): RuntimeRun {
+): ChildRun {
   const { caller, child, traceParent } = runCaller;
   const session = randomUUID();
   let settlePorts!: (ports: Record<string, ResolvedPort | null> | undefined) => void;
@@ -618,9 +619,12 @@ export function startChildRun(
     return child?.stdin ?? null;
   });
   let inputEnded = false;
+  /** The watch generation the child was last told; none before its run is written. */
+  let generation: string | undefined;
 
   const runId = (async () => {
     await processLink.ready;
+    generation = kernel.watchGeneration;
     const answer = await processLink.link.request(
       "Runtime.Run",
       plainPayload({
@@ -634,8 +638,8 @@ export function startChildRun(
         context: {
           // One application tree reads one clock.
           clock: processLink.childClock(kernel.clock),
-          // The child is replaced exactly when the parent is, so it is the same generation.
-          ...(kernel.watchGeneration !== undefined ? { watchGeneration: kernel.watchGeneration } : {}),
+          // One application tree serves one generation; each later one is sent as the tree moves.
+          ...(generation !== undefined ? { watchGeneration: generation } : {}),
           // The child runs in the same workspace, so it shares the root the parent resolved.
           cache: { ...(kernel.getCacheRoot() !== undefined ? { root: kernel.getCacheRoot() } : {}), write: kernel.writesCache },
           ...childRefusalContext(kernel, runCaller),
@@ -717,7 +721,30 @@ export function startChildRun(
     return cancelled;
   };
 
-  return {
+  /** Asks the child one of the reconcile's messages; undefined when it ended before it answered. */
+  const ask = async <T>(type: ReconcileMessage): Promise<T | undefined> => {
+    const answer = await runAnswer;
+    if ("refused" in answer) return undefined;
+    try {
+      return (await processLink.link.request(type, { instance: caller ?? "kernel", run: answer.run })) as T;
+    } catch (error) {
+      if (error === processLink.link.endedWith) return undefined;
+      throw error;
+    }
+  };
+  const port: ChildPort = {
+    prepareReconcile: () => ask<ReconcilePreparation>(PREPARE_RECONCILE),
+    applyReconcile: () => ask<ReconcileApplication>(APPLY_RECONCILE),
+    discardReconcile: async () => void (await ask(DISCARD_RECONCILE)),
+    moveWatchGeneration: (moved) => {
+      // A run not written yet names the generation the kernel then serves.
+      if (generation === undefined || generation === moved || processLink.link.endedWith) return;
+      generation = moved;
+      processLink.link.notify("Watch.GenerationChanged", { generation: moved });
+    },
+  };
+
+  const run = {
     started: Promise.race([started, exitCode.then(() => undefined)]),
     ports,
     stdout: stdout.stream,
@@ -747,4 +774,5 @@ export function startChildRun(
     failure: exitCode.then(() => failure),
     cancel,
   };
+  return { run, port };
 }

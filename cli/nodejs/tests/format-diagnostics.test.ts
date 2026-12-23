@@ -105,6 +105,20 @@ describe("formatDiagnostics", () => {
     expect(line).toContain("api: listen EADDRINUSE");
     expect(line).not.toContain("telo.yaml:");
   });
+
+  it("names no file for a nested entry that has neither a resource nor a place", () => {
+    const d: RuntimeDiagnostic = {
+      severity: "error",
+      message: "refused",
+      resource: "web",
+      kind: "Acme.Instance",
+      children: [{ severity: "error", message: "Acme.Instance/inner: Manifest validation failed", code: "ERR_X" }],
+    };
+
+    const lines = captureErr(() => formatDiagnostics([d], log, "telo.yaml"));
+    expect(lines[1]).toContain("error  Acme.Instance/inner: Manifest validation failed");
+    expect(lines[1]).not.toContain("telo.yaml");
+  });
 });
 
 /**

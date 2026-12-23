@@ -1,0 +1,4 @@
+units:
+  modules/crawl: Fixed
+body: Under `telo run --watch` an edit to a previewer or site proposal this module reads
+  through its `previewer` or `proposal` field rebuilds what holds it.

@@ -1,5 +1,6 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { RuntimeError } from "@telorun/sdk";
+import { liveInstance } from "./live-instance.js";
 import { isNeedFulfilment } from "./need-fulfilment.js";
 import { handleOfInstance } from "./resource-handle.js";
 
@@ -34,7 +35,7 @@ export function recordInstanceDeclaration(instance: object, manifest: ResourceMa
 /** The manifest a live instance was declared with, if it is one of ours. */
 export function declarationOfInstance(instance: unknown): ResourceManifest | undefined {
   return instance && typeof instance === "object"
-    ? declarations.get(instance as object)
+    ? declarations.get(liveInstance(instance as object))
     : undefined;
 }
 
@@ -51,7 +52,7 @@ export function recordOutermostDeclaration(instance: object, manifest: ResourceM
 /** The declaration an instance was created for, as the resource that is the
  *  instance's own kind declared it. */
 export function outermostDeclarationOf(instance: unknown): ResourceManifest | undefined {
-  return instance && typeof instance === "object" ? outermost.get(instance as object) : undefined;
+  return instance && typeof instance === "object" ? outermost.get(liveInstance(instance as object)) : undefined;
 }
 
 /**

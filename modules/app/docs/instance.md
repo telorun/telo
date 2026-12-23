@@ -67,6 +67,14 @@ While a child runs it holds the application open, exactly as a listening socket 
 
 Shutting down waits for the child to finish tearing down, so this application never outlives a child still holding a port. This holds while the child is still starting too: stopping the application, or ending the scope that holds the child, cancels a child whose targets are not all dispatched yet instead of waiting for them, and the start fails with `ERR_INVOKE_CANCELLED`. A child application of that child is stopped the same way.
 
+## Under `telo run --watch`
+
+An edit to the child's files replaces only what it changed inside the child. The child keeps running, so its open connections and the state its other resources hold stay, under either `isolation`, and so does this resource: `status` does not move. The line `telo` prints names what was replaced beneath the instance: `Telo.Value/web/greet` is `greet` of the application `web` runs, and `Telo.Value/web/inner/greet` one of an application it runs in turn.
+
+When an edit changes the child's `Telo.Application` document or something its boot entries read, or fails after it had begun, this resource alone starts it anew, named `App.Instance/web`. A kind the child defines and a library it imports are replaced inside it like any other edit. A child supplied port `0` is given a new one then, and `status.ports` reports it.
+
+A mistake in any application of the tree changes nothing in any of them: the error names the instance and the place in the child's file, and everything keeps serving until the next save. A child that has already finished runs again only when a file it is made of changed.
+
 ## Inputs are supplied by name
 
 A child declares what it accepts as `variables:` / `secrets:` / `ports:`, each bound to an environment variable. You supply the **declaration name**, not the environment variable:

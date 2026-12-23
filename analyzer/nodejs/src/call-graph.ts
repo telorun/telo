@@ -1597,6 +1597,7 @@ export function buildCallGraph(
   const callees = new ScopedNameResolver(topLevel, {
     nameOf: (node) => node.name,
     moduleOf: (node) => moduleKeyOf(node.manifest),
+    importPathOf: (node) => importPathOf(node.manifest),
   });
   for (const node of options.moduleCalls === false ? [] : [...nodes.values()]) {
     if (node.type !== "resource" || node.scoped) continue;
@@ -1618,7 +1619,7 @@ export function buildCallGraph(
         use: ["dependency"],
         moduleCall: true,
       };
-      const callee = own ? callees.inModule(toName, module) : undefined;
+      const callee = own ? (callees.inModule(toName, module, importPathOf(node.manifest)) ?? callees.inModule(toName, module)) : undefined;
       // A re-exported copy stands for the declaration it re-exports.
       const target = callee && (reExportedOwner(callee.manifest, names.declarationsOf(callee.name), (n) => n.manifest) ?? callee);
       if (target) edge.to = target.id;

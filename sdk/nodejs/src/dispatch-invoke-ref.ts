@@ -1,7 +1,7 @@
 import type { InvokeContext } from "./cancellation.js";
 import type { Invocable } from "./capabilities/invokable.js";
 import type { ModuleContext } from "./module-context.js";
-import type { KindRef } from "./ref.js";
+import { isKindRef, refSentinelTarget, type KindRef } from "./ref.js";
 import { resolveRefInstance, type RefResolveContext } from "./resolve-ref-instance.js";
 import { getRefIdentity, type ResourceInstance } from "./resource-instance.js";
 
@@ -23,6 +23,17 @@ export interface DispatchContext extends RefResolveContext {
    * an `x-telo-scope` array.
    */
   ensureKindRef?(value: unknown): KindRef;
+  /**
+   * A resource context's own resolution, which hands a reference still in its
+   * slot — read from `create()` — over as the slot's `use` says. Optional for the
+   * reason {@link ensureKindRef} is.
+   */
+  resolveRef?<T>(
+    value: unknown,
+    guard: (candidate: unknown) => candidate is T,
+    describe: () => string,
+    expects?: string,
+  ): T;
 }
 
 /**
@@ -54,17 +65,19 @@ export function resolveInvocableDispatcher(
   // a message pointing nowhere. `ensureKindRef` is the same rescue `ctx.resolveRef`
   // performs; both resolution paths have to normalize, or a slot works only
   // depending on which one its kind happens to use.
-  const normalized =
-    ctx.ensureKindRef && field !== null && typeof field === "object" && !isDispatchable(field)
-      ? ctx.ensureKindRef(field)
-      : field;
-  const target = resolveRefInstance(
-    normalized,
-    ctx,
-    isDispatchable,
-    () => `${describe()}: 'invoke'`,
-    "Telo.Executable",
-  );
+  const slot = () => `${describe()}: 'invoke'`;
+  const target =
+    ctx.resolveRef && (isDispatchable(field) || isKindRef(field) || refSentinelTarget(field))
+      ? ctx.resolveRef(field, isDispatchable, slot, "Telo.Executable")
+      : resolveRefInstance(
+          ctx.ensureKindRef && field !== null && typeof field === "object" && !isDispatchable(field)
+            ? ctx.ensureKindRef(field)
+            : field,
+          ctx,
+          isDispatchable,
+          slot,
+          "Telo.Executable",
+        );
   const id = getRefIdentity(target);
   // An anonymous instance — one assembled in code — is called directly, as a
   // step assembled in code calls one.

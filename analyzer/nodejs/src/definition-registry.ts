@@ -56,6 +56,10 @@ export class DefinitionRegistry {
     this.kindMap.recordRegistration(definition, written, kinds);
   }
 
+  documentOf(definition: ResourceDefinition): ResourceDefinition {
+    return this.kindMap.documentOf(definition);
+  }
+
   withCanonicalKinds<T extends { metadata?: unknown }>(written: T): T {
     return this.kindMap.withCanonicalKinds(written);
   }
@@ -141,7 +145,16 @@ export class DefinitionRegistry {
     return this.kindMap.environments();
   }
 
+  /** The schema each named shape was first registered with: one a load analysed
+   *  after it registers again differs. */
+  private readonly shapesTaken = new Map<string, Record<string, any>>();
+
+  shapeTaken(id: string): Record<string, any> | undefined {
+    return this.shapesTaken.get(id);
+  }
+
   registerNamedTypeSchema(id: string, schema: Record<string, any>): boolean {
+    if (!this.shapesTaken.has(id)) this.shapesTaken.set(id, schema);
     return this.schemas.registerNamedTypeSchema(id, schema);
   }
 
@@ -196,6 +209,12 @@ export class DefinitionRegistry {
     return this.schemas.sharedNamedShapeIds();
   }
 
+  /** Every named shape the shared registry holds, as it stands: what a later
+   *  registration replaces stays as it was read here. */
+  namedShapesHeld(): ReadonlyMap<string, unknown> {
+    return new Map([...this.schemas.sharedNamedShapeIds()].map((id) => [id, this.schemaForId(id)]));
+  }
+
   withUnionPlan<T>(plan: UnionPlan, body: () => T): T {
     return this.schemas.withUnionPlan(plan, body);
   }
@@ -225,11 +244,6 @@ export class DefinitionRegistry {
 
   schemaForId(id: string): Record<string, any> | undefined {
     return this.schemas.schemaForId(id);
-  }
-
-  /** Drops every compiled validator this registry keeps. */
-  dropCompiledValidators(): void {
-    this.schemas.dropCompiledValidators();
   }
 
   /** How many compiled validators this registry keeps. */

@@ -1,0 +1,4 @@
+units:
+  modules/ui: Fixed
+body: Under `telo run --watch` an edit to a pane, page or layout this module reads
+  through its `ref`, `page` or `layout` field rebuilds what holds it.

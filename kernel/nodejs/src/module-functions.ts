@@ -55,6 +55,8 @@ import {
   type SignatureParam,
 } from "@telorun/analyzer";
 import type { ModuleCallDispatch } from "@telorun/templating";
+import { BesideRecord, type BesideBuild } from "./beside-build.js";
+import type { OutgoingGeneration } from "./outgoing-generation.js";
 import { functionFailure, signatureBoundCallOf, type CallWriter } from "./function-binding.js";
 
 /** One dispatch entry: the positional arguments of one call site, and the instant of the
@@ -73,47 +75,100 @@ export interface BoundFunction {
   readonly params?: readonly SignatureParam[];
 }
 
+/** A name's binding, or where to take one from once it is called again. */
+interface Binding {
+  readonly holder: string;
+  readonly resolve: () => BoundFunction;
+  readonly bound?: BoundFunction;
+}
+
 /** The dispatch table of one module context. */
 export class ModuleFunctionTable {
+  private readonly calls = new BesideRecord<ModuleFunction>();
   /** What the CEL engine reads. Mutated in place and never replaced, so every
    *  context that copied the module's CEL context shares it. */
-  readonly dispatch: Map<string, ModuleFunction> & ModuleCallDispatch = new Map();
-  private readonly holders = new Map<string, string>();
-  private readonly params = new Map<string, readonly SignatureParam[] | undefined>();
+  readonly dispatch: Map<string, ModuleFunction> & ModuleCallDispatch = this.calls;
+  private readonly bindings = new BesideRecord<Binding>();
+  private build: BesideBuild | undefined;
+  private replaced: ReadonlySet<string> = new Set();
 
   /** Bind `qualified` unless it is already bound. `resolve` runs only when it is
    *  not, and throws the refusal or the deferral the call earns. */
   bind(qualified: string, resolve: () => BoundFunction): void {
-    if (this.holders.has(qualified)) return;
+    if (!this.bindings.get(qualified)?.bound) this.settle(qualified, resolve);
+  }
+
+  private settle(qualified: string, resolve: () => BoundFunction): ModuleFunction {
     const bound = resolve();
-    this.dispatch.set(qualified, bound.call);
-    this.holders.set(qualified, bound.holder);
-    this.params.set(qualified, bound.params);
+    this.bindings.set(qualified, { holder: bound.holder, resolve, bound });
+    this.calls.set(qualified, bound.call);
+    return bound.call;
+  }
+
+  /** `qualified` names another callee from here on, bound to it when next
+   *  called: a kind's document stays while what its body calls is rebuilt, and
+   *  its calls were bound with it. */
+  private renew(qualified: string, { holder, resolve }: Binding): void {
+    this.bindings.set(qualified, { holder, resolve });
+    this.calls.set(qualified, (...args) => this.settle(qualified, resolve)(...args));
+  }
+
+  /** Let `build` bind anew every call to one of `replaced`: a holder, or a
+   *  callee of an import as it is called. */
+  openBeside(build: BesideBuild, replaced: ReadonlySet<string>): void {
+    this.build = build;
+    this.replaced = replaced;
+    this.calls.open(build, new Set());
+    this.bindings.open(build, new Set());
+    this.renewReplaced();
+  }
+
+  private renewReplaced(): void {
+    const build = this.build!;
+    const made = this.bindings.openEntries();
+    for (const [qualified, binding] of [...this.bindings]) {
+      if ((this.replaced.has(binding.holder) || this.replaced.has(qualified)) && !made.has(qualified)) build.run(() => this.renew(qualified, binding));
+    }
+  }
+
+  closeBeside(adopting?: OutgoingGeneration): void {
+    // Whoever runs may have bound one more to what is replaced.
+    if (adopting) this.renewReplaced();
+    this.build = undefined;
+    this.calls.close(adopting);
+    this.bindings.close(adopting);
   }
 
   /** The parameters of the callee `qualified` is bound to. */
   paramsOf(qualified: string): readonly SignatureParam[] | undefined {
-    return this.params.get(qualified);
+    return this.bindings.get(qualified)?.bound?.params;
   }
 
   /**
-   * Drop every binding that depends on `holder`. The entry is not deleted but
+   * Drop every binding that depends on `gone`: a holder, or a callee of an
+   * import as it is called. The entry is not deleted but
    * replaced: an expression still in flight when its provider went away reads a
    * cancellation naming why, rather than an "unbound function" that describes a
    * manifest defect nobody made.
    */
-  withdraw(holder: string, reason: string): void {
-    for (const [qualified, bound] of this.holders) {
-      if (bound !== holder) continue;
-      this.holders.delete(qualified);
-      this.params.delete(qualified);
-      this.dispatch.set(qualified, () => {
+  withdraw(gone: string, reason: string): void {
+    for (const [qualified, binding] of [...this.bindings]) {
+      if (binding.holder !== gone && qualified !== gone) continue;
+      this.bindings.set(qualified, { holder: binding.holder, resolve: binding.resolve });
+      this.calls.set(qualified, () => {
         throw new InvokeError(
           ERR_INVOKE_CANCELLED,
           `Function '${qualified}' is no longer available: ${reason}.`,
           { function: qualified },
         );
       });
+    }
+  }
+
+  /** `back` stands again: a call withdrawn with it is bound anew. */
+  restore(back: string): void {
+    for (const [qualified, binding] of [...this.bindings]) {
+      if ((binding.holder === back || qualified === back) && !binding.bound) this.renew(qualified, binding);
     }
   }
 }

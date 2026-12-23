@@ -32,7 +32,7 @@ import {
   valueSchemaHostOf,
   type ResolvedContract,
 } from "./invocation-contract.js";
-import { assignConcretePath, navigateConcretePath } from "@telorun/sdk";
+import { assignConcretePath, getRefIdentity, navigateConcretePath } from "@telorun/sdk";
 import { visitManifest } from "./manifest-visitor.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reach-sites.js";
@@ -253,7 +253,8 @@ export function stepItemsOf(manifest: Record<string, any>, defSchema: Record<str
 export function stepCallSiteOf(item: StepItem, manifest: Record<string, any>, ctx: DerivedSlotContext): CallSite | undefined {
   const invoke = item.value[item.invokeField];
   const values = item.value[item.inputsField];
-  if (!invoke || typeof invoke !== "object") return undefined;
+  // A live resource a template handed on is no declaration to read a contract from.
+  if (!invoke || typeof invoke !== "object" || getRefIdentity(invoke)) return undefined;
   const step = { value: item.value, schema: item.itemSchema };
   const inputsPath = `${item.path}.${item.inputsField}`;
   if (values === undefined) {

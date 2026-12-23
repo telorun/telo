@@ -83,6 +83,9 @@ pub struct RosterEntry {
     /// When a resource of this role reports observed state — `dispatch`, `init` or `none`; none
     /// for an entry that is no role.
     pub observed_state: Option<&'static str>,
+    /// A resource of this role may acquire in `init()` what only one instance can hold, so a
+    /// second is never built beside a running one; none for an entry that is no role.
+    pub acquires_at_init: Option<bool>,
     pub description: String,
     /// The roster entry this one extends (`Telo.Executable` for Operation and Task); none for
     /// every other entry.
@@ -131,8 +134,8 @@ fn read_dispatch_targets(file: &str, role: bool, value: Option<&Value>, roster_n
 /// The values a role's `observedState` takes.
 const OBSERVED_STATE_TIMINGS: [&str; 3] = ["dispatch", "init", "none"];
 
-/// The roster, in entry-file order. A role stating no valid `entryPoint` or `observedState` is a
-/// defect in the vocabulary itself, so it panics naming the entry.
+/// The roster, in entry-file order. A role stating no valid `entryPoint`, `observedState` or
+/// `acquiresAtInit` is a defect in the vocabulary itself, so it panics naming the entry.
 pub fn role_roster() -> &'static [RosterEntry] {
     static ROSTER: OnceLock<Vec<RosterEntry>> = OnceLock::new();
     ROSTER.get_or_init(|| {
@@ -164,6 +167,15 @@ pub fn role_roster() -> &'static [RosterEntry] {
                             )
                         })
                 });
+                let acquires_at_init = role.then(|| {
+                    entry.acquires_at_init.unwrap_or_else(|| {
+                        panic!(
+                            "sdk/builtins/{}: a role states 'acquiresAtInit', true or false; found {:?}",
+                            entry.file,
+                            entry.data.get("acquiresAtInit")
+                        )
+                    })
+                });
                 RosterEntry {
                     name: entry.name.clone(),
                     role,
@@ -171,6 +183,7 @@ pub fn role_roster() -> &'static [RosterEntry] {
                     declarable: entry.declarable == Some(true),
                     throws_allowed: entry.throws_allowed == Some(true),
                     observed_state,
+                    acquires_at_init,
                     description: entry.description.clone(),
                     parent: entry.data.get("extends").and_then(Value::as_str).map(str::to_string),
                     dispatch_targets: read_dispatch_targets(entry.file, role, entry.data.get("dispatchTargets"), &roster_names),
@@ -218,6 +231,12 @@ pub fn entry_point_of(name: Option<&str>) -> Option<EntryPoint> {
 /// When a resource of role `name` reports observed state, or none for a name that is no role.
 pub fn observed_state_of(name: &str) -> Option<&'static str> {
     entry(name).and_then(|entry| entry.observed_state)
+}
+
+/// Whether a resource of role `name` may acquire in `init()` what only one instance can hold, or
+/// none for a name that is no role.
+pub fn acquires_at_init_of(name: &str) -> Option<bool> {
+    entry(name).and_then(|entry| entry.acquires_at_init)
 }
 
 /// A roster entry's description, or none for a name outside the roster.
@@ -396,27 +415,33 @@ mod tests {
     }
 
     #[test]
-    fn states_every_role_entry_point_and_when_it_reports_observed_state() {
-        let expected: Vec<(String, String, String)> = vectors()["roster"]
+    fn states_every_role_entry_point_when_it_reports_observed_state_and_whether_it_acquires_at_init() {
+        let expected: Vec<(String, String, String, bool)> = vectors()["roster"]
             .as_array()
             .expect("roster")
             .iter()
             .map(|row| {
                 let text = |key: &str| row[key].as_str().expect(key).to_string();
-                (text("name"), text("entryPoint"), text("observedState"))
+                (text("name"), text("entryPoint"), text("observedState"), row["acquiresAtInit"].as_bool().expect("acquiresAtInit"))
             })
             .collect();
-        let stated: Vec<(String, String, String)> = role_roster()
+        let stated: Vec<(String, String, String, bool)> = role_roster()
             .iter()
             .filter(|entry| entry.role)
             .map(|entry| {
-                (entry.name.clone(), entry.entry_point.expect("a role's").as_str().to_string(), entry.observed_state.expect("a role's").to_string())
+                (
+                    entry.name.clone(),
+                    entry.entry_point.expect("a role's").as_str().to_string(),
+                    entry.observed_state.expect("a role's").to_string(),
+                    entry.acquires_at_init.expect("a role's"),
+                )
             })
             .collect();
         assert_eq!(stated, expected);
-        for (name, entry_point, observed_state) in &expected {
+        for (name, entry_point, observed_state, acquires_at_init) in &expected {
             assert_eq!(entry_point_of(Some(name)).map(EntryPoint::as_str), Some(entry_point.as_str()), "{name}");
             assert_eq!(observed_state_of(name), Some(observed_state.as_str()), "{name}");
+            assert_eq!(acquires_at_init_of(name), Some(*acquires_at_init), "{name}");
         }
     }
 

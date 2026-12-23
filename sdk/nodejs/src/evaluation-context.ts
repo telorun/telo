@@ -187,7 +187,10 @@ export interface EvaluationContext {
   /** Spawn a fresh child context attached to this one — the isolated scope a
    *  templated definition registers its `resources:` into. Rooted here so child
    *  kinds/refs resolve against THIS context's imports (the defining library),
-   *  not the consumer's. */
+   *  not the consumer's. A controller opens one with
+   *  `ResourceContext.spawnChildContext`, which records what opened it; one
+   *  opened here is the resource's being created or served, else what owns this
+   *  context. */
   spawnChildContext(): EvaluationContext;
   initializeResources(): Promise<void>;
   withManifests<T>(manifests: any[], fn: () => T): T;

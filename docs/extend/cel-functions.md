@@ -382,8 +382,8 @@ signature when it is created: defaults are filled, arguments that do not satisfy
   a lifetime and a reload story, and resources already give it one namespace, one
   export gate, one reference grammar, init order and a box in the editor. A
   compile-eval field computed with a function is rebuilt when that function
-  changes, because the call is a dependency edge; an edit inside an imported
-  library still restarts the application, as every library edit does.
+  changes, a function an imported library exports included, because the call is
+  a dependency edge.
 - **Not an invocable.** `invoke` is asynchronous, traced and zone-tracked per
   dispatch, so it cannot run inside a synchronous CEL expression.
 - **One way to write each kind of function.** `Telo.Function` holds a CEL body and

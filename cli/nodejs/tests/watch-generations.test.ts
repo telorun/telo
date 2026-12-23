@@ -304,8 +304,8 @@ mounts:
 kind: Http.Static
 metadata:
   name: site
+  description: ${title}
 root: !module-path ./site
-# ${title}
 `;
     appDir("live-reload", manifest("one"));
     fs.mkdirSync(path.join(dir, "site"));
@@ -331,7 +331,7 @@ root: !module-path ./site
     expect(await taggedWith()).toBe(first);
 
     fs.writeFileSync(path.join(dir, "telo.yaml"), manifest("two"));
-    await until("the second generation to start", () => events(dir, "Kernel.Started").length === 2);
+    await until("the reload", () => events(dir, "Kernel.Reconciled").length === 1);
     const second = await helloOf();
     expect(second).not.toBe(first);
     expect(await taggedWith()).toBe(second);
@@ -341,7 +341,7 @@ root: !module-path ./site
     const dir = path.join(scratch, "assigned-port");
     const manifest = (word: string) => `kind: Telo.Application
 metadata:
-  name: WatchAssigned
+  name: WatchAssigned${word}
 imports:
   Http: ${moduleSource(dir, "http-server")}
   Run: ${moduleSource(dir, "run")}
@@ -395,6 +395,7 @@ routes:
     await settle();
     expect(await (await fetch(`http://127.0.0.1:${port}/ping`)).json()).toEqual({ message: "one" });
 
+    // A changed application document is what builds another kernel, which must keep the port.
     fs.writeFileSync(path.join(dir, "telo.yaml"), manifest("two"));
     await until("the second generation to serve", () => started() === 2);
     await settle();

@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: PublishedGateway, version: 1.0.0 }
+imports: { Acme: ./acme }
+logging:
+  level: debug
+  sinks: [{ kind: Telo.ConsoleSink, encoding: json }]
+targets: [!ref gateway]
+---
+kind: Acme.Gateway
+metadata: { name: gateway }
+routes:
+  - path: /account
+    verifier: { kind: Acme.TokenVerifier, issuer: https://id.example.com, token: good }

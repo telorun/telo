@@ -1,4 +1,4 @@
-import { isCelRecord, isCompiledValue } from "@telorun/sdk";
+import { getRefIdentity, isCelRecord, isCompiledValue } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import {
   celPlaceholderForSchema,
@@ -66,15 +66,15 @@ function collectSchemaProperties(
  *  - a reference carries a `kind` — `resolveRefSentinels` rewrites a `!ref` to
  *    `{kind, name, alias?}`, and the only other object a ref slot admits is an
  *    inline definition (`{kind, …config}`);
- *  - a live instance is either not a plain object, or exposes a method (a
- *    controller's `create()` may return an object literal — a schema assertion
- *    does). Copying one is what the walk exists to avoid, and its graph is
+ *  - a live instance is not a plain object, carries its identity, or exposes a
+ *    method (a controller's `create()` may return an object literal — a schema
+ *    assertion does). Copying one is what the walk exists to avoid, and its graph is
  *    routinely cyclic;
  *  - what is left came from YAML, where a function cannot appear. */
 function isConfigAtRefSlot(value: unknown): boolean {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
-  if (proto !== Object.prototype && proto !== null) return false;
+  if ((proto !== Object.prototype && proto !== null) || getRefIdentity(value)) return false;
   const obj = value as Record<string, unknown>;
   if ("kind" in obj) return false;
   for (const member of Object.values(obj)) {
@@ -172,7 +172,8 @@ export function stripCompiledValues(
       // timestamp, a duration, a uint) is a PLAIN object, and rebuilding one from
       // its entries drops the symbol its brand lives under, so the stripped copy
       // AJV validates would fail the very value type the slot declares.
-      if (!isCelRecord(value)) return value;
+      // A live resource its controller built as a plain object is not described either.
+      if (!isCelRecord(value) || getRefIdentity(value)) return value;
 
       // An object of a value type's members holding an expression stands in as the
       // value its members build, each expression standing in as its member — the

@@ -22,6 +22,10 @@ import type { AnalysisDiagnostic } from "./types.js";
 export interface StartedDeclarations {
   /** Whether the declaration `declaration` is started. */
   starts(declaration: string): boolean;
+  /** The declarations a boot surely starts — each reached from the root
+   *  `targets:` or from one of `started`, whose own entries are read as made,
+   *  through `Telo.Target`s and no `when:` — with `started` themselves. */
+  surelyStarted(started: ReadonlySet<string>): ReadonlySet<string>;
   /** How a read of `declaration`, named `name`, that nothing starts is worded. */
   wordingOf(name: string, declaration: string): NeverRunWording;
   /** The start walk's `TARGET_DUPLICATE` findings. */
@@ -46,8 +50,25 @@ export function startedDeclarations(input: StartedDeclarationsInput): StartedDec
     const list = namedBy.get(own(id)) ?? namedBy.set(own(id), []).get(own(id))!;
     for (const { target, label } of namings) list.push({ target: own(target), label });
   }
+  const declared = (resource: string) => [...(boot.recordedAs.get(resource) ?? [])].map(own);
   return {
     starts: (declaration) => started.has(own(declaration)),
+    surelyStarted: (already) => {
+      const sure = new Set([...already].map(own));
+      const starters = new Set(
+        [...boot.recordedAs.keys()].filter((resource) => declared(resource).some((declaration) => sure.has(declaration))),
+      );
+      for (let grew = true; grew; ) {
+        grew = false;
+        for (const entry of boot.entries) {
+          if (!entry.sure || starters.has(entry.to) || !(entry.from === undefined || starters.has(entry.from))) continue;
+          starters.add(entry.to);
+          for (const declaration of declared(entry.to)) sure.add(declaration);
+          grew = true;
+        }
+      }
+      return sure;
+    },
     wordingOf: (name, declaration) => {
       const target = own(declaration);
       const naming = namedBy.get(target)?.find((each) => !started.has(each.target));

@@ -249,6 +249,13 @@ export class ManifestAnalysis {
     }));
   }
 
+  /** The declarations, by node id, a boot of this set surely starts: through no
+   *  `when:`, from the root `targets:` and from each of `started`, which are
+   *  started whatever this set says. */
+  surelyStarted(started: ReadonlySet<string>): ReadonlySet<string> {
+    return this.started.surelyStarted(started);
+  }
+
   /** The imported libraries' declarations the `callsCoReferrers` fan-out needs
    *  in view of `manifests`, read as the analysis reads them
    *  (`co-referrer-stand-ins.ts`). */

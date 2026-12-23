@@ -79,6 +79,8 @@ pub struct BuiltinEntry {
     pub throws_allowed: Option<bool>,
     /// When a resource of a role reports observed state: `dispatch`, `init` or `none`.
     pub observed_state: Option<String>,
+    /// Whether a resource of a role may acquire in `init()` what only one instance can hold.
+    pub acquires_at_init: Option<bool>,
     pub description: String,
     /// The entry as written.
     pub data: Value,
@@ -106,6 +108,7 @@ pub fn builtin_entries() -> &'static [BuiltinEntry] {
                     declarable: data.get("declarable").and_then(Value::as_bool),
                     throws_allowed: data.get("throwsAllowed").and_then(Value::as_bool),
                     observed_state: text_at("/observedState"),
+                    acquires_at_init: data.get("acquiresAtInit").and_then(Value::as_bool),
                     description: text_at("/metadata/description").unwrap_or_default(),
                     data,
                 }

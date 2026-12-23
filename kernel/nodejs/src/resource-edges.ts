@@ -68,22 +68,8 @@ export function reverseTopologicalOrder<T>(
 
 /**
  * Every resource that becomes invalid when `seeds` do: the seeds themselves, and
- * everything that transitively HOLDS one of them.
- *
- * A holder has to go with what it holds because it is holding the instance
- * itself — Phase-5 injection wrote a live object into its reference slot, and
- * rebuilding the target leaves the holder pointing at an object nothing will
- * ever call again. There is no version of this where the holder keeps running,
- * which is why replacing one resource restarts everything above it. That is a
- * cost to state rather than a defect to fix: editing a connection's declaration
- * restarts what uses it.
- *
- * **Exact over the DECLARED edge set, and only that.** An edge exists here when
- * a reference slot named the target, or when a CEL expression read it. A
- * controller that resolves a sibling by NAME instead has a real dependency no
- * walk of the manifest can see; those resolutions are recorded separately as
- * they happen (`opaquelyRead`), and a caller whose closure reaches one has to
- * escalate rather than trust this answer.
+ * everything that transitively depends on one of them. Which edges count is the
+ * caller's: a reconcile passes the early-bound ones (`early-bound-edges.ts`).
  *
  * A cycle is not a special case: the walk visits each name once.
  */

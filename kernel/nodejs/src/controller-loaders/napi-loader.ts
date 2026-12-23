@@ -560,6 +560,20 @@ function withRunContext(instance: unknown, ctx: unknown): unknown {
   return instance;
 }
 
+const WATCH_MEMBERS = new Set<PropertyKey>(["watchGeneration", "onWatchGenerationChanged"]);
+
+/** The context as a carrier of ABI generation 3 hands it, which defines no `Watch.GenerationChanged` (`kernel/specs/watch-generation.md` §3). */
+function withoutWatchGeneration(ctx: object): object {
+  return new Proxy(ctx, {
+    has: (target, key) => !WATCH_MEMBERS.has(key) && Reflect.has(target, key),
+    get: (target, key) => {
+      if (WATCH_MEMBERS.has(key)) return undefined;
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 const _structuredControllers = new WeakMap<object, ControllerInstance>();
 
 /**
@@ -581,15 +595,16 @@ export function structuredNapiController(raw: object): ControllerInstance {
   const controller: Record<string, unknown> = { ...raw };
   if (typeof createFunction === "function") {
     controller.create = (resource: unknown, ctx: FunctionContext) =>
-      createNativeFunction(raw, createFunction, resource, ctx);
+      createNativeFunction(raw, createFunction, resource, withoutWatchGeneration(ctx) as FunctionContext);
   }
   if (typeof register === "function") {
     controller.register = (...args: unknown[]) => callStructured(() => register.apply(raw, args));
   }
   if (typeof create === "function") {
-    controller.create = (...args: unknown[]) => {
-      const created = callStructured(() => create.apply(raw, args));
-      const project = (instance: unknown) => withRunContext(structuredInstance(instance), args[1]);
+    controller.create = (resource: unknown, given: object) => {
+      const ctx = withoutWatchGeneration(given);
+      const created = callStructured(() => create.call(raw, resource, ctx));
+      const project = (instance: unknown) => withRunContext(structuredInstance(instance), ctx);
       return isPromiseLike(created) ? Promise.resolve(created).then(project) : project(created);
     };
   }

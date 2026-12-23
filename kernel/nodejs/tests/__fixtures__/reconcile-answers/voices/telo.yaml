@@ -1,0 +1,148 @@
+# The library of `telo.yaml`: its name is not the alias it is imported under,
+# and `Voices.Say` answers everything it holds, was passed and may ask for.
+kind: Telo.Library
+metadata: { name: Choir }
+lang: pl
+variables: { word: { type: string } }
+needs: { pace: { kind: Self.Pace } }
+exports:
+  kinds: [Say, Echo, Whisper, Hall, Sing, Tell, Pace, Words]
+  resources: [solo, louder, Shape]
+---
+kind: Telo.JsonSchema
+metadata: { name: Shape }
+schema:
+  type: object
+  properties: { wait: { x-telo-type: Telo.Duration }, word: { type: string, default: silence } }
+---
+kind: Telo.NeedType
+metadata: { name: Pace }
+fields: { perMinute: { type: integer, description: Beats a minute. } }
+required: [perMinute]
+parameters: { type: object, properties: { most: { type: integer, default: 90 } } }
+---
+kind: Telo.KeyedTranslations
+metadata: { name: Words }
+keys:
+  hello: Cześć
+  times: { message: "{$n} razy", values: { n: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Say }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./voices.mjs#Say]
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-text-keys: [Self.Words]
+  properties:
+    any: { x-telo-eval: compile }
+    note: { type: string, x-telo-eval: compile }
+    bytes: { x-telo-type: Telo.Bytes }
+    wait: { x-telo-type: Telo.Duration, x-telo-eval: compile }
+    at: { x-telo-type: Telo.Timestamp }
+    place: { x-telo-type: Telo.HostPath, x-telo-eval: compile }
+    title: { $ref: "telo://manifest#/$defs/Text", x-telo-eval: compile }
+    shape: { $ref: "telo://Self/Shape" }
+    each: { x-telo-eval: runtime }
+    to: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs } }
+    inputs: { type: object, default: {} }
+    asks: { type: string }
+    prepares: { type: string }
+inputType:
+  type: object
+  properties: { said: { type: string }, wait: { x-telo-type: Telo.Duration }, shape: { $ref: "telo://Self/Shape" } }
+outputType: { type: object }
+throws:
+  codes:
+    SPEECHLESS:
+      description: Nothing was said.
+      displayMessage: { plural: times, cases: { one: "Cisza raz", few: "Cisza {$times} razy", many: "Cisza {$times} razy", other: "Cisza {$times} razy" } }
+      data: { type: object, required: [times], properties: { times: { type: integer } } }
+---
+# A mapping through the library's own scope.
+kind: Telo.Definition
+metadata: { name: Whisper }
+extends: Self.Say
+schema: { type: object, additionalProperties: false, properties: { word: { type: string } } }
+base: { any: !cel "[self.word, variables.word, Self.louder(self.word)]", note: !cel "self.word", wait: !cel "duration('4s')", place: !module-path data }
+---
+# A body reading the declaration it is handed.
+kind: Telo.Definition
+metadata: { name: Echo }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    of: { x-telo-ref: { kind: Self.Say, use: schema } }
+    after: { x-telo-ref: { kind: Self.Say, use: dependency } }
+    title: { $ref: "telo://manifest#/$defs/Text" }
+resources:
+  - kind: Self.Say
+    metadata: { name: inner }
+    any: !cel "self.of.any"
+    note: !cel "self.of.note"
+    wait: !cel "self.of.wait"
+    place: !cel "self.of.place"
+    title: !cel "self.title"
+    shape: { wait: 6s }
+    asks: solo
+invoke: !ref inner
+---
+kind: Self.Say
+metadata: { name: solo }
+any: !cel "[variables.word, string(resources.pace.perMinute)]"
+note: !include-text note.txt
+wait: 1s
+place: !module-path data
+title: Sam
+each: !cel "[resources.pace.perMinute, resources.aside.note]"
+---
+kind: Self.Say
+metadata: { name: aside }
+note: aside
+---
+kind: Telo.Function
+metadata: { name: louder }
+params: [{ name: word, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel "word + '!'"
+---
+kind: Telo.Definition
+metadata: { name: Hall }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./voices.mjs#Hall]
+schema:
+  type: object
+  additionalProperties: false
+  required: [stage, performs]
+  properties:
+    stage: { x-telo-ref: { kind: Self.Say, use: dependency } }
+    performs: { x-telo-ref: { kind: Telo.Executable, use: call }, x-telo-provides-zone: { key: /stage } }
+---
+kind: Telo.Definition
+metadata: { name: Sing }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./voices.mjs#Sing]
+schema:
+  type: object
+  additionalProperties: false
+  required: [hall]
+  properties:
+    hall:
+      x-telo-ref: { kind: Self.Hall, use: dependency }
+      x-telo-requires-zone: { zone: Self.Hall, key: /hall/stage, reason: nobody would hear it }
+---
+# A native function handed the configuration of what it holds as data.
+kind: Telo.Definition
+metadata: { name: Tell }
+extends: Telo.Callable
+controllers: [pkg:telo/local/js?path=./voices.mjs#Tell]
+schema:
+  type: object
+  additionalProperties: false
+  required: [of]
+  properties: { of: { x-telo-ref: { kind: Self.Say, use: dependency } } }
+params: []
+returns: { schema: { type: string } }

@@ -50,6 +50,7 @@ import {
   type CelTimestamp,
   type PlainEncodedSource,
 } from "@telorun/sdk";
+import type { RegisteredDefinitions } from "./controllers/resource-definition/registered-definitions.js";
 import type {
   ApplicationTranslations,
   ClaimedDatagramListener,
@@ -61,7 +62,7 @@ import type {
   TimeZoneCandidate,
 } from "@telorun/sdk";
 import { EffectScope } from "./effect-scope.js";
-import { declarationOfInstance } from "./instance-declaration.js";
+import { declarationOfInstance, outermostDeclarationOf } from "./instance-declaration.js";
 import { authoredDeclarationOf, declarationScopeOf } from "./declaration-scope.js";
 import type { DispatchCaller, DispatchingContext } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
@@ -84,6 +85,7 @@ import {
   type NeedConstraint,
   type NeedTableEntry,
   isInlineDeclaration,
+  isDispatchOnlySite,
   isResolvedReference,
   resolvedReference,
   judgeSchemaFindings,
@@ -100,6 +102,7 @@ import {
 import { isRefSentinel } from "@telorun/templating";
 import { ZoneContext } from "./zone-context.js";
 import type { InstanceExpansionInputs } from "./controllers/resource-definition/template-instance-expansion.js";
+import { heldAt } from "./dependency-injection.js";
 import { isNeedFulfilment, type NeedFulfilment } from "./need-fulfilment.js";
 import type { NeedObservations } from "./need-observation.js";
 import {
@@ -114,16 +117,14 @@ import { declarationNamedBy } from "./co-referrer-index.js";
 import * as path from "path";
 import { pathToFileURL } from "url";
 import { bigIntView } from "./bigint-schema-view.js";
-import type { ModuleArtifact } from "./bundle/module-artifact.js";
-import type { SiblingLibraryMap } from "./controller-loaders/sibling-libraries.js";
-import type { ArchiveReader } from "./bundle/source-staging.js";
-import type { BundlePreparations } from "./controller-loaders/bundle-preparations.js";
-import { resolveModuleFileUri, type NativeFileModule } from "./module-file-resolution.js";
+import type { ControllerSources } from "./controllers/resource-definition/controller-resolution.js";
 import { hostEnv } from "./host-env.js";
 import type { LoggingHost } from "./logging/logging-host.js";
 import type { ScopeConfig } from "./logging/scope-config.js";
 import type { LibraryAnalysisHost } from "./internal-context.js";
 import type { EvaluationContext } from "./evaluation-context.js";
+import type { Holder } from "./holder.js";
+import { builtFor } from "./runtime-reads.js";
 import type { KernelClock } from "./kernel-clock.js";
 import type { ModuleContext as KernelModuleContextImpl } from "./module-context.js";
 
@@ -140,6 +141,7 @@ import { Kernel } from "./kernel.js";
 import { formatAjvErrors } from "./manifest-schemas.js";
 import { stampRuleCallNames } from "./type-rule-condition.js";
 import { policyFingerprint } from "./runtime-registry.js";
+import { runsChildApplication, type ChildHolder } from "./child-applications.js";
 import { KernelRuntimeSeam } from "./runtime-seam.js";
 import { describeValue, SchemaValidator } from "./schema-validator.js";
 import { inboundRefusalData } from "./schema-value-issues.js";
@@ -263,14 +265,28 @@ export class ResourceContextImpl implements ResourceContext {
             }
           : undefined,
         () => this.traceCarrier(),
+        () => (name ? this.#childHolder([...needPath, ...holders, name]) : undefined),
       );
     }
     return this.#runtime;
   }
 
-  /** The `--watch` generation this kernel is, when it is one. */
+  /** This resource as the one running a child application, when its kind does. */
+  #childHolder(path: readonly string[]): ChildHolder | undefined {
+    const holder = this.holder;
+    if (!holder || !runsChildApplication(this.kernel.getAnalysisRegistry(), this.#resolvedKind)) return undefined;
+    return { holder, kind: String(this.#manifest?.kind ?? this.#resolvedKind), path };
+  }
+
+  /** The watch generation this kernel serves now, when it is a watch run. */
   get watchGeneration(): string | undefined {
     return this.kernel.watchGeneration;
+  }
+
+  /** Calls `listener` with each later watch generation; the caller wraps the returned
+   *  unsubscribe in `ctx.effect`. */
+  onWatchGenerationChanged(listener: (generation: string) => void): () => void {
+    return this.kernel.watchGenerations.subscribe(listener, () => this.log);
   }
 
   /** The host's open-url hook, when it gave one (`KernelOptions.openUrl`). */
@@ -339,6 +355,19 @@ export class ResourceContextImpl implements ResourceContext {
     this.stdout = stdout ?? process.stdout;
     this.stderr = stderr ?? process.stderr;
     this.ownerPrefix = ownerPrefix;
+    this.holder = (owningContext as Partial<EvaluationContext>).holderNamed?.(metadata?.name);
+  }
+
+  /** Whom what this resource reads and starts is recorded under; every resource
+   *  the kernel creates has one. */
+  readonly holder: Holder | undefined;
+
+  /** {@link holder}, for a record of the kernel's. */
+  private recordedHolder(): Holder {
+    if (!this.holder) {
+      throw new RuntimeError("ERR_FATAL", `[${this.metadata.name}] no module declaration this resource runs for is known`);
+    }
+    return this.holder;
   }
 
   /**
@@ -446,7 +475,7 @@ export class ResourceContextImpl implements ResourceContext {
   >();
 
   registerSchema(name: string, schema: object): void {
-    this.validator.addSchema(name, schema);
+    this.kernel.registerNamedSchema(name, schema, this.validator);
   }
 
   /**
@@ -690,7 +719,14 @@ export class ResourceContextImpl implements ResourceContext {
       isAssignable: (candidate, constraint) =>
         this.kernel.getAnalysisRegistry().isAssignable(candidate, constraint),
       scope: this.owningContext as unknown as WrittenScope,
-      readDeclaration: (declaration) => this.readAcrossReference(declaration),
+      readDeclaration: (declaration) => {
+        this.kernel.recordReached(this.recordedHolder(), declaration);
+        return this.readAcrossReference(declaration);
+      },
+      keyedOn: (instance) => {
+        const declaration = outermostDeclarationOf(instance);
+        if (declaration) this.kernel.recordReached(this.recordedHolder(), declaration);
+      },
       kindScope: this.moduleContext as unknown as KernelModuleContextImpl,
     });
   }
@@ -946,6 +982,14 @@ export class ResourceContextImpl implements ResourceContext {
    * scope that declared the holder, where the reference was written.
    */
   resolveDeclaredManifest(name: string, alias?: string, holder?: ResourceManifest): ResourceManifest | undefined {
+    const found = this.declaredManifest(name, alias, holder);
+    if (found && this.holder) this.kernel.recordDeclarationRead(this.holder, found);
+    return found;
+  }
+
+  /** Kernel-internal: {@link resolveDeclaredManifest} for a read of the kernel's
+   *  own, which no controller is handed. */
+  declaredManifest(name: string, alias?: string, holder?: ResourceManifest): ResourceManifest | undefined {
     if (holder === undefined) {
       const own = this.owningContext.resolveDeclaredManifest?.(name, alias);
       const handedOn = this.handedOnDeclaration(name, alias);
@@ -980,6 +1024,7 @@ export class ResourceContextImpl implements ResourceContext {
    *  a template forward handed into it is found where it was bound. */
   bindCreationManifest(manifest: ResourceManifest): void {
     this.#creationManifest = manifest;
+    this.#ownReferenceSites = undefined;
   }
 
   /**
@@ -1072,7 +1117,36 @@ export class ResourceContextImpl implements ResourceContext {
     // A reference handed on past the declaration that wrote it (a template
     // forward) resolves where it was written, never in this resource's scope.
     const bound = referenceScopeOf(boundScopeOf(normalized));
-    return resolveRefInstance(normalized, bound ? boundRefContext(bound) : this, refusingNeeds, describe, expects);
+    const scope = bound ? boundRefContext(bound) : this;
+    // A reference still in its slot — resolved from `create()`, ahead of
+    // injection — is held as injection would hold it.
+    const site = this.ownSiteHolding(value);
+    if (!site || !isDispatchOnlySite(site)) {
+      return resolveRefInstance(normalized, scope, refusingNeeds, describe, expects);
+    }
+    const held = (candidate: unknown): unknown =>
+      typeof candidate === "object" && candidate !== null && handleOfInstance(candidate) && !isNeedFulfilment(candidate)
+        ? heldAt(site, this.kernel.slotHolderOf(this.#creationManifest!), candidate as ResourceInstance)
+        : candidate;
+    const guardHeld = (candidate: unknown): candidate is T => refusingNeeds(held(candidate));
+    return held(resolveRefInstance(normalized, scope, guardHeld, describe, expects)) as T;
+  }
+
+  /** This resource's own reference sites by the reference each holds, read once:
+   *  a controller may resolve a reference on every dispatch. */
+  #ownReferenceSites: ReadonlyMap<unknown, ReachSite> | undefined;
+
+  /** The reference site of this resource's own declaration still holding the
+   *  reference `value`; undefined for a value no slot of it holds. */
+  private ownSiteHolding(value: unknown): ReachSite | undefined {
+    if (!this.#creationManifest || !(isResolvedReference(value) || isRefSentinel(value))) return undefined;
+    this.#ownReferenceSites ??= new Map(
+      this.analysisView
+        .referenceSitesOf(this.#creationManifest)
+        .filter((site) => site.refs.length > 0)
+        .map((site) => [site.data, site]),
+    );
+    return this.#ownReferenceSites.get(value);
   }
 
   /** The observations this resource owes, set by the kernel at `create()`. */
@@ -1213,6 +1287,7 @@ export class ResourceContextImpl implements ResourceContext {
         label: `${this.#resolvedKind ?? "resource"} '${(this.metadata?.name as string) ?? "<unnamed>"}'`,
         kind: this.#resolvedKind ?? "",
         context: this.owningContext,
+        holder: this.recordedHolder(),
         declaration: this.#manifest as unknown as ResourceManifest | undefined,
         effects: this.effects,
       },
@@ -1231,7 +1306,7 @@ export class ResourceContextImpl implements ResourceContext {
       );
     }
     return this.kernel.resolveReferenceContract(
-      { label, context: this.owningContext, declaration: manifest as unknown as ResourceManifest },
+      { label, context: this.owningContext, holder: this.recordedHolder(), declaration: manifest as unknown as ResourceManifest },
       pointer,
     );
   }
@@ -1298,11 +1373,18 @@ export class ResourceContextImpl implements ResourceContext {
 
   /** Name lookup with scope-local precedence, for {@link resolveRefInstance}. */
   resolveLocalInstance(name: string): ResourceInstance | undefined {
-    return this.contextForName(name).resourceInstances.get(name)?.instance;
+    const context = this.contextForName(name) as EvaluationContext;
+    const instance = context.resourceInstances.get(name)?.instance;
+    // What is being rebuilt beside it is waited for; anyone else is told it went away.
+    const withdrawal =
+      instance || builtFor(context)?.context === context ? undefined : context.withdrawalOf?.(name, `Resolving '${name}'`);
+    if (withdrawal) throw withdrawal;
+    return instance;
   }
 
   async run(name: string) {
-    await this.contextForName(name).run(name);
+    const context = this.contextForName(name) as EvaluationContext;
+    await context.run(name, undefined, undefined, undefined, { starter: this.holder });
   }
 
   /** Starts boot entries in order through the owning context's run path, this
@@ -1312,7 +1394,7 @@ export class ResourceContextImpl implements ResourceContext {
     if (!caller) {
       throw new RuntimeError("ERR_FATAL", "boot entries started before the resource's kind was resolved");
     }
-    await startBootEntries(this.owningContext as EvaluationContext, entries, caller, ctx);
+    await startBootEntries(this.owningContext as EvaluationContext, entries, caller, ctx, this.recordedHolder());
   }
 
   /** Report what this resource has observed. Configured state stays on
@@ -1323,7 +1405,7 @@ export class ResourceContextImpl implements ResourceContext {
     // other member here reads `this.metadata.name`.
     const name = this.metadata?.name as string | undefined;
     if (!name) return;
-    await this.owningContext.setResourceStatus(name, status);
+    await (this.owningContext as EvaluationContext).setResourceStatus(name, status, this.#self);
   }
 
   registerManifest(resource: any): void {
@@ -1340,6 +1422,10 @@ export class ResourceContextImpl implements ResourceContext {
 
   isImportValidatedAtLoad(url: string): boolean {
     return this.kernel.isImportValidatedAtLoad(url);
+  }
+
+  registeredDefinitions(): RegisteredDefinitions {
+    return this.kernel.registeredDefinitions;
   }
 
   libraryAnalysisHost(): LibraryAnalysisHost {
@@ -1640,43 +1726,11 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.getInstallRoot();
   }
 
-  /** The `.telo` cache root for this load. Kernel-only — the SDK surface has no
-   *  business naming a cache directory — reached by the resource-definition
-   *  controller through {@link ControllerCacheHost} so the bundle loader can
-   *  cache a dev build of a local module's controller source. */
-  getCacheRoot(): string | undefined {
-    return this.kernel.getCacheRoot();
-  }
-
-  /** The load's bundle preparations, kernel-only like {@link getCacheRoot}: one
-   *  per kernel, so every kind of a module shares its bundle's preparation. */
-  getBundlePreparations(): BundlePreparations {
-    return this.kernel.bundlePreparations;
-  }
-
-  /** The kernel's one archive reader, shared by every on-demand staging. */
-  getArchiveReader(): ArchiveReader {
-    return this.kernel.archiveReader;
-  }
-
-  /** The artifact of the module whose manifest resolved from `source`. Kernel-only
-   *  (it hands back a kernel class), reached by the resource-definition controller
-   *  through {@link ModuleArtifactHost} rather than the SDK surface. */
-  getModuleArtifact(source: string | undefined): ModuleArtifact | undefined {
-    return this.kernel.getModuleArtifact(source);
-  }
-
-  /** The module-owned libraries the module at `source` imports by bare specifier
-   *  — how a controller bundle's `@telorun/acme` finds the module that owns
-   *  it. Kernel-only, on the same seam as {@link getModuleArtifact}. */
-  getSiblingLibraries(source: string | undefined): SiblingLibraryMap {
-    return this.kernel.getSiblingLibraries(source);
-  }
-
-  /** The module whose file resolved from `source`, with its `native:` and
-   *  `sources:` blocks. Kernel-only, on the same seam as {@link getModuleArtifact}. */
-  getDeclaringModule(source: string | undefined): NativeFileModule | undefined {
-    return this.kernel.getDeclaringModule(source);
+  /** Where the controllers of the load's modules are found. Kernel-only — the SDK
+   *  surface has no business naming a cache directory — reached by the
+   *  resource-definition controller. */
+  controllerSources(): ControllerSources {
+    return this.kernel.controllerSources();
   }
 
   /**
@@ -1690,13 +1744,13 @@ export class ResourceContextImpl implements ResourceContext {
    * rebased onto the module directory.
    */
   async resolveModuleFile(relative: string): Promise<string> {
-    return resolveModuleFileUri(relative, this.moduleContext.source, this.kernel);
+    return this.kernel.resolveModuleFile(this.moduleContext.source, relative, this.holder);
   }
 
   /** Resolve a module-relative reference against the module that declared this
    *  resource's kind — never the module that declared the resource. */
   resolveControllerFile(relative: string): Promise<string> {
-    return this.kernel.resolveControllerFile(this.#resolvedKind, relative);
+    return this.kernel.resolveControllerFile(this.#resolvedKind, relative, this.holder);
   }
 
   /** Resolve a native file by name against the module that declared this
@@ -1705,17 +1759,25 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.resolveNativeFile(this.#resolvedKind, name, {
       owner: this.owningContext,
       resource: (this.metadata?.name as string) ?? "",
+      holder: this.holder,
     });
   }
 
   /** Resolve a browser entry against the module that declared this resource. */
   resolveBrowserEntry(specifier: string): Promise<BrowserEntryFiles> {
-    return this.kernel.resolveBrowserEntry(this.moduleContext.source, specifier, this.#describeSelf());
+    return this.#embedded(() => this.kernel.resolveBrowserEntry(this.moduleContext.source, specifier, this.#describeSelf()));
   }
 
   /** Resolve a browser entry against the module that declared this resource's kind. */
   resolveControllerBrowserEntry(specifier: string): Promise<BrowserEntryFiles> {
-    return this.kernel.resolveControllerBrowserEntry(this.#resolvedKind, specifier, this.#describeSelf());
+    return this.#embedded(() => this.kernel.resolveControllerBrowserEntry(this.#resolvedKind, specifier, this.#describeSelf()));
+  }
+
+  /** What `resolve` answers, which a reload asks again. */
+  async #embedded(resolve: () => Promise<BrowserEntryFiles>): Promise<BrowserEntryFiles> {
+    const files = await resolve();
+    this.holder?.embeds((embedded) => embedded.browserEntry(files, resolve));
+    return files;
   }
 
   /** Resolve a browser entry the running telo release ships. */
@@ -1866,11 +1928,15 @@ export class ResourceContextImpl implements ResourceContext {
     // spawnChildContext(). Rooted on this resource's module context (the
     // consumer scope); a templated definition that needs library-scoped
     // resolution calls the defining library's context directly instead.
-    return this.owningContext.spawnChildContext();
+    const child = this.owningContext.spawnChildContext();
+    (child as EvaluationContext).opener = this.holder;
+    return child;
   }
 
   transientChild(context: Record<string, any>): IEvaluationContext {
-    return this.owningContext.transientChild(context);
+    const child = this.owningContext.transientChild(context);
+    (child as EvaluationContext).opener = this.holder;
+    return child;
   }
 
   /**

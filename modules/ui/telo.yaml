@@ -1619,7 +1619,7 @@ schema:
       required: [type, ref]
       properties:
         type: { const: pane }
-        ref: { x-telo-ref: { kind: Self.Pane, use: call } }
+        ref: { x-telo-ref: { kind: Self.Pane, use: [call, dependency] } }
         when: { type: boolean, default: true }
         visible: { $ref: "telo:Ui/Condition" }
   $defs:
@@ -5148,11 +5148,11 @@ schema:
     page:
       title: Page
       description: The page routed to.
-      x-telo-ref: { kind: Self.Page, use: call }
+      x-telo-ref: { kind: Self.Page, use: [call, dependency] }
     layout:
       title: Layout
       description: The layout the page is drawn in. One with nothing written draws the page with no chrome.
-      x-telo-ref: { kind: Self.PageLayout, use: call }
+      x-telo-ref: { kind: Self.PageLayout, use: [call, dependency] }
 ---
 # What a renderer receives of one query, every member present: `id` the
 # declaration's identity, so every node drawing it shares one read; `method`

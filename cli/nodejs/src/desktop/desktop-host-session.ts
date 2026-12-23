@@ -160,6 +160,10 @@ export class DesktopHostSession implements ControlHandler {
   private readonly connections = new Set<ControlConnection>();
   /** The connections of a generation cancelled to replace it: their closes and their end keep what they opened. */
   private readonly replaced = new WeakSet<ControlConnection>();
+  /** A reconcile of the running kernel is under way: what it closes of the windows and tray icons it rebuilds is kept for the opens that follow it. */
+  private reconciling = false;
+  private readonly released = new Set<string>();
+  private readonly releasedTrays = new Set<string>();
   /** The first kernel generation of this session has started: the splash is not shown again. */
   private firstStarted = false;
   /** Whether the current generation reached `Kernel.Started`; a later one closes `telo.startup` only then (§5.10). */
@@ -251,6 +255,30 @@ export class DesktopHostSession implements ControlHandler {
     this.startupDismissed = false;
   }
 
+  /** A reconcile begins: the window or tray icon a resource closes while it is rebuilt is adopted by the one rebuilt, not closed and opened again. */
+  beginReconcile(): void {
+    this.reconciling = true;
+  }
+
+  /** The reconcile is done: what it closed and nothing opened again goes. */
+  async endReconcile(): Promise<void> {
+    this.reconciling = false;
+    const windows = [...this.released];
+    const trays = [...this.releasedTrays];
+    this.released.clear();
+    this.releasedTrays.clear();
+    // A reconcile that failed marked its generation replaced: what it released stays for the next to adopt.
+    for (const name of windows) {
+      if (this.kept(this.windows.get(name)?.owner)) continue;
+      await this.closeWindow(name);
+    }
+    for (const name of trays) {
+      if (this.kept(this.trays.get(name)?.owner)) continue;
+      if (!this.trays.delete(name)) continue;
+      await this.call(() => goneWithTheHelper(this.helper!.closeTray(name)));
+    }
+  }
+
   /**
    * A generation is going down on its own (a failed boot's teardown): what its
    * connections hold is kept, and the startup window — the refusal — is left as is.
@@ -292,6 +320,13 @@ export class DesktopHostSession implements ControlHandler {
     }
     if (this.startupDismissed || this.options.watch) return;
     await new Promise<void>((resolve) => this.refusalWaiters.push(resolve));
+  }
+
+  /** An edit the running kernel refused: its diagnostics are shown, and the next one it takes ends them (`startupCompleted`). */
+  showReconcileRefusal(diagnostics: string): Promise<void> {
+    this.flow.restart();
+    this.startupDismissed = false;
+    return this.showRefusal(diagnostics);
   }
 
   /** What the kernel is constructed with: the origin socket, the port and the need supplied by name, and the secrets to redact. */
@@ -487,13 +522,18 @@ export class DesktopHostSession implements ControlHandler {
         return {};
       }
       case "Window.Close":
-        // A replaced generation's close keeps the window for the next one.
-        if (!this.replaced.has(connection)) await this.closeWindow(request.payload.window);
+        // A replaced generation's close keeps the window for the next one, a reconcile's for the one it rebuilds.
+        if (this.reconciling && !this.replaced.has(connection)) this.released.add(request.payload.window);
+        else if (!this.replaced.has(connection)) await this.closeWindow(request.payload.window);
         return {};
       case "Tray.Open":
         return this.openTray(request.payload, connection);
       case "Tray.Close": {
         if (this.replaced.has(connection)) return {};
+        if (this.reconciling) {
+          this.releasedTrays.add(request.payload.tray);
+          return {};
+        }
         const tray = this.trays.get(request.payload.tray);
         if (tray) {
           this.trays.delete(tray.name);
@@ -512,6 +552,12 @@ export class DesktopHostSession implements ControlHandler {
     this.connections.delete(connection);
     // A replaced generation's end keeps its windows and tray icons for the next one.
     if (this.replaced.has(connection)) return;
+    // A rebuilt resource's connection ends before the one that replaces it opens: what it held waits for that.
+    if (this.reconciling) {
+      for (const window of this.windows.values()) if (window.owner === connection) this.released.add(window.name);
+      for (const tray of this.trays.values()) if (tray.owner === connection) this.releasedTrays.add(tray.name);
+      return;
+    }
     // What a connection held stops holding the application: its windows and tray icons go with it.
     for (const window of [...this.windows.values()]) {
       if (window.owner !== connection) continue;
@@ -641,7 +687,8 @@ export class DesktopHostSession implements ControlHandler {
 
   private async openWindow(request: WindowOpenRequest, owner?: ControlConnection, host?: HostWindowStyle): Promise<void> {
     const held = this.windows.get(request.window);
-    if (held && owner && this.kept(held.owner) && !this.replaced.has(owner)) {
+    if (held && owner && (this.kept(held.owner) || this.released.has(request.window)) && !this.replaced.has(owner)) {
+      this.released.delete(request.window);
       await this.adoptWindow(held, request, owner);
       return;
     }
@@ -769,7 +816,8 @@ export class DesktopHostSession implements ControlHandler {
   private async openTray(request: TrayOpenRequest, owner: ControlConnection): Promise<{ available: boolean }> {
     if (!this.helper!.trayAvailable) return { available: false };
     const held = this.trays.get(request.tray);
-    if (held && this.kept(held.owner) && !this.replaced.has(owner)) {
+    if (held && (this.kept(held.owner) || this.releasedTrays.has(request.tray)) && !this.replaced.has(owner)) {
+      this.releasedTrays.delete(request.tray);
       await this.adoptTray(held, request, owner);
       return { available: true };
     }

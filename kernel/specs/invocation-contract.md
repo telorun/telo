@@ -667,6 +667,12 @@ owns a held stream, and at the return of a dispatch that owns a live held stream
 No other dispatch's value is walked. A walk MAY skip a subtree whose resolved
 contract admits no stream at any depth (every object closed, no live value type).
 
+**Where instances may be replaced.** A runtime that may replace an instance while it
+runs (a watch run) also has to know when the instance's last dispatch has ended,
+which a stream it returned outlasts. In such a run alone it MAY walk every value a
+dispatch returns and observe how each stream in it is read. It still MUST NOT wrap or
+cancel one that is not held: the stream reaches its consumer as the identical object.
+
 **Owners.** Every dispatch has an owner of its own, carried as the invocation
 context's opaque `owner`: inherited by every context derived from it, replaced by
 the runtime at each dispatch. A dispatch is detached or trigger when its context's

@@ -10,13 +10,14 @@ import {
   type ResourceInstance,
 } from "@telorun/sdk";
 import { bootEntryStepName, isResolvedReference } from "@telorun/analyzer";
-import type { EvaluationContext } from "./evaluation-context.js";
+import type { EvaluationContext, StartedFrom } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
 import { recordDispatchExit } from "./failure-trace.js";
+import type { Holder } from "./holder.js";
 import { entryPointOfInstance } from "./instance-entry-point.js";
 
 /** A boot entry whose ref slot Phase-5 injection already replaced with the live
- *  instance: one the kernel created, so it carries its role's entry point. */
+ *  instance or a handle on one: one the kernel created, so it carries its role's entry point. */
 function isLiveInstance(value: unknown): value is ResourceInstance {
   return !!value && typeof value === "object" && entryPointOfInstance(value) !== undefined;
 }
@@ -39,13 +40,15 @@ function safeStringify(value: unknown): string {
  * once per kernel: an entry reaching one already started (its `run()` pending
  * or returned) continues without running it again. An inline invoke step is a
  * call, never a start, so it dispatches every time. A failing entry stops the
- * ones after it.
+ * ones after it. `starter` is the resource holding the entries, none for the
+ * application.
  */
 export async function startBootEntries(
   context: EvaluationContext,
   entries: readonly BootTarget[],
   caller: DispatchCaller,
   ctx: InvokeContext,
+  starter: Holder | undefined,
 ): Promise<void> {
   const steps: Record<string, unknown> = {};
   // The leaf derives what it sends from `ctx`: a step `timeout:`'s cancellation
@@ -60,43 +63,43 @@ export async function startBootEntries(
     resolveImportedInstance: (alias, name) => context.resolveImportedInstance(alias, name),
     clock: context.clock.shifted,
   };
-  // A pre-resolved entry goes through the instrumented chokepoint, labelled by
-  // the `!ref` identity the kernel stamped at injection.
-  const startResolved = async (inst: ResourceInstance, kind: string, name: string) => {
-    if (context.hasStarted(inst)) return;
-    await context.runResolved(kind, name, inst, ctx);
-  };
+  let from: StartedFrom = { starter };
   const startNamed = async (name: string) => {
-    const inst = context.resourceInstances.get(name)?.instance;
-    if (inst && context.hasStarted(inst)) return;
-    await context.run(name, ctx);
+    const entry = context.resourceInstances.get(name);
+    if (entry) await context.runResolved(entry.resource.kind as string, name, entry.instance, ctx, from);
+    else await context.run(name, ctx);
   };
   const startImported = async (alias: string, name: string) => {
     const inst = context.resolveImportedInstance(alias, name);
     if (!inst) {
       throw new Error(`Boot target '${alias}.${name}' is not an exported instance`);
     }
-    await startResolved(inst, getRefIdentity(inst as object)?.kind ?? "", name);
+    await context.runResolved(getRefIdentity(inst as object)?.kind ?? "", name, inst, ctx, from);
   };
   const startInstance = (inst: ResourceInstance, fallbackName: string) => {
+    // Labelled by the `!ref` identity the kernel stamped at injection.
     const id = getRefIdentity(inst as object);
-    return startResolved(inst, id?.kind ?? "", id?.name ?? fallbackName);
+    return context.runResolved(id?.kind ?? "", id?.name ?? fallbackName, inst, ctx, from);
   };
 
   for (let i = 0; i < entries.length; i++) {
     // An entry dispatched through the invoke chokepoint is framed there, as a
     // caller; a started entry is framed here, at its place in `targets:`.
     let dispatched = false;
+    from = { starter, entry: i };
     try {
       const target = entries[i]!;
       if (typeof target === "string") {
         await startNamed(target);
         continue;
       }
-      // A bare `!ref` is injected as the live instance, which may expose an
-      // `invoke()`: only a structural `{ invoke: <ref>, inputs }` spec is an
-      // inline invoke step.
-      if (!isLiveInstance(target) && "invoke" in target && target.invoke !== undefined) {
+      // Phase-5 injection holds a bare `!ref` as a handle on the live instance
+      // before boot; the structural ref forms remain when injection left them in place.
+      if (isLiveInstance(target)) {
+        await startInstance(target, `target[${i}]`);
+        continue;
+      }
+      if ("invoke" in target && target.invoke !== undefined) {
         // Spread, so every field the dispatch-site shape carries is forwarded.
         const step: InvokeStep = {
           ...(target as InlineInvokeTarget),
@@ -127,12 +130,6 @@ export async function startBootEntries(
             else await startNamed(typeof ref === "string" ? ref : r!.name);
           }
         }
-        continue;
-      }
-      // Phase-5 injection resolves a bare `!ref` into the live instance before
-      // boot; the structural ref forms remain when injection left them in place.
-      if (isLiveInstance(target)) {
-        await startInstance(target, `target[${i}]`);
         continue;
       }
       const bare = isResolvedReference(target) ? target : undefined;

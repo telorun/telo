@@ -601,7 +601,11 @@ The distinction that matters most: calling a METHOD on a held instance is
 the kernel dispatches, traces and contract-checks) is `call`. A domain method
 is not dispatch no matter how much work it does: `connection.query()` and
 `model.embed()` are `dependency`, while an `Ai.Text` model slot is `call`
-because the controller drives the bound `invoke()`.
+because the controller drives the bound `invoke()`. A slot whose every use
+dispatches (`call`, `detached`, `trigger.*`) hands the controller a handle on the
+target; declare both, `use: [call, dependency]`, for a target you dispatch AND
+read (`snapshot()`, a domain method). A read the slot does not declare still
+answers, and logs `telo.ref.use_undeclared` once at `debug`.
 
 A slot holding a STREAMING model (`Ai.ModelStream`) is `[call,
 trigger.consumer]`, and the pair is the honest reading: the invocation is a
@@ -4231,6 +4235,20 @@ must not depend on which release publishes it.
   `{ version?, overrides? }` (the telo the apps are deployed on, `overrides`
   keyed by an app's workspace-relative path or an `oci://` repository). Do not
   write or edit either unless the user asks; never invent a project id.
+- **Editing a running app — `telo run --watch`.** Each save reconciles the
+  running kernel with the files and rebuilds only the resources that changed and
+  what depends on their shape, printing `[watch] reloaded <Kind>/<name>, …`
+  (`[watch] nothing to reload` for a save that changes nothing, such as a
+  comment): an edit to a route's handler keeps the server's socket and open
+  connections, and an open page reloads. An edit in a local library replaces what
+  changed in it (`Telo.Value/Lib.greet`), and one to an own `Telo.Definition` or
+  its controller's source its instances alone. A refused edit (a schema error, a
+  failing `init()`) prints its diagnostics and `[watch] keeping the running
+  application; waiting for changes` — the previous version keeps serving. Only
+  a change to the root `Telo.Application` document, a finished or not yet
+  running application, or a reconcile that failed after it had begun builds
+  another kernel, printing `[watch] restarting: <reason>`. A debug stream shows
+  one `Kernel.Reconciled { reinitialized, removed }` per accepted save.
 - **Opening the app's own page — `Telo.OpenUrl`.** A built-in operation (no
   import) with input `url` (a `Telo.Url`, scheme `http` or `https`; a literal of
   another scheme is `URL_INVALID`, a computed one `ERR_INPUT_INVALID`) and

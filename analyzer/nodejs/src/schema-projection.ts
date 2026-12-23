@@ -39,6 +39,7 @@ import { appendConcreteKey } from "@telorun/sdk";
 import { printedKindFor, quotedKindFor } from "./kind-spelling.js";
 import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
 import {
+  getRefIdentity,
   isCompiledValue,
   type ResourceDefinition,
   type ResourceManifest,
@@ -831,6 +832,10 @@ export interface ProjectionRef {
  */
 export function readProjectionRef(value: unknown): ProjectionRef | undefined {
   if (!isObject(value)) return undefined;
+  // A live resource the kernel put in the slot is named by its identity, never
+  // by a member of it.
+  const live = getRefIdentity(value);
+  if (live) return { name: live.name, kind: live.kind };
   if (isRefSentinel(value)) {
     const target = refSentinelTarget(value);
     if (!target) return undefined;

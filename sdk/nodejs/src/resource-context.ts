@@ -398,7 +398,9 @@ export interface ResourceContext extends ControllerContext {
    *  (registering an inline definition on the way), it does not resolve one. */
   resolveChildren(resource: any, resourceName?: string): { kind: string; name: string };
   /**
-   * Resolve a `!ref` config field to a live instance of `T`. See
+   * Resolve a `!ref` config field to a live instance of `T` — at a slot that
+   * only dispatches, to a handle whose dispatches reach it, any other read being
+   * logged once as `telo.ref.use_undeclared`. See
    * {@link resolveRefInstance} — this is the same resolution, reached through
    * the context a controller already holds. `expects` names the contract the
    * slot wants — its `x-telo-ref` string (`Cache.Store`) — so a mis-wire
@@ -781,12 +783,21 @@ export interface ResourceContext extends ControllerContext {
    */
   readonly runtime: RuntimeSeam;
   /**
-   * Names the kernel as one generation of a `telo run --watch` session: an
-   * opaque string, different for each kernel the session builds, and absent
-   * (`undefined`) in every other run. A child started through
+   * Names the watch cycle the kernel serves in a `telo run --watch` session: an
+   * opaque string compared only for equality, different for each cycle that
+   * built a new kernel or rebuilt a resource, and absent (`undefined`) in every
+   * other run. Every read answers the current value. A child started through
    * {@link runtime} inherits its parent's value.
    */
   readonly watchGeneration?: string;
+  /**
+   * Calls `listener` with the new generation each time a watch cycle moves the
+   * kernel to one, and returns the function that stops it; wrap it in
+   * {@link effect} so the resource's unwinding unsubscribes. Never called outside
+   * a watch run. A listener that throws is logged and does not stop the others.
+   * A kernel older than this member lacks it: guard on its absence.
+   */
+  onWatchGenerationChanged(listener: (generation: string) => void): () => void;
   readonly moduleContext: ModuleContext;
   readonly env: Record<string, string | undefined>;
   readonly stdin: NodeJS.ReadableStream;

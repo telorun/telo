@@ -43,9 +43,19 @@ type Keys = readonly (string | number)[];
 const received = new WeakMap<object, ResourceManifest>();
 /** Declaration → its view, once built. */
 const views = new WeakMap<object, Readonly<Record<string, unknown>>>();
-/** Every view built, so a view met again — on a native callable's own copy —
- *  is recognised as one rather than walked as configuration. */
-const builtViews = new WeakSet<object>();
+/** Every view built, with the declaration it is of, so a view met again — on a
+ *  native callable's own copy — is recognised as one rather than walked as
+ *  configuration. */
+const builtViews = new WeakMap<object, ResourceManifest>();
+/** Declaration → those its view holds the views of. */
+const viewedBy = new WeakMap<object, ReadonlySet<ResourceManifest>>();
+
+/** `declaration` and every declaration its view holds, at any depth. */
+function reachedThrough(declaration: ResourceManifest, into: Set<ResourceManifest>): void {
+  if (into.has(declaration)) return;
+  into.add(declaration);
+  for (const inner of viewedBy.get(declaration) ?? []) reachedThrough(inner, into);
+}
 
 /** Record what `declaration`'s controller received at `create()`. */
 export function recordReceivedConfiguration(declaration: object, configuration: ResourceManifest): void {
@@ -121,9 +131,15 @@ function viewOf(
   const sites = new Map<string, ReachSite>();
   for (const site of host.sitesOf(declaration, configuration)) sites.set(JSON.stringify(site.keys), site);
   const inner = [...stack, declaration];
+  const viewed = new Set<ResourceManifest>();
+  const builtView = (value: unknown): boolean => {
+    const of = isCelRecord(value) ? builtViews.get(value) : undefined;
+    if (of) viewed.add(of);
+    return of !== undefined;
+  };
 
   const reference = (value: unknown, site: ReachSite): unknown => {
-    if (isCelRecord(value) && builtViews.has(value)) return value;
+    if (builtView(value)) return value;
     if (Array.isArray(value)) return Object.freeze(value.map((item) => reference(item, site)));
     let target = value;
     let targetName: string | undefined;
@@ -141,9 +157,12 @@ function viewOf(
       // A value branch: the slot holds data, not a reference.
       return data(value, site.keys, false);
     }
-    targetName ??= String(declarationOfInstance(target)?.metadata?.name ?? site.path);
+    const targeted = declarationOfInstance(target);
+    targetName ??= String(targeted?.metadata?.name ?? site.path);
     try {
-      return viewOf(target, targetName, inner, host);
+      const view = viewOf(target, targetName, inner, host);
+      viewed.add(targeted!);
+      return view;
     } catch (error) {
       if (error instanceof Refused) {
         throw new Refused({ ...error.notData, chain: [name, ...error.notData.chain] });
@@ -168,7 +187,7 @@ function viewOf(
     if (Array.isArray(value)) return Object.freeze(value.map((item, index) => data(item, [...keys, index])));
     if (isCelBytes(value)) return new Uint8Array(value);
     if (isCelRecord(value)) {
-      if (builtViews.has(value)) return value;
+      if (builtView(value)) return value;
       const out: Record<string, unknown> = {};
       for (const [key, child] of Object.entries(value)) {
         if (keys.length === 0 && (key === "kind" || key === "metadata")) continue;
@@ -181,7 +200,8 @@ function viewOf(
   };
 
   const view = data(configuration, []) as Readonly<Record<string, unknown>>;
-  builtViews.add(view);
+  builtViews.set(view, declaration);
+  viewedBy.set(declaration, viewed);
   views.set(declaration, view);
   return view;
 }
@@ -189,8 +209,9 @@ function viewOf(
 /**
  * The manifest a native callable's controller receives: `base` with every
  * reference at a data site replaced by its referent's view, and the paths of
- * those sites — which the copy record keeps Phase-5 injection off. Undefined
- * when the resource has no data site.
+ * those sites — which the copy record keeps Phase-5 injection off — and every
+ * declaration a view it holds was read off. Undefined when the resource has no
+ * data site.
  *
  * `resolve` names the instance a reference written in the callable's own
  * context names, throwing the deferral injection throws for one not yet
@@ -204,8 +225,9 @@ export function deliverDataSites(input: {
   resolve: (name: string, alias?: string) => unknown;
   beyondReach: (name: string, alias?: string) => boolean;
   host: DataViewHost;
-}): { manifest: ResourceManifest; paths: (string | number)[][] } | undefined {
+}): { manifest: ResourceManifest; paths: (string | number)[][]; reached: ReadonlySet<ResourceManifest> } | undefined {
   const { label, declaration, base, host } = input;
+  const reached = new Set<ResourceManifest>();
   const delivered: { site: ReachSite; value: unknown }[] = [];
   for (const site of input.sites) {
     if (!isDataSite(site, declaration)) continue;
@@ -218,7 +240,9 @@ export function deliverDataSites(input: {
       if (!ref && !isNeedFulfilment(value) && !declarationOfInstance(value)) return value;
       try {
         if (instance === undefined) refuse(name, missing(!!ref && input.beyondReach(ref.name, ref.alias)));
-        return viewOf(instance, name, [declaration], host);
+        const view = viewOf(instance, name, [declaration], host);
+        reachedThrough(declarationOfInstance(instance)!, reached);
+        return view;
       } catch (error) {
         if (error instanceof Refused) {
           throw new RuntimeError(
@@ -251,5 +275,6 @@ export function deliverDataSites(input: {
   return {
     manifest: manifest as unknown as ResourceManifest,
     paths: delivered.map(({ site }) => [...site.keys]),
+    reached,
   };
 }

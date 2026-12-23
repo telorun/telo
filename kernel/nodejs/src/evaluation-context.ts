@@ -28,6 +28,7 @@ import {
   type TraceCarrier,
   type PreInitHook,
   type ResourceDefinition,
+  type ResourceHandle,
   type ResourceInstance,
   type ResourceManifest,
   type ResourceOwner,
@@ -51,6 +52,7 @@ import {
   type EffectiveKind,
   type LoadedGraph,
   CLOCK_ROOT,
+  METADATA_STAMPS,
 } from "@telorun/analyzer";
 import { authoredDeclarationOf, recordDeclarationScope } from "./declaration-scope.js";
 import { boundInputOf, boundOutputOf } from "./invocation-contract-binding.js";
@@ -91,7 +93,7 @@ import {
   recordCallerDeclaration,
   type DispatchCaller,
 } from "./failure-location.js";
-import { impactClosure, reverseTopologicalOrder } from "./resource-edges.js";
+import { reverseTopologicalOrder, type DependencyMap } from "./resource-edges.js";
 import {
   mayReachListener,
   RESOURCE_CREATE_COMPLETED,
@@ -123,7 +125,13 @@ import {
   buildPublishedProps,
   diagnoseObservedStateAccess,
 } from "./observed-state.js";
-import { canonicalKindName, isResolvedReference, printKind, rolesUnder } from "@telorun/analyzer";
+import { canonicalKindName, isModuleKind, isResolvedReference, printKind, rolesUnder } from "@telorun/analyzer";
+import { liveInstance } from "./live-instance.js";
+import { BesideRecord, type BesideBuild } from "./beside-build.js";
+import { dispatching } from "./in-flight.js";
+import type { OutgoingGeneration } from "./outgoing-generation.js";
+import { bindHolder, Holder, holderOf, type StartReach } from "./holder.js";
+import { builtFor, whileBuilding, type Building } from "./runtime-reads.js";
 import { handleOfInstance } from "./resource-handle.js";
 import { stepBodyCompilePlaces, stepBodyPatterns } from "./step-body-compile-places.js";
 
@@ -137,6 +145,11 @@ export { resourceKey };
 
 /** An edge in the resource dependency graph: a resolved `!ref` target. */
 type ResourceRef = { kind: string; name: string; alias?: string };
+
+export interface StandingObserver {
+  initialized(context: EvaluationContext, name: string, instance: ResourceInstance): void;
+  unwound(instance: ResourceInstance): void;
+}
 
 /** What a `Telo.Import` declared as a scope member gives its scope run: the
  *  names it exports and each one's terminal getter, read once it has built. */
@@ -166,6 +179,13 @@ const SCHEMA_AS_CONTRACT_KINDS = new Set(["Telo.Definition", "Telo.Abstract", "T
 
 /** The CEL names a module context answers, never a call. */
 const MODULE_GLOBAL_NAMES: ReadonlySet<string> = new Set(["variables", "secrets", "resources", "ports", "module"]);
+
+/** What `resource` is itself created from: what an `imports:` entry of a module
+ *  document supplies is held by the import the entry becomes. */
+function heldConfiguration(resource: ResourceManifest): ResourceManifest {
+  if (!isModuleKind(resource.kind)) return resource;
+  return Object.fromEntries(Object.entries(resource).filter(([field]) => field !== "imports")) as ResourceManifest;
+}
 
 /**
  * Walk a resource manifest's config and collect every resolved `{kind, name,
@@ -201,7 +221,7 @@ function collectResourceRefs(resource: ResourceManifest): ResourceRef[] {
       // injected on a previous pass — is not config: its graph reaches most of
       // the kernel, and a `{kind, name}` inside it is some other resource's edge.
       const proto = Object.getPrototypeOf(value);
-      if (proto !== Object.prototype && proto !== null) return;
+      if ((proto !== Object.prototype && proto !== null) || getRefIdentity(value)) return;
       if (seen.has(value)) return;
       seen.add(value);
       for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
@@ -249,7 +269,7 @@ const MIN_SUBSTRING_SCRUB_LEN = 5;
  *  before Phase-5 injection — the same duck-test the reference-resolving
  *  controllers use. */
 const hasSnapshotMethod = (value: unknown): boolean =>
-  !!value && typeof (value as { snapshot?: unknown }).snapshot === "function";
+  !!value && typeof (liveInstance(value) as { snapshot?: unknown }).snapshot === "function";
 
 /** A scope run whose teardown waits for the streams leaving it. */
 interface PendingRun {
@@ -364,10 +384,29 @@ const startingInstances = new WeakMap<object, Promise<void>>();
 
 /**
  * Instances whose `run()` has been dispatched — what a boot entry starts at most
- * once, and what a reconcile cannot leave constructed and idle. An invocation
- * starts an instance's observed state without running it.
+ * once. An invocation starts an instance's observed state without running it.
  */
 const ranInstances = new WeakSet<object>();
+
+/** The resource whose dispatch the caller runs in. */
+export function servingHolder(): Holder | undefined {
+  for (let owner = streamOwnerOf(cancellationStore.getStore()); owner; owner = owner.parent) {
+    const holder = owner.serves && holderOf(owner.serves);
+    if (holder) return holder;
+  }
+  return undefined;
+}
+
+/** Who starts an instance: the resource, or the application itself, and which
+ *  entry of its `targets:` does, where one does. */
+export interface StartedFrom {
+  readonly starter: Holder | undefined;
+  readonly entry?: number;
+}
+
+/** The instance each processed declaration was created as, for what acts for an
+ *  instance holding its declaration alone. */
+const createdFrom = new WeakMap<object, ResourceInstance>();
 
 /**
  * The last observed state each instance reported. Sticky: it stays until the
@@ -424,7 +463,7 @@ export function publishedPropsForInstance(
   instance: unknown,
 ): Record<string, unknown> | undefined {
   return instance && typeof instance === "object"
-    ? publishedByInstance.get(instance as object)
+    ? publishedByInstance.get(liveInstance(instance as object))
     : undefined;
 }
 
@@ -461,7 +500,7 @@ const selfViews = new WeakMap<object, SelfView>();
 
 function viewIsCurrent(cached: SelfView): boolean {
   for (const [instance, props] of cached.sources) {
-    if (publishedByInstance.get(instance) !== props) return false;
+    if (publishedPropsForInstance(instance) !== props) return false;
   }
   return true;
 }
@@ -710,7 +749,19 @@ interface CreatedInstance {
  */
 export class EvaluationContext implements IEvaluationContext {
   readonly id = Math.random().toString(16).slice(2, 8);
-  protected _context: Record<string, unknown>;
+  private ownContext: Record<string, unknown>;
+  /** What a build beside this context's resources reads in place of it. */
+  protected besideContext: { readonly build: BesideBuild; value: Record<string, unknown> } | undefined;
+  /** What each outgoing generation goes on reading in place of it. */
+  private outgoingContexts: { readonly generation: OutgoingGeneration; readonly value: Record<string, unknown> }[] = [];
+  protected get _context(): Record<string, unknown> {
+    if (this.besideContext?.build.asking) return this.besideContext.value;
+    if (this.outgoingContexts.length === 0) return this.ownContext;
+    return this.outgoingContexts.find(({ generation }) => generation.asking)?.value ?? this.ownContext;
+  }
+  protected set _context(value: Record<string, unknown>) {
+    this.ownContext = value;
+  }
   protected _secretValues: Set<string>;
   protected _createInstance: InstanceFactory;
   readonly emit: EmitEvent;
@@ -736,10 +787,7 @@ export class EvaluationContext implements IEvaluationContext {
   state: LifecycleState = "Pending";
 
   /** Resource instances owned by this context node, keyed by resourceKey(). */
-  readonly resourceInstances = new Map<
-    string,
-    { resource: ResourceManifest; instance: ResourceInstance }
-  >();
+  readonly resourceInstances = new BesideRecord<{ resource: ResourceManifest; instance: ResourceInstance }>();
 
   /** Resources that have been created but not yet initialized (between phases).
    *  `source` is the manifest as REGISTERED, kept so a discarded instance is
@@ -872,7 +920,7 @@ export class EvaluationContext implements IEvaluationContext {
    * is the record it needs. Manifests only, one direction: nothing here yields
    * an instance, and nothing here extends one's lifetime.
    */
-  protected readonly declaredManifests = new Map<string, ResourceManifest>();
+  protected readonly declaredManifests = new BesideRecord<ResourceManifest>();
 
   /** Per-resource dependency names, captured at create() time — BEFORE Phase-5
    *  injection swaps refs for live instances, so the walk sees plain objects and
@@ -881,32 +929,81 @@ export class EvaluationContext implements IEvaluationContext {
    *  RETAINED for the context's lifetime: read to attribute an init failure to
    *  its cause, to order teardown (`teardownOrder`, without declaration reads)
    *  so a consumer's inverses run while the resources it holds are still alive,
-   *  and to find what a reconciliation re-creates (`impactedBy`). */
-  private readonly resourceDependencies = new Map<string, string[]>();
+   *  and to find what a reconciliation re-creates (`createdHolding`). */
+  private readonly resourceDependencies = new BesideRecord<string[]>();
 
   /** The names among a resource's dependencies it reaches by more than a
    *  reference: a CEL read or a module call. A name it otherwise reaches only
    *  through a declaration-read site (`declaration-reads.ts`) orders nothing at
    *  teardown, since nothing of the target's instance is held. */
-  private readonly readDependencies = new Map<string, ReadonlySet<string>>();
+  private readonly readDependencies = new BesideRecord<ReadonlySet<string>>();
+
+  /** The build creating replacements beside this context's resources, while one does. */
+  private build: BesideBuild | undefined;
+  protected besideNames: ReadonlySet<string> = new Set();
 
   /**
-   * Names resolved by NAME during initialization, rather than through a
-   * declared reference slot — so a resource somebody may be holding, with no
-   * edge recording who.
-   *
-   * The set is of TARGETS, not of pairs: the door that records
-   * (`ModuleContext.getInstance`) is reached as `ctx.moduleContext`, which every
-   * resource of the module shares, so there is no caller to attribute the read
-   * to. That is enough for the one decision that depends on it — see
-   * {@link impactedBy}.
+   * Let `build` create resources beside the ones running here: every by-name
+   * record gets a layer the build alone reads and writes, until
+   * {@link closeBeside}. `names`, those it builds here or leaves out, answer the
+   * build with what it made of them and with nothing else.
    */
-  protected readonly opaquelyRead = new Set<string>();
-
-  /** Record a by-name resolution. Called by the recording door only. */
-  protected recordOpaqueRead(name: string): void {
-    this.opaquelyRead.add(name);
+  openBeside(build: BesideBuild, names: ReadonlySet<string>): void {
+    this.build = build;
+    this.besideNames = names;
+    this.resourceDependencies.open(build, names);
+    this.readDependencies.open(build, names);
+    this.registeredBy.open(build, names);
+    this.holders.open(build, names);
+    this.resourceInstances.open(build, names);
+    this.declaredManifests.open(build, names);
   }
+
+  /**
+   * End the build. Adopted, what it made takes the place of what runs under its
+   * names, at once and with nothing torn down: the caller unwinds what was
+   * replaced, which `adopting` goes on reaching. Otherwise nothing it registered
+   * stays behind; the caller has unwound what it created.
+   */
+  closeBeside(adopting?: OutgoingGeneration): void {
+    this.build = undefined;
+    if (adopting) {
+      const layer = { generation: adopting, value: this.ownContext };
+      this.outgoingContexts.push(layer);
+      adopting.onEnded(() => {
+        this.outgoingContexts = this.outgoingContexts.filter((each) => each !== layer);
+      });
+      for (const name of this.besideNames) if (!this.resourceInstances.openEntries().has(name)) this.unwoundResources.add(name);
+    }
+    this.resourceDependencies.close(adopting);
+    this.readDependencies.close(adopting);
+    this.registeredBy.close(adopting);
+    this.holders.close(adopting);
+    this.resourceInstances.close(adopting);
+    this.declaredManifests.close(adopting);
+  }
+
+  /** The names the build registered here. */
+  registeredBeside(): string[] {
+    return [...this.declaredManifests.openEntries().keys()];
+  }
+
+  /** What the build created here and did not initialize. */
+  createdBeside(): { resource: ResourceManifest; instance: ResourceInstance }[] {
+    return [...this.createdInstances.values()];
+  }
+
+  /** Told of each instance of this context, and of every context beneath it,
+   *  as it comes to stand or is unwound. */
+  standing: StandingObserver | undefined;
+
+  private get observer(): StandingObserver | undefined {
+    return this.standing ?? (this.parent as EvaluationContext | undefined)?.observer;
+  }
+
+  /** Told of each name of `context` a resource resolved by name while it was
+   *  created or initialized. Set by the kernel beside `getDefinition`. */
+  byNameRead?: (reader: Building, context: EvaluationContext, name: string) => void;
 
   /**
    * Optional hook called between create() and init() for each resource.
@@ -968,6 +1065,44 @@ export class EvaluationContext implements IEvaluationContext {
    * same templated kind don't collide by name. Undefined ⇒ top-level resources.
    */
   owner?: ResourceOwner;
+
+  /** The resource whose scope run, body or child context this is, and of an
+   *  isolated library's context the import: what the resources created here are
+   *  part of. Nothing for the root's context and a shared library's. */
+  opener: Holder | undefined;
+
+  /** The holder of each resource created here, by name. */
+  private readonly holders = new BesideRecord<Holder>();
+
+  /** Whom what the resource `name` created here reads and starts is recorded
+   *  under; undefined where no module declares what created it. */
+  holderNamed(name: string): Holder | undefined {
+    return this.holders.get(name);
+  }
+
+  /** Find whom what `resource`, about to be created here, reads and starts is
+   *  recorded under. */
+  openHolder(resource: ResourceManifest): Holder | undefined {
+    const holder = this.holderFor(resource);
+    if (holder) this.holders.set(resource.metadata.name, holder);
+    return holder;
+  }
+
+  protected holderFor(resource: ResourceManifest): Holder | undefined {
+    const opener = this.opener ?? this.documentHolder();
+    return opener && new Holder(opener.id, opener.plainId, opener.module, opener.name, opener);
+  }
+
+  /** Whom what a call opens here without naming anyone is part of. */
+  protected callerHere(): Holder | undefined {
+    return this.opener ?? this.documentHolder();
+  }
+
+  /** Whom what no resource accounts for is recorded under: the document of the
+   *  module this context is of. */
+  documentHolder(): Holder | undefined {
+    return (this.parent as EvaluationContext | undefined)?.documentHolder();
+  }
 
   /** The holders of the scope run this context is, from its module's top level
    *  down; empty outside every scope run. A `Telo.Import` declared in the scope
@@ -1038,7 +1173,7 @@ export class EvaluationContext implements IEvaluationContext {
     secretValues: Set<string>,
     emit: EmitEvent,
   ) {
-    this._context = context;
+    this.ownContext = context;
     this._createInstance = createInstance;
     this._secretValues = secretValues ?? new Set();
     this.emit = emit;
@@ -1076,6 +1211,12 @@ export class EvaluationContext implements IEvaluationContext {
     void reason;
   }
 
+  /** Called once a resource stands under its name. Overridden by ModuleContext,
+   *  whose function bindings may wait for it. */
+  protected onResourceStanding(name: string): void {
+    void name;
+  }
+
   /** Called after init() when a resource snapshot is available. Overridden by
    *  ModuleContext, and by a scope child (which keeps its own per-run map). */
   protected onResourceSnapshotted(name: string, snap: Record<string, unknown>): void | Promise<void> {
@@ -1089,7 +1230,7 @@ export class EvaluationContext implements IEvaluationContext {
 
   /** Whether an instance has been run — its `run()` pending or returned. */
   hasStarted(instance: object): boolean {
-    return ranInstances.has(instance);
+    return ranInstances.has(liveInstance(instance));
   }
 
   /** Record that an instance has started — and, with `ran`, that its `run()`
@@ -1103,7 +1244,7 @@ export class EvaluationContext implements IEvaluationContext {
     const starting = startingInstances.get(instance);
     if (starting) return starting;
     startedInstances.add(instance);
-    const publication = this.publishSnapshot(name);
+    const publication = this.publishSnapshot(name, instance);
     startingInstances.set(instance, publication);
     return publication;
   }
@@ -1116,10 +1257,13 @@ export class EvaluationContext implements IEvaluationContext {
    * Replaces rather than merges: this is the resource's observed state now. A
    * declared field this call omits reads as missing, which is the truth — a
    * sometimes-absent field is declared nullable and reported as `null`.
+   *
+   * `reporter` names the instance reporting: one another has taken the place of
+   * goes on reporting while it finishes what it serves, and no reader is told.
    */
-  async setResourceStatus(name: string, status: Record<string, unknown>): Promise<void> {
-    const entry = this.resourceInstances.get(name) ?? this.createdInstances.get(name);
-    if (!entry) return;
+  async setResourceStatus(name: string, status: Record<string, unknown>, reporter?: ResourceHandle): Promise<void> {
+    const entry = this.resourceInstances.current(name) ?? this.createdInstances.get(name);
+    if (!entry || (reporter && handleOfInstance(entry.instance)?.id !== reporter.id)) return;
     const kind = entry.resource.kind as string;
     const statusSchema = this.statusSchemaOf(kind);
     // A kind declaring no `status:` can never report, whenever it tries.
@@ -1137,8 +1281,8 @@ export class EvaluationContext implements IEvaluationContext {
     );
     // A Provider still inside `init()` is published when `init()` returns — and
     // never, if it fails — so no reader sees a reading its init may yet undo.
-    if (fromInit && this.resourceInstances.get(name)?.instance !== entry.instance) return;
-    await this.publishSnapshot(name);
+    if (fromInit && this.resourceInstances.current(name)?.instance !== entry.instance) return;
+    await this.publishSnapshot(name, entry.instance);
   }
 
   /**
@@ -1214,11 +1358,13 @@ export class EvaluationContext implements IEvaluationContext {
    * Re-read a resource's `snapshot()` and republish it, joined with whatever
    * observed state the resource has reported. The single publication path — the
    * post-init capture, the post-run publication, the post-invoke refresh and
-   * every `setStatus()` all land here.
+   * every `setStatus()` all land here. With `instance`, nothing is published
+   * once another has taken its place under the name.
    */
-  async publishSnapshot(name: string): Promise<void> {
-    const entry = this.resourceInstances.get(name) ?? this.createdInstances.get(name);
-    if (!entry) return;
+  async publishSnapshot(name: string, instance?: ResourceInstance): Promise<void> {
+    const entryNow = () => this.resourceInstances.current(name) ?? this.createdInstances.get(name);
+    const entry = entryNow();
+    if (!entry || (instance && entry.instance !== instance)) return;
     const kind = entry.resource.kind as string;
     const own = this.ownFieldOverlay(kind, entry.resource);
     const statusSchema = this.statusSchemaOf(kind);
@@ -1228,6 +1374,7 @@ export class EvaluationContext implements IEvaluationContext {
     const snapshot = entry.instance.snapshot
       ? ((await Promise.resolve(entry.instance.snapshot())) as Record<string, unknown> | undefined)
       : undefined;
+    if (entryNow()?.instance !== entry.instance) return;
     const snap = own ? { ...(snapshot ?? {}), ...own } : snapshot;
     const module = entry.resource.metadata?.module;
     const props = buildPublishedProps(snap, {
@@ -1240,9 +1387,16 @@ export class EvaluationContext implements IEvaluationContext {
       completed: completedInstances.has(entry.instance),
       reportsFromInit: reportsFromInit(this.roleOf(kind)),
     });
-    publishedByInstance.set(entry.instance, props);
+    const build = this.build?.asking ? this.build : undefined;
+    // An import that stays publishes what a build makes of its library once that is adopted.
+    if (build && this.resourceInstances.running(name)?.instance === entry.instance) {
+      build.onSettled((adopted) => {
+        if (adopted) publishedByInstance.set(entry.instance, props);
+      });
+    } else publishedByInstance.set(entry.instance, props);
     await this.onResourceSnapshotted(name, props);
-    for (const sink of this.publicationMirrors.get(name) ?? []) sink(props);
+    // A borrower of what a build replaces is rebuilt with it.
+    if (!build) for (const sink of this.publicationMirrors.get(name) ?? []) sink(props);
   }
 
   get context(): Record<string, unknown> {
@@ -1290,7 +1444,13 @@ export class EvaluationContext implements IEvaluationContext {
     this.pendingResources.push(resource);
     this.declaredManifests.set(name, resource);
     recordDeclarationScope(resource, this);
+    const registrant = builtFor(this);
+    if (registrant?.context === this) this.registeredBy.set(name, registrant.name);
   }
+
+  /** The resource whose controller registered each declaration no manifest
+   *  holds: it comes and goes with that resource. */
+  readonly registeredBy = new BesideRecord<string>();
 
   /**
    * Forget a declaration entirely — the inverse of {@link registerManifest}.
@@ -1308,13 +1468,14 @@ export class EvaluationContext implements IEvaluationContext {
    * the object built from the PREVIOUS declaration.
    */
   deregisterManifest(name: string): void {
+    this.registeredBy.delete(name);
+    this.holders.delete(name);
     this.declaredManifests.delete(name);
     this.resourceDependencies.delete(name);
     this.readDependencies.delete(name);
     this.createdInstances.delete(name);
     this.withheldResources.delete(name);
     this.recreatedResources.delete(name);
-    this.opaquelyRead.delete(name);
     const pending = this.pendingResources.findIndex((r) => r.metadata?.name === name);
     if (pending >= 0) this.pendingResources.splice(pending, 1);
   }
@@ -1352,9 +1513,10 @@ export class EvaluationContext implements IEvaluationContext {
     return false;
   }
 
-  /** Whether `instance` is bound, here or in an enclosing context, as one
+  /** Whether `held` is bound, here or in an enclosing context, as one
    *  the context borrows. */
-  borrowsInstance(instance: unknown): boolean {
+  borrowsInstance(held: unknown): boolean {
+    const instance = liveInstance(held);
     let node: EvaluationContext | undefined = this;
     while (node) {
       for (const name of node.borrowedResources) {
@@ -1412,8 +1574,10 @@ export class EvaluationContext implements IEvaluationContext {
       errorDataValidator?: ErrorDataValidator;
       failureGraph?: () => LoadedGraph | undefined;
       explainFailure?: (error: unknown, owner: IEvaluationContext, resource: string) => Error | undefined;
+      byNameRead?: EvaluationContext["byNameRead"];
       meter?: KernelMeter;
     };
+    if (this.byNameRead && !inheriting.byNameRead) inheriting.byNameRead = this.byNameRead;
     if (this.effectiveKind && !inheriting.effectiveKind) {
       inheriting.effectiveKind = this.effectiveKind;
     }
@@ -1510,6 +1674,7 @@ export class EvaluationContext implements IEvaluationContext {
     child.resolveImportedManifest = (alias, name) => this.resolveImportedManifest(alias, name);
     child.kindResolver = (kind) => this.resolveKindSafe(kind);
     child.declaredBeyondReach = (name) => !child.hasManifest(name) && this.declaresName(name);
+    child.opener = this.callerHere();
     return this.spawnChild(child);
   }
 
@@ -1555,6 +1720,9 @@ export class EvaluationContext implements IEvaluationContext {
     return false;
   }
 
+  /** How often {@link teardownResources} began. */
+  private teardowns = 0;
+
   /**
    * Interleaved create/init loop.
    *
@@ -1573,9 +1741,17 @@ export class EvaluationContext implements IEvaluationContext {
    * Each resource is created at most once and inited at most once.
    * ERR_VISIBILITY_DENIED and ERR_FATAL are re-thrown immediately.
    * All other errors are tracked and retried until no progress is made.
+   *
+   * A context torn down meanwhile creates nothing more: what was being created
+   * or initialized is undone as it returns, and the loop ends.
    */
   async initializeResources(): Promise<void> {
     const MAX_PASSES = 10;
+    const { teardowns } = this;
+    const abandoned = new RuntimeError("ERR_INVOKE_CANCELLED", "The initialization was cancelled: the runtime is shutting down.");
+    const unlessTornDown = (): void => {
+      if (this.teardowns !== teardowns) throw abandoned;
+    };
     const errors = new Map<
       string,
       { message: string; code?: string; details?: string; children?: RuntimeDiagnostic[] }
@@ -1626,10 +1802,15 @@ export class EvaluationContext implements IEvaluationContext {
         const scope = effectOwnerOf(instance)?.effects;
         scope?.openFrame("init");
         try {
+          unlessTornDown();
           // What `init()` RETURNS is what undoes it. A controller that
           // allocates nothing returns nothing; there is no `teardown()`, so an
           // allocation outside the chain is one nothing will reclaim.
-          if (instance.init) await executeReturnedChain(await instance.init(ctx), scope);
+          if (instance.init) {
+            const holder = holderOf(instance);
+            await whileBuilding(this, name, async () => executeReturnedChain(await instance.init!(ctx), scope), holder);
+          }
+          unlessTornDown();
           // A Provider's startup ends here: every observing slot is reported.
           settleNeedObservations(instance, "init");
         } catch (error) {
@@ -1683,6 +1864,7 @@ export class EvaluationContext implements IEvaluationContext {
           // what makes "retry from a clean state" literal rather than a
           // convention each controller has to honour.
           this.createdInstances.delete(name);
+          holderOf(instance)?.leave();
           this.recreatedResources.add(name);
           // Re-queued as REGISTERED, not as created: the create-time manifest
           // has already been through compile-field expansion, and expanding
@@ -1697,12 +1879,16 @@ export class EvaluationContext implements IEvaluationContext {
         // `publishSnapshot` looks the instance up in `createdInstances` too,
         // so it resolves fine from here.
         await this.publishSnapshot(name);
+        const running = this.build?.asking ? this.resourceInstances.running(name)?.instance : undefined;
+        if (running) this.build!.replaced.set(instance, running);
         this.resourceInstances.set(name, { resource, instance });
         // Live again: a reconcile re-initializes what it unwound, and leaving
         // the mark would report a genuine missing-resource defect at this name
         // as a cancellation for the rest of the process.
         this.unwoundResources.delete(name);
         this.createdInstances.delete(name);
+        this.onResourceStanding(name);
+        this.observer?.initialized(this, name, instance);
         cleared(name);
         progress = true;
         initOutcome = "initialized";
@@ -1716,6 +1902,7 @@ export class EvaluationContext implements IEvaluationContext {
         });
       } catch (error) {
         if (isDeferral(error)) initOutcome = "deferred";
+        if (error === abandoned) throw error;
         if (error instanceof RuntimeError && (error.code === "ERR_VISIBILITY_DENIED" || error.code === "ERR_FATAL")) throw error;
         failed(name, error, source);
       }
@@ -1743,11 +1930,15 @@ export class EvaluationContext implements IEvaluationContext {
         try {
           // const expanded = this.expand(resource) as ResourceManifest;
           // FIXME: Cannot expand it for all resources, needs to be selective
-          const created = await this._createInstance(this, resource);
+          unlessTornDown();
+          const holder = this.openHolder(resource);
+          const created = await whileBuilding(this, name, () => this._createInstance(this, resource), holder);
           if (created) {
             createOutcome = "created";
+            if (holder) bindHolder(created.instance as object, holder);
             const runRedaction = this.runRedaction;
             if (runRedaction) bindInstanceRedaction(created.instance as object, runRedaction);
+            createdFrom.set(created.resource, created.instance);
             this.createdInstances.set(name, {
               resource: created.resource,
               instance: created.instance,
@@ -1765,11 +1956,8 @@ export class EvaluationContext implements IEvaluationContext {
             // it no longer does is claim the environment moved.
             if (!this.recreatedResources.has(name)) progress = true;
             const createdRes = created.resource;
-            const refs = collectResourceRefs(createdRes);
-            // `resource` rather than `createdRes`: the registered declaration
-            // still holds its expressions, while the created copy holds the
-            // values they were expanded to.
-            const reads = new Set([...celResourceReads(resource), ...this.moduleCallDependencies(resource)]);
+            const refs = collectResourceRefs(heldConfiguration(createdRes));
+            const reads = this.readsOf(heldConfiguration(resource));
             this.resourceDependencies.set(name, [...new Set([...localDependencyNames(refs), ...reads])]);
             this.readDependencies.set(name, reads);
             const payload: Record<string, unknown> = {
@@ -1801,6 +1989,7 @@ export class EvaluationContext implements IEvaluationContext {
           }
         } catch (error) {
           createOutcome = "failed";
+          if (error === abandoned) throw error;
           if (error instanceof RuntimeError && (error.code === "ERR_VISIBILITY_DENIED" || error.code === "ERR_FATAL")) throw error;
           failed(name, error, resource);
         }
@@ -1888,6 +2077,7 @@ export class EvaluationContext implements IEvaluationContext {
         this.emit,
       ),
     );
+    child.opener = this.callerHere();
     try {
       for (const manifest of manifests) {
         child.registerManifest(manifest);
@@ -1988,6 +2178,10 @@ export class EvaluationContext implements IEvaluationContext {
     openedByDispatch = false,
   ): ScopeHandle {
     const parent = this;
+    const opener =
+      typeof holder?.metadata?.name === "string"
+        ? (parent.holderNamed(holder.metadata.name) ?? parent.openHolder(holder))
+        : undefined;
     const holderLabel = (): string =>
       `${holder ? parent.shownKind(holder.kind as string) : "<unknown kind>"} '${String(holder?.metadata?.name ?? "<unnamed>")}'`;
     // An open names its inputs as the kind declares: an object on a scope
@@ -2044,9 +2238,10 @@ export class EvaluationContext implements IEvaluationContext {
         // The holder's own instance: its bound input contract is what the
         // opening inputs are typed and marked by.
         const holderInstance =
-          typeof holderName === "string"
+          (holder && createdFrom.get(holder)) ??
+          (typeof holderName === "string"
             ? (parent.resourceInstances.get(holderName) ?? parent.createdInstances.get(holderName))?.instance
-            : undefined;
+            : undefined);
         const holderInput = boundInputOf(holderInstance);
         // A run with no sensitive value of its own redacts as its enclosing run
         // does, and a run under none with none costs no walk anywhere.
@@ -2065,6 +2260,7 @@ export class EvaluationContext implements IEvaluationContext {
         child.kindResolver = (kind) => parent.resolveKindSafe(kind);
         child.scopeHolders = typeof holderName === "string" ? [...parent.scopeHolders, holderName] : parent.scopeHolders;
         child.scopeField = field;
+        child.opener = opener ?? parent.callerHere();
         child.ownRunRedaction = redaction;
         const runIdentity = redaction ? scopeRunIdentity(redaction) : Object.freeze({});
         // The members' creation-time fields read the opening inputs as the
@@ -2121,7 +2317,10 @@ export class EvaluationContext implements IEvaluationContext {
           // Returning nothing leaves it pending, which is what makes the init
           // loop come back to it.
           if (child.hasManifest(name)) return undefined;
-          return parent.injectionInstance(name);
+          const outer = parent.injectionInstance(name);
+          const withdrawal = outer ? undefined : parent.withdrawalOf(name, `Resolving '${name}'`);
+          if (withdrawal) throw withdrawal;
+          return outer;
         };
         child.declaredBeyondReach = (name) =>
           !child.hasManifest(name) && parent.declaredBeyondReach(name);
@@ -2137,7 +2336,11 @@ export class EvaluationContext implements IEvaluationContext {
           for (const manifest of manifests) {
             child.registerManifest(declarationForRun(manifest));
           }
-          await child.initializeResources();
+          await child.initializeResources().catch((error: unknown) => {
+            // A member reaching what the runtime withdrew is the run cancelled, not a member that failed.
+            const cause = (error as { cause?: unknown } | null)?.cause;
+            throw isCancellationError(cause) ? cause : error;
+          });
           const scope: ScopeContext = {
             getInstance(name: string, alias?: string): ResourceInstance {
               // Cross-module exported instance (`!ref Alias.name` inside the scope) —
@@ -2154,6 +2357,8 @@ export class EvaluationContext implements IEvaluationContext {
               if (childEntry) return childEntry.instance;
               const parentEntry = parent.resourceInstances.get(name);
               if (parentEntry) return parentEntry.instance;
+              const withdrawal = parent.withdrawalOf(name, `Resolving '${name}'`);
+              if (withdrawal) throw withdrawal;
               throw new RuntimeError(
                 "ERR_SCOPE_RESOURCE_NOT_FOUND",
                 `Resource '${name}' not found in scope or outer context. Available scoped: ${[...child.resourceInstances.keys()].join(", ")}`,
@@ -2243,6 +2448,7 @@ export class EvaluationContext implements IEvaluationContext {
   // eslint-disable-next-line @typescript-eslint/member-ordering
   async teardownResources(): Promise<void> {
     this.state = "Draining";
+    this.teardowns += 1;
     const failures = await this.settlePendingRuns(true);
     failures.push(...(await this.unwindEach(this.teardownOrder())));
 
@@ -2257,6 +2463,8 @@ export class EvaluationContext implements IEvaluationContext {
     }
 
     this.state = "Teardown";
+    // Nothing is left of it for the sweep of the context it was opened in.
+    (this.parent as EvaluationContext | undefined)?.forgetChild(this);
     this.raiseTeardownFailures(failures);
   }
 
@@ -2264,12 +2472,9 @@ export class EvaluationContext implements IEvaluationContext {
    * Unwind SOME of this context's resources and leave the rest running.
    *
    * The reconciliation half of teardown: a host that has decided which
-   * declarations moved unwinds exactly {@link impactedBy}'s answer, then
-   * re-registers and re-initializes. Ordering is {@link teardownOrder}
-   * restricted to the selection, so a consumer still unwinds before what it
-   * holds — and the selection being closed under holders is what makes that
-   * true of the resources left standing as well, since none of them holds
-   * anything in it.
+   * declarations moved unwinds them, then re-registers and re-initializes.
+   * Ordering is {@link teardownOrder} restricted to the selection, so a
+   * consumer still unwinds before what it holds.
    *
    * The context keeps its state: it is neither draining nor torn down, and no
    * child context is swept, because a child belonging to an unwound import goes
@@ -2281,10 +2486,12 @@ export class EvaluationContext implements IEvaluationContext {
    */
   // eslint-disable-next-line @typescript-eslint/member-ordering
   async unwindResources(names: ReadonlySet<string>): Promise<void> {
-    const selected = this.teardownOrder().filter(([, entry]) =>
-      names.has(entry.resource.metadata.name as string),
-    );
-    this.raiseTeardownFailures(await this.unwindEach(selected));
+    this.raiseTeardownFailures(await this.unwindEach(this.unwindOrderOf(names)));
+  }
+
+  /** The instances running under `names`, a consumer before what it holds. */
+  unwindOrderOf(names: ReadonlySet<string>): Array<readonly [string, { resource: any; instance: any }]> {
+    return this.teardownOrder().filter(([name]) => names.has(name));
   }
 
   raiseTeardownFailures(failures: Array<{ resource: string; error: unknown }>): void {
@@ -2307,79 +2514,115 @@ export class EvaluationContext implements IEvaluationContext {
     entries: Array<readonly [string, { resource: any; instance: any }]>,
   ): Promise<Array<{ resource: string; error: unknown }>> {
     const failures: Array<{ resource: string; error: unknown }> = [];
-
     for (const [key, { resource, instance }] of entries) {
-      const label = `${resource.kind}.${resource.metadata.name}`;
-      // A reading belongs to the run that produced it. The WeakMap would drop it
-      // with the instance anyway; clearing here also covers an instance something
-      // else still holds, so a torn-down resource can never keep publishing what
-      // it observed in a previous life.
-      reportedStatus.delete(instance);
-      startedInstances.delete(instance);
-      startingInstances.delete(instance);
-      ranInstances.delete(instance);
-      completedInstances.delete(instance);
-      // Tearing a resource down IS unwinding its effects — every frame, newest
-      // first, LIFO within each. There is no `teardown()` to call: what undoes a
-      // resource is what its `init()` and `run()` returned.
-      // Runs this resource opened and left held go first, their streams cancelled.
-      failures.push(...(await this.settlePendingRuns(true, instance)));
-      const owner = effectOwnerOf(instance);
-      const refused = (await owner?.effects.unwindAll()) ?? [];
-      if (refused.length > 0) {
-        // Aggregate and continue: one refusing inverse must not strand the log
-        // sinks pinned last to outlive everything that might log on the way
-        // down.
-        failures.push({
-          resource: label,
-          error: new RuntimeError(
-            "ERR_EFFECT_RECOVERY_FAILED",
-            `${refused.length} inverse(s) refused: ` +
-              refused.map((f) => `'${f.reason}' (${errorText(f.error)})`).join(", "),
-          ),
-        });
-      }
-      // A drain waits for in-flight background work under a bound and then
-      // abandons it — not an inverse, so it is not on a frame; it runs here,
-      // once the resource's own effects are undone.
-      try {
-        await owner?.drainDetached();
-      } catch (err) {
-        // Aggregate rather than abort. A single throwing resource used to
-        // abandon every resource after it in the cascade — including the log
-        // sinks, which are pinned last precisely so they outlive everything that
-        // might log while shutting down. Losing the shutdown flush to an
-        // unrelated failure is exactly the silent loss §10.5 forbids.
-        failures.push({ resource: label, error: err });
-      }
-      try {
-        await this.emit(`${label}.Teardown`, {
-          resource: {
-            kind: resource.kind,
-            name: resource.metadata.name,
-            id: this.resourceId(resource.kind, resource.metadata.name),
-          },
-          ...(this.owner ? { owner: this.owner } : {}),
-        });
-      } catch (err) {
-        failures.push({ resource: `${label} (Teardown event)`, error: err });
-      }
-      this.resourceInstances.delete(key);
-      // The single removal site, so it is also where "this went away because the
-      // runtime withdrew it" is recorded — the fact `invoke` reports a miss by.
-      this.unwoundResources.add(key);
-      this.onResourceWithdrawn(
-        key,
-        this.state === "Draining" || this.state === "Teardown"
-          ? "the runtime is shutting down"
-          : "its resource was unwound while the runtime reconciled",
-      );
-      // A torn-down resource must stop being readable: a CEL expansion that still
-      // found its reading would bake a value nothing is serving any more.
-      this.clearPublishedReading(resource.metadata.name as string);
+      failures.push(...(await this.unwindInstance(resource, instance)));
+      this.forgetInstance(key);
+      this.observer?.unwound(instance);
     }
-
     return failures;
+  }
+
+  /**
+   * Undo everything `instance` did, whatever runs under its name now, returning
+   * what refused. `replaced` is one another instance has taken the place of: its
+   * resource goes on, so no `Teardown` tells that it went away.
+   */
+  async unwindInstance(
+    resource: ResourceManifest,
+    instance: ResourceInstance,
+    replaced = false,
+  ): Promise<Array<{ resource: string; error: unknown }>> {
+    const failures: Array<{ resource: string; error: unknown }> = [];
+    const label = `${resource.kind}.${resource.metadata.name}`;
+    // A reading belongs to the run that produced it. The WeakMap would drop it
+    // with the instance anyway; clearing here also covers an instance something
+    // else still holds, so a torn-down resource can never keep publishing what
+    // it observed in a previous life.
+    reportedStatus.delete(instance);
+    holderOf(instance)?.leave();
+    startedInstances.delete(instance);
+    startingInstances.delete(instance);
+    ranInstances.delete(instance);
+    completedInstances.delete(instance);
+    // Tearing a resource down IS unwinding its effects — every frame, newest
+    // first, LIFO within each. There is no `teardown()` to call: what undoes a
+    // resource is what its `init()` and `run()` returned.
+    // Runs this resource opened and left held go first, their streams cancelled.
+    failures.push(...(await this.settlePendingRuns(true, instance)));
+    const owner = effectOwnerOf(instance);
+    const refused = (await owner?.effects.unwindAll()) ?? [];
+    if (refused.length > 0) {
+      // Aggregate and continue: one refusing inverse must not strand the log
+      // sinks pinned last to outlive everything that might log on the way
+      // down.
+      failures.push({
+        resource: label,
+        error: new RuntimeError(
+          "ERR_EFFECT_RECOVERY_FAILED",
+          `${refused.length} inverse(s) refused: ` +
+            refused.map((f) => `'${f.reason}' (${errorText(f.error)})`).join(", "),
+        ),
+      });
+    }
+    // A drain waits for in-flight background work under a bound and then
+    // abandons it — not an inverse, so it is not on a frame; it runs here,
+    // once the resource's own effects are undone.
+    try {
+      await owner?.drainDetached();
+    } catch (err) {
+      // Aggregate rather than abort. A single throwing resource used to
+      // abandon every resource after it in the cascade — including the log
+      // sinks, which are pinned last precisely so they outlive everything that
+      // might log while shutting down. Losing the shutdown flush to an
+      // unrelated failure is exactly the silent loss §10.5 forbids.
+      failures.push({ resource: label, error: err });
+    }
+    if (replaced) return failures;
+    try {
+      await this.emit(`${label}.Teardown`, {
+        resource: {
+          kind: resource.kind,
+          name: resource.metadata.name,
+          id: this.resourceId(resource.kind, resource.metadata.name),
+        },
+        ...(this.owner ? { owner: this.owner } : {}),
+      });
+    } catch (err) {
+      failures.push({ resource: `${label} (Teardown event)`, error: err });
+    }
+    return failures;
+  }
+
+  /** The instance running under `name` is unwound. */
+  private forgetInstance(name: string): void {
+    const reason =
+      this.state === "Draining" || this.state === "Teardown"
+        ? "the runtime is shutting down"
+        : "its resource was unwound while the runtime reconciled";
+    this.onResourceWithdrawn(name, reason);
+    this.resourceInstances.delete(name);
+    // The single removal site, so it is also where "this went away because the
+    // runtime withdrew it" is recorded — the fact `invoke` reports a miss by.
+    this.unwoundResources.add(name);
+    // A torn-down resource must stop being readable: a CEL expansion that still
+    // found its reading would bake a value nothing is serving any more.
+    this.clearPublishedReading(name);
+  }
+
+  /** The cancellation a dispatch to `name` gets once the runtime has withdrawn
+   *  it; undefined for any other miss. */
+  withdrawalOf(name: string, what: string): RuntimeError | undefined {
+    if (!this.unwoundResources.has(name)) return undefined;
+    return new RuntimeError(
+      "ERR_INVOKE_CANCELLED",
+      `${what} was cancelled: ${this.withdrawalReason()} and the resource has already been torn down.`,
+    );
+  }
+
+  private withdrawalReason(): string {
+    return this.state === "Draining" || this.state === "Teardown"
+      ? "the runtime is shutting down"
+      : "the resource was unwound while the runtime reconciled";
   }
 
   /**
@@ -2455,39 +2698,21 @@ export class EvaluationContext implements IEvaluationContext {
     return all.filter((dependency) => !declarationOnly.has(dependency) || reads?.has(dependency) === true);
   }
 
-  /**
-   * Every resource of this context that becomes invalid when `names` do — the
-   * named resources plus everything that transitively holds one
-   * ({@link impactClosure} over the same create-time edges teardown reads).
-   *
-   * What a reconciliation unwinds. A cross-module reference projects onto the
-   * local `Telo.Import` (`localDependencyNames`), so a change inside an
-   * imported library reaches this context as its import being impacted, and the
-   * library goes down with that import's own inverse — which is why this
-   * answers for one context rather than walking the tree.
-   *
-   * **`opaque` is what the answer cannot cover.** A name resolved by NAME during
-   * initialization ({@link opaquelyRead}) may be held by a resource no edge
-   * names, so a closure reaching one is not an answer at all. Those names are
-   * reported rather than absorbed: expanding the set to "every resource here"
-   * would sweep in the module document, which is not a resource a caller can
-   * unwind and re-register, and would present a whole-context rebuild as a
-   * narrowing. The caller escalates, and can say which resource forced it.
-   */
-  // eslint-disable-next-line @typescript-eslint/member-ordering
-  impactedBy(names: Iterable<string>): { impacted: Set<string>; opaque: string[] } {
-    const impacted = impactClosure(names, this.resourceDependencies);
-    const opaque = [...impacted].filter((name) => this.opaquelyRead.has(name));
-    return { impacted, opaque };
+  /** The names a declaration's CEL reads and its module calls reach — read off
+   *  the registered declaration, since the created copy holds the values its
+   *  expressions were expanded to. */
+  private readsOf(declaration: ResourceManifest): ReadonlySet<string> {
+    return new Set([...celResourceReads(declaration), ...this.moduleCallDependencies(declaration)]);
   }
 
-  /** Whether this resource's `run()` has been dispatched. A rebuilt resource
-   *  that had been started is one nothing will start again — boot targets run
-   *  once — so a caller reconciling has to escalate rather than leave it
-   *  constructed and idle. */
-  wasStarted(name: string): boolean {
-    const instance = this.resourceInstances.get(name)?.instance;
-    return instance !== undefined && ranInstances.has(instance);
+  /** The names of this context a declaration not created yet refers to. */
+  dependenciesOf(declaration: ResourceManifest): string[] {
+    return [...new Set([...localDependencyNames(collectResourceRefs(declaration)), ...this.readsOf(declaration)])];
+  }
+
+  /** What each resource of this context was created holding, by name. */
+  createdHolding(): DependencyMap {
+    return this.resourceDependencies;
   }
 
   /** Drop a resource's published reading. A context with no `resources` scope of
@@ -2502,15 +2727,14 @@ export class EvaluationContext implements IEvaluationContext {
     return this.declaredManifests.get(name);
   }
 
-  /** Replace a declaration in place, without queueing the resource for
-   *  creation. For a survivor of a reconciliation: its declaration is
-   *  content-identical by construction, but the object carries fresh loader
-   *  stamps (`metadata.sourceLine` above all), and a diagnostic anchored on the
-   *  stale one points at a pre-edit line. */
-  refreshManifest(name: string, resource: ResourceManifest): void {
-    if (!this.declaredManifests.has(name)) return;
-    this.declaredManifests.set(name, resource);
-    recordDeclarationScope(resource, this);
+  /** Stamp the declaration standing under `name` as `resource`, the same one read
+   *  again, is stamped: an edit elsewhere may have moved it to another file or
+   *  place. What it declares stays as its creation settled it. */
+  restampManifest(name: string, resource: ResourceManifest): void {
+    const { metadata } = this.declaredManifests.get(name) ?? {};
+    if (!metadata) return;
+    for (const field of Object.keys(metadata)) if (METADATA_STAMPS.has(field) && !(field in resource.metadata)) delete metadata[field];
+    for (const field of METADATA_STAMPS) if (field in resource.metadata) metadata[field] = resource.metadata[field];
   }
 
   /** Re-open an initialized context for another initialization pass.
@@ -2530,13 +2754,6 @@ export class EvaluationContext implements IEvaluationContext {
     if (this.state === "Validated") this.state = "Initialized";
   }
 
-  /** Names a resource resolved by NAME while this context was initializing, so
-   *  no edge records who is holding them. Read by {@link impactedBy}; exposed so
-   *  a host can report why a reconciliation could not be narrowed. */
-  opaqueReads(): ReadonlySet<string> {
-    return this.opaquelyRead;
-  }
-
   transientChild(context: Record<string, any>): EvaluationContext {
     const child = new EvaluationContext(
       this.source,
@@ -2546,6 +2763,7 @@ export class EvaluationContext implements IEvaluationContext {
       this.emit,
     );
     child.clock = this.clock;
+    child.opener = this.callerHere();
     return child;
   }
 
@@ -2587,11 +2805,9 @@ export class EvaluationContext implements IEvaluationContext {
       // takes on every save. Only the MISS is converted; a resource still in the
       // map is dispatched as before, because a teardown-time flush is legitimate
       // work and refusing it would break shutdown to protect it.
-      if (this.unwoundResources.has(name)) {
-        const reason =
-          this.state === "Draining" || this.state === "Teardown"
-            ? "the runtime is shutting down"
-            : "the resource was unwound while the runtime reconciled";
+      const withdrawal = this.withdrawalOf(name, `Invoke ${this.shownInvokeKind(kind, name)}.${name}`);
+      if (withdrawal) {
+        const reason = this.withdrawalReason();
         // The SPAN payload, not an ad-hoc object: every consumer of this event
         // reads `ref.kind` (the debug UI's kind facet) and `outcome` (its graph
         // nodes and outcome tally) off the trace shape, so a payload carrying
@@ -2605,11 +2821,7 @@ export class EvaluationContext implements IEvaluationContext {
             reason,
           }),
         );
-        throw new RuntimeError(
-          "ERR_INVOKE_CANCELLED",
-          `Invoke ${this.shownInvokeKind(kind, name)}.${name} was cancelled: ${reason} and the resource has already ` +
-            `been torn down.`,
-        );
+        throw withdrawal;
       }
       throw this.refusedDispatch(
         new RuntimeError(
@@ -2675,16 +2887,18 @@ export class EvaluationContext implements IEvaluationContext {
    * Like invoke(), but the caller has already resolved the instance (e.g. the
    * scope path in Telo.Sequence, or the live-injected router route handler).
    * Shares the single emission point so events fire exactly once per call
-   * regardless of which path reached the instance.
+   * regardless of which path reached the instance. A dispatch-only handle is
+   * read here, at each dispatch, so the instance it stands for now is entered.
    */
   async invokeResolved<TInputs>(
     kind: string,
     name: string,
-    instance: ResourceInstance,
+    held: ResourceInstance,
     inputs: TInputs,
     ctx?: InvokeContext,
     caller?: DispatchCaller,
   ): Promise<any> {
+    const instance = liveInstance(held);
     this.refuseUncallable(kind || (getRefIdentity(instance)?.kind ?? kind), name, instance, inputs, ctx, caller);
     return this.runInvoke(kind, name, instance, inputs, ctx, caller);
   }
@@ -2805,7 +3019,22 @@ export class EvaluationContext implements IEvaluationContext {
     return canonicalKindName(kind, (identity) => this.moduleNameOf(identity));
   }
 
-  private async runInvoke<TInputs>(
+  private runInvoke<TInputs>(
+    kind: string,
+    name: string,
+    instance: ResourceInstance,
+    inputs: TInputs,
+    ctx?: InvokeContext,
+    caller?: DispatchCaller,
+  ): Promise<any> {
+    return dispatching(
+      instance,
+      () => boundOutputOf(instance)?.walkGuide(),
+      () => this.runTrackedInvoke(kind, name, instance, inputs, ctx, caller),
+    );
+  }
+
+  private async runTrackedInvoke<TInputs>(
     kind: string,
     name: string,
     instance: ResourceInstance,
@@ -2948,7 +3177,7 @@ export class EvaluationContext implements IEvaluationContext {
     const calledAt = ctx?.calledAt;
     // Every dispatch owns what reaches its body; its context carries that owner.
     const callerOwner = streamOwnerOf(baseCtx);
-    const own = new StreamOwner(callerOwner, DISPATCH_ENDED);
+    const own = new StreamOwner(callerOwner, DISPATCH_ENDED, undefined, undefined, instance);
     const invokeCtx: InvokeContext = deriveContext(
       baseCtx,
       tracing ? { invocationId, parentInvocationId, traceId, owner: own } : { owner: own },
@@ -3043,6 +3272,7 @@ export class EvaluationContext implements IEvaluationContext {
               this.effectiveKindOf(kind),
               this.errorDataValidator,
               `${this.shownInvokeKind(kind, name)} '${name}'`,
+              this.getDefinition,
             )
           : err;
         const detail = { inputs, code: settled.code, message: settled.message, data: settled.data };
@@ -3200,17 +3430,25 @@ export class EvaluationContext implements IEvaluationContext {
   /**
    * Start `name` as a boot entry: a task is run, a service started, and an
    * operation invoked once with `{}`, its answer discarded. Anything else is no
-   * boot entry.
+   * boot entry. `from` is who starts it, the resource doing so when omitted.
    */
-  async run(name: string, ctx?: InvokeContext, caller?: DispatchCaller, calledAt?: string): Promise<void> {
+  async run(
+    name: string,
+    ctx?: InvokeContext,
+    caller?: DispatchCaller,
+    calledAt?: string,
+    from: StartedFrom = { starter: servingHolder() ?? this.opener },
+  ): Promise<void> {
     const entry = this.resourceInstances.get(name);
     if (!entry) {
+      const withdrawal = this.withdrawalOf(name, `Run ${name}`);
+      if (withdrawal) throw withdrawal;
       throw new RuntimeError(
         "ERR_RESOURCE_NOT_RUNNABLE",
         `Resource ${name} is not found. Available resources: ${[...this.resourceInstances.keys()].join(", ")}`,
       );
     }
-    return this.startEntry(entry.resource.kind as string, name, entry.instance, ctx, caller, calledAt);
+    return this.startEntry(entry.resource.kind as string, name, entry.instance, from, ctx, caller, calledAt);
   }
 
   /** {@link run} over a resolved instance, through its role's entry point. */
@@ -3218,12 +3456,14 @@ export class EvaluationContext implements IEvaluationContext {
     kind: string,
     name: string,
     instance: ResourceInstance,
+    from: StartedFrom,
     ctx?: InvokeContext,
     caller?: DispatchCaller,
     calledAt?: string,
   ): Promise<void> {
     const entryPoint = entryPointOfInstance(instance);
     if (entryPoint === "run" || entryPoint === "start") {
+      this.reached(kind, name, instance, from, ctx, caller, calledAt);
       return this.runInstance(kind, name, instance, ctx, caller, calledAt);
     }
     if (entryPoint === "invoke") {
@@ -3239,19 +3479,44 @@ export class EvaluationContext implements IEvaluationContext {
     );
   }
 
+  /** Record that `from` started `instance`, or found it started. */
+  private reached(
+    kind: string,
+    name: string,
+    instance: ResourceInstance,
+    { starter, entry }: StartedFrom,
+    ctx?: InvokeContext,
+    caller?: DispatchCaller,
+    calledAt?: string,
+  ): void {
+    holderOf(instance)?.reachedBy({ starter, entry, context: this, kind, name, ctx, caller, calledAt });
+  }
+
   /**
-   * Like run(), but the caller has already resolved the instance (e.g. a
-   * Phase-5-injected `!ref` boot target). Shares the single span-emitting path so
-   * a pre-resolved runnable is instrumented exactly like a by-name dispatch
-   * instead of escaping the chokepoint with a direct `instance.run()` call.
+   * Start a boot entry whose instance is already resolved, through the one
+   * span-emitting path {@link run} takes. A service or task is started once: an
+   * entry reaching one that has started is recorded and starts nothing.
    */
   async runResolved(
     kind: string,
     name: string,
-    instance: ResourceInstance,
+    held: ResourceInstance,
     ctx?: InvokeContext,
+    from: StartedFrom = { starter: servingHolder() ?? this.opener },
   ): Promise<void> {
-    return this.startEntry(kind, name, instance, ctx);
+    const instance = liveInstance(held);
+    if (!this.hasStarted(instance)) return this.startEntry(kind, name, instance, from, ctx);
+    if (entryPointOfInstance(instance) !== "invoke") this.reached(kind, name, instance, from, ctx);
+  }
+
+  /**
+   * Start `instance` as `reach` started the one it takes the place of. The boot
+   * run that one was started in is over, so what stays of its context is the
+   * cancellation a shutdown raises.
+   */
+  async startAgain({ kind, name, ctx: before, caller, calledAt }: StartReach, instance: ResourceInstance): Promise<void> {
+    const ctx = deriveContext(UNCANCELLABLE_CONTEXT, before ? { cancellation: before.cancellation } : {});
+    await this.runInstance(kind, name, instance, ctx, caller, calledAt);
   }
 
   /**
@@ -3438,7 +3703,7 @@ export class EvaluationContext implements IEvaluationContext {
           failure === undefined ? undefined : errorRedactionOf(failure),
         ]),
       );
-    const own = new StreamOwner(streamOwnerOf(baseCtx), DISPATCH_ENDED);
+    const own = new StreamOwner(streamOwnerOf(baseCtx), DISPATCH_ENDED, undefined, undefined, instance);
     const invokeCtx: InvokeContext = deriveContext(
       baseCtx,
       tracing ? { invocationId, parentInvocationId, traceId, owner: own } : { owner: own },
@@ -3492,7 +3757,7 @@ export class EvaluationContext implements IEvaluationContext {
       // A one-shot Runnable that discovered something during run() publishes it
       // without an explicit call; a Service never reaches this until teardown.
       completedInstances.add(instance);
-      await this.publishSnapshot(name);
+      await this.publishSnapshot(name, instance);
       await this.emitSpan(`${name}.Run`, () => span("end", "ok", {}));
       finish("ok");
     } catch (err) {
