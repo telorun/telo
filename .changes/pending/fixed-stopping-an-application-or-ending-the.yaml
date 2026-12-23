@@ -1,5 +1,0 @@
-units:
-  modules/app: Fixed
-body: Stopping an application or ending the scope holding an `App.Instance` now stops a
-  child still starting, nested ones included, instead of waiting for its startup; the
-  start fails `ERR_INVOKE_CANCELLED`

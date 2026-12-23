@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.149.0 - 2026-12-23
+### Added
+* Breaking: `ManifestCacheSource` (an ordered list), `manifestCacheUrl` and `moduleManifestCacheUrl` require the cache base as an argument; pass it in place of the removed `MANIFEST_CACHE_BASE_URL`.
+* Rust `telo check` reports more of what the Node analyzer reports.
+  - `UNDEFINED_KIND`, `SCHEMA_IN_PLACE_CYCLE`, `SCHEMA_COMPILE_ERROR` and `DUPLICATE_SCHEMA_ID` where an imported library's named shape folds a parent through `extends`.
+  - Findings about the `x-telo-scope` members of a declaration whose inline value at a reference slot holds `!cel` or another tag.
+### Fixed
+* Rust `telo check` no longer reports `REFERENCE_KIND_MISMATCH` at a template body key of a definition whose `schema:` is refused, as the Node analyzer does not.
+* The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * A kind's role is the root of its `extends:` chain, replacing `capability:`, and the module graph describes inline declarations, write sites, branches and boot rows more fully.

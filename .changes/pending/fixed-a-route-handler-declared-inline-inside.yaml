@@ -1,5 +1,0 @@
-units:
-  kernel: Fixed
-body: A route handler declared inline inside a templated kind's !for-each emit works
-  when its kind builds its instance as a plain object, as the built-in Telo.Value does,
-  instead of failing at startup with "Resource must have 'kind' property".

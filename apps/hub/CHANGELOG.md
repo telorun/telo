@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.40.0 - 2026-12-23
+### Added
+* The hub announces its manifest caches at `GET /.well-known/telo-hub`, read from the new `MANIFEST_CACHES` variable and the chart value `manifestCaches`.
+* The hub chart carries the site as web.*, on by default: set web.hubBrowserApiOrigin and a web route host or web.enabled=false; service.port is removed.
+### Fixed
+* search_resources lists a kind that extends only a built-in role such as Telo.Operation as a hit of its own with its module and version, and no longer repeats the role as its extends.
+
 ## 0.39.0 - 2026-12-21
 ### Added
 * Authoring guidance teaches that drawn interface kinds are `Telo.Component`s and that a custom composite writes `invoke:`.
