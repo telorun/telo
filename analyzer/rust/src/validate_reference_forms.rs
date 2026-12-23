@@ -30,7 +30,7 @@ use crate::reference_field_map::{value_branches_accept, ValueBranchOutcome};
 use crate::resolved_reference::{carries_reference_marker, declares_name_field, RESOLVED_REFERENCE_MARKER};
 use crate::schema_compat::{collect_properties, resolve_ref_in, union_branches};
 use crate::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
-use crate::system_kinds::{is_module_document, skips_ref_resolution};
+use crate::system_kinds::{is_module_document, skips_reference_forms};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::kind_spelling::printed_kind_in;
 
@@ -436,7 +436,7 @@ pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRe
     let mut diagnostics = Vec::new();
     for document in file.documents() {
         let Some(kind) = kind_of(document) else { continue };
-        if skips_ref_resolution(kind) {
+        if skips_reference_forms(kind) {
             continue;
         }
         let found = if is_module_document(kind) {

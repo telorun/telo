@@ -7,24 +7,21 @@
 //! the reach beneath a pointer and the comparisons have no reader here.
 //!
 //! Every declaration is read canonical in its declaring module before it is folded: the
-//! analysis's own (the entry module's), and the imported libraries', as Node reads the copy of a
-//! library shape flatten forwards into the analysed set once the analysis resolves it. A library
-//! shape folding a parent through `extends` is read differently by Node's forwarding, which is not
-//! ported, so a reader whose libraries hold such a shape is NOT READ.
+//! analysis's own — the analyzed set's, the copy of each library shape flatten forwards into it
+//! included — and every imported library's from its full documents beside.
 //!
 //! Four skips make an answer "not read", never "no such shape": every verdict reading the
 //! reader is silent for it, whole analysis or one id.
-//!   (a) a library shape with a truthy `extends` — whole analysis; lifted by 3b-7b Part B;
-//!   (b) an entry module writing a choice or a repeat — whole analysis; lifted by 3e-19;
-//!   (c) a `Telo.KeyedTranslations` synthesized schema — that id only; lifted by 3d-16;
-//!   (d) a library shape whose declaration writes a choice or a repeat anywhere in its document
+//!   (a) an entry module writing a choice or a repeat — whole analysis; lifted by 3e-19;
+//!   (b) a `Telo.KeyedTranslations` synthesized schema — that id only; lifted by 3d-16;
+//!   (c) a library shape whose declaration writes a choice or a repeat anywhere in its document
 //!       (`extends:` included), which Node reads once per configuration of its importer, every
 //!       shape whose fold reads one, and every id of a library whose shape identity a choice
 //!       writes (a whole-document `!if` / `!switch` / `!for-each`, a tag at `kind:` /
 //!       `metadata.name`) — never Absent there, since a choice may declare it — those ids only;
 //!       lifted by 3e-19;
-//!   (e) every id the reader does not hold of a module declaring a holder whose reach the analyzed
-//!       set could not read (`HolderReach`, `AnalyzedSet::holder_reach`): the holder's inline
+//!   (d) every id the reader does not hold of a module declaring a holder the analyzed set
+//!       skipped whole (`HolderReach`, `AnalyzedSet::holder_reach`): the holder's inline
 //!       declarations and scope members, which Node extracts and collects, may declare it — that
 //!       module's ids only, an id the reader holds still Present; lifted by the reach reason's
 //!       owner.
@@ -37,7 +34,7 @@ use serde_json::Value;
 
 use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id};
 use crate::configured_named_shapes::{configured_named_shapes, LibraryNamedShapes};
-use crate::definition_reference_reach::ReachUnread;
+use crate::assemble_analyzed_set::HolderUnread;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Synthesized;
 use crate::named_shape_extends::{FoldedNamedShapeReads, NamedShapeDeclaration};
@@ -65,17 +62,15 @@ pub struct NamedShapeDeclarationAt<'g> {
 /// Why a reader, or one id, is not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unread {
-    /// A library shape has a truthy `extends` (3b-7b Part B).
-    LibraryExtends,
     /// The entry module writes a choice or a repeat (3e-19).
     EntryExpansion,
     /// The id is a keyed translations kind's synthesized schema (3d-16).
     KeyedTranslations,
     /// The id's fold reads a library shape writing a choice or a repeat (3e-19).
     LibraryExpansion,
-    /// The id's module declares a holder whose reach the analyzed set could not read, so a
-    /// declaration beneath it may declare the id (the reason's owner).
-    HolderReach(Box<ReachUnread>),
+    /// The id's module declares a holder the analyzed set skipped whole, so a declaration
+    /// beneath it may declare the id (the reason's owner).
+    HolderReach(Box<HolderUnread>),
 }
 
 /// What the reader says of an id.
@@ -101,16 +96,13 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
     choice_identity_modules: IndexSet<String>,
     /// The modules declaring a holder whose reach is not read, each with the reason: none of
     /// their ids the reader does not hold is read.
-    holder_reach: IndexMap<String, ReachUnread>,
+    holder_reach: IndexMap<String, HolderUnread>,
 }
 
 impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
     /// The reader of `declarations` — the analysis's own — and `libraries`' shapes.
     pub fn new(defs: &'r DefinitionRegistry<'d>, declarations: Vec<NamedShapeDeclarationAt<'g>>, library_shapes: LibraryNamedShapes) -> Self {
         let LibraryNamedShapes { shapes: libraries, expansion_ids: written_expansions, choice_identity_modules } = library_shapes;
-        let unread = libraries.iter().any(|library| library.extends.as_ref().is_some_and(truthy));
-        let (declarations, libraries) = if unread { (Vec::new(), Vec::new()) } else { (declarations, libraries) };
-        let unread = unread.then_some(Unread::LibraryExtends);
         let mut by_id: IndexMap<String, Vec<NamedShapeDeclarationAt<'g>>> = IndexMap::new();
         for declaration in declarations {
             let id = canonical_type_schema_id(&declaration.configured.module, &declaration.configured.name);
@@ -118,13 +110,12 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
         }
         let library_ids: IndexSet<String> =
             libraries.iter().map(|library| canonical_type_schema_id(&library.module, &library.name)).collect();
-        let choice_identity_modules = if unread.is_some() { IndexSet::new() } else { choice_identity_modules };
         let unread_id = |id: &String| {
             written_expansions.contains(id)
                 || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| choice_identity_modules.contains(module))
         };
         let mut reader = NamedShapeReader {
-            unread,
+            unread: None,
             defs,
             by_id,
             library_ids,
@@ -176,7 +167,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
 
     /// This reader, each module of `holder_reach` declaring a holder whose reach is not read: an
     /// id of one that the reader does not hold is not read, for that holder's reason.
-    pub fn with_holder_reach(mut self, holder_reach: IndexMap<String, ReachUnread>) -> Self {
+    pub fn with_holder_reach(mut self, holder_reach: IndexMap<String, HolderUnread>) -> Self {
         self.holder_reach = holder_reach;
         self
     }
@@ -399,9 +390,4 @@ pub fn node_at_pointer<'v>(document: &'v Value, pointer: &str) -> Option<&'v Val
         };
     }
     Some(node)
-}
-
-/// JavaScript's truthiness of an `extends` field.
-fn truthy(value: &Value) -> bool {
-    !matches!(value, Value::Null | Value::Bool(false)) && value.as_str() != Some("") && value.as_f64() != Some(0.0)
 }

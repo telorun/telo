@@ -1,0 +1,39 @@
+kind: Telo.Library
+metadata: { name: ScopedLib, version: 1.0.0 }
+exports:
+  kinds: [Holder, Step]
+  resources: [greeter]
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { output: { type: string } }, required: [output] }
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Step }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
+schema:
+  type: object
+  properties:
+    with: { type: array, items: { type: object }, x-telo-scope: [/then] }
+    then: { x-telo-ref: Self.Step }
+---
+kind: Self.Holder
+metadata: { name: libHolder }
+with:
+  - { kind: Self.Step, metadata: { name: step } }
+then: !ref step
+---
+kind: Self.Greet
+metadata: { name: greeter }

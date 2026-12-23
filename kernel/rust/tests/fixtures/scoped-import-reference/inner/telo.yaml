@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: Inner, version: 1.0.0 }
+exports: { resources: [greeter] }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter]
+schema: { type: object }
+---
+kind: Self.Greet
+metadata: { name: greeter }

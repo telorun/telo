@@ -1,6 +1,11 @@
 //! Kinds the kernel implements itself rather than resolving to a controller.
 //! Mirrors `../../nodejs/src/system-kinds.ts`.
 
+use serde_json::Value;
+
+use crate::inline_imports::IMPORT;
+use crate::kind_declaration::is_kind_document;
+
 /// The document kinds a manifest file may declare directly.
 pub const APPLICATION: &str = "Telo.Application";
 pub const LIBRARY: &str = "Telo.Library";
@@ -15,13 +20,17 @@ pub fn is_module_document(kind: &str) -> bool {
     matches!(kind, APPLICATION | LIBRARY)
 }
 
-/// Kinds whose bodies `resolve_ref_sentinels` must not walk, mirroring the Node
-/// pass's rule: a kind-declaring document, or an import.
+/// Whether `doc` declares a kind or is a `Telo.Import`: what every pass skipping non-instances
+/// skips.
+pub fn is_kind_document_or_import(doc: &Value) -> bool {
+    is_kind_document(doc) || doc.get("kind").and_then(Value::as_str) == Some(IMPORT)
+}
+
+/// Kinds whose bodies the reference-form readers (`validate_reference_forms.rs` and the Rust kernel's twin) do not walk.
 ///
 /// A `Telo.Definition` is a blueprint, not an instance: a `!ref` inside one
-/// belongs to whatever the kind is instantiated *as*, and resolving it against
-/// the declaring module's resource names would bind it to the wrong thing.
-pub fn skips_ref_resolution(kind: &str) -> bool {
+/// belongs to whatever the kind is instantiated *as*.
+pub fn skips_reference_forms(kind: &str) -> bool {
     kind == DEFINITION
 }
 

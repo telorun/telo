@@ -11,7 +11,7 @@
 //! manifest fragment among them), stopping at an `x-telo-scope`, an `x-telo-schema-from`, a step
 //! body and a non-local `$ref`; the pattern helpers; and `expansionsAt`, the reaches a stop hands
 //! off to. The enclosing declarations of a slot and the classed expansions over varying shapes
-//! are read by nothing here (3b-7b Part B).
+//! are read by nothing here (the enclosing declarations 3b-7b3, the classed expansions 3e-19).
 
 use std::collections::HashSet;
 

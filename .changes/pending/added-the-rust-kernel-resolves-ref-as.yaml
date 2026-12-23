@@ -1,0 +1,10 @@
+units:
+  kernel: Added
+body: >-
+  The Rust kernel resolves `!ref` as the Node kernel does.
+
+  - A `!ref` resolves through the `x-telo-scope` members of the declarations enclosing
+  it and through the exports of the import instance an alias reaches.
+
+  - A `!ref` it cannot resolve yet, beneath a declaration whose scopes it cannot read or
+  naming a scoped `Telo.Import`, is refused as `ERR_UNSUPPORTED_MANIFEST_FEATURE`.

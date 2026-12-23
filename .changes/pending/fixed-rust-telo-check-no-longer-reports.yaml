@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: Rust `telo check` no longer reports `REFERENCE_KIND_MISMATCH` at a template body
+  key of a definition whose `schema:` is refused, as the Node analyzer does not.

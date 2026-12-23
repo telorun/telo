@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: Common, version: 1.0.0 }
+lifecycle: shared
+exports: { resources: [clock] }
+---
+kind: Telo.Value
+metadata: { name: clock }
+value: 0

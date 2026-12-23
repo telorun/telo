@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DUPLICATE_SCHEMA_ID",
+      "source": "telo-analyzer",
+      "message": "Type 'Widget' collides with the kind 'ExtendsDuplicateApp.Widget': both claim the schema id 'telo:ExtendsDuplicateApp/Widget'. A '$ref' to it would resolve to the kind's schema. Rename one of them.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[0].metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 47
+        },
+        "end": {
+          "line": 16,
+          "character": 53
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DUPLICATE_SCHEMA_ID] Type 'Widget' collides with the kind 'ExtendsDuplicateApp.Widget': both claim the schema id 'telo:ExtendsDuplicateApp/Widget'. A '$ref' to it would resolve to the kind's schema. Rename one of them."
+}

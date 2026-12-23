@@ -13,14 +13,17 @@
 //! schema is its author schema.
 //!
 //! A resolved reference may carry a binding (`bound`) to the declaration it
-//! names, written by resolution only; no reader here honours one yet.
+//! names, written by resolution only.
 
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use telo_templating::RefIndex;
+
 use crate::manifest_navigation::resolve_schema_pointer;
+use crate::scope_address::ScopeSite;
 
 /// The key a resolved reference is marked with. An author never writes it.
 pub const RESOLVED_REFERENCE_MARKER: &str = "__ref";
@@ -34,24 +37,6 @@ pub fn is_resolved_reference(value: &Value) -> bool {
 
 /// The member a resolved reference carries its binding under.
 pub const REFERENCE_BINDING_MEMBER: &str = "bound";
-
-/// A declaration's place: its module, and the scope declaring it when it is a
-/// scope member.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ScopeAddress {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub module: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<ScopeSite>,
-    pub member: String,
-}
-
-/// A scope: its holder's address and the holder's scope field.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ScopeSite {
-    pub holder: Box<ScopeAddress>,
-    pub field: String,
-}
 
 /// The declaration a resolved reference is bound to: its module, the module
 /// instance, and for a scope member its scope.
@@ -109,7 +94,25 @@ pub fn as_resolved_reference(value: &Value) -> Value {
 
 /// The resolved reference to `name`, of `kind`.
 pub fn resolved_reference(kind: &str, name: &str) -> Value {
-    serde_json::json!({ RESOLVED_REFERENCE_MARKER: true, "kind": kind, "name": name, "indexes": [] })
+    resolved_reference_with(kind, name, None, &[])
+}
+
+/// The resolved reference to `name` (of `kind`), reached through `alias` when it crosses an
+/// import, with a family member's `indexes`.
+pub fn resolved_reference_with(kind: &str, name: &str, alias: Option<&str>, indexes: &[RefIndex]) -> Value {
+    let mut reference = serde_json::Map::new();
+    reference.insert(RESOLVED_REFERENCE_MARKER.to_string(), Value::Bool(true));
+    reference.insert("kind".to_string(), Value::String(kind.to_string()));
+    reference.insert("name".to_string(), Value::String(name.to_string()));
+    if let Some(alias) = alias {
+        reference.insert("alias".to_string(), Value::String(alias.to_string()));
+    }
+    reference.insert("indexes".to_string(), indexes_value(indexes));
+    Value::Object(reference)
+}
+
+fn indexes_value(indexes: &[RefIndex]) -> Value {
+    Value::Array(indexes.iter().map(|index| serde_json::json!({ "binding": index.binding, "member": index.member })).collect())
 }
 
 /// True when an author wrote the marker key themselves.

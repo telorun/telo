@@ -1,0 +1,463 @@
+[
+  {
+    "imports": {
+      "A": {
+        "source": "./lib",
+        "variables": {
+          "wide": true
+        }
+      },
+      "B": {
+        "source": "./lib",
+        "variables": {
+          "wide": false
+        }
+      }
+    },
+    "kind": "Telo.Application",
+    "metadata": {
+      "name": "App",
+      "source": "telo.yaml"
+    }
+  },
+  {
+    "kind": "A.Priced",
+    "metadata": {
+      "module": "App",
+      "name": "first",
+      "source": "telo.yaml"
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Priced",
+        "Price",
+        "Inner",
+        "Shared"
+      ],
+      "exportedKinds": [
+        "Priced"
+      ],
+      "module": "App",
+      "name": "A",
+      "reExportedResources": {
+        "counter": "Inner"
+      },
+      "resolvedModule": "Lib",
+      "resolvedNamespace": null,
+      "resolvedSource": "lib/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "source": "./lib",
+    "variables": {
+      "wide": true
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Priced",
+        "Price",
+        "Inner",
+        "Shared"
+      ],
+      "exportedKinds": [
+        "Priced"
+      ],
+      "module": "App",
+      "name": "B",
+      "reExportedResources": {
+        "counter": "Inner"
+      },
+      "resolvedModule": "Lib",
+      "resolvedNamespace": null,
+      "resolvedSource": "lib/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "source": "./lib",
+    "variables": {
+      "wide": false
+    }
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-priced?local_path=./rust#priced"
+    ],
+    "extends": "Telo.Operation",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "name": "Priced",
+      "source": "lib/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "amount": {
+          "$ref": "telo://Inner/Amount"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "A"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "name": "Price",
+      "source": "lib/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "amount": {
+          "__expand": "if",
+          "else": {
+            "type": "string"
+          },
+          "if": {
+            "__tagged": true,
+            "engine": "cel",
+            "source": "variables.wide"
+          },
+          "then": {
+            "type": "integer"
+          }
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "B"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "name": "Price",
+      "source": "lib/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "amount": {
+          "__expand": "if",
+          "else": {
+            "type": "string"
+          },
+          "if": {
+            "__tagged": true,
+            "engine": "cel",
+            "source": "variables.wide"
+          },
+          "then": {
+            "type": "integer"
+          }
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Amount",
+        "Unit",
+        "counter"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "name": "Inner",
+      "resolvedModule": "Inner",
+      "resolvedNamespace": null,
+      "resolvedSource": "inner/telo.yaml",
+      "source": "lib/telo.yaml"
+    },
+    "source": "../inner"
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "clock"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "name": "Shared",
+      "resolvedModule": "Common",
+      "resolvedNamespace": null,
+      "resolvedSource": "shared/telo.yaml",
+      "sharedLibrary": true,
+      "source": "lib/telo.yaml"
+    },
+    "source": "../shared"
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "A",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "counter",
+      "source": "inner/telo.yaml"
+    },
+    "value": 1
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "B",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "counter",
+      "source": "inner/telo.yaml"
+    },
+    "value": 1
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "A",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Amount",
+      "source": "inner/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "unit": {
+          "$ref": "telo://Self/Unit"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "A",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Unit",
+      "source": "inner/telo.yaml"
+    },
+    "schema": {
+      "type": "string"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "B",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Amount",
+      "source": "inner/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "unit": {
+          "$ref": "telo://Self/Unit"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "B",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Unit",
+      "source": "inner/telo.yaml"
+    },
+    "schema": {
+      "type": "string"
+    }
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "forwardedExport": true,
+      "module": "Common",
+      "moduleGlobals": {
+        "module": {
+          "name": "Common",
+          "source": "shared/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "clock",
+      "source": "shared/telo.yaml"
+    },
+    "value": 0
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "declaringModule": "Inner",
+      "forwardedExport": true,
+      "importPath": [
+        "A"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "counter",
+      "source": "inner/telo.yaml"
+    },
+    "value": 1
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "declaringModule": "Inner",
+      "forwardedExport": true,
+      "importPath": [
+        "B"
+      ],
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "source": "inner/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "counter",
+      "source": "inner/telo.yaml"
+    },
+    "value": 1
+  }
+]

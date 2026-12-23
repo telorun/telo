@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata: { name: Inner, version: 1.0.0 }
+exports: { resources: [counter] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: { type: object, properties: { unit: { $ref: 'telo://Self/Unit' } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Unit }
+schema: { type: string }
+---
+kind: Telo.Value
+metadata: { name: counter }
+value: 1

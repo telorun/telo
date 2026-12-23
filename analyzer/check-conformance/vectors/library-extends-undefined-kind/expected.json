@@ -1,0 +1,57 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Self.Wdget'. Did you mean 'Self.Widget'?",
+      "data": {
+        "resource": {
+          "kind": "Self.Wdget",
+          "name": "widget"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind",
+        "suggestedKind": "Self.Widget",
+        "fix": {
+          "replacement": "Self.Widget"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 6
+        },
+        "end": {
+          "line": 13,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "No Telo.Definition found for kind 'Nope.Thing'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[0].kind"
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 12
+        },
+        "end": {
+          "line": 19,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Self.Wdget'. Did you mean 'Self.Widget'?\n  [UNDEFINED_KIND] No Telo.Definition found for kind 'Nope.Thing'."
+}

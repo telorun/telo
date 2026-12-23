@@ -3,7 +3,9 @@
 //! of `../../nodejs/src/reference-field-map.ts` (`satisfiesValueBranch`, `isValueAtSlot`); the
 //! rest of that file, the reference field map itself, has no twin here yet. A slot's value is
 //! judged through the registry's schema store; [`value_branch_accepts`], a branch judged on an
-//! instance holding no registration, is the reference-form pass's.
+//! instance holding no registration, is the reference-form pass's. As in Node, the reach reader
+//! never asks it: inline extraction does, at each site holding an inline declaration. A value
+//! holding a tag other than `!ref` is not judged here (`SlotValueUnread::StandIn`, 3b-7b2).
 
 use serde_json::Value;
 
@@ -98,9 +100,10 @@ pub fn value_branch_judged(defs: &DefinitionRegistry, branch: &Value, root: &Val
 /// `isValueAtSlot`: whether the value at a reference site is one of its slots' value branches —
 /// a branch of a slot node's own union, or a pattern-level alternative whose union members all
 /// accept the value at their union's position — each branch judged through the registry's schema
-/// store. `Err` where this analysis cannot judge it as Node does: an expression stands in there
-/// as its slot's typed placeholder (3b-7b Part A), and a branch reaching a kind whose schema is not
-/// derived here (a need type, 3e-20; a keyed translations declaration, 3d-16).
+/// store, a `!ref` in the value kept as written. `Err` where this analysis cannot judge it as Node
+/// does: any other tag stands in there as its slot's typed placeholder (3b-7b2), and a branch
+/// reaching a kind whose schema is not derived here (a need type, 3e-20; a keyed translations
+/// declaration, 3d-16).
 pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &DefinitionRegistry) -> Result<ValueBranchOutcome, SlotValueUnread> {
     let node_unions_value = slots.iter().any(|slot| !slot.own.is_empty());
     if node_unions_value && !matches!(value, Value::Object(_) | Value::Array(_) | Value::Null) {
@@ -116,8 +119,8 @@ pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &Definiti
             }
         }
     }
-    if judged.iter().any(|(_, value)| holds_tag(value)) {
-        return Err(SlotValueUnread::Expression);
+    if judged.iter().any(|(_, value)| holds_stand_in(value)) {
+        return Err(SlotValueUnread::StandIn);
     }
     let unread: std::cell::Cell<Option<Synthesized>> = std::cell::Cell::new(None);
     let leaf = |branch: &Value, at: &Value, document: &Value| match value_branch_judged(defs, branch, document, at) {
@@ -144,8 +147,9 @@ pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &Definiti
 /// Why a slot's value is not judged here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotValueUnread {
-    /// The value holds an expression, which only Node's typed placeholders judge (3b-7b Part A).
-    Expression,
+    /// The value holds a tag other than `!ref`, which only Node's typed placeholders judge
+    /// (3b-7b2).
+    StandIn,
     /// A branch reaches a kind whose schema is not derived here, synthesized as this says.
     Synthesized(Synthesized),
 }
@@ -176,10 +180,13 @@ fn all(verdicts: impl IntoIterator<Item = ValueBranchOutcome>) -> ValueBranchOut
     unfinished.map_or(ValueBranchOutcome::Accepts, ValueBranchOutcome::Unfinished)
 }
 
-fn holds_tag(value: &Value) -> bool {
+/// Whether `value` holds a tag a placeholder stands in for: any but `!ref`, an identity marker
+/// validated as written (`readStandIn`).
+fn holds_stand_in(value: &Value) -> bool {
     match value {
-        Value::Object(map) => telo_templating::is_tagged_sentinel(value) || map.values().any(holds_tag),
-        Value::Array(items) => items.iter().any(holds_tag),
+        Value::Object(_) if telo_templating::is_tagged_sentinel(value) => telo_templating::ref_sentinel_source(value).is_none(),
+        Value::Object(map) => map.values().any(holds_stand_in),
+        Value::Array(items) => items.iter().any(holds_stand_in),
         _ => false,
     }
 }

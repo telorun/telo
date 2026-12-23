@@ -1,0 +1,236 @@
+[
+  {
+    "imports": {
+      "Lib": {
+        "resources": {
+          "connection": {
+            "__tagged": true,
+            "engine": "ref",
+            "parsed": {
+              "indexes": [],
+              "name": "db"
+            },
+            "source": "db"
+          }
+        },
+        "source": "./lib"
+      }
+    },
+    "kind": "Telo.Application",
+    "metadata": {
+      "name": "App",
+      "source": "telo.yaml"
+    }
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "module": "App",
+      "name": "db",
+      "source": "telo.yaml"
+    },
+    "value": 1
+  },
+  {
+    "kind": "Lib.Wrapper",
+    "metadata": {
+      "module": "App",
+      "name": "wrapped",
+      "source": "telo.yaml"
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Wrapper",
+        "helper",
+        "deepest",
+        "unrelated",
+        "connection",
+        "cache",
+        "token"
+      ],
+      "exportedKinds": [
+        "Wrapper"
+      ],
+      "module": "App",
+      "name": "Lib",
+      "optionalResources": [
+        "cache"
+      ],
+      "requiredNeeds": {
+        "token": {
+          "kind": "Telo.GeneratedSecretKey",
+          "optional": false,
+          "parameters": {
+            "bytes": 32,
+            "encoding": "hex"
+          }
+        }
+      },
+      "requiredResources": {
+        "cache": "Telo.Operation",
+        "connection": "Telo.Operation"
+      },
+      "resolvedModule": "Lib",
+      "resolvedNamespace": null,
+      "resolvedSource": "lib/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "resources": {
+      "connection": {
+        "__tagged": true,
+        "engine": "ref",
+        "parsed": {
+          "indexes": [],
+          "name": "db"
+        },
+        "source": "db"
+      }
+    },
+    "source": "./lib"
+  },
+  {
+    "extends": "Telo.Operation",
+    "invoke": {
+      "__tagged": true,
+      "engine": "ref",
+      "parsed": {
+        "indexes": [],
+        "name": "inner"
+      },
+      "source": "inner"
+    },
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Wrapper",
+      "source": "lib/telo.yaml"
+    },
+    "resources": [
+      {
+        "kind": "Telo.Sequence",
+        "metadata": {
+          "name": "inner"
+        },
+        "steps": [
+          {
+            "invoke": {
+              "__tagged": true,
+              "engine": "ref",
+              "parsed": {
+                "indexes": [],
+                "name": "helper"
+              },
+              "source": "helper"
+            },
+            "name": "call"
+          },
+          {
+            "invoke": {
+              "__tagged": true,
+              "engine": "ref",
+              "parsed": {
+                "indexes": [],
+                "name": "other"
+              },
+              "source": "other"
+            },
+            "name": "sibling"
+          }
+        ]
+      },
+      {
+        "kind": "Telo.Value",
+        "metadata": {
+          "name": "other"
+        },
+        "value": 1
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "forwardedInternal": true,
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "helper",
+      "source": "lib/telo.yaml"
+    },
+    "steps": [
+      {
+        "invoke": {
+          "__tagged": true,
+          "engine": "ref",
+          "parsed": {
+            "indexes": [],
+            "name": "deepest"
+          },
+          "source": "deepest"
+        },
+        "name": "deeper"
+      },
+      {
+        "invoke": {
+          "__tagged": true,
+          "engine": "ref",
+          "parsed": {
+            "indexes": [],
+            "name": "connection"
+          },
+          "source": "connection"
+        },
+        "name": "input"
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Value",
+    "metadata": {
+      "forwardedInternal": true,
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "deepest",
+      "source": "lib/telo.yaml"
+    },
+    "value": 2
+  },
+  {
+    "kind": "Telo.Operation",
+    "metadata": {
+      "forwardedInternal": true,
+      "module": "Lib",
+      "moduleGlobals": {
+        "module": {
+          "name": "Lib",
+          "source": "lib/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "connection",
+      "source": "lib/telo.yaml",
+      "xTeloInjected": true
+    }
+  }
+]

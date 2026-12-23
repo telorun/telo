@@ -1,0 +1,10 @@
+# One library imported twice, each instance forwarded under its own import path; a library it
+# imports reached once per instance, a shared one once under its name.
+kind: Telo.Application
+metadata: { name: App }
+imports:
+  A: { source: ./lib, variables: { wide: true } }
+  B: { source: ./lib, variables: { wide: false } }
+---
+kind: A.Priced
+metadata: { name: first }

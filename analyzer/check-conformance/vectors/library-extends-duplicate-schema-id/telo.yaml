@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: ExtendsDuplicateApp, version: 1.0.0 }
+imports: { Shapes: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-widget?local_path=./rust#widget"]
+schema:
+  type: object
+  properties:
+    value: { $ref: "telo://Shapes/Child" }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - { kind: Telo.JsonSchema, metadata: { name: Widget }, schema: { type: string } }
+steps: []

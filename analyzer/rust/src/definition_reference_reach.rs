@@ -3,19 +3,21 @@
 //! reference, step, scope and schema-from site of a resource, over its kind's
 //! inheritance-resolved schema as the kind's own module reads it, static `x-telo-schema-from`
 //! anchors and the named shapes of one configuration (`NamedShapeReader::answer`) expanded — and
-//! the schema-from anchor resolution. The positions above a slot, the conditioned and decided
-//! reach and `declaredReachOf` are owed to 3b-7b Part B.
+//! the schema-from anchor resolution. The positions above a slot and `declaredReachOf` are owed to
+//! 3b-7b3, the conditioned and decided reach to 3e-19.
 //!
-//! Where the reach cannot read what Node reads, the answer is UNREAD for the whole resource,
-//! never a shorter list: a named shape the reader does not read (its reasons), a kind whose
-//! schema is synthesized along its author chain or that a slot's value branch reaches through
-//! the schema store (a need type, 3e-20; a keyed translations declaration, 3d-16), and a value at
-//! a slot holding an expression, which only Node's typed placeholders judge (3b-7b Part A).
+//! The reach answers sites only: whether a value at a site is one of its slots' value branches is
+//! the caller's judgement (`reference_field_map::value_at_slot`), each site carrying what that
+//! judgement reads of its slots. Where the reach cannot read what Node reads, the answer is UNREAD
+//! for the whole resource, never a shorter list: a named shape the reader does not read (its
+//! reasons), and a kind whose schema is synthesized along its author chain (a need type, 3e-20; a
+//! keyed translations declaration, 3d-16).
 //!
 //! Every schema is read with its manifest fragments expanded, as Node's loader expands it.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -30,8 +32,7 @@ use crate::manifest_schemas::expanded_for_reach;
 use crate::module_alias_scope::module_alias_scope;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer, Unread};
 use crate::reach_sites::{reach_sites, site_ref_entry};
-use crate::reference_field_map::{value_at_slot, SlotValueBranches, SlotValueUnread, ValueBranchOutcome};
-use crate::resolved_reference::is_inline_declaration;
+use crate::reference_field_map::SlotValueBranches;
 use crate::step_slot::StepSlot;
 use crate::value_schema_walk::PathSegment;
 
@@ -40,20 +41,32 @@ use crate::value_schema_walk::PathSegment;
 pub enum ReachUnread {
     /// A named shape the reader does not read.
     Shape(Unread),
-    /// A kind along the author chain, or one a slot's value branch reaches, is synthesized, its
+    /// A kind along the author chain, or a static schema-from anchor's, is synthesized, its
     /// schema not derived here (a need type, 3e-20; a keyed translations declaration, 3d-16).
     SynthesizedKind(Synthesized),
-    /// An inline declaration at a slot holding an expression, which only Node's typed
-    /// placeholders judge (3b-7b Part A).
-    SlotValue,
 }
 
-/// What a value at a reference site is, as `isValueAtSlot` judges it; asked only of an inline
-/// declaration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ValueAtSlot {
-    NotAsked,
-    Judged(ValueBranchOutcome),
+/// One reference slot at a site, owned: what `isValueAtSlot` reads of it.
+#[derive(Debug, Clone)]
+pub struct SiteSlot {
+    pub own: Vec<Value>,
+    pub alternatives: Vec<(Value, Option<Vec<(Value, Value)>>)>,
+    pub document: Rc<Value>,
+}
+
+impl SiteSlot {
+    /// The slot as `value_at_slot` reads it.
+    pub fn branches(&self) -> SlotValueBranches<'_, '_> {
+        SlotValueBranches {
+            own: self.own.iter().collect(),
+            alternatives: self
+                .alternatives
+                .iter()
+                .map(|(node, members)| (node, members.as_ref().map(|members| members.iter().map(|(member, at)| (member, at)).collect())))
+                .collect(),
+            document: &self.document,
+        }
+    }
 }
 
 /// One concrete site of a resource, owned.
@@ -66,8 +79,8 @@ pub struct Site {
     pub data: Value,
     /// Whether a value holds the site — false for the resource root.
     pub held: bool,
-    /// How many reference slots meet here.
-    pub refs: usize,
+    /// The reference slots meeting here.
+    pub slots: Vec<SiteSlot>,
     /// The first slot's `x-telo-context`.
     pub context: Option<Value>,
     /// Whether any slot opts a system kind's inline declaration in.
@@ -75,7 +88,6 @@ pub struct Site {
     pub steps: Vec<StepSlot>,
     pub scopes: Vec<Value>,
     pub schema_from: Vec<Value>,
-    pub value: ValueAtSlot,
 }
 
 /// The sites of a resource, or why they are not read.
@@ -83,7 +95,7 @@ pub type ReferenceSites = Result<Vec<Site>, ReachUnread>;
 
 /// A schema the reach reads, expanded, with the module it is written in.
 struct Document {
-    schema: Value,
+    schema: Rc<Value>,
     module: Option<String>,
 }
 
@@ -160,7 +172,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             self.fill(vec![DocumentKey::Kind(key.clone())]);
         }
         match self.documents.borrow().kinds.get(&key) {
-            Some(KindDocument::Schema(document)) => Ok(Some(document.schema.clone())),
+            Some(KindDocument::Schema(document)) => Ok(Some(Value::clone(&document.schema))),
             Some(KindDocument::Synthesized(why)) => Err(ReachUnread::SynthesizedKind(*why)),
             _ => Ok(None),
         }
@@ -178,7 +190,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                     let document = match self.shapes.answer(&id) {
                         ShapeAnswer::Present(classes) => match classes.first() {
                             Some(class) => ShapeDocument::Present(Document {
-                                schema: expanded_for_reach(&class.schema),
+                                schema: Rc::new(expanded_for_reach(&class.schema)),
                                 module: parse_canonical_type_schema_id(&id).map(|(module, _)| module.to_string()),
                             }),
                             None => ShapeDocument::Absent,
@@ -200,7 +212,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             return KindDocument::Synthesized(why);
         }
         match self.defs.effective_schema_of(definition) {
-            Some(schema) => KindDocument::Schema(Document { schema: expanded_for_reach(&schema), module }),
+            Some(schema) => KindDocument::Schema(Document { schema: Rc::new(expanded_for_reach(&schema)), module }),
             None => KindDocument::None { module },
         }
     }
@@ -214,19 +226,22 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             }
             Some(KindDocument::Synthesized(why)) => return Err(ReachUnread::SynthesizedKind(*why)),
             Some(KindDocument::None { module }) => (&empty, module.clone()),
-            Some(KindDocument::Schema(document)) => (&document.schema, document.module.clone()),
+            Some(KindDocument::Schema(document)) => (&*document.schema, document.module.clone()),
         };
         // The module each document reached is written in: what `telo://Self/<Type>` names there,
         // and whose alias table names the rest.
         let mut modules: Vec<(*const Value, Option<String>)> = vec![(root as *const Value, root_module)];
+        let mut held: Vec<&Rc<Value>> = Vec::new();
         for document in documents.kinds.values() {
             if let KindDocument::Schema(document) = document {
-                modules.push((&document.schema as *const Value, document.module.clone()));
+                modules.push((Rc::as_ptr(&document.schema), document.module.clone()));
+                held.push(&document.schema);
             }
         }
         for document in documents.shapes.values() {
             if let ShapeDocument::Present(document) = document {
-                modules.push((&document.schema as *const Value, document.module.clone()));
+                modules.push((Rc::as_ptr(&document.schema), document.module.clone()));
+                held.push(&document.schema);
             }
         }
         let module_of = |document: &Value| -> Option<Option<String>> {
@@ -249,7 +264,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                     return None;
                 }
                 Some(KindDocument::None { .. }) => return None,
-                Some(KindDocument::Schema(document)) => &document.schema,
+                Some(KindDocument::Schema(document)) => &*document.schema,
             };
             let node = navigate_json_pointer(anchor_document, &pointer).filter(|node| node.is_object() || node.is_array())?;
             Some((anchor_document, node))
@@ -263,7 +278,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                     misses.borrow_mut().push(DocumentKey::Shape(id));
                     None
                 }
-                Some(ShapeDocument::Present(document)) => Some(&document.schema),
+                Some(ShapeDocument::Present(document)) => Some(&*document.schema),
                 Some(ShapeDocument::Absent) => None,
                 Some(ShapeDocument::NotRead(why)) => {
                     *unread.borrow_mut() = Some(ReachUnread::Shape(why.clone()));
@@ -278,35 +293,39 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
         if let Some(why) = unread.borrow_mut().take() {
             return Err(why);
         }
+        let document_of = |at: &Value| -> Rc<Value> {
+            held.iter().find(|held| std::ptr::eq(Rc::as_ptr(held), at)).map(|held| Rc::clone(held)).unwrap_or_else(|| Rc::new(at.clone()))
+        };
         let mut out = Vec::with_capacity(sites.len());
         for site in sites {
-            let value = if site.refs.is_empty() || !is_inline_declaration(site.data) {
-                ValueAtSlot::NotAsked
-            } else {
-                let slots: Vec<SlotValueBranches> = site
-                    .refs
-                    .iter()
-                    .map(|r| SlotValueBranches { own: r.branches.own.clone(), alternatives: r.branches.alternatives.clone(), document: r.branches.document })
-                    .collect();
-                match value_at_slot(site.data, &slots, self.defs) {
-                    Ok(outcome) => ValueAtSlot::Judged(outcome),
-                    Err(SlotValueUnread::Expression) => return Err(ReachUnread::SlotValue),
-                    Err(SlotValueUnread::Synthesized(why)) => return Err(ReachUnread::SynthesizedKind(why)),
-                }
-            };
             let entry = site_ref_entry(&site);
+            let slots = site
+                .refs
+                .iter()
+                .map(|r| SiteSlot {
+                    own: r.branches.own.iter().map(|branch| (*branch).clone()).collect(),
+                    alternatives: r
+                        .branches
+                        .alternatives
+                        .iter()
+                        .map(|(node, members)| {
+                            ((*node).clone(), members.as_ref().map(|members| members.iter().map(|(member, at)| ((*member).clone(), (*at).clone())).collect()))
+                        })
+                        .collect(),
+                    document: document_of(r.branches.document),
+                })
+                .collect();
             out.push(Site {
                 path: site.path.clone(),
                 keys: site.keys.clone(),
                 data: site.data.clone(),
                 held: site.held,
-                refs: site.refs.len(),
+                slots,
                 context: entry.context.cloned(),
                 inline: entry.inline,
                 steps: site.steps.clone(),
                 scopes: site.scopes.clone(),
                 schema_from: site.schema_from.iter().map(|each| each.schema_from.clone()).collect(),
-                value,
             });
         }
         Ok(out)

@@ -1,0 +1,18 @@
+kind: Telo.Library
+metadata: { name: Lib, version: 1.0.0 }
+variables: { wide: { type: boolean } }
+imports: { Inner: ../inner, Shared: ../shared }
+exports: { kinds: [Priced], resources: [Price, Inner.counter] }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+controllers: ["pkg:cargo/acme-priced?local_path=./rust#priced"]
+extends: Telo.Operation
+schema: { type: object, properties: { amount: { $ref: 'telo://Inner/Amount' } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema:
+  type: object
+  properties:
+    amount: !if { if: !cel 'variables.wide', then: { type: integer }, else: { type: string } }

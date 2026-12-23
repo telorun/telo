@@ -1,9 +1,9 @@
 //! Export entries: the `Alias.Name` grammar of `exports.resources` / `exports.kinds`, the
 //! per-module table of exported kinds resolved through re-exports, and the stamps carrying them
-//! onto each `Telo.Import`, and the owner of every instance or named shape a library exports. A
-//! PARTIAL twin of `../../nodejs/src/export-entries.ts`: the
-//! exported evaluation environments (`resolveExportedEnvironments`,
-//! `stampExportedEnvironments`) are not ported, since nothing here registers an environment.
+//! onto each `Telo.Import`, the owner of every instance or named shape a library exports, and the
+//! evaluation environments each exports (`resolveExportedEnvironments`). Mirrors
+//! `../../nodejs/src/export-entries.ts`; flatten writes the environments' stamp, which nothing
+//! here reads yet.
 
 use std::collections::{HashMap, HashSet};
 
@@ -124,6 +124,47 @@ pub fn resolve_exported_resource_owners(
     out
 }
 
+/// One library's name, its `exports.resources` entries and the `Telo.CelEnvironment` documents
+/// it declares.
+pub struct EnvironmentModule<'a> {
+    pub module: &'a str,
+    pub exported: Vec<&'a Value>,
+    pub declared: HashSet<String>,
+}
+
+/// Every library's exported evaluation environments, `name → <owning module>.<Name>`: a bare
+/// entry naming an environment the library declares, an `Alias.Name` entry followed through each
+/// re-exporting hop.
+pub fn resolve_exported_environments(
+    modules: &[EnvironmentModule],
+    alias_to_module: &dyn Fn(&str, &str) -> Option<String>,
+) -> HashMap<String, IndexMap<String, String>> {
+    let mut out: HashMap<String, IndexMap<String, String>> =
+        modules.iter().map(|module| (module.module.to_string(), IndexMap::new())).collect();
+    for _ in 0..=modules.len() {
+        let mut changed = false;
+        for EnvironmentModule { module, exported, declared } in modules {
+            for entry in exported.iter().filter_map(|entry| entry.as_str()) {
+                let ParsedExportEntry { name, alias } = parse_export_entry(entry);
+                if out[*module].contains_key(name) {
+                    continue;
+                }
+                let canonical = match alias {
+                    Some(alias) => alias_to_module(module, alias).and_then(|source| out.get(&source)?.get(name).cloned()),
+                    None => declared.contains(name).then(|| format!("{module}.{name}")),
+                };
+                let Some(canonical) = canonical else { continue };
+                out.get_mut(*module).expect("the table exists").insert(name.to_string(), canonical);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    out
+}
+
 /// Stamps each import's `reExportedResources`: the instances and shapes its target re-exports
 /// from a module other than itself, by owner.
 pub fn stamp_re_exported_resources(
@@ -178,6 +219,21 @@ mod tests {
         assert_eq!(parse_export_entry("Db.pool"), ParsedExportEntry { name: "pool", alias: Some("Db") });
         assert_eq!(parse_export_entry("pool"), ParsedExportEntry { name: "pool", alias: None });
         assert_eq!(parse_export_entry(".pool"), ParsedExportEntry { name: ".pool", alias: None });
+    }
+
+    /// An exported environment is the declaring library's when bare, the aliased library's when
+    /// re-exported, and nothing when no library declares it.
+    #[test]
+    fn resolves_an_exported_environment_through_a_re_export() {
+        let (own, bare, aliased, missing) = (Value::from("render"), Value::from("absent"), Value::from("Base.render"), Value::from("Base.none"));
+        let modules = [
+            EnvironmentModule { module: "Edge", exported: vec![&aliased, &missing], declared: HashSet::new() },
+            EnvironmentModule { module: "Base", exported: vec![&own, &bare], declared: HashSet::from(["render".to_string()]) },
+        ];
+        let alias_to_module = |module: &str, alias: &str| (module == "Edge" && alias == "Base").then(|| "Base".to_string());
+        let resolved = resolve_exported_environments(&modules, &alias_to_module);
+        assert_eq!(resolved["Base"], IndexMap::from([("render".to_string(), "Base.render".to_string())]));
+        assert_eq!(resolved["Edge"], IndexMap::from([("render".to_string(), "Base.render".to_string())]));
     }
 
     /// A re-exported instance or shape is owned by the module declaring it, through every hop.

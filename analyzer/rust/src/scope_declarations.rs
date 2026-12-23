@@ -2,8 +2,8 @@
 //! concrete sites of its kind's reach. A PARTIAL twin of `../../nodejs/src/scope-declarations.ts`:
 //! the declared scopes, which place a scope encloses, its members, and the scopes an extracted
 //! declaration is written inside and not created in. The CEL scope a read sees
-//! (`celScopeHolder`, `celScopeAt`), the out-of-reach sentence and the scope reads are owed to
-//! 3b-7b Part C.
+//! (`celScopeHolder`, `celScopeAt`) is owed to 3c-9, the out-of-reach sentence to 3b-7b3 and the
+//! scope reads, which the annotation-reads table holds, to 3e-19.
 
 use serde_json::{json, Value};
 use telo_templating::ref_sentinel_source;

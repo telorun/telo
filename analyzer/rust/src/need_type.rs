@@ -1,16 +1,18 @@
 //! A module document's `needs:` block, read for the one position of a document that holds a
 //! value the kernel resolves, and the `Telo.NeedType` document's kind. A PARTIAL twin of
-//! `../../nodejs/src/need-type.ts`: only the `parameters:` half of `readNeeds`,
-//! `needParametersPaths` and `isAtOrBeneathPath`, which the include-placement pass and the
-//! module-file walk read, and the document's kind with the kernel entry serving the kind it
+//! `../../nodejs/src/need-type.ts`: `readNeeds` and the kind-only stand-in declared behind each
+//! need (`injectedNeedDeclarations`), which the module documents and flatten read; the
+//! `parameters:` positions (`needParametersPaths`, `isAtOrBeneathPath`), which the
+//! include-placement pass and the module-file walk read; and the document's kind with the kernel entry serving the kind it
 //! declares, which the kind-declaration reader reads, and of the need type's shape the
 //! constraints a need may state (`version`, `features`), which the observing-slot check reads
 //! (`needTypeOf`). The rest of the shape, the definition synthesized from it
 //! (`needTypeDefinition`) and the need table are owed to `3e-20 need types`.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::kind_declaration::{Definition, Synthesized};
+use crate::resource_input::INJECTED;
 
 /// What a need type declares of the constraints a need of it may state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +43,80 @@ pub const NEED_TYPE_KIND: &str = "Telo.NeedType";
 
 /// The kernel controller entry every need-type kind names.
 pub const NEED_TYPE_CONTROLLER_ENTRY: &str = "Telo.NeedType";
+
+/// One `needs:` entry of a module document, as written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NeedDeclaration {
+    pub name: String,
+    /// The alias-qualified need-type kind, as written in the declaring module.
+    pub kind: String,
+    pub parameters: Option<Value>,
+    pub version: Option<Value>,
+    pub features: Option<Value>,
+    pub optional: bool,
+    pub description: Option<String>,
+    /// Whether the entry writes `env:` at all.
+    pub declares_env: bool,
+    /// The environment names an Application's need binds, by field.
+    pub env: Option<Map<String, Value>>,
+}
+
+/// A module document's `needs:` block; an entry that is not an object naming a non-empty kind is
+/// skipped, the document's own schema reports it.
+pub fn read_needs(module_doc: &Value) -> Vec<NeedDeclaration> {
+    let Some(raw) = module_doc.get("needs").and_then(Value::as_object) else { return Vec::new() };
+    raw.iter()
+        .filter_map(|(name, entry)| {
+            let entry = entry.as_object()?;
+            let kind = entry.get("kind")?.as_str().filter(|kind| !kind.is_empty())?;
+            Some(NeedDeclaration {
+                name: name.clone(),
+                kind: kind.to_string(),
+                parameters: entry.get("parameters").cloned(),
+                version: entry.get("version").cloned(),
+                features: entry.get("features").cloned(),
+                optional: entry.get("optional") == Some(&Value::Bool(true)),
+                description: entry.get("description").and_then(Value::as_str).map(str::to_string),
+                declares_env: entry.contains_key("env"),
+                env: entry.get("env").and_then(Value::as_object).map(|env| {
+                    env.iter().filter(|(_, name)| name.as_str().is_some_and(|name| !name.is_empty())).map(|(field, name)| (field.clone(), name.clone())).collect()
+                }),
+            })
+        })
+        .collect()
+}
+
+/// The `metadata` key a need's stand-in carries what the need asks under.
+pub const INJECTED_NEED: &str = "xTeloNeed";
+
+/// A kind-only declaration per `needs:` entry, in the declaring module's own scope, marked as a
+/// resource input's stand-in is. `source` is the module document's file.
+pub fn injected_need_declarations(module_doc: &Value, own_module: Option<&str>, source: &str) -> Vec<Value> {
+    read_needs(module_doc)
+        .into_iter()
+        .map(|need| {
+            let mut asked = Map::new();
+            asked.insert("optional".into(), Value::Bool(need.optional));
+            for (key, value) in [("version", need.version), ("features", need.features), ("parameters", need.parameters)] {
+                if let Some(value) = value {
+                    asked.insert(key.into(), value);
+                }
+            }
+            let mut metadata = Map::new();
+            metadata.insert("name".into(), Value::String(need.name));
+            if let Some(module) = own_module {
+                metadata.insert("module".into(), Value::String(module.to_string()));
+            }
+            metadata.insert("source".into(), Value::String(source.to_string()));
+            metadata.insert(INJECTED.into(), Value::Bool(true));
+            metadata.insert(INJECTED_NEED.into(), Value::Object(asked));
+            let mut out = Map::new();
+            out.insert("kind".into(), Value::String(need.kind));
+            out.insert("metadata".into(), Value::Object(metadata));
+            Value::Object(out)
+        })
+        .collect()
+}
 
 pub fn is_need_type_doc(doc: &Value) -> bool {
     doc.get("kind").and_then(Value::as_str) == Some(NEED_TYPE_KIND)
@@ -90,5 +166,17 @@ mod tests {
         assert!(is_at_or_beneath_path("needs.dir.parameters.icon", &paths));
         assert!(is_at_or_beneath_path("needs.dir.parameters[0]", &paths));
         assert!(!is_at_or_beneath_path("needs.dir.parametersX", &paths));
+    }
+
+    #[test]
+    fn stands_a_kind_only_declaration_behind_each_readable_need() {
+        let doc = json!({ "needs": {
+            "token": { "kind": "Telo.GeneratedSecretKey", "parameters": { "bytes": 32 }, "optional": true },
+            "nokind": { "parameters": {} },
+        } });
+        assert_eq!(
+            injected_need_declarations(&doc, Some("Lib"), "lib/telo.yaml"),
+            [json!({ "kind": "Telo.GeneratedSecretKey", "metadata": { "name": "token", "module": "Lib", "source": "lib/telo.yaml", "xTeloInjected": true, "xTeloNeed": { "optional": true, "parameters": { "bytes": 32 } } } })]
+        );
     }
 }

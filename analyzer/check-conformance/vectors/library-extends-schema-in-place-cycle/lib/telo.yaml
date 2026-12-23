@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: ShapeLib, version: 1.0.0 }
+exports: { resources: [Base, Child] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Base }
+schema: { type: object, properties: { a: { type: string } }, required: [a] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Child }
+extends: Base
+schema: { type: object, properties: { b: { type: integer } } }

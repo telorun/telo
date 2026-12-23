@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: ExtendsCycleApp, version: 1.0.0 }
+imports: { Shapes: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-widget?local_path=./rust#widget"]
+schema:
+  type: object
+  properties:
+    value: { $ref: "telo://Shapes/Child" }
+    loop: { $ref: "telo://Self/Loop" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Loop }
+schema: { oneOf: [{ $ref: "telo://Self/Loop" }] }

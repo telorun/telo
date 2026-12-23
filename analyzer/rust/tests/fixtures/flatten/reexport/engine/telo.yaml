@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: Engine, version: 1.0.0 }
+imports: { Domain: { source: ../domain, reexport: true } }
+exports: { kinds: [FastStore] }
+---
+kind: Telo.Definition
+metadata: { name: FastStore }
+controllers: ["pkg:cargo/acme-faststore?local_path=./rust#faststore"]
+extends: Domain.Store
