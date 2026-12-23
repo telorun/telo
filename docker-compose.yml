@@ -41,6 +41,10 @@ services:
       MANIFEST_BUCKET_ACCESS_KEY_ID: telo-registry-access
       MANIFEST_BUCKET_SECRET_ACCESS_KEY: telo-registry-secret
       MANIFEST_BUCKET_FORCE_PATH_STYLE: "true"
+      # What the hub announces at /.well-known/telo-hub: the same bucket, as the
+      # USER'S browser reaches it (the published storage port), where
+      # MANIFEST_BUCKET_ENDPOINT is the compose-network address the hub writes to.
+      MANIFEST_CACHES: '["http://localhost:${S3_PORT:-9000}/telo-manifests"]'
       # Curated seed; the reconcile pass enumerates these refs' versions at boot
       # and on every TRACK_CRON tick thereafter.
       # `./modules/**` is every module of this checkout, read from the

@@ -1,0 +1,5 @@
+units:
+  packages/language-host: Added
+body: The hub client has discover(), reading the hub's /.well-known/telo-hub document
+  and returning its validated manifestCaches, or refusing a hub that does not serve one
+  or a malformed document.

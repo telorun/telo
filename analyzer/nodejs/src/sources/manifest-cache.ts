@@ -1,13 +1,8 @@
 import type { ManifestSource } from "../types.js";
 import { DEFAULT_MANIFEST_FILENAME } from "../types.js";
-import { splitIntegrity, verifiedFetch } from "./integrity.js";
+import { ManifestNotFoundError, splitIntegrity, verifiedFetch } from "./integrity.js";
 import { trimTrailingSlashes } from "./trailing-slash.js";
 import { OCI_SCHEME, isDigestSpelledTag, isOciRef, parseOciRef } from "./oci-ref.js";
-
-/** The hub's static manifest cache: an R2 bucket bound directly to the domain,
- *  serving each tracked module version's `telo.yaml` at a deterministic key.
- *  Read plane only — never artifact payloads; install/run stay origin-direct. */
-export const MANIFEST_CACHE_BASE_URL = "https://manifests.telo.sh";
 
 /** The location identity of one cached module version. Mirrors what the hub
  *  stores per version — `{ transport, host, path, version }` — so the tracker's
@@ -135,10 +130,11 @@ export function urlManifestCacheCoords(ref: string, version: string): ManifestCa
   };
 }
 
-/** Full cache URL for a ref or coordinates, or `null` when not addressable. */
+/** Full cache URL for a ref or coordinates under `baseUrl`, or `null` when not
+ *  addressable. */
 export function manifestCacheUrl(
   refOrCoords: string | ManifestCacheCoords,
-  baseUrl: string = MANIFEST_CACHE_BASE_URL,
+  baseUrl: string,
 ): string | null {
   const coords = typeof refOrCoords === "string" ? ociManifestCacheCoords(refOrCoords) : refOrCoords;
   if (!coords) return null;
@@ -146,14 +142,23 @@ export function manifestCacheUrl(
   return key ? `${trimTrailingSlashes(baseUrl)}/${key}` : null;
 }
 
-/** Resolves `oci://` module refs against the hub's static manifest cache with a
- *  plain CORS GET — a browser can't speak the OCI protocol, so this is the
+/** Resolves `oci://` module refs against the hub's static manifest caches (the
+ *  bases the hub announces, in order) with a plain CORS GET — a browser can't speak the OCI protocol, so this is the
  *  browser-safe read path for OCI imports. A pinned ref (`#sha256-…`) is
  *  verified against the fetched bytes, so a compromised cache can't mislead
  *  analysis; an unpinned ref is analyzed on trust — the security boundary is
- *  install/run (origin-direct, re-verified), not edit time. */
+ *  install/run (origin-direct, re-verified), not edit time.
+ *
+ *  The next cache is asked only after a 404 / 410; a transport failure, any
+ *  other status or an integrity mismatch fails at once, so an outage of one
+ *  cache is never masked by another. */
 export class ManifestCacheSource implements ManifestSource {
-  constructor(private readonly baseUrl: string = MANIFEST_CACHE_BASE_URL) {}
+  private readonly baseUrls: readonly string[];
+
+  constructor(baseUrls: readonly string[]) {
+    if (baseUrls.length === 0) throw new Error("a manifest cache source needs at least one base");
+    this.baseUrls = [...baseUrls];
+  }
 
   supports(url: string): boolean {
     // Claim every oci:// ref, addressable or not — nothing else browser-safe
@@ -166,14 +171,32 @@ export class ManifestCacheSource implements ManifestSource {
   async read(ref: string): Promise<{ text: string; source: string }> {
     const { integrity } = splitIntegrity(ref);
     const coords = ociManifestCacheCoords(ref);
-    const fetchUrl = coords && manifestCacheUrl(coords, this.baseUrl);
-    if (!fetchUrl) {
+    const fetchUrls = coords ? this.baseUrls.flatMap((base) => manifestCacheUrl(coords, base) ?? []) : [];
+    if (!coords || fetchUrls.length === 0) {
       throw new Error(
         `Cannot resolve '${ref}' from the manifest cache — an oci:// import needs an explicit version tag (oci://host/repo@version)`,
       );
     }
-    const { text } = await verifiedFetch(fetchUrl, integrity, ref);
-    return { text, source: `${OCI_SCHEME}${coords.host}/${coords.path}@${coords.version}` };
+    const notFound: ManifestNotFoundError[] = [];
+    for (const fetchUrl of fetchUrls) {
+      try {
+        const { text } = await verifiedFetch(fetchUrl, integrity, ref);
+        return { text, source: `${OCI_SCHEME}${coords.host}/${coords.path}@${coords.version}` };
+      } catch (error) {
+        if (!(error instanceof ManifestNotFoundError)) throw error;
+        notFound.push(error);
+      }
+    }
+    const [first] = notFound;
+    if (notFound.length === 1) throw first;
+    throw new ManifestNotFoundError(
+      `Failed to fetch manifest ${ref}: not found in any manifest cache (${notFound
+        .map((e) => `${e.status} ${e.url}`)
+        .join(", ")})`,
+      first.url,
+      first.status,
+      notFound.map(({ url, status }) => ({ url, status })),
+    );
   }
 
   /** Mirror of the kernel OCI transport's resolution: normalize the repo to a

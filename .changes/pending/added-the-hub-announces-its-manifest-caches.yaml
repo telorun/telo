@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: The hub announces its manifest caches at `GET /.well-known/telo-hub`, read from
+  the new `MANIFEST_CACHES` variable and the chart value `manifestCaches`.

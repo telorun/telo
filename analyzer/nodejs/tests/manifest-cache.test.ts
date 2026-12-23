@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import * as http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  MANIFEST_CACHE_BASE_URL,
   ManifestCacheSource,
   isHttpsModuleRef,
   manifestCacheKey,
@@ -13,6 +14,8 @@ import {
   ManifestNotFoundError,
   sha256Base64Url,
 } from "../src/sources/integrity.js";
+
+const manifest = "kind: Telo.Library\nmetadata:\n  name: s3\n  version: 1.2.0\n";
 
 describe("manifestCacheKey digest spelling", () => {
   const hex = "ab".repeat(32);
@@ -96,8 +99,8 @@ describe("ociManifestCacheCoords", () => {
 
 describe("manifestCacheUrl", () => {
   it("builds the full URL from a ref", () => {
-    expect(manifestCacheUrl("oci://ghcr.io/aws/telo-s3@1.2.0")).toBe(
-      `${MANIFEST_CACHE_BASE_URL}/oci/ghcr.io/aws/telo-s3/1.2.0/telo.yaml`,
+    expect(manifestCacheUrl("oci://ghcr.io/aws/telo-s3@1.2.0", "https://cache.test")).toBe(
+      "https://cache.test/oci/ghcr.io/aws/telo-s3/1.2.0/telo.yaml",
     );
   });
 
@@ -108,14 +111,12 @@ describe("manifestCacheUrl", () => {
   });
 
   it("returns null for an unaddressable ref", () => {
-    expect(manifestCacheUrl("oci://ghcr.io/aws/telo-s3")).toBeNull();
+    expect(manifestCacheUrl("oci://ghcr.io/aws/telo-s3", "https://cache.test")).toBeNull();
   });
 });
 
 describe("ManifestCacheSource", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  const manifest = "kind: Telo.Library\nmetadata:\n  name: s3\n  version: 1.2.0\n";
 
   function stubFetch(text: string, ok = true, status = ok ? 200 : 404, statusText = ok ? "OK" : "Not Found") {
     const fetchMock = vi.fn(async () => ({
@@ -129,7 +130,7 @@ describe("ManifestCacheSource", () => {
   }
 
   it("claims every oci ref (unaddressable ones get read()'s actionable error), nothing else", () => {
-    const source = new ManifestCacheSource();
+    const source = new ManifestCacheSource(["http://cache.test"]);
     expect(source.supports("oci://ghcr.io/aws/telo-s3@1.2.0")).toBe(true);
     expect(source.supports("oci://ghcr.io/aws/telo-s3")).toBe(true);
     expect(source.supports("oci://ghcr.io/aws/telo-s3@sha256:deadbeef")).toBe(true);
@@ -139,7 +140,7 @@ describe("ManifestCacheSource", () => {
 
   it("reads from the deterministic cache key and returns the canonical oci source", async () => {
     const fetchMock = stubFetch(manifest);
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     const result = await source.read("oci://ghcr.io/aws/telo-s3@1.2.0");
     expect(fetchMock).toHaveBeenCalledWith("http://cache.test/oci/ghcr.io/aws/telo-s3/1.2.0/telo.yaml");
     expect(result.text).toBe(manifest);
@@ -148,7 +149,7 @@ describe("ManifestCacheSource", () => {
 
   it("verifies a pinned ref against the fetched bytes", async () => {
     stubFetch(manifest);
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     const hash = await sha256Base64Url(new TextEncoder().encode(manifest));
     const result = await source.read(`oci://ghcr.io/aws/telo-s3@1.2.0#sha256-${hash}`);
     expect(result.text).toBe(manifest);
@@ -156,7 +157,7 @@ describe("ManifestCacheSource", () => {
 
   it("throws IntegrityError when a pinned ref's bytes moved", async () => {
     stubFetch("kind: Telo.Library\nmetadata: { name: tampered }\n");
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     const hash = await sha256Base64Url(new TextEncoder().encode(manifest));
     const error = await source.read(`oci://ghcr.io/aws/telo-s3@1.2.0#sha256-${hash}`).catch((e) => e);
     expect(error).toBeInstanceOf(IntegrityError);
@@ -165,7 +166,7 @@ describe("ManifestCacheSource", () => {
 
   it("surfaces a fetch failure with the cache URL", async () => {
     stubFetch("", false);
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     await expect(source.read("oci://ghcr.io/aws/telo-s3@1.2.0")).rejects.toThrow(
       /404.*http:\/\/cache\.test\/oci\/ghcr\.io\/aws\/telo-s3\/1\.2\.0\/telo\.yaml/,
     );
@@ -176,7 +177,7 @@ describe("ManifestCacheSource", () => {
     [410, "Gone"],
   ] as const)("throws ManifestNotFoundError on %i, naming the fetched URL", async (status, statusText) => {
     stubFetch("", false, status, statusText);
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     const error = await source.read("oci://ghcr.io/aws/telo-s3@1.2.0").catch((e) => e);
     expect(error).toBeInstanceOf(ManifestNotFoundError);
     expect(error).toMatchObject({
@@ -190,7 +191,7 @@ describe("ManifestCacheSource", () => {
 
   it("keeps any other non-OK status a plain Error", async () => {
     stubFetch("", false, 500, "Internal Server Error");
-    const source = new ManifestCacheSource("http://cache.test");
+    const source = new ManifestCacheSource(["http://cache.test"]);
     const error = await source.read("oci://ghcr.io/aws/telo-s3@1.2.0").catch((e) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(ManifestNotFoundError);
@@ -198,12 +199,12 @@ describe("ManifestCacheSource", () => {
   });
 
   it("rejects an unaddressable ref with an actionable message", async () => {
-    const source = new ManifestCacheSource();
+    const source = new ManifestCacheSource(["http://cache.test"]);
     await expect(source.read("oci://ghcr.io/aws/telo-s3")).rejects.toThrow(/explicit version tag/);
   });
 
   it("resolves relative sibling imports against the repo path", () => {
-    const source = new ManifestCacheSource();
+    const source = new ManifestCacheSource(["http://cache.test"]);
     expect(source.resolveRelative("oci://ghcr.io/aws/my-app@1.0.0", "../lib")).toBe("oci://ghcr.io/aws/lib");
     expect(
       source.resolveRelative("oci://ghcr.io/aws/my-app@1.0.0", "oci://ghcr.io/telorun/console@0.9.0"),
@@ -274,5 +275,74 @@ describe("urlManifestCacheCoords", () => {
     expect(
       manifestCacheKey(urlManifestCacheCoords("https://example.com/a/../b/telo.yaml", "1.0.0")!),
     ).toBe("url/example.com/b/1.0.0/telo.yaml");
+  });
+});
+
+describe("ManifestCacheSource over several caches", () => {
+  const ref = "oci://ghcr.io/aws/telo-s3@1.2.0";
+  const key = "oci/ghcr.io/aws/telo-s3/1.2.0/telo.yaml";
+  // One server, one cache per first path segment: `hit`, or the status it answers.
+  let server: http.Server;
+  let origin: string;
+  let asked: string[];
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const cache = req.url!.split("/")[1];
+      asked.push(cache);
+      if (cache === "hit") res.writeHead(200).end(manifest);
+      else res.writeHead(Number(cache)).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  beforeEach(() => {
+    asked = [];
+  });
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  const caches = (...names: string[]) => new ManifestCacheSource(names.map((name) => `${origin}/${name}`));
+
+  it("throws without a base", () => {
+    expect(() => new ManifestCacheSource([])).toThrow("a manifest cache source needs at least one base");
+  });
+
+  it.each(["404", "410"])("asks the next cache, in order, after a %s, and stops at the first hit", async (status) => {
+    expect((await caches(status, "hit", "503").read(ref)).text).toBe(manifest);
+    expect(asked).toEqual([status, "hit"]);
+  });
+
+  it("reports every cache's status when all answer not found", async () => {
+    const error = await caches("404", "410").read(ref).catch((e) => e);
+    expect(error).toBeInstanceOf(ManifestNotFoundError);
+    expect(error).toMatchObject({
+      url: `${origin}/404/${key}`,
+      status: 404,
+      attempts: [
+        { url: `${origin}/404/${key}`, status: 404 },
+        { url: `${origin}/410/${key}`, status: 410 },
+      ],
+    });
+  });
+
+  it("does not fall through on a 5xx", async () => {
+    await expect(caches("503", "hit").read(ref)).rejects.toThrow(/503/);
+    expect(asked).toEqual(["503"]);
+  });
+
+  it("does not fall through on a transport failure", async () => {
+    const closed = http.createServer();
+    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+    const { port } = closed.address() as AddressInfo;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const source = new ManifestCacheSource([`http://127.0.0.1:${port}`, `${origin}/hit`]);
+    await expect(source.read(ref)).rejects.not.toBeInstanceOf(ManifestNotFoundError);
+    expect(asked).toEqual([]);
+  });
+
+  it("does not fall through on an integrity mismatch", async () => {
+    const hash = await sha256Base64Url(new TextEncoder().encode("other"));
+    await expect(caches("hit", "404").read(`${ref}#sha256-${hash}`)).rejects.toBeInstanceOf(IntegrityError);
+    expect(asked).toEqual(["hit"]);
   });
 });

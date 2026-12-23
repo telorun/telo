@@ -29,17 +29,29 @@ export class IntegrityError extends Error {
   }
 }
 
+/** One origin's not-found answer. */
+export interface ManifestNotFoundAttempt {
+  url: string;
+  status: 404 | 410;
+}
+
 /** The origin answered that the manifest does not exist (404 / 410) — a
  *  distinct type so a caller can tell "not published there" from a transport
- *  failure without reading the message. */
+ *  failure without reading the message. `url` and `status` are the first
+ *  origin's answer; `attempts` lists every origin asked, in order (one for a
+ *  single origin). */
 export class ManifestNotFoundError extends Error {
+  readonly attempts: readonly ManifestNotFoundAttempt[];
+
   constructor(
     message: string,
     readonly url: string,
     readonly status: 404 | 410,
+    attempts?: readonly ManifestNotFoundAttempt[],
   ) {
     super(message);
     this.name = "ManifestNotFoundError";
+    this.attempts = attempts ?? [{ url, status }];
   }
 }
 

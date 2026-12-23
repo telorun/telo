@@ -79,6 +79,7 @@
       }
     },
     "seedRefs": { "type": "array", "items": { "type": "string" } },
+    "manifestCaches": { "type": "array", "items": { "type": "string", "pattern": "^https?://" } },
     "tracking": {
       "type": "object",
       "additionalProperties": false,

@@ -1,0 +1,104 @@
+kind: Telo.Application
+metadata:
+  name: HubManifestCachesTest
+  version: 1.0.0
+  description: |
+    The hub's `MANIFEST_CACHES` setting. A hub booted with it unset announces
+    an empty list at `/.well-known/telo-hub`, and an entry that is not an
+    absolute http(s) URL (`storage:9000`, `ftp://acme.dev`) stops the boot with
+    ERR_MANIFEST_VALIDATION_FAILED naming `manifestCaches`. The announced list
+    with entries is pinned by `tests/e2e/discovery-routes.yaml`, which runs
+    against the live stack.
+
+    Boots the hub itself, in a database (`hub_manifest_caches`) and a bucket of
+    its own. NEEDS A LIVE POSTGRES (DB_HOST, DB_PORT, DB_USER, DB_PASSWORD,
+    DB_NAME) and an S3 storage (STORAGE_HOST, STORAGE_PORT), which
+    `pnpm run test:e2e:hub` supplies from its own stack, and `bun` on the PATH.
+    Run only by the hub's own suite through that command.
+imports:
+  Shell: ../../../../modules/shell
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  Assert: ../../../../modules/assert
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+  storageHost: { env: STORAGE_HOST, type: string, default: localhost }
+  storagePort: { env: STORAGE_PORT, type: integer, default: 9000 }
+targets:
+  - !ref test
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+env:
+  DB_CONNECTION: !interpolate "postgres://${{ variables.dbUser }}:${{ variables.dbPassword }}@${{ variables.dbHost }}:${{ variables.dbPort }}/hub_manifest_caches"
+  MANIFEST_BUCKET_NAME: telo-manifest-caches-test
+  MANIFEST_BUCKET_ENDPOINT: !interpolate "http://${{ variables.storageHost }}:${{ variables.storagePort }}"
+  MANIFEST_BUCKET_FORCE_PATH_STYLE: "true"
+  MANIFEST_BUCKET_ACCESS_KEY_ID: telo-registry-access
+  MANIFEST_BUCKET_SECRET_ACCESS_KEY: telo-registry-secret
+  EMBEDDER_BASE_URL: http://127.0.0.1:1/v1
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: dropDatabase
+    inputs: { sql: DROP DATABASE IF EXISTS hub_manifest_caches WITH (FORCE) }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: createDatabase
+    inputs: { sql: CREATE DATABASE hub_manifest_caches }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: unset
+    inputs:
+      args: [node, apps/hub/tests/integration/__fixtures__/serve-hub.mjs]
+      env: { MANIFEST_CACHES: null }
+      timeoutMs: 240000
+    invoke: { kind: Shell.Command, host: !ref localShell }
+  - name: noScheme
+    inputs:
+      args: [bun, cli/nodejs/bin/telo.ts, run, apps/hub/telo.yaml]
+      env: { MANIFEST_CACHES: '["storage:9000"]' }
+      timeoutMs: 120000
+    invoke: { kind: Shell.Command, host: !ref localShell }
+  - name: otherScheme
+    inputs:
+      args: [bun, cli/nodejs/bin/telo.ts, run, apps/hub/telo.yaml]
+      env: { MANIFEST_CACHES: '["ftp://acme.dev"]' }
+      timeoutMs: 120000
+    invoke: { kind: Shell.Command, host: !ref localShell }
+  - name: assert
+    inputs:
+      actual:
+        unset: !cel "steps.unset.result.exitCode == 0 ? parseJson(steps.unset.result.stdout) : steps.unset.result.stderr"
+        noScheme:
+          exitCode: !cel "steps.noScheme.result.exitCode"
+          code: !cel "steps.noScheme.result.stderr.contains('ERR_MANIFEST_VALIDATION_FAILED')"
+          names: !cel "steps.noScheme.result.stderr.contains('manifestCaches: /0 must match pattern \"^https?://\"')"
+        otherScheme:
+          exitCode: !cel "steps.otherScheme.result.exitCode"
+          code: !cel "steps.otherScheme.result.stderr.contains('ERR_MANIFEST_VALIDATION_FAILED')"
+          names: !cel "steps.otherScheme.result.stderr.contains('manifestCaches: /0 must match pattern \"^https?://\"')"
+      expected:
+        unset:
+          status: 200
+          headers: { access-control-allow-origin: "*", cache-control: "public, max-age=300" }
+          body: { manifestCaches: [] }
+        noScheme: { exitCode: 1, code: true, names: true }
+        otherScheme: { exitCode: 1, code: true, names: true }
+    invoke: { kind: Assert.Equals }

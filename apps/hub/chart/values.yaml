@@ -89,6 +89,12 @@ embedder:
 # through `POST /register`.
 seedRefs: []
 
+# Base URLs of the manifest caches the hub announces at
+# `/.well-known/telo-hub`, in the order a browser editor tries them
+# (`https://manifests.acme.dev`). Each must be reachable from users' browsers,
+# over https when the editor is served over https. Empty announces none.
+manifestCaches: []
+
 # When tracked refs are re-read from their origins. `cron` is five fields, in
 # UTC; empty is the hub's default, every hour.
 tracking:
