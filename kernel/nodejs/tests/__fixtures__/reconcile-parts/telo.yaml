@@ -1,0 +1,103 @@
+# A served application's kinds, each recording in `globalThis.__acme` what it
+# did, for the `reconcile-*.test.ts` driving `reconciled-app.ts`: `+label` as a
+# resource initializes, `-label` as it unwinds, `run label` as it starts.
+kind: Telo.Library
+metadata: { name: AcmeKinds }
+exports: { kinds: [Server, Router, Greeter, Store, Beacon, Chore] }
+---
+kind: Telo.Definition
+metadata: { name: Server }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Server]
+schema:
+  type: object
+  additionalProperties: false
+  required: [port, router]
+  properties:
+    port: { type: integer, x-telo-eval: compile }
+    router: { x-telo-ref: { kind: Self.Router, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Router]
+schema:
+  type: object
+  additionalProperties: false
+  required: [routes]
+  properties:
+    label: { type: string }
+    routes:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [path, handler]
+        properties:
+          path: { type: string }
+          handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+          reply:
+            x-telo-eval: runtime
+            x-telo-context:
+              type: object
+              additionalProperties: false
+              properties:
+                result: { x-telo-context-ref-from: handler/outputType, x-telo-context-eval: runtime }
+---
+# Answers its text. `waits` holds a dispatch at that gate and `startsAt` its
+# initialization; `reads` is a member of `next` it reads at each dispatch, and
+# `direct` has it call `next` itself rather than through its context. `asks` is a
+# declaration each dispatch is handed, by a resource of a context it opens where
+# `opens` is set: one of its own, one within that, or one of its module's;
+# `keeps` is one it is handed itself once that context is gone.
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Greeter]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties:
+    text: { type: string, x-telo-eval: compile }
+    waits: { type: string }
+    startsAt: { type: string }
+    fails: { type: boolean, x-telo-eval: compile }
+    streams: { type: boolean }
+    reports: { type: boolean }
+    reads: { type: string }
+    next: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    direct: { type: boolean }
+    asks: { type: string }
+    keeps: { type: string }
+    opens: { enum: [own, nested, module] }
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+status: { type: object, properties: { text: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [file]
+  properties: { file: { type: string }, startsAt: { type: string }, fails: { type: boolean } }
+---
+# Holds the application open while it runs, listening on `port` where it has one.
+kind: Telo.Definition
+metadata: { name: Beacon }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Beacon]
+schema:
+  type: object
+  additionalProperties: false
+  required: [label]
+  properties: { label: { type: string }, port: { type: integer } }
+---
+# One run, undone as the resource unwinds.
+kind: Telo.Definition
+metadata: { name: Chore }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Chore]
+schema: { type: object, additionalProperties: false, required: [label], properties: { label: { type: string } } }

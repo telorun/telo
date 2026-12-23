@@ -6,7 +6,7 @@ What the built-in roles mean, frozen as data: every runtime that reads a kind's 
 
 `vectors.json` is one object, `{ "roster": [ … ], "rows": [ … ], "slots": [ … ], "missing": [ … ], "dispatch": [ … ] }`.
 
-Each `roster` entry is `{ name, entryPoint, observedState, dispatchTargets }`, one per role in entry-file order: the role's `Telo.<Name>`, the method the kernel dispatches it through — `invoke`, `run`, `start`, `provide`, `call`, `write`, `mount` or `none` (never entered) — when a resource of it reports observed state — `dispatch`, `init` or `none` — and the template body keys its kinds may write, each mapped to the roster kinds its target may be (`{}` when they write none). A roster reader lists exactly these roles with exactly these values; `Telo.Executable` is a constraint, not a role, and is absent.
+Each `roster` entry is `{ name, entryPoint, observedState, acquiresAtInit, dispatchTargets }`, one per role in entry-file order: the role's `Telo.<Name>`, the method the kernel dispatches it through — `invoke`, `run`, `start`, `provide`, `call`, `write`, `mount` or `none` (never entered) — when a resource of it reports observed state — `dispatch`, `init` or `none` — whether a resource of it may acquire what only one instance can hold in `init()`, and the template body keys its kinds may write, each mapped to the roster kinds its target may be (`{}` when they write none). A roster reader lists exactly these roles with exactly these values; `Telo.Executable` is a constraint, not a role, and is absent.
 
 Each row judges the `extends:` value of a `Telo.Definition` / `Telo.Abstract` a module declares:
 

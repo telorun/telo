@@ -203,7 +203,8 @@ Two more rules matter in practice. A **case map** resolves per instance, so a
 requirement travels straight through it. A **set** like `[call, detached]` says
 several relations hold at once — the controller really does detach on some
 dispatch — so the requirement is violated on that path and it **errors**;
-propagation, separately, needs *every* member to be `call`. And nothing encloses
+propagation, separately, needs *every* member that dispatches to be `call`
+(`dependency` beside it says nothing about when the target runs). And nothing encloses
 an Application's `targets:`, so an open requirement arriving at boot errors
 there.
 

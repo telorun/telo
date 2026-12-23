@@ -1,11 +1,11 @@
 import type { ManifestSource } from "@telorun/analyzer";
 import {
+  RuntimeError,
   Stream,
   type ResolvedPort,
   type RuntimeCheckOptions,
   type RuntimeCheckResult,
   type RuntimeFailure,
-  type RuntimeRun,
   type RuntimeRunOptions,
 } from "@telorun/sdk";
 import { PassThrough, Writable } from "stream";
@@ -14,6 +14,8 @@ import {
   childRefusalContext,
   serveChildRun,
   unbuiltChildRun,
+  type ChildPort,
+  type ChildRun,
   type ChildRunCaller,
   type ChildRunOutcome,
   type ChildRuntime,
@@ -21,6 +23,14 @@ import {
 import { childEnvironment } from "./durable-directories.js";
 import type { Kernel, KernelOptions } from "./kernel.js";
 import type { KernelClock } from "./kernel-clock.js";
+import {
+  APPLY_RECONCILE,
+  DISCARD_RECONCILE,
+  PREPARE_RECONCILE,
+  ReconcileExchange,
+  type ReconcileMessage,
+} from "./reconcile-exchange.js";
+import { ReconciledChild } from "./reconciled-child.js";
 import { checkManifest } from "./runtime-check.js";
 
 /**
@@ -120,6 +130,35 @@ function inheritedClock(clock: KernelClock): Pick<KernelOptions, "clock" | "cloc
   return clock.served ? { clock: clock.served } : { clockOffsetMs: clock.offsetMs };
 }
 
+/** What the asking kernel asks of a child in its own process: the runtime link's
+ *  exchange, held to the same order, called instead of sent. */
+function inProcessPort(child: Kernel | undefined, exitCode: Promise<number>): ChildPort {
+  const reconciled = child && new ReconciledChild(child);
+  const exchange = new ReconcileExchange();
+  const ended = exitCode.then(
+    () => undefined,
+    () => undefined,
+  );
+  const ask = async <T>(type: ReconcileMessage, answer: (reconciled: ReconciledChild) => Promise<T>): Promise<T | undefined> => {
+    if (!reconciled) return undefined;
+    const refusal = exchange.ask(type);
+    if (refusal) throw new RuntimeError("ERR_CONTROLLER_PROTOCOL_VIOLATION", `${refusal}.`);
+    let answered: T | undefined;
+    try {
+      answered = await Promise.race([answer(reconciled), ended]);
+      return answered;
+    } finally {
+      exchange.answered(type, answered);
+    }
+  };
+  return {
+    prepareReconcile: () => ask(PREPARE_RECONCILE, (each) => each.prepare()),
+    applyReconcile: () => ask(APPLY_RECONCILE, (each) => each.apply()),
+    discardReconcile: () => ask(DISCARD_RECONCILE, (each) => each.discard()),
+    moveWatchGeneration: (generation) => child?.adoptWatchGeneration(generation),
+  };
+}
+
 /**
  * `isolation: none` (`kernel/specs/runtime-seam.md`): a child is a second
  * `Kernel` in the asking kernel's process, sharing its thread, and a check runs
@@ -132,7 +171,7 @@ export class InProcessRuntime implements ChildRuntime {
     source: string,
     options: RuntimeRunOptions | undefined,
     caller: ChildRunCaller,
-  ): Promise<RuntimeRun> {
+  ): Promise<ChildRun> {
     // `kernel.ts` imports this file, so a top-level import of `Kernel` here would close the cycle.
     const { Kernel: ChildKernel } = await import("./kernel.js");
     const parent = this.kernel;
@@ -157,7 +196,7 @@ export class InProcessRuntime implements ChildRuntime {
         ...(parent.hostListeners ? { listeners: parent.hostListeners } : {}),
         inheritedListeners: parent.listenersForChild,
         ...inheritedClock(parent.clock),
-        // The child is replaced exactly when the parent is, so it is the same generation.
+        // One application tree serves one generation; each later one reaches the child as the tree moves.
         ...(parent.watchGeneration !== undefined
           ? { watchGeneration: parent.watchGeneration }
           : {}),
@@ -215,7 +254,7 @@ export class InProcessRuntime implements ChildRuntime {
       return cancelled;
     };
 
-    return {
+    const run = {
       // A child that fails to load, or finishes before it finishes starting, never emits `Kernel.Started`.
       started: Promise.race([started, exitCode.then(() => undefined)]),
       ports,
@@ -226,6 +265,7 @@ export class InProcessRuntime implements ChildRuntime {
       failure: exitCode.then(() => failure),
       cancel,
     };
+    return { run, port: inProcessPort(child, exitCode) };
   }
 
   check(source: string, options: RuntimeCheckOptions | undefined): Promise<RuntimeCheckResult> {

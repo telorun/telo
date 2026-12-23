@@ -1,0 +1,55 @@
+# The kinds of an application whose edges `early-bound-edges.test.ts` compares
+# across an edit; each test appends the resources it needs.
+kind: Telo.Application
+metadata: { name: EarlyBound }
+---
+kind: Telo.Definition
+metadata: { name: Handler }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Handler]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { note: { type: string }, inputType: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    reads: { type: string }
+    named: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Rule }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    title: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Label]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { text: { type: string }, peer: { x-telo-ref: { kind: Self.Label, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+extends: Telo.Callable
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Read]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Label, use: dependency } } }
+params: []
+returns: { schema: { type: "null" } }

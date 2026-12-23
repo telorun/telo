@@ -3,9 +3,9 @@
  * schema-from sites of one resource's data, the positions above them and the
  * shape classes a varying walk reads. Browser-safe: no Node built-ins.
  */
-import { appendConcreteKey, joinConcretePath } from "@telorun/sdk";
+import { appendConcreteKey, getRefIdentity, joinConcretePath } from "@telorun/sdk";
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
-import { isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
+import { isDispatchOnlySlot, isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
 import type { StepSlot } from "./step-slot.js";
 import { isShallowMember } from "./shallow-member.js";
 import { ITEMS, MAP_VALUES, atReachRoot, classedExpansionsAt, declare, enclosingDeclarations, entryAlternatives, entryDeclarations, expansionsAt, holdsItems, locationIn, patternKey, patternText, reachOfSchema, refSlotOfEntry, sameSegment, samePattern, shapeLookupIn, stopEnclosing, unionMember, type Enclosing, type Pattern, type PatternSegment, type SchemaFromResolver, type SchemaReach, type ShapeResolver, type VaryingShapes } from "./reference-reach.js";
@@ -249,6 +249,15 @@ export interface ReachSchemaFrom {
  */
 export function isDeclarationReadSite(site: ReachSite): boolean {
   return site.refs.length > 0 && site.refs.every(({ slot }) => isSchemaOnlySlot(slot));
+}
+
+/**
+ * True when every slot at a concrete site only dispatches: the holder is handed
+ * the resource's identity and entry points, resolved at each dispatch, never
+ * the instance.
+ */
+export function isDispatchOnlySite(site: ReachSite): boolean {
+  return site.refs.length > 0 && site.refs.every(({ slot }) => isDispatchOnlySlot(slot));
 }
 
 /** One reference entry standing for every slot at a site: kinds unioned in
@@ -817,7 +826,8 @@ interface Site {
 /** The values at `rel` below `start`, where `rel` is relative to the pattern
  *  `prefix`. A `{}` segment skips the keys the reach records as declared for
  *  that pattern; each `[]` iterates one array level; any other segment is one
- *  property name, read as written. Paths are relative to `start`. */
+ *  property name, read as written. A live resource a slot holds is no part of
+ *  the declaration, so nothing is read below it. Paths are relative to `start`. */
 function resolveSites(start: Site, rel: Pattern, prefix: Pattern, reach: SchemaReach): Site[] {
   let sites: Site[] = [{ ...start, path: "", keys: [] }];
   const field: PatternSegment[] = [...prefix];
@@ -826,7 +836,7 @@ function resolveSites(start: Site, rel: Pattern, prefix: Pattern, reach: SchemaR
     const next: Site[] = [];
     if (typeof segment === "string") {
       for (const site of sites) {
-        if (!site.value || typeof site.value !== "object") continue;
+        if (!site.value || typeof site.value !== "object" || getRefIdentity(site.value)) continue;
         const entry = (site.value as Record<string, unknown>)[segment];
         if (entry == null) continue;
         next.push({

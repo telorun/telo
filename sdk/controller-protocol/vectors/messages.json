@@ -1959,6 +1959,13 @@
       }
     },
     {
+      "message": "Watch.GenerationChanged",
+      "part": "request",
+      "body": {
+        "generation": "g2"
+      }
+    },
+    {
       "message": "Zone.Attributes",
       "part": "request",
       "body": {
@@ -2297,6 +2304,99 @@
       "message": "Listener.Release",
       "part": "response",
       "body": {}
+    },
+    {
+      "message": "Runtime.ApplyReconcile",
+      "part": "request",
+      "body": {
+        "instance": "Acme.Runner 'web'",
+        "run": "run1"
+      }
+    },
+    {
+      "message": "Runtime.ApplyReconcile",
+      "part": "response",
+      "body": {
+        "reinitialized": [
+          "Telo.Value/greet",
+          "Telo.Value/inner/farewell"
+        ],
+        "removed": [
+          "Acme.Router/api"
+        ]
+      }
+    },
+    {
+      "message": "Runtime.ApplyReconcile",
+      "part": "response",
+      "body": {
+        "reinitialized": [],
+        "removed": []
+      }
+    },
+    {
+      "message": "Runtime.ApplyReconcile",
+      "part": "response",
+      "body": {
+        "failure": {
+          "code": "ERR_RECONCILE_FAILED",
+          "message": "reconciliation failed after replacing Acme.Store/db"
+        }
+      }
+    },
+    {
+      "message": "Runtime.DiscardReconcile",
+      "part": "request",
+      "body": {
+        "instance": "Acme.Runner 'web'",
+        "run": "run1"
+      }
+    },
+    {
+      "message": "Runtime.DiscardReconcile",
+      "part": "response",
+      "body": {}
+    },
+    {
+      "message": "Runtime.PrepareReconcile",
+      "part": "request",
+      "body": {
+        "instance": "Acme.Runner 'web'",
+        "run": "run1"
+      }
+    },
+    {
+      "message": "Runtime.PrepareReconcile",
+      "part": "response",
+      "body": {}
+    },
+    {
+      "message": "Runtime.PrepareReconcile",
+      "part": "response",
+      "body": {
+        "restartRequired": "the application document changed"
+      }
+    },
+    {
+      "message": "Runtime.PrepareReconcile",
+      "part": "response",
+      "body": {
+        "failure": {
+          "code": "ERR_MANIFEST_VALIDATION_FAILED",
+          "message": "Manifest validation failed",
+          "diagnostics": [
+            {
+              "code": "SCHEMA_VIOLATION",
+              "message": "Telo.Value/greet: / must NOT have additional properties ('vaule' is not allowed)",
+              "location": {
+                "source": "file:///work/acme/web/telo.yaml",
+                "line": 5,
+                "column": 1
+              }
+            }
+          ]
+        }
+      }
     }
   ],
   "invalid": [
@@ -3040,6 +3140,47 @@
         "peer": "127.0.0.1:40000"
       },
       "pointer": "/byteLength"
+    },
+    {
+      "name": "a prepared reconcile answering a refusal and a restart at once",
+      "message": "Runtime.PrepareReconcile",
+      "part": "response",
+      "body": {
+        "restartRequired": "the application document changed",
+        "failure": {
+          "message": "no"
+        }
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a prepared reconcile whose failure carries no message",
+      "message": "Runtime.PrepareReconcile",
+      "part": "response",
+      "body": {
+        "failure": {
+          "code": "ERR_MANIFEST_VALIDATION_FAILED"
+        }
+      },
+      "pointer": "/failure"
+    },
+    {
+      "name": "a discarded reconcile naming no run",
+      "message": "Runtime.DiscardReconcile",
+      "part": "request",
+      "body": {
+        "instance": "Acme.Runner 'web'"
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a watch generation that is empty",
+      "message": "Watch.GenerationChanged",
+      "part": "request",
+      "body": {
+        "generation": ""
+      },
+      "pointer": "/generation"
     }
   ]
 }

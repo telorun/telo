@@ -1,0 +1,30 @@
+# Imported twice, the alias that comes later by name first: each instance
+# registers nothing the other did, and answers of its own.
+kind: Telo.Library
+metadata: { name: Duets }
+imports: { Acme: ../acme, Stage: ../stage }
+variables: { word: { type: string } }
+resources: { store: { kind: Acme.Store } }
+exports: { kinds: [Speaks], resources: [sings] }
+---
+kind: Telo.Function
+metadata: { name: tuned }
+params: [{ name: word, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel "word + '~'"
+---
+kind: Telo.Definition
+metadata: { name: Speaks }
+extends: Acme.Greeter
+schema: { type: object, additionalProperties: false, properties: { word: { type: string } } }
+base: { text: !cel "Self.tuned(self.word) + variables.word", next: !ref Stage.echoes }
+---
+kind: Self.Speaks
+metadata: { name: partner }
+word: partner
+---
+kind: Acme.Greeter
+metadata: { name: sings }
+text: !cel "Self.tuned('sings')"
+next: !ref partner
+store: !ref store

@@ -61,7 +61,9 @@ export function resolveLocationParts(
   // 1-based for display; the analyzer's own range is 0-based.
   // A module shipped inside another's artifact is named by its parent as
   // written, never by the digest identity it was loaded under.
-  const source = located.file ?? fallbackSource;
+  // A file outside the graph — a child application's — is named by the diagnostic itself.
+  const written = (d.data as { filePath?: unknown } | undefined)?.filePath;
+  const source = located.file ?? (typeof written === "string" ? written : fallbackSource);
   const described = describeModuleSource(graph, source);
   return {
     file: described !== source ? described : displaySourcePath(source),
@@ -239,8 +241,10 @@ export function formatDiagnostics(
           printDetails(`${indent}${NAME_COLUMN}  `);
         } else {
           // Non-resource diagnostic (e.g. loader/parse failure) — keep the file
-          // path since it is the only location cue we have.
-          out.errLine(`${indent}${displayPath}  ${severityLabel}  ${d.message}${code}`);
+          // path since it is the only location cue we have. A nested entry is
+          // some other context's, and the entry path is not where it failed.
+          const place = indent === "" ? `${displayPath}  ` : "  ";
+          out.errLine(`${indent}${place}${severityLabel}  ${d.message}${code}`);
           printDetails(`${indent}  `);
         }
       }

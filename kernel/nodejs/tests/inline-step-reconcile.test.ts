@@ -57,9 +57,8 @@ describe("an inline step target is a declaration of its own", () => {
     const outcome = await kernel.reconcile();
 
     expect(outcome.restartRequired).toBeUndefined();
-    // The sequence holds a reference to its target now, so it is rebuilt with it,
-    // dependency first.
-    expect(outcome.reinitialized).toEqual([TARGET, "seq"]);
+    // The sequence only dispatches its target, so it stands while that is replaced.
+    expect(outcome.reinitialized).toEqual(["Telo.Value/seq.steps[0].invoke"]);
     const root = (kernel as unknown as { rootContext: any }).rootContext;
     expect(root.resourceInstances.get(TARGET)?.resource.value).toBe(2);
     await kernel.teardown();

@@ -24,3 +24,12 @@ impl EchoInstance {
         Ok(input)
     }
 }
+
+/// A controller answering the watch generation its `create` read off the context.
+#[napi(namespace = "seer", js_name = "create")]
+pub fn seer_create(env: Env, _resource: JsObject, ctx: JsObject) -> Result<JsObject> {
+    let seen: Option<String> = ctx.get("watchGeneration")?;
+    let mut seer = env.create_object()?;
+    seer.set_named_property("invoke", env.create_function_from_closure("invoke", move |_| Ok(seen.clone()))?)?;
+    Ok(seer)
+}

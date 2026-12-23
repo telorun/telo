@@ -14,7 +14,7 @@
  */
 import { isUntrustedJudgement } from "./judged-declaration.js";
 import { chainReadsTimeVarying, createdPerScopeRun } from "./clock-root.js";
-import { rootMemberReads, type CelEnvironment, type CelType, type RootMemberRead, type SchemaDependency } from "@telorun/cel";
+import { rootMemberReads, rootReferences, type CelEnvironment, type CelNode, type CelType, type RootMemberRead, type SchemaDependency } from "@telorun/cel";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { OBSERVED_STATE_KEY } from "@telorun/sdk";
 import {
@@ -59,11 +59,12 @@ import { isTypeLevelName } from "./identifier-name.js";
 import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import { isSelfForward } from "./template-self-forward.js";
 import { pathInBody, templateBodyEntries } from "./template-body.js";
-import type { KernelGlobalsIndex } from "./kernel-globals.js";
+import { KERNEL_GLOBAL_NAMES, type KernelGlobalsIndex } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import type { FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
+import { isRecordingReads, recordRead } from "./read-ledger.js";
 import type { CelSiteEvent } from "./manifest-visitor.js";
 import type { TemplateBodyResources } from "./template-body-resources.js";
 import { isObservedMappingPath } from "./observed-state-mapping.js";
@@ -146,6 +147,8 @@ export type ManifestListFields<T> = {
 /** The judge's input holds no manifest list: adding one fails compilation here. */
 const holdsNoManifestList: [ManifestListFields<CelJudgeWorld>] extends [never] ? true : false = true;
 void holdsNoManifestList;
+
+const KERNEL_GLOBALS: ReadonlySet<string> = new Set(KERNEL_GLOBAL_NAMES);
 
 /** The fields of a kind document holding values rather than declaring them. */
 const TEMPLATE_VALUE_FIELDS: ReadonlySet<string> = new Set([
@@ -312,6 +315,44 @@ export class CelJudge {
     if (!TEMPLATE_VALUE_FIELDS.has(field)) return false;
     const mode = this.world.bodyEvalModeAt(m, path);
     return mode !== null || !this.world.bodyHandsOn(m, path);
+  }
+
+  /**
+   * Record what the site being judged reads of other declarations: the bindings
+   * its expressions name as they are typed there — whatever derived each — and
+   * what every `resources.<name>` it reads publishes. The module's own inputs
+   * and identity are its document's.
+   */
+  private recordSiteReads(
+    m: ResourceManifest,
+    path: string,
+    trees: readonly CelNode[],
+    context: Record<string, any> | null,
+    atCreation: boolean,
+  ): void {
+    const bindings = (context?.properties ?? {}) as Record<string, Record<string, any> | undefined>;
+    const typed: Record<string, unknown> = {};
+    for (const root of new Set(trees.flatMap(rootReferences))) {
+      if (!KERNEL_GLOBALS.has(root) && bindings[root] !== undefined) typed[root] = bindings[root];
+    }
+    if (Object.keys(typed).length > 0) recordRead(undefined, "scope", typed);
+    for (const [root, name, member] of trees.flatMap(extractAccessChains)) {
+      if (root !== "resources") continue;
+      const readings = bindings.resources;
+      if (name === undefined) {
+        recordRead(undefined, "reading", readings, atCreation);
+        continue;
+      }
+      const reading = readings?.properties?.[name];
+      const { observedIds } = this.world;
+      const exported =
+        member === undefined
+          ? [...observedIds].flatMap(([key, id]) => (key.startsWith(`${name}.`) ? [id] : []))
+          : (observedIds.get(`${name}.${member}`) ?? []);
+      for (const id of [exported].flat()) recordRead(id, "reading", reading, atCreation);
+      const published = this.world.celScope.publishedAs(m, path, name);
+      if (published) recordRead(published, "reading", reading, atCreation);
+    }
   }
 
   /** What a judged occurrence was typed as. */
@@ -587,6 +628,7 @@ export class CelJudge {
         moduleCallType,
         moduleCallResult,
         moduleCallFlags,
+        moduleFunction,
         chainSchema,
         withheldBindings,
         assumptions,
@@ -630,6 +672,13 @@ export class CelJudge {
         ...(w.onSchemaDependencies ? { schemaDependencies: true } : {}),
       });
       if (w.onSchemaDependencies) w.onSchemaDependencies(result.schemaDependencies ?? []);
+      if (isRecordingReads()) {
+        this.recordSiteReads(m, path, trees, effectiveContext, (siteMode ?? bodyMode) === "compile" || (isKindDocument(m) && /^base\b/.test(path)) || isModuleKind(m.kind as string));
+        for (const call of result.calls) {
+          const callee = call.moduleCall ? moduleFunction(call.name) : undefined;
+          if (callee) recordRead(callee.manifest, "signature", { params: callee.params, returns: callee.returns });
+        }
+      }
 
       // A bare `self.<path>` in a template body is navigated, never evaluated:
       // it hands the value through as the instance holds it, so it has no CEL

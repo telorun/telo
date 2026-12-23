@@ -1,0 +1,96 @@
+# The kinds of `reconcile-children.test.ts`: a resource running another
+# application, and what stands in one. Each records what it does as a line of the
+# file `log` names, which a test reads whichever process wrote it.
+kind: Telo.Library
+metadata: { name: AcmeKinds }
+exports: { kinds: [Runner, Office, Server, Greeter, Store, Once, Latch] }
+---
+# Runs the application at `source`.
+kind: Telo.Definition
+metadata: { name: Runner }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Runner]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, log]
+  properties:
+    source: { type: string, x-telo-application-source: {} }
+    log: { type: string }
+    isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation" }
+    awaitStart: { type: boolean, default: true }
+---
+# A runner under a schema of its own, which names no source.
+kind: Telo.Definition
+metadata: { name: Office }
+extends: Self.Runner
+schema:
+  type: object
+  additionalProperties: false
+  required: [at, log, isolation]
+  properties: { at: { type: string }, log: { type: string }, isolation: { type: string } }
+base: { source: !cel "self.at", log: !cel "self.log", isolation: !cel "self.isolation" }
+---
+# Answers every request with what its handler says, the instance it is and the
+# watch generation it reads.
+kind: Telo.Definition
+metadata: { name: Server }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Server]
+schema:
+  type: object
+  additionalProperties: false
+  required: [port, handler]
+  properties:
+    port: { type: integer }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+# `opensAt` is a file its initialization waits for, once it recorded `?<text>`.
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Greeter]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, log]
+  properties:
+    text: { type: string }
+    log: { type: string }
+    opensAt: { type: string }
+    fails: { type: boolean }
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+---
+# `failsFirstAt` is a file the first application opening it leaves its name in,
+# and that application never opens it.
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, log]
+  properties: { name: { type: string }, log: { type: string }, failsFirstAt: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Once }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Once]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, log]
+  properties: { text: { type: string }, log: { type: string } }
+---
+# Keeps its application running until the file `until` is there. `starting` keeps
+# it from having started as well.
+kind: Telo.Definition
+metadata: { name: Latch }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Latch]
+schema:
+  type: object
+  additionalProperties: false
+  required: [until]
+  properties: { until: { type: string }, starting: { type: boolean } }

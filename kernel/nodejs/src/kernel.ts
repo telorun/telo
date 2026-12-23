@@ -1,9 +1,9 @@
 import { refuseSchemaExpressionAnnotations } from "./controllers/resource-definition/schema-expression-guard.js";
 import { registerDerivedShape } from "./derived-shapes.js";
-import { registryKindNames } from "./module-names.js";
 import { randomUUID } from "crypto";
 import { judgeCacheRoot } from "./cache-writability.js";
 import {
+  acquiresAtInitOf,
   AnalysisRegistry,
   authoredModuleMetadata,
   browserExportAnnotationProblems,
@@ -32,7 +32,6 @@ import {
   type ApplicationUsageRequirements,
   type InputRequirements,
   declarationSignature,
-  diffManifests,
   flattenForAnalyzer,
   registerLoadedGraph,
   claimModuleIdentities,
@@ -76,6 +75,8 @@ import {
   resolveNeedTable,
   resolveSignature,
   type NeedEnvironmentEntry,
+  type KindSpelling,
+  libraryGraph,
   type NeedTable,
   type NeedTableEntry,
   type NeedTypeShape,
@@ -87,7 +88,6 @@ import {
   type ValidationUnfinished,
   type AnalysisDiagnostic,
   type DefResolver,
-  type DiffEntry,
   type LoadedGraph,
   type LoadedModule,
   type ManifestSource,
@@ -97,6 +97,7 @@ import {
   type DeclarationRequests,
   type RegisteredGraph,
   type JudgedLoad,
+  type ManifestAnalysis,
   loadRefusal,
   undeclaredListenerPortsIn,
   isKindDocument,
@@ -171,7 +172,7 @@ import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
 import { observeProcess } from "./metrics/process-instruments.js";
 import { CoReferrerIndex } from "./co-referrer-index.js";
 import { refuseOutlivingCoReferrers, refuseScopedCoReferrers } from "./scoped-co-referrers.js";
-import { sharedLibraries } from "./controllers/module/shared-libraries.js";
+import { lingeringLibraries, releaseSharedLibraries, sharedLibraries, type SharedLibrary } from "./controllers/module/shared-libraries.js";
 import {
   ControllerContext,
   ControllerPolicy,
@@ -218,13 +219,15 @@ import type {
   TimeZoneCandidate,
   TraceCarrier,
   RuntimeIsolation,
-  RuntimeRun,
+  RuntimeFailure,
 } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { buildCelEnvironment } from "@telorun/templating";
 import {
   callerRecord,
+  type CallerRecord,
   mappedReferences,
+  mappedDeclarations,
   mappedTargets,
   plainJsonProblem,
   PreparedDeclarations,
@@ -235,9 +238,13 @@ import {
 } from "./prepared-declarations.js";
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
-import { ControllerRegistry } from "./controller-registry.js";
+import type { ControllerRegistry } from "./controller-registry.js";
+import type { RegisteredDefinitions } from "./controllers/resource-definition/registered-definitions.js";
+import { registeredKindOf } from "./controllers/resource-definition/resource-definition-controller.js";
+import { LoadedStates, type LoadedState } from "./loaded-state.js";
 import { EarlyControllerLoads } from "./early-controller-loads.js";
-import { loadBuiltinControllers } from "./builtin-controllers.js";
+import { BUILTIN_CONTROLLER_ENTRIES, loadBuiltinControllers } from "./builtin-controllers.js";
+import type { SlotHolder } from "./dispatch-handle.js";
 import { EventBus } from "./events.js";
 import { enableBigIntJson } from "./bigint-json.js";
 import { normalizeModuleInputs } from "./declared-module-inputs.js";
@@ -261,13 +268,20 @@ import { processOciMirrors } from "./transports/oci/oci-mirrors.js";
 import { attachListeners, heldHostSockets, type HostListeners } from "./host-listeners.js";
 import { HeldListenerTable, type HeldSocket, type InheritedListeners, type KernelListeners } from "./held-listeners.js";
 import type { ChildCommand } from "./child-process-run.js";
-import type { ChildRuntime } from "./child-runtime.js";
+import { ChildApplications, withChildNames, type AppliedChildren, type ChildHolder } from "./child-applications.js";
+import { runtimeFailureOf, writtenLocation, type ChildRun, type ChildRuntime } from "./child-runtime.js";
+import type { ReconcileGate } from "./reconciled-child.js";
+import { readApplicationFiles, type ApplicationFiles } from "./child-application-files.js";
+import { declaringModule, placedDiagnostics } from "./refusal-location.js";
 import { InProcessRuntime } from "./in-process-runtime.js";
 import { ProcessRuntime } from "./process-runtime.js";
 import type { ManifestChecker } from "./runtime-checkers.js";
 import { ASSIGNED_PORT_ADDRESS, assignPortSocket, type AssignedPortCarry } from "./assigned-ports.js";
 import { isPortInUse } from "./port-probe.js";
 import { undeclaredListenerRefusal } from "./undeclared-listeners.js";
+
+/** Why a dispatch through a handle of an instance a reconcile unwound is cancelled. */
+const WITHDRAWN = "its resource was unwound while the runtime reconciled";
 
 /** One resolved inbound port of the root Application, as a runner is told it. */
 export type ResolvedPort = SdkResolvedPort & { name: string };
@@ -280,7 +294,7 @@ import { formatSpanCounter } from "./logging/span-id.js";
 import { explicitRecordTraceIdentity } from "./logging/span-record-identity.js";
 import {
   graphFileSources,
-  modulesThatMoved,
+  resourceName,
   type ReconcileOutcome,
 } from "./reconcile.js";
 import { ambientInvokeContext, EvaluationContext } from "./evaluation-context.js";
@@ -297,6 +311,7 @@ import { bindFunction, functionContextOf } from "./function-binding.js";
 import { refuseNonShapeReferences } from "./refuse-non-shape-references.js";
 import { registerModuleInputShapes } from "./module-input-shapes.js";
 import { ResourceContextImpl } from "./resource-context.js";
+import { WatchGenerations } from "./watch-generation.js";
 import { mintResourceHandle } from "./resource-handle.js";
 import { bindEffectOwner, EffectScope, type RecoveryFailure } from "./effect-scope.js";
 import {
@@ -306,9 +321,27 @@ import {
 } from "./declaration-scope.js";
 import {
   declarationOfInstance,
+  outermostDeclarationOf,
   recordInstanceDeclaration,
   recordOutermostDeclaration,
 } from "./instance-declaration.js";
+import { repointHandles, withdrawHandles } from "./dispatch-handle.js";
+import { askingBuild, BesideBuild } from "./beside-build.js";
+import { lastTargetOf } from "./live-instance.js";
+import { placesReplaced, samePlan, type PlaceEdge, type ReplacementPlan } from "./replacement-parts.js";
+import { byPlace, holderOf, placeOfStart, starterStands, type Holder } from "./holder.js";
+import { OutgoingGeneration } from "./outgoing-generation.js";
+import { mayBeReplaced } from "./in-flight.js";
+import { Retirements } from "./retirements.js";
+import { declaredByModule, instancesOf, instancesUnder } from "./standing-instances.js";
+import { kindNode, placeKey, StandingModules } from "./standing-modules.js";
+import { declarationsOf, LibraryLoads, signaturesOf, type ModuleDeclarations } from "./library-loads.js";
+import { importedSource, loadChanges, type LoadChanges, type ReadLoad } from "./load-changes.js";
+import { ReplacementSearch, type SearchedLoad, type SearchHost, type Started } from "./reconcile-search.js";
+import { kindsWritten } from "./kind-reach.js";
+import { controllerResolver, type ControlledKind, type ControllerSources } from "./controllers/resource-definition/controller-resolution.js";
+import { buildLibraryExports, libraryInstanceOf } from "./controllers/module/library-instance.js";
+import type { LibraryHost } from "./controllers/module/library-scope.js";
 import { recordPayloadView, recordSensitivePaths, REDACTED } from "./instance-sensitive-paths.js";
 import { recordSpanAttributes } from "./instance-span-attributes.js";
 import {
@@ -325,6 +358,7 @@ import { failureDiagnostics, markWrittenDeclaration, writtenPositionOf } from ".
 import { parseRef, seedInvokeSource } from "./invoke-dispatch.js";
 import { stripCompiledValues } from "./schema-compiled-values.js";
 import { injectAtSite, resolveReference } from "./dependency-injection.js";
+import { holdForwarded, releaseForwarded } from "./forwarded-resources.js";
 import { declarationOnlyNames, recordDeclarationReads } from "./declaration-reads.js";
 import {
   BUILTIN_CATALOGS,
@@ -342,7 +376,7 @@ import {
 } from "./callable-data-views.js";
 import { NeedObservations, trackNeedObservations } from "./need-observation.js";
 import { observingPointers } from "./need-resolution.js";
-import { resolveIncludeSentinels, type IncludeCache } from "./resolve-include-sentinels.js";
+import { resolveIncludeSentinels } from "./resolve-include-sentinels.js";
 import { resolveNeedParameterPaths } from "./need-parameter-paths.js";
 import { refuseMismatchedHostPaths, refuseRelativeHostPaths } from "./host-paths.js";
 import { refuseMalformedFormats } from "./telo-format-results.js";
@@ -390,6 +424,9 @@ import {
   recordKindScope,
 } from "./controllers/resource-definition/declaring-context.js";
 import { forwardedValue, type WrittenScope } from "./reference-crossing.js";
+import { declarationIdOf, rootDeclarationId, runningIdOf } from "./running-declaration.js";
+import { NO_READS, RuntimeReads } from "./runtime-reads.js";
+import { earlyBoundEdges, type EarlyBoundEdges, type HeldLoad } from "./early-bound-edges.js";
 import { withListenerQuery } from "./resource-timing.js";
 import {
   computeAnalysisSignature,
@@ -412,7 +449,7 @@ import {
   type NativeFileModule,
 } from "./module-file-resolution.js";
 import * as path from "path";
-import { RemoteModuleFiles, remoteManifestUrl, remoteModuleScratchDirectory } from "./remote-module-files.js";
+import { type RemoteModuleFiles, remoteManifestUrl, remoteModuleScratchDirectory } from "./remote-module-files.js";
 import { contentDigest } from "./manifest-sources/origin-digests.js";
 import {
   moduleArtifactFor,
@@ -424,13 +461,12 @@ import {
   buildSiblingLibraries,
   type SiblingLibraryMap,
 } from "./controller-loaders/sibling-libraries.js";
-import { BundlePreparations } from "./controller-loaders/bundle-preparations.js";
+import type { BundlePreparations } from "./controller-loaders/bundle-preparations.js";
 import { defaultTransportRegistry } from "./transports/transport-registry.js";
 import {
   childInputRefusal,
   collectDeclaredEnvKeys,
   type ApplicationInputs,
-  type InputDemand,
   inputSupplier,
   precompileApplicationEnvSchemas,
   precompileDefinitionSchemas,
@@ -449,7 +485,7 @@ import {
   type DimensionInputs,
   type RunningConfiguration,
 } from "./running-configuration.js";
-import { policyFingerprint } from "./runtime-registry.js";
+import { normalizeRuntime, policyFingerprint } from "./runtime-registry.js";
 import { describeValue, SchemaValidationError, SchemaValidator } from "./schema-validator.js";
 import { declaredDisplayMessageOf, errorDataRefusal, errorDataValidatorOver } from "./declared-display-messages.js";
 import { loadRefusalError, staticDiagnosticToRuntime } from "./static-analysis-diagnostics.js";
@@ -482,6 +518,15 @@ function assignedPortsRecoveryError(refused: readonly RecoveryFailure[]): Runtim
     `closing ${refused.length} assigned port socket(s) failed: ` +
       refused.map((failure) => `'${failure.reason}' (${text(failure.error)})`).join(", "),
   );
+}
+
+/** How long a stopping kernel waits for the reload it interrupts: less than a
+ *  parent application gives a child to stop. */
+export const RECONCILE_SETTLE_TIMEOUT_MS = 15_000;
+
+/** What `declared` holds of `names`. */
+function declaredOf(names: ReadonlySet<string>, declared: ModuleDeclarations): ResourceManifest[] {
+  return [...names].flatMap((name) => declared.kinds.get(name) ?? declared.resources.get(name) ?? []);
 }
 
 function throwInvalidState(operation: string, reason: string): never {
@@ -517,8 +562,9 @@ export interface KernelOptions {
    *  (`--watch`) keeps its own once-per-session memory behind the one function. */
   openUrl?: (url: string) => void | Promise<void>;
   /** An opaque string naming this kernel as one generation of a `--watch`
-   *  session (`ctx.watchGeneration`); absent in every other run. A child this
-   *  kernel starts through `ctx.runtime` inherits it. */
+   *  session cycle (`ctx.watchGeneration`); absent in every other run. A child
+   *  this kernel starts through `ctx.runtime` inherits it, and a reconcile that
+   *  rebuilt something moves the kernel to the next one. */
   watchGeneration?: string;
   /** Sockets the host owns and supplies per `tcp` port number: a server
    *  configured with a held number serves the host's socket and binds nothing.
@@ -595,12 +641,35 @@ export interface KernelLoadOptions {
 export class Kernel implements IKernel {
   private readonly loader: Loader;
   private readonly analyzer = new StaticAnalyzer({ celHandlers: nodeCelHandlers });
-  private readonly registry = new AnalysisRegistry();
-  /** Names a module identity in a kernel message by the name the registry records. */
-  private readonly kindNames = registryKindNames(this.registry);
-  private controllers: ControllerRegistry = new ControllerRegistry();
+  private readonly loads = new LoadedStates();
+  /** What the load whoever asks works for made of the application's files. */
+  private get loaded(): LoadedState {
+    return this.loads.current;
+  }
+  private get registry(): AnalysisRegistry {
+    return this.loaded.registry;
+  }
+  private get kindNames(): KindSpelling {
+    return this.loaded.kindNames;
+  }
+  private get controllers(): ControllerRegistry {
+    return this.loaded.controllers;
+  }
+  private get sharedSchemaValidator(): SchemaValidator {
+    return this.loaded.validator;
+  }
+  /** What a module's files not on disk are read from (`ModuleFileLookup`). */
+  get remoteModuleFiles(): RemoteModuleFiles {
+    return this.loaded.remoteModuleFiles;
+  }
+  get bundlePreparations(): BundlePreparations {
+    return this.loaded.bundlePreparations;
+  }
+  get registeredDefinitions(): RegisteredDefinitions {
+    return this.loaded.definitions;
+  }
   /** The controllers this load's declared resources need, loaded ahead of the init loop. */
-  private readonly earlyControllerLoads = new EarlyControllerLoads(this.controllers, () => this.logging.kernelLogger());
+  private readonly earlyControllerLoads = new EarlyControllerLoads(() => this.controllers, () => this.logging.kernelLogger());
   private eventBus: EventBus = new EventBus();
   private readonly tracer = new KernelTracer();
   /** The metrics signal (`kernel/specs/metrics.md`): on while `metrics.sinks` lists a sink. */
@@ -615,42 +684,20 @@ export class Kernel implements IKernel {
   private idleResolvers: Array<() => void> = [];
   private idleForced = false;
   private _exitCode = 0;
-  private readonly sharedSchemaValidator = new SchemaValidator();
-  /** `!include-*` reads, keyed by resolved URI, so two resources embedding the
-   *  same asset read it once. Kernel-scoped: the values are retained by the
-   *  resources holding them anyway, so this deduplicates rather than retains. */
-  private readonly includeCache: IncludeCache = new Map();
   private rootContext!: ModuleContext;
-  private staticManifests: ResourceManifest[] = [];
   /** The co-referrers every `callsCoReferrers` slot reaches, built once the
    *  application has initialized and again after each reconcile; absent while
    *  either is under way. */
   private coReferrers: CoReferrerIndex | undefined;
-  /** Every `callsCoReferrers` the registered kinds declare, with the registry's
-   *  definition generation it was read at. */
-  private coReferrerCallsMemo: { generation: number; calls: CoReferrerCall[] } | undefined;
   /** Why the co-referrer index is absent while a reconcile has withdrawn it —
    *  undefined before the application first initialized. */
   private coReferrersWithdrawn: string | undefined;
-  /** The load-time flattened set — the entry plus every library's forwarded
-   *  declarations and exports. Kept apart from {@link staticManifests}, which
-   *  becomes the entry-only normalized set, because an import normalizes its
-   *  library against these as cross-module targets. */
-  private loadTimeManifests: ResourceManifest[] = [];
-  /** The load-time flattened set as written, every choice still in it — what a
-   *  library's own choices are judged against at its import. */
-  private loadTimeDocuments: ResourceManifest[] = [];
-  /** The running configuration's declarations and the registration the load's
-   *  analysis read: a declaration handed in after load is judged against them. */
-  private loadAnalysis: JudgedLoad | undefined;
   private _entryUrl?: string;
   /** Root Application `ports:` resolved in `load()` — integer + declared protocol,
    *  transport and exposure per name. Surfaced via {@link getResolvedPorts} so a host can advertise where
    *  the running app is reachable. */
   private _resolvedPorts: ResolvedPort[] = [];
   private _declaredPortNames: string[] = [];
-  /** The root ports no listen endpoint reaches in the running configuration. */
-  private undeclaredListeners: ReadonlySet<string> = new Set();
   /** The root's address needs, resolved at load. */
   private _addresses: ResolvedAddress[] = [];
   // Host env-var names the root Application binds via `variables`/`secrets`/
@@ -660,57 +707,18 @@ export class Kernel implements IKernel {
    *  declared binding, from `process.env`, and from `ctx.env` too: a need is
    *  delivered to the module that declared it and is read nowhere else. */
   private _needEnvKeys = new Set<string>();
-  /** The need table of the last load's running configuration, which the
-   *  environment is read against and every need is bound from. */
-  private _needTable?: NeedTable;
-  /** The need table read over every option of every import's `needs:` — what
-   *  some configuration may read from the environment. */
-  private _needsAcrossConfigurations?: NeedTable;
   /** The `.telo` cache root for this load, resolved once in `load()` and
    *  threaded to the validator, analysis stamp, and npm install root. */
   private _cacheRoot?: string | null;
   private celModules?: CelEmittedModules;
-  /** Per-module artifact handles, keyed by canonical manifest source. Rebuilt on
-   *  every `load()`; empty for a graph of purely local / manifest-only modules. */
-  private readonly moduleArtifacts = new Map<string, ModuleArtifact>();
-  readonly remoteModuleFiles = new RemoteModuleFiles();
-  /** Per-module sibling-library resolution, keyed by the same canonical manifest
-   *  source: which bare specifiers this module's controller bundles import, and
-   *  which module's library layer each resolves to. Rebuilt on every `load()`. */
-  private readonly siblingLibraries = new Map<string, SiblingLibraryMap>();
-  /** Each module's `native:` / `sources:` blocks, keyed by the source of every
-   *  file of the module — owner and `include:` partials alike, since a
-   *  definition's `metadata.source` names the file that declared it. Rebuilt on
-   *  every `load()`. */
-  private readonly nativeFileModules = new Map<string, NativeFileModule>();
-  /** The owner sources each module imports directly, by its owner's source. */
-  private readonly directImports = new Map<string, string[]>();
-  /** Each module file's `lang:` — the language the texts it writes are in — by
-   *  the file's source, partials included. */
-  private readonly moduleLangs = new Map<string, string | null>();
-  /** Each loaded module's own document, by module identity: what a kind refusal
-   *  reads the module's migrations off. */
-  private readonly moduleDocuments = new Map<string, ResourceManifest>();
-  /** Resolved native file URIs per module and name; a rejection is dropped so a
-   *  file staged after a failed lookup resolves on the next ask. */
-  private readonly nativeFileUris = new Map<string, Promise<string>>();
   /** Each native file a controller was handed, by path, with the entry it was chosen by. */
   private readonly nativeFilesHandedOut = new Map<string, { module: string; name: string; entry: NativeEntry }>();
   /** The paths of those files each resource was handed, by the context that owns it and its name. */
   private readonly nativeFilesOfResource = new WeakMap<object, Map<string, Set<string>>>();
-  private readonly stagedEntryMatches = new Map<string, Promise<EnsuredEntryState>>();
-  /** What this load has prepared for its controller bundles; cleared with the
-   *  rest of the load's artifact state. */
-  readonly bundlePreparations = new BundlePreparations();
   /** The one archive reader of every on-demand staging this kernel runs, so the
    *  files a module stages from one archive fetch it once; it drops an archive
    *  idle for a minute. */
   readonly archiveReader: ArchiveReader = createArchiveReader({ idleReleaseMs: 60_000 });
-  private _loadedGraph?: LoadedGraph;
-  /** Declaration signatures of the installed set, taken at load time — see
-   *  `ManifestDiffOptions.previousSignatures` for why they cannot be taken
-   *  later. */
-  private _declarationSignatures = new Map<string, string>();
 
   /** Values a parent supplied for this application's declared inputs, replacing
    *  the env read for each name it covers. Undefined for a kernel started by a
@@ -719,10 +727,17 @@ export class Kernel implements IKernel {
   private readonly hostRedactedValues: readonly string[];
   private _applicationHelp?: string;
 
-  /** Set while a reconciliation is in flight. Two overlapping calls would
-   *  interleave unwind, deregister and re-initialize on one context, and a watch
-   *  loop with fast saves is exactly the caller that would do it. */
-  private _reconciling = false;
+  /** Set while a reconciliation is in flight, settling with it. Two overlapping
+   *  calls would interleave unwind, deregister and re-initialize on one context,
+   *  and a watch loop with fast saves is exactly the caller that would do it. */
+  private reconciling: Promise<void> | undefined;
+  /** Where the reconcile in flight waits for the kernel that started this one. */
+  private reconcileGate: ReconcileGate | undefined;
+  /** Whether a reconcile may replace what is created here: in a watch run, and
+   *  from its first reconcile on in any other. */
+  private replaces = false;
+  /** What a reconcile took out of service and has not unwound yet. */
+  private readonly retirements = new Retirements();
 
   /** The directories and cache policy `load()` produced with, replayed by
    *  {@link reconcile} so a second production cannot differ from the first. */
@@ -737,10 +752,6 @@ export class Kernel implements IKernel {
    *  documents' expansion decided by them. A reconciliation reuses it — a
    *  dimension comes from the process's inputs, so changing one is a restart. */
   private _runningConfiguration?: RunningConfiguration;
-  /** Which of the application's inputs the running configuration demands —
-   *  derived from the load's analysed set only when an input is missing or
-   *  `--help` asks, since a load supplying everything needs no verdict. */
-  private _inputDemand?: InputDemand;
   // Lifecycle state — guards boot/runTargets/teardown/invoke transitions.
   // teardown() is the only idempotent method; everything else throws on misuse.
   private _bootCalled = false;
@@ -777,8 +788,22 @@ export class Kernel implements IKernel {
   readonly argv: string[];
   /** See {@link KernelOptions.openUrl}. */
   readonly openUrl?: (url: string) => void | Promise<void>;
-  /** See {@link KernelOptions.watchGeneration}. */
-  readonly watchGeneration?: string;
+  /** The watch generation this kernel serves now (see {@link KernelOptions.watchGeneration}). */
+  get watchGeneration(): string | undefined {
+    return this.watchGenerations.current;
+  }
+  /** The generation and its listeners; `ctx.onWatchGenerationChanged` subscribes here. */
+  readonly watchGenerations: WatchGenerations;
+  /**
+   * Moves a kernel built under a watch generation to the one its host supplied
+   * with a reconcile, once that rebuilt something, and tells every listener, then
+   * every child application still running.
+   * Does nothing for a kernel built outside a watch run, for no candidate, or for
+   * the current value.
+   */
+  adoptWatchGeneration(generation: string | undefined): void {
+    if (this.watchGenerations.move(generation)) this.childApplications.moveWatchGeneration(this.watchGeneration!);
+  }
   /** The sources this kernel was constructed with, kept so `ctx.runtime` can
    *  give a child manifest — or a static check of one — the same resolution
    *  chain this kernel runs on. The transports come from the registry and are
@@ -872,12 +897,23 @@ export class Kernel implements IKernel {
     });
     this.argv = options.argv ?? [];
     this.openUrl = options.openUrl;
-    this.watchGeneration = options.watchGeneration;
+    this.watchGenerations = new WatchGenerations(options.watchGeneration);
+    this.replaces = options.watchGeneration !== undefined;
     // Resolution sources come from the transport registry, so a scheme-owning
     // transport (OCI, later S3) joins the loader's dispatch chain by being
     // registered — no source-chain edits here.
     this.loader = new Loader(defaultTransportRegistry().sources(), {
       celHandlers: nodeCelHandlers,
+    });
+    this.childApplications = new ChildApplications({
+      loader: this.loader,
+      cacheRoot: () => this.getCacheRoot(),
+      watched: () => this.replaces,
+      placeOf: (holder) => {
+        const modules = new StandingModules(this.rootContext);
+        const place = modules.placeOf(holder);
+        return place === undefined || !modules.isPlace(place) ? undefined : { place, depth: modules.at(place).context.needPath.length + 1 };
+      },
     });
     this.injectedSources = [...options.sources];
     for (const source of options.sources) {
@@ -914,13 +950,15 @@ export class Kernel implements IKernel {
    *  with a {@link KernelOptions.childCommand}. */
   readonly childRuntimes: ReadonlyMap<RuntimeIsolation, ChildRuntime>;
   private readonly processRuntime: ProcessRuntime | undefined;
-  /** The child applications this kernel started that have not finished. */
-  private readonly liveChildRuns = new Set<RuntimeRun>();
+  /** The child applications this kernel started. */
+  private readonly childApplications: ChildApplications;
 
-  /** Keeps `run` until it finishes, so teardown can end it should its owner not have. */
-  adoptChildRun(run: RuntimeRun): void {
-    this.liveChildRuns.add(run);
-    void run.exitCode.finally(() => this.liveChildRuns.delete(run));
+  /** Keeps `child` until it finishes, so teardown can end it should its owner not
+   *  have, and a watch cycle reaches it through `by`, the resource running it. */
+  adoptChildRun(child: ChildRun, source: string, by?: ChildHolder): void {
+    this.childApplications.adopt(child, source, by);
+    // The tree may have moved while the child was being built.
+    if (this.watchGeneration !== undefined) child.port.moveWatchGeneration(this.watchGeneration);
   }
 
   /** Where a child this kernel builds in its own process sends its
@@ -976,6 +1014,8 @@ export class Kernel implements IKernel {
     registry: AnalysisRegistry,
     context: IEvaluationContext,
   ): void {
+    // A reload may yet be refused, and nothing of it is loaded before it is needed.
+    if (this.loaded !== this.loads.running) return;
     const fingerprint = policyFingerprint(findEnclosingPolicy(context));
     const kinds = new Set<string>();
     for (const declaration of declarations) {
@@ -1129,23 +1169,30 @@ export class Kernel implements IKernel {
     this.coReferrersWithdrawn = undefined;
     // A `shared` library is the root's wherever first reached, a scoped
     // import's included, so it is in the application's tree.
-    const shared = [...sharedLibraries(this.rootContext).values()].map((entry) => entry.context);
-    this.indexedSharedLibraries = shared.length;
+    this.indexedSharedLibraries = this.sharedContexts();
     this.coReferrers = new CoReferrerIndex(
       this.rootContext,
-      this.staticManifests,
+      this.loaded.staticManifests,
       this.coReferrerDefinitions(),
-      shared,
+      this.indexedSharedLibraries,
     );
   }
 
-  /** How many `shared` libraries the application's index holds. */
-  private indexedSharedLibraries = 0;
+  /** The `shared` libraries the application's index holds. */
+  private indexedSharedLibraries: readonly ModuleContext[] = [];
+
+  /** Every `shared` library that stands, one an open scope run alone holds included. */
+  private sharedContexts(): ModuleContext[] {
+    return [...sharedLibraries(this.rootContext).values(), ...lingeringLibraries(this.rootContext)].map((entry) => entry.context);
+  }
 
   /** Rebuild the application's index when a scope run has instantiated a
-   *  `shared` library it does not hold yet — nothing before the first index. */
+   *  `shared` library it does not hold yet, or ended one it was the last to
+   *  hold — nothing before the first index. */
   reindexCoReferrers(): void {
-    if (this.coReferrers && sharedLibraries(this.rootContext).size !== this.indexedSharedLibraries) {
+    const standing = this.sharedContexts();
+    const indexed = new Set(this.indexedSharedLibraries);
+    if (this.coReferrers && (standing.length !== indexed.size || standing.some((context) => !indexed.has(context)))) {
       this.indexCoReferrers();
     }
   }
@@ -1167,7 +1214,7 @@ export class Kernel implements IKernel {
   ): () => void {
     const resolve = this.coReferrerDefinitions();
     // A `shared` library beneath it is the root's, in the application's tree.
-    const shared = new Set([...sharedLibraries(this.rootContext).values()].map((entry) => entry.context));
+    const shared = new Set(this.sharedContexts());
     const index = new CoReferrerIndex(library, [], resolve, [], shared);
     refuseOutlivingCoReferrers(index, {
       ...scope,
@@ -1221,9 +1268,9 @@ export class Kernel implements IKernel {
    *  member a co-referrer whether or not anything calling it is loaded. */
   private registeredCoReferrerCalls(): CoReferrerCall[] {
     const generation = this.registry.definitionGeneration;
-    if (this.coReferrerCallsMemo?.generation !== generation) {
+    if (this.loaded.coReferrerCalls?.generation !== generation) {
       const resolve = this.coReferrerDefinitions();
-      this.coReferrerCallsMemo = {
+      this.loaded.coReferrerCalls = {
         generation,
         calls: registeredCoReferrerCalls(
           this.registry.allKinds().flatMap((kind) => {
@@ -1234,36 +1281,37 @@ export class Kernel implements IKernel {
         ),
       };
     }
-    return this.coReferrerCallsMemo.calls;
+    return this.loaded.coReferrerCalls.calls;
   }
 
   /** The need table of the last load — what a need's outermost constraints and
    *  source are read from when a controller resolves or verifies one. */
   get needTable(): NeedTable | undefined {
-    return this._needTable;
+    return this.loaded.needTable;
   }
 
   /** What an import normalizes, orders and — for a library the load did not
    *  reach — analyzes its library with: this kernel's analyzer, its one
    *  analysis registry, and the load-time flattened set as cross-module targets. */
-  libraryAnalysisHost(): LibraryAnalysisHost {
+  libraryAnalysisHost(state: LoadedState = this.loaded): LibraryAnalysisHost {
     return {
       analyzer: this.analyzer,
-      registry: this.registry,
-      loadTimeManifests: this.loadTimeManifests,
-      loadTimeDocuments: this.loadTimeDocuments,
-      loadedGraph: this._loadedGraph,
+      registry: state.registry,
+      loadTimeManifests: state.loadTimeManifests,
+      loadTimeDocuments: state.loadTimeDocuments,
+      loadedGraph: state.graph,
+      libraries: state.libraries,
       loadModule: (url, options) => this.loadAdoptedModule(url, options),
       loadLibrary: async (url) => {
         const graph = await this.loader.loadGraph(url, { desugarImports: true, migrate: true });
         if (graph.errors.length > 0) throw importLoadFailure(graph);
         // Read after the load: its modules claim after everything the load holds.
-        if (this._loadedGraph) await claimModuleIdentities(graph, moduleIdentitiesOf(this._loadedGraph));
+        if (state.graph) await claimModuleIdentities(graph, moduleIdentitiesOf(state.graph));
         const identity = moduleIdentitiesOf(graph).identityOf(graph.rootSource);
         if (identity === undefined) {
           throw new RuntimeError("ERR_FATAL", `Library '${url}' was assigned no module identity.`);
         }
-        const registry = this.registry.forModule(identity);
+        const registry = state.registry.forModule(identity);
         return { graph, identity, registry, ...registerLoadedGraph(graph, registry) };
       },
     };
@@ -1275,7 +1323,7 @@ export class Kernel implements IKernel {
    *  layout `telo install` writes. Undefined before `load()` has been
    *  called or if it threw before the graph was captured. */
   getLoadedGraph(): LoadedGraph | undefined {
-    return this._loadedGraph;
+    return this.loaded.graph;
   }
 
   /** True when `url` resolves (via the loader's URL → canonical-source map)
@@ -1283,11 +1331,11 @@ export class Kernel implements IKernel {
    *  analyzed during `load()`. The import-controller uses it to skip its
    *  per-import `analyze()` pass when the kernel's load-time validation
    *  already covered the same subtree. */
-  isImportValidatedAtLoad(url: string): boolean {
-    if (!this._loadedGraph) return false;
+  isImportValidatedAtLoad(url: string, { graph }: LoadedState = this.loaded): boolean {
+    if (!graph) return false;
     const canonical = this.loader.canonicalize(url);
     if (!canonical) return false;
-    return this._loadedGraph.modules.has(canonical);
+    return graph.modules.has(canonical);
   }
 
   /** Resolve a `Telo.Import.source` against the importing file's URL
@@ -1305,7 +1353,7 @@ export class Kernel implements IKernel {
     // the analyzer registered — never a second, colliding copy. Keyed by
     // canonical URL; `canonicalize` maps a ref returned verbatim by the loader
     // to the URL the graph walk already resolved it to.
-    const overrides = this._loadedGraph?.overrides;
+    const overrides = this.loaded.graph?.overrides;
     if (overrides && overrides.size > 0) {
       const canonical = this.loader.canonicalize(resolved) ?? resolved;
       const winner = overrides.get(canonical);
@@ -1477,7 +1525,13 @@ export class Kernel implements IKernel {
       [],
       this._createInstance.bind(this),
       withListenerQuery(
-        (event, payload, metadata) => this.eventBus.emit(event, payload, metadata),
+        (event, payload, metadata) => {
+          // Nothing hears of a replacement before it stands, nor of a discarded one.
+          const build = askingBuild();
+          if (!build) return this.eventBus.emit(event, payload, metadata);
+          build.hold(() => this.eventBus.emit(event, payload, metadata));
+          return Promise.resolve();
+        },
         (event) => this.eventBus.hasHandlers(event),
       ),
     );
@@ -1496,8 +1550,12 @@ export class Kernel implements IKernel {
     // through spawnChild() to module imports and scoped handles.
     this.rootContext.getDefinition = (kind) => this.controllers.getDefinition(kind);
     this.rootContext.effectiveKind = (kind) => this.registry.effectiveKind(kind);
-    this.rootContext.errorDataValidator = errorDataValidatorOver(this.sharedSchemaValidator);
-    this.rootContext.failureGraph = () => this._loadedGraph;
+    this.rootContext.errorDataValidator = (schema, data) => errorDataValidatorOver(this.sharedSchemaValidator)(schema, data);
+    this.rootContext.failureGraph = () => this.loaded.graph;
+    this.rootContext.byNameRead = (reader, context, name) => {
+      const target = context.declaredManifestFor(name);
+      if (target && reader.holder) this.recordReached(reader.holder, target);
+    };
     this.rootContext.explainFailure = (error, owner, resource) =>
       describeNativeLoadFailure(error, this.nativeFilesHandedTo(owner, resource));
 
@@ -1520,7 +1578,8 @@ export class Kernel implements IKernel {
     });
     // `analyzeOnly` stops before instantiation, so there is nothing to install.
     if (!produced) return;
-    this._declarationSignatures = produced.signatures;
+    this.loaded.declarations = declarationsOf(produced.manifests, []);
+    this.rootContext.setAnalysisView(this.loaded.view);
     await this.installManifests(produced.manifests, options?.inputResolver);
   }
 
@@ -1535,260 +1594,756 @@ export class Kernel implements IKernel {
   }
 
   /**
-   * Re-read the entry and bring the running kernel into line with it, rebuilding
-   * only what changed.
+   * Re-read the entry and all it imports and bring the running kernel into line
+   * with it, replacing only what changed, in whichever module it stands, and what
+   * is bound early to it (`reconcile-search.ts`).
    *
-   * Three things decide what happens, in order, and each escalates rather than
-   * narrowing on a guess:
-   *
-   *  1. **A module other than the entry moved.** The kernel's runtime manifest
-   *     set is entry-only — an imported library's resources live in the child
-   *     context its `Telo.Import` owns — so a library edit is invisible to the
-   *     resource diff and cannot be narrowed here at all.
-   *  2. **A module doc changed.** `variables` / `secrets` / `ports` / `logging`
-   *     are resolved once for the whole application and read by anything, so a
-   *     change there has no bounded impact set.
-   *  3. **Otherwise**, the resources whose declarations moved are unwound
-   *     together with everything transitively holding them, re-registered, and
-   *     re-initialized. Everything else keeps running, its instances untouched.
+   *  1. **The static half.** Load, analysis, the comparison and the order, in a
+   *     state of its own a refusal drops (`loaded-state.ts`).
+   *  2. **The build.** What can stand beside the instance it replaces is created
+   *     and initialized there, seen by nobody; a failure discards it and is
+   *     thrown with nothing touched.
+   *  3. **The swap.** At once: handles, names, readings and functions move to the
+   *     replacements. What was replaced finishes the dispatches it serves and is
+   *     then unwound, which nobody waits for.
+   *  4. **The restarts.** What cannot stand twice — it acquires as it
+   *     initializes, or it was started — is unwound with everything bound early
+   *     to it, rebuilt and started again.
    *
    * `restartRequired` is a REPORT, not a failure: the caller rebuilds the
-   * kernel, which is what it does for every edit today. Nothing has been
-   * unwound when it is set.
+   * kernel. Nothing has been touched when it is set. A failure in the fourth
+   * step is `ERR_RECONCILE_FAILED`, the one that cannot be undone.
+   *
+   * What an instance serves is counted only where a reconcile may replace it:
+   * from the start of a watch run (`KernelOptions.watchGeneration`), and in any
+   * other from its first reconcile on.
+   *
+   * A watch run's `watchGeneration` is adopted once everything stands again, and
+   * only when something was rebuilt or removed: a page need not reload for less.
    */
-  async reconcile(): Promise<ReconcileOutcome> {
+  async reconcile(options?: { readonly watchGeneration?: string }): Promise<ReconcileOutcome> {
+    const outcome = await this.reconcileThrough();
+    if (outcome.restartRequired !== undefined) return outcome;
+    if (outcome.reinitialized.length + outcome.removed.length > 0) this.adoptWatchGeneration(options?.watchGeneration);
+    await this.eventBus.emit("Kernel.Reconciled", { reinitialized: outcome.reinitialized, removed: outcome.removed });
+    return outcome;
+  }
+
+  /** {@link reconcile}, which in a child application waits at `gate` between its
+   *  build and its swap until the kernel that started it says to go on. */
+  async reconcileThrough(gate?: ReconcileGate): Promise<ReconcileOutcome> {
     if (this._isTornDown) throwInvalidState("reconcile", "kernel has been torn down");
     if (!this._isBooted) throwInvalidState("reconcile", "boot() has not completed");
     const entryUrl = this._entryUrl;
-    const previousGraph = this._loadedGraph;
+    const previousGraph = this.loaded.graph;
     const produceOptions = this._produceOptions;
     if (!entryUrl || !previousGraph || !produceOptions) {
       throwInvalidState("reconcile", "load() has not been called");
     }
-    if (this._reconciling) {
+    if (this.reconciling) {
       throwInvalidState("reconcile", "a reconciliation is already in progress");
     }
-    const previousManifests = this.staticManifests;
-    const previousLoadTimeManifests = this.loadTimeManifests;
-    const previousLoadAnalysis = this.loadAnalysis;
-    const previousSignatures = this._declarationSignatures;
-    this._reconciling = true;
-    try {
-      return await this.reconcileLocked(
-        entryUrl,
-        previousGraph,
-        produceOptions,
-        previousManifests,
-        previousLoadTimeManifests,
-        previousLoadAnalysis,
-        previousSignatures,
-      );
-    } finally {
-      this._reconciling = false;
+    if (!this.replaces) {
+      this.replaces = true;
+      for (const context of new StandingModules(this.rootContext).contexts) {
+        for (const { instance } of instancesOf(context)) mayBeReplaced(instance);
+      }
     }
+    this.reconcileGate = gate;
+    const outcome = this.loads.replacing(() => this.reconcileLocked(entryUrl, previousGraph, produceOptions, gate));
+    this.reconciling = outcome.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await outcome;
+    } finally {
+      this.reconciling = undefined;
+      this.reconcileGate = undefined;
+    }
+  }
+
+  private assertNotStopping(): void {
+    if (this._isTornDown) throwInvalidState("reconcile", "kernel has been torn down");
+  }
+
+  /** Whether {@link teardown} has begun. */
+  get stopping(): boolean {
+    return this._isTornDown;
+  }
+
+  /** What each refused reconcile had loaded, which its failure is located against:
+   *  the graph the kernel holds again is the one that runs. */
+  private readonly refusedGraphs = new WeakMap<object, LoadedGraph>();
+
+  /** The graph `error`, thrown by {@link reconcile} or a load, is located against. */
+  failureGraph(error: unknown): LoadedGraph | undefined {
+    return (error !== null && typeof error === "object" ? this.refusedGraphs.get(error) : undefined) ?? this.loaded.graph;
+  }
+
+  /** What a reconcile threw as the failure a child application answers with, every
+   *  entry whose place is known located there. */
+  reconcileFailure(error: unknown): RuntimeFailure {
+    const graph = this.failureGraph(error);
+    return runtimeFailureOf(error, this.failureDiagnostics(error), graph && ((d) => writtenLocation(graph, d)), true);
+  }
+
+  /** What the module declares whose init loop raised each error, by whose names
+   *  the error tells its resources. */
+  private readonly failedAmong = new WeakMap<object, readonly ResourceManifest[]>();
+
+  /** Keeps where the failures of `error`, raised for `cause`, are written, while
+   *  what was loaded is at hand. */
+  private settleReconcileFailure(error: unknown, cause: unknown = error): void {
+    const graph = this.loaded.graph;
+    if (error === null || typeof error !== "object" || !graph) return;
+    this.refusedGraphs.set(error, graph);
+    const among = cause !== null && typeof cause === "object" ? this.failedAmong.get(cause) : undefined;
+    const diagnostics = failureDiagnostics(error, graph);
+    this.settledFailures.set(
+      error,
+      among ? placedDiagnostics(diagnostics, graph, among, declaringModule(graph, among)) : placedDiagnostics(diagnostics, graph, this.loaded.staticManifests),
+    );
+  }
+
+  /** The libraries of each load, read again as an import reads them. */
+  private readonly libraryLoads = new WeakMap<LoadedState, LibraryLoads>();
+
+  private librariesOf(state: LoadedState): LibraryLoads {
+    let loads = this.libraryLoads.get(state);
+    if (!loads) {
+      const host: LibraryHost = {
+        isImportValidatedAtLoad: (url) => this.isImportValidatedAtLoad(url, state),
+        libraryAnalysisHost: () => this.libraryAnalysisHost(state),
+      };
+      this.libraryLoads.set(state, (loads = new LibraryLoads(host, this.analyzer)));
+    }
+    return loads;
   }
 
   private async reconcileLocked(
     entryUrl: string,
     previousGraph: LoadedGraph,
     produceOptions: NonNullable<Kernel["_produceOptions"]>,
-    previousManifests: ResourceManifest[],
-    previousLoadTimeManifests: ResourceManifest[],
-    previousLoadAnalysis: JudgedLoad | undefined,
-    previousSignatures: Map<string, string>,
+    gate: ReconcileGate | undefined,
   ): Promise<ReconcileOutcome> {
-
-    // The loader memoizes a file's parse on the assumption its contents do not
-    // change underneath one Loader — precisely what a reload breaks — so every
-    // file the previous graph read is dropped before it is asked for again.
-    for (const source of graphFileSources(previousGraph)) this.loader.forget(source);
-    // The validators the registry compiled belong to the registration a
-    // reconcile replaces.
-    this.registry.dropCompiledValidators();
-
-    // `produceManifests` writes the kernel's static half as it goes — the graph,
-    // the flattened set, the module artifacts, the definition registry. Those
-    // writes describe manifests that are only INSTALLED further down, so every
-    // exit before that point puts them back, a failed production included: a
-    // caller told to restart would otherwise hold a kernel whose static half had
-    // already moved, and a second reconcile would diff the new set against itself
-    // and report no change while the live instances are still the originals.
-    const restoreProduced = (): void => {
-      this._loadedGraph = previousGraph;
-      this.staticManifests = previousManifests;
-      this.loadTimeManifests = previousLoadTimeManifests;
-      this.loadTimeDocuments = previousLoadTimeManifests;
-      this.loadAnalysis = previousLoadAnalysis;
-      this._declarationSignatures = previousSignatures;
+    const { running } = this.loads;
+    const next = this.loaded;
+    /** What was replaced or unwound, by place: from the first of it on nothing is undone. */
+    const touched = new Map<string, { readonly name: string; readonly removed: boolean }>();
+    let nameOf: ((place: string) => { readonly name: string; readonly removed: boolean }) | undefined;
+    let swapped = false;
+    /** The child applications that stand, and what this cycle has each prepare. */
+    const children = this.childApplications.cycle();
+    let applied: AppliedChildren | undefined;
+    /** What only a load that is not adopted read is read again by the next. */
+    const dropped = () => {
+      if (next.graph) for (const source of graphFileSources(next.graph)) this.filesReadBeside.add(source);
     };
-
-    let produced: Awaited<ReturnType<Kernel["produceManifests"]>>;
+    const outcome = (): ReconcileOutcome => {
+      const names = [...touched.values()];
+      const own = {
+        reinitialized: names.flatMap(({ name, removed }) => (removed ? [] : [name])),
+        removed: names.flatMap(({ name, removed }) => (removed ? [name] : [])),
+      };
+      const { reinitialized, removed } = withChildNames(own, applied, new Set(touched.keys()), (place) => nameOf!(place).name);
+      return { reinitialized: [...new Set(reinitialized)].sort(), removed: [...new Set(removed)].sort() };
+    };
     try {
-      produced = await this.produceManifests(entryUrl, produceOptions);
-    } catch (error) {
-      restoreProduced();
-      throw error;
-    }
-    if (!produced) {
-      restoreProduced();
-      throwInvalidState("reconcile", "produced no manifests");
-    }
-    const halted = (reason: string): ReconcileOutcome => {
-      restoreProduced();
-      return { reinitialized: [], removed: [], restartRequired: reason };
-    };
+      // The loader memoizes a file's parse on the assumption its contents do not
+      // change underneath one Loader — precisely what a reload breaks — so every
+      // file the previous graph read is dropped before it is asked for again.
+      for (const source of [...graphFileSources(previousGraph), ...this.childApplications.filesRead, ...this.filesReadBeside]) this.loader.forget(source);
+      this.filesReadBeside.clear();
+      const produced = await this.produceManifests(entryUrl, produceOptions);
+      if (!produced) throwInvalidState("reconcile", "produced no manifests");
+      const halted = async (reason: string): Promise<ReconcileOutcome> => {
+        dropped();
+        await children.discard();
+        return { reinitialized: [], removed: [], restartRequired: reason };
+      };
 
+      const { order: prepared, diagnostics, cycleError } = this.analyzer.prepare(produced.manifests, this.registry);
+      if (diagnostics.length > 0) {
+        throw new RuntimeError(
+          "ERR_MANIFEST_VALIDATION_FAILED",
+          "Manifest validation failed",
+          diagnostics.map(staticDiagnosticToRuntime),
+        );
+      }
+      if (cycleError) throw new RuntimeError("ERR_CIRCULAR_DEPENDENCY", cycleError);
+      next.declarations = declarationsOf(produced.manifests, prepared ?? []);
 
-    const moved = modulesThatMoved(previousGraph, produced.graph);
-    if (moved.length > 0) {
-      return halted(`an imported module changed: ${moved.join(", ")}`);
-    }
-
-    const diff = diffManifests(previousManifests, produced.manifests, { previousSignatures });
-    if (diff.entries.length === 0) {
-      // Nothing to install, so the new record describes exactly what is already
-      // running — keep it rather than restoring, so the next diff compares
-      // against the freshest read of the same file.
-      return { reinitialized: [], removed: [] };
-    }
-
-    const movedDoc = diff.entries.find(
-      (entry: DiffEntry) => isModuleKind((entry.next ?? entry.previous)!.kind as string),
-    );
-    if (movedDoc) return halted("the application document changed");
-
-    // A kind registration is once per kernel: `DefinitionRegistry` only ever
-    // adds, so a deleted or edited `Telo.Definition` would leave the old kind
-    // registered and the running kernel enforcing a weaker contract than
-    // `telo check` does against the same file — a divergence nothing reports.
-    const movedKind = diff.entries.find((entry: DiffEntry) =>
-      isKindDocument(entry.next ?? entry.previous),
-    );
-    if (movedKind) return halted("a resource kind definition changed");
-
-    // Names rather than node ids from here on: the root context keys everything
-    // by the local name, and a manifest in this set is by definition the entry
-    // module's own.
-    const nameOf = (manifest: ResourceManifest): string => manifest.metadata.name as string;
-    const stale = diff.entries
-      .filter((entry: DiffEntry) => entry.change !== "added")
-      .map((entry: DiffEntry) => nameOf(entry.previous!));
-    // Closed under HOLDERS: a resource holding one of these has the live
-    // instance injected into its slot, so it cannot outlive the rebuild.
-    const { impacted, opaque } = this.rootContext.impactedBy(stale);
-
-    // A module document is a registered resource whose `targets:` and
-    // `logging.sinks` hold references, so it is a HOLDER of them and the closure
-    // reaches it whenever one of those moves. It is the one resource nothing
-    // here can rebuild: only `installManifests` re-applies what it carries —
-    // targets, module metadata, the resolved environment, logging — and
-    // unwinding it would report the application itself as a routine removal.
-    const impactedDoc = [...impacted].find((name) => {
-      const kind = this.rootContext.declaredManifestFor(name)?.kind as string | undefined;
-      return kind !== undefined && isModuleKind(kind);
-    });
-    if (impactedDoc) return halted("the application document is in the impact set");
-
-    // A kind whose body HOLDS something that moved — a template calling a
-    // changed function — would be unwound and registered a second time, and a
-    // kind registration is once per kernel (see `movedKind` above): its existing
-    // instances would keep the controller built from the previous declaration.
-    const impactedKind = [...impacted].find((name) => {
-      return isKindDocument(this.rootContext.declaredManifestFor(name));
-    });
-    if (impactedKind) {
-      return halted(`a resource kind definition is in the impact set: ${impactedKind}`);
-    }
-
-    if (opaque.length > 0) {
-      // Someone resolved these by name during initialization, so the set of
-      // holders is unknown and no closure over the declared edges is an answer.
-      return halted(`a resource is held through a by-name resolution: ${opaque.join(", ")}`);
-    }
-
-    // A resource that has been started is one nothing will start again: boot
-    // targets run once, and re-initializing a Service leaves it constructed and
-    // not listening while this call would report it as rebuilt.
-    const started = [...impacted].filter((name) => this.rootContext.wasStarted(name));
-    if (started.length > 0) return halted(`a running resource would be rebuilt: ${started.join(", ")}`);
-
-    // BEFORE the unwind: both are pure over the manifests plus the registry, so
-    // running them afterwards would turn a detectable condition — an invalid
-    // reference, a cycle the edit introduced — into a kernel whose resources are
-    // already gone.
-    const { diagnostics, order, cycleError } = this.analyzer.prepare(
-      produced.manifests,
-      this.registry,
-    );
-    if (diagnostics.length > 0) {
-      restoreProduced();
-      throw new RuntimeError(
-        "ERR_MANIFEST_VALIDATION_FAILED",
-        "Manifest validation failed",
-        diagnostics.map(staticDiagnosticToRuntime),
+      const modules = new StandingModules(this.rootContext);
+      const changes = await loadChanges(
+        { state: running, libraries: this.librariesOf(running), held: this.heldLoad(running) },
+        { state: next, libraries: this.librariesOf(next), held: this.heldLoad(next) },
+        modules,
+        (from, source) => this.resolveImportUrl(from, source),
+        (holder) => this.childApplications.sourcesOf(holder),
       );
-    }
-    if (cycleError) {
-      restoreProduced();
-      throw new RuntimeError("ERR_CIRCULAR_DEPENDENCY", cycleError);
-    }
+      if (changes.document) return halted("the application document changed");
+      nameOf = (place) => this.outcomeName(place, modules, changes);
+      const { changed } = changes;
+      for (const kind of await this.changedControllers(modules, changes.next)) changed.add(kindNode(kind));
 
-    const surviving = new Map<string, ResourceManifest>();
-    for (const manifest of produced.manifests) {
-      if (!isModuleKind(manifest.kind as string)) surviving.set(nameOf(manifest), manifest);
-    }
+      const search = (standing = modules, previous = changes.previous, started?: readonly Started[]) =>
+        new ReplacementSearch(this.searchHost(standing), { modules: standing, previous, next: changes.next, targets: changes.targets }, started);
+      const found = search();
+      const plan = (build?: BesideBuild): ReplacementPlan | { readonly halted: string } => {
+        const looking = build ? search() : found;
+        if (build) for (const edge of this.earlyBoundInBuild(build, looking)) bound.push(edge);
+        for (const edge of bound) looking.bind(...edge);
+        return looking.plan(changed);
+      };
+      /** Early-bound edges no declaration tells, collected as builds make them. */
+      const bound: PlaceEdge[] = [];
+      let planned = plan();
+      if ("halted" in planned) return halted(planned.halted);
+      // Every child prepares before anything here is built, so a refusal anywhere
+      // in the tree finds nothing touched; one that cannot has its holder rebuilt.
+      const restarted = await children.prepare(this.gone(planned, modules));
+      if (restarted.size > 0) {
+        for (const place of restarted) changed.add(place);
+        planned = plan();
+        if ("halted" in planned) return halted(planned.halted);
+      }
+      for (;;) {
+        await children.release(this.gone(planned, modules));
+        await this.loadForRestart(planned, modules, changes.next);
+        const build: BesideBuild = await this.buildBeside(planned, modules, changes.next);
+        try {
+          await gate?.hold();
+        } catch (error) {
+          await this.discardBeside(build);
+          throw error;
+        }
+        // A read made while the replacements were built may bind more to what
+        // changes. From here until the swap is made nothing is awaited, so
+        // nothing can be read in between.
+        const again = plan(build);
+        if (!this._isTornDown && !("halted" in again) && samePlan(planned, again)) {
+          swapped = true;
+          for (const place of placesReplaced(planned)) touched.set(place, nameOf(place));
+          for (const event of this.swap(planned, build, modules, changes.next)) await event();
+          break;
+        }
+        await this.discardBeside(build);
+        this.assertNotStopping();
+        if ("halted" in again) return halted(again.halted);
+        planned = again;
+      }
 
-    this.coReferrers = undefined;
-    this.coReferrersWithdrawn = "the runtime is reconciling";
-    await this.rootContext.unwindResources(impacted);
-    for (const name of impacted) this.rootContext.deregisterManifest(name);
-    // A rebuilt catalog is read again, from its new instance.
-    this.translationSet = undefined;
-
-    const removed = [...impacted].filter((name) => !surviving.has(name));
-    const added = diff.entries
-      .filter((entry: DiffEntry) => entry.change === "added")
-      .map((entry: DiffEntry) => nameOf(entry.next!));
-    const reinitialized = [...new Set([...impacted, ...added])].filter((name) =>
-      surviving.has(name),
-    );
-    for (const name of reinitialized) {
-      markWrittenDeclaration(surviving.get(name)!);
-      this.rootContext.registerManifest(surviving.get(name)!);
-    }
-    // A survivor keeps its instance and its declaration, but the declaration
-    // object is the previous load's and carries that load's `sourceLine`. Swap
-    // in the fresh one so a diagnostic anchored on a resource nobody touched
-    // still points at the line it is on now.
-    const rebuilt = new Set(reinitialized);
-    for (const [name, manifest] of surviving) {
-      if (!rebuilt.has(name)) this.rootContext.refreshManifest(name, manifest);
-    }
-
-    // Re-open for another pass: a resource resolving a sibling that has not been
-    // rebuilt yet must get the deferral the init loop retries on. Closed in the
-    // `finally` so a failure cannot leave the context open, which would turn
-    // every later lookup into a deferral with no pass coming.
-    this.rootContext.reopenForInitialization();
-    try {
-      if (order) this.rootContext.setInitOrder(order);
-      await this.rootContext.initializeResources();
-      this.indexCoReferrers();
+      applied = await children.apply();
+      if (planned.inPlace.size + applied.restart.size > 0) {
+        const standing = new StandingModules(this.rootContext);
+        await changes.next.cover(standing);
+        await this.restartInPlace([...planned.inPlace, ...[...planned.kinds.inPlace].map(kindNode), ...applied.restart], {
+          modules: standing,
+          next: changes.next,
+          search: (started) => search(standing, changes.next, started),
+          touched: (place) => {
+            if (!touched.has(place)) touched.set(place, this.outcomeName(place, standing, changes));
+          },
+        });
+      }
+      return outcome();
     } catch (error) {
-      // The resources are already gone; there is no rollback to a state that no
-      // longer exists. Say so rather than letting the caller read a validation
-      // failure as though nothing had happened.
-      throw new RuntimeError(
+      if (!swapped) {
+        this.settleReconcileFailure(error);
+        dropped();
+        await children.discard();
+        throw error;
+      }
+      // The application ending is an ending, not a degraded kernel: the caller runs it again with the edit.
+      if (this._isTornDown && (error as { code?: unknown })?.code === "ERR_KERNEL_STATE_INVALID") {
+        this.settleReconcileFailure(error);
+        throw error;
+      }
+      // What is unwound cannot be put back: say so, rather than letting the
+      // caller read the failure as though nothing had happened.
+      const { reinitialized, removed } = outcome();
+      const replaced = [...reinitialized, ...removed].join(", ");
+      const failed = new RuntimeError(
         "ERR_RECONCILE_FAILED",
-        `reconciliation failed after unwinding ${[...impacted].join(", ")} — the kernel is ` +
+        `reconciliation failed${replaced && ` after replacing ${replaced}`} — the kernel is ` +
           `degraded and must be rebuilt: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof RuntimeError ? error.diagnostics : undefined,
       );
-    } finally {
-      this.rootContext.closeInitialization();
+      this.settleReconcileFailure(failed, error);
+      throw failed;
     }
+  }
 
-    return { reinitialized, removed };
+  /** `place` as an outcome names it: the kind as its declaration writes it, and
+   *  the resource beneath the aliases leading to its module. A kind registered by
+   *  one of several instances of its library is named by the first of them. */
+  private outcomeName(place: string, modules: StandingModules, { previous, next }: LoadChanges): { readonly name: string; readonly removed: boolean } {
+    const { context, name } = modules.at(place);
+    const after = next.declared(context);
+    const removed = !after.resources.has(name) && !after.kinds.has(name);
+    const { resources, kinds } = removed ? previous.declared(context) : after;
+    const isKind = kinds.has(name);
+    const first = isKind ? modules.firstOf(context) : context;
+    const [kind, at] = resourceName(isKind ? kinds : resources, name);
+    return { name: `${kind}/${modules.label(first, at)}`, removed };
+  }
+
+  /** Every place `plan` takes something from: what it replaces, and all of a
+   *  library that goes whole. */
+  private gone(plan: ReplacementPlan, modules: StandingModules): ReadonlySet<string> {
+    const beneath = [...plan.whole].flatMap((context) => context.ownDeclarations().map(([name]) => modules.key(context, name)));
+    return new Set([...placesReplaced(plan), ...beneath]);
+  }
+
+  private searchHost(modules: StandingModules): SearchHost {
+    return {
+      boundEdges: (context, previous, next) => this.boundEdgesIn(context, next, previous, context === modules.root),
+      readers: () => [...this.runtimeReads.entries()].map(({ holder }) => holder),
+      acquiresAtInit: (manifest) => {
+        const definition = this.registry.resolveDefinitionIn(manifest.kind, manifest.metadata.module as string | undefined);
+        return acquiresAtInitOf(this.registry.effectiveKindOf(definition)?.role) === true;
+      },
+    };
+  }
+
+  /**
+   * The kinds whose controller the next load reads another of: the one it would
+   * load for a kind a resource of it runs through is not the one that runs. A
+   * source that builds to the bytes it built to before is the module that runs.
+   * One that fails to load refuses the edit, as it would fail a boot.
+   */
+  private async changedControllers(modules: StandingModules, next: SearchedLoad): Promise<string[]> {
+    const { controllers } = this.loads.running;
+    const used = new Set<string>();
+    for (const context of modules.contexts) {
+      for (const declaration of next.declared(context).resources.values()) {
+        for (const kind of next.kinds.of(kindsWritten(declaration), context.ownModule())) used.add(kind);
+      }
+    }
+    const changed: string[] = [];
+    for (const kind of used) {
+      for (const [selection, exported] of controllers.exportedOf(kind)) {
+        const definition = next.kinds.definition(kind);
+        if (!this.isBuiltHere(definition)) continue;
+        const policy = modules.contexts.map((context) => context.getControllerPolicy()).find((each) => policyFingerprint(each) === selection);
+        if ((await this.controllerExport(definition!, policy)) !== exported) changed.push(kind);
+      }
+    }
+    return changed;
+  }
+
+  /** Whether the controller of `definition` is read off a module's own files here,
+   *  which an edit may change. */
+  private isBuiltHere(definition: ResourceDefinition | undefined): boolean {
+    const { controllers, metadata } = (definition ?? {}) as { controllers?: unknown[]; metadata?: { source?: string } };
+    return controllers?.some((candidate) => typeof candidate === "string") === true && this.getModuleArtifact(metadata?.source) === undefined;
+  }
+
+  /** The controller the load whoever asks works for reads for `definition`. */
+  private async controllerExport(definition: ResourceDefinition, policy: ControllerPolicy | undefined): Promise<unknown> {
+    const resolved = await controllerResolver(definition as unknown as ControlledKind, policy, this.controllerSources(), { log: this.logging.kernelLogger() })();
+    return resolved.importInstance();
+  }
+
+  /** Load every controller `plan` first needs once something is unwound, so one
+   *  that fails refuses the edit instead. */
+  private async loadForRestart(plan: ReplacementPlan, modules: StandingModules, next: SearchedLoad): Promise<void> {
+    if (plan.inPlace.size === 0) return;
+    const graph = this.loaded.graph!;
+    const identities = moduleIdentitiesOf(graph);
+    const created = new Map<string, ControllerPolicy | undefined>();
+    const creates = (kind: string, module: string | undefined, policy: ControllerPolicy | undefined) => {
+      for (let at = next.kinds.canonical(kind, module); at !== undefined; at = next.kinds.parentOf(at)) created.set(at, policy);
+    };
+    for (const place of plan.inPlace) {
+      const { context, name } = modules.at(place);
+      const declaration = next.declared(context).resources.get(name);
+      if (!declaration) continue;
+      creates(declaration.kind, context.ownModule(), context.getControllerPolicy());
+      const target = declaration.kind === "Telo.Import" ? importedSource(graph, declaration) : undefined;
+      if (target === undefined) continue;
+      const runtime = (declaration as { runtime?: string | string[] }).runtime;
+      const policy = runtime === undefined ? undefined : normalizeRuntime(runtime);
+      for (const [source, module] of libraryGraph(graph, target).modules) {
+        for (const document of flattenLoadedModule(module, identities.identityOf(source))) {
+          if (!isKindDocument(document) && !isModuleKind(document.kind)) creates(document.kind, identities.identityOf(source), policy);
+        }
+      }
+    }
+    for (const [kind, policy] of created) {
+      const definition = next.kinds.definition(kind);
+      const loaded = this.loads.running.controllers.hasLoaded(kind) && !plan.kinds.inPlace.has(kind) && !plan.kinds.beside.has(kind);
+      if (!loaded && this.isBuiltHere(definition)) await this.controllerExport(definition!, policy);
+    }
+  }
+
+  /** What the resources `build` made read of others beside what they declare. */
+  private earlyBoundInBuild(build: BesideBuild, search: ReplacementSearch): PlaceEdge[] {
+    const read: PlaceEdge[] = [];
+    const { modules } = search.search;
+    const bind = (from: string | undefined, targets: readonly string[]) => {
+      if (from !== undefined) for (const target of targets) if (target !== from) read.push([from, target]);
+    };
+    for (const { holder, contracts, declarations, reached } of build.reads.entries()) {
+      const from = modules.placeOf(holder);
+      for (const target of [...declarations, ...reached, ...[...contracts].map((each) => each.target)]) bind(from, search.places.get(target));
+    }
+    for (const context of modules.contexts) {
+      for (const [name, { resource }] of context.resourceInstances.openEntries()) {
+        for (const { target } of build.run(() => this.undeclaredReadsBy(context, resource))) {
+          bind(modules.key(context, name), search.places.get(target));
+        }
+      }
+    }
+    return read;
+  }
+
+  /** What each build was opened over: the contexts it has a layer in, a library
+   *  before each importing it, and the shared libraries that stood. */
+  private readonly openedBeside = new WeakMap<BesideBuild, { readonly contexts: readonly ModuleContext[]; readonly shared: ReadonlySet<SharedLibrary> }>();
+
+  /**
+   * Create and initialize the replacements of `plan` beside what runs, in every
+   * module context at once. A failure discards them and is thrown with nothing
+   * touched.
+   */
+  private async buildBeside(plan: ReplacementPlan, modules: StandingModules, next: ReadLoad): Promise<BesideBuild> {
+    const { running } = this.loads;
+    const state = this.loaded;
+    // A kind registered again is registered in the next load alone.
+    state.controllers = running.controllers.fork(plan.kinds.beside);
+    const registered = new Set(
+      [...plan.kinds.beside].flatMap((kind) => {
+        const definition = state.registry.resolveDefinition(kind) ?? running.registry.resolveDefinition(kind);
+        const { source, name } = (definition?.metadata ?? {}) as { source?: string; name?: string };
+        return [`${source}\0${name}`];
+      }),
+    );
+    state.definitions.carry(running.definitions, ({ source, name }) => registered.has(`${source}\0${name}`));
+
+    const build = new BesideBuild();
+    const standing = modules.contexts.filter((context) => !plan.whole.has(context));
+    this.openedBeside.set(build, { contexts: standing, shared: new Set(sharedLibraries(this.rootContext).values()) });
+    build.onSettled(() => this.openedBeside.delete(build));
+    const names = modules.byContext(plan.beside);
+    for (const context of standing) {
+      const replaced = names.get(context) ?? new Set();
+      context.openBeside(build, replaced, next.viewOf(context), modules.callsInto(context, plan.beside));
+    }
+    if (plan.beside.size === 0) return build;
+    try {
+      await build.run(async () => {
+        await this.makeAgain(modules, { whole: plan.whole, names, replaced: plan.beside }, next);
+      });
+    } catch (error) {
+      await this.discardBeside(build);
+      throw error;
+    }
+    return build;
+  }
+
+  /** Publish again each import of `context` whose library, or one it re-exports
+   *  from, holds one of `replaced`: a reading of an import is of what it exports. */
+  private async publishImports(context: ModuleContext, modules: StandingModules, replaced: ReadonlySet<string>): Promise<void> {
+    for (const { alias, library } of modules.importsBy(context)) {
+      if (replaced.has(modules.key(context, alias))) continue;
+      const beneath = modules.beneath(library);
+      if ([...replaced].some((place) => beneath.has(modules.at(place).context))) await context.publishSnapshot(alias);
+    }
+  }
+
+  /**
+   * Make what `next` declares of `names`, by context, and call `made` with each
+   * context it stands in; `replaced` is every place replaced. One of several
+   * instances of a library that register kinds of it may wait for a kind another
+   * registers, so there one that failed is asked again once another came up.
+   */
+  private async makeAgain(
+    modules: StandingModules,
+    { whole, names, replaced }: {
+      readonly whole: ReadonlySet<ModuleContext>;
+      readonly names: ReadonlyMap<ModuleContext, ReadonlySet<string>>;
+      readonly replaced: ReadonlySet<string>;
+    },
+    next: SearchedLoad,
+    made?: (context: ModuleContext) => void,
+  ): Promise<void> {
+    const namesOf = (context: ModuleContext) => names.get(context) ?? new Set<string>();
+    const registers = (context: ModuleContext) => [...namesOf(context)].some((name) => next.declared(context).kinds.has(name));
+    for (const group of modules.makingOrder(registers)) {
+      let waiting = group.filter((context) => !whole.has(context));
+      const mayWait = waiting.filter(registers).length > 1;
+      for (const context of waiting) this.registerAgain(context, namesOf(context), next.declared(context));
+      while (waiting.length > 0) {
+        const failed: { readonly context: ModuleContext; readonly error: unknown }[] = [];
+        for (const context of waiting) {
+          try {
+            await this.publishImports(context, modules, replaced);
+            await this.initializeAgain(context, namesOf(context), next.declared(context));
+            made?.(context);
+          } catch (error) {
+            if (!mayWait) throw error;
+            failed.push({ context, error });
+          }
+        }
+        if (failed.length === waiting.length) throw failed[0]!.error;
+        waiting = failed.map(({ context }) => context);
+      }
+    }
+  }
+
+  /** Register what `declared` holds of `names` in `context`, in creation order. */
+  private registerAgain(context: ModuleContext, names: ReadonlySet<string>, declared: ModuleDeclarations): void {
+    for (const manifest of declaredOf(names, declared)) {
+      markWrittenDeclaration(manifest);
+      context.registerManifest(manifest);
+    }
+    context.setInitOrder([...declared.order]);
+  }
+
+  /** Run the init loop over what {@link registerAgain} registered. A resource
+   *  resolving a sibling not rebuilt yet gets the deferral the loop retries on;
+   *  the context closes again whatever happens, or every later lookup would
+   *  defer with no pass coming. */
+  private async initializeAgain(context: ModuleContext, names: ReadonlySet<string>, declared: ModuleDeclarations): Promise<void> {
+    this.assertNotStopping();
+    if (declaredOf(names, declared).length === 0) return;
+    context.reopenForInitialization();
+    try {
+      await context.initializeResources();
+    } catch (error) {
+      if (error !== null && typeof error === "object") this.failedAmong.set(error, [...declared.resources.values(), ...declared.kinds.values()]);
+      throw error;
+    } finally {
+      context.closeInitialization();
+    }
+  }
+
+  /** Unwind everything `build` made, a holder before what it holds, and forget it. */
+  private async discardBeside(build: BesideBuild): Promise<void> {
+    const { contexts, shared } = this.openedBeside.get(build)!;
+    const opened = [...contexts].reverse();
+    await build.run(async () => {
+      for (const context of opened) {
+        const made = [...context.resourceInstances.openEntries()].reverse().map(([, entry]) => entry);
+        for (const { resource, instance } of [...context.createdBeside(), ...made]) {
+          this.logUnwindFailures(await context.unwindInstance(resource, instance));
+        }
+        for (const name of context.registeredBeside()) context.deregisterManifest(name);
+      }
+    });
+    for (const context of opened) context.closeBeside();
+    build.settle(false);
+    // A shared library an import added here was the first to reach is the root's.
+    await releaseSharedLibraries(this.rootContext, [...sharedLibraries(this.rootContext).values()].filter((each) => !shared.has(each)));
+  }
+
+  /**
+   * Put what `build` made in the place of what it replaces, in one step nothing
+   * can come between, in every module context at once. What was replaced, or is
+   * no longer declared, finishes what it serves and is unwound in its own time.
+   * Returns the events the build held.
+   */
+  private swap(
+    { beside, inPlace, bound, whole }: ReplacementPlan,
+    build: BesideBuild,
+    modules: StandingModules,
+    next: ReadLoad,
+  ): (() => Promise<void>)[] {
+    const instanceAt = (place: string) => {
+      const { context, name } = modules.at(place);
+      return context.resourceInstances.get(name)?.instance;
+    };
+    const boundTo = new Map<string, string[]>();
+    for (const [holder, target] of bound) boundTo.set(holder, [...(boundTo.get(holder) ?? []), target]);
+    const names = modules.byContext(beside);
+    const leaving = [...modules.contexts].reverse().flatMap((context) =>
+      context.unwindOrderOf(names.get(context) ?? new Set()).map(([name, { resource, instance }]) => ({
+        context,
+        name,
+        id: runningIdOf(context, name),
+        resource: resource as ResourceManifest,
+        instance: instance as ResourceInstance,
+        bound: new Set((boundTo.get(modules.key(context, name)) ?? []).flatMap((target) => (modules.isPlace(target) ? (instanceAt(target) ?? []) : []))),
+      })),
+    );
+    const generation = new OutgoingGeneration(new Set(leaving.map((each) => each.instance)), declaredByModule);
+    // What an instance holds of a library stands under the alias of its import.
+    const retiring = leaving.map((each) => {
+      const holds = new Set<ResourceInstance>();
+      for (const held of each.context.createdHolding().get(each.name) ?? []) {
+        const instance = each.context.resourceInstances.get(held)?.instance;
+        if (instance) holds.add(instance);
+        const library = modules.library(each.context, held);
+        const beneath = library && modules.beneath(library);
+        if (beneath) for (const other of leaving) if (beneath.has(other.context)) holds.add(other.instance);
+      }
+      return { ...each, holds };
+    });
+
+    for (const context of this.openedBeside.get(build)!.contexts) context.closeBeside(generation);
+    this.loads.adopt(generation);
+    for (const { context, name, id, instance } of leaving) {
+      holderOf(instance)?.leave();
+      if (id !== undefined) this.runtimeReads.forget(id);
+      const replacement = context.resourceInstances.get(name)?.instance;
+      if (replacement) repointHandles(instance, replacement, generation);
+    }
+    const events = build.settle(true);
+    this.runtimeReads.adopt(build.reads);
+    // Every resource the next load does not replace is what it was, and is
+    // located where that load holds it written.
+    const replaced = new Set([...beside, ...inPlace]);
+    for (const context of modules.contexts) {
+      if (whole.has(context)) continue;
+      const { resources, kinds } = next.declared(context);
+      for (const [name, manifest] of [...resources, ...kinds]) {
+        if (!replaced.has(modules.key(context, name))) context.restampManifest(name, manifest);
+      }
+    }
+    // A rebuilt catalog is read again, from its new instance.
+    this.translationSet = undefined;
+    if (inPlace.size === 0) this.indexCoReferrers();
+    else this.withdrawCoReferrers();
+
+    const at = new Map(leaving.map((each) => [each.instance, each]));
+    this.retirements.retire(
+      retiring,
+      async (instance) => this.logUnwindFailures(await at.get(instance)!.context.settlePendingRuns(false, instance)),
+      async ({ resource, instance }) => {
+        const { context, name } = at.get(instance)!;
+        const isReplaced = context.resourceInstances.get(name) !== undefined;
+        this.logUnwindFailures(await generation.run(() => context.unwindInstance(resource, instance, isReplaced)));
+        withdrawHandles(instance, WITHDRAWN);
+        generation.gone(instance);
+      },
+    );
+    return events;
+  }
+
+  private withdrawCoReferrers(): void {
+    this.coReferrers = undefined;
+    this.coReferrersWithdrawn = "the runtime is reconciling";
+  }
+
+  private logUnwindFailures(failures: readonly { resource: string; error: unknown }[]): void {
+    for (const { resource, error } of failures) {
+      this.logging
+        .kernelLogger()
+        .error("A replaced resource did not unwind cleanly", { "telo.resource": resource }, { error, eventName: "telo.reconcile.unwind_failed" });
+    }
+  }
+
+  /**
+   * Restart `nodes` where they stand, in every module context: unwind them all, a
+   * holder before what it holds, rebuild them and start again whichever of them
+   * something that stands started, in the order a boot starts them. An import
+   * takes its library with it, a shared one when nothing else reaches it. The
+   * kernel is held throughout, so it never looks finished; until a member stands
+   * again, a dispatch reaching it is cancelled.
+   */
+  private async restartInPlace(
+    nodes: readonly string[],
+    {
+      modules,
+      next,
+      search,
+      touched,
+    }: {
+      readonly modules: StandingModules;
+      readonly next: SearchedLoad;
+      readonly search: (started?: readonly Started[]) => ReplacementSearch;
+      readonly touched: (place: string) => void;
+    },
+  ): Promise<void> {
+    const root = this.rootContext;
+    const release = this.acquireHold("resources are restarting");
+    /** The instances that stood, by where they stand. */
+    const stood = new Map<string, ResourceInstance>();
+    this.withdrawCoReferrers();
+    root.standing = {
+      initialized: (context, name, instance) => {
+        if (!(context instanceof ModuleContext)) return;
+        const previous = stood.get(placeKey(context, name));
+        if (previous) repointHandles(previous, instance);
+      },
+      unwound: (instance) => withdrawHandles(instance, WITHDRAWN),
+    };
+    try {
+      const down = new Set<string>();
+      const kinds = new Set<string>();
+      const whole = new Set<ModuleContext>();
+      const { started } = search();
+      const shared = [...sharedLibraries(root).values()];
+      for (;;) {
+        // A read through a handle while its target was unwinding binds one more.
+        const found = search(started).restarts([...nodes, ...down]);
+        for (const kind of found.kinds) kinds.add(kind);
+        for (const context of found.whole) whole.add(context);
+        const going = new Set([...found.places].filter((place) => !down.has(place)));
+        if (going.size === 0) break;
+        this.assertNotStopping();
+        if ([...(modules.byContext(going).get(root) ?? [])].some((name) => isModuleKind(root.declaredManifestFor(name)?.kind ?? ""))) {
+          throw new RuntimeError("ERR_EXECUTION_FAILED", "the application document is in the impact set");
+        }
+        for (const place of going) {
+          const { context, name } = modules.at(place);
+          for (const each of instancesUnder(context, name)) stood.set(placeKey(each.context, each.name), each.instance);
+          touched(place);
+        }
+        const names = modules.byContext(going);
+        // What an earlier swap left finishing cannot outlive what it is bound to.
+        await this.retirements.finish(new Set([...going].flatMap((place) => {
+          const { context, name } = modules.at(place);
+          return context.resourceInstances.get(name)?.instance ?? [];
+        })));
+        for (const context of [...modules.contexts].reverse()) {
+          for (const call of modules.callsInto(context, going)) context.functions.withdraw(call, WITHDRAWN);
+          await context.unwindResources(names.get(context) ?? new Set());
+        }
+        for (const place of going) down.add(place);
+      }
+      await releaseSharedLibraries(root, shared.filter((library) => whole.has(library.context)));
+      this.runtimeReads.forgetGone();
+      const names = modules.byContext(down);
+      for (const [context, own] of names) for (const name of own) context.deregisterManifest(name);
+      this.loaded.controllers = this.loaded.controllers.fork(kinds);
+
+      await this.makeAgain(modules, { whole, names, replaced: down }, next, (context) => {
+        // What it re-exports of a library built anew is the new one's.
+        const library = libraryInstanceOf(context);
+        if (library) buildLibraryExports(library);
+        for (const call of modules.callsInto(context, down)) context.functions.restore(call);
+      });
+      this.translationSet = undefined;
+      this.indexCoReferrers();
+
+      const standing = new Map(
+        [...down].flatMap((place) => {
+          const { context, name } = modules.at(place);
+          return instancesUnder(context, name).map((each) => [placeKey(each.context, each.name), each] as const);
+        }),
+      );
+      // What a starter that stands started is started again, in the order a boot
+      // starts it; what a rebuilt one did, that one starts as it runs.
+      const starts = [...stood].flatMap(([at, before]) => {
+        const instance = standing.get(at)?.instance;
+        const holder = instance && holderOf(instance);
+        const reaches = (holderOf(before)?.reaches ?? []).filter(starterStands);
+        if (!holder || instance === before || reaches.length === 0) return [];
+        for (const reach of reaches) holder.reachedBy(reach);
+        const [first] = reaches.map((reach) => ({ reach, place: placeOfStart(reach) })).sort((a, b) => byPlace(a.place, b.place));
+        return [{ ...first!, instance }];
+      });
+      for (const { reach, instance } of starts.sort((a, b) => byPlace(a.place, b.place))) {
+        this.assertNotStopping();
+        if (!root.hasStarted(instance)) await reach.context.startAgain(reach, instance);
+      }
+    } finally {
+      root.standing = undefined;
+      release();
+    }
   }
 
   /**
@@ -1814,7 +2369,7 @@ export class Kernel implements IKernel {
       inputResolver?: ApplicationInputResolver;
     },
   ): Promise<
-    | { graph: LoadedGraph; manifests: ResourceManifest[]; signatures: Map<string, string> }
+    | { graph: LoadedGraph; manifests: ResourceManifest[] }
     | undefined
   > {
     const { manifestsDir, analysisDir, writeCache } = opts;
@@ -1827,7 +2382,7 @@ export class Kernel implements IKernel {
     // Recorded before the first refusal below: the graph is what a renderer
     // resolves a static failure's `origin` against, and a parse error or a
     // failed import is exactly the failure that most needs to name a line.
-    this._loadedGraph = analysisGraph;
+    this.loaded.graph = analysisGraph;
     let staticManifests: ResourceManifest[] = [];
     let rootModuleDoc: ResourceManifest | undefined;
     let skipValidation = false;
@@ -1851,16 +2406,16 @@ export class Kernel implements IKernel {
         for (const d of analysisGraph.migrationDiagnostics) this.warnLoadFinding(analysisGraph, d);
         // Registration of the graph's declaration plane, once, before flatten; the
         // analysis below reads it and registers nothing.
-        registered = registerLoadedGraph(analysisGraph, this.registry);
+          registered = registerLoadedGraph(analysisGraph, this.registry);
         // A library migration that applied rewrote the entry's own spelling, reported
         // like a core one; a failed one is the analysis's to refuse.
         for (const d of libraryMigrationDiagnostics(analysisGraph)) {
           if (d.code !== "MIGRATION_FAILED") this.warnLoadFinding(analysisGraph, d);
         }
         staticManifests = registered.manifests;
-        this.staticManifests = staticManifests;
-        this.loadTimeManifests = staticManifests;
-        this.loadTimeDocuments = staticManifests;
+        this.loaded.staticManifests = staticManifests;
+        this.loaded.loadTimeManifests = staticManifests;
+        this.loaded.loadTimeDocuments = staticManifests;
         rootModuleDoc = staticManifests.find((m) => isModuleKind(m.kind));
         return { manifests: staticManifests, rootModuleDocument: rootModuleDoc };
       },
@@ -1889,7 +2444,7 @@ export class Kernel implements IKernel {
         skipValidation = analysisDir
           ? await hasAnalysisStamp(analysisSignature, analysisDir, this.logging.kernelLogger())
           : false;
-        this.loadAnalysis = {
+        this.loaded.analysis = {
           manifests: staticManifests,
           registration: registered!.registration,
           moduleDocuments: registered!.moduleDocuments,
@@ -2010,7 +2565,7 @@ export class Kernel implements IKernel {
     // need is decided through. Its refusals are the analysis's, raised above.
     const needScope = needGraphScopeOf(this.registry, moduleIdentityOfDocument(rootModuleDoc));
     const acrossConfigurations = resolveNeedTable(needGraphFromLoadedGraph(analysisGraph, needScope));
-    this._needsAcrossConfigurations = acrossConfigurations;
+    this.loaded.needsAcrossConfigurations = acrossConfigurations;
 
     // The configuration this process starts in: the dimensions' inputs —
     // everything a choice reads, the application's own and a library's through
@@ -2069,7 +2624,7 @@ export class Kernel implements IKernel {
         readDimensions(only, acrossConfigurations.environment),
       ));
     // `--help` answered while deciding the configuration: nothing is installed.
-    if (!running) return { graph: analysisGraph, manifests: [], signatures: new Map() };
+    if (!running) return { graph: analysisGraph, manifests: [] };
     // What the runtime resolves a cross-module reference against is this
     // configuration's: a library's exported choice is the instance it declares.
     const configured = expandForConfiguration(
@@ -2084,25 +2639,26 @@ export class Kernel implements IKernel {
     // which judged every configuration and refused this load above.
     // The ports no listen endpoint reaches as this configuration declares its
     // resources, whichever analysis the load made: each is refused once its socket is known held.
-    this.undeclaredListeners = undeclaredListenerPortsIn(configured, registered!.registration.rootModules, this.registry);
+    this.loaded.undeclaredListeners = undeclaredListenerPortsIn(configured, registered!.registration.rootModules, this.registry);
     const needTable = resolveNeedTable(needGraphFromLoadedGraph(analysisGraph, needScope, { expanded: configured }));
-    this._needTable = needTable;
+    this.loaded.needTable = needTable;
     // A need parameter naming a module file is the absolute path of what it
     // names from here on, for every reader of the table.
-    await resolveNeedParameterPaths(needTable, (entry) => this.needShapeOf(entry), this);
+    const { documentFiles } = this.loaded;
+    await resolveNeedParameterPaths(needTable, (entry) => this.needShapeOf(entry), this, (uri, readAt) => documentFiles.file(uri, readAt));
     // Then the presence of each optional need this configuration leaves to the
     // environment, which a library's requirements may turn on.
     if (!this._runningConfiguration) {
       const decided = running;
       const presence = requirementDimensionsOf(choices, needTable).filter((d) => !(d.key in decided.configuration));
       const present = await decideRunningConfiguration(presence, (only) => readDimensions(only, needTable.environment));
-      if (!present) return { graph: analysisGraph, manifests: [], signatures: new Map() };
+      if (!present) return { graph: analysisGraph, manifests: [] };
       running = withDimensions(decided, present);
     }
     const started = running;
     this._runningConfiguration = started;
     let requirements: InputRequirements | undefined;
-    this._inputDemand = {
+    this.loaded.inputDemand = {
       required: (block, name) =>
         (requirements ??= inputRequirements(staticManifests, choices, needTable, libraries)).requiredIn(
           { block, name },
@@ -2110,11 +2666,11 @@ export class Kernel implements IKernel {
         ),
       usage,
     };
-    this.staticManifests = configured;
-    this.loadTimeManifests = configured;
-    this.rootContext.setAnalysisView(this.registry.forConfiguration(configured));
+    this.loaded.staticManifests = configured;
+    this.loaded.loadTimeManifests = configured;
+    this.loaded.view = this.registry.forConfiguration(configured);
     // A declaration handed in after load is judged in the configuration running.
-    if (this.loadAnalysis) this.loadAnalysis = { ...this.loadAnalysis, manifests: configured };
+    if (this.loaded.analysis) this.loaded.analysis = { ...this.loaded.analysis, manifests: configured };
 
     // Load runtime configuration — root module gets access to host env.
     // Imports are loaded separately via the import-controller; this load is
@@ -2148,15 +2704,9 @@ export class Kernel implements IKernel {
     // resolution targets so `!ref Alias.name` in the entry-only runtime manifests resolves
     // to imported libraries' exported instances.
     const normalizedManifests = this.analyzer.normalize(allManifests, this.registry, configured);
-    this.staticManifests = normalizedManifests;
-    // Signed HERE, while these are still declarations. Installing them hands
-    // the very same objects to the context, and resolving a reference writes a
-    // live instance into one — so a signature taken later is of something else.
-    const signatures = new Map<string, string>();
-    for (const manifest of normalizedManifests) {
-      signatures.set(nodeIdFor(manifest), declarationSignature(manifest));
-    }
-    return { graph: analysisGraph, manifests: normalizedManifests, signatures };
+    this.loaded.staticManifests = normalizedManifests;
+    this.loaded.documentSignature = declarationSignature(normalizedManifests.find((manifest) => isModuleKind(manifest.kind))!);
+    return { graph: analysisGraph, manifests: normalizedManifests };
   }
 
   /** The type a need of the load's need table is of. */
@@ -2227,6 +2777,7 @@ export class Kernel implements IKernel {
         });
         markWrittenDeclaration(manifest);
         this.rootContext.setTargets(rawTargets as BootTarget[], manifest);
+        this.rootContext.document = manifest;
         // `module.<field>` — the module doc's own metadata, so a manifest reads
         // its version instead of restating it in a second place nothing keeps in
         // sync. Set from the module doc rather than the application specifically:
@@ -2273,12 +2824,12 @@ export class Kernel implements IKernel {
     this.loadControllersEarly(registered, this.registry, this.rootContext);
 
     if (rootApplicationManifest) {
-      const environment = this._needTable?.environment ?? [];
+      const environment = this.loaded.needTable?.environment ?? [];
       // Every name a need of any configuration is read from is hidden, and so
       // are the host values that answer kernel-declared needs: they are the
       // kernel's to read, never a controller's.
       this._needEnvKeys = new Set([
-        ...(this._needsAcrossConfigurations?.environment ?? environment).flatMap((entry) =>
+        ...(this.loaded.needsAcrossConfigurations?.environment ?? environment).flatMap((entry) =>
           Object.values(entry.fields ?? {}).map((field) => field.env),
         ),
         ...KERNEL_HOST_VALUES,
@@ -2300,7 +2851,7 @@ export class Kernel implements IKernel {
         this.env,
         this.sharedSchemaValidator,
         {
-          demand: this._inputDemand!,
+          demand: this.loaded.inputDemand!,
           inputs: withDimensionInputs(this._inputs, this._runningConfiguration?.inputs),
           argv: this.argv,
           needs: { entries: environment, shapeOf, kindNames: this.kindNames },
@@ -2327,7 +2878,7 @@ export class Kernel implements IKernel {
       const unsupplied = environment.filter((entry) => !supplied.has(entry));
       const stateAnswers = stateDirectoryAnswers(unsupplied, this.env);
       // A directory another configuration's need or application names is no orphan.
-      const named = this._needsAcrossConfigurations ?? this._needTable;
+      const named = this.loaded.needsAcrossConfigurations ?? this.loaded.needTable;
       const { orphans } = scanStateDirectory(this.env, stateAnswers, named?.entries ?? [], named?.applications ?? []);
       for (const orphan of orphans) {
         this.logging.kernelLogger().warn(
@@ -2341,7 +2892,7 @@ export class Kernel implements IKernel {
           { "telo.diagnostic.code": "NEED_ORPHANED" },
         );
       }
-      createApplicationDirectories(this.env, this._needTable?.applications ?? []);
+      createApplicationDirectories(this.env, this.loaded.needTable?.applications ?? []);
       refuseUnusableDirectories([
         ...environmentDirectories(unsupplied, fromEnvironment, stateAnswers),
         ...environmentDirectories([...supplied], fromEnvironment, new Map()).map((directory) => ({
@@ -2381,7 +2932,7 @@ export class Kernel implements IKernel {
         this.controllerEnv = createLockedEnv(
           this.env as NodeJS.ProcessEnv,
           this._needEnvKeys,
-          (key) => this.warnNeedEnvRead("ctx.env", key),
+          this.warnContextEnvRead,
         );
       }
       const declared = rootApplicationManifest as {
@@ -2432,7 +2983,7 @@ export class Kernel implements IKernel {
         };
       });
       // After assignment, before any controller runs: a held socket nothing can claim.
-      const undeclared = undeclaredListenerRefusal(this._resolvedPorts, this.undeclaredListeners, portDecls);
+      const undeclared = undeclaredListenerRefusal(this._resolvedPorts, this.loaded.undeclaredListeners, portDecls);
       if (undeclared) throw undeclared;
 
       this.applyLoggingConfig(rootApplicationManifest as Record<string, any>);
@@ -2539,7 +3090,7 @@ export class Kernel implements IKernel {
    *  `ctx.meter` passes the module declaring the resource, `ctx.controllerMeter`
    *  the one declaring its kind. */
   meterForModule(module: string): Meter {
-    const version = (this.moduleDocuments.get(module)?.metadata as { version?: unknown } | undefined)?.version;
+    const version = (this.loaded.moduleDocuments.get(module)?.metadata as { version?: unknown } | undefined)?.version;
     return this.meter.meterFor({
       name: this.registry.moduleNameOf(module),
       ...(typeof version === "string" ? { version } : {}),
@@ -3000,7 +3551,7 @@ export class Kernel implements IKernel {
       diagnostics: refErrors,
       order,
       cycleError,
-    } = this.analyzer.prepare(this.staticManifests, this.registry);
+    } = this.analyzer.prepare(this.loaded.staticManifests, this.registry);
     if (refErrors.length > 0) {
       throw new RuntimeError(
         "ERR_MANIFEST_VALIDATION_FAILED",
@@ -3177,6 +3728,29 @@ export class Kernel implements IKernel {
   }
 
   /**
+   * Wait for the reconcile in flight, which a stopping kernel starts nothing more
+   * for, within a bound: a resource that never finishes initializing would keep
+   * the application from ever stopping. What outlasts it goes on alone, creates
+   * nothing more once its context is torn down, and is undone as it returns.
+   */
+  private async settleReconcile(reconciling: Promise<void>): Promise<void> {
+    void this.childApplications.cancelAsked("the application that started it is stopping");
+    this.cancel("the application is stopping");
+    let disarm: (() => void) | undefined;
+    const abandoned = new Promise<true>((resolve) => {
+      disarm = this.clock.shifted.schedule(RECONCILE_SETTLE_TIMEOUT_MS, () => resolve(true));
+    });
+    if (await Promise.race([reconciling.then(() => false), abandoned])) {
+      this.logging.kernelLogger().warn(
+        `Stopped waiting for a reload after ${RECONCILE_SETTLE_TIMEOUT_MS} ms: a resource it starts has not finished initializing`,
+        undefined,
+        { eventName: "telo.reconcile.abandoned" },
+      );
+    }
+    disarm?.();
+  }
+
+  /**
    * Tear down every initialized resource. Emits Kernel.Stopping before,
    * Kernel.Stopped after. Idempotent — second call is a no-op (does not
    * re-emit). Tolerates partial state — a boot() that threw mid-init still
@@ -3192,6 +3766,12 @@ export class Kernel implements IKernel {
     for (const detach of this.importedSinkDetachers.splice(0)) await detach();
     await this.finishMetricExports();
     let teardownFailure: { error: unknown } | undefined;
+    // What a reconcile is replacing settles first, then what it left finishing,
+    // which holds resources still running.
+    // What it only holds, waiting for the kernel that started this one, is dropped.
+    this.reconcileGate?.discard();
+    if (this.reconciling) await this.settleReconcile(this.reconciling);
+    await this.retirements.finish();
     try {
       if (this.rootContext) {
         await this.rootContext.teardownResources();
@@ -3201,7 +3781,7 @@ export class Kernel implements IKernel {
     }
     // A child application outliving the resource that started it, and every
     // checker process, ends with this kernel.
-    await Promise.all([...this.liveChildRuns].map((run) => run.cancel("the application that started it is stopping")));
+    await this.childApplications.cancel("the application that started it is stopping");
     await this.processRuntime?.close();
     await earlyLoadsSettled;
     this.listenerClaims?.stopped();
@@ -3225,11 +3805,11 @@ export class Kernel implements IKernel {
     // documents + the original YAML bytes). Reusing the kernel after
     // teardown is a hard error elsewhere, so this is purely a memory
     // hygiene step.
-    this._loadedGraph = undefined;
-    this.staticManifests = [];
-    this.loadTimeManifests = [];
-    this.loadTimeDocuments = [];
-    this.loadAnalysis = undefined;
+    this.loaded.graph = undefined;
+    this.loaded.staticManifests = [];
+    this.loaded.loadTimeManifests = [];
+    this.loaded.loadTimeDocuments = [];
+    this.loaded.analysis = undefined;
     this.coReferrers = undefined;
     // Work still waiting past the stop (an abandoned detached task's backoff) keeps nothing pending.
     this.clockSource.demote();
@@ -3255,7 +3835,7 @@ export class Kernel implements IKernel {
       // Located while the declarations and the graph it is located against are
       // still loaded; teardown drops both.
       if (err !== null && typeof err === "object") {
-        this.settledFailures.set(err, failureDiagnostics(err, this._loadedGraph));
+        this.settledFailures.set(err, failureDiagnostics(err, this.loaded.graph));
       }
       throw err;
     } finally {
@@ -3274,7 +3854,7 @@ export class Kernel implements IKernel {
    */
   failureDiagnostics(err: unknown): RuntimeDiagnostic[] {
     const settled = err !== null && typeof err === "object" ? this.settledFailures.get(err) : undefined;
-    return settled ?? failureDiagnostics(err, this._loadedGraph);
+    return settled ?? failureDiagnostics(err, this.loaded.graph);
   }
 
   /**
@@ -3322,6 +3902,21 @@ export class Kernel implements IKernel {
   getEntryUrl(): string | undefined {
     return this._entryUrl;
   }
+
+  /** Every file the application reads — the modules, their partials and the
+   *  local controller sources, those of the applications it runs included at
+   *  any depth — as a watching host must watch them. Read through this kernel's
+   *  loader, so what a refused load read is found too. */
+  async applicationFiles(): Promise<ApplicationFiles> {
+    if (this._entryUrl === undefined) throwInvalidState("applicationFiles", "load() has not been called");
+    const files = await readApplicationFiles(this._entryUrl, this.loader);
+    for (const source of files.texts.keys()) this.filesReadBeside.add(source);
+    return files;
+  }
+
+  /** The files the loader read since the last reconcile for something other than
+   *  what runs: a refused load's, and those a host asked for. */
+  private readonly filesReadBeside = new Set<string>();
 
   /** The npm install BASE for this load (`<cache-root>/npm`), threaded to the
    *  controller loader so it doesn't re-derive it from the entry URL. The base
@@ -3371,17 +3966,6 @@ export class Kernel implements IKernel {
    * from that, with a local `source` resolving to its own directory.
    */
   private buildModuleArtifacts(graph: LoadedGraph, manifestsDir: string | undefined): void {
-    this.moduleArtifacts.clear();
-    this.remoteModuleFiles.clear();
-    this.siblingLibraries.clear();
-    this.nativeFileModules.clear();
-    this.directImports.clear();
-    this.moduleLangs.clear();
-    this.moduleDocuments.clear();
-    this.nativeFileUris.clear();
-    this.nativeFilesHandedOut.clear();
-    this.stagedEntryMatches.clear();
-    this.bundlePreparations.clear();
     const transports = defaultTransportRegistry();
     const entryDir = this._entryUrl ? resolveEntryDir(this._entryUrl) ?? "" : "";
     // The same pre-anchor root `LocalManifestCacheSource` falls back to. Layers
@@ -3408,7 +3992,7 @@ export class Kernel implements IKernel {
         transports,
         log: this.logging.kernelLogger(),
       });
-      if (artifact) this.moduleArtifacts.set(file.source, artifact);
+      if (artifact) this.loaded.moduleArtifacts.set(file.source, artifact);
       else this.registerRemoteModule(file, moduleDir, manifestsDir, legacyDir);
       const native: NativeFileModule = {
         source: file.source,
@@ -3420,25 +4004,25 @@ export class Kernel implements IKernel {
       };
       const moduleDoc = file.manifests.find((m) => m && isModuleKind(m.kind));
       const identity = moduleIdentityOf(graph, module);
-      if (identity !== undefined && moduleDoc) this.moduleDocuments.set(identity, moduleDoc);
+      if (identity !== undefined && moduleDoc) this.loaded.moduleDocuments.set(identity, moduleDoc);
       const lang = moduleLangOf(moduleDoc);
       for (const declaring of [file, ...module.partials]) {
-        this.nativeFileModules.set(declaring.source, native);
-        this.moduleLangs.set(declaring.source, lang);
+        this.loaded.nativeFileModules.set(declaring.source, native);
+        this.loaded.moduleLangs.set(declaring.source, lang);
       }
     }
 
-    for (const [source, targets] of directImportSources(graph)) this.directImports.set(source, targets);
+    for (const [source, targets] of directImportSources(graph)) this.loaded.directImports.set(source, targets);
 
     // The sibling-library join is a pure function of the graph and these three
     // lookups; it lives beside the model it produces (`sibling-libraries.ts`).
     for (const [source, map] of buildSiblingLibraries(graph, {
       ownerManifests: owners,
-      artifactFor: (source) => this.moduleArtifacts.get(source),
+      artifactFor: (source) => this.loaded.moduleArtifacts.get(source),
       directoryFor: (source) => directories.get(source),
       log: this.logging.kernelLogger(),
     })) {
-      this.siblingLibraries.set(source, map);
+      this.loaded.siblingLibraries.set(source, map);
     }
   }
 
@@ -3456,7 +4040,7 @@ export class Kernel implements IKernel {
     const scratch = manifestsDir && moduleDir ? undefined : remoteModuleScratchDirectory(manifestUrl);
     const home = scratch ? scratch.directory : path.resolve(moduleDir!);
     const inLegacy = legacyDir !== null && home.startsWith(path.resolve(legacyDir) + path.sep);
-    this.remoteModuleFiles.register(file.source, {
+    this.loaded.remoteModuleFiles.register(file.source, {
       manifestUrl,
       manifestDigest: contentDigest(file.text),
       home,
@@ -3465,11 +4049,27 @@ export class Kernel implements IKernel {
     });
   }
 
+  /** Where the load whoever asks works for finds its modules' controllers. */
+  controllerSources(): ControllerSources {
+    const state = this.loaded;
+    return {
+      entryUrl: this.getEntryUrl(),
+      installRoot: this.getInstallRoot(),
+      cacheRoot: this.getCacheRoot(),
+      bundlePreparations: state.bundlePreparations,
+      archives: this.archiveReader,
+      artifactOf: (source) => (source ? state.moduleArtifacts.get(source) : undefined),
+      librariesOf: (source) => (source ? state.siblingLibraries.get(source) : undefined),
+      moduleOf: (source) => (source ? state.nativeFileModules.get(source) : undefined),
+      moduleNameOf: (identity) => state.registry.moduleNameOf(identity),
+    };
+  }
+
   /** The artifact of the module whose manifest resolved from `source`, or
    *  `undefined` for a module with no fetchable payload (already on disk,
    *  manifest-only, or not cacheable). */
   getModuleArtifact(source: string | undefined): ModuleArtifact | undefined {
-    return source ? this.moduleArtifacts.get(source) : undefined;
+    return source ? this.loaded.moduleArtifacts.get(source) : undefined;
   }
 
   /**
@@ -3482,11 +4082,12 @@ export class Kernel implements IKernel {
   resolveNativeFile(
     resolvedKind: string | undefined,
     name: string,
-    requester?: { owner: object; resource: string },
+    requester?: { owner: object; resource: string; holder?: Holder },
   ): Promise<string> {
     const uri = this.handOutNativeFile(resolvedKind, name);
     if (!requester) return uri;
     return uri.then((resolved) => {
+      requester.holder?.embeds((files) => files.file(resolved, Date.now()));
       const byName = this.nativeFilesOfResource.get(requester.owner) ?? new Map<string, Set<string>>();
       this.nativeFilesOfResource.set(requester.owner, byName);
       const files = byName.get(requester.resource) ?? new Set<string>();
@@ -3519,7 +4120,7 @@ export class Kernel implements IKernel {
       );
     }
     const key = `${module.source}\0${name}`;
-    let pending = this.nativeFileUris.get(key);
+    let pending = this.loaded.nativeFileUris.get(key);
     if (!pending) {
       pending = resolveNativeEntry(name, module, this).then(
         ({ uri, entry }) => {
@@ -3527,11 +4128,11 @@ export class Kernel implements IKernel {
           return uri;
         },
         (err) => {
-          this.nativeFileUris.delete(key);
+          this.loaded.nativeFileUris.delete(key);
           throw err;
         },
       );
-      this.nativeFileUris.set(key, pending);
+      this.loaded.nativeFileUris.set(key, pending);
     }
     return pending;
   }
@@ -3541,7 +4142,7 @@ export class Kernel implements IKernel {
    * the module that declared that kind — the module whose controller is asking,
    * found as {@link resolveNativeFile} finds it.
    */
-  resolveControllerFile(resolvedKind: string | undefined, relative: string): Promise<string> {
+  resolveControllerFile(resolvedKind: string | undefined, relative: string, holder?: Holder): Promise<string> {
     const module = this.moduleDeclaringKind(resolvedKind);
     if (!module) {
       return Promise.reject(
@@ -3553,7 +4154,12 @@ export class Kernel implements IKernel {
         ),
       );
     }
-    return resolveModuleFileUri(relative, module.source, this);
+    return this.resolveModuleFile(module.source, relative, holder);
+  }
+
+  /** `relative` of the module at `source`, handed to `holder`. */
+  resolveModuleFile(source: string, relative: string, holder: Holder | undefined): Promise<string> {
+    return resolveModuleFileUri(relative, source, this, (uri, readAt) => holder?.embeds((files) => files.file(uri, readAt)));
   }
 
   /**
@@ -3583,8 +4189,8 @@ export class Kernel implements IKernel {
     asked: string,
   ): Promise<BrowserEntryFiles> {
     const module = this.moduleDeclaringKind(resolvedKind);
-    const imports = (module ? this.directImports.get(module.source) ?? [] : [])
-      .map((source) => this.nativeFileModules.get(source))
+    const imports = (module ? this.loaded.directImports.get(module.source) ?? [] : [])
+      .map((source) => this.loaded.nativeFileModules.get(source))
       .filter((imported): imported is NativeFileModule => imported !== undefined);
     return resolveBrowserEntryFiles(
       specifier,
@@ -3597,7 +4203,7 @@ export class Kernel implements IKernel {
   /** The module one of whose files resolved from `source`: its owner manifest's
    *  source and its `native:` and `sources:` blocks. */
   getDeclaringModule(source: string | undefined): NativeFileModule | undefined {
-    return source ? this.nativeFileModules.get(source) : undefined;
+    return source ? this.loaded.nativeFileModules.get(source) : undefined;
   }
 
   /** `kind` resolved in `module`, a kind the import's module does not declare
@@ -3614,7 +4220,7 @@ export class Kernel implements IKernel {
       return module.resolveKind(kind);
     } catch (error) {
       if (!(error instanceof KindNotExportedError) || this.registry.resolveDefinition(`${error.module}.${error.name}`)) throw error;
-      const reason = removedKindReason(this.moduleDocuments.get(error.module), error.name);
+      const reason = removedKindReason(this.loaded.moduleDocuments.get(error.module), error.name);
       throw new RuntimeError(
         "ERR_UNDEFINED_KIND",
         undeclaredKindMessage(kind, this.registry.moduleNameOf(error.module), error.name, reason),
@@ -3625,13 +4231,17 @@ export class Kernel implements IKernel {
   /** The `lang:` of the module one of whose files resolved from `source`, `null`
    *  when it declares none. */
   moduleLang(source: string | undefined): string | null {
-    return source ? this.moduleLangs.get(source) ?? null : null;
+    return source ? this.loaded.moduleLangs.get(source) ?? null : null;
   }
 
   /** The display message `resolvedKind` declares for `code` (or the built-in one), its
    *  `data` held to the declared schema — `ctx.declaredDisplayMessage`. */
   declaredDisplayMessage(resolvedKind: string | undefined, code: string, data: unknown, where: string): TextRecord | undefined {
-    const entry = declaredDisplayMessageOf(resolvedKind ? this.registry.effectiveKind(resolvedKind) : undefined, code);
+    const entry = declaredDisplayMessageOf(
+      resolvedKind ? this.registry.effectiveKind(resolvedKind) : undefined,
+      code,
+      (kind) => this.controllers.getDefinition(kind),
+    );
     if (!entry) return undefined;
     const refusal = errorDataRefusal(entry, code, data, errorDataValidatorOver(this.sharedSchemaValidator), where);
     if (refusal) throw refusal;
@@ -3649,7 +4259,7 @@ export class Kernel implements IKernel {
         : declared;
     // Stamped by the loader on every manifest, and not on the SDK's narrower type.
     const source = (definition?.metadata as { source?: unknown } | undefined)?.source;
-    return typeof source === "string" ? this.nativeFileModules.get(source) : undefined;
+    return typeof source === "string" ? this.loaded.nativeFileModules.get(source) : undefined;
   }
 
   /**
@@ -3663,19 +4273,19 @@ export class Kernel implements IKernel {
     entry: SourceEntry,
   ): Promise<EnsuredEntryState> {
     const key = `${dir}\0${entry.path}`;
-    let pending = this.stagedEntryMatches.get(key);
+    let pending = this.loaded.stagedEntryMatches.get(key);
     if (!pending) {
       pending = ensureStagedEntry(dir, source, entry, { archives: this.archiveReader, log: this.logging.kernelLogger() }).then(
         (verdict) => {
-          if (verdict.state !== "match") this.stagedEntryMatches.delete(key);
+          if (verdict.state !== "match") this.loaded.stagedEntryMatches.delete(key);
           return verdict;
         },
         (err) => {
-          this.stagedEntryMatches.delete(key);
+          this.loaded.stagedEntryMatches.delete(key);
           throw err;
         },
       );
-      this.stagedEntryMatches.set(key, pending);
+      this.loaded.stagedEntryMatches.set(key, pending);
     }
     return pending;
   }
@@ -3683,7 +4293,7 @@ export class Kernel implements IKernel {
   /** The module-owned libraries the module at `source` imports by bare
    *  specifier. Empty for a module that imports none. */
   getSiblingLibraries(source: string | undefined): SiblingLibraryMap {
-    return (source ? this.siblingLibraries.get(source) : undefined) ?? NO_SIBLING_LIBRARIES;
+    return (source ? this.loaded.siblingLibraries.get(source) : undefined) ?? NO_SIBLING_LIBRARIES;
   }
 
   /** Authored `kind` of a declared resource by name, from the static manifest
@@ -3691,7 +4301,7 @@ export class Kernel implements IKernel {
    *  resolving a `!ref <name>` sentinel before the target initializes can still
    *  recover the kind for invocation-event naming. */
   resourceKindByName(name: string): string | undefined {
-    for (const m of this.staticManifests) {
+    for (const m of this.loaded.staticManifests) {
       if (m.metadata?.name === name && typeof m.kind === "string") return m.kind;
     }
     return undefined;
@@ -3783,6 +4393,8 @@ export class Kernel implements IKernel {
     this.eventBus.on(event, handler);
   }
 
+  private readonly warnContextEnvRead = (key: string) => this.warnNeedEnvRead("ctx.env", key);
+
   /** A controller read a need's environment name directly. A need is delivered
    *  to the module that declared it, through its fields, and to nothing else. */
   private warnNeedEnvRead(through: "process.env" | "ctx.env", key: string): void {
@@ -3869,10 +4481,99 @@ export class Kernel implements IKernel {
       module: identity === undefined ? "" : this.registry.moduleNameOf(identity),
       moduleSource: module.source,
       position: (pointer) => {
-        const graph = this._loadedGraph;
+        const graph = this.loaded.graph;
         return graph ? writtenPositionOf(graph, resource, pointer) : undefined;
       },
     };
+  }
+
+  /** What this kernel's resources read of declarations as they run. */
+  readonly runtimeReads = new RuntimeReads();
+
+  /** Where what `holder` reads is recorded: a replacement being built keeps its
+   *  own until it stands. Nowhere for one replaced or unwound, which binds
+   *  nothing — least of all what took its place. */
+  private readsOf(holder: Holder): RuntimeReads | undefined {
+    if (!holder.stands) return undefined;
+    return holder.build?.isOpen ? holder.build.reads : this.runtimeReads;
+  }
+
+  /** Record that `holder` keeps something derived from `declaration` that
+   *  nothing derives again. */
+  recordReached(holder: Holder | undefined, declaration: ResourceManifest): void {
+    if (holder) this.readsOf(holder)?.addReached(holder, declarationIdOf(declaration));
+  }
+
+  /** Record that `holder` was handed `declaration`. */
+  recordDeclarationRead(holder: Holder, declaration: ResourceManifest): void {
+    this.readsOf(holder)?.addDeclaration(holder, declarationIdOf(declaration));
+  }
+
+  /** The load this kernel holds, as the edges of what runs are compared
+   *  against it. What its declarations read of one another is answered when
+   *  asked for, so a run nobody reconciles never derives it twice. */
+  private heldLoad(state: LoadedState): HeldLoad {
+    const load = state.analysis;
+    if (!load) throwInvalidState("heldLoad", "load() has not been called");
+    const analyzer = this.analyzer;
+    let analysis: ManifestAnalysis | undefined;
+    return {
+      get reads() {
+        return analyzer.readsOf(load);
+      },
+      signatures: signaturesOf(state.declarations),
+      contractOf: (read) => {
+        analysis ??= state.registry.analysisOf(load.manifests);
+        const record = read.callerIn(analysis.crossing);
+        const answer = record && this.contractAt(analysis, record, read.pointer, state.registry);
+        return answer && "contract" in answer ? answer.contract : undefined;
+      },
+      surelyStarted: (started) => {
+        analysis ??= state.registry.analysisOf(load.manifests);
+        return analysis.surelyStarted(started);
+      },
+    };
+  }
+
+  /** Which edges into what the module `context` runs are early-bound once `next`
+   *  replaces `previous`, the load it was built from: a holder of any other edge
+   *  outlives its target's replacement. Its own declarations are named by no
+   *  import path; what was read at run time is asked `withReads`. */
+  private boundEdgesIn(context: ModuleContext, next: HeldLoad, previous: HeldLoad, withReads: boolean): EarlyBoundEdges {
+    const held = new Map<string, ReadonlySet<string>>();
+    const undeclared: { holder: string; target: string; members: readonly string[] }[] = [];
+    const idOf = (name: string): string[] => {
+      const declaration = context.declaredManifestFor(name);
+      return declaration && !context.isBorrowed(name) ? [rootDeclarationId(declaration)] : [];
+    };
+    for (const [name, targets] of context.createdHolding()) {
+      const [holder] = idOf(name);
+      if (holder === undefined) continue;
+      held.set(holder, new Set(targets.flatMap(idOf)));
+      const resource = context.resourceInstances.get(name)?.resource;
+      if (!resource) continue;
+      for (const { target, members } of this.undeclaredReadsBy(context, resource)) undeclared.push({ holder, target, members });
+    }
+    return earlyBoundEdges(previous, next, { reads: withReads ? this.runtimeReads : NO_READS, held, undeclared });
+  }
+
+  /** What a resource of `context` holding `resource` read, or anyone else handed
+   *  the same handles, of the targets its slots only dispatch. */
+  private undeclaredReadsBy(context: ModuleContext, resource: ResourceManifest): { target: string; members: readonly string[] }[] {
+    return this.referenceSitesIn(context, resource).flatMap((site) =>
+      (Array.isArray(site.data) ? site.data : [site.data]).flatMap((value) => {
+        const target = lastTargetOf(value);
+        const declaration = target?.undeclaredReads.size ? outermostDeclarationOf(target.instance) : undefined;
+        return declaration ? [{ target: declarationIdOf(declaration), members: [...target!.undeclaredReads] }] : [];
+      }),
+    );
+  }
+
+  /** `ctx.registerSchema` of a resource validating with `own`, its load's: what
+   *  runs reads the shape too, where another load took over since. */
+  registerNamedSchema(name: string, schema: object, own: SchemaValidator): void {
+    own.addSchema(name, schema);
+    if (own !== this.sharedSchemaValidator) this.sharedSchemaValidator.addSchema(name, schema);
   }
 
   /** The prepared declarations live in this kernel, each until released. */
@@ -3898,6 +4599,7 @@ export class Kernel implements IKernel {
       readonly label: string;
       readonly kind: string;
       readonly context: IEvaluationContext;
+      readonly holder: Holder;
       readonly declaration: ResourceManifest | undefined;
       readonly effects: EffectScope;
     },
@@ -3908,12 +4610,20 @@ export class Kernel implements IKernel {
     if (typeof text !== "string") {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the text of a stored declaration must be a string.`);
     }
+    // What the caller keeps — a handle, or why it got none — was derived from
+    // every declaration this reached, and nothing keeps the document to derive
+    // it again.
+    const { holder } = caller;
+    const reached = (declaration: ResourceManifest): void => this.recordReached(holder, declaration);
+    const reachedKind = (kind: string): void => {
+      for (const id of this.kindDocumentIds(kind)) this.readsOf(holder)?.addReached(holder, id);
+    };
     if (options !== undefined && (options === null || typeof options !== "object" || Array.isArray(options))) {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: the options of a prepared declaration must be a map.`);
     }
     const mapping = readReferenceMapping(label, (options as PrepareDeclarationOptions | undefined)?.references);
     const standIns = readStandIns(label, (options as PrepareDeclarationOptions | undefined)?.standIns, mapping);
-    const load = this.loadAnalysis;
+    const load = this.loaded.analysis;
     if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to judge a declaration against.`);
     const crossing = this.registry.analysisOf(load.manifests).crossing;
     const record = caller.declaration
@@ -3953,6 +4663,7 @@ export class Kernel implements IKernel {
           `${label}: stand-in '${pointer}' names kind '${kind}', which is no resource kind module '${kindModule}' declares or imports.`,
         );
       }
+      reachedKind(resolved.kind);
       const standIn = { kind: resolved.kind, ...(inputType ? { inputType } : {}), ...(outputType ? { outputType } : {}) };
       return { at, fill: { standIn } };
     });
@@ -3963,6 +4674,14 @@ export class Kernel implements IKernel {
       references: fills,
       referenceSites: (document) => this.registry.referenceSitesOf(document),
     });
+    // Read before the document is judged, so a refusal the caller keeps is held too.
+    const mapped = mappedDeclarations(mapping, caller, (declaration) => {
+      reached(declaration);
+      return this.readAcrossReference(declaration);
+    });
+    for (const target of mapped.values()) if (target) reached(target);
+    if (reading.document) reachedKind(reading.document.kind);
+    for (const inline of reading.inlines ?? []) reachedKind(inline.kind);
     const refused = reading.findings.map((f) => ({ pointer: f.pointer, code: f.code, message: f.message, severity: "error" as const }));
     if (!reading.document) return { diagnostics: refused };
 
@@ -3973,7 +4692,7 @@ export class Kernel implements IKernel {
         load,
         reading.document,
         { module, ...(placement.importPath ? { importPath: placement.importPath } : {}) },
-        { untrusted: true, standIns: reading.standIns ?? [] },
+        { untrusted: true, standIns: reading.standIns ?? [], peer: reached },
       )
       .map((f) => ({
         ...(f.pointer !== undefined ? { pointer: f.pointer } : {}),
@@ -3994,7 +4713,7 @@ export class Kernel implements IKernel {
     isolated.clock = this.clock;
     // A call target is the declaration the mapping's reference reaches where
     // it was written; any other reference is the caller's module's.
-    const targets = mappedTargets(mapping, compiled, caller, (declaration) => this.readAcrossReference(declaration));
+    const targets = mappedTargets(mapped, compiled);
     // A stand-in's slot reads the declaration of its kind holding its contract.
     for (const standIn of reading.standIns ?? []) {
       const placed = valueAt(compiled, standIn.keys);
@@ -4091,6 +4810,7 @@ export class Kernel implements IKernel {
     caller: {
       readonly label: string;
       readonly context: IEvaluationContext;
+      readonly holder: Holder;
       readonly declaration: ResourceManifest;
     },
     pointer: unknown,
@@ -4099,42 +4819,73 @@ export class Kernel implements IKernel {
     if (typeof pointer !== "string") {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: a reference site is named by a JSON Pointer string.`);
     }
-    const load = this.loadAnalysis;
+    const load = this.loaded.analysis;
     if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to read a contract from.`);
     const analysis = this.registry.analysisOf(load.manifests);
     const record = callerRecord(analysis.crossing, caller.context, caller.declaration, (context) =>
       (findEnclosingModule(context) ?? this.rootContext).needPath,
     );
     if (!record) throw new RuntimeError("ERR_FATAL", `${label}: its declaration is not one the load's analysis holds.`);
+    const answer = this.contractAt(analysis, record, pointer);
+    if ("code" in answer) throw new RuntimeError(answer.code, `${label}: ${answer.message}`);
+    const { contract, target } = answer;
+    this.readsOf(caller.holder)?.addContract(caller.holder, caller.declaration.metadata.name, {
+      pointer,
+      target: nodeIdFor(target),
+      answer: contract,
+      callerIn: record.in,
+    });
+    // The answer is the caller's own: what it does to it changes no record.
+    return structuredClone(contract);
+  }
+
+  /** The contract of the declaration `pointer` reaches from `record`, as the
+   *  analysis whose crossing holds `record` reads it, and that declaration — or
+   *  why it has none. */
+  private contractAt(
+    analysis: ManifestAnalysis,
+    record: CallerRecord,
+    pointer: string,
+    registry: AnalysisRegistry = this.registry,
+  ):
+    | { readonly contract: ReferenceContract; readonly target: ResourceManifest }
+    | { readonly code: string; readonly message: string } {
     const answer = analysis.crossing.cross(record.start, recordPointer(record, pointer));
     if (answer.kind === "malformed") {
-      throw new RuntimeError("ERR_INVALID_VALUE", `${label}: '${pointer}': ${answer.reason}.`);
+      return { code: "ERR_INVALID_VALUE", message: `'${pointer}': ${answer.reason}.` };
     }
     if (answer.kind === "nothing") {
-      throw new RuntimeError("ERR_REF_UNRESOLVED", `${label}: '${pointer}' reaches no declaration, so it has no contract.`);
+      return { code: "ERR_REF_UNRESOLVED", message: `'${pointer}' reaches no declaration, so it has no contract.` };
     }
     const target = analysis.targetContract(answer.declaration);
     if (!target?.role) {
-      throw new RuntimeError("ERR_FATAL", `${label}: '${pointer}' reaches a declaration whose kind resolves to no role.`);
+      return { code: "ERR_FATAL", message: `'${pointer}' reaches a declaration whose kind resolves to no role.` };
     }
     const contract: { -readonly [K in keyof ReferenceContract]: ReferenceContract[K] } = { kind: target.kind, role: target.role };
     for (const direction of ["inputType", "outputType"] as const) {
       const schema = target[direction];
       if (!schema) continue;
-      const { schema: whole, unresolved } = selfContainedSchema(schema, this.registry.shapeLookup);
+      const { schema: whole, unresolved } = selfContainedSchema(schema, registry.shapeLookup);
       if (unresolved.length > 0) {
-        throw new RuntimeError(
-          "ERR_FATAL",
-          `${label}: the ${direction} of '${pointer}' names ${unresolved.map((id) => `'${id}'`).join(", ")}, which no registered shape answers.`,
-        );
+        return { code: "ERR_FATAL", message: `the ${direction} of '${pointer}' names ${unresolved.map((id) => `'${id}'`).join(", ")}, which no registered shape answers.` };
       }
       const problem = plainJsonProblem(whole);
       if (problem !== undefined) {
-        throw new RuntimeError("ERR_FATAL", `${label}: the ${direction} of '${pointer}' holds ${problem}.`);
+        return { code: "ERR_FATAL", message: `the ${direction} of '${pointer}' holds ${problem}.` };
       }
       contract[direction] = structuredClone(whole);
     }
-    return contract;
+    return { contract, target: answer.declaration };
+  }
+
+  /** The node ids of the documents declaring `kind` and every kind it extends;
+   *  a built-in has none. */
+  private kindDocumentIds(kind: string): string[] {
+    const definition = this.registry.resolveDefinition(kind);
+    if (!definition) return [];
+    return [definition, ...ancestorChain(definition, this.scopedDefResolver())]
+      .filter((each) => each.metadata.module !== undefined && each.metadata.module !== "Telo")
+      .map((each) => nodeIdFor((needTypeOf(each) ? { ...each, kind: "Telo.NeedType" } : each) as unknown as ResourceManifest));
   }
 
   private preparationNamesOf(load: JudgedLoad, module: string): ReadonlySet<string> {
@@ -4308,6 +5059,12 @@ export class Kernel implements IKernel {
     );
   }
 
+  /** {@link shapeIn} for what an instance goes on reading once it is made: the
+   *  view is asked for each time, so the instance keeps no load it outlives. */
+  private standingShapesOf(kindModule: ModuleContext, kind: string): (ref: string) => Record<string, any> | undefined {
+    return (ref) => this.shapeIn(this.analysisViewOf(kindModule, kind), ref);
+  }
+
   private readonly viewValidators = new WeakMap<AnalysisRegistry, SchemaValidator>();
 
   /** The validator a declaration read through `view` is validated with: the
@@ -4341,6 +5098,24 @@ export class Kernel implements IKernel {
     return this.declaringViewOf(context, declaration).referenceSitesOf(declaration, data);
   }
 
+  /** Who holds what the slots of `declaration`, of the kind `definition`
+   *  declares, name. */
+  slotHolderOf(
+    declaration: ResourceManifest,
+    definition = this.registry.resolveDefinitionIn(String(declaration.kind), declaration.metadata?.module as string | undefined),
+  ): SlotHolder {
+    const controlling =
+      definition && isInheritedDelegation(definition, this.scopedDefResolver())
+        ? controllerBearingAncestor(definition, this.scopedDefResolver())
+        : definition;
+    return {
+      kind: String(declaration.kind),
+      kernelOwned:
+        !!controlling && BUILTIN_CONTROLLER_ENTRIES.includes(`${controlling.metadata.module}.${controlling.metadata.name}`),
+      log: () => this.logging.kernelLogger(),
+    };
+  }
+
   private async _createInstance(
     evalContext: IEvaluationContext,
     resource: ResourceManifest,
@@ -4357,6 +5132,10 @@ export class Kernel implements IKernel {
   } | null> {
     const kind = resource.kind;
     const nested = mappedBy !== undefined;
+    const holder =
+      evalContext instanceof EvaluationContext
+        ? (evalContext.holderNamed(resource.metadata.name) ?? evalContext.openHolder(resource))
+        : undefined;
 
     // Resolve the alias-prefixed kind to its real fully-qualified kind against the
     // scope that spells it — the declaring module's own, or the mapping writer's.
@@ -4365,6 +5144,11 @@ export class Kernel implements IKernel {
     // isolated because they're not in the chain.
     const kindModule = mappedBy?.writer ?? findEnclosingModule(evalContext) ?? this.rootContext;
     const resolvedKind = this.resolveDeclaredKind(kindModule, kind);
+
+    // A resource the declaration was created with, or an earlier attempt put in
+    // it, is checked as the instance it is, and held as its slot says once every
+    // check has read the declaration.
+    const forwarded = releaseForwarded(resource as Record<string, unknown>, this.referenceSitesIn(kindModule, resource));
 
     // A kind document extending a parent no module kind may extend is refused
     // before its schema is.
@@ -4504,6 +5288,7 @@ export class Kernel implements IKernel {
     // below see THROUGH that reference; otherwise the value under it reads as
     // undescribed. Read, and validated, through the view as `shapes` is.
     const schemaForRef = (ref: string) => this.shapeIn(view, ref);
+    const standingShapes = this.standingShapesOf(kindModule, kind);
     const validator = this.validatorIn(view);
 
     // Plain-encoded literals become instances before validation, and before
@@ -4526,7 +5311,8 @@ export class Kernel implements IKernel {
       resource,
       kindModule.source,
       this,
-      this.includeCache,
+      this.loaded.includeCache,
+      (uri, readAt) => holder?.embeds((files) => files.file(uri, readAt)),
     );
 
     // Schema validation runs before CEL evaluation so it sees the original manifest
@@ -4633,7 +5419,7 @@ export class Kernel implements IKernel {
     const textSite = {
       label: resourceLabel,
       schema: configSchema as Record<string, any>,
-      resolveRef: schemaForRef,
+      resolveRef: standingShapes,
     };
     const textProvenance = prepareResourceTexts(
       resource,
@@ -4769,6 +5555,14 @@ export class Kernel implements IKernel {
           delegatedHeld.writing,
         );
 
+    if (forwarded) {
+      holdForwarded(
+        processedResource as Record<string, unknown>,
+        this.referenceSitesIn(kindModule, processedResource),
+        this.slotHolderOf(processedResource, definition),
+      );
+    }
+
     const moduleCtx = this.findModuleContext(evalContext);
     if (redactedMembers.length > 0) (moduleCtx as unknown as RedactionHost).addRedactedValues(redactedMembers);
     // A value naming a browser entry's export names one the resource's own
@@ -4823,6 +5617,7 @@ export class Kernel implements IKernel {
         host: this.dataViewHost,
       });
       if (delivered) {
+        for (const reached of delivered.reached) this.recordReached(holder, reached);
         received = delivered.manifest;
         recordControllerCopy(processedResource, received, [
           ...(settledTexts?.copy?.textPaths ?? []),
@@ -4862,10 +5657,7 @@ export class Kernel implements IKernel {
         mappedBy?.declaredKind ?? resolvedKind,
       );
       if (settledTexts?.late) (ctx as ResourceContextImpl).bindLateTexts(settledTexts.late);
-      const synthesisCtx = ctx;
-      (ctx as ResourceContextImpl).bindSynthesizedSchemas((place) =>
-        this.synthesizedSchemaAt(processedResource, synthesisCtx, place),
-      );
+      this.bindSynthesizedSchemas(ctx as ResourceContextImpl, processedResource, holder);
       // A mapped configuration spells its kind in the module that wrote the
       // mapping; the copies the pipeline made carry that too, so a template
       // controller receiving one resolves its body's scope from there.
@@ -4908,7 +5700,7 @@ export class Kernel implements IKernel {
         resourceLabel,
         signature,
         (schema) => validator.compile(schema),
-        schemaForRef,
+        standingShapes,
         ctx.log,
         nativeFunction,
       );
@@ -4954,6 +5746,7 @@ export class Kernel implements IKernel {
           effectiveContractField(definition, this.scopedDefResolver(), "outputType") !== undefined,
         );
         bindEntryPoint(instance, entryPoint, role);
+        if (this.replaces) mayBeReplaced(instance);
       }
       // The observations this instance owes the kernel: one per concrete pointer
       // at an observing slot, due by the deadline its role's entry point has.
@@ -5019,15 +5812,8 @@ export class Kernel implements IKernel {
     // init() on the wrapper would be invisible to the original invoke(), which still
     // runs with `this === instance`. Mutating in place also preserves the prototype
     // chain — class-declared methods remain reachable.
-    // Every argument is forwarded: `invoke(inputs, ctx)` carries the
-    // InvokeContext (cancellation, tracing) as its second parameter, and a
-    // wrapper that declares only `inputs` silently drops it.
     refuseMissingEntryPoint(instance, "invoke", runtimeRole!, resourceLabel, false);
-    const originalInvoke = instance.invoke!.bind(instance);
-    instance.invoke = async (inputs: any, ...rest: unknown[]) => {
-      const expanded = evalContext.expandPaths(inputs as Record<string, unknown>, [...runtime]);
-      return (originalInvoke as (i: any, ...r: unknown[]) => Promise<unknown>)(expanded, ...rest);
-    };
+    expandInvokedInputs(instance, evalContext, runtime);
     return { instance, ctx, resource: processedResource, received };
   }
 
@@ -5143,8 +5929,9 @@ export class Kernel implements IKernel {
    *  a library's export — which no document holds — answered from the registry. */
   private typeRequests(): DeclarationRequests {
     const declarations = this.typeDeclarations();
-    if (this.typeRequestsMemo?.declarations !== declarations) {
-      this.typeRequestsMemo = {
+    const { loaded } = this;
+    if (loaded.typeRequests?.declarations !== declarations) {
+      loaded.typeRequests = {
         declarations,
         requests: listRequests(declarations as unknown as ResourceManifest[], {
           shapes: (id) => this.registry.shapeLookup(id),
@@ -5152,36 +5939,39 @@ export class Kernel implements IKernel {
         }),
       };
     }
-    return this.typeRequestsMemo.requests;
+    return loaded.typeRequests.requests;
   }
-
-  private typeRequestsMemo?: { declarations: Record<string, any>[]; requests: DeclarationRequests };
 
   /** Every declaration a named type resolves against: the analyzed set plus each
    *  module's own documents, since a library's internal shapes are not forwarded. */
   private typeDeclarations(): Record<string, any>[] {
-    const graph = this._loadedGraph;
-    const memo = this.typeDeclarationsMemo;
-    if (memo && memo.graph === graph && memo.manifests === this.staticManifests) {
-      return memo.declarations;
-    }
+    const { loaded } = this;
+    const { graph, staticManifests: manifests, typeDeclarations: memo } = loaded;
+    if (memo && memo.graph === graph && memo.manifests === manifests) return memo.declarations;
     const graphDocs = graph ? [...graph.modules.values()].flatMap((mod) => flattenLoadedModule(mod, moduleIdentityOf(graph, mod))) : [];
-    const declarations = [...this.staticManifests, ...graphDocs] as Record<string, any>[];
-    this.typeDeclarationsMemo = { graph, manifests: this.staticManifests, declarations };
+    const declarations = [...manifests, ...graphDocs] as Record<string, any>[];
+    loaded.typeDeclarations = { graph, manifests, declarations };
     return declarations;
   }
 
-  private typeDeclarationsMemo?: {
-    graph: LoadedGraph | undefined;
-    manifests: ResourceManifest[];
-    declarations: Record<string, any>[];
-  };
-
-  /** Resolves a kind in the module that declared the document it is read off —
-   *  `extends` aliases are lexical, so a chain crossing modules re-scopes at
-   *  every hop. */
+  /**
+   * Resolves a kind in the module that declared the document it is read off —
+   * `extends` aliases are lexical, so a chain crossing modules re-scopes at
+   * every hop — and answers the definition as its registration settled it. The
+   * registry decides which kind a name is: it holds each `extends` canonical,
+   * where a written alias may be another library's name.
+   */
   private scopedDefResolver(): DefResolver {
-    return (kind, from) => this.registry.resolveDefinitionIn(kind, from?.metadata?.module);
+    return (kind, from) => {
+      const read = from?.extends === kind ? this.registry.resolveDefinition(registeredKindOf(from)!) : undefined;
+      return this.settledDefinition(this.registry.resolveDefinitionIn(read?.extends ?? kind, from?.metadata?.module));
+    };
+  }
+
+  /** `definition`, as the registry of a load holds it, as the kind's registration
+   *  settled it: a load that leaves the kind standing holds its document as read. */
+  private settledDefinition(definition: ResourceDefinition | undefined): ResourceDefinition | undefined {
+    return definition && (this.controllers.getDefinition(registeredKindOf(definition)!) ?? definition);
   }
 
   /**
@@ -5209,7 +5999,11 @@ export class Kernel implements IKernel {
   /** What a contract and a synthesized schema are resolved through for a
    *  resource created under `ctx`: its type validators, and the projection
    *  scope reading the live declarations. */
-  private contractScope(ctx: ResourceContext): { factory: ContractValidatorFactory; projections: ProjectionScope } {
+  private contractScope(
+    ctx: ResourceContext,
+    /** Told of each declaration a reference is read through. */
+    reading?: (declaration: ResourceManifest) => void,
+  ): { factory: ContractValidatorFactory; projections: ProjectionScope } {
     const impl = ctx as ResourceContextImpl;
     const factory = Object.assign((typeRef: unknown) => impl.createTypeValidator(typeRef as any), {
       schemaOf: (typeRef: unknown) => impl.resolveTypeSchema(typeRef),
@@ -5254,11 +6048,15 @@ export class Kernel implements IKernel {
       // starts, so neither is ever a deferral.
       resolveManifest: (value, holder) => {
         const injected = declarationOfInstance(value);
-        if (injected) return { manifest: injected as unknown as Record<string, any> };
+        if (injected) {
+          reading?.(injected);
+          return { manifest: injected as unknown as Record<string, any> };
+        }
         const ref = readProjectionRef(value);
         if (!ref) return undefined;
-        const scope = declarationScopeOf(holder) ?? impl;
-        const found = scope.resolveDeclaredManifest?.(ref.name, ref.alias);
+        const scope = declarationScopeOf(holder);
+        const found = scope ? scope.resolveDeclaredManifest?.(ref.name, ref.alias) : impl.declaredManifest(ref.name, ref.alias);
+        if (found) reading?.(found);
         return found ? { manifest: found as unknown as Record<string, any> } : undefined;
       },
       // The sites Phase-5 injection substitutes are the ones that decide where
@@ -5286,15 +6084,22 @@ export class Kernel implements IKernel {
     return { factory, projections };
   }
 
+  private bindSynthesizedSchemas(ctx: ResourceContextImpl, resource: ResourceManifest, holder: Holder | undefined): void {
+    ctx.bindSynthesizedSchemas((place) => this.synthesizedSchemaAt(resource, holder, ctx, place));
+  }
+
   /** The JSON Schema the value at `place` in `resource` stands for under
    *  `x-telo-synthesized-schema`, read over the live declarations — what
    *  `ctx.resolveSynthesizedSchema` answers. */
   private synthesizedSchemaAt(
     resource: ResourceManifest,
+    holder: Holder | undefined,
     ctx: ResourceContext,
     place: readonly string[],
   ): Record<string, unknown> | undefined {
-    const { factory, projections } = this.contractScope(ctx);
+    const { factory, projections } = this.contractScope(ctx, (declaration) =>
+      this.recordReached(holder, declaration),
+    );
     const host: ValueSchemaHost = { scope: projections, typeSchemaOf: (value) => factory.schemaOf(value) };
     return synthesisOf(host).schemaAt(resource as unknown as Record<string, any>, place);
   }
@@ -5589,6 +6394,7 @@ export class Kernel implements IKernel {
     owner: IEvaluationContext,
   ): void {
     const sites = this.referenceSitesIn(owner, resource);
+    const holder = this.slotHolderOf(resource);
     recordDeclarationReads(resource, declarationOnlyNames(sites));
     for (const site of sites) {
       if (site.scopes.length > 0) {
@@ -5630,12 +6436,20 @@ export class Kernel implements IKernel {
       }
       // A declaration read is answered from declarations, never injected, so it
       // neither waits for its target nor holds it.
-      if (site.refs.length > 0 && !isDeclarationReadSite(site)) injectAtSite(site, getInstance, isPending);
+      if (site.refs.length > 0 && !isDeclarationReadSite(site)) injectAtSite(site, holder, getInstance, isPending);
     }
     // The copy a controller received its text records on holds the references
     // the declaration does.
     syncInjectedReferences(resource);
   }
+}
+
+/** Make `instance` receive each call's inputs with their `runtime` fields
+ *  evaluated. Every argument is forwarded: the second is the InvokeContext. */
+function expandInvokedInputs(instance: ResourceInstance, context: IEvaluationContext, runtime: readonly string[]): void {
+  const invoke = instance.invoke!.bind(instance) as (inputs: any, ...rest: unknown[]) => Promise<unknown>;
+  instance.invoke = async (inputs: any, ...rest: unknown[]) =>
+    invoke(context.expandPaths(inputs as Record<string, unknown>, [...runtime]), ...rest);
 }
 
 /**

@@ -2,7 +2,7 @@ import type { NeedTable, NeedTableEntry, NeedTypeShape } from "@telorun/analyzer
 import { isModulePathSentinel } from "@telorun/templating";
 import { refuseMismatchedHostPaths } from "./host-paths.js";
 import type { ModuleFileLookup } from "./module-file-resolution.js";
-import { resolveModulePath } from "./resolve-include-sentinels.js";
+import { resolveModulePath, type EmbeddedReport } from "./resolve-include-sentinels.js";
 
 /**
  * Every `!module-path` a need's `parameters:` hold, resolved at load against the
@@ -18,6 +18,7 @@ export async function resolveNeedParameterPaths(
   table: NeedTable,
   shapeOf: (entry: NeedTableEntry) => NeedTypeShape | undefined,
   lookup: ModuleFileLookup,
+  embedded?: EmbeddedReport,
 ): Promise<void> {
   const resolved = new Map<NeedTableEntry["need"], NeedTableEntry["need"]>();
   for (const entry of table.entries) {
@@ -25,7 +26,7 @@ export async function resolveNeedParameterPaths(
     if (!holdsModulePath(need.parameters)) continue;
     let copy = resolved.get(need);
     if (!copy) {
-      const parameters = await resolvedCopy(need.parameters, entry.declaredBy, lookup);
+      const parameters = await resolvedCopy(need.parameters, entry.declaredBy, lookup, embedded);
       const schema = shapeOf(entry)?.parameters;
       if (schema && parameters && typeof parameters === "object") {
         refuseMismatchedHostPaths(
@@ -48,14 +49,14 @@ function holdsModulePath(value: unknown): boolean {
   return false;
 }
 
-async function resolvedCopy(value: unknown, moduleSource: string, lookup: ModuleFileLookup): Promise<unknown> {
-  if (isModulePathSentinel(value)) return resolveModulePath(value, moduleSource, lookup);
+async function resolvedCopy(value: unknown, moduleSource: string, lookup: ModuleFileLookup, embedded: EmbeddedReport): Promise<unknown> {
+  if (isModulePathSentinel(value)) return resolveModulePath(value, moduleSource, lookup, embedded);
   if (Array.isArray(value)) {
-    return Promise.all(value.map((item) => resolvedCopy(item, moduleSource, lookup)));
+    return Promise.all(value.map((item) => resolvedCopy(item, moduleSource, lookup, embedded)));
   }
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) out[key] = await resolvedCopy(item, moduleSource, lookup);
+    for (const [key, item] of Object.entries(value)) out[key] = await resolvedCopy(item, moduleSource, lookup, embedded);
     return out;
   }
   return value;

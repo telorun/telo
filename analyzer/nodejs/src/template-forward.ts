@@ -227,6 +227,8 @@ export class TemplateForwardViews {
   readonly extractions: ResourceManifest[] = [];
   private readonly byView = new Map<ResourceManifest, ForwardedEntry>();
   private readonly byName = new Map<string, ForwardedEntry>();
+  /** Each extraction and the consumer its view was built for. */
+  readonly drawnFor = new Map<ResourceManifest, ResourceManifest>();
   private readonly outgoing = new Map<ResourceManifest, ForwardedEntry[]>();
   private readonly sites = new Map<ResourceManifest, CelEvalSites>();
   /** Each holder with a view, and the definition whose body it expands — its
@@ -250,6 +252,12 @@ export class TemplateForwardViews {
    *  holds the entries it forwards into. */
   holders(): IterableIterator<[ResourceManifest, ResourceDefinition]> {
     return this.runners.entries();
+  }
+
+  /** The consumer `declaration` was built for: a view's, or that of the view
+   *  whose slot drew it out; undefined for any other declaration. */
+  rootOf(declaration: ResourceManifest): ResourceManifest | undefined {
+    return this.byView.get(declaration)?.root ?? this.drawnFor.get(declaration);
   }
 
   /** Each view with the consumer its diagnostics are reported at. */
@@ -425,6 +433,7 @@ export function buildTemplateForwardViews(
     settled.set(view.manifest, normalized!);
     for (const declared of [normalized!, ...extracted]) declareInScopeOf(declared, root);
     views.extractions.push(...extracted);
+    for (const declared of extracted) views.drawnFor.set(declared, root);
     views.addEntry({
       view: normalized!,
       entryKind: view.entryKind,

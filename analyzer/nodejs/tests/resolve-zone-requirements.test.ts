@@ -70,6 +70,19 @@ const callerDef = {
   },
 };
 
+/** A caller that also reads its target. */
+const readingCallerDef = {
+  kind: "Telo.Definition",
+  metadata: { name: "ReadingCaller", module: "test" },
+  extends: "Telo.Operation",
+  schema: {
+    type: "object",
+    properties: {
+      invoke: { "x-telo-ref": { kind: "telo.Executable", use: ["call", "dependency"] } },
+    },
+  },
+};
+
 const routeDef = {
   kind: "Telo.Definition",
   metadata: { name: "Api", module: "http" },
@@ -176,6 +189,7 @@ const ALL_DEFS = [
   streamDef,
   detachDef,
   viewDef,
+  readingCallerDef,
   unionDef,
   legacyDef,
   appDef,
@@ -231,6 +245,17 @@ describe("zone projection — discharge", () => {
           connection: ref("db"),
           transaction: ref("tx"),
         },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("discharges through a slot that calls its target and also reads it", () => {
+    expect(
+      analyze([
+        { kind: "sql.Connection", metadata: { name: "db" } },
+        { kind: "sql.Transaction", metadata: { name: "tx" }, connection: ref("db"), steps: ref("body") },
+        { kind: "test.ReadingCaller", metadata: { name: "body" }, invoke: ref("stmt") },
+        { kind: "sql.Command", metadata: { name: "stmt" }, connection: ref("db"), transaction: ref("tx") },
       ]),
     ).toEqual([]);
   });

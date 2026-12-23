@@ -19,12 +19,7 @@ import {
   type KindSpelling,
   type NamedShapeLookup,
 } from "@telorun/analyzer";
-import type { ModuleArtifact } from "../../bundle/module-artifact.js";
-import type { NativeFileModule } from "../../module-file-resolution.js";
-import type { SiblingLibraryMap } from "../../controller-loaders/sibling-libraries.js";
-import type { ArchiveReader } from "../../bundle/source-staging.js";
-import type { BundlePreparations } from "../../controller-loaders/bundle-preparations.js";
-import { ControllerLoader } from "../../controller-loader.js";
+import { controllerResolver, type ControllerSources } from "./controller-resolution.js";
 import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guard.js";
 import { refuseBodyTargetRoles, refuseRoleProblems } from "./role-guard.js";
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
@@ -39,10 +34,7 @@ import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
 import { createTemplateController, type TemplateHost } from "./resource-template-controller.js";
 import type { RefPositionHost } from "../../refuse-computed-ref-slots.js";
-import {
-  forgetRegisteredDefinition,
-  recordRegisteredDefinition,
-} from "./registered-definitions.js";
+import { registeredIn } from "./registered-definitions.js";
 
 type ResourceDefinitionResource = RuntimeResource & {
   kind: "Telo.Definition";
@@ -73,8 +65,7 @@ class ResourceDefinition implements ResourceInstance {
       await this.registerKind(ctx);
       return {
         result: undefined,
-        inverse: () =>
-          forgetRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy()),
+        inverse: () => registeredIn(ctx).forget(this),
       };
     });
   }
@@ -213,7 +204,7 @@ class ResourceDefinition implements ResourceInstance {
           this.resource.metadata.name,
           `${ancestor.metadata.module}.${ancestor.metadata.name}`,
         );
-        recordRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy());
+        registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
         return;
       }
       // Otherwise the chain reaches no controller-bearing concrete ancestor
@@ -260,42 +251,14 @@ class ResourceDefinition implements ResourceInstance {
         this.resource.metadata.name,
         controllerInstance,
       );
-      recordRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy());
+      registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
       return;
     }
     const host = kernelContext(ctx);
-    const loader = new ControllerLoader({
-      entryUrl: ctx.getEntryUrl(),
-      installRoot: ctx.getInstallRoot(),
-      cacheRoot: host.getCacheRoot?.(),
-      bundlePreparations: host.getBundlePreparations?.(),
-      archives: host.getArchiveReader?.(),
-      log: ctx.log,
-      // What resolution reports on its own: the work branches it enters, and
-      // the candidates it skipped. Routed through `ctx.emit` so they carry the
-      // same `<kind>.` namespace as the load events emitted below — a consumer
-      // pairs a wait with its outcome by that namespace.
-      emit: (event) => ctx.emit(event.name, event.payload as Record<string, unknown>),
-    });
-    // The artifact of the module that DECLARED this kind — a bundled controller
-    // ships in its own module's payload, not the consumer's. It owns the pinned
-    // ref and the verified layer index, so the loader picks a candidate and asks
-    // it for that selector's directory rather than fetching anything itself.
-    const artifact = host.getModuleArtifact?.(this.resource.metadata.source);
-    // The libraries of the module that declared this kind, for the same reason:
-    // a bundle's bare `@telorun/acme` means whatever THAT module's imports
-    // say it means, never the consumer's.
-    const libraries = host.getSiblingLibraries?.(this.resource.metadata.source);
-    // Its `sources:` block, so a staged prebuilt candidate is checked against
-    // its pin before it loads from a source checkout.
-    const sources = host.getDeclaringModule?.(this.resource.metadata.source)?.sources;
     register();
 
     const moduleName = this.resource.metadata.module;
     const kindName = this.resource.metadata.name;
-    const controllers = this.resource.controllers;
-    const source = this.resource.metadata.source;
-    const policy = ctx.getControllerPolicy();
     // Resolution AND import are deferred until a resource of the kind is declared
     // (loaded early) or first instantiated, so a definition whose candidate list
     // nothing in this environment can host registers fine and errors — naming the
@@ -309,15 +272,17 @@ class ResourceDefinition implements ResourceInstance {
       moduleName,
       kindName,
       async () => {
-        const resolved = await loader
-          .resolve(controllers, source, policy, artifact, libraries, sources)
-          .catch((err) => {
-            if (err instanceof RuntimeError) {
-              const names = ctx.moduleContext as unknown as { moduleNameOf(identity: string): string };
-              throw new RuntimeError(err.code, `kind '${names.moduleNameOf(moduleName)}.${kindName}': ${err.message}`);
-            }
-            throw err;
-          });
+        // Read as the controller is asked for, out of the load whoever asks
+        // works for, so a kind nothing uses yet keeps no earlier load alive.
+        const resolve = controllerResolver(this.resource, ctx.getControllerPolicy(), host.controllerSources(), {
+          log: ctx.log,
+          // What resolution reports on its own: the work branches it enters, and
+          // the candidates it skipped. Routed through `ctx.emit` so they carry the
+          // same `<kind>.` namespace as the load events emitted below — a consumer
+          // pairs a wait with its outcome by that namespace.
+          emit: (event) => ctx.emit(event.name, event.payload as Record<string, unknown>),
+        });
+        const resolved = await resolve();
         await ctx.emit("ControllerLoading", { purl: resolved.purl, source: resolved.source });
         const instance = await resolved.importInstance().catch(async (err) => {
           await ctx.emit("ControllerLoadFailed", {
@@ -334,7 +299,7 @@ class ResourceDefinition implements ResourceInstance {
         });
       },
     );
-    recordRegisteredDefinition(ctx.moduleContext, this.resource, policy);
+    registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
   }
 }
 
@@ -344,20 +309,15 @@ class ResourceDefinition implements ResourceInstance {
  *
  * One interface rather than one per need, and narrowed once at the top of
  * `init()` rather than at each call site. Each of these is deliberately off the
- * SDK surface — `getModuleArtifact` hands back a kernel class, `getCacheRoot`
- * names a cache directory, `registerLazyController` is a scheduling detail — but
+ * SDK surface — `controllerSources` hands back kernel classes and names a cache
+ * directory, `registerLazyController` is a scheduling detail — but
  * "off the SDK surface" is a property of the members, not a reason to grow a
  * fresh interface and a fresh double cast for every one of them. Module authors
  * reach a module's files through `ctx.resolveModuleFile`, which returns a plain
  * URI, and never see any of this.
  */
 interface KernelResourceContext {
-  getModuleArtifact?(source: string | undefined): ModuleArtifact | undefined;
-  getSiblingLibraries?(source: string | undefined): SiblingLibraryMap | undefined;
-  getDeclaringModule?(source: string | undefined): NativeFileModule | undefined;
-  getCacheRoot?(): string | undefined;
-  getBundlePreparations?(): BundlePreparations;
-  getArchiveReader?(): ArchiveReader;
+  controllerSources(): ControllerSources;
   registerLazyController(
     moduleName: string,
     kindName: string,

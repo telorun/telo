@@ -1,10 +1,7 @@
 import { kindDeclarationOf, needTypeOf } from "@telorun/analyzer";
 import type { ResourceContext, ResourceInstance, ResourceManifest } from "@telorun/sdk";
 import { needFulfilmentController } from "../../need-fulfilment.js";
-import {
-  forgetRegisteredDefinition,
-  recordRegisteredDefinition,
-} from "../resource-definition/registered-definitions.js";
+import { registeredIn } from "../resource-definition/registered-definitions.js";
 
 /**
  * `Telo.NeedType` — registers the kind its document declares.
@@ -25,11 +22,10 @@ class NeedTypeDeclaration implements ResourceInstance {
       const name = definition.metadata.name;
       ctx.registerDefinition(definition);
       await ctx.registerController(module, name, needFulfilmentController(`${module}.${name}`, shape));
-      recordRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy());
+      registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
       return {
         result: undefined,
-        inverse: () =>
-          forgetRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy()),
+        inverse: () => registeredIn(ctx).forget(this),
       };
     });
   }

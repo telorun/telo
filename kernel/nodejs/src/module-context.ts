@@ -25,11 +25,16 @@ import {
   redactedTextsOf,
 } from "@telorun/sdk";
 import { EVALUATION_NOW_KEY, MODULE_CALL_DISPATCH_KEY } from "@telorun/templating";
-import { EvaluationContext } from "./evaluation-context.js";
+import { BesideValue, type BesideBuild } from "./beside-build.js";
+import type { OutgoingGeneration } from "./outgoing-generation.js";
+import { EvaluationContext, servingHolder, type StartedFrom } from "./evaluation-context.js";
 import type { DispatchCaller } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
 import { ModuleFunctionTable, splitQualifiedCall } from "./module-functions.js";
 import type { NeedFulfilment } from "./need-fulfilment.js";
+import { Holder } from "./holder.js";
+import { moduleScopeId } from "./module-scope-id.js";
+import { builtFor } from "./runtime-reads.js";
 import { quoteKind, resolvedReference, type AnalysisRegistry, type KindSpelling } from "@telorun/analyzer";
 
 /** Where a call through an import alias stands. */
@@ -58,6 +63,17 @@ function collectSecretValues(secrets: Record<string, unknown>): Set<string> {
     for (const held of redactedTextsOf(value)) values.add(held);
   }
   return values;
+}
+
+/** `resources` with `readings` in place of what was published under `replaced`. */
+function withReadings(
+  resources: Record<string, unknown>,
+  replaced: Iterable<string>,
+  readings: ReadonlyMap<string, unknown>,
+): Record<string, unknown> {
+  const next = { ...resources };
+  for (const name of replaced) delete next[name];
+  return Object.assign(next, Object.fromEntries(readings));
 }
 
 /** `lookupKind`'s refusal of a kind the import's `exports.kinds` does not list:
@@ -184,10 +200,10 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   /** The analysis registry as THIS module instance's running configuration holds
    *  it (`AnalysisRegistry.forConfiguration`): every kernel read of a named shape
    *  for a kind this module declares goes through it. */
-  private _analysisView: AnalysisRegistry | undefined;
+  private readonly _analysisView = new BesideValue<AnalysisRegistry | undefined>(undefined);
 
   setAnalysisView(view: AnalysisRegistry | undefined): void {
-    this._analysisView = view;
+    this._analysisView.set(view);
   }
 
   override moduleNameOf(identity: string): string {
@@ -197,7 +213,8 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   /** This module's view, else the nearest enclosing module's. */
   get analysisView(): AnalysisRegistry | undefined {
-    if (this._analysisView) return this._analysisView;
+    const own = this._analysisView.get();
+    if (own) return own;
     let cur = this.parent;
     while (cur) {
       if (cur instanceof ModuleContext) return cur.analysisView;
@@ -249,7 +266,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   }
 
   get resources(): Record<string, unknown> {
-    return this._resources;
+    return this._context.resources as Record<string, unknown>;
   }
 
   get ports(): Record<string, unknown> {
@@ -290,7 +307,32 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   }
 
   setResource(name: string, props: Record<string, unknown>): void {
-    this._resources = { ...this._resources, [name]: props };
+    if (this.besideReadings?.build.asking) this.besideReadings.readings.set(name, props);
+    else this._resources = { ...this._resources, [name]: props };
+    this._rebuildContext();
+  }
+
+  /** What the open build's resources published, which it reads over what runs. */
+  private besideReadings: { readonly build: BesideBuild; readonly readings: Map<string, unknown> } | undefined;
+
+  /** `view` is what the load `build` works for makes of this module, and
+   *  `calls` are the functions of its imports the build replaces, each as a
+   *  call names it. */
+  override openBeside(build: BesideBuild, names: ReadonlySet<string>, view?: AnalysisRegistry, calls: Iterable<string> = []): void {
+    this.besideReadings = { build, readings: new Map() };
+    this._analysisView.open(build, view);
+    this.functions.openBeside(build, new Set([...names, ...calls]));
+    super.openBeside(build, names);
+    this._rebuildContext();
+  }
+
+  override closeBeside(adopting?: OutgoingGeneration): void {
+    super.closeBeside(adopting);
+    this.functions.closeBeside(adopting);
+    this._analysisView.close(adopting);
+    const { readings } = this.besideReadings!;
+    this.besideReadings = undefined;
+    if (adopting) this._resources = withReadings(this._resources, this.besideNames, readings);
     this._rebuildContext();
   }
 
@@ -304,6 +346,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
    * is what makes the two agree.
    */
   override clearPublishedReading(name: string): void {
+    if (this.besideReadings?.build.asking) return void this.besideReadings.readings.delete(name);
     if (!(name in this._resources)) return;
     const next = { ...this._resources };
     delete next[name];
@@ -338,8 +381,8 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
    * what makes an exported service's observed state readable once the IMPORTER's
    * `targets:` starts it.
    */
-  override async publishSnapshot(name: string): Promise<void> {
-    await super.publishSnapshot(name);
+  override async publishSnapshot(name: string, instance?: ResourceInstance): Promise<void> {
+    await super.publishSnapshot(name, instance);
     if (this.resourceInstances.has(name)) return;
     for (const [alias, scope] of this.importedScopes) {
       if (scope.names.has(name)) await super.publishSnapshot(alias);
@@ -444,6 +487,11 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     return this.exportedGetters.get(name);
   }
 
+  /** Every name this module exports an instance under. */
+  exportedNames(): string[] {
+    return [...this.exportedGetters.keys()];
+  }
+
   /** O(1) resolution of an exported instance owned or re-exported by this module. */
   getExported(name: string): { kind: string; instance: ResourceInstance } | undefined {
     return this.exportedGetters.get(name)?.();
@@ -452,6 +500,44 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   /** Register the library context an import alias reaches, for its exported kinds. */
   registerImportedKindScope(alias: string, library: ModuleContext): void {
     this.importedKindScopes.set(alias, library);
+  }
+
+  protected override holderFor(resource: ResourceManifest): Holder {
+    const id = moduleScopeId(resource, this.needPath);
+    return new Holder(id, moduleScopeId(resource, []), this, resource.metadata.name, this.opener);
+  }
+
+  /** The resource being built or served that makes the call, else the module's
+   *  document. */
+  protected override callerHere(): Holder | undefined {
+    return builtFor(this)?.holder ?? servingHolder() ?? this.documentHolder();
+  }
+
+  /** The module's own document, where no import owns the context: the root's and
+   *  a shared library's. */
+  document: ResourceManifest | undefined;
+  private ownHolder: Holder | undefined;
+
+  /** The import that owns this module, else its document. */
+  override documentHolder(): Holder | undefined {
+    if (this.opener || !this.document) return this.opener;
+    return (this.ownHolder ??= new Holder(
+      moduleScopeId(this.document, this.needPath),
+      moduleScopeId(this.document, []),
+      this,
+      this.document.metadata.name,
+      undefined,
+    ));
+  }
+
+  /** Whether `holder` is this module's document itself. */
+  isOwnDocument(holder: Holder): boolean {
+    return holder === this.ownHolder;
+  }
+
+  override async teardownResources(): Promise<void> {
+    if (!this.opener) this.documentHolder()?.leave();
+    await super.teardownResources();
   }
 
   /** The library context an import alias reaches — a `shared` library's one
@@ -649,6 +735,10 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     this.functions.withdraw(name, reason);
   }
 
+  protected override onResourceStanding(name: string): void {
+    this.functions.restore(name);
+  }
+
   /**
    * Evaluate a function body with its parameters and nothing else in scope — no
    * `variables`, `secrets`, `resources`, `ports`, `module`, `steps` or
@@ -667,31 +757,25 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   }
 
   /**
-   * The recording door — see the contract in `@telorun/sdk`.
-   *
-   * A resolution taken while this module is still initializing is recorded
-   * against the NAME, because that is all this context has: it is reached as
-   * `ctx.moduleContext`, which is shared by every resource of the module, so
-   * there is no caller to attribute the read to. Recording the target is enough
-   * for the only decision that depends on it — a resource somebody may be
-   * holding cannot be rebuilt on its own — and the escalation that follows is
-   * never worse than rebuilding the whole context, which is what happens today.
-   *
-   * `state !== "Initialized"` is the same discriminator the deferral below
-   * already turns on, and it is the right one: before that point a caller is
-   * running `create()` or `init()` and may keep what it gets, after it a caller
-   * is handling a dispatch and resolves again next time.
+   * The recording door — see the contract in `@telorun/sdk`. A resolution made
+   * while a resource is created or initialized binds that resource to the target,
+   * which no reference of its declaration tells; one made later is resolved again
+   * next time and binds nothing. `declaredBy` means the name came out of a
+   * declared ref slot, so the edge is in the manifest already.
    */
   getInstance(name: string, declaredBy?: { kind: string; name: string }): unknown {
-    // `declaredBy` means the name came out of a declared ref slot, so the edge
-    // is in the manifest and the host can already see it.
-    if (!declaredBy && this.state !== "Initialized") this.recordOpaqueRead(name);
+    const reader = declaredBy ? undefined : builtFor(this);
+    if (reader) this.byNameRead?.(reader, this, name);
     return this.lookupInstance(name);
   }
 
   private lookupInstance(name: string): unknown {
     const entry = this.resourceInstances.get(name);
     if (!entry) {
+      // Withdrawn by the runtime, which only a resource being rebuilt beside it waits for.
+      const withdrawal =
+        builtFor(this)?.context === this ? undefined : this.withdrawalOf(name, `Resolving '${name}'`);
+      if (withdrawal) throw withdrawal;
       // A name this module DID declare but that has no instance is never an
       // unknown name — reporting it as "not found ... available resources:
       // <imports>" reads as a typo in a name declared right there. Which of the
@@ -839,14 +923,20 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
   }
 
   private _rebuildContext(): void {
-    this._context = {
+    const contextOver = (resources: Record<string, unknown>): Record<string, unknown> => ({
       variables: this._variables,
       secrets: this._secrets,
-      resources: this._resources,
+      resources,
       ports: this._ports,
       module: this._module,
       // Unspellable in CEL, so reachable only through a module call's dispatch.
       [MODULE_CALL_DISPATCH_KEY]: this.functions.dispatch,
+    });
+    this._context = contextOver(this._resources);
+    const beside = this.besideReadings;
+    this.besideContext = beside && {
+      build: beside.build,
+      value: contextOver(withReadings(this._resources, this.besideNames, beside.readings)),
     };
     this.refreshSecretValues();
   }
@@ -973,16 +1063,18 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     return result;
   }
 
-  override async run(name: string, ctx?: InvokeContext, caller?: DispatchCaller, calledAt?: string) {
+  override async run(name: string, ctx?: InvokeContext, caller?: DispatchCaller, calledAt?: string, from?: StartedFrom) {
     const resource = this.resourceInstances.get(name);
     if (!resource) {
+      const withdrawal = this.withdrawalOf(name, `Run ${name}`);
+      if (withdrawal) throw withdrawal;
       throw new Error(
         `Target resource ${name} not found in module context. Available resources: ${[...this.resourceInstances.keys()].join(", ")}`,
       );
     }
     // Delegate execution to the base run(), which enters the target through its
     // role's entry point; the check above keeps the module-scoped message.
-    await super.run(name, ctx, caller, calledAt);
+    await super.run(name, ctx, caller, calledAt, from);
   }
 
   async runTargets(ctx?: InvokeContext, appName?: string, traceParent?: TraceCarrier) {
@@ -1052,7 +1144,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     };
     if (tracing) await this.emit(`${appLabel}.Running`, appSpan("start", undefined));
     try {
-      await startBootEntries(this, this.targets, caller, targetCtx);
+      await startBootEntries(this, this.targets, caller, targetCtx, undefined);
       if (tracing) {
         await this.emit(`${appLabel}.Run`, appSpan("end", "ok"));
         finishApp("ok");

@@ -2074,7 +2074,7 @@ schema:
     model:
       title: Model
       description: Reference to any Ai.Model implementation.
-      x-telo-ref: { kind: Self.Model, use: call }
+      x-telo-ref: { kind: Self.Model, use: [call, dependency] }
     system:
       title: System prompt
       description: >-
@@ -2578,12 +2578,10 @@ schema:
       description: Reference to any Ai.ModelStream implementation.
       x-telo-ref:
         kind: Self.ModelStream
-        # Both, and the pair is the honest reading: the invocation is a real
-        # dispatch that returns a handle — and can be refused, which rejects this
-        # call — and then the response, the transform chain and every later
-        # failure happen while the CONSUMER drains, after this call has returned. So a zone's lifetime stops at the streaming
-        # boundary rather than falsely extending over work that outlives it.
-        use: [call, trigger.consumer]
+        # The call answers a stream, or is refused; everything after happens while the
+        # consumer drains it, so a zone ends where the streaming begins. The model's
+        # published `accepts` and `model` are read too.
+        use: [call, trigger.consumer, dependency]
     system:
       title: System prompt
       description: >-
@@ -3187,6 +3185,6 @@ schema:
     model:
       title: Model
       description: The streaming model to drive and collect.
-      x-telo-ref: { kind: Self.ModelStream, use: [call, trigger.consumer] }
+      x-telo-ref: { kind: Self.ModelStream, use: [call, trigger.consumer, dependency] }
     # Published from the wrapped model; a value written here would only disagree.
     accepts: false

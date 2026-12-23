@@ -117,7 +117,7 @@ describe("a family member's identity across kernel.reconcile()", () => {
         await fs.writeFile(appPath, app(items));
         const outcome = await kernel.reconcile();
         expect(outcome.restartRequired).toBeUndefined();
-        expect(outcome.reinitialized).toContain("instance");
+        expect(outcome.reinitialized).toContain("Self.Values/instance");
         return outcome;
       };
 

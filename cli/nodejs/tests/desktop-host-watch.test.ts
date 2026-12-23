@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { FakeWebview, ofType, opened, requests, scratch, telo, until, useHarness, type Scratch } from "./__fixtures__/desktop-host/harness.js";
+import { FakeWebview, freePort, ofType, opened, requests, scratch, telo, until, useHarness, type Scratch } from "./__fixtures__/desktop-host/harness.js";
 
 /**
  * `telo run --watch` as the desktop host (`kernel/specs/desktop-host.md` §5.10):
@@ -27,6 +28,8 @@ interface Shape {
   broken?: boolean;
   /** A boot target that fails once the windows are open. */
   failing?: boolean;
+  /** A started server on this port, which a reconcile restarts in place. */
+  serving?: number;
 }
 
 function manifest(dir: string, shape: Shape): string {
@@ -43,7 +46,7 @@ needs:
     kind: Telo.DesktopHost
     parameters: { identifier: ${shape.identifier ?? "run.telo.tests.watched"}, productName: Watched, port: http, splashScreen: false }
 targets:
-  - !ref mainWindow
+${shape.serving ? "  - !ref served\n" : ""}  - !ref mainWindow
 ${shape.extra ? "  - !ref extraWindow\n" : ""}${shape.menu ? "  - !ref tray\n" : ""}${shape.broken ? "  - !ref nothing\n" : ""}${shape.failing ? '  - invoke: !ref Console.writeLine\n    inputs: { output: !interpolate "${{ 1 / variables.zero }}" }\n' : ""}---
 kind: Desktop.Window
 metadata: { name: mainWindow }
@@ -56,7 +59,7 @@ kind: Http.Server
 metadata: { name: unclaimed }
 listen: { port: !cel "ports.http" }
 mounts: []
-${shape.extra ? "---\nkind: Desktop.Window\nmetadata: { name: extraWindow }\nhost: !ref desktopHost\npath: /extra\ntitle: Extra\nonClose: hide\n" : ""}${
+${shape.serving ? `---\nkind: Http.Server\nmetadata: { name: served }\nlisten: { port: ${shape.serving} }\nmounts: []\n` : ""}${shape.extra ? "---\nkind: Desktop.Window\nmetadata: { name: extraWindow }\nhost: !ref desktopHost\npath: /extra\ntitle: Extra\nonClose: hide\n" : ""}${
     shape.menu
       ? `---
 kind: Desktop.TrayIcon
@@ -165,6 +168,28 @@ describe.skipIf(process.platform === "win32")("telo run --watch as the desktop h
     expect(named(session, "Window.Close", "mainWindow")).toEqual([]);
     run.child.kill("SIGTERM");
     expect(await run.exited).toBe(0);
+  }, 180_000);
+
+  it("keeps a window its failed reconcile released for the kernel that replaces it", async () => {
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, "0.0.0.0", resolve));
+    const busy = (blocker.address() as net.AddressInfo).port;
+    const port = await freePort();
+    const session = scratch();
+    try {
+      const { run, edit } = watched(session, { title: "One", serving: port });
+      await opened(session.log, "mainWindow");
+      await until("the server", () => (run.stdout() + run.stderr()).includes("http.server.started"));
+      edit({ title: "Two", serving: busy });
+      await until("the failure", () => (run.stdout() + run.stderr()).includes("[watch] restarting: reconciliation failed"));
+      await settle();
+      expect(named(session, "Window.Close", "mainWindow")).toEqual([]);
+      expect(named(session, "Window.Open", "mainWindow")).toHaveLength(1);
+      run.child.kill("SIGTERM");
+      expect(await run.exited).toBe(0);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
   }, 180_000);
 
   it("restarts the host when the need's identifier changes", async () => {

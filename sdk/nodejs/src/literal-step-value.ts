@@ -1,5 +1,6 @@
 import { isCelRecord, MAX_INT, MIN_INT } from "@telorun/cel";
 import { isCompiledValue } from "./compiled-value.js";
+import { getRefIdentity } from "./resource-instance.js";
 
 /**
  * A pure step's `value:` as CEL reads it: every number WRITTEN in it — the whole
@@ -10,7 +11,7 @@ import { isCompiledValue } from "./compiled-value.js";
  *
  * Only the literal tree is read. A compiled member (`!cel`, `!interpolate`) is
  * left for evaluation, and whatever it computes is never converted; a value that
- * is not a plain container (bytes, a branded CEL value) is left as it is.
+ * is not a plain container (bytes, a branded CEL value, a live resource) is left as it is.
  * Copy-on-write, so the manifest the step was loaded from is untouched.
  */
 export function literalStepValue(value: unknown): unknown {
@@ -44,7 +45,7 @@ function literalContainer(value: object): object {
     });
     return changed ? items : value;
   }
-  if (!isCelRecord(value)) return value;
+  if (!isCelRecord(value) || getRefIdentity(value)) return value;
   let copy: Record<string, unknown> | undefined;
   for (const [key, member] of Object.entries(value)) {
     const next = literalMember(member);

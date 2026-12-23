@@ -25,14 +25,13 @@ import {
   membersSlotOf,
   reservedImportAliasMessage,
   isResolvedReference,
-  runtimeCodeOf,
   moduleLangOf,
   moduleIdentityOfDocument,
   quoteKind,
   textParametersOfBlock,
+  type AnalysisRegistry,
 } from "@telorun/analyzer";
-import type { AnalysisDiagnostic, OwnValuePositions, ParsedExportEntry } from "@telorun/analyzer";
-import { refuseExpansionConstructs } from "../../expansion-refusals.js";
+import type { OwnValuePositions, ParsedExportEntry } from "@telorun/analyzer";
 import type { ResourceInstance, ResourceManifest } from "@telorun/sdk";
 import { RuntimeError, TEARDOWN_LAST } from "@telorun/sdk";
 import { publishedPropsOf } from "../../evaluation-context.js";
@@ -45,42 +44,33 @@ import { membersRefusal, settleMembersValue, type SchemaAccepts } from "../../me
 import { settleImportInputs, settleTextParameters, textParameterOrigins } from "./import-inputs.js";
 import { importFailure } from "../../import-load-failure.js";
 import { refuseReservedKindPrefix } from "../../reserved-kind-prefix.js";
-import { refuseInPlaceCycleModuleInputs } from "../resource-definition/in-place-cycle-guard.js";
 import { ModuleContext } from "../../module-context.js";
 import { isDefaultPolicy, normalizeRuntime } from "../../runtime-registry.js";
+import {
+  libraryChoices,
+  libraryDeclarations,
+  libraryDocumentOf,
+  libraryInitOrder,
+  buildLibraryExports,
+  recordLibraryInstance,
+  type LibraryInstance,
+  refuseMalformedLibrary,
+  refuseOmittedInputs,
+} from "./library-instance.js";
 import { loadLibraryTarget, resolveLibraryScope, type LibraryScope } from "./library-scope.js";
-import { isDefinitionRegistered } from "../resource-definition/registered-definitions.js";
 import { isNeedFulfilment, needFulfilment, type NeedFulfilment } from "../../need-fulfilment.js";
 import { refuseUnusableDirectories } from "../../durable-directories.js";
 import { markWrittenDeclaration } from "../../failure-location.js";
 import { registryKindNames } from "../../module-names.js";
 import { environmentNeed } from "./environment-needs.js";
-import { importChoices } from "../../running-configuration.js";
 import {
   assertNoSharedOverride,
   assertSharedInputsAgree,
+  holdSharedLibrary,
   rootContextOf,
   sharedLibraries,
   type SharedLibrary,
 } from "./shared-libraries.js";
-
-/** The marker refusals of a library, judged once per library scope — the
- *  scope is cached per resolved URL, and its raw manifests never change. */
-const markerRefusals = new WeakMap<object, AnalysisDiagnostic[]>();
-function markerRefusalsOf(scope: object, judge: () => AnalysisDiagnostic[]): AnalysisDiagnostic[] {
-  let found = markerRefusals.get(scope);
-  if (!found) markerRefusals.set(scope, (found = judge()));
-  return found;
-}
-
-/** A library's expansion refusals, judged once per library scope for the same
- *  reason. */
-const expansionRefusals = new WeakMap<object, AnalysisDiagnostic[]>();
-function expansionRefusalsOf(scope: object, judge: () => AnalysisDiagnostic[]): AnalysisDiagnostic[] {
-  let found = expansionRefusals.get(scope);
-  if (!found) expansionRefusals.set(scope, (found = judge()));
-  return found;
-}
 
 export async function create(
   resource: any,
@@ -156,40 +146,9 @@ export async function create(
   const scope = await resolveLibraryScope(resolvedUrl, identity.name, ctx);
   const { analyzer } = ctx.libraryAnalysisHost();
   const libraryRegistry = scope.registry;
-  // An author-written `__ref` key, which only resolution may write, is refused
-  // here as `telo check` refuses it at the library itself; the entry's own
-  // modules are refused by the load's analysis, a library's are not part of it.
-  // Its expansion constructs — a tag or a `...` splice where none may stand, a
-  // tag's mapping of the wrong shape, a `!ref` outside the grammar — refused here
-  // as `telo check` refuses them at the library itself.
-  refuseExpansionConstructs(
-    expansionRefusalsOf(scope, () =>
-      analyzer.expansionRefusals(
-        scope.rawManifests,
-        libraryRegistry,
-        ctx.libraryAnalysisHost().loadTimeDocuments,
-      ),
-    ),
-  );
-  // A stamp its author wrote — the load refused those of a library it reached —
-  // refused before anything of the library is expanded or read.
-  if (scope.writtenStamps.length > 0) {
-    throw new RuntimeError(
-      "ERR_METADATA_RESERVED_FIELD",
-      scope.writtenStamps
-        .map((message) => `Imported library '${identity.name}', reached through import '${alias}': ${message}`)
-        .join("\n"),
-    );
-  }
-  // A slot whose value branch could not finish validating its value holds no
-  // verdict, refused under its own code before any reference form.
-  const forms = markerRefusalsOf(scope, () => analyzer.referenceForms(scope.rawManifests, libraryRegistry));
-  if (forms.length > 0) {
-    const refused = forms.filter((d) => d.code === forms[0]!.code);
-    throw new RuntimeError(runtimeCodeOf(String(refused[0]!.code)), refused.map((d) => d.message).join("\n"));
-  }
-  const libraryDocument = scope.rawManifests.find((m: any) => m.kind === "Telo.Library")! as any;
-  refuseInPlaceCycleModuleInputs(libraryDocument);
+  const sharedShapes = shapesOf(libraryRegistry);
+  refuseMalformedLibrary(scope, ctx.libraryAnalysisHost(), alias, identity.name);
+  const libraryDocument = libraryDocumentOf(scope.rawManifests);
 
   // Validate required inputs before injecting.
   validateRequiredInputs(libraryDocument.variables ?? {}, resource.variables ?? {}, "variables");
@@ -220,9 +179,7 @@ export async function create(
   // The inputs the library's choices decide on are settled first, against
   // entries that reach no shape a configuration varies — the reading refuses a
   // choice over one — so the documents can be expanded for this import.
-  // A shape of a module the library imports, which its kinds read, is decided
-  // here too: through the library's own import of it, as the analysis reads it.
-  const choices = importChoices(scope.choiceDocumentsAt(needPath), libraryRegistry, scope.targetsAt(needPath));
+  const choices = libraryChoices(scope, needPath);
   const [writtenDeclarations] = libraryRegistry.withCanonicalSchemaTypeRefs([libraryDocument]) as Record<string, any>[];
   const dimensionEntries = {
     variables: pickEntries(writtenDeclarations!.variables, choices.inputNames.variables),
@@ -239,8 +196,8 @@ export async function create(
       dimensionEntries,
       libraryDocument,
       alias,
-      (id) => libraryRegistry.schemaForId(id),
-      (id) => libraryRegistry.schemaForId(id),
+      sharedShapes,
+      sharedShapes,
       kernelSchemas(ctx),
       isolatedValidatorsOf(scope),
     ),
@@ -257,38 +214,23 @@ export async function create(
     ctx,
   );
 
-  // The library's documents as this import's inputs and bound needs decide
-  // every choice in them, before any is registered: an unchosen branch never
-  // exists here.
-  const expanded = choices.expand({
-    variables: dimensionInputs.variables,
-    secrets: dimensionInputs.secrets,
-    // A resource input's presence is read as a need's is: by name, `null`
-    // when this import omits it.
-    needs: new Map([
-      ...[...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const),
-      ...readResourceInputs(libraryDocument).map(
-        (input) => [input.name, borrowed.has(input.name) ? {} : null] as const,
-      ),
-    ]),
-  });
+  // A resource input's presence is read as a need's is: by name, `null` when
+  // this import omits it.
+  const presence = new Map<string, Record<string, unknown> | null>([
+    ...[...needBindings].map(([name, binding]) => [name, binding?.fulfilment.fields ?? null] as const),
+    ...readResourceInputs(libraryDocument).map((input) => [input.name, borrowed.has(input.name) ? {} : null] as const),
+  ]);
   // The library's identity keys every table; its name is what a message shows.
   const moduleIdentity = scope.identity;
   const libraryName = libraryDocument.metadata.name as string;
-  const imported = (m: ResourceManifest) => {
-    const module = (m.metadata as { module?: unknown } | undefined)?.module;
-    return typeof module === "string" && module !== moduleIdentity;
-  };
-  const manifests = analyzer.normalize(
-    expanded.filter((m) => !imported(m)),
-    libraryRegistry,
-    scope.targetsAt(needPath),
+  const { manifests, view } = libraryDeclarations(
+    scope,
+    choices,
+    needPath,
+    { variables: dimensionInputs.variables, secrets: dimensionInputs.secrets, needs: presence },
+    analyzer,
   );
-  // Every kernel read of a named shape for this library — its entries' first,
-  // and those of the modules it imports its kinds read — goes through the
-  // configuration these inputs decided.
-  const view = libraryRegistry.forConfiguration([...manifests, ...expanded.filter(imported)]);
-  const moduleManifest = manifests.find((m: any) => m.kind === "Telo.Library")!;
+  const moduleManifest = libraryDocumentOf(manifests);
 
   // Then the whole block, against the entries as this configuration declares
   // them — decoded, built and validated (`settleImportInputs`), the one decode
@@ -300,7 +242,7 @@ export async function create(
     libraryDocument,
     alias,
     view.shapeLookup,
-    (id) => libraryRegistry.schemaForId(id),
+    sharedShapes,
     kernelSchemas(ctx),
     isolatedValidatorsOf(scope),
   );
@@ -310,18 +252,14 @@ export async function create(
   validateResourceInputs(declaredInputs, borrowed, libraryName);
   // An optional input this import omits is referenced nowhere the expansion
   // kept — refused before any of the library's resources registers.
-  const omittedRefusals = analyzer.omittedInputRefusals(
+  refuseOmittedInputs(
+    analyzer,
     manifests,
     libraryRegistry,
     new Set(declaredInputs.filter((input) => input.optional && !borrowed.has(input.name)).map((i) => i.name)),
+    alias,
+    libraryName,
   );
-  if (omittedRefusals.length > 0) {
-    throw new RuntimeError(
-      "ERR_RESOURCE_INPUT_OPTIONAL_REFERENCED",
-      `Import '${alias}' omits a resource input module '${libraryName}' references where it may be ` +
-        `absent: ${omittedRefusals.join(" ")}`,
-    );
-  }
 
   const childCtx = new ModuleContext(
     // The LIBRARY's own manifest URL, not the importer's. `source` is what every
@@ -370,6 +308,9 @@ export async function create(
   if (isShared) {
     assertNoSharedOverride(resource, alias, libraryName);
     childCtx.teardownPriority = TEARDOWN_LAST;
+    childCtx.document = { ...moduleManifest, metadata: { ...moduleManifest.metadata, module: moduleIdentity } };
+  } else {
+    childCtx.opener = ctx.holder;
   }
   const child = isShared
     ? rootContextOf(ctx.moduleContext).spawnChild(childCtx)
@@ -491,12 +432,12 @@ export async function create(
     if (isInjectedDeclaration(manifest)) continue;
     // An evaluation environment is registered by the analysis and never created.
     if (isCelEnvironmentDoc(manifest)) continue;
-    // A kind is registered once per kernel, so a definition an earlier import of
-    // this library already registered is not created again. What differs per
-    // import — the context a template body runs in — is resolved per instance.
+    // A definition an earlier import of this library already registered is not
+    // created again. What differs per import — the context a template body runs
+    // in — is resolved per instance.
     if (
       isKindDocument(manifest) &&
-      isDefinitionRegistered(ctx.moduleContext, manifest, policy)
+      ctx.registeredDefinitions().has(manifest, policy)
     ) {
       continue;
     }
@@ -513,22 +454,9 @@ export async function create(
   // injection before its dependency exists — e.g. a router whose inline route
   // handler is appended after it during inline-resource extraction would init,
   // and inject, before the handler is created, leaving the handler ref
-  // unresolved. The order is computed in the library's OWN scope (its registry view),
-  // so an anonymous child resolves against the declaring library, not the
-  // consumer. setInitOrder ignores names it doesn't recognize, so a partial order
-  // is safe. A cycle purely among a library's own resources is invisible to the
-  // root graph (which stops at the import boundary), so this is the only place it
-  // surfaces — throw it the same way the root does rather than silently falling
-  // back to registration order (which would re-manifest as a confusing runtime
-  // ERR_RESOURCE_NOT_INVOKABLE). `prepare` returns null order on a ref-validation
-  // error too (already reported by analyze above); those we leave to fall back.
-  const { order, cycleError } = analyzer.prepare(manifests, libraryRegistry);
-  if (cycleError) {
-    throw new RuntimeError(
-      "ERR_CIRCULAR_DEPENDENCY",
-      `Circular dependency in imported library '${libraryName}': ${cycleError}`,
-    );
-  }
+  // unresolved. setInitOrder ignores names it doesn't recognize, so a partial order
+  // is safe.
+  const order = libraryInitOrder(analyzer, manifests, libraryRegistry, libraryName);
   if (order) (child as ModuleContext).setInitOrder(order);
 
   // Try to evaluate the target module's exports.
@@ -609,8 +537,19 @@ export async function create(
     // registered (leaves-first), so a re-export (`!ref Alias.name` /
     // `Alias.Kind`) copies the source import's terminal getter / canonical kind
     // by reference — O(1) resolution at any depth.
-    childCtx.buildExportTable(exportEntries, kindEntries, moduleIdentity, libraryName);
+    buildLibraryExports(library);
   };
+  const library: LibraryInstance = {
+    url: resolvedUrl,
+    moduleName: libraryName,
+    moduleIdentity,
+    context: childCtx,
+    inputs: { variables: importVariables, secrets: importSecrets, needs: presence },
+    exportEntries,
+    kindEntries,
+    reexports: scope.reexports,
+  };
+  recordLibraryInstance(library);
 
   // The singleton, registered before any alias so a second import created in
   // the same pass finds it. `initialized` is filled by whichever import's
@@ -637,6 +576,7 @@ export async function create(
         kindEntries,
         exportedResourceNames,
         exportedKindSuffixes,
+        holders: new Set(),
       }
     : undefined;
   if (entry) registry.set(resolvedUrl, entry);
@@ -650,6 +590,7 @@ export async function create(
   // this controller should be able to produce.
   await ctx
     .effect(`import alias ${alias}`, async () => {
+      const letGo = entry && holdSharedLibrary(entry, resource);
       if (scopeRun) {
         // Instance names for the scope run only — never a module alias, so no
         // kind or module function resolves through it.
@@ -659,9 +600,11 @@ export async function create(
         });
         return {
           result: undefined,
-          inverse: () => {
+          inverse: async () => {
             unregister();
-            if (!isShared) ctx.moduleContext.detachChild(child);
+            if (!letGo) return ctx.moduleContext.detachChild(child);
+            await letGo();
+            ctx.reindexCoReferrers();
           },
         };
       }
@@ -692,7 +635,8 @@ export async function create(
           // import and nothing else can reach it once the alias is gone. A
           // SINGLETON is the exception — the root owns it and other imports may
           // still hold it, so only the alias is given up.
-          if (!isShared) ctx.moduleContext.detachChild(child);
+          if (letGo) return letGo();
+          ctx.moduleContext.detachChild(child);
         },
       };
     })
@@ -832,14 +776,20 @@ function borrowSharedLibrary(
     init: (importCtx) =>
       importCtx
         .effect(`import alias ${alias}`, async () => {
+          const letGo = holdSharedLibrary(entry, resource);
           const scopeRun = ctx.scopeRunContext();
           if (scopeRun) {
+            const unregister = scopeRun.registerScopedImport(alias, {
+              names: new Set(exportedResourceNames),
+              terminal: (name) => childCtx.getTerminalExport(name),
+            });
             return {
               result: undefined,
-              inverse: scopeRun.registerScopedImport(alias, {
-                names: new Set(exportedResourceNames),
-                terminal: (name) => childCtx.getTerminalExport(name),
-              }),
+              inverse: async () => {
+                unregister();
+                await letGo();
+                ctx.reindexCoReferrers();
+              },
             };
           }
           ctx.registerModuleImport(
@@ -858,7 +808,10 @@ function borrowSharedLibrary(
             result: undefined,
             // Only the alias: the root owns the library and the imports that
             // instantiated it are still holding it.
-            inverse: () => (ctx.moduleContext as ModuleContext).unregisterImport(alias),
+            inverse: () => {
+              (ctx.moduleContext as ModuleContext).unregisterImport(alias);
+              return letGo();
+            },
           };
         })
         // The singleton may not be built yet — this import's `init()` can run
@@ -887,6 +840,12 @@ function pickEntries(block: Record<string, unknown> | undefined, names: Readonly
   const out: Record<string, unknown> = {};
   for (const name of names) if (block && Object.hasOwn(block, name)) out[name] = block[name];
   return out;
+}
+
+/** The shapes `registry` holds, read outside the import's closures, which its
+ *  instance keeps. */
+function shapesOf(registry: AnalysisRegistry) {
+  return (id: string) => registry.schemaForId(id);
 }
 
 /** The kernel's own validator, for the shapes no configuration varies. */

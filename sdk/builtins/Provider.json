@@ -8,6 +8,7 @@
   "declarable": true,
   "throwsAllowed": false,
   "observedState": "init",
+  "acquiresAtInit": true,
   "dispatchTargets": {
     "provide": ["Telo.Operation", "Telo.Provider"]
   },

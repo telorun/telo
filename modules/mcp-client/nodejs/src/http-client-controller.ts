@@ -1,5 +1,6 @@
 import {
   fetchOrThrow,
+  getRefIdentity,
   isCancellationError,
   isRetryable,
   retryAfterMs,
@@ -100,8 +101,8 @@ export class McpHttpClient {
    *  from `sessionProviderName` would silently misroute if that name ever came
    *  back null for a configured provider. */
   private readonly hasSessionProvider: boolean;
-  /** Best-effort provider name for `snapshot()`, read from the unresolved ref
-   *  at construction — before Phase 5 replaces it with the live instance. */
+  /** Best-effort provider name for `snapshot()`, read at construction from the
+   *  unresolved ref, or from the resource a template forwarded into the slot. */
   private readonly sessionProviderName: string | null;
 
   constructor(
@@ -119,7 +120,9 @@ export class McpHttpClient {
     this.sessionProviderName =
       typeof sp === "string"
         ? sp
-        : ((sp as { name?: unknown } | null | undefined)?.name as string | undefined) ?? null;
+        : ((sp && typeof sp === "object" ? getRefIdentity(sp) : undefined)?.name ??
+          ((sp as { name?: unknown } | null | undefined)?.name as string | undefined) ??
+          null);
   }
 
   init(ctx: ResourceContext) {

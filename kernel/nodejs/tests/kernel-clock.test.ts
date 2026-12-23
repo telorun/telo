@@ -147,7 +147,7 @@ describe("the clock a kernel reads", () => {
     const offset = kernel.clock.offsetMs;
     await fs.writeFile(appPath, appYaml("two"));
     const outcome = await kernel.reconcile();
-    expect(outcome.reinitialized).toContain("local");
+    expect(outcome.reinitialized).toContain("Probe.Probe/local");
     expect(kernel.clock.offsetMs).toBe(offset);
     expectNearStart((await probe(kernel).provide()).nowMillis);
     await kernel.teardown();

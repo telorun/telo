@@ -149,8 +149,9 @@ export interface ScopeHandle {
 }
 
 /** Transforms the raw config shape into the controller's view:
- *  - KindRef<U>   → U        (live instance, injected by Phase 5)
- *  - KindRef<U>[] → U[]      (live instances, injected by Phase 5)
+ *  - KindRef<U>   → U        (injected by Phase 5: the live instance, or a
+ *                             handle on it where the slot only dispatches)
+ *  - KindRef<U>[] → U[]      (the same, per item)
  *  - ScopeRef     → ScopeHandle
  *  - everything else is unchanged */
 export type Injected<T> = {

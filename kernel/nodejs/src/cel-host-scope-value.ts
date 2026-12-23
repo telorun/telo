@@ -34,7 +34,7 @@
  * a map, and no normalization makes it one.
  */
 
-import { isCelRecord } from "@telorun/sdk";
+import { getRefIdentity, isCelRecord } from "@telorun/sdk";
 
 /**
  * **Nothing is memoized, deliberately.** A converted value is a COPY, and the bag it was
@@ -87,6 +87,8 @@ export function celHostScopeValue(value: unknown, depth = 0): unknown {
     // pair of numbers. `isCelRecord` is false for exactly those, which is the one question
     // that separates them from data, so they are returned untouched.
     if (!isCelRecord(value)) return value;
+    // A live resource its controller built as a plain object is no data either.
+    if (getRefIdentity(value)) return value;
     // Already readable. Its MEMBERS may not be, so a plain object holding a bag is
     // rebuilt — but only when something below actually moved.
     let moved = false;

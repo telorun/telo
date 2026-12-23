@@ -697,11 +697,6 @@ export class DefinitionSchemaStore {
     }
   }
 
-  /** Drops every compiled validator this store keeps. */
-  dropCompiledValidators(): void {
-    this.rebuildStores();
-  }
-
   /** How many compiled validators this store keeps. */
   keptValidatorCount(): number {
     return this.keptValidators;

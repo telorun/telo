@@ -23,7 +23,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
-import { isCompiledValue, parseCanonicalTypeSchemaId } from "@telorun/sdk";
+import { getRefIdentity, isCompiledValue, parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { readRelativePointer, type RelativePointer } from "./element-from-item.js";
 import { MergePatchSchema, mergePatchRootProblem, renameDefinitions } from "./merge-patch-schema.js";
@@ -861,7 +861,9 @@ function admits(value: unknown, node: Schema, document: Schema, shapes: NamedSha
   if ("const" in resolved && JSON.stringify(resolved.const) !== JSON.stringify(value)) return false;
   if (Array.isArray(resolved.enum) && !resolved.enum.some((e: unknown) => JSON.stringify(e) === JSON.stringify(value))) return false;
   if (isSchema(value)) {
-    if (Array.isArray(resolved.required) && !resolved.required.every((k: unknown) => typeof k === "string" && k in value)) return false;
+    // A live resource a kernel handed on holds no declared member.
+    const live = getRefIdentity(value) !== undefined;
+    if (Array.isArray(resolved.required) && !resolved.required.every((k: unknown) => typeof k === "string" && !live && k in value)) return false;
     if (resolved.additionalProperties === false) {
       const declared = new Set(Object.keys(isSchema(resolved.properties) ? resolved.properties : {}));
       const patterns = Object.keys(isSchema(resolved.patternProperties) ? resolved.patternProperties : {});
@@ -919,11 +921,17 @@ export interface Place {
   readonly layers: readonly Level[];
 }
 
+/** Whether a walk stops at `value`: one not decided yet, or a live resource a
+ *  kernel placed there, whose members are no part of the declaration. */
+function opaque(value: unknown): boolean {
+  return undecided(value) || (isSchema(value) && getRefIdentity(value) !== undefined);
+}
+
 function childOf(place: Place, segment: string, shapes: NamedShapeLookup | undefined): Place | undefined {
   const container = place.value;
   let value: unknown;
   if (Array.isArray(container) && /^(0|[1-9][0-9]*)$/.test(segment)) value = container[Number(segment)];
-  else if (isSchema(container) && !undecided(container)) value = container[segment];
+  else if (isSchema(container) && !opaque(container)) value = container[segment];
   else return undefined;
   // One level per node: two layers reaching one member through a union would
   // otherwise double the layers at every level of a recursive shape.
@@ -1022,7 +1030,7 @@ export class SchemaSynthesis {
       const place = stack[stack.length - 1]!;
       const carrier = place.layers.find(({ node }) => annotation in node);
       if (carrier) out.push({ pointer, stack, node: carrier.node, document: carrier.document });
-      if (undecided(place.value)) return;
+      if (opaque(place.value)) return;
       const keys = Array.isArray(place.value)
         ? place.value.map((_, index) => String(index))
         : isSchema(place.value)

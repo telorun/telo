@@ -93,7 +93,7 @@ describe("ctx.kernelInstanceId", () => {
     const outcome = await kernel.reconcile();
 
     expect(outcome.restartRequired).toBeUndefined();
-    expect(outcome.reinitialized).toContain("local");
+    expect(outcome.reinitialized).toContain("Probe.Probe/local");
     expect(root(kernel).resourceInstances.get("local")!.instance).not.toBe(instanceBefore);
     expect(await localId(kernel)).toBe(before);
 

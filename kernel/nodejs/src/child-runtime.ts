@@ -15,6 +15,7 @@ import {
 import * as path from "path";
 import { fileURLToPath } from "url";
 import type { Kernel, KernelOptions } from "./kernel.js";
+import type { ReconcileApplication, ReconcilePreparation } from "./reconciled-child.js";
 
 /**
  * The port a `ctx.runtime` call executes through (`kernel/specs/runtime-seam.md`):
@@ -27,12 +28,34 @@ export interface ChildRuntime {
     source: string,
     options: RuntimeRunOptions | undefined,
     caller: ChildRunCaller,
-  ): Promise<RuntimeRun>;
+  ): Promise<ChildRun>;
   check(
     source: string,
     options: RuntimeCheckOptions | undefined,
     instance: string,
   ): Promise<RuntimeCheckResult>;
+}
+
+/** A child a {@link ChildRuntime} started: what its caller holds, and what the
+ *  kernel that started it alone asks of it. */
+export interface ChildRun {
+  readonly run: RuntimeRun;
+  readonly port: ChildPort;
+}
+
+/**
+ * What a kernel asks of a child application it started when a watch cycle
+ * reconciles the tree (`kernel/specs/runtime-seam.md` §4). An answer of
+ * `undefined` is a run that ended before it answered. A message out of order is
+ * `ERR_CONTROLLER_PROTOCOL_VIOLATION`, whichever isolation the child runs in.
+ */
+export interface ChildPort {
+  prepareReconcile(): Promise<ReconcilePreparation | undefined>;
+  applyReconcile(): Promise<ReconcileApplication | undefined>;
+  /** Settles once everything held is unwound. */
+  discardReconcile(): Promise<void>;
+  /** The watch generation the tree moved to; nothing for the one it already names. */
+  moveWatchGeneration(generation: string): void;
 }
 
 /** Who asks for a child, and as which resource. */
@@ -136,17 +159,20 @@ export function unbuiltChildRun(err: unknown, stderr: NodeJS.WritableStream): Ch
  *
  * A failure that left a dispatch is given the place it was caused when `located`
  * (the kernel's `failureDiagnostics`) placed it and `position` resolves the
- * place; a static diagnostic's location stays `check()`'s.
+ * place; a static diagnostic's location stays `check()`'s, unless `every` entry
+ * is to be placed — what a child's refused reconcile answers, whose text nothing
+ * wrote.
  */
 export function runtimeFailureOf(
   err: unknown,
   located?: readonly RuntimeDiagnostic[],
   position?: (d: RuntimeDiagnostic) => RuntimeFailureLocation | undefined,
+  every = false,
 ): RuntimeFailure {
   const carried = (err as { diagnostics?: RuntimeDiagnostic[] } | null)?.diagnostics;
   const code = (err as { code?: unknown } | null)?.code;
   const at = (d: RuntimeDiagnostic | undefined) =>
-    d?.location && d.origin ? position?.(d) : undefined;
+    d?.origin && (every || d.location) ? position?.(d) : undefined;
   const own = (location: RuntimeFailureLocation | undefined) => ({
     ...(typeof code === "string" && code ? { code } : {}),
     message: err instanceof Error ? err.message : String(err),
@@ -158,10 +184,12 @@ export function runtimeFailureOf(
       const nested = entries(d.children ?? []);
       if (d.derived) return nested;
       const location = at(d);
+      // A refused reconcile's failure of a named resource has no file to point at: the message names its holder.
+      const holder = every && !d.origin && d.resource ? `${d.kind ? `${d.kind}/` : ""}${d.resource}: ` : "";
       return [
         {
           ...(d.code ? { code: d.code } : {}),
-          message: d.message,
+          message: `${holder}${d.message}`,
           ...(d.details ? { details: d.details } : {}),
           ...(location ? { location } : {}),
           ...(nested.length ? { diagnostics: nested } : {}),
@@ -173,11 +201,11 @@ export function runtimeFailureOf(
 }
 
 /** The written place of a located diagnostic, against the graph it was loaded in. */
-function writtenLocation(
+export function writtenLocation(
   graph: LoadedGraph,
   d: RuntimeDiagnostic,
 ): RuntimeFailureLocation | undefined {
-  const located = locateDiagnostic(graph, { message: d.message, data: d.origin });
+  const located = locateDiagnostic(graph, { message: d.message, data: d.origin, ...(d.origin?.range ? { range: d.origin.range } : {}) });
   if (!located) return undefined;
   const source = located.file ?? d.origin?.filePath;
   if (source === undefined) return undefined;

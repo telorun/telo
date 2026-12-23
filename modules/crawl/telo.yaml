@@ -3430,8 +3430,8 @@ schema:
     stats: { x-telo-ref: { kind: Queue.Stats, use: call } }
     list: { x-telo-ref: { kind: Queue.List, use: call } }
     cancel: { x-telo-ref: { kind: Queue.Cancel, use: call } }
-    previewer: { x-telo-ref: { kind: Self.Previewer, use: call } }
-    proposal: { x-telo-ref: { kind: Self.SiteProposal, use: call } }
+    previewer: { x-telo-ref: { kind: Self.Previewer, use: [call, dependency] } }
+    proposal: { x-telo-ref: { kind: Self.SiteProposal, use: [call, dependency] } }
 ---
 kind: Telo.Definition
 metadata:
@@ -3644,4 +3644,4 @@ schema:
   required: [crawler, previewer]
   properties:
     crawler: { x-telo-ref: { kind: Self.Crawler, use: dependency } }
-    previewer: { x-telo-ref: { kind: Self.Previewer, use: call } }
+    previewer: { x-telo-ref: { kind: Self.Previewer, use: [call, dependency] } }

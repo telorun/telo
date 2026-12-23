@@ -11,6 +11,7 @@ import {
   type TaggedSentinel,
 } from "@telorun/templating";
 import { resolveModuleFileUri, type ModuleFileLookup } from "./module-file-resolution.js";
+import { handleOfInstance } from "./resource-handle.js";
 
 /**
  * Ceiling on one embedded file.
@@ -86,11 +87,15 @@ async function readIncluded(
   return bytes;
 }
 
+/** Told of each file embedded, as {@link resolveModuleFileUri} tells it. */
+export type EmbeddedReport = Parameters<typeof resolveModuleFileUri>[3];
+
 async function resolveSentinel(
   sentinel: TaggedSentinel,
   moduleSource: string,
   lookup: ModuleFileLookup,
   cache: IncludeCache,
+  embedded: EmbeddedReport | undefined,
 ): Promise<string | Uint8Array> {
   // Re-checked here rather than trusted from `telo check`: the kernel does not
   // require that check to have run, and confinement is the one property whose
@@ -103,7 +108,7 @@ async function resolveSentinel(
     );
   }
 
-  const uri = await resolveModuleFileUri(relative, moduleSource, lookup);
+  const uri = await resolveModuleFileUri(relative, moduleSource, lookup, embedded);
   const bytes = await readIncluded(uri, relative, cache);
   if (sentinel.engine === INCLUDE_BYTES_ENGINE) return bytes;
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -116,6 +121,7 @@ export async function resolveModulePath(
   sentinel: TaggedSentinel,
   moduleSource: string,
   lookup: ModuleFileLookup,
+  embedded?: EmbeddedReport,
 ): Promise<string> {
   const { path: relative, diagnostic } = normalizeModulePath(sentinel.source);
   if (!relative) {
@@ -124,7 +130,7 @@ export async function resolveModulePath(
       `Invalid \`!${sentinel.engine}\` path: ${diagnostic?.message ?? "not a module-relative path."}`,
     );
   }
-  const uri = await resolveModuleFileUri(relative, moduleSource, lookup);
+  const uri = await resolveModuleFileUri(relative, moduleSource, lookup, embedded);
   if (!uri.startsWith("file:")) {
     throw new RuntimeError(
       "ERR_MODULE_PATH_NOT_FOUND",
@@ -177,6 +183,7 @@ export async function resolveIncludeSentinels(
   moduleSource: string,
   lookup: ModuleFileLookup,
   cache: IncludeCache,
+  embedded?: EmbeddedReport,
 ): Promise<void> {
   // A resource that defers across init passes reaches `create()` more than once,
   // and a `with:`-scoped one is created per scope run — the walk is idempotent
@@ -189,20 +196,22 @@ export async function resolveIncludeSentinels(
   /** A nested resource DECLARATION — an inline `{ kind, … }`, whether it sits in
    *  a `with:` scope or in a step's `invoke:`. Its embeds belong to it, not to
    *  the resource that encloses it, and it reaches `create()` in its own right.
-   *  Phase-5 injection draws the same line for `!ref`s inside a scope. */
+   *  Phase-5 injection draws the same line for `!ref`s inside a scope. A live
+   *  resource a template forwarded is no declaration. */
   const isNestedDeclaration = (value: unknown): boolean =>
     value !== null &&
     typeof value === "object" &&
     !Array.isArray(value) &&
+    !handleOfInstance(value) &&
     typeof (value as { kind?: unknown }).kind === "string";
 
   const take = (item: unknown, assign: (resolved: string | Uint8Array) => void): void => {
     if (isIncludeSentinel(item)) {
-      pending.push(resolveSentinel(item, moduleSource, lookup, cache).then(assign));
+      pending.push(resolveSentinel(item, moduleSource, lookup, cache, embedded).then(assign));
       return;
     }
     if (isModulePathSentinel(item)) {
-      pending.push(resolveModulePath(item, moduleSource, lookup).then(assign));
+      pending.push(resolveModulePath(item, moduleSource, lookup, embedded).then(assign));
       return;
     }
     // Another engine's sentinel is opaque; a nested declaration is resolved when

@@ -36,25 +36,22 @@ import { holdBuild, replaceBuildIndex } from "./superseded-builds.js";
  * A bundle's inputs are a graph — the module's own `src/**`, the shared TS
  * libraries it inlines, its dependency tree — so a staleness check anchored on
  * the entry point is wrong for the most common edit there is: a sibling file, or
- * a shared library one directory over. The output path is therefore keyed on a
- * signature over **every input esbuild reported**, which turns a changed input
- * into a different key: nothing to invalidate, and nothing to get wrong.
+ * a shared library one directory over. A build is therefore current while a
+ * signature over **every input esbuild reported** is the one it was made under.
  *
- * It is **stat-addressed, not content-addressed**: the signature is each input's
- * path, size and mtime, because the set spans a whole dependency tree and a few
- * thousand `stat`s cost less than the build they avoid, while hashing every byte
- * would cost more. The trade is worth naming, because it is not free:
+ * That signature is each input's path, size and mtime, because the set spans a
+ * whole dependency tree and a few thousand `stat`s cost less than the build they
+ * avoid, while hashing every byte would cost more. A checkout that restores
+ * byte-identical files therefore builds again, and two different contents with
+ * the same size, written inside the same millisecond, collide — vanishingly
+ * unlikely for hand edits, and bounded by the fact that this path only ever runs
+ * against a working copy: a published artifact never takes it at all.
  *
- * - a checkout that restores byte-identical files mints a fresh key, so a branch
- *   switch rebuilds rather than hitting the cache;
- * - two different contents with the same size, written inside the same
- *   millisecond, collide — vanishingly unlikely for hand edits, and bounded by
- *   the fact that this path only ever runs against a working copy.
+ * What was built is named by its **content**: a build whose bytes are the ones a
+ * kernel already runs is the same directory, imported as the same module, which
+ * is how a reload tells a source that was merely saved from one that changed.
  *
- * Neither costs correctness of what ships: a published artifact never takes this
- * path at all.
- *
- * Keying the output path (rather than overwriting one file) also makes
+ * Naming the output path (rather than overwriting one file) also makes
  * concurrency benign. The test suite spawns one kernel *process* per manifest, so
  * the contention is between processes, where an in-process single-flight gate
  * sees nothing. Two processes that race build identical bytes for identical keys,
@@ -195,10 +192,11 @@ interface BuildIndexEntry {
   /** The inputs that put bytes into the bundle — what was not tree-shaken away,
    *  which the bill of materials attributes to packages. */
   contributors: string[];
-  /** Signature of those inputs at build time; the built bundle's cache key. */
+  /** Signature of those inputs at build time: the build is current while it holds. */
+  signature: string;
+  /** The content entry the build is, named by {@link builtName}. */
   key: string;
 }
-
 
 /**
  * Whether this host can build a controller from source at all.
@@ -263,6 +261,12 @@ function indexPath(cacheDir: string, entryFile: string): string {
   return path.join(cacheDir, `${id}.index.json`);
 }
 
+/** What the bundle `text` built from `entryFile` is named: two entry points never
+ *  share a module, whatever they hold. */
+function builtName(entryFile: string, text: string): string {
+  return createHash("sha256").update(entryFile).update("\0").update(text).digest("hex").slice(0, 32);
+}
+
 /**
  * Each build is its **own directory**, a content entry holding `bundle.mjs`
  * alone: the bundle loader imports it from a linked entry holding the packages it
@@ -299,6 +303,7 @@ async function readIndex(file: string): Promise<BuildIndexEntry | null> {
     const parsed = JSON.parse(await fs.readFile(file, "utf8")) as BuildIndexEntry;
     return Array.isArray(parsed.inputs) &&
       Array.isArray(parsed.contributors) &&
+      typeof parsed.signature === "string" &&
       typeof parsed.key === "string"
       ? parsed
       : null;
@@ -330,10 +335,9 @@ export async function buildControllerFromSource(
   const externals = externalSpecifiers(libraries);
   const index = await readIndex(indexPath(cacheDir, entryFile));
   if (index) {
-    const key = await signInputs(index.inputs, externals, portable, packages !== undefined);
-    if (key === index.key) {
-      const cached = bundlePath(cacheDir, key);
-      if ((await pathExists(cached)) && (await holdBuild(bundleDir(cacheDir, key), log))) return cached;
+    if ((await signInputs(index.inputs, externals, portable, packages !== undefined)) === index.signature) {
+      const cached = bundlePath(cacheDir, index.key);
+      if ((await pathExists(cached)) && (await holdBuild(bundleDir(cacheDir, index.key), log))) return cached;
     }
   }
 
@@ -721,10 +725,9 @@ async function build(
   const text = portable
     ? portableBundleText(output.text, Object.keys(built.metafile.inputs), (input) => path.resolve(input))
     : output.text;
-  const key = (await signInputs(inputs, externals, portable, packages !== undefined)) ?? createHash("sha256")
-    .update(text)
-    .digest("hex")
-    .slice(0, 32);
+  const key = builtName(entryFile, text);
+  // An input gone since the build leaves it current for nobody.
+  const signature = (await signInputs(inputs, externals, portable, packages !== undefined)) ?? "";
   const dir = bundleDir(cacheDir, key);
   await fs.mkdir(cacheDir, { recursive: true });
   const publish = () =>
@@ -741,7 +744,7 @@ async function build(
   await replaceBuildIndex({
     familyDir: cacheDir,
     indexFile: index,
-    content: JSON.stringify({ inputs, contributors, key } satisfies BuildIndexEntry),
+    content: JSON.stringify({ inputs, contributors, signature, key } satisfies BuildIndexEntry),
     ...(superseded !== undefined && superseded !== key ? { superseded } : {}),
     ...(log ? { log } : {}),
   });

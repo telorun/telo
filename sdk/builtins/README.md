@@ -58,12 +58,13 @@ states an `entryPoint` is a **role**, and `Telo.Executable`, the parent of
 | `declarable`    | A module kind may extend it. `false` for `Telo.Template` (the role of the built-in document kinds) and `Telo.Executable`. |
 | `throwsAllowed` | A kind of this role may declare a derived `throws:` union (`inherit` / `passthrough`): its dispatch returns to a caller who can catch. |
 | `observedState` | When a resource of this role reports observed state (`status:`), required on every role: `dispatch` — once the kernel has dispatched it; `init` — from `init()` onward; `none` — never, since the kernel never dispatches it, so a kind of the role may not declare `status:`. |
+| `acquiresAtInit` | Whether a resource of this role may acquire, in `init()`, what only one instance can hold at a time (a pool, a file lock), required on every role. A second instance is never built beside a running one of such a role: it is restarted in place. |
 | `dispatchTargets` | The template body keys a kind of this role may write (`invoke`, `run`, `targets`, `provide`, `mount`), each mapped to the roster entries its target may be, accepted as a reference slot naming them accepts. Absent for a role whose kinds write no body key. It drives `TEMPLATE_DISPATCH_ROLE_MISMATCH`, `KIND_IMPLEMENTATION_MISSING` and the body targets' `REFERENCE_KIND_MISMATCH`. |
 | `metadata.description` | What the role is. The editor shows it on hover, and `EXTENDS_NOT_DECLARABLE` quotes it. |
 
 The readers derive every role list from these documents; the renderer checks that
 each `entryPoint` is one of the set above, that every role states
-`observedState`, and that `dispatchTargets` maps body keys to roster entries.
+`observedState` and `acquiresAtInit`, and that `dispatchTargets` maps body keys to roster entries.
 Code never decides behaviour by a role's name: how a kind is entered is its
 `entryPoint`, and where it may stand is decided by kind — a slot's `kind:` or a
 body key's `dispatchTargets` — never by entry point. `Telo.Component` is why: it is

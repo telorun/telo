@@ -501,12 +501,11 @@ targets:
   `telo.resource.name` on spans and in kernel events, and how messages name it.
   Keyed by the element, never by its position, so adding an element leaves every
   other member's name unchanged.
-- **After a reload a member keeps its name.** An instance no `targets:` chain
-  holds is re-created in place by `kernel.reconcile()`; one a `targets:` chain
-  holds is answered `restartRequired`, and the rebuild expands it again. On both
-  routes a member is named by its family and its element's key (`crons['a']`),
-  so inserting or removing an element leaves every other member's name
-  unchanged.
+- **After a reload a member keeps its name.** A rebuilt instance expands its body
+  again, whether `kernel.reconcile()` replaced it or the whole kernel was
+  rebuilt. Either way a member is named by its family and its element's key
+  (`crons['a']`), so inserting or removing an element leaves every other member's
+  name unchanged.
 
 An indexed `!ref` outside a template body has no family to name and is
 `REF_MEMBER_INVALID`.

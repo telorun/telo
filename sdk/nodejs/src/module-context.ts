@@ -46,21 +46,19 @@ export interface ModuleContext extends EvaluationContext {
   /**
    * Resolve a sibling by NAME.
    *
-   * A resolution taken while the module is still initializing is RECORDED,
-   * because a caller that resolves during `init()` may hold what it gets, and
-   * nothing in the manifest says so: a name passed here is invisible to the
-   * reference walk that builds the dependency edges, so a host rebuilding that
-   * resource cannot know this caller is holding it. Recording is what makes the
-   * host fall back to rebuilding the whole context instead of silently leaving
-   * a holder pointing at a dead instance.
+   * A resolution taken while a resource is created or initialized is RECORDED
+   * against that resource, because it may hold what it gets, and nothing in the
+   * manifest says so: a name passed here is invisible to the reference walk that
+   * builds the dependency edges. Recording is what has a host rebuild the caller
+   * whenever it rebuilds the resource named.
    *
    * A resolution taken after initialization is not recorded: it re-resolves per
    * dispatch, so there is nothing to hold and nothing to invalidate.
    *
    * Prefer an `x-telo-ref` slot, which declares the edge and costs the caller
    * nothing at run time — the kernel injects the live instance before `init()`.
-   * This is for the case a slot cannot express, and its cost is that the
-   * resource it names can no longer be rebuilt on its own.
+   * This is for the case a slot cannot express, and its cost is that the caller
+   * is rebuilt whenever the resource it names is.
    *
    * `declaredBy` is for the one caller that has a declared slot behind it and
    * only wants the lookup: the SDK's own `!ref` resolution, for a reference that

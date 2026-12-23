@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { publishCacheFileSync } from "./cache-entries.js";
 import {
   assertValueDepth,
@@ -265,7 +266,7 @@ interface CountedValidator extends DataValidator {
 }
 
 export class SchemaValidator {
-  private ajv: SchemaAjv;
+  private instance: SchemaAjv | undefined;
   private typeRules = new Map<string, TypeRule[]>();
   private rawSchemas = new Map<string, object>();
   private compiledValidators = new WeakMap<object, CountedValidator>();
@@ -298,8 +299,48 @@ export class SchemaValidator {
     this.log = log;
   }
 
-  constructor() {
-    this.ajv = createValidatorAjv("primary");
+  /** The primary instance, holding every shape registered so far. */
+  private get ajv(): SchemaAjv {
+    if (!this.instance) {
+      this.instance = createValidatorAjv("primary");
+      for (const [name, schema] of this.rawSchemas) registerOnce(this.instance, name, schema);
+    }
+    return this.instance;
+  }
+
+  /** The validator a {@link fork} reads everything from but its rules, until it
+   *  registers a shape that one does not hold. */
+  private origin: SchemaValidator | undefined;
+  /** The shapes a fork took over and registered none of itself: the first
+   *  registration under such an id takes its place. */
+  private inherited = new Set<string>();
+
+  /**
+   * A validator for another load, holding what this one does. What it registers
+   * is its own, and a shape registered anew under an id replaces the one taken
+   * over: whatever holds this validator goes on judging by the shapes it has.
+   * Until a shape differs both compile as one, so an edit to none costs nothing.
+   */
+  fork(): SchemaValidator {
+    const forked = this.configured(new SchemaValidator());
+    forked.origin = this.origin ?? this;
+    forked.typeRules = new Map(this.typeRules);
+    return forked;
+  }
+
+  private configured(other: SchemaValidator): SchemaValidator {
+    other.cacheDir = this.cacheDir;
+    other.cacheWritable = this.cacheWritable;
+    other.log = this.log;
+    other.reportedUnusableCache = this.reportedUnusableCache;
+    return other;
+  }
+
+  /** Hold the shapes of the origin itself from here on. */
+  private detach(origin: SchemaValidator): void {
+    this.origin = undefined;
+    this.rawSchemas = new Map(origin.rawSchemas);
+    this.inherited = new Set(origin.rawSchemas.keys());
   }
 
   /** Set on a validator {@link withShapes} derived: the validator every other
@@ -318,11 +359,8 @@ export class SchemaValidator {
    * compiled by this validator, so only what differs is compiled again.
    */
   withShapes(shapes: (id: string) => object | undefined): SchemaValidator {
-    const derived = new SchemaValidator();
+    const derived = this.configured(new SchemaValidator());
     derived.base = { parent: this, shapes, adopted: new WeakMap() };
-    derived.cacheDir = this.cacheDir;
-    derived.cacheWritable = this.cacheWritable;
-    derived.log = this.log;
     return derived;
   }
 
@@ -330,6 +368,7 @@ export class SchemaValidator {
    *  first — its hoisted fragments carried, as a registered shape carries
    *  them — then its parent's. */
   private rawSchema(name: string): object | undefined {
+    if (this.origin) return this.origin.rawSchema(name);
     const base = this.base;
     if (!base) return this.rawSchemas.get(name);
     const own = base.shapes(name);
@@ -371,12 +410,29 @@ export class SchemaValidator {
 
   addSchema(name: string, schema: object): void {
     if (this.base) return this.base.parent.addSchema(name, schema);
+    if (this.origin) {
+      if (isDeepStrictEqual(this.origin.rawSchemas.get(name), schema)) return;
+      this.detach(this.origin);
+    }
+    if (this.inherited.delete(name)) {
+      if (!isDeepStrictEqual(this.rawSchemas.get(name), schema)) this.replace(name, schema);
+      return;
+    }
     registerOnce(this.ajv, name, schema);
     if (this.failurePath) {
       registerOnce(this.failurePath.filling, name, schema);
       registerOnce(this.failurePath.locating, name, schema);
     }
     this.rawSchemas.set(name, schema);
+  }
+
+  /** What is compiled from here on reads `schema` under `name`; a validator
+   *  handed out already goes on judging by what it was compiled with. */
+  private replace(name: string, schema: object): void {
+    this.rawSchemas.set(name, schema);
+    this.instance = undefined;
+    this.failurePath = undefined;
+    this.compiledValidators = new WeakMap();
   }
 
   /** The instances {@link findingsFor} validates on: created on the first
@@ -410,6 +466,7 @@ export class SchemaValidator {
    * warms it and a run that validates cleanly never compiles it.
    */
   findingsFor(schema: object): SchemaNodeFindings {
+    if (this.origin) return this.origin.findingsFor(schema);
     return this.failureNodes().findingsFor(schema);
   }
 
@@ -449,6 +506,7 @@ export class SchemaValidator {
   /** What a `$ref` written in `node` names, read on the failure path's validator
    *  — the one that decides a refusal's unions. */
   reference(node: object, ref: string): object | undefined {
+    if (this.origin) return this.origin.reference(node, ref);
     return this.failureNodes().reference(node, ref);
   }
 
@@ -536,6 +594,7 @@ export class SchemaValidator {
    *  `ownValues` names the values the validated value holds that are validated on
    *  their own, each counted as a leaf of its depth (`own-value-positions.ts`). */
   compile(schema: any, options?: { persist?: boolean; ownValues?: OwnValuePositions }): DataValidator {
+    if (this.origin) return this.origin.compile(schema, options);
     if (this.base && !(schema && typeof schema === "object" && this.reachesOwn(schema))) {
       return this.base.parent.compile(schema, options);
     }

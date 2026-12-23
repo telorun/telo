@@ -2,6 +2,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
+import { impactClosure } from "../src/resource-edges.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -73,12 +74,12 @@ describe("partial unwind — reconciliation's half of teardown", () => {
     await kernel.teardown();
   });
 
-  it("takes its selection from impactedBy, which pulls the holder in", async () => {
+  it("takes a selection closed over what holds it, which pulls the holder in", async () => {
     const { kernel, ctx, inverses } = await running();
 
     // Rebuilding `localProvider` invalidates `localConsumer`, which is holding
     // the instance — so the closure is what makes the unwind safe.
-    const { impacted } = ctx.impactedBy(["localProvider"]);
+    const impacted = impactClosure(["localProvider"], ctx.createdHolding());
     expect([...impacted].sort()).toEqual(["localConsumer", "localProvider"]);
 
     await ctx.unwindResources(impacted);
@@ -88,7 +89,7 @@ describe("partial unwind — reconciliation's half of teardown", () => {
 
   it("counts a declaration read as a read of its target, so the reader is rebuilt with it", async () => {
     const { kernel, ctx } = await running();
-    const { impacted } = ctx.impactedBy(["readTarget"]);
+    const impacted = impactClosure(["readTarget"], ctx.createdHolding());
     expect([...impacted].sort()).toEqual(["readTarget", "reader"]);
     await kernel.teardown();
   });

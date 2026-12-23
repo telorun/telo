@@ -1,4 +1,4 @@
-import { appendConcreteKey, joinConcretePath, parseConcretePath } from "@telorun/sdk";
+import { appendConcreteKey, joinConcretePath, parseConcretePath, type ResourceManifest } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { valueSchemaSites } from "./derived-slots.js";
 import { type ExternalSchemaResolver, type SchemaIssue } from "./schema-compat.js";
@@ -6,6 +6,7 @@ import type { SchemaValidationOutcome, ValidationUnfinished } from "./schema-val
 import type { StandIns } from "./stand-in-findings.js";
 import type { OwnValuePositions } from "./value-depth.js";
 import { declared, issuesOf, unfinishedOf, type DeclaredJudgement, type ValueComparison } from "./schema-comparison.js";
+import { readingFor, recordRead } from "./read-ledger.js";
 import type { ValueSchemaHost } from "./value-schema-slot.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
 
@@ -67,6 +68,9 @@ export function valueSchemaJudgement(
   valueSchemaHost?: ValueSchemaHost,
 ): DeclaredJudgement<ValueSchemaFindings> {
   const sites = valueSchemaSites(manifest, defSchema, { types, valueSchemaHost });
+  for (const { path, schema } of sites) {
+    readingFor(manifest as ResourceManifest, path, () => recordRead(undefined, "schema", schema));
+  }
   const comparisons: ValueComparison[] = sites.map(({ value, schema }) => ({
     kind: "value",
     value,

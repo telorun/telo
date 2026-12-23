@@ -84,6 +84,10 @@ A failure leaving a dispatch carries frames (`kernel/specs/invocation-contract.m
 
 - **Debt — pointer and position.** No frame carries a `pointer` or a `position`, and `calledAt` is not read. This kernel writes no log record, so no `stack` text is built here.
 
+Polyglot debt: the dispatch-only proxy a slot whose every `use` dispatches hands its holder (`kernel/specs/controller-protocol.md` §7.1) is owed with the first surface that hands a native controller a resolved reference — in this kernel, in `sdk/rust` and over the napi bridge; until then a controller receives its configuration by value and holds no target.
+
+Polyglot debt: `analyzer/rust` records nothing of what one declaration derives from another (the read ledger, `analyzer/nodejs/CLAUDE.md`), so it cannot say which holders outlive a target's replacement; owed with a watch loop of this kernel's. So are the record of who started what — every reach of a started service or task, by the resource that made it — the analysis's answer to what an edited manifest surely starts, and replacing a library's resources and a kind's registration without replacing the import (`kernel/docs/resource-lifecycle.md` §2.2).
+
 Polyglot debt: `watchGeneration` (`kernel/specs/watch-generation.md`) is owed once this kernel hosts `--watch`.
 
 Polyglot debt: the one cache-writability rule (`kernel/specs/runtime-seam.md` §9: an absent root judged by its nearest existing ancestor, `TELO_CACHE_WRITE_FAILED` for a write that fails on a root judged writable) is owed wherever this kernel writes a cache, and with the layer store (`kernel/specs/module-artifact.md` §5.2) it already owes.

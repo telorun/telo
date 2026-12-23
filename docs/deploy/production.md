@@ -105,10 +105,7 @@ the root kernel listens there before it loads anything, answering `GET` and
 
 Any other path is `404` and another method on `/readyz` `405`. The listener is
 no kernel hold: an application that finishes by itself still exits, and the
-listener goes with it. A reconcile (the editor and runners) leaves readiness
-as it is, since the previous configuration keeps serving when a new one is
-refused; under `telo run --watch` each reload is a new kernel, so the address
-refuses connections between generations. An application started with
+listener goes with it. A reconcile (a save under `telo run --watch`, the editor and runners) leaves readiness as it is, since what was serving keeps serving; where a save builds another kernel, the address refuses connections until that one listens. An application started with
 `App.Instance` never listens, and the variable is hidden from every controller.
 Pick an address the application's own ports do not use; an address that cannot
 be bound is refused at start (`ERR_HEALTH_LISTEN_UNAVAILABLE`), as is a value

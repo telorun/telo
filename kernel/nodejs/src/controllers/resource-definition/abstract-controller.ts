@@ -27,10 +27,7 @@ import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
 import { refuseSlotRoleProblems } from "./slot-role-guard.js";
 import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
-import {
-  forgetRegisteredDefinition,
-  recordRegisteredDefinition,
-} from "./registered-definitions.js";
+import { registeredIn } from "./registered-definitions.js";
 
 type ResourceAbstractResource = RuntimeResource & {
   kind: "Telo.Abstract";
@@ -64,8 +61,7 @@ class ResourceAbstract implements ResourceInstance {
       await this.registerKind(ctx);
       return {
         result: undefined,
-        inverse: () =>
-          forgetRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy()),
+        inverse: () => registeredIn(ctx).forget(this),
       };
     });
   }
@@ -161,7 +157,7 @@ class ResourceAbstract implements ResourceInstance {
       this.resource,
       canonicalExtends,
     );
-    recordRegisteredDefinition(ctx.moduleContext, this.resource, ctx.getControllerPolicy());
+    registeredIn(ctx).record(this.resource, ctx.getControllerPolicy(), this);
   }
 }
 

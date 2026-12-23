@@ -133,6 +133,7 @@ import {
 } from "./step-result-inference.js";
 import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf } from "./template-body.js";
 import { withCaughtData } from "./caught-member.js";
+import { readingFor } from "./read-ledger.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
 import { scopeMemberNamed, scopeMemberOf } from "./scope-members.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
@@ -1158,7 +1159,7 @@ export class CelScopeResolver {
         const authorSchema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
         if (!authorSchema) continue;
         const sub = new CelScopeResolver(this.inputs, this.referrerTypes);
-        sub.enterResource(referrer, definition);
+        readingFor(referrer, "", () => sub.enterResource(referrer, definition));
         const regions = contextChainAt(extractContextsFromSchema(authorSchema, this.inputs.shapes), slot);
         out.push({ referrer, slot, sub, site: siteAt(referrer, slot, regions) });
       }
@@ -1562,6 +1563,12 @@ export class CelScopeResolver {
       out.push({ condition, holds: guard.holds, rebound });
     }
     return out.length > 0 ? out : undefined;
+  }
+
+  /** The declaration publishing `resources.<name>`, read at `path` of `m`. */
+  publishedAs(m: ResourceManifest, path: string, name: string): ResourceManifest | undefined {
+    const module = (m.metadata as { module?: string } | undefined)?.module;
+    return this.inputs.declarations.names.resolve(name, module, scopeReadAt(m, path));
   }
 
   /** Every typed environment this resolver's sites were read against. */

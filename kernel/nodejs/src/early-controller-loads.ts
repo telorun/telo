@@ -20,14 +20,14 @@ export class EarlyControllerLoads {
   private closed = false;
 
   constructor(
-    private readonly registry: ControllerRegistry,
+    private readonly registry: () => ControllerRegistry,
     private readonly log: () => Logger,
   ) {}
 
   /** A resource of `kind` is created under the controller policy `fingerprint` names. */
   want(kind: string, fingerprint: string): void {
     if (this.closed) return;
-    if (this.registry.hasLazyController(kind, fingerprint)) this.enqueue(kind, fingerprint);
+    if (this.registry().hasLazyController(kind, fingerprint)) this.enqueue(kind, fingerprint);
     else this.wanted.add(keyOf(kind, fingerprint));
   }
 
@@ -54,7 +54,7 @@ export class EarlyControllerLoads {
   private pump(): void {
     while (!this.closed && this.running.size < EARLY_LOAD_LIMIT && this.queued.length > 0) {
       const { kind, fingerprint } = this.queued.shift()!;
-      const load = this.registry.startLazyLoad(kind, fingerprint);
+      const load = this.registry().startLazyLoad(kind, fingerprint);
       if (!load) continue;
       // The loop's first take raises a failure; here it is only recorded, since
       // a kind the loop never reaches would not have been loaded at all.

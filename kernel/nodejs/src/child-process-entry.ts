@@ -18,7 +18,9 @@ import { LinkChannels } from "./runtime-link-channels.js";
 import { ServedClock, type ChildClock } from "./runtime-link-clock.js";
 import { RemoteListeners } from "./runtime-listener-relay.js";
 import { RUNTIME_LINK_GENERATION, RuntimeLink } from "./runtime-link.js";
+import { APPLY_RECONCILE, DISCARD_RECONCILE, PREPARE_RECONCILE, type ReconcileMessage } from "./reconcile-exchange.js";
 import { CHILD_LINK_ADDRESS_ENV, CHILD_LINK_TOKEN_ENV, linkAddressPath, linkTokenBytes } from "./runtime-link-address.js";
+import { ReconciledChild } from "./reconciled-child.js";
 import { childKernelInputs, serveChildRun, unbuiltChildRun } from "./child-runtime.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 
@@ -53,6 +55,9 @@ class ChildService {
   private sources: Promise<ManifestSource[]> | undefined;
   private groups: RemoteListeners[] = [];
   private kernel: Kernel | undefined;
+  private reconciled: ReconciledChild | undefined;
+  /** The watch generation the parent moved the tree to since it wrote the run. */
+  private generation: string | undefined;
   /** The parent's clock, when its `Runtime.Run` serves it. */
   private clock: ServedClock | undefined;
   private cancelReason: string | undefined;
@@ -121,8 +126,22 @@ class ChildService {
         await this.runFinished;
         return {};
       }
+      case PREPARE_RECONCILE:
+      case APPLY_RECONCILE:
+      case DISCARD_RECONCILE:
+        return this.reconcile(type);
     }
     throw new RuntimeError("ERR_CONTROLLER_PROTOCOL_VIOLATION", `the parent sent '${type}', which a child never answers`);
+  }
+
+  /** The link carries these only to a child running a manifest, and in order. */
+  private async reconcile(type: ReconcileMessage): Promise<Record<string, unknown>> {
+    // A child whose kernel could not be built is ending, and answers nothing.
+    if (!this.reconciled) return new Promise(() => undefined);
+    if (type === PREPARE_RECONCILE) return plain(await this.reconciled.prepare());
+    if (type === APPLY_RECONCILE) return plain(await this.reconciled.apply());
+    await this.reconciled.discard();
+    return {};
   }
 
   private notify(type: string, payload: Record<string, unknown>, data: Uint8Array): void {
@@ -133,6 +152,11 @@ class ChildService {
     // The link carries Clock.* only when the run serves the clock, which made `clock`.
     if (type === "Clock.Moved") return this.clock!.moved(payload);
     if (type === "Clock.Fired") return this.clock!.fired(payload);
+    if (type === "Watch.GenerationChanged") {
+      this.generation = String(payload.generation);
+      this.kernel?.adoptWatchGeneration(this.generation);
+      return;
+    }
     if (type === "Listener.Accept" && this.groups.some((group) => group.accept(payload))) return;
     this.link.refuse(`'${type}' names nothing this child holds`);
   }
@@ -170,6 +194,7 @@ class ChildService {
       this.groups = groupedBySupplier(context.listeners).map(
         ([supplier, sockets]) => new RemoteListeners(this.link, this.channels, supplier, sockets),
       );
+      const watchGeneration = this.generation ?? context.watchGeneration;
       const kernel = new Kernel({
         env: payload.env as Record<string, string | undefined>,
         stdin: process.stdin,
@@ -183,7 +208,7 @@ class ChildService {
         }),
         inheritedListeners: this.groups,
         ...(context.clock.mode === "host" ? { clockOffsetMs: context.clock.offsetMs } : { clock: this.clock }),
-        ...(context.watchGeneration !== undefined ? { watchGeneration: context.watchGeneration } : {}),
+        ...(watchGeneration !== undefined ? { watchGeneration } : {}),
         ...(payload.traceParent ? { traceParent: payload.traceParent as TraceCarrier } : {}),
         childCommand: this.childCommand,
         // Only the root keeps checker processes: this kernel's checks go up the link.
@@ -198,6 +223,7 @@ class ChildService {
         },
       });
       this.kernel = kernel;
+      this.reconciled = new ReconciledChild(kernel);
       kernel.on("Kernel.Started", () => {
         if (this.linkOpen) this.link.notify("Runtime.Started", { session: this.link.session, run });
       });

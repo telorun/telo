@@ -1,8 +1,9 @@
 import type { ResourceInstance, ResourceManifest } from "@telorun/sdk";
-import { isCompiledValue, refSentinelTarget } from "@telorun/sdk";
+import { getRefIdentity, isCompiledValue, refSentinelTarget } from "@telorun/sdk";
 import { isResolvedReference, type ResolvedReference } from "@telorun/analyzer";
 import { bindReferenceScope, boundScopeOf, declarationScopeOf } from "./declaration-scope.js";
 import { instanceDeclaration } from "./instance-declaration.js";
+import { liveInstance } from "./live-instance.js";
 import { isNeedFulfilment } from "./need-fulfilment.js";
 import { handleOfInstance } from "./resource-handle.js";
 
@@ -154,7 +155,8 @@ export function crossesBorrowed(value: unknown, writer: unknown, fallback: Writt
 export function isPlainMapping(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value) || isCompiledValue(value)) return false;
   const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
+  // A live resource its controller built as a plain object is no data either.
+  return (prototype === Object.prototype || prototype === null) && getRefIdentity(value) === undefined;
 }
 
 /** A value a crossing ended at, and the declaration holding it — undefined for
@@ -239,22 +241,25 @@ export function crossedDeclarationOf(crossed: Crossed, instanceScope: WrittenSco
 }
 
 /**
- * `value` with every reference it holds as plain data bound to `scope`, where
- * it was written: copies of the containers and references on the way, the rest
- * shared. A value holding no reference is returned as it is.
+ * `value` as it is handed on: every reference it holds as plain data bound to
+ * `scope`, where it was written, and every dispatch-only handle replaced by the
+ * instance it stands for, which the receiving slot holds as it declares. Copies
+ * of the containers and references on the way, the rest shared.
  */
-function boundToScope(value: unknown, scope: ReferenceScope): unknown {
+function handedOn(value: unknown, scope: ReferenceScope | undefined): unknown {
   if (Array.isArray(value)) {
     let changed = false;
     const out = value.map((item) => {
-      const bound = boundToScope(item, scope);
-      if (bound !== item) changed = true;
-      return bound;
+      const next = handedOn(item, scope);
+      if (next !== item) changed = true;
+      return next;
     });
     return changed ? out : value;
   }
+  if (value === null || typeof value !== "object") return value;
+  if (handleOfInstance(value)) return liveInstance(value);
   if (isResolvedReference(value)) {
-    if (boundScopeOf(value)) return value;
+    if (!scope || boundScopeOf(value)) return value;
     const copy = { ...value };
     bindReferenceScope(copy, scope);
     return copy;
@@ -263,9 +268,9 @@ function boundToScope(value: unknown, scope: ReferenceScope): unknown {
   let changed = false;
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value)) {
-    const bound = boundToScope(item, scope);
-    if (bound !== item) changed = true;
-    out[key] = bound;
+    const next = handedOn(item, scope);
+    if (next !== item) changed = true;
+    out[key] = next;
   }
   return changed ? out : value;
 }
@@ -287,5 +292,5 @@ export function forwardedValue(
   const crossed = crossReferences(root, keys, instanceScope, readDeclaration, writer);
   if (!crossed) return undefined;
   const scope = referenceScopeOf(writtenScopeOf(crossed.writer, instanceScope));
-  return scope ? boundToScope(crossed.value, scope) : crossed.value;
+  return handedOn(crossed.value, scope);
 }

@@ -10,6 +10,7 @@ import type { DerivedSlotContext } from "./derived-slots.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { readingFor, recordRead } from "./read-ledger.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";
 import { printedKindOf, quoteKind, quoteKindFor } from "./kind-spelling.js";
@@ -105,12 +106,30 @@ export function schemaFromSites(
   schemaFrom: string,
   ctx: DerivedSlotContext,
 ): Array<SchemaFromSite | SchemaFromFailure> {
+  const found = derivedSites(resource, slot, schemaFrom, ctx);
+  readingFor(resource as ResourceManifest, slot.path, () => {
+    for (const { target, site } of found) if (isSchemaFromSite(site)) recordRead(target, "schema", site.schema);
+  });
+  return found.map(({ site }) => site);
+}
+
+/** Each site or failure, with the declaration its schema was read through. */
+function derivedSites(
+  resource: Record<string, any>,
+  slot: SchemaFromSlotSite,
+  schemaFrom: string,
+  ctx: DerivedSlotContext,
+): Array<{ readonly target?: ResourceManifest; readonly site: SchemaFromSite | SchemaFromFailure }> {
   const { fieldPath } = slot;
-  const out: Array<SchemaFromSite | SchemaFromFailure> = [];
+  const out: Array<{ readonly target?: ResourceManifest; readonly site: SchemaFromSite | SchemaFromFailure }> = [];
+  let target: Record<string, any> | undefined;
+  const push = (site: SchemaFromSite | SchemaFromFailure): void => {
+    out.push({ ...(target ? { target: target as ResourceManifest } : {}), site });
+  };
   const label = `${printedKindOf(resource)}/${resource.metadata?.name as string}`;
   const anchor = readSchemaFrom(schemaFrom);
   if (!anchor) {
-    out.push({
+    push({
       code: "INVALID_SCHEMA_FROM",
       message: `${label}: x-telo-schema-from "${schemaFrom}" must contain at least one "/" to separate anchor from JSON Pointer`,
       path: fieldPath,
@@ -126,7 +145,7 @@ export function schemaFromSites(
     const targetKind = ownerScope.resolveKind(anchorName);
     if (!targetKind) {
       const aliasName = anchorName.slice(0, anchorName.indexOf("."));
-      out.push({
+      push({
         code: "SCHEMA_FROM_MISSING_PATH",
         message:
           `${label}: x-telo-schema-from at '${fieldPath}' → cannot resolve alias ` +
@@ -137,7 +156,7 @@ export function schemaFromSites(
     }
     const targetSchema = ctx.defs.effectiveSchemaOf(ctx.defs.resolve(targetKind));
     if (!targetSchema) {
-      out.push({
+      push({
         code: "SCHEMA_FROM_MISSING_PATH",
         message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema`,
         path: fieldPath,
@@ -146,7 +165,7 @@ export function schemaFromSites(
     }
     const subSchema = navigateJsonPointer(targetSchema, jsonPointer);
     if (subSchema === undefined) {
-      out.push({
+      push({
         code: "SCHEMA_FROM_MISSING_PATH",
         message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema path '${jsonPointer}'`,
         path: fieldPath,
@@ -154,7 +173,7 @@ export function schemaFromSites(
       return out;
     }
     if (slot.value == null) return out;
-    out.push({
+    push({
       path: slot.path,
       value: slot.value,
       schema: derivedSchema(targetSchema as Record<string, any>, jsonPointer),
@@ -178,7 +197,7 @@ export function schemaFromSites(
   // The instance first, then the kind: a kind whose shape is per instance
   // declares it as a field, and reading only the definition types every
   // instance against nothing.
-  const target = isResolvedReference(ref) ? ctx.resolveTarget(ref as Record<string, any>, path) : undefined;
+  target = isResolvedReference(ref) ? ctx.resolveTarget(ref as Record<string, any>, path) : undefined;
   const perInstance =
     target === undefined
       ? undefined
@@ -186,7 +205,7 @@ export function schemaFromSites(
   if (perInstance !== undefined) {
     const instanceSchema = resolveTypeFieldToSchema(perInstance, ctx.types, target);
     if (instanceSchema) {
-      out.push({
+      push({
         path,
         value,
         schema: instanceSchema,
@@ -200,7 +219,7 @@ export function schemaFromSites(
   const refResolvedKind = ctx.aliases.resolveKind(ref.kind) ?? ref.kind;
   const refSchema = ctx.defs.effectiveSchemaOf(ctx.defs.resolve(ref.kind) ?? ctx.defs.resolve(refResolvedKind));
   if (!refSchema) {
-    out.push({
+    push({
       code: "SCHEMA_FROM_MISSING_PATH",
       message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema`,
       path,
@@ -209,14 +228,14 @@ export function schemaFromSites(
   }
   const subSchema = navigateJsonPointer(refSchema, jsonPointer);
   if (subSchema === undefined) {
-    out.push({
+    push({
       code: "SCHEMA_FROM_MISSING_PATH",
       message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema path '${jsonPointer}'`,
       path,
     });
     return out;
   }
-  out.push({
+  push({
     path,
     value,
     schema: derivedSchema(refSchema as Record<string, any>, jsonPointer),

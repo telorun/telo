@@ -92,6 +92,12 @@ export class DefinitionKindMap {
   /** The document each registered definition was derived from. */
   private readonly registeredFrom = new WeakMap<ResourceDefinition, object>();
 
+  /** The document `definition`, a registered one, was derived from: its names as
+   *  its module writes them. */
+  documentOf(definition: ResourceDefinition): ResourceDefinition {
+    return (this.registeredFrom.get(definition) as ResourceDefinition | undefined) ?? definition;
+  }
+
   /** The frozen canonical schema registered for the kind `kind` declares, when
    *  `kind` — or the document it was copied from — is the document registered
    *  for that kind; the passes judging a kind document read it rather than a

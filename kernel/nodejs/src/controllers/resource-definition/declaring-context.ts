@@ -21,8 +21,8 @@ export function recordKindScope(resource: object, scope: ModuleContext): void {
  *
  * A template body, a `base:` mapping and an `inputs:` / `result:` mapping run in
  * the context returned for the definition holding them. Resolved per instance,
- * never captured when the kind was registered: a kind is registered once per
- * kernel, while every isolated import of its library is a context of its own —
+ * never captured when the kind was registered: one registration serves every
+ * isolated import of its library, and each import is a context of its own —
  * `A.Greet` and `B.Greet` share a definition and must not share `variables`.
  */
 export function declaringContextOf(

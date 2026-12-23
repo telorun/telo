@@ -25,7 +25,6 @@ import {
   withLibraryMigrations,
 } from "../../library-migration-replay.js";
 import { staticDiagnosticToRuntime } from "../../static-analysis-diagnostics.js";
-import { rootContextOf } from "./shared-libraries.js";
 
 /**
  * LIBRARY SCOPE — what a `Telo.Import` needs before it can normalize and order
@@ -48,9 +47,8 @@ import { rootContextOf } from "./shared-libraries.js";
  * still runs once per import site: Phase-5 injection mutates the manifests it
  * registers, so two import sites must never share manifest objects.
  *
- * Scoped like `sharedLibraries`: a `WeakMap` keyed on the kernel's root context,
- * so two in-process kernels never share an entry and the cache dies with its
- * kernel.
+ * Held by the state of the load it was read from (`loaded-state.ts`), so an edit
+ * is never answered by what an earlier load read.
  */
 export interface LibraryScope {
   /** The library's module identity — its name unless another module of the
@@ -76,23 +74,26 @@ export interface LibraryScope {
   /** What the library's `reexport: true` imports bring, read off the graph that
    *  loaded it. */
   readonly reexports: LibraryReexports;
+  /** The graph that loaded the library, and the source it holds it under. */
+  readonly graph: LoadedGraph;
+  readonly source: string;
 }
 
-interface LibraryEntry {
+/** One library of one load. */
+export interface LibraryEntry {
   target?: Promise<LoadedModule>;
   /** The scope, with the graph whose migration record it was built from: a
    *  scope built under one graph's record is never served under another's. */
   scope?: { graph: LoadedGraph | undefined; pending: Promise<LibraryScope> };
 }
 
-const caches = new WeakMap<object, Map<string, LibraryEntry>>();
+/** What a library is read through: a resource's context, or the kernel itself. */
+export type LibraryHost = Pick<BuiltinControllerContext, "isImportValidatedAtLoad" | "libraryAnalysisHost">;
 
-function libraryEntry(resolvedUrl: string, ctx: BuiltinControllerContext): LibraryEntry {
-  const root = rootContextOf(ctx.moduleContext) as unknown as object;
-  let cache = caches.get(root);
-  if (!cache) caches.set(root, (cache = new Map()));
-  let entry = cache.get(resolvedUrl);
-  if (!entry) cache.set(resolvedUrl, (entry = {}));
+function libraryEntry(resolvedUrl: string, ctx: LibraryHost): LibraryEntry {
+  const { libraries } = ctx.libraryAnalysisHost();
+  let entry = libraries.get(resolvedUrl);
+  if (!entry) libraries.set(resolvedUrl, (entry = {}));
   return entry;
 }
 
@@ -100,7 +101,7 @@ function libraryEntry(resolvedUrl: string, ctx: BuiltinControllerContext): Libra
  *  not cached, so a later import of the URL tries again. */
 export function loadLibraryTarget(
   resolvedUrl: string,
-  ctx: BuiltinControllerContext,
+  ctx: LibraryHost,
 ): Promise<LoadedModule> {
   const entry = libraryEntry(resolvedUrl, ctx);
   if (!entry.target) {
@@ -122,7 +123,7 @@ export function loadLibraryTarget(
 export function resolveLibraryScope(
   resolvedUrl: string,
   module: string,
-  ctx: BuiltinControllerContext,
+  ctx: LibraryHost,
 ): Promise<LibraryScope> {
   const entry = libraryEntry(resolvedUrl, ctx);
   const graph = ctx.libraryAnalysisHost().loadedGraph;
@@ -142,7 +143,7 @@ export function resolveLibraryScope(
 async function computeLibraryScope(
   resolvedUrl: string,
   module: string,
-  ctx: BuiltinControllerContext,
+  ctx: LibraryHost,
 ): Promise<LibraryScope> {
   const host = ctx.libraryAnalysisHost();
   const target = await loadLibraryTarget(resolvedUrl, ctx);
@@ -180,6 +181,8 @@ async function computeLibraryScope(
       choiceDocumentsAt: (instancePath) =>
         withImportedShapes(rawManifests, identity, host.loadTimeManifests, instancePath),
       writtenStamps: [],
+      graph: host.loadedGraph,
+      source: target.owner.source,
     };
   }
 
@@ -208,6 +211,8 @@ async function computeLibraryScope(
     choiceDocumentsAt: () => withImportedShapes(rawManifests, identity, graphManifests, []),
     writtenStamps,
     reexports: libraryReexports(graph, graph.entry),
+    graph,
+    source: graph.rootSource,
   };
 }
 

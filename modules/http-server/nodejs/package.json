@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@scalar/fastify-api-reference": "1.80.0",
+    "@telorun/kernel": "workspace:*",
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
     "ajv": "8.20.0",

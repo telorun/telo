@@ -76,6 +76,8 @@ export interface ZoneHost {
   readonly scope: WrittenScope;
   /** A declaration as a read across a reference sees it. */
   readDeclaration(declaration: ResourceManifest): ResourceManifest;
+  /** Told of the declaration of each instance a key, once resolved, is kept as. */
+  keyedOn(instance: ResourceInstance): void;
   /** The module the resource is declared in, which spells the kinds its messages name. */
   readonly kindScope: KindSpelling | undefined;
 }
@@ -261,6 +263,7 @@ export class ZoneContext {
       const handle = handleOfInstance(instance as object);
       if (!handle || seen.has(handle.id)) return;
       seen.add(handle.id);
+      host.keyedOn(instance);
       handles.push(handle);
       queue.push(instance);
     };
@@ -429,7 +432,9 @@ export class ZoneContext {
     const host = this.#host;
     const crossed = crossReferences(host.manifest, keys, host.scope, host.readDeclaration, host.manifest);
     const instance = crossed ? crossedInstance(crossed, host.scope) : undefined;
-    return instance && handleOfInstance(instance as object) ? instance : undefined;
+    if (!instance || !handleOfInstance(instance as object)) return undefined;
+    host.keyedOn(instance);
+    return instance;
   }
 }
 

@@ -40,6 +40,7 @@ import type { CallGraph, CallGraphEdge, CallGraphNode, ResourceGraphNode } from 
 import { propertySchemas, resolveLocalRef } from "./manifest-navigation.js";
 import { isStepSlot } from "./step-slot.js";
 import { readProvidesZone } from "./zone-slot.js";
+import { transfersControl } from "./ref-slot.js";
 import { ITEMS, MAP_VALUES, patternText, samePattern, type Pattern } from "./reference-reach.js";
 
 /** One node the region reaches, with the route taken to it. */
@@ -125,7 +126,8 @@ function schemaNodeAt(
 /**
  * Does a zone's lifetime extend through this edge?
  *
- * EVERY member of `use` must be `call`. This is the landed reduction, and its
+ * EVERY member of `use` that transfers control must be `call` — a target also
+ * read (`dependency`) says nothing about when it runs. This is the landed reduction, and its
  * asymmetry with the propagation rule is deliberate: a set says several
  * relations hold at once, so a slot declaring `[call, detached]` really does
  * detach on some dispatch, and a detached dispatch is never inside the caller's
@@ -134,12 +136,13 @@ function schemaNodeAt(
  * failures inside regions that are correct.
  */
 export function extendsZone(edge: CallGraphEdge): boolean {
-  return edge.use.length > 0 && !edge.unresolved && edge.use.every((u) => u === "call");
+  const dispatches = edge.use.filter(transfersControl);
+  return dispatches.length > 0 && !edge.unresolved && dispatches.every((u) => u === "call");
 }
 
 /** Uses on an edge that leave the region, for the boundary record. */
 export function escapingUses(edge: CallGraphEdge): string[] {
-  return edge.use.filter((u) => u !== "call" && u !== "dependency" && u !== "schema");
+  return edge.use.filter((u) => transfersControl(u) && u !== "call");
 }
 
 /** Walk down from one entry edge, collecting what the zone reaches. */

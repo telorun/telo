@@ -1,10 +1,9 @@
 import type {
   RuntimeCheckOptions,
   RuntimeCheckResult,
-  RuntimeRun,
   RuntimeRunOptions,
 } from "@telorun/sdk";
-import type { ChildRunCaller, ChildRuntime } from "./child-runtime.js";
+import type { ChildRun, ChildRunCaller, ChildRuntime } from "./child-runtime.js";
 import { startChildRun, type ChildCommand } from "./child-process-run.js";
 import type { Kernel } from "./kernel.js";
 import { RuntimeCheckers, type ManifestChecker } from "./runtime-checkers.js";
@@ -30,7 +29,7 @@ export class ProcessRuntime implements ChildRuntime, ManifestChecker {
     source: string,
     options: RuntimeRunOptions | undefined,
     caller: ChildRunCaller,
-  ): Promise<RuntimeRun> {
+  ): Promise<ChildRun> {
     return startChildRun(this.kernel, this.childCommand, this, source, options, caller);
   }
 

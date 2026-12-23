@@ -72,6 +72,10 @@ export interface SharedLibrary {
    *  against a library whose resources have not been built — an ordering the
    *  multi-pass loop does not otherwise guarantee. */
   initialized?: Promise<void>;
+  /** Every import holding it, a scope run's included. */
+  readonly holders: Set<object>;
+  /** Whether no import reaches it any more: it goes with the last one holding it. */
+  released?: boolean;
 }
 
 /** Per-kernel, hung off the ROOT context rather than held in module scope, so
@@ -91,6 +95,59 @@ export function sharedLibraries(ctx: IEvaluationContext): Map<string, SharedLibr
   let registry = registries.get(root);
   if (!registry) registries.set(root, (registry = new Map()));
   return registry;
+}
+
+/** The libraries released while a scope run holds them, by the kernel's root. */
+const lingering = new WeakMap<object, Set<SharedLibrary>>();
+
+export function lingeringLibraries(ctx: IEvaluationContext): ReadonlySet<SharedLibrary> {
+  return lingering.get(rootContextOf(ctx) as unknown as object) ?? new Set();
+}
+
+/** Hold `library` for the import `by` until the returned function is called. */
+export function holdSharedLibrary(library: SharedLibrary, by: object): () => Promise<void> {
+  library.holders.add(by);
+  return async () => {
+    library.holders.delete(by);
+    if (library.released && library.holders.size === 0) await tearDown(library);
+  };
+}
+
+async function tearDown(library: SharedLibrary): Promise<void> {
+  const root = rootContextOf(library.context);
+  lingering.get(root as unknown as object)?.delete(library);
+  await library.child.teardownResources();
+  root.detachChild(library.child);
+}
+
+/** Give `libraries` up with the last imports reaching them, one before those it
+ *  imports, so the next import to reach one instantiates it again. One an open
+ *  scope run holds ends with the run. */
+export async function releaseSharedLibraries(ctx: IEvaluationContext, libraries: readonly SharedLibrary[]): Promise<void> {
+  const root = rootContextOf(ctx) as unknown as object;
+  const remaining = new Set(libraries);
+  const imports = (library: SharedLibrary, other: SharedLibrary) => library !== other && reaches(library.context, other.context);
+  while (remaining.size > 0) {
+    const next = [...remaining].find((library) => ![...remaining].some((other) => imports(other, library))) ?? [...remaining][0]!;
+    remaining.delete(next);
+    next.released = true;
+    if (sharedLibraries(ctx).get(next.url) === next) sharedLibraries(ctx).delete(next.url);
+    if (next.holders.size === 0) {
+      await tearDown(next);
+      continue;
+    }
+    const held = lingering.get(root) ?? new Set();
+    lingering.set(root, held.add(next));
+  }
+}
+
+function reaches(context: ModuleContext, other: ModuleContext, seen = new Set<ModuleContext>()): boolean {
+  if (seen.has(context)) return false;
+  seen.add(context);
+  return context.ownDeclarations().some(([name]) => {
+    const library = context.importedLibrary(name);
+    return library !== undefined && (library === other || reaches(library, other, seen));
+  });
 }
 
 /**

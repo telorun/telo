@@ -14,7 +14,7 @@ description = "Kernel test fixture for NapiControllerLoader dispatch. Not a real
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "2", default-features = false, features = ["napi4"] }
+napi = { version = "2", default-features = false, features = ["napi5"] }
 napi-derive = "2"
 
 [build-dependencies]

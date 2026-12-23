@@ -10,7 +10,7 @@ import {
   celUint,
   valueTypeOf,
 } from "@telorun/sdk";
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { declaredShapeOf } from "./derived-shape.js";
 import { answersCaller, entryPointOf } from "./role-roster.js";
 import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
@@ -29,6 +29,7 @@ import {
   effectiveContractField,
   kindRole,
 } from "./extends-resolution.js";
+import { recordDerived } from "./read-ledger.js";
 import { READS_IDENTITY, type ReadPlace, type ReferentReads } from "./read-place.js";
 import { projectionFromReads } from "./schema-projection.js";
 import type { ConditionJudge } from "./schema-comparison.js";
@@ -193,6 +194,18 @@ export function resolveContract(
   /** Collects declaration-derived slots that could not be projected. Omitted by
    *  every caller that only wants the schema; the one pass that REPORTS them
    *  passes an array. */
+  projectionFailures?: ProjectionFailure[],
+): ResolvedContract | undefined {
+  const contract = declaredContract(direction, manifest, definition, scope, projectionFailures);
+  recordDerived(manifest, direction, contract?.schema);
+  return contract;
+}
+
+function declaredContract(
+  direction: ContractDirection,
+  manifest: Record<string, any> | undefined,
+  definition: ResourceDefinition | undefined,
+  scope: ContractScope,
   projectionFailures?: ProjectionFailure[],
 ): ResolvedContract | undefined {
   const own = manifest?.[direction];
@@ -944,7 +957,8 @@ function normalizeAlong(
   segments: readonly string[],
   form: DeclaredScalarForm,
 ): unknown {
-  if (!node || typeof node !== "object") return node;
+  // A live resource is no declared value to read a scalar of.
+  if (!node || typeof node !== "object" || getRefIdentity(node)) return node;
   const [head, ...rest] = segments;
 
   if (head === "[]") {

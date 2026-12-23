@@ -132,6 +132,8 @@ export type {
 } from "./transports/transport.js";
 export { ExecutionContext } from "./execution-context.js";
 export { Kernel, type KernelLoadOptions, type KernelOptions, type ResolvedPort } from "./kernel.js";
+export type { ApplicationFiles } from "./child-application-files.js";
+export type { ReconcileOutcome } from "./reconcile.js";
 export { isChildProcess, runChildProcess } from "./child-process-entry.js";
 export { type ChildCommand } from "./child-process-run.js";
 export { CHILD_LINK_ADDRESS_ENV, CHILD_LINK_TOKEN_ENV } from "./runtime-link-address.js";

@@ -290,6 +290,11 @@ reaching one an earlier entry started — `!ref Monitoring.server` listed beside
 library may each start its target; that is one instance, started once, with no
 warning.
 
+Editing a target's list changes what runs to match: what it adds starts, what it
+drops stops — unless something else still running started it too — and what it
+keeps goes on running as it was. An entry behind a `when:` is started anew with
+its target.
+
 ## Which one do I want?
 
 | Situation | Use |

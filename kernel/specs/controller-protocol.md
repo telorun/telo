@@ -101,9 +101,10 @@ written into a native controller's PURL as `abi=telo-<n>`.
   (§7.2), `Ref.Contract` (§7.1), `Declaration.Prepare` / `Declaration.Release`
   with `Declaration.Prepare`'s `standIns` (§7.9), the listener
   claim answering who holds the socket, with its datagram form (§9.4),
-  `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
-  `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`, and
-  `Manifest.Read` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  `Watch.GenerationChanged` (§9.6), `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
+  `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`,
+  `Runtime.PrepareReconcile`, `Runtime.ApplyReconcile` and
+  `Runtime.DiscardReconcile`, and `Manifest.Read` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
   (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
   with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
@@ -208,9 +209,10 @@ is `sdk/controller-protocol/vectors/carrier-equivalence.json` (§11).
   deserializing one.
 - **Streams, standard input and output, and a child manifest's output** cross as
   **flow-controlled channels** (§8), never as one payload.
-- **A resolved reference** is live in the same realm where both ends of the
-  reference are bound in one realm; otherwise it is a **proxy** exposing exactly
-  the target kind's role entry points and nothing else (§7.1).
+- **A resolved reference** at a dispatch-only slot is a **proxy** on every carrier,
+  in process included; at any other slot it is live where both ends of the
+  reference are bound in one realm, and a proxy otherwise. A proxy crossing a
+  realm exposes exactly the target's identity and its role's entry points (§7.1).
 - **Errors** cross as structured codes (§10). **Suspension and cancellation are
   distinct signals**, not errors: `ERR_DURABLE_SUSPENDED` and
   `ERR_INVOKE_CANCELLED` are re-raised by anything that catches, on both ends.
@@ -318,10 +320,13 @@ One row per message, in the lexical order of the file names in
 | `Ref.Declaration` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Ref.Ensure` | `controller-to-kernel` | `7. Resolution & schema` | no | no |
 | `Ref.Resolve` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
+| `Runtime.ApplyReconcile` | `controller-to-kernel` | `9. Host facilities` | no | yes |
 | `Runtime.Cancel` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Runtime.Check` | `controller-to-kernel` | `9. Host facilities` | no | yes |
+| `Runtime.DiscardReconcile` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Runtime.Exited` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Runtime.PortsResolved` | `kernel-to-controller` | `9. Host facilities` | no | no |
+| `Runtime.PrepareReconcile` | `controller-to-kernel` | `9. Host facilities` | no | yes |
 | `Runtime.Run` | `controller-to-kernel` | `9. Host facilities` | no | yes |
 | `Runtime.Started` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Schema.Check` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
@@ -341,6 +346,7 @@ One row per message, in the lexical order of the file names in
 | `Translations.Lookup` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Value.Decode` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
 | `Value.Expand` | `controller-to-kernel` | `7. Resolution & schema` | yes | yes |
+| `Watch.GenerationChanged` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Zone.Attributes` | `controller-to-kernel` | `6. Invocation` | yes | no |
 | `Zone.Close` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Zone.Find` | `controller-to-kernel` | `6. Invocation` | yes | no |
@@ -964,12 +970,47 @@ than what was found.
 
 The response reports whether the instance is **local** and lists the entry points
 reachable through it. Where the target's controller is bound in the same carrier
-instance and the same realm, a runtime MAY hand over the live object; otherwise
-the handle is a **proxy** exposing exactly those entry points and nothing else. A
-proxy MUST NOT expose a controller's own methods beyond its kind's role
-entry points: a controller reaching into another's private surface is a coupling
-the realm boundary is there to prevent, and one that would work in process and
-fail across it.
+instance and the same realm, a runtime MAY hand over the live object, except at a
+dispatch-only slot (below); otherwise the handle is a **proxy** exposing exactly
+those entry points and nothing else. A proxy crossing a realm MUST NOT expose a
+controller's own methods beyond its kind's role entry points: a controller reaching
+into another's private surface is a coupling the realm boundary is there to
+prevent.
+
+**At a dispatch-only slot — one whose every `use` member, in every case of a case
+map, is `call`, `detached`, `trigger.inbound` or `trigger.consumer` — the holder
+is handed the proxy on every carrier, in process included, in every run.** It
+exposes the target's reference identity and its role's entry points, and each
+dispatch resolves the live instance at that moment, so a runtime may replace the
+instance behind it. On every carrier, a dispatch — or any other use — of a proxy
+whose instance the runtime has withdrawn and not replaced yet is
+`ERR_INVOKE_CANCELLED`, raised at once: it never waits for the replacement, and
+is never `ERR_RESOURCE_NOT_FOUND`. A replaced instance still serving a dispatch
+goes on reaching, through the proxies it holds, the instances replaced with it.
+Within one kernel:
+
+- one live instance has **one** proxy, whichever slots and holders it is placed
+  in, so a holder may compare two or key by one;
+- **in process**, any other member — read, tested, enumerated or written — behaves
+  as it does on the live instance, a method running on that instance. The runtime
+  records each such member once per proxy, for as long as the proxy stands for that
+  instance, and treats the target as a dependency of **every** holder handed the
+  proxy, since a proxy held at several slots cannot tell which one a read went
+  through. A boot sequence is handed a proxy no controller holds. The first use of
+  a member writes one log record at `debug`, `telo.ref.use_undeclared`, naming the
+  member, each slot the proxy was placed in as the holder's kind and the slot, and
+  `dependency` as what the slot's `use` lacks;
+- **across a realm**, the proxy exposes nothing beyond its identity and entry
+  points;
+- what a language asks of any value without knowing it is a resource — whether it
+  is a promise, how it is converted to text or written as JSON, an entry point the
+  target lacks — is answered and never recorded;
+- a reference the kernel is handed back (`Dispatch.*`, a zone's holder, a
+  co-referrer's target) MAY be the proxy, and means the instance behind it.
+
+A slot whose `use` includes `dependency`, and one declaring no `use`, is not
+dispatch-only. What a controller's code reads is invisible to static analysis, so
+an undeclared read is found only by running it, and is no error.
 
 `Ref.Ensure` is the inverse operation: a slot value in, a reference out,
 registering an inline definition into the declaring module's scope on the way. It
@@ -1514,8 +1555,8 @@ resources) under their entry; an entry that failed only because another did
 (`derived`) is left out, its nested diagnostics in its place. A failure that left
 a dispatch the kernel located in a written manifest (provably the place written)
 carries `location`: `source` the manifest's URL, `line` and `column` 1-based. No
-other entry carries one — a static diagnostic's located, structured form is
-`Runtime.Check`'s answer. A code is carried as the refusal carries it: a
+other entry of a `Runtime.Exited` carries one — a static diagnostic's located,
+structured form is `Runtime.Check`'s answer. A code is carried as the refusal carries it: a
 diagnostic of the load's static analysis keeps the analyzer's unprefixed code, so
 a caller matching `[<CODE>] <message>` can tell a refusal by analysis from the
 same mistake refused by a guard (`ERR_<CODE>`).
@@ -1542,7 +1583,7 @@ locations. A failed import is one of them — its coded diagnostic at the
 only when the graph could not be loaded at all (an unreadable entry, a refused
 partial). Either is an answer, not an error.
 
-Both are reentrant: a child's output is flowing on its channels while the request
+Both are reentrant, as `Runtime.PrepareReconcile` and `Runtime.ApplyReconcile` are: a child's output is flowing on its channels while the request
 that started it is still settling, and `Runtime.Check` may reach back for module
 files.
 
@@ -1555,6 +1596,28 @@ inputs and the held sockets it may claim), which a controller never sends, and n
 states `isolation: process`. A
 clock that is not the host's real time is served across that link by the four
 `Clock.*` messages, the starting kernel in the kernel's role.
+
+**Reconciling a child.** Three messages carry an edit into a running child, in two
+phases: `Runtime.PrepareReconcile` has it load the edit and build what it
+replaces beside what runs, then exactly one of `Runtime.ApplyReconcile`, which puts
+that in place, or `Runtime.DiscardReconcile`, which drops it. Only a kernel sends
+them, to a child it started; a controller never does. Each names the `instance`
+that runs the child and its `run`, and every outcome is an answer, never an error:
+
+- `Runtime.PrepareReconcile` answers `{}` — prepared and held, everything the child
+  serves untouched; `restartRequired`, the reason it can only be started anew; or
+  the `failure` that refuses the edit. Neither of the last two leaves anything held.
+- `Runtime.ApplyReconcile` answers `reinitialized` and `removed`, the resources the
+  child replaced and removed as it names them, those of the applications it runs
+  included; or the `failure` after which it has to be started anew.
+- `Runtime.DiscardReconcile` answers `{}`, also when nothing is held.
+
+A `failure` has the shape `Runtime.Exited` carries, and every entry of it whose place
+the child knows carries `location`: a static diagnostic's own, a resource that could
+not be created or initialized at its declaration. The generation the cycle moved to
+is no part of the three: it follows as `Watch.GenerationChanged` (§9.6). What a kernel
+does with the answers, and the orders it is refused for, are
+`kernel/specs/runtime-seam.md` §4.
 
 **The Clock messages.** A `served` session (§4.2) carries `Clock.Moved`,
 `Clock.Schedule`, `Clock.Disarm` and `Clock.Fired` on either carrier, scoped by the
@@ -1741,6 +1804,25 @@ out of the collection, and the collection goes on. `Meter.Unregister` is the
 registration's inverse, placed in the chain of the effect that registered it, as
 `Hold.Release` is; once it is answered no collection runs the callback.
 
+### 9.6 Watch generation
+
+In a `telo run --watch` run the kernel tells the controller end which watch cycle
+it serves (`kernel/specs/watch-generation.md`): `Watch.GenerationChanged` carries
+the generation, an opaque string compared only for equality. It is sent to every
+session of that kernel once right after `Session.Open`, and again after each watch
+cycle whose reconciliation rebuilt at least one resource; a cycle that rebuilt
+nothing, or was refused, sends none. It is never sent outside a watch run. The
+controller end holds the latest value, answers it as the resource context's
+`watchGeneration` (absent until the first message) and tells the listeners of
+`ctx.onWatchGenerationChanged` on each one after the first. A carrier whose
+protocol generation does not define the message is handed no generation, so its
+controllers read it as absent.
+
+On the runtime link a kernel sends it to every live child after a cycle that moved
+the generation anywhere in the tree, and once to a child whose starting the move
+overtook; the child takes it as its own and tells its controllers and its own
+children. A child whose `Runtime.Run` named no `watchGeneration` is never sent one.
+
 ## 10. Error codes
 
 A failed request answers with an `error` payload (§3.2) carrying a `code`, a
@@ -1759,7 +1841,7 @@ codes cross unchanged and are not listed here.
 | `ERR_SCHEMA_PROJECTION_UNRESOLVED` | a projected schema could not be resolved | `Schema.Resolve` |
 | `ERR_INVALID_VALUE` | a pointer into the asking instance's declaration is no JSON Pointer or ends where no reference slot is, or a declaration to prepare is malformed (§7.9) | `Schema.Synthesized`, `Ref.Contract`, `Declaration.Prepare` |
 | `ERR_FUNCTION_FAILED` | a module function raised | `Callable.Call`, `Value.Expand` |
-| `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
+| `ERR_INVOKE_CANCELLED` | the invocation's token was cancelled, the target was withdrawn by the runtime and does not stand again yet, or co-referrers are asked for while a reconciliation rebuilds them — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Controller.Run`, `Dispatch.Invoke`, `Dispatch.InvokeResolved`, `Dispatch.Run`, `Ref.CoReferrers` |
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
 | `ERR_ZONE_REQUIRED` | a required zone was not open | `Zone.Require` |
 | `ERR_EFFECT_SCOPE_CLOSED` | an effect was registered against a scope that has fully unwound | `Controller.Init`, `Effect.Perform`, `Effect.Register`, `Effect.Run` |
@@ -1859,7 +1941,10 @@ A conforming runtime:
     channels its claim names, one whole datagram of at most 65535 bytes per chunk
     with its numeric `peer`, refuses a claim answered in the other transport's
     form, and drops and logs a datagram the socket refuses to send (§8, §9.4).
-18. checks an instrument's identity at `Meter.Create` whether metrics are on or
+18. hands the holder of a dispatch-only slot the proxy on every carrier, one per
+    live instance, resolving that instance at each dispatch and, in process,
+    answering any other member from it and recording the use (§7.1);
+19. checks an instrument's identity at `Meter.Create` whether metrics are on or
     not, pushes whether they are with `Meter.Enabled`, sends no `Meter.Record`
     while they are off, and leaves a failing callback's observations out of a
     collection rather than failing it (§9.5).

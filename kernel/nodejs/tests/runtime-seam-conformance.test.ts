@@ -190,7 +190,7 @@ describe("runtime link conformance", () => {
     if (row.settled) expect(settlement(row.frames, row.settled)).toEqual(settledAs(row.settled));
   });
 
-  it.each(vectors.refused.map((row) => [row.name, row] as const))("refuses %s", (name, row) => {
+  it.each(vectors.refused.map((row) => [row.name, row] as const))("refuses %s", async (name, row) => {
     const receiver = end(row.receiver, true);
     if (row.receiver === "parent") receiver.link.session = "s5";
     for (const vector of row.frames) {
@@ -201,7 +201,11 @@ describe("runtime link conformance", () => {
         continue;
       }
       // A frame of the receiver's own, which the refusal depends on.
-      if (RUNTIME_LINK_MESSAGES[vector.meta.type]!.answered) receiver.link.request(vector.meta.type, vector.meta.payload).catch(() => undefined);
+      const answer = vector.meta.payload as { ok?: Record<string, unknown> };
+      if (vector.meta.id % 2 === (row.receiver === "parent" ? 0 : 1)) {
+        receiver.answers.get(vector.meta.type)!.shift()!.resolve(answer.ok!);
+        await tick();
+      } else if (RUNTIME_LINK_MESSAGES[vector.meta.type]!.answered) receiver.link.request(vector.meta.type, vector.meta.payload).catch(() => undefined);
       else receiver.link.notify(vector.meta.type, vector.meta.payload, data);
       expect(hexOf(receiver.sent.shift()!)).toBe(vector.frame);
     }

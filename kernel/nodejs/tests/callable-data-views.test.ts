@@ -66,7 +66,7 @@ describe("a native function's data site", () => {
     const text = await fs.readFile(appPath, "utf-8");
     await fs.writeFile(appPath, text.replace("text: Hello", "text: Howdy"));
     const outcome = await kernel.reconcile();
-    expect([...outcome.reinitialized].sort()).toEqual(["base", "readBase", "readTop", "top"]);
+    expect([...outcome.reinitialized].sort()).toEqual(["Self.Label/base", "Self.Label/top", "Self.Read/readBase", "Self.Read/readTop"]);
     expect(read("readBase").text.text).toBe("Howdy");
     await kernel.teardown();
   });

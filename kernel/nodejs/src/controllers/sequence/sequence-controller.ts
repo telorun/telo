@@ -37,14 +37,14 @@ interface SequenceManifest {
  *  scope-locally, so its stamped identity is the answer. */
 function scopeTargetName(target: unknown): string {
   if (target && typeof target === "object") {
+    const identity = getRefIdentity(target);
+    if (identity) return identity.name;
     const ref = target as { name?: unknown; source?: unknown };
     if (typeof ref.name === "string") return ref.name;
     if (typeof ref.source === "string") {
       const dot = ref.source.lastIndexOf(".");
       return dot >= 0 ? ref.source.slice(dot + 1) : ref.source;
     }
-    const identity = getRefIdentity(target);
-    if (identity) return identity.name;
   }
   // Never serialized: a live instance may be cyclic.
   throw new Error(

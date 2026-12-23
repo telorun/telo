@@ -1,4 +1,5 @@
 import type { ResourceHandle, ResourceInstanceId } from "@telorun/sdk";
+import { liveInstance } from "./live-instance.js";
 
 /**
  * Instance → handle, minted at `create()` — the kernel's single
@@ -31,5 +32,5 @@ export function mintResourceHandle(instance: object, kind: string, name: string)
 
 /** The handle minted for a live instance, if any. */
 export function handleOfInstance(instance: object): ResourceHandle | undefined {
-  return handles.get(instance);
+  return handles.get(liveInstance(instance));
 }

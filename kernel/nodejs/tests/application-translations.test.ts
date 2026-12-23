@@ -209,7 +209,7 @@ schema: { type: ${other} }
       await kernel.boot();
       expect(kernel.translations.translate("pl", text("Save")).text).toBe("Zapisz");
       await fs.writeFile(file, application("Zapisz", "number"));
-      expect(await kernel.reconcile()).toEqual({ reinitialized: ["Other"], removed: [] });
+      expect(await kernel.reconcile()).toEqual({ reinitialized: ["Telo.JsonSchema/Other"], removed: [] });
       expect(kernel.translations.translate("pl", text("Save")).text).toBe("Zapisz");
       await fs.writeFile(file, application("Zachowaj", "number"));
       expect((await kernel.reconcile()).restartRequired).toBe("the application document is in the impact set");

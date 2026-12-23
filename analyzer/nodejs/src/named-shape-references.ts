@@ -238,6 +238,21 @@ export function namedShapeReferenceSites(
   return out;
 }
 
+/** Every named shape `declaration` names, wherever it does, each once as the
+ *  `$ref` it is named by; canonical once `resolveSchemaTypeRefs` read it. */
+export function shapesNamedIn(declaration: ResourceManifest): readonly { readonly $ref: string }[] {
+  const named = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (!isObject(value)) return;
+    const { $ref: ref } = value as { $ref?: unknown };
+    if (typeof ref === "string" && parseCanonicalTypeSchemaId(schemaReferenceParts(ref).shape)) named.add(ref);
+    const prototype = Object.getPrototypeOf(value);
+    if (Array.isArray(value) || prototype === Object.prototype || prototype === null) for (const child of Object.values(value)) walk(child);
+  };
+  walk(declaration);
+  return [...named].sort().map(($ref) => ({ $ref }));
+}
+
 /** The shape a node holding nothing but a canonical `$ref` names. */
 function canonicalRefNode(value: unknown): { typeName: string } | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;

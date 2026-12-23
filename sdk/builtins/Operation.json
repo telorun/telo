@@ -9,6 +9,7 @@
   "declarable": true,
   "throwsAllowed": true,
   "observedState": "dispatch",
+  "acquiresAtInit": false,
   "dispatchTargets": {
     "invoke": ["Telo.Operation"]
   }

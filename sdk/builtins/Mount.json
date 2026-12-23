@@ -8,6 +8,7 @@
   "declarable": true,
   "throwsAllowed": false,
   "observedState": "none",
+  "acquiresAtInit": false,
   "dispatchTargets": {
     "mount": ["Telo.Mount"]
   }

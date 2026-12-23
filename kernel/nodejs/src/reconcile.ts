@@ -1,24 +1,16 @@
 /**
- * The pure half of reconciliation: what a second load of the same entry changed,
- * at the granularity of whole modules.
- *
- * The per-RESOURCE answer is the analyzer's (`diffManifests`), and it is exact.
- * This is the coarser question that has to be asked first, because the kernel's
- * runtime manifest set is entry-only: an imported library's resources live in
- * the child context its `Telo.Import` owns and never appear in the set the
- * resource diff walks. A library edit is therefore invisible to that diff, and
- * would silently reconcile to "nothing changed".
- *
- * So the modules are compared by content, and anything moving outside the entry
- * escalates rather than being narrowed. That is the same posture the opaque-read
- * escalation takes: a fallback to rebuilding, which is what a host does today.
+ * The pure half of reconciliation: which modules a second load of the same entry
+ * read differently, and how an outcome names a resource.
  */
 import type { LoadedGraph, LoadedModule } from "@telorun/analyzer";
+import type { ResourceManifest } from "@telorun/sdk";
 
 /** What one {@link reconcile} pass did, or why it could not narrow. */
 export interface ReconcileOutcome {
-  /** Resources rebuilt: the declarations that moved, plus everything that was
-   *  holding one of them. */
+  /** Resources rebuilt — the declarations that moved, plus everything bound
+   *  early to one of them — each `<Kind>/<name>`, the
+   *  resource beneath the aliases of the imports leading to it, in alphabetical
+   *  order. */
   readonly reinitialized: readonly string[];
   /** Resources whose declaration is gone. Unwound, not replaced. */
   readonly removed: readonly string[];
@@ -27,16 +19,42 @@ export interface ReconcileOutcome {
   readonly restartRequired?: string;
 }
 
+/**
+ * What `declared` holds under `name`, as an outcome names it: the kind as its
+ * declaration writes it and the name, one written inline where it stands,
+ * `<holder>.<field>`.
+ */
+export function resourceName(declared: ReadonlyMap<string, ResourceManifest>, name: string): [kind: string, place: string] {
+  const placeOf = (each: string): string => {
+    const origin = (declared.get(each)?.metadata as { xTeloOrigin?: { parentName?: string; pathFromParent?: string } } | undefined)
+      ?.xTeloOrigin;
+    return origin?.parentName === undefined || origin.pathFromParent === undefined
+      ? each
+      : `${placeOf(origin.parentName)}.${origin.pathFromParent}`;
+  };
+  return [declared.get(name)?.kind ?? "<unknown kind>", placeOf(name)];
+}
+
 /** Every file the graph read, so a caller can drop them from the loader's cache
  *  before asking for them again. `Loader.loadFile` assumes a file's contents do
  *  not change under one Loader, which is exactly the assumption a reload
  *  breaks. */
 export function graphFileSources(graph: LoadedGraph): string[] {
   const sources = new Set<string>();
+  // The analysis reads what a child application declares, so its files are the
+  // graph's too.
+  for (const loads of [...(graph.applicationSources?.values() ?? []), ...(graph.moduleApplicationSources?.values() ?? [])]) {
+    for (const load of loads.values()) {
+      if ("failure" in load) sources.add(load.failure.url);
+      else for (const source of graphFileSources(load.graph)) sources.add(source);
+    }
+  }
   for (const module of graph.modules.values()) {
     sources.add(module.owner.source);
     for (const partial of module.partials) sources.add(partial.source);
   }
+  // One that could not be read may be written by then.
+  for (const { url } of graph.errors) sources.add(url);
   sources.add(graph.entry.owner.source);
   for (const partial of graph.entry.partials) sources.add(partial.source);
   return [...sources];
@@ -54,24 +72,18 @@ function moduleSignature(module: LoadedModule): string {
 }
 
 /**
- * Modules other than the entry whose content moved between two loads, including
- * ones that appeared or disappeared.
- *
- * The entry is excluded because the resource diff answers for it precisely.
- * Everything else is a library, whose resources this kernel cannot see
- * individually.
+ * Modules whose content moved between two loads, including ones that appeared or
+ * disappeared.
  */
 export function modulesThatMoved(previous: LoadedGraph, next: LoadedGraph): string[] {
   const before = new Map<string, string>();
   for (const [source, module] of previous.modules) {
-    if (source === previous.rootSource) continue;
     before.set(source, moduleSignature(module));
   }
 
   const moved: string[] = [];
   const seen = new Set<string>();
   for (const [source, module] of next.modules) {
-    if (source === next.rootSource) continue;
     seen.add(source);
     const was = before.get(source);
     if (was === undefined || was !== moduleSignature(module)) moved.push(source);

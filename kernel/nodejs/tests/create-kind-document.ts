@@ -25,11 +25,12 @@ export async function createKindDocument(
   const metadata = (document.metadata ?? {}) as Record<string, unknown>;
   const scope = (
     kernel as unknown as {
-      rootContext: { createScopeHandle(manifests: unknown[]): { run(fn: () => Promise<void>): Promise<void> } };
+      rootContext: { createScopeHandle(manifests: unknown[], holder: unknown): { run(fn: () => Promise<void>): Promise<void> } };
     }
-  ).rootContext.createScopeHandle([
-    { ...document, metadata: { ...metadata, module: KIND_DOCUMENT_MODULE } },
-  ]);
+  ).rootContext.createScopeHandle([{ ...document, metadata: { ...metadata, module: KIND_DOCUMENT_MODULE } }], {
+    kind: "Telo.Sequence",
+    metadata: { name: "holder", module: KIND_DOCUMENT_MODULE },
+  });
   try {
     await scope.run(async () => {});
     return undefined;

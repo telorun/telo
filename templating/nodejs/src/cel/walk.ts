@@ -1,4 +1,4 @@
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { isTaggedSentinel } from "../sentinel.js";
 
 /** Walks `value` and emits each tagged scalar with its concrete path
@@ -40,5 +40,5 @@ export function walkCelExpressions(
  *  The rule the include walk and `compileWalker` follow. */
 function isPlainObject(value: object): boolean {
   const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+  return (proto === Object.prototype || proto === null) && getRefIdentity(value) === undefined;
 }

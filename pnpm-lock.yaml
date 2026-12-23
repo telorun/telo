@@ -885,6 +885,9 @@ importers:
 
   modules/app/nodejs:
     devDependencies:
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
       '@telorun/sdk':
         specifier: workspace:*
         version: link:../../../sdk/nodejs
@@ -897,6 +900,9 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/assert/nodejs:
     dependencies:
@@ -2109,6 +2115,9 @@ importers:
       '@scalar/fastify-api-reference':
         specifier: 1.80.0
         version: 1.80.0
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
       '@telorun/sdk':
         specifier: workspace:*
         version: link:../../../sdk/nodejs

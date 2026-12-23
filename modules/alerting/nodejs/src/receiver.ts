@@ -1,4 +1,4 @@
-import { InvokeError, resolveInvocableDispatcher, RuntimeError, type InvokeContext, type KindRef, type ResourceContext } from "@telorun/sdk";
+import { getRefIdentity, InvokeError, isKindRef, resolveInvocableDispatcher, RuntimeError, type InvokeContext, type KindRef, type ResourceContext } from "@telorun/sdk";
 
 /** What an integration says about which notifications it wants. */
 export interface IntegrationFlags {
@@ -38,7 +38,8 @@ export function bindReceiver(value: unknown, ctx: ResourceContext, describe: str
   for (const [name, integration] of Object.entries(declared.integrations ?? {})) {
     integrations.set(name, { sendResolved: integration?.sendResolved === true, sendAcknowledged: integration?.sendAcknowledged === true });
   }
-  const dispatch = resolveInvocableDispatcher(ref, ctx, () => describe);
+  const held = getRefIdentity(value as object) !== undefined || isKindRef(value);
+  const dispatch = resolveInvocableDispatcher(held ? value : ref, ctx, () => describe);
   return {
     name: alias ? `${alias}.${ref.name}` : ref.name,
     integrations,

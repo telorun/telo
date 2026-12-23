@@ -1,0 +1,5 @@
+units:
+  sdk: Added
+body: "`ctx.onWatchGenerationChanged(listener)` tells a controller when a `telo run
+  --watch` session has moved to a new generation; `ctx.watchGeneration` now names a
+  watch cycle."

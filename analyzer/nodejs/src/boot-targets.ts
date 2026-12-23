@@ -179,8 +179,23 @@ export interface BootNaming<T> {
   readonly held: T;
 }
 
+/** A boot entry as the walk reads it: what holds it — the root `targets:` when
+ *  `from` is undefined, else the `Telo.Target` — and the module instance's
+ *  resource it starts, each by the walk's own name for it, an unguarded one
+ *  where `sure` holds. */
+export interface BootEntry<T> {
+  readonly from: string | undefined;
+  readonly to: string;
+  readonly sure: T;
+}
+
 /** What the start walk starts and refuses, each where it holds. */
 export interface BootGraph<T> {
+  /** Every entry of a boot list the walk reads: an inline invoke step's call
+   *  and what another kind's slot starts are none. */
+  readonly entries: readonly BootEntry<T>[];
+  /** The graph declarations each resource {@link entries} name is recorded by. */
+  readonly recordedAs: ReadonlyMap<string, ReadonlySet<string>>;
   /** Every declaration the walk records, by graph declaration — an entry
    *  module's by its own, an imported instance's by the declaration a root
    *  expression reads it as ({@link BootScope.declarationOf}): its name, and
@@ -560,6 +575,8 @@ export function walkBootGraph<T>(
   const nodesWalked = new Map<string, T>();
   const started = new Map<string, { name: string; held: T }>();
   const duplicates: BootDuplicate<T>[] = [];
+  const entries: BootEntry<T>[] = [];
+  const recorded = new Map<string, Set<string>>();
   const counting = observingKeyCosts();
 
   const record = (id: string, name: string, held: T) => {
@@ -603,7 +620,13 @@ export function walkBootGraph<T>(
         earlier.push({ held: here, frames, throughShared });
         reaches.set(id, earlier);
       }
-      if (manifest !== undefined) for (const each of recordedAs(instance, name, manifest)) record(each.id, each.name, here);
+      if (manifest !== undefined) {
+        const known = recorded.get(id) ?? recorded.set(id, new Set()).get(id)!;
+        for (const each of recordedAs(instance, name, manifest)) {
+          record(each.id, each.name, here);
+          known.add(each.id);
+        }
+      }
       let fresh = logic.and(here, logic.not(before));
       if (!counted && manifest !== undefined) {
         // A reach no root item seeds walks each declaration once where it holds.
@@ -625,6 +648,10 @@ export function walkBootGraph<T>(
         }
         const target = resolve(instance, entry.name, entry.alias);
         if (!target) continue;
+        if (isTarget && !entry.call) {
+          const sure = entry.guarded ? logic.FALSE : logic.and(entry.held, candidate.held);
+          entries.push({ from: id, to: idOf(target.instance, target.name), sure });
+        }
         const countsOn = counted && isTarget && !entry.step && !entry.call;
         visit(target.instance, target.name, [...frames, entry.frame], guarded || entry.guarded, throughShared, depth + 1, next, countsOn);
       }
@@ -659,6 +686,7 @@ export function walkBootGraph<T>(
     if (!ref) continue;
     const target = resolve(root, ref.name, ref.alias);
     if (!target) continue;
+    if (!ref.call) entries.push({ from: undefined, to: idOf(target.instance, target.name), sure: ref.guarded ? logic.FALSE : item.held });
     visit(target.instance, target.name, [item.frame], ref.guarded, false, 0, item.held, !ref.call);
   }
   // (2) What the entry's modules are handed, and — a library checked on its
@@ -737,7 +765,7 @@ export function walkBootGraph<T>(
     const target = scope.declarationOf(label.slice(0, dot), label.slice(dot + 1));
     if (target !== undefined) names({ module, key }, declaration, target, label, logic.TRUE);
   }
-  return { started, duplicates, namedBy };
+  return { started, duplicates, namedBy, entries, recordedAs: recorded };
 }
 
 /** What the plain driver reads the start walk from: one configuration's set

@@ -1691,13 +1691,13 @@ schema:
           verifier:
             title: Verifier
             description: Judges the credential and answers with the caller or a refusal.
-            x-telo-ref: { kind: Auth.Verifier, use: trigger.inbound }
+            x-telo-ref: { kind: Auth.Verifier, use: [trigger.inbound, dependency] }
           from:
             title: From
             description: Where the credential is read; null when the request carries none there.
             x-telo-ref:
               kind: Self.CredentialSource
-              use: trigger.inbound
+              use: [trigger.inbound, dependency]
               outputTo: { slot: /verifier, member: presentation }
     anonymous:
       title: Anonymous

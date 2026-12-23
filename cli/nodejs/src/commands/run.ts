@@ -4,7 +4,6 @@ import {
   sensitiveEnvironmentInputs,
   sensitiveValueFindings,
   type LoadedGraph,
-  type LoadedModule,
   type ManifestSource,
   type WorkspaceEnvResolution,
 } from "@telorun/analyzer";
@@ -22,12 +21,12 @@ import {
   AssignedPortCarry,
   type ApplicationInputResolver,
   type KernelOptions,
+  type ReconcileOutcome,
   type RuntimeDiagnostic,
 } from "@telorun/kernel";
 import { SEVERITY, type RuntimeEvent } from "@telorun/sdk";
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import { PackageURL } from "packageurl-js";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import type { Argv, Options } from "yargs";
@@ -147,106 +146,27 @@ function localPathOf(source: string | undefined): string | null {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(source) ? null : source;
 }
 
-/** The local manifest files a loaded graph was built from — entry, every
- *  `include:` partial, and every transitively-imported library + its partials —
- *  plus each local module's controller sources. Remote (`http(s)://`) sources are
- *  skipped; only on-disk files are watchable. Empty until `load()` succeeds (the
- *  graph is dropped again on teardown), so callers must snapshot the set before
- *  `start()`.
- *
- *  Controller sources are in the set because a local module's controller is now
- *  built from them: an edit under `src/` changes what the next run loads exactly
- *  as an edit to `telo.yaml` does, so it has to trigger the same restart. */
+/** The local files the application reads — its modules, their partials and every
+ *  local controller's build inputs, those of the applications it runs included at
+ *  any depth (the kernel's own reading of them, which is what decides whether a
+ *  child is reloaded). Remote sources are skipped; a file that failed to load is
+ *  in the set, so fixing it is seen. An edit under a controller's `src/` changes
+ *  what the next load imports exactly as an edit to `telo.yaml` does. */
 async function collectWatchFiles(kernel: Kernel): Promise<Set<string>> {
   const files = new Set<string>();
   const add = (source: string | undefined): void => {
     const local = localPathOf(source);
     if (local) files.add(local);
   };
-  const graph = kernel.getLoadedGraph();
-  if (graph) {
-    for (const part of [graph, ...childApplicationGraphs(graph)]) {
-      for (const mod of part.modules.values()) {
-        add(mod.owner.source);
-        for (const partial of mod.partials) add(partial.source);
-        await addControllerSources(mod, kernel.getCacheRoot(), files);
-      }
-    }
+  const read = await kernel.applicationFiles();
+  for (const source of read.texts.keys()) add(source);
+  const cacheRoot = kernel.getCacheRoot();
+  for (const entry of read.controllers) {
+    files.add(entry);
+    // What a build read is known once it was built; before that the entry stands in.
+    if (cacheRoot) for (const input of await lastBuildInputs(entry, cacheRoot)) files.add(input);
   }
   return files;
-}
-
-/** The graphs of the child applications a graph's `x-telo-application-source` edges name, each once. */
-function childApplicationGraphs(graph: LoadedGraph): LoadedGraph[] {
-  const seen = new Set<string>([graph.rootSource]);
-  const children: LoadedGraph[] = [];
-  const queue: LoadedGraph[] = [graph];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    for (const [, loads] of [...(current.applicationSources ?? []), ...(current.moduleApplicationSources ?? [])]) {
-      for (const load of loads.values()) {
-        if ("failure" in load || seen.has(load.graph.rootSource)) continue;
-        seen.add(load.graph.rootSource);
-        children.push(load.graph);
-        queue.push(load.graph);
-      }
-    }
-  }
-  return children;
-}
-
-/** Every `local_path` a module's `Telo.Definition` docs declare, read from the
- *  manifests the loader already parsed rather than re-scanned out of the text —
- *  a PURL wrapped across lines is invisible to a line regex, and watch mode would
- *  silently stop reacting to controller edits with no diagnostic. */
-function controllerSources(mod: LoadedModule): string[] {
-  const moduleDir = path.dirname(localPathOf(mod.owner.source) ?? "");
-  if (moduleDir === "") return [];
-  const sources: string[] = [];
-  for (const file of [mod.owner, ...mod.partials]) {
-    for (const manifest of file.manifests) {
-      const candidates = (manifest as { controllers?: unknown } | null)?.controllers;
-      if (!Array.isArray(candidates)) continue;
-      for (const candidate of candidates) {
-        if (typeof candidate !== "string") continue;
-        let parsed: PackageURL;
-        try {
-          parsed = PackageURL.fromString(candidate);
-        } catch {
-          continue; // the analyzer and the loader both report a bad PURL better
-        }
-        const localPath = parsed.qualifiers?.local_path;
-        if (parsed.type !== "telo" || !localPath) continue;
-        sources.push(path.resolve(moduleDir, localPath));
-      }
-    }
-  }
-  return sources;
-}
-
-/**
- * Watch what a controller is actually built from.
- *
- * The exact set is esbuild's own input list, which `source-bundle-builder`
- * persists per entry point when it builds — so it covers the module's sources,
- * the shared TS libraries it inlines, and its dependency tree. Deriving it from
- * the entry point's directory instead would be wrong in both directions: it
- * would miss a shared library one directory over, and sweep in `dist/` and the
- * emitted `.mjs` beside it.
- *
- * Before the first build there is no index yet, so the entry point alone stands
- * in — enough to notice the edit that triggers that first build.
- */
-async function addControllerSources(
-  mod: LoadedModule,
-  cacheRoot: string | undefined,
-  files: Set<string>,
-): Promise<void> {
-  for (const entry of controllerSources(mod)) {
-    files.add(entry);
-    if (!cacheRoot) continue;
-    for (const input of await lastBuildInputs(entry, cacheRoot)) files.add(input);
-  }
 }
 
 /** Best-effort entry file for the load-failed case, where no graph exists to
@@ -275,7 +195,11 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
   type Watched = { watcher: fs.FSWatcher; inode: bigint | null };
 
   const watchers = new Map<string, Watched>();
+  /** A path that does not exist yet, watched through its nearest existing directory. */
+  const awaiting = new Map<string, fs.FSWatcher>();
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Paths that exist and could not be watched, each tried again until it can. */
+  const refused = new Map<string, ReturnType<typeof setTimeout>>();
   let active = true;
 
   function inodeOf(fsPath: string): bigint | null {
@@ -296,34 +220,89 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
     const entry = watchers.get(fsPath);
     if (!entry) return;
     const inode = inodeOf(fsPath);
-    if (inode === null || inode === entry.inode) return;
+    if (inode === entry.inode) return;
     entry.watcher.close();
     watchers.delete(fsPath);
     watchFile(fsPath);
   }
 
+  function scheduleChange(fsPath: string): void {
+    const existing = debounceTimers.get(fsPath);
+    if (existing) clearTimeout(existing);
+    debounceTimers.set(
+      fsPath,
+      setTimeout(() => {
+        debounceTimers.delete(fsPath);
+        if (!active) return;
+        log.info(`[watch] change detected in ${fsPath}`);
+        // Files saved together are one change: the last of them to settle reports it.
+        if (debounceTimers.size === 0) onChange();
+      }, 150),
+    );
+  }
+
+  /** Unreadable, or the system is out of watches: said once per path, and seen as a change once it can be watched. */
+  function retryRefused(fsPath: string, error: unknown): void {
+    if (!refused.has(fsPath)) log.info(log.warn(`[watch] cannot watch ${fsPath}: ${error instanceof Error ? error.message : String(error)}`));
+    refused.set(
+      fsPath,
+      setTimeout(() => {
+        watchFile(fsPath);
+        if (!watchers.has(fsPath)) return;
+        refused.delete(fsPath);
+        scheduleChange(fsPath);
+      }, 1000),
+    );
+  }
+
+  /** Until `fsPath` appears, its nearest existing directory is watched; the file then takes over, as one change. */
+  function watchMissing(fsPath: string): void {
+    awaiting.get(fsPath)?.close();
+    awaiting.delete(fsPath);
+    if (!active) return;
+    if (fs.existsSync(fsPath)) {
+      watchFile(fsPath);
+      scheduleChange(fsPath);
+      return;
+    }
+    let directory = path.dirname(fsPath);
+    while (!fs.existsSync(directory) && path.dirname(directory) !== directory) directory = path.dirname(directory);
+    let watcher: fs.FSWatcher;
+    try {
+      watcher = fs.watch(directory, () => watchMissing(fsPath));
+    } catch {
+      setTimeout(() => watchMissing(fsPath), 50);
+      return;
+    }
+    watcher.on("error", () => {
+      if (awaiting.get(fsPath) !== watcher) return;
+      watcher.close();
+      awaiting.delete(fsPath);
+      setTimeout(() => watchMissing(fsPath), 50);
+    });
+    awaiting.set(fsPath, watcher);
+    // It may have appeared between the check and the watch.
+    if (fs.existsSync(fsPath)) watchMissing(fsPath);
+  }
+
   function watchFile(fsPath: string): void {
     if (!active || watchers.has(fsPath)) return;
+    if (!fs.existsSync(fsPath)) {
+      if (!awaiting.has(fsPath)) watchMissing(fsPath);
+      return;
+    }
     const inode = inodeOf(fsPath);
     let watcher: fs.FSWatcher;
     try {
       watcher = fs.watch(fsPath, () => {
         if (!active) return;
         rebindIfReplaced(fsPath);
-        const existing = debounceTimers.get(fsPath);
-        if (existing) clearTimeout(existing);
-        debounceTimers.set(
-          fsPath,
-          setTimeout(() => {
-            debounceTimers.delete(fsPath);
-            if (!active) return;
-            log.info(`[watch] change detected in ${fsPath}`);
-            onChange();
-          }, 150),
-        );
+        scheduleChange(fsPath);
       });
-    } catch {
-      return; // file may not exist yet
+    } catch (error) {
+      if (fs.existsSync(fsPath)) retryRefused(fsPath, error);
+      else watchMissing(fsPath); // gone between the check and the watch
+      return;
     }
     watcher.on("error", () => {
       // OS invalidated the watch (e.g. file deleted). Remove and re-establish.
@@ -339,7 +318,7 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
 
   return {
     sync(files: Set<string>): number {
-      for (const f of files) watchFile(f);
+      for (const f of files) if (!refused.has(f)) watchFile(f);
       return watchers.size;
     },
     cleanup(): void {
@@ -348,6 +327,10 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
       debounceTimers.clear();
       for (const { watcher } of watchers.values()) watcher.close();
       watchers.clear();
+      for (const watcher of awaiting.values()) watcher.close();
+      awaiting.clear();
+      for (const t of refused.values()) clearTimeout(t);
+      refused.clear();
     },
   };
 }
@@ -1227,20 +1210,22 @@ function emitRunFailed(
 }
 
 /**
- * Watch mode. The kernel has no incremental reload, so each cycle runs a fresh
- * kernel to completion-or-change: load → snapshot the graph's local files →
- * start → rebuild on a file change. The session takes no hold of its own, so a
- * generation ends as a plain `telo run` would: a one-shot app runs to
- * completion and teardown (`Kernel.Stopped` carrying its exit code) and the
- * session then waits for the next change, kept alive by its watchers and the
- * `--inspect` endpoint; a Service holds the kernel itself until a change
- * cancels it and forces it idle. A load/boot failure is reported but does not
- * exit; we keep watching so the next edit retries.
+ * Watch mode. A kernel is built once and kept: on a change it reconciles what it
+ * runs with the files (`Kernel.reconcile`), replacing only what changed, and a
+ * new kernel is built only when it cannot — the application document changed, the
+ * reconcile failed after it had begun, or nothing running is left to keep (the
+ * application finished, was still booting, or never booted). A refused edit
+ * touches nothing and the application goes on. The session takes no hold of its
+ * own, so a one-shot application runs to completion and teardown
+ * (`Kernel.Stopped` carrying its exit code) and the session then waits for the
+ * next change, kept alive by its watchers and the `--inspect` endpoint; a Service
+ * holds the kernel itself. A load/boot failure is reported but does not exit; we
+ * keep watching so the next edit retries.
  *
  * A desktop app is hosted by one host session for the whole watch session
- * (`kernel/specs/desktop-host.md` §5.10): each generation's desktop need is read
- * before its kernel is built — while the generation it replaces still serves —
- * and what a replaced generation held stays up for the next one to adopt.
+ * (`kernel/specs/desktop-host.md` §5.10): a rebuilt kernel's desktop need is read
+ * before it is built, and what a replaced kernel held stays up for the next one
+ * to adopt; a reconcile keeps its windows and adopts them in place.
  *
  * The path is resolved again every cycle. For a packaged executable the file
  * that changes is the executable — its unpacked tree never does — so it is the
@@ -1338,6 +1323,24 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
   // still queues a reload; the graph's full file set is added after each load.
   watchers.sync(new Set([first.executable ?? entryFilePath(given.path)]));
 
+  /** The promise of the next change. Saves made while a cycle runs are that cycle's own
+   *  once it has read the files; those made before — while a kernel is built, or
+   *  waiting on nothing — are kept for the gate to answer at once. */
+  const changeGate = (keepPending: boolean): Promise<void> => {
+    const gate = new Promise<void>((resolve) => {
+      // Clearing the slot on resolve is what routes a later change into
+      // `pendingChange` instead of onto this already-settled gate.
+      signalChange = () => {
+        signalChange = null;
+        resolve();
+      };
+    });
+    const pending = keepPending && pendingChange;
+    pendingChange = false;
+    if (pending) notifyChange();
+    return gate;
+  };
+
   type Prepared =
     | { input: Awaited<ReturnType<typeof resolveRunInput>>; reading: WatchedNeedReading }
     | { failed: unknown };
@@ -1350,27 +1353,24 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     }
   };
 
-  let prepared: Prepared | undefined = await prepare(first);
+  /** Why the next kernel is built, printed before it is: nothing is built for the first. */
+  let restartReason: string | undefined;
+  let ready: Prepared | undefined = await prepare(first);
   while (!stopping) {
-    const changed = new Promise<void>((resolve) => {
-      // Clearing the slot on resolve is what routes a later change into
-      // `pendingChange` instead of onto this already-settled gate.
-      signalChange = () => {
-        signalChange = null;
-        resolve();
-      };
-    });
-    if (pendingChange) {
-      pendingChange = false;
-      notifyChange();
-    }
+    // A change made while the kernel loads and boots, or while nothing runs, is the next cycle's.
+    let changed = changeGate(true);
 
-    const cyclePrepared = prepared ?? (await prepare());
-    prepared = undefined;
+    if (restartReason !== undefined) {
+      log.info(log.ok(`[watch] restarting: ${restartReason}`));
+      restartReason = undefined;
+    }
+    const cyclePrepared = ready ?? (await prepare());
+    ready = undefined;
     if ("failed" in cyclePrepared) {
       // A binary being rewritten does not unpack until the write completes.
       reportError(given, cyclePrepared.failed, log);
       await changed;
+      restartReason = NOT_RUNNING;
       continue;
     }
     const { input, reading } = cyclePrepared;
@@ -1381,7 +1381,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       desktop.host?.replaceGeneration();
       if (desktop.host) void desktop.host.showRefusal(reading.text);
       await changed;
-      if (!stopping) log.info(log.ok("[watch] reloading..."));
+      restartReason = NOT_RUNNING;
       continue;
     }
     try {
@@ -1395,14 +1395,14 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       emitRunFailed(debug, "load", error);
       reportError(cycle, error, log);
       await changed;
-      if (!stopping) log.info(log.ok("[watch] reloading..."));
+      restartReason = NOT_RUNNING;
       continue;
     }
     const host = desktop.host;
     const asking = inputs && (host || terminal) ? inputs : undefined;
 
     const cacheRoot = cycle.cacheDir ?? resolveCacheRoot(cycle.path);
-    // One generation per kernel the session builds: pages open on the previous one reload.
+    // The first generation of a kernel: pages open on the previous one reload.
     const kernel = await buildKernel(cycle, log, cacheRoot, openUrl, false, { ...host?.kernelOptions(), carriedPorts }, randomUUID());
     debug?.attach(kernel);
     currentKernel = kernel;
@@ -1443,15 +1443,24 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       await writeManifestCacheOnce();
       debug?.markReady(kernel);
       share?.loaded(kernel);
-      const count = watchers.sync(
-        executable !== undefined ? new Set([executable]) : await collectWatchFiles(kernel),
-      );
-      log.info(`[watch] watching ${count} file(s)`);
+      const watched = async () =>
+        watchers.sync(executable !== undefined ? new Set([executable]) : await collectWatchFiles(kernel));
+      log.info(`[watch] watching ${await watched()} file(s)`);
 
       // start() resolves once the app is idle — a one-shot app when its targets
       // finish, a Service only when a change forces it — and has torn the
       // generation down by then. Errors are reported, not thrown.
       let finished = false;
+      let started = false;
+      let refusalShown = false;
+      const endedWhileEdited = async () => {
+        await startPromise;
+        log.info(`[watch] finished with exit code ${kernel.exitCode}; waiting for changes`);
+        restartReason = FINISHED;
+      };
+      kernel.on("Kernel.Started", () => {
+        started = true;
+      });
       const startPromise = kernel
         .start()
         .catch((err) => {
@@ -1462,22 +1471,87 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         .finally(() => {
           finished = true;
         });
-      await Promise.race([changed, startPromise]);
-      if (finished) {
-        if (!stopping) {
+
+      // Each change while the application runs is one cycle: the kernel reconciles
+      // what it runs with the files, and only a kernel that cannot is built again.
+      for (;;) {
+        await Promise.race([changed, startPromise]);
+        if (stopping) break;
+        if (finished) {
           log.info(`[watch] finished with exit code ${kernel.exitCode}; waiting for changes`);
+          await changed;
+          restartReason = started ? FINISHED : NOT_RUNNING;
+          break;
         }
-        await changed;
-      } else {
-        // The next generation's need is read while this one still serves, so the
-        // gap with no server behind a desktop window is the teardown and the boot.
-        // A packaged executable's tree is resolved only once this one is down.
-        if (!stopping && executable === undefined) prepared = await prepare();
-        if (!stopping) desktop.host?.replaceGeneration();
-        kernel.cancel("reload");
-        kernel.forceIdle();
-        await startPromise;
+        if (!started) {
+          restartReason = NOT_RUNNING;
+          break;
+        }
+        // The application is ending: the save is answered by running it again.
+        if (kernel.stopping) {
+          await endedWhileEdited();
+          break;
+        }
+        // A packaged executable is replaced whole; its unpacked tree is the new one.
+        if (executable !== undefined) {
+          restartReason = DOCUMENT_CHANGED;
+          break;
+        }
+        // Saves from here on are the next cycle's, however many arrive.
+        changed = changeGate(false);
+        host?.beginReconcile();
+        let outcome: ReconcileOutcome | undefined;
+        let failure: unknown;
+        let reconcileFailed = false;
+        try {
+          outcome = await kernel.reconcile({ watchGeneration: randomUUID() });
+        } catch (error) {
+          failure = error;
+          // What it unwound is not coming back under this kernel: the next one adopts what it kept.
+          if ((error as { code?: unknown })?.code === "ERR_RECONCILE_FAILED") {
+            reconcileFailed = true;
+            host?.replaceGeneration();
+          }
+        } finally {
+          await host?.endReconcile();
+        }
+        if (stopping) break;
+        // The application finished while the edit was being built: it runs again with the edit.
+        // A reconcile that failed after it began takes the kernel down itself, and is answered below.
+        if (kernel.stopping && !reconcileFailed && (failure !== undefined || outcome!.restartRequired !== undefined)) {
+          await endedWhileEdited();
+          break;
+        }
+        if (failure !== undefined) {
+          reportError(cycle, failure, log, kernel, kernel.failureGraph(failure));
+          if (reconcileFailed) {
+            restartReason = RECONCILIATION_FAILED;
+            break;
+          }
+          // Nothing was touched: the application goes on as it was.
+          log.info(log.ok(KEEPING));
+          refusalShown = true;
+          if (host) void host.showReconcileRefusal(captureOutput(() => reportError(cycle, failure, createLogger(log.verbose), kernel, kernel.failureGraph(failure))));
+        } else if (outcome!.restartRequired !== undefined) {
+          restartReason = outcome!.restartRequired;
+          break;
+        } else {
+          log.info(log.ok(reloadedLine(outcome!)));
+          // An import added by the edit is cached as the first load's are.
+          await persistManifestCache(cycle, kernel, log, cacheRoot);
+          // The refusal the window showed is answered by an edit the application took.
+          if (refusalShown) host?.startupCompleted();
+          refusalShown = false;
+        }
+        await watched();
       }
+      if (!finished) {
+        // The next generation's need is read once this one is down.
+        if (!stopping) desktop.host?.replaceGeneration();
+        kernel.cancel(stopping ? "interrupted" : "reload");
+        kernel.forceIdle();
+      }
+      await startPromise;
     } catch (error) {
       if (error instanceof InputInterrupted) {
         process.exitCode = 130;
@@ -1493,18 +1567,34 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         reportError(cycle, error, createLogger(log.verbose), kernel);
         hintUnresolvedInputs(error, asking, cycle);
       });
+      // What the refused load did read — a file it imports, one that failed — is watched too.
+      if (executable === undefined && kernel.getEntryUrl() !== undefined) watchers.sync(await collectWatchFiles(kernel));
       await kernel.teardown();
       await changed;
+      restartReason = NOT_RUNNING;
     } finally {
       host?.detachLogger();
     }
-
-    if (!stopping) log.info(log.ok("[watch] reloading..."));
   }
   await desktop.stop();
   await carriedPorts.close();
   await share?.close();
   if (share?.lost || desktop.exitCode !== 0) process.exitCode = 1;
+}
+
+const NOT_RUNNING = "the application was not running";
+const DOCUMENT_CHANGED = "the application document changed";
+const FINISHED = "the application had finished";
+const RECONCILIATION_FAILED = "reconciliation failed";
+const KEEPING = "[watch] keeping the running application; waiting for changes";
+const SHOWN_NAMES = 10;
+
+/** What a reconcile did, as one line: what it rebuilt or removed, at most ten names. */
+function reloadedLine(outcome: ReconcileOutcome): string {
+  const names = [...outcome.reinitialized, ...outcome.removed];
+  if (names.length === 0) return "[watch] nothing to reload";
+  const more = names.length - SHOWN_NAMES;
+  return `[watch] reloaded ${names.slice(0, SHOWN_NAMES).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 /** `telo run`'s own options. Declared once: yargs registers this table and

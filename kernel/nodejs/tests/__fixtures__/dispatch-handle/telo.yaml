@@ -1,0 +1,162 @@
+# A gate dispatching and reading what its slots hold, in every way a controller
+# may: a dispatch-only slot holds a handle, any other the instance.
+kind: Telo.Application
+metadata: { name: DispatchHandle, version: 1.0.0 }
+logging:
+  level: debug
+  sinks: [{ kind: Telo.ConsoleSink, encoding: json }]
+---
+kind: Telo.Definition
+metadata: { name: Verifier }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./gate.mjs#Verifier]
+schema: { type: object, additionalProperties: false, properties: { issuer: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: PlainVerifier }
+extends: Self.Verifier
+controllers: [pkg:telo/local/js?path=./gate.mjs#PlainVerifier]
+---
+kind: Telo.Definition
+metadata: { name: Gate }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./gate.mjs#Gate]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    checks:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties: { verifier: { x-telo-ref: { kind: Self.Verifier, use: trigger.inbound } } }
+    fallback: { x-telo-ref: { kind: Self.Verifier, use: call } }
+    weighted: { $ref: "#/$defs/weighted" }
+    read: { x-telo-ref: { kind: Self.Verifier, use: [call, dependency] } }
+  $defs:
+    # A verifier, or a weight standing for one.
+    weighted:
+      type: array
+      items:
+        anyOf:
+          - { x-telo-ref: { kind: Self.Verifier, use: call } }
+          - type: object
+            additionalProperties: false
+            required: [weight]
+            properties: { weight: { type: integer } }
+---
+# Hands what its own slots hold on to a gate whose slots use it otherwise.
+kind: Telo.Definition
+metadata: { name: Wrapped }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    called: { x-telo-ref: { kind: Self.Verifier, use: call } }
+    read: { x-telo-ref: { kind: Self.Verifier, use: dependency } }
+resources:
+  - kind: Self.Gate
+    metadata: { name: gate }
+    fallback: !cel "self.read"
+    read: !cel "self.called"
+invoke: !ref gate
+inputs: !cel "inputs"
+---
+# Hands targets on to a step and to a slot that also takes a value.
+kind: Telo.Definition
+metadata: { name: Relayed }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    called: { x-telo-ref: { kind: Self.Verifier, use: call } }
+    weighted:
+      type: array
+      items:
+        anyOf:
+          - { x-telo-ref: { kind: Self.Verifier, use: call } }
+          - type: object
+            additionalProperties: false
+            required: [weight]
+            properties: { weight: { type: integer } }
+resources:
+  - kind: Self.Gate
+    metadata: { name: gate }
+    weighted: !cel "self.weighted"
+  - kind: Telo.Sequence
+    metadata: { name: relay }
+    steps:
+      - name: check
+        invoke: !cel "self.called"
+        inputs: { token: good }
+      - name: weigh
+        invoke: !ref gate
+        inputs: { ask: weighted }
+    outputs:
+      answer:
+        checked: !cel "steps.check.result"
+        weighted: !cel "steps.weigh.result.answer"
+invoke: !ref relay
+---
+kind: Self.Verifier
+metadata: { name: verifier }
+issuer: https://id.example.com
+---
+kind: Self.Gate
+metadata: { name: gate }
+checks:
+  - verifier: !ref verifier
+  - verifier: !ref verifier
+fallback: !ref verifier
+read: !ref verifier
+---
+kind: Self.Wrapped
+metadata: { name: wrapped }
+called: !ref verifier
+read: !ref verifier
+---
+# Read by the first gate alone, and held by the second and the target too.
+kind: Self.Verifier
+metadata: { name: consulted }
+issuer: https://consulted.example.com
+---
+kind: Self.Gate
+metadata: { name: consulting }
+checks: [{ verifier: !ref consulted }]
+---
+kind: Self.Gate
+metadata: { name: onlyDispatching }
+fallback: !ref consulted
+---
+kind: Telo.Target
+metadata: { name: starting }
+targets: [!ref consulted]
+---
+kind: Self.Verifier
+metadata: { name: spread }
+issuer: https://spread.example.com
+---
+kind: Self.Gate
+metadata: { name: enumerating }
+checks: [{ verifier: !ref spread }]
+---
+kind: Self.Verifier
+metadata: { name: rewritten }
+issuer: https://before.example.com
+---
+kind: Self.Gate
+metadata: { name: writing }
+fallback: !ref rewritten
+read: !ref rewritten
+---
+kind: Self.PlainVerifier
+metadata: { name: plain }
+issuer: https://plain.example.com
+---
+kind: Self.Relayed
+metadata: { name: relayed }
+called: !ref plain
+weighted: [!ref plain, { weight: 3 }]

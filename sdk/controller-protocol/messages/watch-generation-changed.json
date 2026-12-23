@@ -1,0 +1,25 @@
+{
+  "name": "Watch.GenerationChanged",
+  "direction": "kernel-to-controller",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The generation of the watch cycle this kernel serves. Sent only in a watch run: once right after `Session.Open`, stating the current generation, and again after a watch cycle that rebuilt something; the controller end tells its own listeners. Never sent outside a watch run, so a controller there reads no generation.",
+    "type": "object",
+    "properties": {
+      "generation": {
+        "description": "The new generation: an opaque string compared only for equality.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "generation"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

@@ -207,7 +207,7 @@ schema:
         The chrome every page is drawn in unless its `pages` entry names
         another: a header, an aside and a footer around the page. Omitted,
         pages are drawn with no chrome.
-      x-telo-ref: { kind: Ui.PageLayout, use: call }
+      x-telo-ref: { kind: Ui.PageLayout, use: [call, dependency] }
     pages:
       title: Pages
       description: >-
@@ -219,7 +219,7 @@ schema:
       minItems: 1
       items:
         anyOf:
-          - { x-telo-ref: { kind: Ui.Page, use: call } }
+          - { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } }
           - { $ref: "telo:Ui/PageRoute" }
     notFound:
       title: Not found

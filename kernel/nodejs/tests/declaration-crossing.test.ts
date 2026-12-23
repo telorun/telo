@@ -157,7 +157,7 @@ describe("the analysis's crossing agrees with the kernel's", () => {
   for (const [label, pointers] of Object.entries(CASES)) {
     for (const [pointer, expected] of Object.entries(pointers)) {
       it(`${label} ${pointer}`, () => {
-        const manifests = (kernel as any).loadTimeManifests as ResourceManifest[];
+        const manifests = (kernel as any).loaded.loadTimeManifests as ResourceManifest[];
         const crossing = kernel.getAnalysisRegistry().analysisOf(manifests).crossing;
         const { start, prefix } = startOf(crossing, manifests, label);
         expect(start, `no declaration of record for ${label}`).toBeDefined();

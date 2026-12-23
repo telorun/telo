@@ -261,6 +261,12 @@ export class AnalysisRegistry {
     return held;
   }
 
+  /** The document a definition this registry answered was derived from, its
+   *  names as its module writes them: what a reader of that module's scope reads. */
+  documentOf(definition: ResourceDefinition): ResourceDefinition {
+    return this.defs.documentOf(definition);
+  }
+
   /** The copy {@link registerDefinition} would register for `def`, derived
    *  without registering it — for a guard judging a definition before it is
    *  admitted. */
@@ -799,13 +805,6 @@ export class AnalysisRegistry {
    *  {@link resolveDefinition} resolves it. The definition itself is as written. */
   effectiveKind(kind: string): EffectiveKind | undefined {
     return this.effectiveKindOf(this.resolveDefinition(kind));
-  }
-
-  /** Drops every validator this registry compiled, for a reconcile that
-   *  registers its definitions again. */
-  dropCompiledValidators(): void {
-    this._context().definitions?.dropCompiledValidators();
-    this.writeJudgements = new WeakMap();
   }
 
   /** What a write the module graph or a new declaration makes up is judged
