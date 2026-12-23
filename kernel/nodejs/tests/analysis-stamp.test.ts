@@ -68,8 +68,8 @@ describe("analysis stamp", () => {
             "console",
             {
               owner: {
-                source: "/some/cache/manifests/oci/ghcr.io/telorun/console/1.0.0/telo.yaml",
-                requestedUrl: "oci://ghcr.io/telorun/console@1.0.0#sha256-abc",
+                source: "/some/cache/manifests/oci/ghcr.io/acme/widgets/1.0.0/telo.yaml",
+                requestedUrl: "oci://ghcr.io/acme/widgets@1.0.0#sha256-abc",
                 text: "kind: Telo.Library\n",
               },
               partials: [],

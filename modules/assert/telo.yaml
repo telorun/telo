@@ -198,6 +198,7 @@ schema:
             stdout equals this string exactly. The run's own stdout is captured, so the
             comparison holds wherever the test runs. Implies `runs: true`.
   required: [source, expect]
+  additionalProperties: false
 ---
 # Deep-equality assertion. Compare via step inputs:
 #   - name: Check

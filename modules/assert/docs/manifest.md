@@ -52,6 +52,8 @@ expect:
 | `expect.runs` | boolean | no | Runs the manifest as well, and asserts it exits 0. |
 | `expect.stdout` | string | no | Runs the manifest, asserts it exits 0 and that everything it wrote to stdout equals this string exactly. Implies `runs: true`. |
 
+A top-level key other than `source`, `isolation` and `expect` is refused as `SCHEMA_VIOLATION`, so an expectation written beside `expect` rather than inside it fails the check instead of being ignored.
+
 ## Behaviour
 
 1. Loads the target manifest (and all its transitive imports) via the standard `Loader`.

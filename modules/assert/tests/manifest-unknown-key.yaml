@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: ManifestUnknownKey
+  version: 1.0.0
+  description: An `Assert.Manifest` carrying a key its schema does not declare is refused, so a misplaced `expect` member is never silently ignored.
+imports: { Assert: .. }
+targets:
+  - !ref check
+---
+kind: Assert.Manifest
+metadata: { name: check }
+source: ./__fixtures__/unknown-key/misplaced-expect-member.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "'stdout' is not allowed" }

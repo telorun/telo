@@ -105,10 +105,4 @@ The architecture is inspired by Kubernetes-style manifests: declarative resource
 
 ## License
 
-In plain terms: Telo is free to use, including commercially. The runtime, the command-line tool, the editor tooling, the modules, the SDK, the examples, the docs and the website are MIT. The control plane, the agent, Studio and the authoring agent, which make up Telo's hosted platform, live in the separate [`telorun/platform`](https://github.com/telorun/platform) repository and are source-available under the Sustainable Use License: you can build, host and sell your own products with them, but you cannot offer them to others as a managed service without a commercial licence from CodeNet Sp. z o.o. (contact@codenet.pl). Details: [Licensing](https://telo.run/learn/licensing).
-
-Every directory carries its own `LICENSE`, and the root [LICENSE](LICENSE) holds the MIT text. The platform's programs depend on Telo, never the reverse; `pnpm run check:licenses` enforces that every directory's `LICENSE` matches the list.
-
-## Contribution Note
-
-By contributing, you agree that code and examples in this repository may be translated or re‑implemented in other programming languages (including by AI systems) to support the project’s polyglot goals.
+The Telo runtime, CLI, SDK, standard library and IDE support are [MIT licensed](LICENSE).
