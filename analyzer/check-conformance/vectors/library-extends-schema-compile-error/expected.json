@@ -1,0 +1,62 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Widget: definition schema failed to compile: schema is invalid: data/properties/bad/type must be equal to one of the allowed values, data/properties/bad/type must be array, data/properties/bad/type must match a schema in anyOf",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Widget"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 2
+        },
+        "end": {
+          "line": 13,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Widget: /schema/properties/bad/type matches no alternative — expected a string, or a array",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Widget"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.bad.type",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Widget: ",
+            "after": " matches no alternative — expected a string, or a array",
+            "place": "schema.properties.bad.type",
+            "from": 0,
+            "path": "schema.properties.bad.type"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 17
+        },
+        "end": {
+          "line": 12,
+          "character": 18
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Widget: definition schema failed to compile: schema is invalid: data/properties/bad/type must be equal to one of the allowed values, data/properties/bad/type must be array, data/properties/bad/type must match a schema in anyOf\n  [SCHEMA_VIOLATION] Telo.Definition/Widget: /schema/properties/bad/type matches no alternative — expected a string, or a array"
+}

@@ -1,0 +1,38 @@
+kind: Telo.Library
+metadata: { name: Lib, version: 1.0.0 }
+resources:
+  connection: { kind: Telo.Operation }
+  cache: { kind: Telo.Operation, optional: true }
+needs:
+  token: { kind: Telo.GeneratedSecretKey, parameters: { bytes: 32, encoding: hex } }
+exports: { kinds: [Wrapper] }
+---
+kind: Telo.Definition
+metadata: { name: Wrapper }
+extends: Telo.Operation
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: inner }
+    steps:
+      - name: call
+        invoke: !ref helper
+      - name: sibling
+        invoke: !ref other
+  - { kind: Telo.Value, metadata: { name: other }, value: 1 }
+invoke: !ref inner
+---
+kind: Telo.Sequence
+metadata: { name: helper }
+steps:
+  - name: deeper
+    invoke: !ref deepest
+  - name: input
+    invoke: !ref connection
+---
+kind: Telo.Value
+metadata: { name: deepest }
+value: 2
+---
+kind: Telo.Value
+metadata: { name: unrelated }
+value: 3

@@ -7,8 +7,8 @@
 //!
 //! A holder whose scope fields this analysis cannot read — its kind's effective schema is not
 //! derived here (`ReachUnread`) — is recorded where it is written: an alias whose first scoped
-//! import could be declared there answers unread, never none. So is a holder whose reach the
-//! analyzed set could not read (`AnalyzedSet::holder_reach`): the declarations Node extracts from
+//! import could be declared there answers unread, never none. So is a holder the analyzed set
+//! skipped whole (`AnalyzedSet::holder_reach`): the declarations Node extracts from
 //! it are not in the set, and one of them may write a scoped import (`HolderReach`).
 
 use std::collections::HashMap;
@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use crate::assemble_analyzed_set::HolderUnread;
 use crate::definition_reference_reach::ReachUnread;
 use crate::inline_imports::IMPORT;
 use crate::kind_declaration::is_kind_document;
@@ -46,8 +47,8 @@ pub enum ScopedImportReading {
     Named(ScopedImportPlace),
     /// A holder's scope fields are not read.
     Unread(ReachUnread),
-    /// A holder's reach is not read, so the declarations Node extracts from it are not indexed.
-    HolderReach(ReachUnread),
+    /// A holder is skipped whole, so the declarations Node extracts from it are not indexed.
+    HolderReach(HolderUnread),
 }
 
 impl ScopedImportIndex {
@@ -70,7 +71,7 @@ impl ScopedImportIndex {
 pub fn scoped_import_index(
     declarations: &[Value],
     scope_fields_of: &dyn Fn(&Value, Option<&str>) -> Result<Vec<String>, ReachUnread>,
-    holder_reach: &dyn Fn(&Value) -> Option<ReachUnread>,
+    holder_reach: &dyn Fn(&Value) -> Option<HolderUnread>,
 ) -> ScopedImportIndex {
     let mut index = ScopedImportIndex::default();
     let mut order = 0usize;
@@ -92,7 +93,7 @@ struct Walk<'a, 'f> {
     order: &'a mut usize,
     module: Option<&'a str>,
     scope_fields_of: &'f dyn Fn(&Value, Option<&str>) -> Result<Vec<String>, ReachUnread>,
-    holder_reach: &'f dyn Fn(&Value) -> Option<ReachUnread>,
+    holder_reach: &'f dyn Fn(&Value) -> Option<HolderUnread>,
 }
 
 impl Walk<'_, '_> {

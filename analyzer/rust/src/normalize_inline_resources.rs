@@ -9,25 +9,30 @@
 //!
 //! Over one configuration of the entry's own declarations: the template-body-entry queue is owed
 //! to 3d-18, the normalization over the classes of varying shapes and the cut points to 3e-19,
-//! a dependency's forwarded declarations (`forwardedInternal`, `moduleGlobals`, `importPath`) and
-//! the reporting of a stamp written on a nested declaration to 3b-7b Part B with the instance half
-//! of flatten. A declaration whose reach is not read (`ReachUnread`), or one holding a legacy
-//! reference whose kind's schema this analysis cannot fold — a synthesized kind along its author
-//! chain: a need type (3e-20), a keyed translations declaration (3d-16) — is left whole as
-//! written, and recorded (`UnreadHolder`): what Node extracts from it and queues beneath it is not
-//! in the set, so a reader answering "none" for its module answers unread (`assemble_analyzed_set`).
+//! and the reporting of a stamp written on a nested declaration to 3b-7b2. An extraction out of a
+//! dependency's forwarded declaration is that dependency's code: stamped `forwardedInternal`, with
+//! the declaring library's `moduleGlobals` and the module instance's `importPath` its holder
+//! carries. Whether an inline declaration at a site is one of its slots' value branches is judged
+//! here, as Node's `valueOutcomeAt` judges it (`value_at_slot`). A declaration is left whole as
+//! written, and recorded (`UnreadHolder`), where its reach is not read (`ReachUnread`), where a
+//! value at one of its slots holds a tag other than `!ref`, which only Node's typed placeholders
+//! judge (`HolderUnread::StandIn`, 3b-7b2), and where a slot's value branch or a legacy
+//! reference's kind reaches a synthesized schema — a need type (3e-20), a keyed translations
+//! declaration (3d-16): what Node extracts from it and queues beneath it is not in the set, so a
+//! reader answering "none" for its module answers unread (`assemble_analyzed_set`).
 
 use serde_json::{Map, Value};
 
 use crate::alias_resolver::AliasResolver;
-use crate::assemble_analyzed_set::UnreadHolder;
-use crate::definition_reference_reach::{DefinitionReferenceReach, ReachUnread, Site, ValueAtSlot};
+use crate::assemble_analyzed_set::{HolderUnread, UnreadHolder};
+use crate::definition_reference_reach::{DefinitionReferenceReach, Site};
 use crate::definition_registry::DefinitionRegistry;
 use crate::extends_resolution::{bears_controller, controller_bearing_ancestor};
+use crate::forwarded_declaration::is_forwarded_declaration;
 use crate::kind_declaration::Definition;
 use crate::metadata_stamps::written_metadata_stamps;
 use crate::module_alias_scope::definition_in_scope;
-use crate::reference_field_map::ValueBranchOutcome;
+use crate::reference_field_map::{value_at_slot, SlotValueBranches, SlotValueUnread, ValueBranchOutcome};
 use crate::resolved_reference::{as_resolved_reference, declares_name_field, is_inline_declaration, is_legacy_reference_form, resolved_reference};
 use crate::schema_walk::{gather_property_schemas, resolve_local_ref, walk_step_array};
 use crate::scope_declarations::{declared_scopes, is_scope_member, keys_under, member_names, outside_scope, outside_scopes_of, scope_encloses, DeclaredScope};
@@ -90,6 +95,26 @@ struct Queued {
     module: Option<String>,
     /// The scopes it is lexically inside and not created in.
     outside: Vec<Value>,
+    provenance: Provenance,
+}
+
+/// What an extraction inherits of the declaration holding it: whether it is a dependency's code,
+/// that dependency's globals and its module instance.
+#[derive(Debug, Clone, Default)]
+struct Provenance {
+    forwarded: bool,
+    module_globals: Option<Value>,
+    import_path: Option<Value>,
+}
+
+/// The provenance a declaration's own stamps say.
+fn provenance_of(manifest: &Value) -> Provenance {
+    let metadata = manifest.get("metadata");
+    Provenance {
+        forwarded: is_forwarded_declaration(manifest),
+        module_globals: metadata.and_then(|metadata| metadata.get("moduleGlobals")).cloned(),
+        import_path: metadata.and_then(|metadata| metadata.get("importPath")).cloned(),
+    }
 }
 
 /// What Phase 2 reads of the analysis.
@@ -130,11 +155,18 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
             home: None,
             module: module_of(manifest),
             outside: outside_scopes_of(manifest),
+            provenance: provenance_of(manifest),
         })
         .collect();
     let mut i = 0;
     while i < queue.len() {
-        let current = Queued { at: queue[i].at.clone(), home: queue[i].home.clone(), module: queue[i].module.clone(), outside: queue[i].outside.clone() };
+        let current = Queued {
+            at: queue[i].at.clone(),
+            home: queue[i].home.clone(),
+            module: queue[i].module.clone(),
+            outside: queue[i].outside.clone(),
+            provenance: queue[i].provenance.clone(),
+        };
         i += 1;
         let Some(resource) = value_at(&roots, &current.at).cloned() else { continue };
         let plan = match plan(&resource, &current, scope) {
@@ -166,13 +198,13 @@ struct Plan {
     actions: Vec<Action>,
 }
 
-fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Plan, ReachUnread> {
+fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Plan, HolderUnread> {
     let kind = resource["kind"].as_str().unwrap_or_default();
     let module = current.module.as_deref();
     let sites = scope.reach.reference_sites(resource, module)?;
     let scopes = declared_scopes(&sites);
     let in_scope = |kind: &str| definition_in_scope(scope.defs, kind, module, scope.aliases, scope.aliases_by_module);
-    let mut undecided: Option<ReachUnread> = None;
+    let mut undecided: Option<HolderUnread> = None;
     let declares_name = |kind: &str| -> Option<bool> {
         let definition = in_scope(kind)?;
         scope.reach.effective_schema(definition).ok().map(|schema| schema.as_ref().is_some_and(declares_name_field))
@@ -184,7 +216,7 @@ fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Pl
         if candidate {
             let kind = value["kind"].as_str().unwrap_or_default();
             if let Some(Err(why)) = in_scope(kind).map(|definition| scope.reach.effective_schema(definition)) {
-                undecided = undecided.take().or(Some(why));
+                undecided = undecided.take().or(Some(HolderUnread::Reach(why)));
             }
         }
         is_legacy_reference_form(value, &declares_name)
@@ -192,13 +224,14 @@ fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Pl
     let mut actions = Vec::new();
     let mut extracted: Vec<Vec<PathSegment>> = Vec::new();
     for (index, site) in sites.iter().enumerate() {
-        if site.refs == 0 {
+        if site.slots.is_empty() {
             continue;
         }
-        if let ValueAtSlot::Judged(ValueBranchOutcome::Unfinished(_)) = site.value {
+        let value = value_outcome_at(site, scope)?;
+        if let Some(ValueBranchOutcome::Unfinished(_)) = value {
             continue;
         }
-        let refuses = site.value != ValueAtSlot::Judged(ValueBranchOutcome::Accepts);
+        let refuses = value != Some(ValueBranchOutcome::Accepts);
         if site.held && legacy(&site.data) && refuses {
             actions.push(Action::Mark(site.keys.clone()));
             continue;
@@ -228,6 +261,20 @@ fn plan(resource: &Value, current: &Queued, scope: &NormalizeScope) -> Result<Pl
     Ok(Plan { sites, scopes, actions })
 }
 
+/// `valueOutcomeAt`: whether the inline declaration at `site` is a value its slots accept, refuse,
+/// or could not finish judging; nothing for any other value.
+fn value_outcome_at(site: &Site, scope: &NormalizeScope) -> Result<Option<ValueBranchOutcome>, HolderUnread> {
+    if !is_inline_declaration(&site.data) {
+        return Ok(None);
+    }
+    let slots: Vec<SlotValueBranches> = site.slots.iter().map(|slot| slot.branches()).collect();
+    match value_at_slot(&site.data, &slots, scope.defs) {
+        Ok(outcome) => Ok(Some(outcome)),
+        Err(SlotValueUnread::StandIn) => Err(HolderUnread::StandIn),
+        Err(SlotValueUnread::Synthesized(why)) => Err(HolderUnread::ValueBranch(why)),
+    }
+}
+
 /// Every inline dispatch target of every step in `resource`'s step bodies, named as the step
 /// engine names it: the owner the controller running the body is, the field it reads the body
 /// from, the step's path and name — or the name the declaration states.
@@ -239,7 +286,7 @@ fn step_targets(
     boot_entries: bool,
     legacy: &mut dyn FnMut(&Value) -> bool,
     actions: &mut Vec<Action>,
-) -> Result<(), ReachUnread> {
+) -> Result<(), HolderUnread> {
     let Some(schema) = scope.reach.effective_schema(definition)? else { return Ok(()) };
     let resolve = |kind: &str| definition_in_scope(scope.defs, kind, definition.module().or(module), scope.aliases, scope.aliases_by_module);
     let runner = if bears_controller(definition) {
@@ -314,7 +361,7 @@ pub fn boot_entry_step_name(index: usize) -> String {
 
 /// The runner's step field a `base:` mapping forwards `field` into, when it does so verbatim
 /// (`steps: !cel "self.<field>"`).
-fn mapped_step_field(base: &Value, field: &str, runner: &Definition, scope: &NormalizeScope) -> Result<Option<String>, ReachUnread> {
+fn mapped_step_field(base: &Value, field: &str, runner: &Definition, scope: &NormalizeScope) -> Result<Option<String>, HolderUnread> {
     let Value::Object(base) = base else { return Ok(None) };
     let Some(runner_schema) = scope.reach.effective_schema(runner)? else { return Ok(None) };
     let runner_steps: Vec<&str> = gather_property_schemas(&runner_schema, &runner_schema)
@@ -389,7 +436,13 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                     metadata.retain(|key, _| !fields.contains(key));
                 }
             }
-            queue.push(Queued { at, home: Some(array.clone()), module: parent_module.clone(), outside: current.outside.clone() });
+            queue.push(Queued {
+                at,
+                home: Some(array.clone()),
+                module: parent_module.clone(),
+                outside: current.outside.clone(),
+                provenance: current.provenance.clone(),
+            });
         }
     }
     // The scopes enclosing a slot, other than the one its declaration is created in.
@@ -427,7 +480,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 if !outside.is_empty() {
                     origin.insert("outsideScopes".into(), Value::Array(outside));
                 }
-                let manifest = build_manifest(&site.data, &name, origin, parent_module.as_deref(), site.context.as_ref());
+                let manifest = build_manifest(&site.data, &name, origin, parent_module.as_deref(), &current.provenance, site.context.as_ref());
                 if let Some(value) = value_at_mut(roots, &current.at.below(&site.keys)) {
                     *value = resolved_reference(site.data["kind"].as_str().unwrap_or_default(), &name);
                 }
@@ -452,7 +505,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 }
                 // A module document names its module by its identity, not by a stamp.
                 let step_module = if kind == "Telo.Application" { parent_module.clone().or_else(|| Some(parent_name.clone())) } else { parent_module.clone() };
-                let manifest = build_manifest(&target.inline, &target.name, origin, step_module.as_deref(), None);
+                let manifest = build_manifest(&target.inline, &target.name, origin, step_module.as_deref(), &current.provenance, None);
                 if let Some(value) = value_at_mut(roots, &current.at.below(&keys)) {
                     *value = resolved_reference(target.inline["kind"].as_str().unwrap_or_default(), &target.name);
                 }
@@ -494,7 +547,7 @@ fn key_value(key: &PathSegment) -> Value {
 
 /// The extracted declaration: the inline one with its holder's stamps in place of any it wrote,
 /// its name, and where it was written.
-fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module: Option<&str>, context: Option<&Value>) -> Value {
+fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module: Option<&str>, inherit: &Provenance, context: Option<&Value>) -> Value {
     let nested = written_nested_stamps(inline);
     let mut metadata: Map<String, Value> = match inline.get("metadata") {
         Some(Value::Object(written)) => written.iter().filter(|(key, _)| !nested.contains(key)).map(|(key, value)| (key.clone(), value.clone())).collect(),
@@ -503,6 +556,15 @@ fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module
     metadata.insert("name".into(), Value::String(name.to_string()));
     if let Some(module) = module {
         metadata.insert("module".into(), Value::String(module.to_string()));
+    }
+    if inherit.forwarded {
+        metadata.insert("forwardedInternal".into(), Value::Bool(true));
+    }
+    if let Some(globals) = &inherit.module_globals {
+        metadata.insert("moduleGlobals".into(), globals.clone());
+    }
+    if let Some(path) = &inherit.import_path {
+        metadata.insert("importPath".into(), path.clone());
     }
     if let Some(context) = context {
         metadata.insert("xTeloInvocationContext".into(), context.clone());
@@ -517,6 +579,7 @@ fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module
 fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into: Option<Location>, module: Option<String>) {
     let outside = outside_scopes_of(&manifest);
     let module = module_of(&manifest).or(module);
+    let provenance = provenance_of(&manifest);
     let at = match (into.as_ref(), into.as_ref().and_then(|array| value_at_mut(roots, array)).and_then(Value::as_array_mut)) {
         (Some(array), Some(items)) => {
             items.push(manifest);
@@ -527,5 +590,5 @@ fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into:
             Location { root: roots.len() - 1, keys: Vec::new() }
         }
     };
-    queue.push(Queued { at, home: into, module, outside });
+    queue.push(Queued { at, home: into, module, outside, provenance });
 }

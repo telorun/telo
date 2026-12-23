@@ -5,9 +5,9 @@
 //! input or a need type's documents naming no node of the document it is written in. Mirrors
 //! `../../nodejs/src/schema-in-place-cycle-findings.ts` over one configuration — every node and
 //! edge held, as Node's plain analysis reads it; a reference to an id the named-shape reader does
-//! not read adds no edge. The whole stage is silent while the named-shape reader is not read (a
-//! library shape with `extends`, 3b-7b Part B; an entry module writing a choice or a repeat,
-//! 3e-19). The kind documents are the declaration plane's — what
+//! not read adds no edge. The whole stage is silent while the named-shape reader is not read (an
+//! entry module writing a choice or a repeat, 3e-19). The kind documents are the declaration
+//! plane's — what
 //! Node's analysed set holds of them — each schema read canonical in its declaring module, as Node
 //! reads one whose registered copy holds a `!ref`; the registered copy differs from it only in the
 //! kinds its annotations name and the structural shapes it composes, neither of which holds a

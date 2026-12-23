@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata:
+  name: InlineReferenceAtUnionSlot
+  version: 1.0.0
+  description: |
+    An inline declaration holding a `!ref`, at a slot whose union also takes a
+    string: the value is judged with the `!ref` kept as written, so the holder's
+    references resolve, the module loads and its target runs.
+targets:
+  - invoke: !ref greeter
+    inputs: { output: resolved }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+schema:
+  type: object
+  properties:
+    target:
+      anyOf:
+        - { x-telo-ref: { kind: Telo.Operation, use: call } }
+        - { type: string }
+    then: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+target: { kind: Self.Greet, peer: !ref greeter }
+then: !ref greeter
+---
+kind: Self.Greet
+metadata: { name: greeter }

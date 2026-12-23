@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata: { name: Domain, version: 1.0.0 }
+exports: { kinds: [Thing, Store], resources: [store] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+controllers: ["pkg:cargo/acme-thing?local_path=./rust#thing"]
+extends: Telo.Operation
+schema: { type: object, properties: { store: { x-telo-ref: { kind: Self.Store, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: MemoryStore }
+controllers: ["pkg:cargo/acme-memorystore?local_path=./rust#memorystore"]
+extends: Self.Store
+---
+kind: Self.MemoryStore
+metadata: { name: store }

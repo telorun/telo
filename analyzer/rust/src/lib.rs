@@ -74,6 +74,8 @@ pub mod schema_compile_findings;
 pub mod schema_projection;
 pub mod scope_declarations;
 pub mod scope_members;
+pub mod template_body;
+pub mod scoped_name_resolver;
 pub mod scoped_import_identity;
 pub mod scoped_import_index;
 pub mod analysis_families;
@@ -94,6 +96,8 @@ pub mod configured_named_shapes;
 pub mod cpe_format;
 pub mod contract_shapes;
 pub mod css_selector_format;
+pub mod declaration_requests;
+pub mod cel_access_chains;
 pub mod declared_definition;
 pub mod declared_reach;
 pub mod definition_ancestry;
@@ -112,6 +116,7 @@ pub mod entry_diagnostics;
 pub mod entry_ownership;
 pub mod export_duplicates;
 pub mod export_entries;
+pub mod expansion_sites;
 pub mod extends_resolution;
 pub mod finding_order;
 pub mod finishing_pipeline;
@@ -191,6 +196,11 @@ pub mod reexport_selection;
 pub mod ref_sentinel_target;
 pub mod ref_slot;
 pub mod reference_field_map;
+pub mod reference_resolution;
+pub mod re_export_forwarding;
+pub mod module_call_names;
+pub mod module_globals;
+pub mod module_imports;
 pub mod reference_reach;
 pub mod release;
 pub mod requires_block;
@@ -221,6 +231,7 @@ pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
 pub mod schema_walk;
+pub mod scope_address;
 pub mod scope_annotation;
 pub mod source_entries;
 pub mod sources;
@@ -301,8 +312,7 @@ pub use position_metadata::DocumentPosition;
 pub use release::WORKSPACE_FILENAME;
 pub use telo_version::{TELO_RUNNING_SURFACE, TELO_SURFACE_VERSION};
 pub use resolve_ref_sentinels::{
-    as_resolved_ref, find_unresolved_sentinels, resolve_ref_sentinels, RefTargets, ResolvedRef,
-    UnresolvedRef,
+    as_resolved_ref, find_unresolved_sentinels, ResolvedRef, UnresolvedRef,
 };
 pub use resolved_reference::{
     carries_reference_marker, declares_name_field, is_resolved_reference,

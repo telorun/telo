@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata:
+  name: UnreadReferenceReach
+  version: 1.0.0
+  description: |
+    A `!ref` inside an inline declaration of a kind whose schema this kernel
+    does not derive: the scopes that declaration may declare are not read, so
+    the name is left unresolved and the load refuses it, naming why.
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Telo.Provider, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter]
+schema: { type: object }
+---
+kind: Self.Holder
+metadata: { name: holder }
+source: { kind: Telo.DurableDirectory, metadata: { note: !ref greeter }, fields: { path: /var/lib/acme } }
+---
+kind: Self.Greet
+metadata: { name: greeter }

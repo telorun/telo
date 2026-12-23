@@ -1,0 +1,13 @@
+# A library kind whose template body references the library's own declarations outside its
+# entries, closed over what those reference in turn, and a library with resource and need inputs.
+kind: Telo.Application
+metadata: { name: App }
+imports:
+  Lib: { source: ./lib, resources: { connection: !ref db } }
+---
+kind: Telo.Value
+metadata: { name: db }
+value: 1
+---
+kind: Lib.Wrapper
+metadata: { name: wrapped }

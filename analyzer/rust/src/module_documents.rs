@@ -1,15 +1,17 @@
 //! One module's documents, stamped with where each is declared. A PARTIAL twin of
 //! `../../nodejs/src/module-documents.ts`: `collectModuleManifests` and the stamps it writes
-//! (`metadata.source`, `metadata.module` — the module's identity, `module_identity`). Node writes
-//! them onto a copy of each document; here
-//! a [`StampedDocument`] holds them beside the written one. Node's collection also appends the
-//! kind-only stand-ins of a library's `resources:` and `needs:` entries, which are not ported
-//! (owed to the resource-input and need-type slices), and its `ModuleDocuments` /
-//! `collectModuleDocuments`, which nothing here reads yet.
+//! (`metadata.source`, `metadata.module` — the module's identity, `module_identity`), read two
+//! ways: a [`StampedDocument`] holds them beside the written document, which registration reads,
+//! and [`module_manifest_values`] writes them onto a copy of each, the kind-only stand-ins of the
+//! module document's `resources:` and `needs:` entries after them, which flatten reads. Node's
+//! copies carry `metadata.sourceLine` too; here a document's position stays in the loaded file.
+//! `ModuleDocuments` / `collectModuleDocuments` are read by nothing here yet.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::import_stamps::ImportStamps;
+use crate::need_type::injected_need_declarations;
+use crate::resource_input::injected_declarations;
 use crate::loaded_types::{LoadedFile, LoadedModule};
 use crate::loader_expansion_refusals::is_refused_import;
 use crate::system_kinds::is_module_document;
@@ -50,6 +52,41 @@ impl<'g> StampedDocument<'g> {
 pub fn collect_module_manifests<'g>(module: &'g LoadedModule, identity: Option<&'g str>) -> Vec<StampedDocument<'g>> {
     let owner = identity.or_else(|| owner_module_name(&module.owner));
     module.files().flat_map(|file| stamp_file(file, owner)).collect()
+}
+
+/// Every document of `module`, as [`collect_module_manifests`] stamps it, written onto a copy:
+/// `metadata.source` its file, `metadata.module` the identity of the module declaring it; then a
+/// kind-only stand-in for each entry of the module document's `resources:` and `needs:`.
+pub fn module_manifest_values(module: &LoadedModule, identity: Option<&str>) -> Vec<Value> {
+    let mut all: Vec<Value> = collect_module_manifests(module, identity).iter().map(stamped_value).collect();
+    let Some(module_doc) = all.iter().find(|m| kind_of(m).is_some_and(is_module_document)).cloned() else { return all };
+    let metadata = module_doc.get("metadata");
+    let own_module = metadata
+        .and_then(|metadata| metadata.get("module"))
+        .and_then(Value::as_str)
+        .filter(|module| !module.is_empty())
+        .or_else(|| name_of(&module_doc));
+    let source = metadata.and_then(|metadata| metadata.get("source")).and_then(Value::as_str).unwrap_or_default();
+    all.extend(injected_declarations(&module_doc, own_module, source));
+    all.extend(injected_need_declarations(&module_doc, own_module, source));
+    all
+}
+
+/// The document with its stamps written into its `metadata`.
+fn stamped_value(document: &StampedDocument) -> Value {
+    let mut copy = document.manifest.clone();
+    let Value::Object(map) = &mut copy else { return copy };
+    let mut metadata = match map.remove("metadata") {
+        Some(Value::Object(metadata)) => metadata,
+        _ => Map::new(),
+    };
+    metadata.insert("source".into(), Value::String(document.source.to_string()));
+    let authored = metadata.get("module").and_then(Value::as_str).is_some_and(|module| !module.is_empty());
+    if let (false, Some(module)) = (authored, document.module) {
+        metadata.insert("module".into(), Value::String(module.to_string()));
+    }
+    map.insert("metadata".into(), Value::Object(metadata));
+    copy
 }
 
 /// The owner file's module name: its first module document's.

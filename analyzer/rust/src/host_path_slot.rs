@@ -1,9 +1,10 @@
 //! What a schema node says of a host path: whether it holds one, what its path
 //! names (`entry: file | directory`), the media type its file holds
-//! (`mediaType`), the entries its directory holds (`contains`) and the anchor that applies to a given text. Mirrors the slot readers of `../../nodejs/src/host-path-slot.ts`; the
-//! static findings built on them have no Rust counterpart yet.
+//! (`mediaType`), the entries its directory holds (`contains`) and the anchor that applies to a given text. Mirrors the slot readers of `../../nodejs/src/host-path-slot.ts`, and the
+//! host-path inputs of a module document (`hostPathInputs`), which flatten stamps on an import;
+//! the static findings built on them have no Rust counterpart yet.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use telorun_sdk_core::value_type::{
     host_anchor_of, host_contains_of, host_entry_of, host_media_type_mismatch, host_media_type_of,
     HostMediaTypeMismatch,
@@ -32,6 +33,35 @@ pub fn host_entry_at(schema: &Value) -> Option<&'static str> {
         .into_iter()
         .find(|branch| host_anchor_of(branch).is_some())
         .and_then(host_entry_of)
+}
+
+/// A module document's `variables:` / `secrets:` entries holding a host path — what an importer
+/// must supply as one — keyed `<block>.<name>`, each with the non-path constants it also
+/// accepts and what its path names.
+pub fn host_path_inputs(module_doc: &Value) -> Map<String, Value> {
+    let mut inputs = Map::new();
+    for block in ["variables", "secrets"] {
+        let Some(entries) = module_doc.get(block).and_then(Value::as_object) else { continue };
+        for (name, entry) in entries {
+            if !entry.is_object() || !holds_host_path(entry) {
+                continue;
+            }
+            let mut input = Map::new();
+            let constants = union_branches(entry).unwrap_or_default().into_iter().filter_map(|branch| branch.get("const").filter(|value| value.is_string()).cloned());
+            input.insert("constants".into(), Value::Array(constants.collect()));
+            if let Some(kind) = host_entry_at(entry) {
+                input.insert("entry".into(), Value::String(kind.to_string()));
+            }
+            if let Some(media_type) = host_media_type_at(entry) {
+                input.insert("mediaType".into(), Value::String(media_type.to_string()));
+            }
+            if let Some(contains) = host_contains_at(entry) {
+                input.insert("contains".into(), Value::Array(contains.into_iter().map(|name| Value::String(name.to_string())).collect()));
+            }
+            inputs.insert(format!("{block}.{name}"), Value::Object(input));
+        }
+    }
+    inputs
 }
 
 /// The node declaring a host path — the node itself, or a union's host-path branch.
@@ -140,6 +170,15 @@ mod tests {
                 { "type": "string", "x-telo-type": { "name": "Telo.HostPath", "entry": "file" } }
             ]
         })
+    }
+
+    #[test]
+    fn names_each_module_input_holding_a_host_path() {
+        let library = json!({ "variables": { "db": sqlite_file(), "name": { "type": "string" } }, "secrets": { "dir": { "x-telo-type": { "name": "Telo.HostPath", "entry": "directory" } } } });
+        assert_eq!(
+            Value::Object(host_path_inputs(&library)),
+            json!({ "variables.db": { "constants": [":memory:"], "entry": "file" }, "secrets.dir": { "constants": [], "entry": "directory" } })
+        );
     }
 
     #[test]

@@ -1,0 +1,15 @@
+# Re-exports through two hops, a marked import's selection, an exported function calling the
+# library's own helper, the shapes a contract names and a shape the entry's kind names by id.
+kind: Telo.Application
+metadata: { name: App }
+imports: { Api: ./api, Engine: ./engine }
+---
+kind: Telo.Definition
+metadata: { name: Report }
+controllers: ["pkg:cargo/acme-report?local_path=./rust#report"]
+extends: Telo.Operation
+schema: { type: object, properties: { total: { $ref: 'telo://Api/Total' } } }
+---
+kind: Api.Thing
+metadata: { name: thing }
+store: !ref Api.store

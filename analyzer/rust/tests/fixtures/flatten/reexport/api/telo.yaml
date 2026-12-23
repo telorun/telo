@@ -1,0 +1,51 @@
+kind: Telo.Library
+metadata: { name: Api, version: 1.0.0 }
+variables: { region: { type: string, default: eu } }
+imports: { Domain: ../domain }
+exports: { kinds: [Domain.Thing, Price], resources: [Domain.store, format] }
+---
+kind: Telo.Definition
+metadata: { name: Price }
+controllers: ["pkg:cargo/acme-price?local_path=./rust#price"]
+extends: Telo.Operation
+outputType: !ref Money
+---
+kind: Telo.JsonSchema
+metadata: { name: Money }
+schema: { type: object, properties: { amount: { $ref: 'telo://Self/Amount' } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Amount }
+schema: { type: number }
+---
+kind: Telo.JsonSchema
+metadata: { name: Total }
+schema: { type: object, properties: { money: { $ref: 'telo:Api/Money' } } }
+---
+kind: Telo.Function
+metadata: { name: format }
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "Self.trimmed(text)"
+---
+kind: Telo.Function
+metadata: { name: trimmed }
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "Api.padded(trim(text))"
+---
+kind: Telo.Function
+metadata: { name: padded }
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "text + ' '"
+---
+kind: Telo.Function
+metadata: { name: unused }
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "text"

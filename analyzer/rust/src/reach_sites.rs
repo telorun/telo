@@ -3,8 +3,9 @@
 //! over one configuration — schema and data in tandem, recursion unrolled as deep as the data
 //! goes, static schema-from anchors and named shapes expanded — each reference site with what
 //! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction reads it. The
-//! positions above a slot (`reachPositions`), a slot's enclosing declarations, `drivenSites`, the
-//! declared argument maps and the reach conditioned on varying shapes are owed to 3b-7b Part B.
+//! positions above a slot (`reachPositions`) and a slot's enclosing declarations are owed to 3b-7b3,
+//! `drivenSites` to 3c-12, the declared argument maps to 3e-21 and the reach conditioned on varying
+//! shapes to 3e-19.
 
 use std::collections::{HashMap, HashSet};
 

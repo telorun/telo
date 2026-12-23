@@ -8,7 +8,7 @@
 //! finishing step strips it.
 //!
 //! Owed, with the passes that produce what they move: forward views and the form refusals
-//! (3b-7b Part B, 3d-18), template bodies and expansions (3d-18, 3e-19).
+//! (3b-7b3, 3d-18), template bodies and expansions (3d-18, 3e-19).
 
 use std::rc::Rc;
 

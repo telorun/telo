@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: ScopedImportReference
+  version: 1.0.0
+  description: |
+    A `!ref` naming an instance a `Telo.Import` declared as a scope member
+    exports: this kernel does not resolve a scoped import's exports, so the load
+    refuses the name, naming why.
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:cargo/unbuilt-greeter?local_path=./unbuilt#Greeter]
+schema:
+  type: object
+  properties:
+    with: { type: array, items: { type: object }, x-telo-scope: [/then] }
+    then: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+with:
+  - { kind: Telo.Import, metadata: { name: Inner }, source: ./inner }
+then: !ref Inner.greeter

@@ -1,0 +1,45 @@
+kind: Telo.Application
+metadata:
+  name: ScopedReference
+  version: 1.0.0
+  description: |
+    A `!ref` naming a member of the execution scope it is written in, which no
+    module-level declaration shares: resolved through the scope, so the module
+    loads and its target runs.
+targets:
+  - invoke: !ref greeter
+    inputs: { output: scoped }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { output: { type: string } }, required: [output] }
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Step }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../modules/console/rust#writeline_controller]
+schema:
+  type: object
+  properties:
+    with: { type: array, items: { type: object }, x-telo-scope: [/then] }
+    then: { x-telo-ref: Self.Step }
+---
+kind: Self.Holder
+metadata: { name: holder }
+with:
+  - { kind: Self.Step, metadata: { name: step } }
+then: !ref step
+---
+kind: Self.Greet
+metadata: { name: greeter }

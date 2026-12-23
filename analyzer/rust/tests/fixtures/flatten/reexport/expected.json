@@ -1,0 +1,572 @@
+[
+  {
+    "imports": {
+      "Api": "./api",
+      "Engine": "./engine"
+    },
+    "kind": "Telo.Application",
+    "metadata": {
+      "name": "App",
+      "source": "telo.yaml"
+    }
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-report?local_path=./rust#report"
+    ],
+    "extends": "Telo.Operation",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "App",
+      "name": "Report",
+      "source": "telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "total": {
+          "$ref": "telo://Api/Total"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Api.Thing",
+    "metadata": {
+      "module": "App",
+      "name": "thing",
+      "source": "telo.yaml"
+    },
+    "store": {
+      "__tagged": true,
+      "engine": "ref",
+      "parsed": {
+        "alias": "Api",
+        "indexes": [],
+        "name": "store"
+      },
+      "source": "Api.store"
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Price",
+        "Money",
+        "Amount",
+        "Total",
+        "format",
+        "trimmed",
+        "padded",
+        "unused",
+        "Domain"
+      ],
+      "exportedKinds": [
+        "Thing",
+        "Price"
+      ],
+      "module": "App",
+      "name": "Api",
+      "reExportedKinds": {
+        "Thing": "Domain.Thing"
+      },
+      "reExportedResources": {
+        "store": "Domain"
+      },
+      "resolvedModule": "Api",
+      "resolvedNamespace": null,
+      "resolvedSource": "api/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "source": "./api"
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "FastStore",
+        "Domain"
+      ],
+      "exportedKinds": [
+        "FastStore",
+        "Thing"
+      ],
+      "module": "App",
+      "name": "Engine",
+      "reExportedKinds": {
+        "Thing": "Domain.Thing"
+      },
+      "resolvedModule": "Engine",
+      "resolvedNamespace": null,
+      "resolvedSource": "engine/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "source": "./engine"
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-price?local_path=./rust#price"
+    ],
+    "extends": "Telo.Operation",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "Price",
+      "source": "api/telo.yaml"
+    },
+    "outputType": {
+      "__tagged": true,
+      "engine": "ref",
+      "parsed": {
+        "indexes": [],
+        "name": "Money"
+      },
+      "source": "Money"
+    }
+  },
+  {
+    "body": {
+      "__tagged": true,
+      "engine": "cel",
+      "source": "Self.trimmed(text)"
+    },
+    "kind": "Telo.Function",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "format",
+      "source": "api/telo.yaml"
+    },
+    "params": [
+      {
+        "name": "text",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "returns": {
+      "schema": {
+        "type": "string"
+      }
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Store",
+        "Thing",
+        "MemoryStore",
+        "store"
+      ],
+      "exportedKinds": [
+        "Thing",
+        "Store"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "Domain",
+      "resolvedModule": "Domain",
+      "resolvedNamespace": null,
+      "resolvedSource": "domain/telo.yaml",
+      "source": "api/telo.yaml"
+    },
+    "source": "../domain"
+  },
+  {
+    "body": {
+      "__tagged": true,
+      "engine": "cel",
+      "source": "Api.padded(trim(text))"
+    },
+    "kind": "Telo.Function",
+    "metadata": {
+      "forwardedInternal": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "trimmed",
+      "source": "api/telo.yaml"
+    },
+    "params": [
+      {
+        "name": "text",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "returns": {
+      "schema": {
+        "type": "string"
+      }
+    }
+  },
+  {
+    "body": {
+      "__tagged": true,
+      "engine": "cel",
+      "source": "text + ' '"
+    },
+    "kind": "Telo.Function",
+    "metadata": {
+      "forwardedInternal": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "padded",
+      "source": "api/telo.yaml"
+    },
+    "params": [
+      {
+        "name": "text",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "returns": {
+      "schema": {
+        "type": "string"
+      }
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "Money",
+      "source": "api/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "amount": {
+          "$ref": "telo://Self/Amount"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "Amount",
+      "source": "api/telo.yaml"
+    },
+    "schema": {
+      "type": "number"
+    }
+  },
+  {
+    "kind": "Telo.JsonSchema",
+    "metadata": {
+      "forwardedShape": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Api",
+          "source": "api/telo.yaml",
+          "version": "1.0.0"
+        },
+        "variables": {
+          "region": {
+            "default": "eu",
+            "type": "string"
+          }
+        }
+      },
+      "name": "Total",
+      "source": "api/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "money": {
+          "$ref": "telo:Api/Money"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-faststore?local_path=./rust#faststore"
+    ],
+    "extends": "Domain.Store",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Engine",
+      "moduleGlobals": {
+        "module": {
+          "name": "Engine",
+          "source": "engine/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "FastStore",
+      "source": "engine/telo.yaml"
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "Store",
+        "Thing",
+        "MemoryStore",
+        "store"
+      ],
+      "exportedKinds": [
+        "Thing",
+        "Store"
+      ],
+      "module": "Engine",
+      "moduleGlobals": {
+        "module": {
+          "name": "Engine",
+          "source": "engine/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Domain",
+      "resolvedModule": "Domain",
+      "resolvedNamespace": null,
+      "resolvedSource": "domain/telo.yaml",
+      "source": "engine/telo.yaml"
+    },
+    "source": "../domain"
+  },
+  {
+    "extends": "Telo.Operation",
+    "kind": "Telo.Abstract",
+    "metadata": {
+      "module": "Domain",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Store",
+      "source": "domain/telo.yaml"
+    }
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-thing?local_path=./rust#thing"
+    ],
+    "extends": "Telo.Operation",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Domain",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "Thing",
+      "source": "domain/telo.yaml"
+    },
+    "schema": {
+      "properties": {
+        "store": {
+          "x-telo-ref": {
+            "kind": "Self.Store",
+            "use": "call"
+          }
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "controllers": [
+      "pkg:cargo/acme-memorystore?local_path=./rust#memorystore"
+    ],
+    "extends": "Self.Store",
+    "kind": "Telo.Definition",
+    "metadata": {
+      "module": "Domain",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "MemoryStore",
+      "source": "domain/telo.yaml"
+    }
+  },
+  {
+    "kind": "Self.MemoryStore",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "Api",
+        "Domain"
+      ],
+      "module": "Domain",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "store",
+      "source": "domain/telo.yaml"
+    }
+  },
+  {
+    "kind": "Self.MemoryStore",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "Engine",
+        "Domain"
+      ],
+      "module": "Domain",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "store",
+      "source": "domain/telo.yaml"
+    }
+  },
+  {
+    "kind": "Domain.MemoryStore",
+    "metadata": {
+      "declaringModule": "Domain",
+      "forwardedExport": true,
+      "importPath": [
+        "Api"
+      ],
+      "module": "Api",
+      "moduleGlobals": {
+        "module": {
+          "name": "Domain",
+          "source": "domain/telo.yaml",
+          "version": "1.0.0"
+        }
+      },
+      "name": "store",
+      "source": "domain/telo.yaml"
+    }
+  }
+]

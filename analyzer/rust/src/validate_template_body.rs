@@ -5,12 +5,16 @@
 //! `REFERENCE_KIND_MISMATCH` at the key. The entries' names and kinds, the legacy dispatch
 //! spellings, an unknown target and `targets:` have no reader here. Entry-module-scoped, as
 //! Node's is: a dependency's body is judged by its own check and by the kernel's registration.
+//! A definition whose `schema:` holds an expansion construct writes it outside a template body,
+//! which is refused there; that refusal covers the body (`expansionCovers`,
+//! `expansion_sites`), so the body is not judged.
 
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
 
 use crate::definition_registration::DefinitionRegistration;
 use crate::entry_ownership::is_entry_owned;
+use crate::expansion_sites::definition_schema_covers_body;
 use crate::extends_resolution::{effective_contract_field, kind_role, role_of, DefResolver};
 use crate::kind_spelling::printed_kind_in;
 use crate::module_alias_scope::definition_in_scope;
@@ -34,6 +38,9 @@ pub fn body_target_findings(registration: &DefinitionRegistration) -> Vec<Analys
             continue;
         }
         let Some(name) = name_of(m).filter(|name| !name.is_empty()) else { continue };
+        if m.get("schema").is_some_and(definition_schema_covers_body) {
+            continue;
+        }
         let definition_of = |kind: &str| {
             definition_in_scope(registry, kind, registered.module, &registration.aliases, &registration.aliases_by_module)
         };

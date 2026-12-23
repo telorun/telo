@@ -2,8 +2,8 @@
 //! `../../../nodejs/src/own-checks/own-check-world.ts`: what the kind findings read — which
 //! definition a declaration is judged against, each imported library's module document, and
 //! which scoped import a kind's alias names. The libraries, call names, CEL facts,
-//! validators, requests and configuration narrowing the other own checks read are owed to 3b-7b
-//! Part 0 with `own-schema-checks.ts`.
+//! validators, requests and configuration narrowing the other own checks read are owed to 3b-7b2
+//! with `own-schema-checks.ts`.
 
 use serde_json::Value;
 

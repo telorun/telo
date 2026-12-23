@@ -1,22 +1,24 @@
 //! The set every pass over a module reads. A PARTIAL twin of
-//! `../../nodejs/src/assemble-analyzed-set.ts`: `assembleAnalyzedSet` over the entry module's own
-//! declarations — Phase 2, the inline declarations extracted from reference slots and step bodies,
+//! `../../nodejs/src/assemble-analyzed-set.ts`: `assembleAnalyzedSet` over the flattened set —
+//! Phase 2, the inline declarations extracted from reference slots and step bodies; Phase 2.5,
+//! every `!ref` sentinel resolved through the scopes it is written in (`resolve_ref_sentinels`);
 //! then the `x-telo-scope` members collected as declarations of their holder's module — and Phase
-//! 2.6, the named shapes' schemas registered under their ids (`registerNamedShapeSchemas`). Phase
-//! 2.5, the `!ref` resolution through the scoped name resolver, belongs between Phase 2 and the
-//! scope members and is owed to 3b-7b Part B with the instance half of flatten, so no reader here
-//! reads a reference value; the template-body-entry queue of Phase 2 is owed to 3d-18.
+//! 2.6, the named shapes' schemas registered under their ids (`registerNamedShapeSchemas`). The
+//! template-body-entry queue of Phase 2 is owed to 3d-18.
 //!
 //! A holder whose reach is not read (`ReachUnread`) is skipped whole by Phase 2 and by the
-//! scope-member collection, so the declarations Node draws out of it are not in the set; each skip
-//! is recorded with its module and reason ([`AnalyzedSet::unread_holders`]). The general rule: a
+//! scope-member collection, and one whose slot value Phase 2 cannot judge (`HolderUnread`) by
+//! Phase 2, so the declarations Node draws out of it are not in the set; each skip is recorded
+//! with its module and reason ([`AnalyzedSet::unread_holders`]). The general rule: a
 //! reader over the analyzed set that would answer "none" for an identity a recorded module could
 //! declare answers unread instead, for the recorded reason, and is silent there — the named-shape
 //! reader for that module's ids it does not hold (`Unread::HolderReach`), the scoped-import index
-//! for that module's aliases from the holder on (`ScopedImportReading::HolderReach`). Each reason
-//! is lifted by its owner: a value at a slot holding an expression 3b-7b Part A, a library shape's
-//! `extends` 3b-7b Part B, a keyed translations declaration 3d-16, a choice or a repeat 3e-19, a
-//! need type 3e-20.
+//! for that module's aliases from the holder on (`ScopedImportReading::HolderReach`). A `!ref`
+//! Phase 2.5 leaves unread — beneath such a holder, or naming a scoped `Telo.Import` — keeps its
+//! sentinel and is recorded ([`AnalyzedSet::unread_references`]), so a verdict reading it stays
+//! silent. Each reason is lifted by its owner: a value at a slot holding a stand-in 3b-7b2, a
+//! keyed translations declaration 3d-16, a choice or a repeat 3e-19, a need type 3e-20, a scoped
+//! import 3b-7c.
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -29,7 +31,9 @@ use crate::kind_declaration::Synthesized;
 use crate::named_shape_reader::Unread;
 use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::normalize_inline_resources::{normalize_inline_resources, value_at, Location, NormalizeScope};
-use crate::scope_members::{collect_scope_members, ScopeMember, ScopeMembers};
+use crate::reference_resolution::list_resolution;
+use crate::resolve_ref_sentinels::{resolve_ref_sentinels, ScopeSiteSource, UnreadReference};
+use crate::scope_members::{collect_scope_members, HeldScopes, ScopeMember, ScopeMembers, NO_SCOPE_MEMBERS};
 use crate::rewrite_synthetic_origins::SyntheticOrigins;
 
 /// One declaration of the analyzed set, as a pass reads it.
@@ -41,30 +45,53 @@ pub struct AnalyzedDeclaration<'a> {
     pub source: Option<&'a str>,
 }
 
+/// Why a holder is skipped whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HolderUnread {
+    /// Its reach is not read.
+    Reach(ReachUnread),
+    /// A value at one of its slots holds a tag other than `!ref`, which only Node's typed
+    /// placeholders judge (3b-7b2).
+    StandIn,
+    /// A slot's value branch reaches a kind whose schema is synthesized, not derived here (a need
+    /// type, 3e-20; a keyed translations declaration, 3d-16).
+    ValueBranch(Synthesized),
+}
+
+impl From<ReachUnread> for HolderUnread {
+    fn from(why: ReachUnread) -> Self {
+        HolderUnread::Reach(why)
+    }
+}
+
 /// A holder Phase 2 or the scope-member collection skipped whole: where it is, the module
-/// declaring it, and why its reach is not read.
+/// declaring it, and why.
 #[derive(Debug, Clone)]
 pub struct UnreadHolder {
     pub at: Location,
     pub module: Option<String>,
-    pub why: ReachUnread,
+    pub why: HolderUnread,
 }
 
-/// The analyzed set: the module's top-level declarations, the extractions Phase 2 drew out to the
-/// top level after them, and the scope members.
+/// The analyzed set: the flattened set's documents, the extractions Phase 2 drew out to the top
+/// level after them, and the scope members.
 pub struct AnalyzedSet {
-    /// Each top-level declaration, rewritten in place; the first `written` are the module's own.
+    /// Each top-level declaration, rewritten in place; the first `written` are the flattened set's.
     pub roots: Vec<Value>,
     pub written: usize,
     pub members: Vec<ScopeMember>,
+    /// The scopes each holder the member collection walked declares.
+    pub held_scopes: Vec<HeldScopes>,
     /// Every holder skipped for an unread reach, in the order each skip was met.
     pub unread_holders: Vec<UnreadHolder>,
+    /// Every `!ref` Phase 2.5 left unread, its sentinel in place; `resource` indexes `roots`.
+    pub unread_references: Vec<UnreadReference>,
 }
 
 impl AnalyzedSet {
     /// Each module declaring a skipped holder, with the reason whose owner lifts last.
-    pub fn holder_reach(&self) -> IndexMap<String, ReachUnread> {
-        let mut out: IndexMap<String, ReachUnread> = IndexMap::new();
+    pub fn holder_reach(&self) -> IndexMap<String, HolderUnread> {
+        let mut out: IndexMap<String, HolderUnread> = IndexMap::new();
         for holder in &self.unread_holders {
             let Some(module) = &holder.module else { continue };
             match out.get(module) {
@@ -78,7 +105,7 @@ impl AnalyzedSet {
     }
 
     /// Why `holder`, a declaration of this set, was skipped; none when it was not.
-    pub fn holder_reach_of(&self, holder: &Value) -> Option<ReachUnread> {
+    pub fn holder_reach_of(&self, holder: &Value) -> Option<HolderUnread> {
         self.unread_holders
             .iter()
             .filter(|unread| value_at(&self.roots, &unread.at).is_some_and(|at| std::ptr::eq(at, holder)))
@@ -86,7 +113,7 @@ impl AnalyzedSet {
             .max_by_key(lifted_at)
     }
 
-    /// Every declaration: the module's own top-level ones, then [`nested`](Self::nested).
+    /// Every declaration: the flattened set's, then [`nested`](Self::nested).
     pub fn declarations(&self) -> Vec<AnalyzedDeclaration<'_>> {
         let mut out: Vec<AnalyzedDeclaration<'_>> = self.roots[..self.written].iter().map(analyzed_declaration).collect();
         out.extend(self.nested());
@@ -103,7 +130,7 @@ impl AnalyzedSet {
 
     /// The index moving a finding about a scope member into its holder.
     pub fn scope_members(&self) -> ScopeMembers<'_> {
-        ScopeMembers::new(&self.roots, &self.members)
+        ScopeMembers::new(&self.roots, &self.members, &self.held_scopes)
     }
 
     /// The index moving a finding about an extraction to where it was written.
@@ -121,26 +148,40 @@ fn analyzed_declaration(manifest: &Value) -> AnalyzedDeclaration<'_> {
     }
 }
 
-/// The declarations of `manifests` — the module's own, each stamped with its module and file —
-/// with their inline declarations extracted, and the scope members collected from them.
+/// The declarations of `manifests` — the flattened set, each stamped with its module and file —
+/// with their inline declarations extracted and their `!ref` sentinels resolved, and the scope
+/// members collected from them.
 pub fn assemble_analyzed_set(manifests: Vec<Value>, scope: &NormalizeScope) -> AnalyzedSet {
     let written = manifests.len();
     let mut unread_holders = Vec::new();
+    // Phase 2: inline declarations extracted into first-class ones, each stamped with its
+    // holder's module.
     let mut roots = normalize_inline_resources(manifests, scope, &mut unread_holders);
-    let members = collect_scope_members(&mut roots, scope.reach, &mut unread_holders);
-    AnalyzedSet { roots, written, members, unread_holders }
+    // Phase 2.5: every sentinel resolved where it is written, the extractions' included.
+    let mut resolution = list_resolution(&roots, &[], &NO_SCOPE_MEMBERS);
+    let sites: &dyn ScopeSiteSource = scope.reach;
+    let unread_references =
+        resolve_ref_sentinels(&mut roots, Some(scope.aliases), Some(scope.aliases_by_module), &mut resolution, Some(sites), &NO_SCOPE_MEMBERS);
+    let collected = collect_scope_members(&mut roots, scope.reach, &mut unread_holders);
+    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references }
 }
 
 /// Where in the build order the slice lifting `why` stands: of several reasons, the latest owns
 /// the silence.
-fn lifted_at(why: &ReachUnread) -> u8 {
+fn lifted_at(why: &HolderUnread) -> u8 {
     match why {
-        ReachUnread::SlotValue => 1,
-        ReachUnread::Shape(Unread::LibraryExtends) => 2,
-        ReachUnread::Shape(Unread::KeyedTranslations) | ReachUnread::SynthesizedKind(Synthesized::KeyedTranslations) => 3,
-        ReachUnread::Shape(Unread::EntryExpansion | Unread::LibraryExpansion) => 4,
-        ReachUnread::SynthesizedKind(Synthesized::NeedType) => 5,
-        ReachUnread::Shape(Unread::HolderReach(why)) => lifted_at(why),
+        HolderUnread::StandIn => 1,
+        HolderUnread::ValueBranch(why) | HolderUnread::Reach(ReachUnread::SynthesizedKind(why)) => synthesized_lifted_at(*why),
+        HolderUnread::Reach(ReachUnread::Shape(Unread::KeyedTranslations)) => 3,
+        HolderUnread::Reach(ReachUnread::Shape(Unread::EntryExpansion | Unread::LibraryExpansion)) => 4,
+        HolderUnread::Reach(ReachUnread::Shape(Unread::HolderReach(why))) => lifted_at(why),
+    }
+}
+
+fn synthesized_lifted_at(why: Synthesized) -> u8 {
+    match why {
+        Synthesized::KeyedTranslations => 3,
+        Synthesized::NeedType => 5,
     }
 }
 

@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{json, Value};
+use telo_analyzer::analyzer::written_shape_reader;
+use telo_analyzer::graph_registration::register_graph_declarations;
 use telo_analyzer::sources::oci_ref::is_oci_ref;
 use telo_analyzer::{
     analysis, as_resolved_ref, load_graph, load_refusal, Analysis, ImportTargetPort, LoadError,
@@ -27,6 +29,7 @@ use crate::bundle::module_manifest::read_owner_manifest;
 use crate::controller_loader::ControllerLoader;
 use crate::controllers::module::import_controller::refuse_unreadable_import;
 use crate::controllers::module::module_controller::{load_module, LoadedModule, ModuleRole};
+use crate::controllers::module::module_references::ReferenceWorld;
 use crate::error::KernelError;
 use crate::evaluation_context::ResourceInstance;
 use crate::sentinel_pass::{compile_sentinels_at, Owner};
@@ -165,6 +168,7 @@ impl LoadEnv {
     /// The module the graph's import edge reached at `target_source`, created once per policy.
     pub fn load_import(
         &self,
+        references: &ReferenceWorld,
         target_source: &str,
         policy: ControllerPolicy,
     ) -> Result<Rc<ModuleContext>, KernelError> {
@@ -172,7 +176,7 @@ impl LoadEnv {
         if let Some(cached) = self.modules.borrow().get(&cache_key) {
             return Ok(Rc::clone(cached));
         }
-        let loaded = load_module(self, target_source, policy, ModuleRole::Import)?;
+        let loaded = load_module(self, references, target_source, policy, ModuleRole::Import)?;
         self.modules
             .borrow_mut()
             .insert(cache_key, Rc::clone(&loaded.context));
@@ -311,7 +315,11 @@ impl Kernel {
         crate::kernel_clock::refuse_health_listen(
             std::env::var_os(crate::kernel_clock::HEALTH_LISTEN_HOST_VALUE).as_deref(),
         )?;
-        let root = load_module(env, path, ControllerPolicy::default(), ModuleRole::Root)?;
+        // Registered once for the load: every module resolves its references against it.
+        let declarations = register_graph_declarations(&env.graph);
+        let shapes = written_shape_reader(&env.graph, &declarations.registration);
+        let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };
+        let root = load_module(env, &references, path, ControllerPolicy::default(), ModuleRole::Root)?;
         self.root = Some(root);
         Ok(())
     }

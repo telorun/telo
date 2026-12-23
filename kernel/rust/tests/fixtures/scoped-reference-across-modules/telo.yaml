@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata:
+  name: ScopedReferenceAcrossModules
+  version: 1.0.0
+  description: |
+    A library's kind holding an execution scope, declared both in the library
+    and in the application importing it: each module reads a `!ref` through the
+    scope it is written in, so both load and the target runs.
+imports:
+  Lib: ./lib
+targets:
+  - invoke: !ref Lib.greeter
+    inputs: { output: across }
+---
+kind: Lib.Holder
+metadata: { name: holder }
+with:
+  - { kind: Lib.Step, metadata: { name: step } }
+then: !ref step

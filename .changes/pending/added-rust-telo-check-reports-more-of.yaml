@@ -1,0 +1,11 @@
+units:
+  analyzer: Added
+body: >-
+  Rust `telo check` reports more of what the Node analyzer reports.
+
+  - `UNDEFINED_KIND`, `SCHEMA_IN_PLACE_CYCLE`, `SCHEMA_COMPILE_ERROR` and
+  `DUPLICATE_SCHEMA_ID` where an imported library's named shape folds a parent through
+  `extends`.
+
+  - Findings about the `x-telo-scope` members of a declaration whose inline value at a
+  reference slot holds `!cel` or another tag.

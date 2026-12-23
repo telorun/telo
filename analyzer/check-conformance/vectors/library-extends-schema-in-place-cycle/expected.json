@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Loop"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 8
+        },
+        "end": {
+          "line": 16,
+          "character": 49
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_IN_PLACE_CYCLE] Telo.JsonSchema 'Loop': its schema comes back to where it started without descending into the value — 'oneOf/0' of Loop refers to Loop — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'."
+}

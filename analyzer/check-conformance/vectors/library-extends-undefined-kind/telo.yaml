@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: ExtendsUndefinedApp, version: 1.0.0 }
+imports: { Shapes: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-widget?local_path=./rust#widget"]
+schema:
+  type: object
+  properties:
+    value: { $ref: "telo://Shapes/Child" }
+---
+kind: Self.Wdget
+metadata: { name: widget }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - { kind: Nope.Thing, metadata: { name: thing } }
+steps: []

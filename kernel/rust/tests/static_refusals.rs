@@ -521,3 +521,14 @@ fn a_node_no_rule_may_rewrite_is_not_refused_for_the_library() {
     let err = Kernel::new().load(&dir.path().join("app/telo.yaml").display().to_string()).expect_err("Other names no import");
     assert_ne!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
 }
+
+/// A `!ref` to the module's own name names no resource this kernel creates: refused at load as a miss.
+#[test]
+fn a_reference_to_the_module_itself_is_refused() {
+    let (dir, err) = load(&[("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref App]\n")]);
+    assert_eq!(err.code, "ERR_RESOURCE_NOT_FOUND", "{err}");
+    assert_eq!(
+        err.message,
+        format!("'{}' at 'targets/0': the `!ref` there names module 'App' itself, which is no resource", source(dir.path(), "app/telo.yaml"))
+    );
+}
