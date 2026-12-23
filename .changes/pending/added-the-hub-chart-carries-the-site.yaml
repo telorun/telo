@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: "The hub chart carries the site as web.*, on by default: set
-  web.hubBrowserApiOrigin and a web route host or web.enabled=false; service.port is
-  removed."

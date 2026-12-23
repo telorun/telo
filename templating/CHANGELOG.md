@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.149.0 - 2026-12-23
+### Fixed
+* The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * CEL in manifests accepts the two-variable comprehension macros and mergePatch(map, map), type-checked like the rest of the catalog.

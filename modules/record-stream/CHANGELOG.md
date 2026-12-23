@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 - 2026-12-23
+### Added
+* Code driving a journal through `@telorun/record-stream` can act on a key only as it last read it, and recover from a lost store reply.
+  - `Journal.claimAt` and `Journal.removeAt` take over or remove a key only while it is at the `version` a read answered.
+  - `Journal.read` answers `silentMs`, how long the key's writer has been silent or the key ended.
+  - `JournalWriter.resync` regains a key after a write whose outcome is unknown.
+
 ## 0.23.0 - 2026-12-21
 ### Added
 * `RecordStream.OnComplete` takes an operation as its handler.
