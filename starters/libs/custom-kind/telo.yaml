@@ -35,7 +35,7 @@ variables:
       The PagerDuty Events v2 endpoint. Configurable so a test can point the
       whole library at a local receiver without touching a resource.
 imports:
-  Http: ../../../modules/http-client
+  Http: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
 exports:
   kinds:
     - Webhook

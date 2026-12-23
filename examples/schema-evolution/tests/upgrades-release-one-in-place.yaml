@@ -10,11 +10,11 @@ metadata:
     re-applied to the database it just produced is the failure this whole design
     exists to prevent.
 imports:
-  Run: ../../../modules/run
-  App: ../../../modules/app
-  Timer: ../../../modules/timer
-  SQLite: ../../../modules/sqlite
-  Assert: ../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.37.0#sha256-qXLvq71jeT6hPf3gezbyTHzayzR7t3_fAhgOVo0IBzI
+  App: oci://ghcr.io/telorun/app@0.11.1#sha256-8DukeHXIZ_IMO7Z6Nvbdkaj3dcusiWlTM5zjMz20m0c
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   # Anchored at the working directory, as the example's own `dbFile` is: a value
   # supplied by name must already be an absolute host path.

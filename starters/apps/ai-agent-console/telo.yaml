@@ -28,10 +28,10 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  OpenAI: ../../../modules/openai
-  Http: ../../../modules/http-client
-  Console: ../../../modules/console
-  SQLite: ../../../modules/sqlite
+  OpenAI: oci://ghcr.io/telorun/openai@0.29.0#sha256--KOBZcgXkIl7L-7ntfFC0fjdhGv7XCcKbwnVDMVx7xg
+  Http: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Console: oci://ghcr.io/telorun/console@0.21.0#sha256-uR_St_fH2duPKBPoOrscAUjci6r_lNKA1WsKaN15ATw
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
 targets:
   - !ref initSchema
   - !ref chatLoop

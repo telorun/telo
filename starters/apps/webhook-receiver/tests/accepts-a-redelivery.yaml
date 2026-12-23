@@ -8,10 +8,10 @@ metadata:
     and sends the delivery a third time. Still being a replay after the restart
     is the claim the starter makes about where its idempotency records live.
 imports:
-  App: ../../../../modules/app
-  Timer: ../../../../modules/timer
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.1#sha256-8DukeHXIZ_IMO7Z6Nvbdkaj3dcusiWlTM5zjMz20m0c
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   scratchDir:
     env: WEBHOOK_RECEIVER_TEST_SCRATCH_DIR

@@ -25,9 +25,9 @@ requires:
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
-  Http: ../../modules/http-server
-  DurableLocal: ../../modules/durable-local
-  Journal: ../../modules/durable-journal-file
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  DurableLocal: oci://ghcr.io/telorun/durable-local@0.10.0#sha256-_V9m7-TfsN6ajyd8HSQW1GUQuwe6jdxFp4TiZOEZ8Go
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.12.0#sha256-xOeQhzBsQtsuovAexNny_CbKy9LWpkL_xlRjeeW0osg
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition

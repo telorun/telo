@@ -18,12 +18,12 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     description: Path to the shared SQLite database file.
 imports:
-  Http: ../../../modules/http-server
-  SqlRepository: ../../../modules/sql-repository
-  Sql: ../../../modules/sql
-  Run: ../../../modules/run
-  CacheMemory: ../../../modules/cache-memory
-  RateLimit: ../../../modules/rate-limit
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  SqlRepository: oci://ghcr.io/telorun/sql-repository@0.25.1#sha256-eWN_wukZJzxz2ymY0eJIrf4P3i4k2GVwm1C6qh0yJDE
+  Sql: oci://ghcr.io/telorun/sql@0.35.1#sha256-7Q7ZLiqv75SHFC-PD-dwyZy-rTyGFIxvNUsEOQ7fq48
+  Run: oci://ghcr.io/telorun/run@0.37.0#sha256-qXLvq71jeT6hPf3gezbyTHzayzR7t3_fAhgOVo0IBzI
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.0#sha256-FkniDOrbwNGV35X2y-WZ3bbXuYP4nVMIYhougkpIZwQ
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.0#sha256-Q7uFxjxhkflMf_NY12Gozwq7UiDc6IwJQe4NZtEkFmc
   Database:
     source: ../database
     variables:

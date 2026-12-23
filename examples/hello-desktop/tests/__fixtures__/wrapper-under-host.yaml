@@ -7,10 +7,10 @@ metadata:
     reads what the wrapper asked the host for.
 lang: en
 imports:
-  App: ../../../../modules/app
-  Run: ../../../../modules/run
-  Timer: ../../../../modules/timer
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.1#sha256-8DukeHXIZ_IMO7Z6Nvbdkaj3dcusiWlTM5zjMz20m0c
+  Run: oci://ghcr.io/telorun/run@0.37.0#sha256-qXLvq71jeT6hPf3gezbyTHzayzR7t3_fAhgOVo0IBzI
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
   Fixture: ../../../../modules/desktop/tests/__fixtures__/host
 ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:

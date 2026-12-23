@@ -5,10 +5,10 @@ metadata:
   description: >-
     Posts a body that is not multipart to the import route of `examples/streaming-export`. The route answers 400 with the problem shape a page reads, a `code` and a `detail`.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Multipart: ../../../modules/multipart
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.11.1#sha256-8DukeHXIZ_IMO7Z6Nvbdkaj3dcusiWlTM5zjMz20m0c
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  Multipart: oci://ghcr.io/telorun/multipart@0.6.0#sha256-jh8fn0p-bMOdcTVWjBdvoElCFTtrR33OkK4fjr7cvFo
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
 variables:
   stateRoot:
     env: STREAMING_EXPORT_EXAMPLE_TEST_DIR

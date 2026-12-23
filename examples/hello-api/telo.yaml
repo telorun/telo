@@ -8,7 +8,7 @@ metadata:
     Shows how a request schema feeds a handler's inputs, and how the handler's
     result shapes the response body, with no code written.
 requires: { telo: ">=0.133.0" }
-imports: { Http: ../../modules/http-server }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac }
 targets:
   - !ref exampleServer
   - name: openDocs

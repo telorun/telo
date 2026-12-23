@@ -18,12 +18,12 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
+  Crud: oci://ghcr.io/telorun/crud@0.45.1#sha256-ijxAlPneNrm9A4WhTPuPQ3kfdLtgXO9GLiTJySxYcao
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.17.1#sha256-dvpyn3F4LUwV0iSivgMf2A-O0NqPWFTJ1y07Xe5CLks
+  Ui: oci://ghcr.io/telorun/ui@0.22.0#sha256-79Gor_1kXUe-MLjwvdVCPZaABY0FCbYMyt2oslz2AfE
+  UiReact: oci://ghcr.io/telorun/ui-react@0.26.0#sha256-gd8d2_ukN7_WHCPsLU0D5YAF_louwC6f4iSyVxVm-Bo
 targets:
   - !ref migrate
   - !ref server

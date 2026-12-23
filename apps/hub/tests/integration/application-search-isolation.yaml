@@ -29,19 +29,19 @@ metadata:
     DB_USER, DB_PASSWORD and DB_NAME, never a developer's database. Run only by
     the hub's own suite through that command.
 imports:
-  Run: ../../../../modules/run
-  Http: ../../../../modules/http-server
-  Sql: ../../../../modules/sql
-  Postgres: ../../../../modules/postgres
+  Run: oci://ghcr.io/telorun/run@0.37.0#sha256-qXLvq71jeT6hPf3gezbyTHzayzR7t3_fAhgOVo0IBzI
+  Http: oci://ghcr.io/telorun/http-server@0.51.0#sha256-6O0W6_99nM1B77NM0D6lEH-Ku4ou_I__HgAEnFVgcac
+  Sql: oci://ghcr.io/telorun/sql@0.35.1#sha256-7Q7ZLiqv75SHFC-PD-dwyZy-rTyGFIxvNUsEOQ7fq48
+  Postgres: oci://ghcr.io/telorun/postgres@0.17.1#sha256-4ciwNgEm0sHD6wSbSR1F55UkSgrO8Vtr0YV7hJL9S8U
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Shell: ../../../../modules/shell
-  Embedding: ../../../../modules/embedding
-  OpenAI: ../../../../modules/openai
-  HttpClient: ../../../../modules/http-client
-  VectorStore: ../../../../modules/vector-store
-  VectorStorePgvector: ../../../../modules/vector-store-pgvector
-  Timer: ../../../../modules/timer
-  Assert: ../../../../modules/assert
+  Shell: oci://ghcr.io/telorun/shell@0.15.0#sha256-Zf-iwIS18ECkrhNpUUyjnXMWLq4LxWm2KnExhNS1ojI
+  Embedding: oci://ghcr.io/telorun/embedding@0.13.0#sha256-UMnsg_ppEW586jbfBvoyafnXvxLBW09KnzhtwTohe8o
+  OpenAI: oci://ghcr.io/telorun/openai@0.29.0#sha256--KOBZcgXkIl7L-7ntfFC0fjdhGv7XCcKbwnVDMVx7xg
+  HttpClient: oci://ghcr.io/telorun/http-client@0.28.0#sha256-zS7hTOtG_xEGqWgLX4W-RjHUEgHYT1sV-ATSODsCRfQ
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.12.0#sha256-_uqYSStq94Rq7f1-To2dZkrXK0rXfwVE-AU-CEwYaWI
+  VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.24.1#sha256-I1H0Ce0_avlnnflsK1cX7ha7wFpynHiFJZw_F-v89eU
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  Assert: oci://ghcr.io/telorun/assert@0.26.0#sha256-LtdRwmYtdBeB_CJgESdbEficZMjMFmDbcxcIjefG5bU
   Schema:
     source: ../../hub-schema.yaml
     resources:
