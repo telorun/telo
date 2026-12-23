@@ -164,6 +164,41 @@ id = "GHSA-4x64-245j-54h4"
 effectiveUntil = 2027-03-10
 reason = "Fix only in a major: css-what 6.2.2 is pinned by css-select 5 (^6.1.0) under Docusaurus in the documentation site's build and under @vscode/vsce in extension packaging; the fix is css-what 8.1.0. Build-time only, over selectors Telo itself writes, and nothing it parses ships. Ends when those move to css-select 7 or later."
 
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 2.8.0 and 3.2.2 are held by htmlparser2 6 / 8 / 10, css-select 4 / 5 and cheerio; fixed in domutils 4.1.0; the only other copy is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 3.2.2 is held by htmlparser2 8 / 10, css-select 5 and cheerio; fixed in domutils 4.1.0, and the only other copy in that range is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 2.8.0 and 3.2.2 are held by htmlparser2 6 / 8 / 10, css-select 4 / 5 and cheerio; fixed in domutils 4.1.0; the only other copy is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 2.8.0 and 3.2.2 are held by htmlparser2 6 / 8 / 10, css-select 4 / 5 and cheerio; fixed in domutils 4.1.0; the only other copy is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 2.8.0 and 3.2.2 are held by htmlparser2 6 / 8 / 10, css-select 4 / 5 and cheerio; fixed in domutils 4.1.0; the only other copy is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached in what ships: domutils 2.8.0 and 3.2.2 are held by htmlparser2 6 / 8 / 10, css-select 4 / 5 and cheerio; fixed in domutils 4.1.0; the only other copy is at 4.1.2. Shipped only in the html module, under linkedom's htmlparser2 10, which calls domutils solely from parseFeed(); linkedom uses only its Parser. The rest is the documentation site's build and extension packaging (@vscode/vsce), over Telo's own files. Ends when linkedom, Docusaurus and @vscode/vsce move to domutils 4.1.0 or later."
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major: parse5 7.3.0 is held by cheerio (the documentation site's build, and @vscode/vsce in extension packaging) and jsdom 25 (tests, devDependencies); fixed in parse5 8.1.1, which the html module ships. Build- and test-time only, over Telo's own files, and nothing it parses ships. Ends when cheerio and jsdom move to parse5 8.1.1 or later."
+
 # --- Rust (Cargo.lock) ---
 
 [[IgnoredVulns]]
@@ -190,6 +225,11 @@ reason = "No fix exists in the line in use: zbus_names 4 is unmaintained and mer
 id = "RUSTSEC-2026-0372"
 effectiveUntil = 2027-02-17
 reason = "No fix exists in the line in use: zvariant_derive is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0717"
+effectiveUntil = 2027-03-20
+reason = "Fix only in a major, and vulnerable code not reached: tao 0.35.3 is pinned by telo-desktop-host beside wry 0.55; fixed in tao 0.37.2, a breaking release. The flaw is in the functions returning a raw X11 display handle, which on Linux neither the desktop host (it builds its web view from a GTK box) nor wry calls. Ends when the desktop host moves to tao 0.37.2 or later."
 
 [[IgnoredVulns]]
 id = "GHSA-p4f5-76q4-ffq7"

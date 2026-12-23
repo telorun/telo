@@ -1,0 +1,5 @@
+units:
+  modules/html: Security
+body: Html.MainContent bundles domutils 4.1.2 instead of 4.0.2, past the
+  denial-of-service advisories fixed in 4.1.0; the module never ran the affected
+  functions.
