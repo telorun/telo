@@ -14,6 +14,7 @@ export const RESULT_KEYS = [
   "links.inputs",
   "credential",
   "pageTypes",
+  "render",
 ] as const;
 
 /** The digest of `definition`'s result keys, over plain JSON: unpadded base64url SHA-256 of its canonical text. */

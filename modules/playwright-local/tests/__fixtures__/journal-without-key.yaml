@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: JournalWithoutKey, version: 1.0.0 }
+imports: { Pw: ../../, RecordStream: ../../../record-stream }
+targets: [{ name: open, invoke: { kind: Pw.OpenSession, host: !ref browser } }]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+journal: { kind: RecordStream.Journal, store: { kind: RecordStream.MemoryJournalStore }, retention: 1h }

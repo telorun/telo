@@ -721,7 +721,8 @@ jobs:
 
     # The tests the root suite deliberately cannot hold: each starts the
     # database it needs as a container of its own, through the runner's Docker
-    # engine at its default socket, and removes it when it ends. `test-suite.yaml`
+    # engine at its default socket, and removes it when it ends, or starts the
+    # Google Chrome the runner image comes with. `test-suite.yaml`
     # must pass on a clean checkout with nothing running, so a red module suite
     # means the code is wrong rather than that something was not up — which is
     # exactly what mixing these in would cost.

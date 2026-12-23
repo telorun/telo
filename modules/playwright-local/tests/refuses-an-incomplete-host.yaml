@@ -1,0 +1,25 @@
+# What a host is refused for before a browser is ever started.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalRefusesAnIncompleteHost, version: 1.0.0, description: A host that could not work is refused where it is declared. }
+imports: { Assert: ../../assert }
+targets: [!ref misdeclared, !ref noKey]
+---
+kind: Assert.Manifest
+metadata: { name: misdeclared }
+source: ./__fixtures__/misdeclared-hosts.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "for another `engine` write `{ path }`" }
+    - { code: SCHEMA_VIOLATION, message: "Host (PlaywrightLocal.Host)/addressAsOrigin" }
+    - { code: RESOURCE_RULE_VIOLATED, message: '`allowedOrigins` entry "https://shop.example/checkout" is not an origin' }
+    - { code: RESOURCE_RULE_VIOLATED, message: '`allowedOrigins` entry "https://shop.example:99999" is not an origin' }
+    - { code: SCHEMA_VIOLATION, message: "Host (PlaywrightLocal.Host)/unclosedAddress" }
+    - { code: RESOURCE_RULE_VIOLATED, message: '`allowedOrigins` entry "http://[:::]" is not an origin' }
+    - { code: SCHEMA_VIOLATION, message: "Host (PlaywrightLocal.Host)/noTime" }
+---
+kind: Assert.Manifest
+metadata: { name: noKey }
+source: ./__fixtures__/journal-without-key.yaml
+expect:
+  errors: []
+  runFails: 'Pw.Host "browser" sets `journal` but no encryption key is available; set TELO_HOST_SECRET_SEED'

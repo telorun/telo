@@ -1,0 +1,383 @@
+{
+  "description": "The wire of PlaywrightServer.Api, as calls of the browser host contract and what they are over HTTP. README.md says how a server and a client run it.",
+  "rows": [
+    {
+      "name": "an open",
+      "session": "pws_Row01xT2mZr7LbV1nCw8Yd",
+      "call": {"open": {"viewport": {"width": 1280, "height": 800}, "extraHeaders": {"X-Shop": "open"}, "replay": true}},
+      "request": {"method": "PUT", "path": "/sessions/27fcfb2ad16a47dc5035bb12477234a7327a41843f80b7351e2d2642bc0018a1", "headers": {"Playwright-Session-Id": "pws_Row01xT2mZr7LbV1nCw8Yd"}, "json": {"viewport": {"width": 1280, "height": 800}, "extraHeaders": {"X-Shop": "open"}, "replay": true}},
+      "response": {"status": 200, "json": {"session": "pws_Row01xT2mZr7LbV1nCw8Yd", "tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}},
+      "outcome": {"answer": {"tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}}
+    },
+    {
+      "name": "the same open repeated answers the same session",
+      "session": "pws_Row01xT2mZr7LbV1nCw8Yd",
+      "call": {"open": {"viewport": {"width": 1280, "height": 800}, "extraHeaders": {"X-Shop": "open"}, "replay": true}},
+      "request": {"method": "PUT", "path": "/sessions/27fcfb2ad16a47dc5035bb12477234a7327a41843f80b7351e2d2642bc0018a1", "headers": {"Playwright-Session-Id": "pws_Row01xT2mZr7LbV1nCw8Yd"}, "json": {"viewport": {"width": 1280, "height": 800}, "extraHeaders": {"X-Shop": "open"}, "replay": true}},
+      "response": {"status": 200, "json": {"session": "pws_Row01xT2mZr7LbV1nCw8Yd", "tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}},
+      "outcome": {"answer": {"tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}}
+    },
+    {
+      "name": "an open keeping the session out of the journal",
+      "session": "pws_Row02xT2mZr7LbV1nCw8Yd",
+      "call": {"open": {"replay": false}},
+      "request": {"method": "PUT", "path": "/sessions/26e53a5cd9b1c7fa8dd0a6ced03b2cc54009e3315ce84d9be605d189bf7d5316", "headers": {"Playwright-Session-Id": "pws_Row02xT2mZr7LbV1nCw8Yd"}, "json": {"replay": false}},
+      "response": {"status": 200, "json": {"session": "pws_Row02xT2mZr7LbV1nCw8Yd", "tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}},
+      "outcome": {"answer": {"tabs": [{"tab": "t1", "url": "about:blank", "title": "", "selected": true}]}}
+    },
+    {
+      "name": "a close",
+      "session": "pws_Row03xT2mZr7LbV1nCw8Yd",
+      "call": {"close": {}},
+      "request": {"method": "DELETE", "path": "/sessions/3b9a2eeae264a0ee6b9b4cd0e91501cd4760d8308d6611931009007dfb4b1fb1", "headers": {"Playwright-Session-Id": "pws_Row03xT2mZr7LbV1nCw8Yd"}},
+      "response": {"status": 204},
+      "outcome": {"answer": null}
+    },
+    {
+      "name": "a step",
+      "session": "pws_Row04xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "navigate", "inputs": {"url": "https://shop.acme.example/"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/e960f7e46be99ae6162e1153d94daf5a92602fde8aaa4b0899f7da68bdea37b3/navigate", "headers": {"Playwright-Session-Id": "pws_Row04xT2mZr7LbV1nCw8Yd"}, "json": {"url": "https://shop.acme.example/", "replay": true}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop"}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop"}}
+    },
+    {
+      "name": "a step kept out of the journal, on a tab, with a time of its own",
+      "session": "pws_Row05xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "press-key", "inputs": {"tab": "t2", "key": "Enter", "timeout": "0.0015s"}, "replay": false},
+      "request": {"method": "POST", "path": "/sessions/3c703f86526eb39969679b5d513d3de9422fce450ac2ddfffa7efc2eaaeb25dc/press-key", "headers": {"Playwright-Session-Id": "pws_Row05xT2mZr7LbV1nCw8Yd"}, "json": {"tab": "t2", "key": "Enter", "timeout": "0.0015s", "replay": false}},
+      "response": {"status": 200, "json": {"tab": "t2", "url": "https://shop.acme.example/", "title": "Acme shop"}},
+      "outcome": {"answer": {"tab": "t2", "url": "https://shop.acme.example/", "title": "Acme shop"}}
+    },
+    {
+      "name": "a null that means something",
+      "session": "pws_Row06xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "emulate-media", "inputs": {"colorScheme": "dark", "media": null}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/2fe5413e4f7bd2790127d4641ff009b653414aa21b15ef8ce8efb70754572b9b/emulate-media", "headers": {"Playwright-Session-Id": "pws_Row06xT2mZr7LbV1nCw8Yd"}, "json": {"colorScheme": "dark", "media": null, "replay": true}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop"}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop"}}
+    },
+    {
+      "name": "a script's value",
+      "session": "pws_Row07xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "evaluate", "inputs": {"function": "() => prices", "maxBytes": 10485760}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/e629320076f4ccc7844a7b567ff5a1ea7bea319484c2ad3142dbd14aa7ebba80/evaluate", "headers": {"Playwright-Session-Id": "pws_Row07xT2mZr7LbV1nCw8Yd"}, "json": {"function": "() => prices", "maxBytes": 10485760, "replay": true}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop", "value": {"eur": [12.5, null, "naïve"]}}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop", "value": {"eur": [12.5, null, "naïve"]}}}
+    },
+    {
+      "name": "a read",
+      "session": "pws_Row08xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "get-content", "inputs": {"maxBytes": 1048576}},
+      "request": {"method": "POST", "path": "/sessions/ebd7365882f1bf2e4eb4da626e25905fc48ba4880494565659cb899ccd577e2b/get-content", "headers": {"Playwright-Session-Id": "pws_Row08xT2mZr7LbV1nCw8Yd"}, "json": {"maxBytes": 1048576}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop", "html": "<title>Acme shop</title>", "response": {"url": "https://shop.acme.example/?from=ad", "status": 200, "headers": {"content-type": "text/html"}}}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Acme shop", "html": "<title>Acme shop</title>", "response": {"url": "https://shop.acme.example/?from=ad", "status": 200, "headers": {"content-type": "text/html"}}}}
+    },
+    {
+      "name": "a request's duration and bodies",
+      "session": "pws_Row09xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "get-network-request", "inputs": {"index": 1, "maxBytes": 10485760}},
+      "request": {"method": "POST", "path": "/sessions/661b5af22f0b3dc3a13153287931765ed174e864d3725cd32917e9fdaa1ec3b9/get-network-request", "headers": {"Playwright-Session-Id": "pws_Row09xT2mZr7LbV1nCw8Yd"}, "json": {"index": 1, "maxBytes": 10485760}},
+      "response": {"status": 200, "json": {"index": 1, "method": "POST", "url": "https://shop.acme.example/orders", "resourceType": "fetch", "status": 201, "failure": null, "duration": "0.012s", "requestHeaders": {"content-type": "application/octet-stream"}, "responseHeaders": {}, "requestBody": "AP_-", "responseBody": null}},
+      "outcome": {"answer": {"index": 1, "method": "POST", "url": "https://shop.acme.example/orders", "resourceType": "fetch", "status": 201, "failure": null, "duration": "0.012s", "requestHeaders": {"content-type": "application/octet-stream"}, "responseHeaders": {}, "requestBody": "AP_-", "responseBody": null}}
+    },
+    {
+      "name": "a screenshot",
+      "session": "pws_Row10xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "take-screenshot", "inputs": {"type": "png", "fullPage": true, "scale": "css", "omitBackground": false}},
+      "request": {"method": "POST", "path": "/sessions/ae59f50865bfd1dff66cb5737b8cd3fdb272b2b353897914327da934d96cf8b8/take-screenshot", "headers": {"Playwright-Session-Id": "pws_Row10xT2mZr7LbV1nCw8Yd"}, "json": {"type": "png", "fullPage": true, "scale": "css", "omitBackground": false}},
+      "response": {"status": 200, "mediaType": "image/png", "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk-M9QDwADhgGAWjR9awAAAABJRU5ErkJggg"},
+      "outcome": {"answer": {"content": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk-M9QDwADhgGAWjR9awAAAABJRU5ErkJggg", "mediaType": "image/png"}}
+    },
+    {
+      "name": "an upload",
+      "session": "pws_Row11xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "upload-files", "inputs": {"target": "input[type=file]", "files": [{"name": "invoice.txt", "mediaType": "text/plain", "content": "SW52b2ljZSAxMDQyCg"}, {"name": "naïve \"2\".bin", "mediaType": "application/octet-stream", "content": "AP8NCi0tYjE"}]}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/add2fee062abf4b076ef6d6b93113070d79d664800ddb78fd5a35428be315787/upload-files", "headers": {"Playwright-Session-Id": "pws_Row11xT2mZr7LbV1nCw8Yd"}, "multipart": {"arguments": {"target": "input[type=file]", "files": [{"name": "invoice.txt", "mediaType": "text/plain", "part": "file0"}, {"name": "naïve \"2\".bin", "mediaType": "application/octet-stream", "part": "file1"}], "replay": true}, "files": {"file0": "SW52b2ljZSAxMDQyCg", "file1": "AP8NCi0tYjE"}}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Upload"}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Upload"}}
+    },
+    {
+      "name": "an upload of no file",
+      "session": "pws_Row12xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "upload-files", "inputs": {"target": "input[type=file]", "files": []}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/d2981f3f88209de3a541af1602f2b7201fb231540ee771acdb67cee5ec219cc6/upload-files", "headers": {"Playwright-Session-Id": "pws_Row12xT2mZr7LbV1nCw8Yd"}, "json": {"target": "input[type=file]", "files": [], "replay": true}},
+      "response": {"status": 200, "json": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Upload"}},
+      "outcome": {"answer": {"tab": "t1", "url": "https://shop.acme.example/", "title": "Upload"}}
+    },
+    {
+      "name": "a step running code on a server that takes none",
+      "session": "pws_Row13xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "run-code", "inputs": {"code": "async (page) => page.title()", "maxBytes": 10485760}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/9ec70b008e2ebd4e73fe6aa60dc1b748927ffc903167d4482948e6c927724dea/run-code", "headers": {"Playwright-Session-Id": "pws_Row13xT2mZr7LbV1nCw8Yd"}, "json": {"code": "async (page) => page.title()", "maxBytes": 10485760, "replay": true}},
+      "response": {"status": 403, "problem": {"status": 403, "code": "ERR_PLAYWRIGHT_RUN_CODE_DISABLED", "title": "Code execution is not enabled on this server."}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_RUN_CODE_DISABLED", "message": "Code execution is not enabled on this server."}}
+    },
+    {
+      "name": "an address the host does not allow",
+      "session": "pws_Row14xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "navigate", "inputs": {"url": "http://169.254.169.254/latest/meta-data/"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/908105c94954b02c293c31581688686d24770ce27634bad255a1e4f63fecc1e2/navigate", "headers": {"Playwright-Session-Id": "pws_Row14xT2mZr7LbV1nCw8Yd"}, "json": {"url": "http://169.254.169.254/latest/meta-data/", "replay": true}},
+      "response": {"status": 403, "problem": {"status": 403, "code": "ERR_PLAYWRIGHT_ORIGIN_REFUSED", "title": "http://169.254.169.254 is not an allowed origin.", "data": {"origin": "http://169.254.169.254"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_ORIGIN_REFUSED", "message": "http://169.254.169.254 is not an allowed origin.", "data": {"origin": "http://169.254.169.254"}}}
+    },
+    {
+      "name": "a session nobody holds",
+      "session": "pws_Row15xT2mZr7LbV1nCw8Yd",
+      "call": {"close": {}},
+      "request": {"method": "DELETE", "path": "/sessions/12b867934e985a9d68bc4a89f24734d7618573d276e1232213acb77f83ef7e48", "headers": {"Playwright-Session-Id": "pws_Row15xT2mZr7LbV1nCw8Yd"}},
+      "response": {"status": 404, "problem": {"status": 404, "code": "ERR_PLAYWRIGHT_SESSION_NOT_FOUND", "title": "No browser session has this id: it was never opened here, or it has ended.", "data": {"session": "pws_Row15xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_NOT_FOUND", "message": "No browser session has this id: it was never opened here, or it has ended.", "data": {"session": "pws_Row15xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "an open with other options than the session's",
+      "session": "pws_Row16xT2mZr7LbV1nCw8Yd",
+      "call": {"open": {"viewport": {"width": 800, "height": 600}, "replay": true}},
+      "request": {"method": "PUT", "path": "/sessions/b45a1bf73e050d7c765915f153d036c2ea173e43a348a855fdfb92238a1688f1", "headers": {"Playwright-Session-Id": "pws_Row16xT2mZr7LbV1nCw8Yd"}, "json": {"viewport": {"width": 800, "height": 600}, "replay": true}},
+      "response": {"status": 409, "problem": {"status": 409, "code": "ERR_PLAYWRIGHT_SESSION_CONFLICT", "title": "The session exists with other options.", "data": {"session": "pws_Row16xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_CONFLICT", "message": "The session exists with other options.", "data": {"session": "pws_Row16xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a replay that diverged",
+      "session": "pws_Row17xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/7cf4be07ad17da768b605ccf8c06b58e51b5432cbfcf999fc2303078699d3ad9/hover", "headers": {"Playwright-Session-Id": "pws_Row17xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 409, "problem": {"status": 409, "code": "ERR_PLAYWRIGHT_SESSION_DIVERGED", "title": "Replaying the session diverged at step 2. Close it and open a new one.", "data": {"session": "pws_Row17xT2mZr7LbV1nCw8Yd", "step": 2, "operation": "click", "cause": "No element matches a[href='/checkout']"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_DIVERGED", "message": "Replaying the session diverged at step 2. Close it and open a new one.", "data": {"session": "pws_Row17xT2mZr7LbV1nCw8Yd", "step": 2, "operation": "click", "cause": "No element matches a[href='/checkout']"}}}
+    },
+    {
+      "name": "a reference from before a replay",
+      "session": "pws_Row18xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "e14"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/3a5b64c0b1a051a2b0a3fdd0754fd761b2e4e026e54de9e263e357accfa0abb1/hover", "headers": {"Playwright-Session-Id": "pws_Row18xT2mZr7LbV1nCw8Yd"}, "json": {"target": "e14", "replay": true}},
+      "response": {"status": 409, "problem": {"status": 409, "code": "ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE", "title": "The snapshot reference predates a replay; take a new snapshot.", "data": {"session": "pws_Row18xT2mZr7LbV1nCw8Yd", "target": "e14"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE", "message": "The snapshot reference predates a replay; take a new snapshot.", "data": {"session": "pws_Row18xT2mZr7LbV1nCw8Yd", "target": "e14"}}}
+    },
+    {
+      "name": "a session whose browser is gone",
+      "session": "pws_Row19xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/50b13ff09ec7a5e45590e4526e2a53e488c71750a21feb2ab64d243b7d3adec5/hover", "headers": {"Playwright-Session-Id": "pws_Row19xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 410, "problem": {"status": 410, "code": "ERR_PLAYWRIGHT_SESSION_LOST", "title": "The browser session is lost and cannot be replayed: its browser ended. Close it and open a new one.", "data": {"session": "pws_Row19xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_LOST", "message": "The browser session is lost and cannot be replayed: its browser ended. Close it and open a new one.", "data": {"session": "pws_Row19xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a session another replica holds",
+      "session": "pws_Row20xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/2d9e6247cb5bb0f6cc20cad132a28eafd61c2421a832f1cde2ad7ebef4002bf0/hover", "headers": {"Playwright-Session-Id": "pws_Row20xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 421, "problem": {"status": 421, "code": "ERR_PLAYWRIGHT_SESSION_MISDIRECTED", "title": "The session's holder was heard from less than the journal's writerTimeout (30s) ago.", "data": {"session": "pws_Row20xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_MISDIRECTED", "message": "The session's holder was heard from less than the journal's writerTimeout (30s) ago.", "data": {"session": "pws_Row20xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a session holding all the steps it may",
+      "session": "pws_Row21xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/d7b569eb4c122249c886922dd9b45c88b7fe06a3cc3477525ef56fbf31de7af6/hover", "headers": {"Playwright-Session-Id": "pws_Row21xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 422, "problem": {"status": 422, "code": "ERR_PLAYWRIGHT_SESSION_LIMIT", "title": "The session reached maxSteps; open a new one.", "data": {"session": "pws_Row21xT2mZr7LbV1nCw8Yd", "limit": "maxSteps"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_LIMIT", "message": "The session reached maxSteps; open a new one.", "data": {"session": "pws_Row21xT2mZr7LbV1nCw8Yd", "limit": "maxSteps"}}}
+    },
+    {
+      "name": "a step the browser could not do",
+      "session": "pws_Row22xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/1c769f0e7c726131fc48e9ffbc0cfecf4d8abde7402042e4089375b3e3580d58/hover", "headers": {"Playwright-Session-Id": "pws_Row22xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 422, "problem": {"status": 422, "code": "ERR_PLAYWRIGHT_OPERATION_FAILED", "title": "The browser could not hover (targetNotFound): No element matches.", "data": {"session": "pws_Row22xT2mZr7LbV1nCw8Yd", "tab": null, "operation": "hover", "reason": "targetNotFound", "cause": "No element matches."}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OPERATION_FAILED", "message": "The browser could not hover (targetNotFound): No element matches.", "data": {"session": "pws_Row22xT2mZr7LbV1nCw8Yd", "tab": null, "operation": "hover", "reason": "targetNotFound", "cause": "No element matches."}}}
+    },
+    {
+      "name": "an answer larger than asked for",
+      "session": "pws_Row23xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "get-content", "inputs": {"maxBytes": 16}},
+      "request": {"method": "POST", "path": "/sessions/4b20157fd74bf35ce9536f1d28c7f349069d6724851debd4c1db7c63569342a1/get-content", "headers": {"Playwright-Session-Id": "pws_Row23xT2mZr7LbV1nCw8Yd"}, "json": {"maxBytes": 16}},
+      "response": {"status": 422, "problem": {"status": 422, "code": "ERR_PLAYWRIGHT_CONTENT_TOO_LARGE", "title": "The answer of get-content is larger than 16 bytes; raise maxBytes.", "data": {"session": "pws_Row23xT2mZr7LbV1nCw8Yd", "operation": "get-content", "maxBytes": 16}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_CONTENT_TOO_LARGE", "message": "The answer of get-content is larger than 16 bytes; raise maxBytes.", "data": {"session": "pws_Row23xT2mZr7LbV1nCw8Yd", "operation": "get-content", "maxBytes": 16}}}
+    },
+    {
+      "name": "a host whose own server refused the request",
+      "session": "pws_Row24xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/b92001a4a95382d0d16935294ab3f45507bc7c713604bcd0fb8c8774fe40f011/hover", "headers": {"Playwright-Session-Id": "pws_Row24xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 502, "problem": {"status": 502, "code": "ERR_PLAYWRIGHT_HOST_REFUSED", "title": "The browser host's server refused the request (HTTP 401).", "data": {"session": "pws_Row24xT2mZr7LbV1nCw8Yd", "status": 401}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_REFUSED", "message": "The browser host's server refused the request (HTTP 401).", "data": {"session": "pws_Row24xT2mZr7LbV1nCw8Yd", "status": 401}}}
+    },
+    {
+      "name": "a host holding all the sessions it may",
+      "session": "pws_Row25xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/41377b39e24309075bde98317640dd9e155587cd25abff92d0c6d3ab71ee12e1/hover", "headers": {"Playwright-Session-Id": "pws_Row25xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 503, "problem": {"status": 503, "code": "ERR_PLAYWRIGHT_HOST_OVERLOADED", "title": "The host already holds 16 browser sessions. Nothing ran; retry.", "data": {"maxSessions": 16}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_OVERLOADED", "message": "The host already holds 16 browser sessions. Nothing ran; retry.", "data": {"maxSessions": 16}}}
+    },
+    {
+      "name": "a session with a full queue",
+      "session": "pws_Row26xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/7633a9e58ac1f66eba590587ce66fda10286986fa7e04bbdd0c24cd04273295d/hover", "headers": {"Playwright-Session-Id": "pws_Row26xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 503, "problem": {"status": 503, "code": "ERR_PLAYWRIGHT_SESSION_OVERLOADED", "title": "The session already has 8 calls waiting. Nothing ran; retry.", "data": {"session": "pws_Row26xT2mZr7LbV1nCw8Yd", "maxQueued": 8}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_SESSION_OVERLOADED", "message": "The session already has 8 calls waiting. Nothing ran; retry.", "data": {"session": "pws_Row26xT2mZr7LbV1nCw8Yd", "maxQueued": 8}}}
+    },
+    {
+      "name": "a browser that does not start",
+      "session": "pws_Row27xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/4ac10dcdf767abedc03a30becd546525d148b0bbd5519774f69e8eca57b0651a/hover", "headers": {"Playwright-Session-Id": "pws_Row27xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 503, "problem": {"status": 503, "code": "ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE", "title": "The browser host is stopping."}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE", "message": "The browser host is stopping."}}
+    },
+    {
+      "name": "a journal out of reach",
+      "session": "pws_Row28xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/1b9d9bb948d502735c297735380858aff591b784f71894e5eb56249aa4b2a513/hover", "headers": {"Playwright-Session-Id": "pws_Row28xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 503, "problem": {"status": 503, "code": "ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE", "title": "The session's journal could not be reached. Nothing ran; retry.", "data": {"session": "pws_Row28xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE", "message": "The session's journal could not be reached. Nothing ran; retry.", "data": {"session": "pws_Row28xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a host out of reach of its server",
+      "session": "pws_Row29xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/e7136b54d65336e18f96f1767310584452f9a86a4beb556725c78db3eedfd8be/hover", "headers": {"Playwright-Session-Id": "pws_Row29xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 503, "problem": {"status": 503, "code": "ERR_PLAYWRIGHT_HOST_UNREACHABLE", "title": "No connection to the browser host was made: name-resolution.", "data": {"session": "pws_Row29xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_UNREACHABLE", "message": "No connection to the browser host was made: name-resolution.", "data": {"session": "pws_Row29xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a call whose outcome the server does not know",
+      "session": "pws_Row30xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "a[href='/catalog']"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/e1085ace914633b706c032f9304953831a15ad8e43b55cbe4f6030416e279dfa/hover", "headers": {"Playwright-Session-Id": "pws_Row30xT2mZr7LbV1nCw8Yd"}, "json": {"target": "a[href='/catalog']", "replay": true}},
+      "response": {"status": 504, "problem": {"status": 504, "code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "title": "Whether the browser ran the call is unknown: its connection was reset.", "data": {"session": "pws_Row30xT2mZr7LbV1nCw8Yd"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "message": "Whether the browser ran the call is unknown: its connection was reset.", "data": {"session": "pws_Row30xT2mZr7LbV1nCw8Yd"}}}
+    },
+    {
+      "name": "a step whose response is lost is sent once",
+      "session": "pws_Row31xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "hover", "inputs": {"target": "#buy"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/4b1e7e699a996c1ba16c289cc43b2095052c2e9ec8a888fe4fc3ab529f678ebb/hover", "headers": {"Playwright-Session-Id": "pws_Row31xT2mZr7LbV1nCw8Yd"}, "json": {"target": "#buy", "replay": true}},
+      "response": null,
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {"session": "pws_Row31xT2mZr7LbV1nCw8Yd"}}}
+    }
+  ],
+  "refusals": [
+    {
+      "name": "a request naming no session",
+      "request": {"method": "PUT", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c", "json": {}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/session", "keyword": "required", "params": {"missingProperty": "session"}}]}}
+    },
+    {
+      "name": "a session id of another shape",
+      "request": {"method": "PUT", "path": "/sessions/8d9001d32c6a703d95921a77115050f33dd823d3f1730bd35215dcbecad6dc20", "headers": {"Playwright-Session-Id": "shop"}, "json": {}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/session", "keyword": "pattern", "params": {"pattern": "^pws_[0-9A-Za-z]{22}$"}}]}}
+    },
+    {
+      "name": "a session other than the one the path is of",
+      "request": {"method": "DELETE", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c", "headers": {"Playwright-Session-Id": "pws_Row03xT2mZr7LbV1nCw8Yd"}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/session", "keyword": "invalid", "params": {}}]}}
+    },
+    {
+      "name": "an open with a member that is none",
+      "request": {"method": "PUT", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {"proxy": "http://proxy.acme.example"}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/proxy", "keyword": "additionalProperties", "params": {"additionalProperty": "proxy"}}]}}
+    },
+    {
+      "name": "arguments that are no object",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/click", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": ["#buy"]},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "", "keyword": "type", "params": {"type": "object"}}]}}
+    },
+    {
+      "name": "an argument left out",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/click", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/target", "keyword": "required", "params": {"missingProperty": "target"}}]}}
+    },
+    {
+      "name": "the session named a second time",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/click", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {"session": "pws_4kQ9xT2mZr7LbV1nCw8YdE", "target": "#buy"}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/session", "keyword": "additionalProperties", "params": {"additionalProperty": "session"}}]}}
+    },
+    {
+      "name": "`replay` for a read",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/get-content", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {"replay": false}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/replay", "keyword": "additionalProperties", "params": {"additionalProperty": "replay"}}]}}
+    },
+    {
+      "name": "a timeout that is no duration",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/click", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {"target": "#buy", "timeout": "soon"}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/timeout", "keyword": "format", "params": {"format": "Telo.Duration"}}]}}
+    },
+    {
+      "name": "a file with its content in the JSON",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/upload-files", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "json": {"files": [{"name": "a.txt", "mediaType": "text/plain", "content": "SW52"}]}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/files/0/part", "keyword": "required", "params": {"missingProperty": "part"}}]}}
+    },
+    {
+      "name": "a file naming no part of the body",
+      "request": {"method": "POST", "path": "/sessions/9b5c85cca8b085d92d763ec9ffc6ce14d437fce429e6239fbaa69bfdb938436c/upload-files", "headers": {"Playwright-Session-Id": "pws_4kQ9xT2mZr7LbV1nCw8YdE"}, "multipart": {"arguments": {"files": [{"name": "a.txt", "mediaType": "text/plain", "part": "file1"}]}, "files": {"file0": "SW52"}}},
+      "response": {"status": 400, "code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/files/0/part", "keyword": "required", "params": {"missingProperty": "part"}}]}}
+    }
+  ],
+  "foreign": [
+    {
+      "name": "an argument the server refuses",
+      "response": {"status": 400, "problem": {"status": 400, "code": "ERR_INPUT_INVALID", "title": "The request is not what the operation takes: /target (required).", "data": {"issues": [{"pointer": "/target", "keyword": "required", "params": {"missingProperty": "target"}}]}}},
+      "outcome": {"failure": {"code": "ERR_INPUT_INVALID", "data": {"issues": [{"pointer": "/target", "keyword": "required", "params": {"missingProperty": "target"}}]}}}
+    },
+    {
+      "name": "a request the server turns away",
+      "response": {"status": 401, "problem": {"status": 401, "code": "ERR_HTTP_UNAUTHENTICATED", "title": "Unauthorized"}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_REFUSED", "data": {"status": 401}}}
+    },
+    {
+      "name": "an address with no such mount",
+      "response": {"status": 404, "problem": {"status": 404, "title": "Not Found"}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_REFUSED", "data": {"status": 404}}}
+    },
+    {
+      "name": "a body over the server's limit",
+      "response": {"status": 413, "problem": {"status": 413, "code": "ERR_REQUEST_BODY_TOO_LARGE", "title": "Content Too Large"}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_REFUSED", "data": {"status": 413}}}
+    },
+    {
+      "name": "a redirect, which is not followed",
+      "response": {"status": 302, "location": "/sign-in"},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_HOST_REFUSED", "data": {"status": 302}}}
+    },
+    {
+      "name": "a failure of the server itself",
+      "response": {"status": 500, "problem": {"status": 500, "title": "Internal Server Error"}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {}}}
+    },
+    {
+      "name": "a failure of a gateway",
+      "response": {"status": 502, "mediaType": "text/html", "bytes": "PGgxPkJhZCBnYXRld2F5PC9oMT4"},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {}}}
+    },
+    {
+      "name": "a success that is no answer",
+      "response": {"status": 200, "mediaType": "text/html", "bytes": "PGgxPlNpZ24gaW48L2gxPg"},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {}}}
+    },
+    {
+      "name": "a success that is no picture",
+      "call": { "perform": "take-screenshot", "inputs": {} },
+      "response": { "status": 200, "mediaType": "text/html", "bytes": "PGgxPlNpZ24gaW48L2gxPg" },
+      "outcome": { "failure": { "code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {} } }
+    },
+    {
+      "name": "a success that is another program's JSON",
+      "response": { "status": 200, "json": { "message": "ok" } },
+      "outcome": { "failure": { "code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {} } }
+    },
+    {
+      "name": "an open answered by a page",
+      "call": { "open": {} },
+      "response": { "status": 200, "mediaType": "text/html", "bytes": "PGgxPlNpZ24gaW48L2gxPg" },
+      "outcome": { "failure": { "code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {} } }
+    },
+    {
+      "name": "a close answered by a page",
+      "call": { "close": {} },
+      "response": { "status": 200, "mediaType": "text/html", "bytes": "PGgxPlNpZ24gaW48L2gxPg" },
+      "outcome": { "failure": { "code": "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", "data": {} } }
+    }
+  ]
+}

@@ -62,7 +62,7 @@ A run's failing pages are grouped by code and subject:
 | --- | --- |
 | `ERR_CRAWL_EXTRACTION_FAILED` | `pageType`, `field` |
 | `ERR_CRAWL_HANDLER_FAILED` | `pageType`, `handler`, `causeCode` (the handler's error code) |
-| `ERR_CRAWL_LINK_FILTER_FAILED` | `causeCode` |
+| `ERR_CRAWL_LINK_FILTER_FAILED`, `ERR_CRAWL_RENDER_FAILED` | `causeCode` |
 | `ERR_CRAWL_PAGE_STATUS_REFUSED` | `status` |
 | `ERR_CRAWL_FETCH_FAILED`, `ERR_CRAWL_ROBOTS_UNREACHABLE` | `reason`, and `status` — the proxy's refusal — when `reason` is `proxy` |
 | `ERR_CRAWL_RUN_ABANDONED` | `reason` |
@@ -89,6 +89,7 @@ A handler or link filter that fails with a display message of its own has it as 
 | `ERR_CRAWL_PAGE_STATUS_REFUSED` | another status outside `statuses` | add it to `statuses`, or exclude the URL |
 | `ERR_CRAWL_FETCH_FAILED` | the request failed (`reason`: `name-resolution`, `connection-refused`, `connection-reset`, `host-unreachable`, `connect-timeout`, `tls`, `timeout`, `proxy`, `other`) | check the host name or certificate, or raise `fetch.timeout` |
 | `ERR_CRAWL_FETCH_FAILED`, `ERR_CRAWL_ROBOTS_UNREACHABLE` with `reason: proxy` | the client's proxy did not answer or refused | 407: check the client's `proxy.username` and `proxy.password`; 403: ask the proxy's administrator, or add the host to `proxy.noProxy`; another status: retry later; no answer: check `proxy.url` and `proxy.tls`; or choose another `client` for the site |
+| `ERR_CRAWL_RENDER_FAILED` | the site's [renderer](crawler.md#render) failed or did not answer in time, and its client got neither a file nor a redirect (`causeCode`) | act on the renderer's message in the error log; the next run retries, or call `Crawl.StartRun` |
 | `ERR_CRAWL_PAGE_TOO_LARGE` | the body is larger than `maxBodyBytes` | raise `maxBodyBytes`, or add the URL to `scope.exclude` |
 | `ERR_CRAWL_EXTRACTION_FAILED` | a required field matched nothing, or nothing of its type | fix the field's selector (check it with `Crawl.Preview`), or make it `nullable` |
 | `ERR_CRAWL_HANDLER_FAILED` | the handler failed and its retries ran out; or the attempt ran past the crawler's `timeout`, its worker stopped or the site store was unavailable (`data.unfinished` is 1, `causeCode` is `ERR_QUEUE_TIMEOUT`, `ERR_QUEUE_LEASE_EXPIRED` or `ERR_CRAWL_STORE_UNAVAILABLE`, `pageType` and `handler` empty) | act on the handler's own message or code; for an unfinished attempt raise the crawler's `timeout` or check the workers and the store; the next run retries, or call `Crawl.StartRun` |

@@ -47,6 +47,12 @@ targets:
   - !ref Suite.claimSameWriterEnded
   - !ref Suite.claimGoesStale
   - !ref Suite.claimResumeStale
+  - !ref Suite.cancelIdleWriter
+  - !ref Suite.cancelOutcomes
+  - !ref Suite.takeover
+  - !ref Suite.removalAtVersion
+  - !ref Suite.resync
+  - !ref Suite.silence
 ---
 kind: Postgres.Connection
 metadata: { name: db }

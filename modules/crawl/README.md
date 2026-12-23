@@ -17,6 +17,7 @@ Crawl websites on a schedule and hand every page to your own processing step. A 
 - **Managed from another application** — a `Crawl.RemoteCrawler` saves, activates, starts and reads sites over the shared store, holding none of the crawler's handlers, credentials or keys.
 - **A switch per site** — disabling a site stops its run at once, from any application sharing the store, and it stays off across deploys.
 - **Links judged once** — a site's `links.filter` (a model, for instance) judges only the links the cheaper rules keep, each link's answer is remembered in the crawler's state so a revisited page costs no call, and `links.maxFilterCalls` bounds a run's calls exactly across replicas.
+- **Script-built pages** — `render` names the URLs a renderer (a browser, or any operation of the contract) loads instead of the client, so a single-page application reaches the handler with its content; everything else stays a plain request, as does a download a renderer cannot load.
 - **A route per site** — each site is fetched through the `Http.Client` it picks, with that client's proxy, TLS and headers, and its own credential in place of the client's; a failing proxy is recorded per site and client with what to change.
 - **An inventory of linked files** — a response that is not HTML is identified from its first 4 KiB, its real type proven from its bytes, and kept per site with its size, name, the link that led to it and when it was seen, changed or went away; `Crawl.ListFiles` lists them by type.
 - **Bounded** — `maxDepth`, `maxPages` (exact across replicas), `maxBodyBytes` and `maxLinksPerPage`; a file is never read past its first 4 KiB.
@@ -26,7 +27,7 @@ Crawl websites on a schedule and hand every page to your own processing step. A 
 | Name | What it is |
 | --- | --- |
 | `Crawl.Crawler` | The wiring every site of a crawler shares: frontier, state, site store, user agent, fetch settings, `timeout`, `retry` and the politeness floor. Never started or invoked. |
-| `Crawl.Site` | One website: `seeds`, `scope`, `maxDepth`, `maxPages`, `politeness`, `links` (`selector`, `follow`, `filter`, `inputs`, `maxFilterCalls`), `credential`, `client`, `schedule.every` and `pageTypes` (`match`, `extract`, `handler`). |
+| `Crawl.Site` | One website: `seeds`, `scope`, `maxDepth`, `maxPages`, `politeness`, `links` (`selector`, `follow`, `filter`, `inputs`, `maxFilterCalls`), `credential`, `client`, `render` (`renderer`, `urls`), `schedule.every` and `pageTypes` (`match`, `extract`, `handler`). |
 | `Crawl.Worker` | Runs a crawler's sites in the background: starts due runs, works the frontier, records finished runs. |
 | `Crawl.CrawlSite` | Crawls one site (`inputs: { name }`) in the calling process and returns its `Crawl.RunCounts`. |
 | `Crawl.StartRun` | Starts a site's run now (`{ name }` → `{ run }`) for the workers to work. |
@@ -42,12 +43,12 @@ Crawl websites on a schedule and hand every page to your own processing step. A 
 | `Crawl.GetSite` | One site with a revision's definition, its current and last run, `review` and `issues` (`{ name, revision? }`). |
 | `Crawl.ListSites` | The sites by name (`{ names?, cursor?, limit? }` → `{ sites, total, next? }`). |
 | `Crawl.ListRevisions` | A site's revisions, newest first (`{ name, revisions?, cursor?, limit? }` → `{ revisions, total, next? }`), or only the numbers asked for. |
-| `Crawl.GetCatalog` | The handler, link filter, credential, client and proposer keys the running crawler offers saved sites. |
+| `Crawl.GetCatalog` | The handler, link filter, credential, client, renderer and proposer keys the running crawler offers saved sites. |
 | `Crawl.Preview` | Tries a definition on real pages, writing nothing (`{ site, samples?, urls?, maxMarkupLength? }` → `{ findings, handlers, samples }`). |
 | `Crawl.StartPreview`, `Crawl.GetPreview`, `Crawl.ListPreviews` | A preview queued for the workers (`→ { preview }`), read by id, listed per site. |
 | `Crawl.ProposeSite` | Has a proposer set a site up, verified, and saves it as a draft (`{ actor, proposer, site, instructions, handlers, samples?, maxMarkupLength?, repairs? }` → `{ name, revision, review, verification }`). |
 | `Crawl.StartProposal`, `Crawl.GetProposal`, `Crawl.ListProposals` | A proposal queued for the workers (`→ { proposal }`), one per site at a time, read by id, listed. |
-| `Crawl.SiteDefinition` | A site as saved at run time, naming the crawler's handlers, filters, credentials and clients by key; built from `Crawl.Seeds`, `Scope`, `Politeness`, `Schedule`, `Review`, `PageTypeDefinition`, `PageTypeMatch`, `ExtractionDefinition`, `LinkRulesDefinition` (its `links`), `LinkFilterInputs`. |
+| `Crawl.SiteDefinition` | A site as saved at run time, naming the crawler's handlers, filters, credentials, clients and renderers by key; built from `Crawl.Seeds`, `Scope`, `Politeness`, `Schedule`, `Review`, `PageTypeDefinition`, `PageTypeMatch`, `ExtractionDefinition`, `LinkRulesDefinition` (its `links`), `LinkFilterInputs`. |
 | `Crawl.SiteSummary`, `Crawl.Revision`, `Crawl.Issue`, `Crawl.HandlerRecords`, `Crawl.ReviewReasons`, `Crawl.PreviewSample`, `Crawl.PreviewRequest`, `Crawl.ProposalRequest`, `Crawl.RequestFailure` | What the site operations answer, and what a proposer exchanges. |
 | `Crawl.PreviewInput`, `Crawl.PreviewResult` | What a preview takes and what it found. |
 | `Crawl.ProposalInput`, `Crawl.ProposalSite` | What a proposal is asked, and the part of the site its caller fixes (`site`). |

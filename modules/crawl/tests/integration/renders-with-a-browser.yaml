@@ -1,0 +1,233 @@
+# Crawl renders pages with a real browser, here and on a browser server: what a script
+# builds reaches the handler and its links are followed, a page answering 404, 429 or 503
+# is reported as a fetched one is, a download is recorded as a file, a redirect's target
+# is crawled, a script's address change is no redirect, and the server's journal records
+# no rendered page.
+kind: Telo.Application
+metadata: { name: CrawlRendersWithABrowser, version: 1.0.0, description: Pages built by scripts are crawled through a local and a remote browser. }
+imports:
+  Crawl: ../../
+  Stack:
+    source: ../__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Pw: { source: ../../../playwright-local, needs: { encryptionKey: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY } } }
+  PwRemote: ../../../playwright-client
+  PwServer: ../../../playwright-server
+  RecordStream: ../../../record-stream
+  RecordStreamSql: ../../../record-stream-sql
+  SQLite: ../../../sqlite
+  Sql: ../../../sql
+  Html: ../../../html
+  Http: ../../../http-server
+  HttpClient: ../../../http-client
+  Assert: ../../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+  heading: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref pages]
+---
+kind: RecordStream.Journal
+metadata: { name: sessions }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db }
+retention: 1h
+---
+# The browser this application runs, and the one its server holds with a journal.
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Pw.Host
+metadata: { name: farm }
+engine: chromium
+executable: chrome
+journal: !ref sessions
+---
+kind: PwRemote.Host
+metadata: { name: remote }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/browsers" }
+---
+kind: Telo.Sequence
+metadata: { name: keep }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [record, page]
+    properties:
+      record: { type: object, required: [heading], properties: { heading: { type: string } } }
+      page: { $ref: "telo:Crawl/Page" }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO pages (path, heading) VALUES (${{ inputs.page.url.path }}, ${{ inputs.record.heading }})" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+politeness: { delay: 0s }
+timeout: 2m
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: local }
+crawler: !ref crawler
+name: local
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/site/app/"] }
+render:
+  renderer: { kind: Pw.RenderPage, host: !ref browser }
+pageTypes:
+  - name: page
+    extract: { kind: Html.Extraction, fields: { heading: { selector: h1, type: text } } }
+    handler: !ref keep
+---
+kind: Crawl.Site
+metadata: { name: distant }
+crawler: !ref crawler
+name: distant
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/site/remote/one"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/site/remote/two"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/site/remote/three"
+render:
+  renderer: { kind: PwRemote.RenderPage, host: !ref remote }
+pageTypes:
+  - name: page
+    extract: { kind: Html.Extraction, fields: { heading: { selector: h1, type: text } } }
+    handler: !ref keep
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  # Every page is an empty shell whose script writes its heading and links.
+  - kind: Http.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /app/, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !literal >-
+                  <!doctype html><link rel="icon" href="data:,"><div id="app"></div><script>document.getElementById('app').innerHTML =
+                  '<h1>Built by script</h1>' + ['second', 'gone', 'busy', 'down', 'moved', 'routed', 'report.pdf'].map((path) => '<a href="' + path + '">' + path + '</a>').join(' ')</script>
+      - request: { path: /app/second, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !literal >-
+                  <!doctype html><link rel="icon" href="data:,"><h1></h1><script>document.querySelector('h1').textContent = 'Second'</script>
+      - request: { path: /app/moved, method: GET }
+        returns: [{ status: 302, headers: { Location: /site/app/landed } }]
+      - request: { path: /app/landed, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><h1>Landed</h1>" } } }]
+      # The script renames the address, so its relative link resolves beneath the new one.
+      - request: { path: /app/routed, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !literal >-
+                  <!doctype html><link rel="icon" href="data:,"><h1>Routed</h1><a href="after">After</a>
+                  <script>history.pushState(null, '', '/site/app/view/routed')</script>
+      - request: { path: /app/view/after, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><h1>After</h1>" } } }]
+      - request: { path: /app/report.pdf, method: GET }
+        returns:
+          - status: 200
+            headers: { Content-Disposition: attachment }
+            content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+      - request: { path: /app/gone, method: GET }
+        returns: [{ status: 404, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><h1>Gone</h1>" } } }]
+      - request: { path: /app/busy, method: GET }
+        returns: [{ status: 429, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><h1>Busy</h1>" } } }]
+      - request: { path: /app/down, method: GET }
+        returns: [{ status: 503, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><h1>Down</h1>" } } }]
+      - request:
+          path: /remote/{name}
+          method: GET
+          schema: { params: { type: object, required: [name], properties: { name: { type: string } } } }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !literal >-
+                  <!doctype html><link rel="icon" href="data:,"><h1></h1><script>document.querySelector('h1').textContent = 'Remote ' + location.pathname.split('/').pop()</script>
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /site, mount: !ref site }
+      - { path: /browsers, mount: { kind: PwServer.Api, host: !ref farm } }
+targets: [!ref server]
+steps:
+  - { name: rendered, invoke: !ref crawl, inputs: { name: local } }
+  - name: run
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: local, run: !cel "steps.rendered.result.run" }
+  - name: files
+    invoke: { kind: Crawl.ListFiles, crawler: !ref crawler }
+    inputs: { name: local }
+  - { name: remotely, invoke: !ref crawl, inputs: { name: distant } }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path, heading FROM pages ORDER BY path" }
+  - name: recorded
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT COUNT(*) AS recorded FROM record_stream_journal_keys" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        handled: !cel "steps.handled.result.rows.map(r, r.path + ' ' + r.heading)"
+        failures: !cel "sort(steps.run.result.failures.map(f, f.code + ' ' + f.examples[0].url.split('/app/')[1]))"
+        files: !cel "steps.files.result.files.map(f, f.mediaType + ' ' + f.url.split('/app/')[1])"
+        redirected: !cel "steps.rendered.result.redirected"
+        remotely: !cel "steps.remotely.result.handled"
+        journalKeys: !cel "int(steps.recorded.result.rows[0].recorded)"
+      expected:
+        handled: [/site/app/ Built by script, /site/app/landed Landed, /site/app/routed Routed, /site/app/second Second, /site/app/view/after After, /site/remote/one Remote one, /site/remote/three Remote three, /site/remote/two Remote two]
+        files: [application/pdf report.pdf]
+        redirected: 1
+        failures: [ERR_CRAWL_PAGE_NOT_FOUND gone, ERR_CRAWL_PAGE_RATE_LIMITED busy, ERR_CRAWL_PAGE_SERVER_ERROR down]
+        remotely: 3
+        journalKeys: 0
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-browser-' + uuidv4())"

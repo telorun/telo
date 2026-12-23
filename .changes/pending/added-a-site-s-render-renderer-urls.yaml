@@ -1,0 +1,13 @@
+units:
+  modules/crawl: Added
+body: >-
+  A site's `render: { renderer, urls? }` loads matching pages with a renderer such as a
+  browser.
+
+  - A saved site names a renderer by a key of the crawler's `renderers`.
+
+  - A render that ends at another URL is a redirect; `baseUrl` carries an address a
+  script changed.
+
+  - A failed render asks the client once: a download is recorded as a file, otherwise
+  `ERR_CRAWL_RENDER_FAILED`.

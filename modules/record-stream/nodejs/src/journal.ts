@@ -43,6 +43,13 @@ export type JournalKeyState = "unknown" | "open" | "finished" | "failed" | "remo
  *  of its last record, and the entries the read asked for. */
 export interface JournalSnapshot {
   state: JournalKeyState;
+  /** Opaque: the key's version at this snapshot, for {@link Journal.claimAt} and
+   *  {@link Journal.removeAt}. Null for an unknown key. */
+  version: string | null;
+  /** Milliseconds, on the store's clock, since the key's writer was last heard
+   *  from or the key ended; the same whoever noticed a lost writer. 0 for an
+   *  unknown key. */
+  silentMs: number;
   error: RecordedError | null;
   lastId: number;
   entries: JournalEntry[];
@@ -53,12 +60,13 @@ export interface JournalSnapshot {
  * `holder` is the writer token (a caller's `writer`, or one minted per claim);
  * `drain` is the identity of the one drain writing under it, minted per drain
  * and never named in a manifest — absent on a key claimed ahead by
- * `JournalClaim` until a drain adopts it.
+ * `JournalClaim` until a drain adopts it. `silentMs` is how long a lost writer
+ * had been silent when its key was failed.
  */
 type KeyState =
   | { state: "open"; holder: string; drain?: string; timeoutMs: number; cancel?: true }
   | { state: "finished"; holder: string; drain?: string }
-  | { state: "failed"; holder: string; drain?: string; error: RecordedError; writerLost: boolean }
+  | { state: "failed"; holder: string; drain?: string; error: RecordedError; writerLost: boolean; silentMs?: number }
   | { state: "removed" };
 
 /** Where a claim leaves a key: its version, the id of its log's last entry, and
@@ -125,6 +133,10 @@ function busy(key: string): InvokeError {
     { key },
   );
 }
+
+/** What a removal at a version found: the key is a marker now or already was, was
+ *  never there, or moved since that version. */
+export type JournalRemovalOutcome = "removed" | "unknown" | "changed";
 
 /** What a cancel request found: asked of the open key's writer, or nothing to ask. */
 export type JournalCancelOutcome = "requested" | "ended" | "unknown" | "removed";
@@ -213,7 +225,7 @@ export abstract class Journal {
             error: state.state === "failed" ? state.error : null,
           };
         }
-        const failedAt = await this.failLost(key, header.version, state);
+        const failedAt = await this.failLost(key, header, state);
         // The writer moved in the meantime: judge the key again.
         if (failedAt === null) continue;
         return { open, version: failedAt, lastId: header.lastId, error: lostError(key) };
@@ -235,7 +247,7 @@ export abstract class Journal {
       let failedAt: string | null = header.version;
       const error = state.state === "failed" ? state.error : lostError(key);
       if (state.state === "open") {
-        failedAt = await this.failLost(key, header.version, state);
+        failedAt = await this.failLost(key, header, state);
         // The writer moved in the meantime: judge the key again.
         if (failedAt === null) continue;
       }
@@ -244,17 +256,44 @@ export abstract class Journal {
     }
   }
 
-  /** Fail an open key as abandoned by its writer and drain, at `version`. Null
-   *  when the key moved since that version was read. */
-  private failLost(key: string, version: string, open: { holder: string; drain?: string }): Promise<string | null> {
+  /**
+   * Take over a failed key only while it is still at `version`, the one a
+   * {@link read} judged: its log is kept and appends continue from its last id.
+   * A key that moved since, or is open or finished, is `ERR_JOURNAL_KEY_BUSY`; a
+   * missing or removed one `ERR_JOURNAL_KEY_REMOVED`.
+   */
+  async claimAt(key: string, version: string, options: { writer?: string } = {}): Promise<JournalWriter> {
+    const holder = options.writer ?? randomUUID();
+    const drain = randomUUID();
+    const open = encodeState({ state: "open", holder, drain, timeoutMs: this.settings.writerTimeoutMs });
+    while (true) {
+      const header = await this.header(key);
+      const state = header && decodeState(header);
+      if (!header || !state || state.state === "removed") throw removed(key);
+      if (header.version !== version || state.state !== "failed") throw busy(key);
+      const taken = await this.store.compareAndSet(key, version, open);
+      // The key moved since it was read: the next round names what it is now.
+      if (taken !== null) return new JournalWriter(this.store, key, holder, drain, open, taken, header.lastId);
+    }
+  }
+
+  /** Fail an open key as abandoned by its writer and drain, at the version of
+   *  `header`, recording how long the writer had been silent. Null when the key
+   *  moved since that header was read. */
+  private failLost(
+    key: string,
+    header: JournalHeader,
+    open: { holder: string; drain?: string },
+  ): Promise<string | null> {
     const failed: KeyState = {
       state: "failed",
       holder: open.holder,
       ...(open.drain === undefined ? {} : { drain: open.drain }),
       error: lostError(key),
       writerLost: true,
+      silentMs: header.ageMs,
     };
-    return this.store.compareAndSet(key, version, encodeState(failed));
+    return this.store.compareAndSet(key, header.version, encodeState(failed));
   }
 
   /**
@@ -266,7 +305,7 @@ export abstract class Journal {
   private async checkStale(key: string, header: JournalHeader, state: KeyState): Promise<number> {
     if (state.state !== "open") return 0;
     if (header.ageMs <= state.timeoutMs) return state.timeoutMs - header.ageMs;
-    await this.failLost(key, header.version, state);
+    await this.failLost(key, header, state);
     return 0;
   }
 
@@ -308,26 +347,32 @@ export abstract class Journal {
     while (true) {
       const page = await this.store.read(key, fromId, count);
       const header = page.header;
-      if (!header) return { state: "unknown", error: null, lastId: 0, entries: [] };
+      if (!header) return { state: "unknown", version: null, silentMs: 0, error: null, lastId: 0, entries: [] };
       const state = decodeState(header);
-      const snapshot = (reported: JournalKeyState, error: RecordedError | null): JournalSnapshot => ({
+      const silentMs = header.ageMs + (state.state === "failed" ? (state.silentMs ?? 0) : 0);
+      const snapshot = (
+        reported: JournalKeyState,
+        error: RecordedError | null,
+        version = header.version,
+      ): JournalSnapshot => ({
         state: reported,
+        version,
+        silentMs,
         error,
         lastId: header.lastId,
         entries: page.entries.map(decodeEntry),
       });
       switch (state.state) {
         case "removed":
-          return { state: "removed", error: null, lastId: header.lastId, entries: [] };
+          return { ...snapshot("removed", null), entries: [] };
         case "finished":
           return snapshot("finished", null);
         case "failed":
           return snapshot("failed", state.error);
         case "open":
           if (header.ageMs <= state.timeoutMs) return snapshot("open", null);
-          if ((await this.failLost(key, header.version, state)) !== null) {
-            return snapshot("failed", lostError(key));
-          }
+          const failedAt = await this.failLost(key, header, state);
+          if (failedAt !== null) return snapshot("failed", lostError(key), failedAt);
       }
     }
   }
@@ -348,7 +393,7 @@ export abstract class Journal {
       if (state.state !== "open") return "ended";
       if (header.ageMs > state.timeoutMs) {
         // The writer moved in the meantime: judge the key again.
-        if ((await this.failLost(key, header.version, state)) === null) continue;
+        if ((await this.failLost(key, header, state)) === null) continue;
         return "ended";
       }
       if (state.cancel) return "requested";
@@ -368,6 +413,19 @@ export abstract class Journal {
       if ((await this.store.compareAndTruncate(key, header.version, encodeState(marker))) !== null) {
         return "removed";
       }
+    }
+  }
+
+  /** {@link remove} `key` only while it is still at `version`, the one a
+   *  {@link read} judged; `changed` when it moved since. */
+  async removeAt(key: string, version: string): Promise<JournalRemovalOutcome> {
+    while (true) {
+      const header = await this.header(key);
+      if (!header) return "unknown";
+      if (decodeState(header).state === "removed") return "removed";
+      if (header.version !== version) return "changed";
+      const marker: KeyState = { state: "removed" };
+      if ((await this.store.compareAndTruncate(key, version, encodeState(marker))) !== null) return "removed";
     }
   }
 
@@ -474,6 +532,29 @@ export class JournalWriter {
     const version = await this.store.compareAndSet(this.key, this.version, this.openValue);
     if (version === null) throw await this.refusal();
     this.version = version;
+  }
+
+  /**
+   * Regain the key after a write whose outcome is unknown, and return the id of
+   * its log's last entry — past the last id this writer was told, when the write
+   * landed. The open header is rewritten at the version that was read, repeating
+   * a lost race, so once this returns no earlier write of this writer can land.
+   * A key failed as lost under this drain and not taken since is reopened;
+   * otherwise raises as a refused write does.
+   */
+  async resync(): Promise<number> {
+    while (true) {
+      const header = (await this.store.read(this.key, 0, 0)).header;
+      const state = header && decodeState(header);
+      if (!header || !state || state.state === "removed") throw removed(this.key);
+      if (state.holder !== this.holder || state.drain !== this.drain) throw busy(this.key);
+      if (state.state === "open" && state.cancel) throw cancelled(this.key);
+      if (state.state !== "open" && !(state.state === "failed" && state.writerLost)) throw busy(this.key);
+      const version = await this.store.compareAndSet(this.key, header.version, this.openValue);
+      if (version === null) continue;
+      this.version = version;
+      return header.lastId;
+    }
   }
 
   async finish(): Promise<void> {
@@ -676,4 +757,11 @@ export function isJournal(value: unknown): value is Journal {
     typeof j.cancel === "function" &&
     typeof j.expire === "function"
   );
+}
+
+/** A journal whose reads answer `version` and `silentMs`, with the takeover and
+ *  removal that act only at a version a read judged. */
+export function isVersionedJournal(value: unknown): value is Journal {
+  const j = value as Partial<Journal> | undefined;
+  return isJournal(value) && typeof j?.claimAt === "function" && typeof j.removeAt === "function";
 }

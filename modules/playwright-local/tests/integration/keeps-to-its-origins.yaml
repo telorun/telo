@@ -1,0 +1,94 @@
+# A host with `allowedOrigins` loads nothing from anywhere else, however a page asks:
+# directly, by a redirect, from a script or as a subresource. The one site answers under
+# two host names, so an address that is refused would have been answered.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalKeepsToItsOrigins, version: 1.0.0, description: Pages reach only the origins their host allows. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [allowed, refused], properties: { allowed: { type: string }, refused: { type: string } } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome, allowedOrigins: [!cel "inputs.allowed"] }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+  - { kind: Pw.Navigate, metadata: { name: navigate }, host: !ref browser }
+  - { kind: Pw.Evaluate, metadata: { name: evaluate }, host: !ref browser }
+steps:
+  # The session's first request, from a page with no address of its own.
+  - name: socket
+    invoke: !ref evaluate
+    inputs:
+      session: !cel "resources.shop.status.session"
+      function: !interpolate "() => new Promise((done) => { const socket = new WebSocket('${{ inputs.allowed }}/knock'); socket.onopen = socket.onerror = () => done('knocked'); })"
+  - name: allowed
+    invoke: !ref navigate
+    inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.allowed" }
+  - name: direct
+    try:
+      - name: directCall
+        invoke: !ref navigate
+        inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.refused" }
+    catch:
+      - { name: directError, value: !cel "[error.code, error.data.origin]" }
+  - name: subresource
+    invoke: !ref evaluate
+    inputs:
+      session: !cel "resources.shop.status.session"
+      function: !interpolate "() => fetch('${{ inputs.refused }}/hits/leaked', { method: 'POST', mode: 'no-cors' }).then(() => 'sent', () => 'refused')"
+  - name: script
+    try:
+      - name: scriptCall
+        invoke: !ref evaluate
+        inputs: { session: !cel "resources.shop.status.session", function: !interpolate "() => { location.href = '${{ inputs.refused }}/next' }" }
+    catch:
+      - { name: scriptError, value: !cel "[error.code, error.data.origin]" }
+  - name: redirect
+    try:
+      - name: redirectCall
+        invoke: !ref navigate
+        inputs: { session: !cel "resources.shop.status.session", url: !interpolate "${{ inputs.allowed }}/away?to=${{ inputs.refused }}/next" }
+    catch:
+      - { name: redirectError, value: !cel "[error.code, error.data.origin]" }
+outputs:
+  allowed: !cel "steps.allowed.result.title"
+  subresource: !cel "steps.subresource.result.value"
+  refusals: !cel "[steps.directError.result, steps.scriptError.result, steps.redirectError.result]"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+targets: [!ref site]
+steps:
+  - name: visit
+    invoke: !ref visit
+    inputs:
+      allowed: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}"
+      refused: !interpolate "http://localhost:${{ resources.site.status.ports.http }}"
+  - name: leaked
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/leaked" }
+  - name: knocked
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/knock" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        allowed: !cel "steps.visit.result.allowed"
+        subresource: !cel "steps.visit.result.subresource"
+        refusals: !cel "steps.visit.result.refusals"
+        leaked: !cel "steps.leaked.result.body.times"
+        knocked: !cel "steps.knocked.result.body.times"
+      expected:
+        allowed: Shop
+        subresource: refused
+        refusals:
+          - [ERR_PLAYWRIGHT_ORIGIN_REFUSED, !interpolate "http://localhost:${{ resources.site.status.ports.http }}"]
+          - [ERR_PLAYWRIGHT_ORIGIN_REFUSED, !interpolate "http://localhost:${{ resources.site.status.ports.http }}"]
+          - [ERR_PLAYWRIGHT_ORIGIN_REFUSED, !interpolate "http://localhost:${{ resources.site.status.ports.http }}"]
+        leaked: 0
+        knocked: 1

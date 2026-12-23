@@ -1,0 +1,45 @@
+# `valueType` types what a script returned: a reader is checked against it, and a value
+# of another shape fails the call.
+kind: Telo.Application
+metadata:
+  name: PlaywrightTypesTheValueOfAScript
+  version: 1.0.0
+  description: A script's value has the shape its author declared.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref misread, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: misread }
+source: ./__fixtures__/misread-inputs-and-values.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "usd" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "required property 'target'" }
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages: { https://shop.example/: { scripts: { "() => prices": { eur: twelve } } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: https://shop.example/ }
+  - name: evaluating
+    try:
+      - name: evaluate
+        invoke:
+          kind: Pw.Evaluate
+          host: !ref browser
+          valueType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [eur], properties: { eur: { type: integer } } }
+        inputs: { session: !cel "resources.shop.status.session", function: "() => prices" }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: A text was taken for an integer. } }
+    catch:
+      - name: verify
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_OUTPUT_INVALID }

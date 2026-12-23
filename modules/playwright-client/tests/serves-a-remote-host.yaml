@@ -1,0 +1,78 @@
+# A server over a remote host is a server like any other: what the farther one answers and
+# refuses crosses both, and a farther one that is gone is said to be unreachable.
+kind: Telo.Application
+metadata: { name: PlaywrightClientServesARemoteHost, version: 1.0.0, description: A browser server passes on the browsers of another server. }
+imports:
+  Pw: ../
+  PwServer: ../../playwright-server
+  Memory: ../../playwright/tests/__fixtures__/memory-host
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Memory.Host
+metadata: { name: farm }
+pages: { https://shop.example/: { title: Shop } }
+---
+kind: Pw.Host
+metadata: { name: far }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/far" }
+---
+kind: Pw.Host
+metadata: { name: near }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/near" }
+---
+# Nothing listens on port 2.
+kind: Pw.Host
+metadata: { name: gone }
+client: { kind: HttpClient.Client, baseUrl: "http://127.0.0.1:2" }
+---
+kind: Pw.Host
+metadata: { name: nearGone }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/near-gone" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /far, mount: { kind: PwServer.Api, host: !ref farm } }
+      - { path: /near, mount: { kind: PwServer.Api, host: !ref far } }
+      - { path: /near-gone, mount: { kind: PwServer.Api, host: !ref gone } }
+targets: [!ref server]
+steps:
+  - { name: open, invoke: { kind: Pw.OpenSession, host: !ref near } }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref near }
+    inputs: { session: !cel "steps.open.result.session", url: https://shop.example/ }
+  - name: missing
+    try:
+      - name: click
+        invoke: { kind: Pw.Click, host: !ref near }
+        inputs: { session: !cel "steps.open.result.session", target: "#buy" }
+    catch:
+      - { name: missingFailure, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: unreachable
+    try:
+      - name: clickGone
+        invoke: { kind: Pw.Click, host: !ref nearGone }
+        inputs: { session: !cel "steps.open.result.session", target: "#buy" }
+    catch:
+      - { name: goneFailure, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        title: !cel "steps.navigate.result.title"
+        missing: !cel "steps.missingFailure.result"
+        gone: !cel "steps.goneFailure.result"
+      expected:
+        title: Shop
+        missing:
+          code: ERR_PLAYWRIGHT_OPERATION_FAILED
+          data: { session: !cel "steps.open.result.session", tab: t1, operation: click, reason: targetNotFound, cause: "No element matches #buy" }
+        gone: { code: ERR_PLAYWRIGHT_HOST_UNREACHABLE, data: { session: !cel "steps.open.result.session" } }

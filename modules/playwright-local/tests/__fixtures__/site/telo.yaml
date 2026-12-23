@@ -1,0 +1,87 @@
+# A small site for browser tests, run by App.Instance on a port of its own. A POST to
+# `/hits/<what>` counts what a page did to the outside world; a GET reads the count.
+kind: Telo.Application
+metadata: { name: Site, version: 1.0.0, description: "Fixture: pages a browser test drives, and a count of what they did." }
+imports: { Http: ../../../../http-server, SQLite: ../../../../sqlite, Sql: ../../../../sql }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref schema, !ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: counts }
+table: counts
+columns: { what: { type: text, primaryKey: true }, times: { type: integer, nullable: false } }
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref counts]
+---
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [what], properties: { what: { type: string } } }
+steps:
+  - name: count
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO counts (what, times) VALUES (${{ inputs.what }}, 1) ON CONFLICT (what) DO UPDATE SET times = times + 1" }
+---
+kind: Telo.Sequence
+metadata: { name: hits }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [what], properties: { what: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [times], properties: { times: { type: integer } } } }
+steps:
+  - name: read
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT COALESCE(SUM(times), 0) AS times FROM counts WHERE what = ${{ inputs.what }}" }
+outputs: { times: !cel "int(steps.read.result.rows[0].times)" }
+---
+kind: Http.Api
+metadata: { name: pages }
+routes:
+  - request: { path: /, method: GET }
+    returns: [{ status: 200, headers: { X-Shop: open }, content: { text/html: { body: !include-text ./pages/shop.html } } }]
+  - request: { path: /next, method: GET }
+    returns: [{ status: 200, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><title>Next</title><h1>Next page</h1>" } } }]
+  - request: { path: /missing, method: GET }
+    returns: [{ status: 404, content: { text/html: { body: "<!doctype html><title>Missing</title><h1>Not here</h1>" } } }]
+  # A page whose script renames its address once loaded.
+  - request: { path: /routed, method: GET }
+    returns: [{ status: 200, content: { text/html: { body: "<!doctype html><link rel=icon href=data:,><title>Routed</title><script>history.pushState(null, '', '/routed/view')</script>" } } }]
+  - request: { path: /moved, method: GET }
+    returns: [{ status: 302, headers: { Location: /next } }]
+  - request:
+      path: /away
+      method: GET
+      schema: { query: { type: object, required: [to], properties: { to: { type: string } } } }
+    returns: [{ status: 302, headers: { Location: !cel "request.query.to" } }]
+  # Counts a WebSocket knocking, which this server answers as the plain GET it also is.
+  - request: { path: /knock, method: GET }
+    handler: !ref hit
+    inputs: { what: knock }
+    returns: [{ status: 200 }]
+  - request:
+      path: /hits/{what}
+      method: POST
+      schema: { params: { type: object, required: [what], properties: { what: { type: string } } } }
+    handler: !ref hit
+    inputs: { what: !cel "request.params.what" }
+    returns: [{ status: 200, content: { application/json: { body: { counted: !cel "request.params.what" } } } }]
+  - request:
+      path: /hits/{what}
+      method: GET
+      schema: { params: { type: object, required: [what], properties: { what: { type: string } } } }
+    handler: !ref hits
+    inputs: { what: !cel "request.params.what" }
+    returns: [{ status: 200, content: { application/json: { body: { times: !cel "result.times" } } } }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts: [{ path: /, mount: !ref pages }]

@@ -1,0 +1,39 @@
+# A renderer whose closed answer declares no `baseUrl`.
+kind: Telo.Application
+metadata: { name: CrawlRendererWithoutBaseUrl, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+renderers: { browser: !ref rendered }
+---
+kind: Telo.Sequence
+metadata: { name: rendered }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {} } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url, status, headers, html]
+    properties: { url: { x-telo-type: Telo.Url }, status: { type: integer }, headers: { type: object, additionalProperties: { type: string } }, html: { type: string } }
+steps: []
+outputs: { url: !cel "inputs.url", status: 200, headers: {}, html: <html></html> }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+render: { renderer: !ref rendered }

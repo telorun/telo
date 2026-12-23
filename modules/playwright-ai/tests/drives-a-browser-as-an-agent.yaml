@@ -1,0 +1,66 @@
+# A Telo agent opens a session and drives it: an action answers the page it left, a picture
+# is an image part, and a failure reaches the model with its code instead of ending the run.
+kind: Telo.Application
+metadata:
+  name: PlaywrightAiDrivesABrowserAsAnAgent
+  version: 1.0.0
+  description: An agent drives a browser session through the tools.
+imports:
+  Ai: ../../ai
+  Pw: ../../playwright/tests/__fixtures__/memory-host
+  PwAi: { source: ../, resources: { host: !ref browser } }
+  Scripted: ./__fixtures__/browsing-model.yaml
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/:
+    title: Shop
+    elements: [{ target: "#catalog", text: Catalog }]
+  https://shop.example/broken: { title: Broken, dialog: true }
+---
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: Scripted.Model
+  calls:
+    - { name: browser_navigate, arguments: { url: "https://shop.example/" } }
+    - { name: browser_take_screenshot, arguments: {} }
+    - { name: browser_click, arguments: { target: "#missing" } }
+    - { name: browser_navigate, arguments: { url: "https://shop.example/broken" } }
+    - { name: browser_tabs, arguments: { action: list, url: "https://shop.example/" } }
+    - { name: browser_find, arguments: {} }
+maxSteps: 9
+toolProviders: [{ provider: !ref PwAi.tools }]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: run
+    invoke: !ref assistant
+    inputs: { prompt: browse }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        text: !cel "steps.run.result.text"
+        page: !cel "dyn(steps.run.result.toolResults)[1].content[1].text"
+        picture: !cel "[dyn(steps.run.result.toolResults)[2].content[0].type, dyn(steps.run.result.toolResults)[2].content[0].mediaType]"
+        pictured: !cel "size(dyn(steps.run.result.toolResults)[2].content[0].data) > 0"
+        missing: !cel "string(dyn(steps.run.result.toolResults)[3].content).startsWith('Error: ERR_PLAYWRIGHT_OPERATION_FAILED: ')"
+        # The action stood, so it is not an error though its page could not be read.
+        unreadable: !cel "string(dyn(steps.run.result.toolResults)[4].content[1].text).startsWith('No page snapshot: ERR_PLAYWRIGHT_OPERATION_FAILED: ')"
+        refused: !cel "string(dyn(steps.run.result.toolResults)[5].content).startsWith('Error: ERR_INPUT_INVALID: ')"
+        # An operation's refusal by contract quotes no value, the session id among them.
+        unfit: !cel "string(dyn(steps.run.result.toolResults)[6].content)"
+      expected:
+        text: done
+        page: "- \"Catalog\" [ref=e1]"
+        picture: [image, image/png]
+        pictured: true
+        missing: true
+        unreadable: true
+        refused: true
+        unfit: 'Error: ERR_INPUT_INVALID: the arguments are not what the operation takes: the arguments (invalid) {"issues":[{"pointer":"","keyword":"invalid","params":{}}]}'

@@ -1,0 +1,22 @@
+{
+  "name": "@telorun/playwright-local-build",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Build-only package for the playwright-local module: type-checks its sources and runs its unit tests. Never published; playwright-core is staged by the module's sources: and only its types are used here.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/playwright": "workspace:*",
+    "@telorun/record-stream": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "playwright-core": "1.66.1",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,47 @@
+# A scripted model that browses: it opens a session, then makes the calls it was given one
+# per turn, passing each the session the first result answered.
+kind: Telo.Library
+metadata: { name: BrowsingModel, version: 0.0.0, description: Test fixture of a model driving browser tools. }
+imports: { Ai: ../../../ai }
+exports: { kinds: [Model] }
+---
+kind: Telo.Definition
+metadata: { name: Model, description: Opens a browser session and makes the scripted calls in it. }
+extends: Ai.Model
+schema:
+  type: object
+  additionalProperties: false
+  required: [calls]
+  properties:
+    open: { type: object, additionalProperties: true, default: {} }
+    calls:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, arguments]
+        properties: { name: { type: string }, arguments: { type: object, additionalProperties: true } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: reply }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [turn, results, open, calls]
+        properties: { turn: { type: integer }, results: { type: array }, open: { type: object, additionalProperties: true }, calls: { type: array } }
+    value:
+      content: []
+      text: !cel "inputs.turn > size(inputs.calls) ? 'done' : ''"
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, unit: tokens, total: 0 }
+      finishReason: !cel "inputs.turn > size(inputs.calls) ? 'stop' : 'tool-calls'"
+      toolCalls: !cel >-
+        inputs.turn > size(inputs.calls) ? []
+          : inputs.turn == 0 ? [{"id": "call-0", "name": "browser_session_open", "arguments": inputs.open}]
+          : [{"id": "call-" + string(inputs.turn), "name": inputs.calls[inputs.turn - 1].name, "arguments": mergePatch(inputs.calls[inputs.turn - 1].arguments, {"session": parseJson(inputs.results[0].content[0].text).session})}]
+invoke: !ref reply
+inputs:
+  turn: !cel "size(inputs.messages.filter(message, message.role == 'assistant'))"
+  results: !cel "inputs.messages.filter(message, message.role == 'tool')"
+  open: !cel "self.open"
+  calls: !cel "self.calls"

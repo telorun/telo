@@ -33,6 +33,7 @@ A definition holds the keys of a `Crawl.Site` but `crawler`, spelled so that it 
 | the link filter | `links.filter: !ref noiseFilter` | `links.filter: noise`, a key of the crawler's `linkFilters` |
 | the credential | `credential: { kind: Http.ApiKeyHeader, … }` | `credential: partner`, a key of the crawler's `credentials` |
 | the client | `client: !ref euClient` | `client: residential`, a key of the crawler's `clients` |
+| the renderer | `render.renderer: !ref renderPage` | `render.renderer: browser`, a key of the crawler's `renderers` |
 | an extraction | `extract: { kind: Html.Extraction, fields }` | `extract: { fields }`, each field an `Html.Field` |
 | `links.follow`, `match.when` | `!cel "page.depth > 0"` | the CEL source as a string, `"page.depth > 0"` |
 
@@ -44,7 +45,7 @@ The shapes a definition is made of are exported for applications to type their o
 
 `telo check` judges a literal `site` input by its shape: a key a definition does not hold is `CONTRACT_INPUTS_MISMATCH`, and where the crawler is declared in the same manifest a key it lacks is `VALUE_UNKNOWN` (`"post" is not one of product, article.`). A site handed to a `Crawl.RemoteCrawler` is checked for its shape only.
 
-At the call, `Crawl.SaveSite` judges the definition as `telo check` judges the same site declared: it is rendered as a `Crawl.Site` declaration and prepared through the crawler, each key filled by what the key names — a handler or filter by its input contract, a credential or client by its kind. So a condition reading `page.titel` is `CEL_UNKNOWN_FIELD`, an extraction its handler's `record` cannot take `CONTRACT_INPUTS_MISMATCH`, a handler requiring `record` on a page type that extracts none `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`, no seed `CRAWL_SEEDS_EMPTY`, and a key the crawler lacks `UNRESOLVED_REFERENCE` naming the keys it holds. The call fails with `ERR_CRAWL_SITE_INVALID` and stores nothing; `data.issues` lists each finding with its pointer into the input:
+At the call, `Crawl.SaveSite` judges the definition as `telo check` judges the same site declared: it is rendered as a `Crawl.Site` declaration and prepared through the crawler, each key filled by what the key names — a handler or filter by its input contract, a credential or client by its kind, a renderer as an operation. So a condition reading `page.titel` is `CEL_UNKNOWN_FIELD`, an extraction its handler's `record` cannot take `CONTRACT_INPUTS_MISMATCH`, a handler requiring `record` on a page type that extracts none `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`, no seed `CRAWL_SEEDS_EMPTY`, and a key the crawler lacks `UNRESOLVED_REFERENCE` naming the keys it holds. The call fails with `ERR_CRAWL_SITE_INVALID` and stores nothing; `data.issues` lists each finding with its pointer into the input:
 
 ```yaml
 code: ERR_CRAWL_SITE_INVALID

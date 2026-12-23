@@ -18,7 +18,7 @@ const site = {
 
 describe("the result digest", () => {
   it("covers exactly the keys a page's result depends on", () => {
-    expect(RESULT_KEYS).toEqual(["scope", "links.selector", "links.follow", "links.filter", "links.inputs", "credential", "pageTypes"]);
+    expect(RESULT_KEYS).toEqual(["scope", "links.selector", "links.follow", "links.filter", "links.inputs", "credential", "pageTypes", "render"]);
   });
 
   it("is unchanged by a schedule, budget, politeness or route edit", () => {

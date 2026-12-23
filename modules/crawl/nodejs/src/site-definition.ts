@@ -12,7 +12,7 @@ export interface Issue {
 }
 
 /** The crawler maps a definition names keys of. */
-export type KeyMap = "handlers" | "linkFilters" | "credentials" | "clients";
+export type KeyMap = "handlers" | "linkFilters" | "credentials" | "clients" | "renderers";
 
 /** A place in a definition naming a key of one of the crawler's maps. */
 export interface KeySlot {
@@ -41,6 +41,8 @@ export function keySlots(definition: SiteDefinition): KeySlot[] {
   if (typeof links?.filter === "string") slots.push({ pointer: "/links/filter", map: "linkFilters", key: links.filter });
   if (typeof definition.credential === "string") slots.push({ pointer: "/credential", map: "credentials", key: definition.credential });
   if (typeof definition.client === "string") slots.push({ pointer: "/client", map: "clients", key: definition.client });
+  const render = record(definition.render);
+  if (typeof render?.renderer === "string") slots.push({ pointer: "/render/renderer", map: "renderers", key: render.renderer });
   const pageTypes = Array.isArray(definition.pageTypes) ? definition.pageTypes : [];
   pageTypes.forEach((pageType, index) => {
     const handler = record(pageType)?.handler;
@@ -109,6 +111,7 @@ export function siteDocument(definition: SiteDefinition): string {
   for (const [key, member] of Object.entries(definition)) {
     if (member === undefined || key === "credential" || key === "client") continue;
     if (key === "links" && record(member)) lines.push(`links: ${linksFlow(record(member)!)}`);
+    else if (key === "render" && record(member)) lines.push(`render: ${flow({ ...record(member), renderer: undefined })}`);
     else if (key === "pageTypes" && Array.isArray(member)) {
       lines.push(`pageTypes: [${member.map((pageType) => pageTypeFlow(record(pageType) ?? {})).join(", ")}]`);
     } else lines.push(`${key}: ${flow(member)}`);

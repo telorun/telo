@@ -1,0 +1,10 @@
+# The application the docs show is clean.
+kind: Telo.Application
+metadata: { name: PlaywrightAiChecksTheDocumentedAgent, version: 1.0.0, description: The documented agent application checks clean. }
+imports: { Assert: ../../assert }
+targets: [!ref documented]
+---
+kind: Assert.Manifest
+metadata: { name: documented }
+source: ./__fixtures__/documented/agent.yaml
+expect: { errors: [] }

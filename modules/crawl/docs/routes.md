@@ -41,7 +41,7 @@ A saved site then picks `client: residential` and `credential: partner`; a site 
 
 ## What goes through the route
 
-- **Pages and files** go through their site's route.
+- **Pages and files** go through their site's route. A page a site [renders](crawler.md#render) is loaded by the renderer instead, which the site's `client` and `credential` do not reach; the client is asked once when a render fails.
 - **Sitemaps** go through their site's route.
 - **robots.txt** goes through the route of the site that first needs it. The rules read are shared by every site and client crawling the host. An unreachable robots.txt is remembered for a minute per host and route — `default`, a saved site's client key, or a declared site's own client — so one broken proxy blocks no other route to the same host.
 - **Host pacing** stays per host across every client: two sites reaching one host through two proxies share its pace.

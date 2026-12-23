@@ -26,7 +26,7 @@ It answers `{ name, revision, review, verification }`: the site, the draft revis
 
 ## What the caller fixes and what is proposed
 
-The caller's `site`, a `Crawl.ProposalSite`, holds what an operator decides: `name`, `seeds`, `scope.hosts`, `maxPages`, `politeness`, `schedule`, `credential`, `client`, `links.filter`, `links.inputs`, `links.maxFilterCalls` and `review`. A proposal answers only the rest — `pageTypes`, `links.selector`, `links.follow`, `scope.include` / `scope.exclude` and `maxDepth` — and whatever else a proposer answers is dropped, so the draft's `name`, `schedule` and `scope.hosts` are always the caller's.
+The caller's `site`, a `Crawl.ProposalSite`, holds what an operator decides: `name`, `seeds`, `scope.hosts`, `maxPages`, `politeness`, `schedule`, `credential`, `client`, `render`, `links.filter`, `links.inputs`, `links.maxFilterCalls` and `review`. A proposal answers only the rest — `pageTypes`, `links.selector`, `links.follow`, `scope.include` / `scope.exclude` and `maxDepth` — and whatever else a proposer answers is dropped, so the draft's `name`, `schedule` and `scope.hosts` are always the caller's.
 
 | Input | | |
 | --- | --- | --- |
@@ -39,11 +39,11 @@ The caller's `site`, a `Crawl.ProposalSite`, holds what an operator decides: `na
 | `maxMarkupLength` | `20000` | The most code points of markup per sampled page. |
 | `repairs` | `2` | How many times a failing candidate's problems are fed back, 0 to 10. |
 
-`telo check` refuses a literal `proposer`, handler, `credential`, `client` or `links.filter` naming no key of a crawler declared in the same manifest (`VALUE_UNKNOWN`). At the call the input is judged against every live catalog: a refusal is `ERR_CRAWL_SITE_INVALID`, its issues at `/site/…`, `/proposer` or `/handlers/<i>`.
+`telo check` refuses a literal `proposer`, handler, `credential`, `client`, `render.renderer` or `links.filter` naming no key of a crawler declared in the same manifest (`VALUE_UNKNOWN`). At the call the input is judged against every live catalog: a refusal is `ERR_CRAWL_SITE_INVALID`, its issues at `/site/…`, `/proposer` or `/handlers/<i>`.
 
 ## The loop
 
-1. **Sample** — the caller's site is previewed with no page types: `samples` pages from its seeds, breadth first, each with its markup (see [Previewing a site](preview.md)).
+1. **Sample** — the caller's site is previewed with no page types (a URL its `render` matches is rendered, here and in verification): `samples` pages from its seeds, breadth first, each with its markup (see [Previewing a site](preview.md)).
 2. **Propose** — the proposer is called through the crawler's `proposers` slot with `site` (the caller's), `instructions`, `handlers` (each allowed key with the JSON Schema of the `record` it takes, a `Crawl.HandlerRecords`), `samples` and `previous` — null at first, then `{ site, issues }`, the last candidate and why it failed. It answers `{ site, issues }`; its own `issues` are fed back beside the verification's.
 3. **Verify** — the candidate is previewed on the sampled pages and, breadth first, the pages they keep and were not sampled, up to twice as many pages in all (at most 20).
 4. **Pass or repair** — a candidate passes only when:

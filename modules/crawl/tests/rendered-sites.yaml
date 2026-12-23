@@ -1,0 +1,357 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRenderedSites
+  version: 1.0.0
+  description: >-
+    A site's `render` loads the pages it matches with a renderer, here a plain
+    operation, after robots.txt and the host's turn: the handler gets the
+    rendered document, sitemaps and files still go through the client, a
+    rendered 404, 429 or 503 fails as a fetched one does, a renderer that
+    fails, answers another shape or does not answer is
+    `ERR_CRAWL_RENDER_FAILED` once the client answers no file for it, and a page
+    ending out of scope is a redirect not followed. A preview, a saved site and a proposal render the same way.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Html: ../../html
+  Rendezvous: ../../rendezvous
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+  at: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+  seen: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hits, !ref pages]
+---
+# What the server is asked for, and what the renderer is asked to render.
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [what], properties: { what: { type: string } } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO hits (what, at) VALUES (${{ inputs.what }}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))" }
+---
+# A renderer as crawl sees one: any operation of the contract. Its answer depends
+# on the path, and no page of it is what the server holds.
+kind: Telo.Sequence
+metadata: { name: renderer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url]
+    properties:
+      url: { x-telo-type: Telo.Url }
+      userAgent: { type: string }
+      timeout: { x-telo-type: Telo.Duration }
+      maxBytes: { type: integer }
+steps:
+  - name: asked
+    invoke: !ref hit
+    inputs:
+      what: !interpolate >-
+        render ${{ inputs.url.path }} ${{ inputs.userAgent }} ${{ inputs.maxBytes }}
+        ${{ inputs.timeout > duration('0s') && inputs.timeout <= duration('4s') ? 'timed' : 'untimed' }}
+  - name: crash
+    if: !cel "inputs.url.path == '/app/crash'"
+    then:
+      - { name: refuse, throw: { code: ACME_RENDERER_CRASHED, message: The renderer crashed. } }
+  - name: slow
+    if: !cel "inputs.url.path == '/app/slow'"
+    then:
+      - name: never
+        invoke: { kind: Rendezvous.Await, point: { kind: Rendezvous.MemoryPoint, payloadType: { kind: Telo.JsonSchema, schema: { type: string } } }, timeout: 2m }
+        inputs: { key: never }
+  - name: status
+    value: !cel >-
+      {'/app/gone': 404, '/app/busy': 429, '/app/broken': 503}[?inputs.url.path].orValue(200)
+outputs:
+  url: !cel "inputs.url.path == '/app/moved' ? 'https://elsewhere.example/' : string(inputs.url)"
+  status: !cel "steps.status.result"
+  headers: !cel >-
+    inputs.url.path == '/app/manual.pdf' ? {'Content-Type': 'application/pdf'} : {'X-Rendered': 'yes', 'content-type': 'text/html; charset=latin1'}
+  html: !cel >-
+    inputs.url.path == '/app/odd' ? null
+    : '<html><body><h1 class="title">Zażółć ' + inputs.url.path + '</h1>'
+      + (inputs.url.path == '/app/one' ? '<a href="/app/two">Two</a>' : '') + '</body></html>'
+---
+# Records what a page's handler was given.
+kind: Telo.Sequence
+metadata: { name: keep }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO pages (path, seen) VALUES (${{ inputs.page.url.path }},
+        ${{ string(inputs.page.status) + ' ' + inputs.page.mediaType + ' ' + inputs.page.headers[?'x-rendered'].orValue('fetched') + ' ' + string(inputs.page.body) }})
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+maxBodyBytes: 100000
+fetch: { timeout: 4000 }
+timeout: 30s
+retry: { attempts: 0 }
+handlers: { page: !ref keep }
+renderers: { browser: !ref renderer }
+proposers:
+  stub:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [site]
+        properties:
+          site: { $ref: "telo:Crawl/SiteDefinition" }
+          instructions: { type: string }
+          handlers: { $ref: "telo:Crawl/HandlerRecords" }
+          samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+          previous: {}
+    steps: []
+    outputs:
+      site:
+        name: proposed
+        seeds: !cel "inputs.site.seeds"
+        pageTypes: [{ name: app, match: { urls: ["/app/"] }, handler: page }]
+      issues: []
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds:
+  urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"]
+  sitemaps: [!interpolate "http://127.0.0.1:${{ ports.http }}/app/sitemap.xml"]
+politeness: { delay: !cel "duration('200ms')" }
+render:
+  renderer: !ref renderer
+  urls: ["/app/"]
+pageTypes:
+  - name: page
+    handler: !ref keep
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        handler: !ref hit
+        inputs: { what: get /robots.txt }
+        returns: [{ status: 200, content: { text/plain: { body: "User-agent: *\nDisallow: /app/private\n" } } }]
+      - request: { path: /, method: GET }
+        handler: !ref hit
+        inputs: { what: get / }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/app/one">One</a> <a href="/app/gone">Gone</a> <a href="/app/busy">Busy</a>
+                  <a href="/app/broken">Broken</a> <a href="/app/crash">Crash</a> <a href="/app/odd">Odd</a>
+                  <a href="/app/slow">Slow</a> <a href="/app/moved">Moved</a> <a href="/app/manual.pdf">Manual</a>
+                  <a href="/app/private">Private</a></body></html>
+      - request: { path: /app/sitemap.xml, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/sitemap.xml }
+        returns:
+          - status: 200
+            content:
+              application/xml: { body: "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"></urlset>" }
+      - request: { path: /app/crash, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/crash }
+        returns: [{ status: 404 }]
+      - request: { path: /app/odd, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/odd }
+        returns: [{ status: 404 }]
+      - request: { path: /app/slow, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/slow }
+        returns: [{ status: 404 }]
+      - request: { path: /app/manual.pdf, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/manual.pdf }
+        returns: [{ status: 200, content: { application/pdf: { body: "%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: crawled, invoke: !ref crawl, inputs: { name: shop } }
+  - name: run
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: shop, run: !cel "steps.crawled.result.run" }
+  - name: files
+    invoke: { kind: Crawl.ListFiles, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT path, seen FROM pages ORDER BY path" }
+  - name: asked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what, at FROM hits ORDER BY id" }
+  - name: forgotten
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "DELETE FROM hits" }
+
+  # A preview renders as a run does, and a definition naming no renderer of the
+  # crawler fetches nothing.
+  - name: previewed
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/one"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/crash"
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: browser }
+  - name: unknown
+    invoke: !ref preview
+    inputs:
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: !cel "'head' + 'less'" }
+
+  # A saved site names the renderer by key; a proposal keeps what the caller fixed.
+  - name: catalog
+    invoke: { kind: Crawl.GetCatalog, crawler: !ref crawler }
+  - name: saved
+    invoke: { kind: Crawl.SaveSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: saved
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/app/saved"] }
+        render: { renderer: browser, urls: ["/app/"] }
+        pageTypes: [{ name: page, handler: page }]
+  - name: activated
+    invoke: { kind: Crawl.ActivateSite, crawler: !ref crawler }
+    inputs: { actor: { kind: user, id: ada }, name: saved, revision: 1 }
+  - { name: savedRun, invoke: !ref crawl, inputs: { name: saved } }
+  - name: proposed
+    invoke: { kind: Crawl.ProposeSite, crawler: !ref crawler }
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      samples: 1
+      site:
+        name: proposed
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/app/proposed"] }
+        render: { renderer: browser, urls: ["/app/"] }
+      instructions: Everything.
+      handlers: [page]
+  - name: draft
+    invoke: { kind: Crawl.GetSite, crawler: !ref crawler }
+    inputs: { name: proposed }
+
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel >-
+          {'handled': steps.crawled.result.handled, 'identified': steps.crawled.result.identified,
+           'httpError': steps.crawled.result.httpError, 'failed': steps.crawled.result.failed,
+           'disallowed': steps.crawled.result.disallowed, 'skipped': steps.crawled.result.skipped,
+           'redirected': steps.crawled.result.redirected}
+        failures: !cel >-
+          sort(steps.run.result.failures.map(f, f.code + ' ' + (f.causeCode == null ? '-' : f.causeCode) + ' '
+            + string(f.pages) + ' ' + f.examples[0].url.split('/app')[1] + (f.displayMessage.text == '' ? ' silent' : '')))
+        files: !cel "steps.files.result.files.map(f, f.mediaType)"
+        handled: !cel "steps.handled.result.rows.map(r, r.path + ' ' + r.seen).filter(r, !r.startsWith('/ '))"
+        asked: !cel "sort(distinct(steps.asked.result.rows.map(r, r.what)))"
+        paced: !cel >-
+          cel.bind(t, steps.asked.result.rows.filter(r, r.what == 'get /' || r.what == 'get /app/sitemap.xml' || r.what.startsWith('render ')).map(r, timestamp(r.at)),
+            size(t) > 3 && range(size(t) - 1).all(i, t[i + 1] - t[i] >= duration('200ms')))
+        previewed: !cel >-
+          steps.previewed.result.samples.map(s, [replace(s.url, 'http://127.0.0.1:' + string(ports.http), ''), string(s.status),
+            s.markup == null ? '' : s.markup, s.?error.?code.orValue('')])
+        unknown: !cel "[steps.unknown.result.findings.map(f, [f.pointer, f.code]), size(steps.unknown.result.samples)]"
+        renderers: !cel "steps.catalog.result.renderers"
+        saved: !cel "steps.savedRun.result.handled"
+        draft: !cel "steps.draft.result.definition == null ? null : steps.draft.result.definition.render"
+        sampled: !cel "steps.proposed.result.verification[0].markup"
+      expected:
+        counts: { handled: 3, identified: 1, httpError: 3, failed: 3, disallowed: 1, skipped: 0, redirected: 1 }
+        failures: [ERR_CRAWL_PAGE_DISALLOWED - 1 /private, ERR_CRAWL_PAGE_NOT_FOUND - 1 /gone, ERR_CRAWL_PAGE_RATE_LIMITED - 1 /busy, ERR_CRAWL_PAGE_SERVER_ERROR - 1 /broken, ERR_CRAWL_RENDER_FAILED ACME_RENDERER_CRASHED 1 /crash, ERR_CRAWL_RENDER_FAILED ERR_INVOKE_CANCELLED 1 /slow, ERR_CRAWL_RENDER_FAILED ERR_OUTPUT_INVALID 1 /odd]
+        files: [application/pdf]
+        handled: [/app/one 200 text/html yes <html><body><h1 class="title">Zażółć /app/one</h1><a href="/app/two">Two</a></body></html>, /app/two 200 text/html yes <html><body><h1 class="title">Zażółć /app/two</h1></body></html>]
+        asked: [get /, get /app/crash, get /app/manual.pdf, get /app/odd, get /app/sitemap.xml, get /app/slow, get /robots.txt, render /app/broken TestBot 100000 timed, render /app/busy TestBot 100000 timed, render /app/crash TestBot 100000 timed, render /app/gone TestBot 100000 timed, render /app/manual.pdf TestBot 100000 timed, render /app/moved TestBot 100000 timed, render /app/odd TestBot 100000 timed, render /app/one TestBot 100000 timed, render /app/slow TestBot 100000 timed, render /app/two TestBot 100000 timed]
+        paced: true
+        previewed:
+          - [/app/one, "200", "<html><body><h1 class=\"title\">Zażółć /app/one</h1><a href=\"/app/two\">Two</a></body></html>", ""]
+          - [/app/crash, "0", "", ERR_CRAWL_RENDER_FAILED]
+        unknown: [[[/site/render/renderer, UNRESOLVED_REFERENCE]], 0]
+        renderers: [browser]
+        saved: 1
+        draft: { renderer: browser, urls: ["/app/"] }
+        sampled: "<html><body><h1 class=\"title\">Zażółć /app/proposed</h1></body></html>"
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

@@ -1,0 +1,48 @@
+# An MCP client spawning the server keeps one browser session across its calls.
+kind: Telo.Application
+metadata:
+  name: PlaywrightMcpServesTheToolsOnStdio
+  version: 1.0.0
+  description: The browser tools work over an MCP server on standard input and output.
+imports: { McpClient: ../../mcp-client, Assert: ../../assert }
+variables:
+  teloCli:
+    env: TELO_CLI
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: cli/nodejs/bin/telo.mjs
+targets: [!ref test]
+---
+kind: McpClient.StdioClient
+metadata: { name: client }
+command: node
+args: [!cel "string(variables.teloCli)", run, !module-path __fixtures__/stdio-server/telo.yaml]
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.ToolsCall
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: open
+    invoke: !ref call
+    inputs: { name: browser_session_open, arguments: {} }
+  - name: session
+    value: !cel "string(parseJson(steps.open.result.content[0].?text.orValue('')).session)"
+  - name: navigate
+    invoke: !ref call
+    inputs: { name: browser_navigate, arguments: { session: !cel "steps.session.result", url: https://shop.example/ } }
+  - name: click
+    invoke: !ref call
+    inputs: { name: browser_click, arguments: { session: !cel "steps.session.result", target: "#catalog" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        result: !cel "parseJson(steps.click.result.content[0].?text.orValue(''))"
+        page: !cel "steps.click.result.content[1].?text.orValue('')"
+      expected:
+        result: { tab: t1, url: https://shop.example/catalog, title: Catalog }
+        page: "- \"Buy\" [ref=e2]"

@@ -7,9 +7,19 @@ function iteratorOf(body: unknown): AsyncIterator<Uint8Array> | undefined {
   return undefined;
 }
 
-/** Stops reading a streamed body, so its connection is released at once. */
-export async function abandonBody(body: unknown): Promise<void> {
-  await iteratorOf(body)?.return?.();
+/**
+ * Stops reading a streamed body: its connection is released once its next bytes
+ * arrive. One chunk is pulled first, since ending an iterator nothing was pulled
+ * from releases nothing and leaves a later reset unhandled, ending the process.
+ * Not awaited, as those bytes may never come, and a failure to get them is
+ * dropped: nobody wants this body.
+ */
+export function abandonBody(body: unknown): void {
+  const iterator = iteratorOf(body);
+  void iterator
+    ?.next()
+    .then(() => iterator.return?.())
+    .catch(() => undefined);
 }
 
 /** The body's bytes, or undefined once it passes `maxBytes` — reading stops there. */
@@ -41,6 +51,9 @@ export async function readBody(body: unknown, maxBytes: number): Promise<Uint8Ar
   }
   return bytes;
 }
+
+/** The leading bytes of a file that are read to identify it; the rest is never downloaded. */
+export const FILE_WINDOW = 4096;
 
 /** The leading bytes of a body, and whether the body ended within them. */
 export interface LeadingBytes {

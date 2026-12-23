@@ -1,0 +1,26 @@
+# Reads a member the script's declared value has not, and clicks nothing.
+kind: Telo.Application
+metadata: { name: MisreadInputsAndValues, version: 1.0.0 }
+imports: { Pw: ./memory-host }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: evaluate
+    invoke:
+      kind: Pw.Evaluate
+      host: !ref browser
+      valueType:
+        kind: Telo.JsonSchema
+        schema: { type: object, additionalProperties: false, required: [eur], properties: { eur: { type: integer } } }
+    inputs: { session: !cel "resources.shop.status.session", function: "() => prices" }
+  - { name: misread, value: !cel "steps.evaluate.result.value.usd" }
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }

@@ -1,0 +1,30 @@
+# Test fixture: the journal's versioned members, which no kind exposes, reached
+# through the public `@telorun/record-stream` export.
+kind: Telo.Library
+metadata: { name: VersionedJournal, version: 0.0.0, description: Test fixture driving a journal's versioned members. }
+imports: { RecordStream: ../../.. }
+exports: { kinds: [Writers] }
+---
+kind: Telo.Definition
+metadata:
+  name: Writers
+  description: Holds the writers it claims by name and performs one member of the journal per call, answering a refusal's code as `refused`.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/versioned-journal.mjs&local_path=./nodejs/src/index.ts#Writers]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [member, key]
+    properties:
+      member: { enum: [claim, append, touch, fail, finish, read, claimAt, contest, removeAt, resync] }
+      key: { type: string }
+      as: { type: string, description: The writer's name; the key when omitted. }
+      version: { type: string }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [journal]
+  properties: { journal: { x-telo-ref: { kind: RecordStream.Journal, use: dependency } } }

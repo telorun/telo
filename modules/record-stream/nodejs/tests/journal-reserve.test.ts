@@ -66,6 +66,8 @@ describe("Journal.reserve under a writer whose drain stopped heartbeating", () =
     expect(claimed).toEqual({ version: header.version, lastId: 1, error: lostError });
     const failed = {
       state: "failed",
+      version: header.version,
+      silentMs: WRITER_TIMEOUT_MS + 1_000,
       error: lostError,
       lastId: 1,
       entries: [{ id: 1, data: { n: 1 } }],

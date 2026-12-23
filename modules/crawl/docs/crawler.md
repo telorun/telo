@@ -58,13 +58,14 @@ crawler: !ref shop
 | `linkFilters` | `{}` | Operations a saved site names by key at `links.filter`: input `links` (`Crawl.Link[]`) and the site's `links.inputs`, output `{ follow }`. |
 | `credentials` | `{}` | `Http.Credential`s a saved site names by key at `credential`. |
 | `clients` | `{}` | `Http.Client`s a saved site names by key at `client`. |
+| `renderers` | `{}` | Operations a saved site names by key at `render.renderer`, each with the renderer contract of [`render`](#render). |
 | `proposers` | `{}` | Operations answering a candidate definition, named by key by a site proposal: input `site`, `instructions`, `handlers` (`Crawl.HandlerRecords`), `samples` (`Crawl.PreviewSample[]`), `previous`; output `{ site, issues }`. |
 | `timeout` | required | How long one attempt at an entry may run. |
 | `retry` | required | How a failed entry is re-attempted (`attempts` required). |
 | `onDead` | — | `{ invoke, inputs }` run before an entry is dead-lettered, `inputs` evaluated for each such entry over `message`, `delivery` and `error`. |
 | `runHistoryLimit` | 100 | Finished runs kept per site; older ones are deleted as a run completes. |
 
-Each crawler needs a frontier of its own; two crawlers on one queue are refused (`CRAWL_FRONTIER_SHARED`). Every slot that a frontier delivery dispatches — a page type's `handler`, a site's `links.filter` and `credential`, the crawler's `handlers`, `linkFilters`, `credentials`, `proposers`, `normalize` and `onDead.invoke` — runs while the delivery holds its lease, so nothing there may park (`Durable.Sleep` there is `ZONE_REQUIREMENT_UNSATISFIED`, and `ERR_ZONE_REQUIRED` at run).
+Each crawler needs a frontier of its own; two crawlers on one queue are refused (`CRAWL_FRONTIER_SHARED`). Every slot that a frontier delivery dispatches — a page type's `handler`, a site's `render.renderer`, `links.filter` and `credential`, the crawler's `handlers`, `linkFilters`, `credentials`, `renderers`, `proposers`, `normalize` and `onDead.invoke` — runs while the delivery holds its lease, so nothing there may park (`Durable.Sleep` there is `ZONE_REQUIREMENT_UNSATISFIED`, and `ERR_ZONE_REQUIRED` at run).
 
 ## A site
 
@@ -84,6 +85,7 @@ Each crawler needs a frontier of its own; two crawlers on one queue are refused 
 | `links.filter` / `.inputs` / `.maxFilterCalls` | — | An operation judging, per link, the links the other rules keep, given `links` and `inputs`; at most `maxFilterCalls` calls a run. See [The link filter](link-filter.md). |
 | `credential` | the client's | An `Http.Credential` the site's requests carry, in place of its client's own. |
 | `client` | `fetch.client` | The `Http.Client` the site is fetched through, with its proxy, TLS and headers. See [Routes and proxies](routes.md). |
+| `render` | — | `{ renderer, urls? }`: pages loaded by a renderer instead of the client; [below](#render). |
 | `schedule.every` | — | The time from one run's start to the next's. Omitted, a run starts only when one is asked for. |
 | `pageTypes` | `[]` | How a page is classified; below. |
 | `review.maxExtractionFailureRatio` | — | Flags the site `extractionFailing` when its last completed run's extraction failures exceed this share. |
@@ -110,6 +112,55 @@ pageTypes:
 ```
 
 `page.id` is the entry's id, the same on every delivery of the page in one run: delivery is at least once, so key a write by it. `page.site` is `{ id, name, revision }`, `revision` null for a site declared in a manifest. `page.document` is the parsed page; only an HTML response is a page.
+
+## `render`
+
+A page whose content scripts build reaches a handler as an empty shell when it is requested with a client. `render` names the pages a renderer loads instead:
+
+```yaml
+kind: Crawl.Site
+metadata: { name: shopSite }
+crawler: !ref shop
+name: shop
+seeds: { urls: ["https://shop.acme.example/"] }
+render:
+  renderer: { kind: Acme.RenderPage }
+  urls: ["^https://shop.acme.example/app/"]
+pageTypes:
+  - { name: page, handler: !ref indexPage }
+```
+
+Any operation with the renderer contract serves, such as one that loads the address in a browser:
+
+| | |
+| --- | --- |
+| Inputs | `url`, `userAgent` (the crawler's), `timeout` (the time there is to render the page), `maxBytes` (the crawler's `maxBodyBytes`) |
+| Answer | `url` (the address of the response that loaded the document), its `status` and `headers`, `html`, and optionally `baseUrl` (the address relative links resolve against when a script changed it; `url` when omitted) |
+
+A renderer declares each of those four in its input contract (`CONTRACT_SLOT_INPUTS_UNDECLARED` otherwise). One requiring another input is `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`, one whose declared output is not that answer `REFERENCE_OUTPUT_MISMATCH`. It runs while the frontier delivery holds its lease, so it may not park.
+
+`urls` are RE2 patterns searched in the URL's text, as `scope.include` is; omitted, every page is rendered. A saved site, and a proposal's `site`, write `render: { renderer: browser, urls: [...] }` with a key of the crawler's `renderers`:
+
+```yaml
+kind: Crawl.Crawler
+metadata: { name: shop }
+# …the crawler's wiring
+renderers:
+  browser: { kind: Acme.RenderPage }
+```
+
+What a rendered page keeps and changes:
+
+- **Only pages are rendered.** robots.txt and sitemaps go through the site's client, and so does a file: a URL the renderer's response declares as something other than HTML is requested again through the client and recorded as a [file](files.md), and a URL recorded as a file is asked of the client first. A download a renderer cannot load is a failed render, so the client is asked for it (below) and it is recorded as a file.
+- **Robots and pacing hold.** robots.txt is checked and the host's turn taken before the render. **The requests a page's own scripts, styles and images make are not paced by the crawl**; where that matters, have the renderer block them.
+- **No conditional requests.** A renderer is sent no validator, so a rendered page is loaded on every run unless a sitemap's `lastmod` says it did not change.
+- **A render that ends elsewhere is a redirect.** The answer's `url` and the entry's URL are normalized and compared without their fragments. When they differ, the document is dropped, the entry is `redirected` whatever the status or type, and the target is queued as a fetched redirect's is: in scope only, at the same depth, and robots.txt, pacing, `maxPages`, deduplication and `render.urls` apply to it at its own visit. A renderer that answers a 3xx with a `Location` itself is followed as a fetched one is. The browser has already requested a redirect target once before the crawl learns of it, so robots.txt keeps that target's content from the handler but cannot prevent that request.
+- **An address a script changed is no redirect.** When the answer's `url` is the entry's, the page is handled under the entry's URL (`page.url`, `match.urls`), and its relative links resolve against `baseUrl`.
+- **The page is UTF-8 HTML.** `page.body` is the rendered document, `page.mediaType` `text/html`, `page.status` and `page.headers` what the renderer answered. A 404, 429 or 5xx fails as a fetched one does.
+- **Time.** `timeout` is what is left of the attempt's `timeout`, or `fetch.timeout` when that is shorter; the call is cancelled when it passes. The client's requests after a render — a declared file requested again, and the ask after a failure — end with the attempt's time as a whole, the body as far as it is read included, not only the response headers; a file requested again that runs out of it is `ERR_CRAWL_FETCH_FAILED` (`code` `ERR_NETWORK_TIMEOUT`).
+- **Failure.** When a renderer fails, answers another shape or does not answer in time, the site's client is asked once for the URL, with its `credential`, `fetch.timeout` and `fetch.retry`, no validators, within the time the attempt has left and in the host turn already taken. A status in `statuses` with a type other than HTML is recorded as a file; a redirect is followed. Anything else — an HTML page, another status, a failed request — fails the page with `ERR_CRAWL_RENDER_FAILED` (the renderer's `causeCode`, its message saying what the client answered), re-attempted under `retry`. The client is not asked when the crawl is cancelled, no time is left, or this attempt already asked it. A download served as `text/html` therefore still fails. A preview does the same. The client's `credential`, `client` and `fetch.retry` do not reach the renderer.
+
+Changing `render` fetches every page in full on the next run.
 
 ## Running a site
 
@@ -141,9 +192,9 @@ robots.txt is per origin, fetched through the client and credential of the site 
 
 ## Fetching and recrawling
 
-Every page, sitemap and robots.txt request goes through the site's route: its client, its credential, the crawler's `userAgent`, `fetch.timeout` and `fetch.retry` ([Routes and proxies](routes.md)). Requests follow no redirects: a 301, 302, 303, 307 or 308 with a resolvable `Location` is `redirected`, and the target is enqueued as an entry of the same type, depth and link. A page's response is then classified: a status outside `statuses` is `httpError`; a response that is not HTML is `identified` as a file from its first 4 KiB and recorded ([Files](files.md)); an HTML `Content-Length` over `maxBodyBytes`, or an HTML body growing past it, is `skipped`. The `Accept` header is `text/html, application/xhtml+xml, */*;q=0.8`.
+Every page, sitemap and robots.txt request but a [rendered page](#render) goes through the site's route: its client, its credential, the crawler's `userAgent`, `fetch.timeout` and `fetch.retry` ([Routes and proxies](routes.md)). Requests follow no redirects: a 301, 302, 303, 307 or 308 with a resolvable `Location` is `redirected`, and the target is enqueued as an entry of the same type, depth and link. A page's response is then classified: a status outside `statuses` is `httpError`; a response that is not HTML is `identified` as a file from its first 4 KiB and recorded ([Files](files.md)); an HTML `Content-Length` over `maxBodyBytes`, or an HTML body growing past it, is `skipped`. The `Accept` header is `text/html, application/xhtml+xml, */*;q=0.8`.
 
-**Page records.** A worked page's validators and the links its chain kept are stored per site and URL, with the **result digest** they were decided under: a digest over `scope`, `links.selector`, `links.follow`, `links.filter`, `links.inputs`, `credential` and `pageTypes` — not `client`, `schedule`, `politeness` or the budgets, so changing a site's route refetches nothing. A record is used only while its digest equals the site's, so after a selector edit every page is fetched without validators and its handler runs; and only when it holds the links the entry's depth needs. With `conditionalRequests`, a later run sends the stored `If-None-Match` / `If-Modified-Since` and a 304 is `unchanged`; a sitemap entry whose `lastmod` is not after the last fetch is `unchanged` without a request; either way the stored links are enqueued again. No record is written for a page that failed extraction or whose filter failed; a link set cut by `maxDepth` or a spent filter budget is kept as absent, so the next run fetches the page in full. A record lives at least 30 days and at least two of the site's `schedule.every`.
+**Page records.** A worked page's validators and the links its chain kept are stored per site and URL, with the **result digest** they were decided under: a digest over `scope`, `links.selector`, `links.follow`, `links.filter`, `links.inputs`, `credential`, `pageTypes` and `render` — not `client`, `schedule`, `politeness` or the budgets, so changing a site's route refetches nothing. A record is used only while its digest equals the site's, so after a selector edit every page is fetched without validators and its handler runs; and only when it holds the links the entry's depth needs. With `conditionalRequests`, a later run sends the stored `If-None-Match` / `If-Modified-Since` and a 304 is `unchanged`; a sitemap entry whose `lastmod` is not after the last fetch is `unchanged` without a request; either way the stored links are enqueued again. No record is written for a page that failed extraction or whose filter failed; a link set cut by `maxDepth` or a spent filter budget is kept as absent, so the next run fetches the page in full. A record lives at least 30 days and at least two of the site's `schedule.every`.
 
 ## Outcomes and counts
 
@@ -153,7 +204,7 @@ Every page, sitemap and robots.txt request goes through the site's route: its cl
 | `unchanged` | A 304 to the stored validators, or a sitemap `lastmod` not after the last fetch; a file so answered is seen again. |
 | `extractionFailed` | The page type's extraction found a required field missing or unconvertible. |
 | `identified` | A response that is not HTML: a file, recorded. |
-| `redirected` | Answered with a redirect. |
+| `redirected` | Answered with a redirect, or [rendered](#render) at another URL. |
 | `httpError` | A status outside `statuses`. |
 | `failed` | Its attempt failed; dead-lettered once its attempts are spent. |
 | `disallowed` | robots.txt refuses the URL. |
@@ -171,6 +222,7 @@ What an entry's failure does to the entry; what a run records about it, and the 
 | --- | --- | --- |
 | `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries. `data`: `url`, `code`, `reason` (`proxy` for the proxy), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer. |
 | `ERR_CRAWL_ROBOTS_UNREACHABLE` | The host's robots.txt answered a 5xx or could not be fetched, the proxy included. `data`: `origin`, `url`, `reason`, `client`, and `proxy` / `proxyStatus` for the proxy. | Re-attempted under `retry`, then dead-lettered. |
+| `ERR_CRAWL_RENDER_FAILED` | The site's renderer failed, answered no rendered page or did not answer in time, and the client got neither a file nor a redirect. `data`: `url`, `causeCode`. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_LINK_FILTER_FAILED` | The site's link filter failed. `data`: `url`, `causeCode`. | Dead-lettered at once; the handler's write stays, the links are not followed, and the next run works the page again. |
 | `ERR_CRAWL_STATE_UNAVAILABLE` | The state store failed, or lost 64 conditional writes in a row on one key. | Re-attempted under `retry`. |
 | `ERR_CRAWL_STORE_UNAVAILABLE` | The site store failed (`reason: unreachable`), or its table does not exist yet (`reason: tableMissing`). | Re-attempted under `retry`; a site operation fails with it. |

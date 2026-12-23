@@ -1,0 +1,98 @@
+# A remote session ends with the scope holding it, whatever ends the scope, and a rendered
+# page is never recorded: the server is left with no browser context, and with no journal
+# key of the page.
+kind: Telo.Application
+metadata: { name: PlaywrightClientLeavesNothingBehind, version: 1.0.0, description: A scope and a rendered page leave no session on the browser server. }
+imports:
+  Pw: ../
+  PwServer: ../../playwright-server
+  Memory: ../../playwright/tests/__fixtures__/memory-host
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Memory.Host
+metadata: { name: farm }
+encryptionKey: !cel "bytes('0123456789abcdef0123456789abcdef')"
+journal:
+  kind: RecordStream.Journal
+  store: { kind: RecordStreamSql.JournalStore, connection: !ref db }
+  retention: 1h
+pages:
+  https://shop.example/: { title: Shop, text: Welcome, status: 404, headers: { X-Shop: closed } }
+  https://slow.example/: { hangs: true }
+---
+kind: Pw.Host
+metadata: { name: browser }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
+---
+# Browser contexts open on the server, and keys its journal ever held.
+kind: Telo.Sequence
+metadata: { name: left }
+steps:
+  - { name: contexts, invoke: { kind: Memory.CountOpenContexts, host: !ref farm } }
+  - name: keys
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: SELECT COUNT(*) AS recorded FROM record_stream_journal_keys }
+outputs: { contexts: !cel "steps.contexts.result.open", recorded: !cel "int(steps.keys.result.rows[0].recorded)" }
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [url], properties: { url: { x-telo-type: Telo.Url } } }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - { name: during, invoke: !ref left }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.url" }
+outputs: { during: !cel "steps.during.result" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: { kind: PwServer.Api, host: !ref farm } }]
+targets: [!ref server]
+steps:
+  - name: page
+    invoke: { kind: Pw.RenderPage, host: !ref browser }
+    inputs: { url: https://shop.example/ }
+  - { name: afterPage, invoke: !ref left }
+  - { name: finished, invoke: !ref visit, inputs: { url: https://shop.example/ } }
+  - { name: afterFinished, invoke: !ref left }
+  - name: cancelling
+    try:
+      - { name: slow, invoke: !ref visit, inputs: { url: https://slow.example/ }, timeout: 2s }
+    catch:
+      - { name: cancellation, value: !cel "error.code" }
+  - { name: afterCancelled, invoke: !ref left }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        page: !cel "[steps.page.result.status, steps.page.result.headers['X-Shop'], steps.page.result.html.contains('Welcome')]"
+        during: !cel "steps.finished.result.during"
+        cancellation: !cel "steps.cancellation.result"
+        afterPage: !cel "steps.afterPage.result"
+        contexts: !cel "[steps.afterFinished.result.contexts, steps.afterCancelled.result.contexts]"
+      expected:
+        page: [404, closed, true]
+        during: { contexts: 1, recorded: 1 }
+        cancellation: ERR_STEP_TIMEOUT
+        afterPage: { contexts: 0, recorded: 0 }
+        contexts: [0, 0]

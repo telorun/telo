@@ -1,0 +1,41 @@
+# Code execution waits for a decision: the run ends asking and nothing ran.
+kind: Telo.Application
+metadata:
+  name: PlaywrightAiAsksBeforeRunningCode
+  version: 1.0.0
+  description: A call to run code in the browser host interrupts the agent for approval.
+imports:
+  Ai: ../../ai
+  Pw: ../../playwright/tests/__fixtures__/memory-host
+  PwAi: { source: ../, resources: { host: !ref browser } }
+  Scripted: ./__fixtures__/browsing-model.yaml
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+---
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: Scripted.Model
+  calls:
+    - { name: browser_run_code_unsafe, arguments: { code: "async (page) => 7" } }
+toolProviders:
+  - provider: !ref PwAi.tools
+  - provider: !ref PwAi.unsafeTools
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: run
+    invoke: !ref assistant
+    inputs: { prompt: compute }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        interrupt: !cel "steps.run.result.?interrupt.orValue('')"
+        asked: !cel "steps.run.result.?approvalRequests.orValue([]).map(request, request.name)"
+        ran: !cel "steps.run.result.toolResults.map(result, result.name)"
+      expected: { interrupt: approval, asked: [browser_run_code_unsafe], ran: [browser_session_open] }

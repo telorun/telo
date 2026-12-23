@@ -18,13 +18,14 @@ class GetCatalog implements ResourceInstance<Record<string, never>, Record<strin
     const catalogs = await this.registry.judge.catalogs(invokeCtx);
     if (!catalogs) throw this.registry.judge.unavailable();
     const [first, ...rest] = catalogs;
-    const common = (map: "handlers" | "linkFilters" | "credentials" | "clients" | "proposers") =>
+    const common = (map: "handlers" | "linkFilters" | "credentials" | "clients" | "renderers" | "proposers") =>
       catalogKeys(first!, map).filter((key) => rest.every((catalog) => catalogKeys(catalog, map).includes(key)));
     return {
       handlers: Object.fromEntries(common("handlers").map((key) => [key, { record: handlerRecord(first!.document.handlers[key]) }])),
       linkFilters: common("linkFilters"),
       credentials: common("credentials"),
       clients: common("clients"),
+      renderers: common("renderers"),
       proposers: common("proposers"),
     };
   }

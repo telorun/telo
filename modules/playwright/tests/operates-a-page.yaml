@@ -1,0 +1,215 @@
+# Every operation kind reaches its host with its inputs and answers its declared shape:
+# the kernel holds each answer to the kind's closed output contract.
+kind: Telo.Application
+metadata:
+  name: PlaywrightOperatesAPage
+  version: 1.0.0
+  description: Every browser operation runs over a host and answers its declared shape.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/:
+    title: Shop
+    text: Welcome
+    status: 203
+    headers: { content-type: text/html }
+    elements:
+      - { target: "#catalog", text: Catalog, href: https://shop.example/catalog }
+      - { target: "#note", text: Note }
+      - { target: "#file", text: File }
+    scripts: { "() => prices": { eur: 12 }, "async (page) => 7": 7 }
+    console: [{ level: warning, text: slow }, { level: error, text: broken }]
+  https://shop.example/catalog: { title: Catalog, text: Everything }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: https://shop.example/ }
+  - name: verifyNavigate
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tab: !cel "steps.navigate.result.tab"
+        host: !cel "steps.navigate.result.url.host"
+        title: !cel "steps.navigate.result.title"
+      expected: { tab: t1, host: shop.example, title: Shop }
+  - name: snapshot
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: e1, element: The catalog link }
+  - name: back
+    invoke: { kind: Pw.NavigateBack, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verifyMoves
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        snapshot: !cel "steps.snapshot.result.snapshot"
+        click: !cel "string(steps.click.result.url)"
+        back: !cel "string(steps.back.result.url)"
+      expected:
+        snapshot: "- \"Catalog\" [ref=e1]\n- \"Note\" [ref=e2]\n- \"File\" [ref=e3]"
+        click: https://shop.example/catalog
+        back: https://shop.example/
+  - name: hover
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#note" }
+  - name: drag
+    invoke: { kind: Pw.Drag, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", startTarget: "#note", endTarget: "#file" }
+  - name: drop
+    invoke: { kind: Pw.Drop, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#file", data: { text/plain: hello } }
+  - name: press
+    invoke: { kind: Pw.PressKey, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", key: Control+a }
+  - name: select
+    invoke: { kind: Pw.SelectOption, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#note", values: [a, b] }
+  - name: resize
+    invoke: { kind: Pw.ResizeViewport, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", width: 800, height: 600 }
+  - name: emulate
+    invoke: { kind: Pw.EmulateMedia, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", colorScheme: dark, media: null }
+  - name: wait
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", text: Welcome, timeout: 5s }
+  - name: type
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#note", text: typed }
+  - name: fill
+    invoke: { kind: Pw.FillForm, host: !ref browser }
+    inputs:
+      session: !cel "resources.shop.status.session"
+      fields: [{ target: "#catalog", name: Catalog, type: textbox, value: filled }]
+  - name: upload
+    invoke: { kind: Pw.UploadFiles, host: !ref browser }
+    inputs:
+      session: !cel "resources.shop.status.session"
+      target: "#file"
+      files: [{ name: invoice.txt, mediaType: text/plain, content: !cel "bytes('Invoice 1042')" }]
+  - name: content
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verifyContent
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        entered: !cel "['typed', 'filled', 'invoice.txt'].map(value, steps.content.result.html.contains('value=\"' + value + '\"'))"
+        response: !cel "[string(steps.content.result.response.?status.orValue(0)), steps.content.result.response.?headers['content-type'].orValue('')]"
+        loadedFrom: !cel "steps.content.result.response == null ? '' : string(steps.content.result.response.url)"
+      expected:
+        entered: [true, true, true]
+        response: ["203", text/html]
+        loadedFrom: https://shop.example/
+  - name: evaluate
+    invoke:
+      kind: Pw.Evaluate
+      host: !ref browser
+      valueType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [eur], properties: { eur: { type: integer } } }
+    inputs: { session: !cel "resources.shop.status.session", function: "() => prices" }
+  - name: run
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", code: "async (page) => 7" }
+  - name: find
+    invoke: { kind: Pw.FindElements, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", text: Note }
+  - name: screenshot
+    invoke: { kind: Pw.TakeScreenshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verifyReads
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        cents: !cel "steps.evaluate.result.value.eur * 100"
+        run: !cel "steps.run.result.value"
+        found: !cel "steps.find.result.total"
+        excerpt: !cel "steps.find.result.snapshot"
+        image: !cel "steps.screenshot.result.mediaType"
+        bytes: !cel "size(steps.screenshot.result.content) > 0"
+      expected: { cents: 1200, run: 7, found: 1, excerpt: "- \"Note\" [ref=e4]", image: image/png, bytes: true }
+  - name: console
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", limit: 1 }
+  - name: consoleRest
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", limit: 1, cursor: !cel "steps.console.result.next != null ? steps.console.result.next : 'none'" }
+  - name: requests
+    invoke: { kind: Pw.ListNetworkRequests, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: request
+    invoke: { kind: Pw.GetNetworkRequest, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", index: 1, part: response-headers }
+  - name: verifyLists
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        messages: !cel "(steps.console.result.messages + steps.consoleRest.result.messages).map(message, message.text)"
+        last: !cel "steps.consoleRest.result.next"
+        statuses: !cel "steps.requests.result.requests.map(request, request.status)"
+        duration: !cel "steps.request.result.duration"
+        headers: !cel "steps.request.result.responseHeaders"
+        body: !cel "steps.request.result.responseBody"
+      expected:
+        messages: [slow, broken]
+        last: null
+        statuses: [203]
+        duration: !cel "duration('12ms')"
+        headers: { content-type: text/html }
+        body: null
+  - name: open
+    invoke: { kind: Pw.OpenTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: https://shop.example/catalog }
+  - name: selectFirst
+    invoke: { kind: Pw.SelectTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", tab: t1 }
+  - name: tabs
+    invoke: { kind: Pw.ListTabs, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: close
+    invoke: { kind: Pw.CloseTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verifyTabs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        opened: !cel "steps.open.result.tab"
+        listed: !cel "steps.tabs.result.tabs.map(tab, [tab.tab, tab.url.path, string(tab.selected)])"
+        selectedAfterClose: !cel "steps.close.result.tab"
+      expected:
+        opened: t2
+        listed: [[t1, /, "true"], [t2, /catalog, "false"]]
+        selectedAfterClose: t2
+  - name: noDialog
+    try:
+      - name: dialog
+        invoke: { kind: Pw.HandleDialog, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", accept: true, promptText: hello }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: No dialog was open. } }
+    catch:
+      - name: verifyNoDialog
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            code: !cel "error.code"
+            data: !cel "error.data"
+          expected:
+            code: ERR_PLAYWRIGHT_OPERATION_FAILED
+            data:
+              session: !cel "resources.shop.status.session"
+              tab: t2
+              operation: handle-dialog
+              reason: noDialog
+              cause: No dialog is open.

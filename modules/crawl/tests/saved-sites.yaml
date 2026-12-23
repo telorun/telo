@@ -244,6 +244,7 @@ steps:
           linkFilters: []
           credentials: []
           clients: []
+          renderers: []
           proposers: []
         staleDelete: [ERR_CRAWL_REVISION_CONFLICT, 2]
         deleted: true

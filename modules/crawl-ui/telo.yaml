@@ -576,7 +576,7 @@ resources:
             cel.bind(d, steps.current.result.definition,
               {'name': inputs.name, 'seeds': d.seeds,
                ?'maxPages': d.?maxPages, ?'politeness': d.?politeness, ?'credential': d.?credential,
-               ?'client': d.?client, ?'schedule': d.?schedule, ?'review': d.?review,
+               ?'client': d.?client, ?'render': d.?render, ?'schedule': d.?schedule, ?'review': d.?review,
                ?'scope': has(d.scope) && has(d.scope.hosts) ? optional.of({'hosts': d.scope.hosts}) : optional.none(),
                ?'links': has(d.links)
                  ? optional.of({?'filter': d.links.?filter, ?'inputs': d.links.?inputs, ?'maxFilterCalls': d.links.?maxFilterCalls})

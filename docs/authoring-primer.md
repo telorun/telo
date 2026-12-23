@@ -3264,7 +3264,7 @@ setting. Open the new-site form with `surface: { kind: Ui.Drawer }`.
 
 SAVED SITES: the same site is also data, a `Crawl.SiteDefinition`, saved while
 the app runs. `Crawl.Crawler` then lists the keys a saved site may name —
-`handlers`, `linkFilters`, `credentials`, `clients`, `proposers` — and a
+`handlers`, `linkFilters`, `credentials`, `clients`, `renderers`, `proposers` — and a
 definition writes the key where a declared site writes a `!ref` (`handler:
 article`, `links.filter: noise`, `client: residential`), `extract: { fields }`
 for an extraction and its CEL (`links.follow`, `match.when`) as a string.
@@ -3279,6 +3279,18 @@ activated or deleted (`ERR_CRAWL_SITE_READ_ONLY`), and other applications save
 drafts only. `Crawl.Preview` (`{ site, samples | urls }`)
 runs a draft on real pages and writes nothing. A site's `review` lists `draft`,
 `invalid`, `extractionFailing`.
+RENDERING: a page whose content scripts build is empty to a plain request. A
+site's `render: { renderer, urls? }` loads the pages whose URL matches `urls`
+(RE2; omitted, every page) with `renderer`, an operation taking `{ url,
+userAgent, timeout, maxBytes }` and answering `{ url, status, headers, html,
+baseUrl? }` (`url` the response's address, `baseUrl` what relative links resolve
+against when a script changed it) — `Playwright.RenderPage` is one. A saved site and a proposal write
+`render.renderer` as a key of the crawler's `renderers`. robots.txt, sitemaps
+and files still go through the client; the page's own subresource requests are
+not paced. A render that ended at another URL is `redirected` (fragments
+aside), its document dropped and the target queued. A failed render asks the
+client once: a file is recorded, a redirect followed, anything else is
+`ERR_CRAWL_RENDER_FAILED`.
 LINK FILTER: `links.filter` is the chain's last tier, called only for links
 `scope`, `follow`, `maxDepth` and `maxLinksPerPage` kept and no saved decision
 covers; `CrawlAi.LinkFilter` (`model`, `retry`; instructions in `links.inputs`)
@@ -3326,6 +3338,40 @@ tag or attribute has uppercase only in the spec's adjusted names
 (`foreignObject`, `viewBox`), an element without `namespace` is never `svg`,
 `math` or `image`, and no name holds whitespace, `/` or `>`. `Html.escape` /
 `Html.unescape` are CEL functions for text.
+
+## A real browser — the `playwright` modules
+
+For a page scripts build, a form that only a browser can fill, or a screenshot.
+Import ONE host module — `playwright-local` (browsers in this process:
+`Pw.Host { engine, executable? }`) or `playwright-client` (a browser server:
+`Pw.Host { client }`) — and write every operation under that alias
+(`Pw.Navigate`, `Pw.Click`, `Pw.TypeText`, `Pw.GetContent`, …). Each takes `host`
+as configuration and `session` as an input; read the schemas off the hub.
+
+Hold a session with `Pw.Session` under a `Telo.Sequence`'s `with:`, and read its
+id as `resources.<name>.status.session`:
+
+```yaml
+kind: Telo.Sequence
+metadata: { name: readPrices }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: open
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: "https://shop.acme.example/" }
+  - name: page
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+outputs: { html: !cel "steps.page.result.html" }
+```
+
+Never `Pw.OpenSession` with a `finally:` close inside one scope: **`finally:`
+does not run on cancellation** (a step `timeout:`, a stopped application), so
+the browser stays open until the host's idle timeout. `openTimeout` on
+`Pw.Session` (`2m` when omitted) bounds opening it. `Pw.RenderPage`
+(`{ url }` → `{ url, baseUrl, status, headers, html }`) loads one page in a session of its
+own. A session id is a credential: never log it.
 
 ## Files and line diffs — the `fs` and `text-diff` modules
 

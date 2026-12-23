@@ -1,0 +1,101 @@
+# A browser host an application serves over HTTP, for a test that stops it, kills it or
+# runs two of them over one journal. A refused call answers 503 with its error code.
+kind: Telo.Application
+metadata: { name: BrowserHost, version: 1.0.0, description: "Fixture: a browser host over a SQL journal, one route per operation." }
+imports:
+  Pw: { source: ../../.., needs: { encryptionKey: { key: !cel "secrets.key" } } }
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+variables:
+  journalFile: { env: JOURNAL_FILE, type: string, x-telo-type: Telo.HostPath }
+  writerTimeout: { env: JOURNAL_WRITER_TIMEOUT, type: string, x-telo-type: Telo.Duration, default: 3s }
+secrets: { key: { env: BROWSER_SESSION_KEY, type: string } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.journalFile"
+---
+kind: RecordStream.Journal
+metadata: { name: sessions }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db }
+retention: 1h
+writerTimeout: !cel "variables.writerTimeout"
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+journal: !ref sessions
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts: [{ path: /, mount: !ref api }]
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /open, method: POST }
+    handler: { kind: Pw.OpenSession, host: !ref browser }
+    returns: [{ status: 200, content: { application/json: { body: { session: !cel "result.session" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /navigate
+      method: POST
+      schema: { body: { type: object, required: [session, url], properties: { session: { type: string }, url: { type: string } } } }
+    handler: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "request.body.session", url: !cel "request.body.url" }
+    returns: [{ status: 200, content: { application/json: { body: { title: !cel "result.title" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /click
+      method: POST
+      schema: { body: { type: object, required: [session, target], properties: { session: { type: string }, target: { type: string } } } }
+    handler: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "request.body.session", target: !cel "request.body.target" }
+    returns: [{ status: 200, content: { application/json: { body: { title: !cel "result.title" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /type
+      method: POST
+      schema: { body: { type: object, required: [session, target, text], properties: { session: { type: string }, target: { type: string }, text: { type: string } } } }
+    handler: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "request.body.session", target: !cel "request.body.target", text: !cel "request.body.text" }
+    returns: [{ status: 200, content: { application/json: { body: { title: !cel "result.title" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /fill
+      method: POST
+      schema: { body: { type: object, required: [session, fields], properties: { session: { type: string }, fields: { type: array, items: { type: object, required: [target, name, type, value], properties: { target: { type: string }, name: { type: string }, type: { enum: [textbox, checkbox, radio, combobox, slider] }, value: { type: string } } } } } } }
+    handler: { kind: Pw.FillForm, host: !ref browser }
+    inputs: { session: !cel "request.body.session", fields: !cel "request.body.fields" }
+    returns: [{ status: 200, content: { application/json: { body: { title: !cel "result.title" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /evaluate
+      method: POST
+      schema: { body: { type: object, required: [session, function], properties: { session: { type: string }, function: { type: string } } } }
+    handler: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "request.body.session", function: !cel "request.body.function" }
+    returns: [{ status: 200, content: { application/json: { body: { value: !cel "result.value" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /run
+      method: POST
+      schema: { body: { type: object, required: [session, code], properties: { session: { type: string }, code: { type: string } } } }
+    handler: { kind: Pw.RunCode, host: !ref browser }
+    inputs: { session: !cel "request.body.session", code: !cel "request.body.code" }
+    returns: [{ status: 200, content: { application/json: { body: { value: !cel "result.value" } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]
+  - request:
+      path: /close
+      method: POST
+      schema: { body: { type: object, required: [session], properties: { session: { type: string } } } }
+    handler: { kind: Pw.CloseSession, host: !ref browser }
+    inputs: { session: !cel "request.body.session" }
+    returns: [{ status: 200, content: { application/json: { body: { closed: true } } } }]
+    catches: [{ status: 503, content: { application/json: { body: { code: !cel "error.code" } } } }]

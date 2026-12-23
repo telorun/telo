@@ -1,0 +1,19 @@
+{
+  "name": "@telorun/playwright-ai-build",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Build-only package for the playwright-ai module, which has no controllers: it holds the tests of its tool list: drift from the other bridge's, and the secrecy of a session. Never published.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/kernel": "workspace:*",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8",
+    "yaml": "^2.8.3"
+  }
+}

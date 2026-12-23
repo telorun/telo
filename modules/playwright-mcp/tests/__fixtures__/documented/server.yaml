@@ -1,0 +1,72 @@
+# The server of docs/serving-over-mcp.md, importing this checkout.
+kind: Telo.Application
+metadata: { name: BrowserServer, version: 1.0.0 }
+imports:
+  Pw: ../../../../playwright-local
+  PwServer: ../../../../playwright-server
+  PwMcp:
+    source: ../../../../playwright-mcp
+    resources: { host: !ref browser }
+  RecordStreamSql: ../../../../record-stream-sql
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+  Mcp: ../../../../mcp-server
+  AuthBearer: ../../../../auth-bearer
+  Jose: ../../../../jose
+variables:
+  journalFile:
+    env: BROWSER_JOURNAL_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+targets: [!ref server]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+journal:
+  kind: RecordStreamSql.Journal
+  store:
+    kind: RecordStreamSql.JournalStore
+    connection: { kind: SQLite.Connection, file: !cel "variables.journalFile" }
+  retention: 1h
+maxSessions: 8
+maxQueued: 4
+maxSteps: 500
+idleTimeout: 20m
+absoluteLifetime: 8h
+allowedOrigins: ["https://*.acme.example"]
+blockedOrigins: ["https://admin.acme.example"]
+---
+# The audience is each mount's own resource URL, so the issuer must mint a token naming the mount it is presented to.
+kind: AuthBearer.Jwt
+metadata: { name: tokens }
+keys:
+  kind: Jose.KeySet
+  algorithm: ES256
+  keys:
+    - { kty: EC, kid: es1, crv: P-256, x: J0k_d62PT7Wrl6emr3vrA1nHnWablWaHx2SIXDPK148, y: I44mAUi1zEMRdhTxiNNckPyaLTWoCb5_hyLFno2Dl7I }
+issuer: https://login.acme.example
+algorithms: [ES256]
+audience: !cel "[resource]"
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /playwright
+    mount: { kind: PwServer.Api, host: !ref browser }
+    authentication:
+      verifiers: [{ verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }]
+  - path: /playwright-admin
+    mount: { kind: PwServer.Api, host: !ref browser, allowRunCode: true }
+    authentication:
+      verifiers: [{ verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }]
+  - path: /mcp
+    mount:
+      kind: Mcp.HttpEndpoint
+      serverInfo: { name: acme-browsers, version: 1.0.0 }
+      tools: [!ref PwMcp.Tools]
+    authentication:
+      verifiers: [{ verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }]
+    protectedResource: { scopesSupported: [tools] }

@@ -1,0 +1,59 @@
+# A session with a journal goes on after its page crashed, and after the whole browser
+# ended: the next call finds the page as it was.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalReplaysAfterACrash, version: 1.0.0, description: A browser session goes on in a new browser after its own crashed. }
+imports:
+  Pw: { source: ../../, needs: { encryptionKey: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY } } }
+  RecordStream: ../../../record-stream
+  App: ../../../app
+  Assert: ../../../assert
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+journal: { kind: RecordStream.Journal, store: { kind: RecordStream.MemoryJournalStore }, retention: 1h }
+---
+kind: Pw.Evaluate
+metadata: { name: evaluate }
+host: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+targets: [!ref site]
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" }
+  - name: type
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=name]", text: Ann }
+  - name: pageCrash
+    try:
+      - name: crashPage
+        invoke: { kind: Pw.RunCode, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", replay: false, code: "async page => { await Promise.all([page.waitForEvent('crash'), page.goto('chrome://crash').catch(() => {})]) }" }
+    catch:
+      - { name: pageCrashed, value: !cel "error.code" }
+  - { name: afterPage, invoke: !ref evaluate, inputs: { session: !cel "resources.shop.status.session", function: "() => document.querySelector('[name=name]').value" } }
+  - name: browserCrash
+    try:
+      - name: endBrowser
+        invoke: { kind: Pw.RunCode, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", replay: false, code: "async page => { await page.context().browser().close() }" }
+    catch:
+      - { name: browserEnded, value: !cel "error.code" }
+  - { name: afterBrowser, invoke: !ref evaluate, inputs: { session: !cel "resources.shop.status.session", function: "() => document.querySelector('[name=name]').value" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        crashes: !cel "[steps.pageCrashed.result, steps.browserEnded.result]"
+        names: !cel "[steps.afterPage.result.value, steps.afterBrowser.result.value]"
+      expected:
+        crashes: [ERR_PLAYWRIGHT_OUTCOME_UNKNOWN, ERR_PLAYWRIGHT_OUTCOME_UNKNOWN]
+        names: [Ann, Ann]

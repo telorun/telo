@@ -1,0 +1,65 @@
+# A browser session declared under `with:` is closed whatever ends the scope: its steps
+# finishing, one failing, or the scope being cancelled by a step timeout around it.
+kind: Telo.Application
+metadata:
+  name: PlaywrightSessionEndsWithItsScope
+  version: 1.0.0
+  description: A scoped browser session never outlives its scope.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/: { title: Shop }
+  https://slow.example/: { hangs: true }
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [url], properties: { url: { x-telo-type: Telo.Url } } }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser, userAgent: Acme/1.0 }
+steps:
+  - name: during
+    invoke: { kind: Pw.CountOpenContexts, host: !ref browser }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.url" }
+outputs: { open: !cel "steps.during.result.open" }
+---
+kind: Pw.CountOpenContexts
+metadata: { name: count }
+host: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: finished, invoke: !ref visit, inputs: { url: https://shop.example/ } }
+  - { name: afterFinished, invoke: !ref count }
+  - name: failing
+    try:
+      - { name: unknownPage, invoke: !ref visit, inputs: { url: https://nowhere.example/ } }
+    catch:
+      - { name: failure, value: !cel "error.code" }
+  - { name: afterFailure, invoke: !ref count }
+  - name: cancelling
+    try:
+      - { name: slowPage, invoke: !ref visit, inputs: { url: https://slow.example/ }, timeout: 500ms }
+    catch:
+      - { name: cancellation, value: !cel "error.code" }
+  - { name: afterCancellation, invoke: !ref count }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        during: !cel "steps.finished.result.open"
+        failure: !cel "steps.failure.result"
+        cancellation: !cel "steps.cancellation.result"
+        after: !cel "[steps.afterFinished.result.open, steps.afterFailure.result.open, steps.afterCancellation.result.open]"
+      expected:
+        during: 1
+        failure: ERR_PLAYWRIGHT_OPERATION_FAILED
+        cancellation: ERR_STEP_TIMEOUT
+        after: [0, 0, 0]

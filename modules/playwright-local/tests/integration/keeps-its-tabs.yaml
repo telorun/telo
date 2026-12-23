@@ -1,0 +1,86 @@
+# Windows a page opens are tabs, a dialog blocks its own tab until it is answered, and
+# a session always has a tab.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalKeepsItsTabs, version: 1.0.0, description: Tabs and dialogs of a real browser are driven one by one. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+targets: [!ref site]
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: window
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: 'a[target=_blank]' }
+  - name: afterWindow
+    invoke: { kind: Pw.ListTabs, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: readWindow
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", tab: t2 }
+  - name: select
+    invoke: { kind: Pw.SelectTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", tab: t2 }
+  - name: ask
+    invoke: { kind: Pw.OpenTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#ask" }
+  - name: blocked
+    try:
+      - name: blockedCall
+        invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session" }
+    catch:
+      - { name: blockedError, value: !cel "[error.code, error.data.reason]" }
+  - name: dismiss
+    invoke: { kind: Pw.HandleDialog, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", accept: false }
+  - name: evaluate
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", function: "() => document.querySelector('#log').textContent" }
+  - name: closeThird
+    invoke: { kind: Pw.CloseTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: closeSecond
+    invoke: { kind: Pw.CloseTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", tab: t2 }
+  - name: closeLast
+    invoke: { kind: Pw.CloseTab, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: afterAll
+    invoke: { kind: Pw.ListTabs, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        afterWindow: !cel "steps.afterWindow.result.tabs.map(tab, [tab.tab, tab.title, string(tab.selected)])"
+        readWindow: !cel "string(steps.readWindow.result.response.?status.orValue(0))"
+        select: !cel "steps.select.result.title"
+        opened: !cel "steps.ask.result.tab"
+        blocked: !cel "steps.blockedError.result"
+        dismissed: !cel "steps.evaluate.result.value"
+        afterThird: !cel "steps.closeThird.result.tab"
+        afterAll: !cel "steps.afterAll.result.tabs.map(tab, [tab.tab, string(tab.url), string(tab.selected)])"
+      expected:
+        afterWindow: [[t1, Shop, "true"], [t2, Next, "false"]]
+        readWindow: "200"
+        select: Next
+        opened: t3
+        blocked: [ERR_PLAYWRIGHT_OPERATION_FAILED, dialogOpen]
+        dismissed: answer null
+        afterThird: t2
+        afterAll: [[t4, "about:blank", "true"]]

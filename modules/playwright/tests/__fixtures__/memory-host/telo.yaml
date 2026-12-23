@@ -1,0 +1,46 @@
+# Test fixture: a browser held in memory over the pages it is declared with, and the
+# host running the session engine on it.
+kind: Telo.Library
+metadata:
+  name: MemoryPlaywright
+  version: 0.0.0
+  description: Test fixture of browser hosts whose pages are declared, with no browser.
+imports:
+  Playwright: { source: ../../.., reexport: true }
+  RecordStream: ../../../../record-stream
+exports: { kinds: [Host, UnversionedHost, CountOpenContexts] }
+---
+kind: Telo.Definition
+metadata: { name: Host, description: A browser host over declared pages. }
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/memory-playwright.mjs&local_path=./nodejs/src/index.ts#Host]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    journal: { x-telo-ref: { kind: RecordStream.Journal, use: dependency } }
+    encryptionKey: { x-telo-type: Telo.Bytes, x-telo-eval: compile }
+    timeout: { x-telo-type: Telo.Duration }
+    idleTimeout: { x-telo-type: Telo.Duration }
+    maxSessions: { type: integer, minimum: 1 }
+    allowedOrigins: { type: array, items: { type: string } }
+    pages: { type: object, additionalProperties: { type: object } }
+---
+kind: Telo.Definition
+metadata: { name: UnversionedHost, description: A host written before the contract had generations. }
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/memory-playwright.mjs&local_path=./nodejs/src/index.ts#UnversionedHost]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: CountOpenContexts, description: Answers how many browser contexts a memory host has open. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/memory-playwright.mjs&local_path=./nodejs/src/index.ts#CountOpenContexts]
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [open], properties: { open: { type: integer } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [host]
+  properties: { host: { x-telo-ref: { kind: Self.Host, use: dependency } } }

@@ -9,7 +9,8 @@ metadata:
     it runs, a saved and activated site is crawled there; a site that
     application declares is read-only here; a preview queued here is completed
     by its worker and read back as the site's latest; and a proposal queued here
-    is answered with the draft revision it saved.
+    is answered with the draft revision it saved. A site's `render` survives a
+    settings patch and a proposal for the site.
 imports:
   CrawlUi: ../
   Crawl: ../../crawl
@@ -165,6 +166,29 @@ steps:
   - { name: proposal, invoke: !ref call, inputs: { url: !interpolate "/proposals/${{ steps.proposed.result.body.proposal }}" } }
   - { name: proposals, invoke: !ref call, inputs: { url: "/proposals?site=news" } }
   - { name: draft, invoke: !ref call, inputs: { url: /sites/news } }
+  # A rendered site keeps `render` through a settings patch and a proposal for it.
+  - name: rendered
+    invoke: !ref call
+    inputs:
+      url: /sites
+      method: POST
+      headers: { content-type: application/json }
+      body: { name: app, seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }, render: { renderer: browser } }
+  - name: edited
+    invoke: !ref call
+    inputs: { url: /sites/app, method: PATCH, headers: { content-type: application/merge-patch+json }, body: { maxDepth: 1 } }
+  - name: proposedForSite
+    invoke: !ref call
+    inputs:
+      url: /sites/app/proposals
+      method: POST
+      headers: { content-type: application/json }
+      body: { proposer: stub, instructions: Every page with a heading. }
+  - name: proposalForSiteDone
+    retry: { attempts: 120, initialDelay: 250, factor: 1, jitter: none }
+    invoke: !ref completed
+    inputs: { url: !interpolate "/proposals/${{ steps.proposedForSite.result.body.proposal }}" }
+  - { name: redrafted, invoke: !ref call, inputs: { url: /sites/app } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -180,6 +204,7 @@ steps:
         proposal: !cel "[steps.proposal.result.body.name, steps.proposal.result.body.revision, steps.proposal.result.body.actor, steps.proposal.result.body.failure]"
         proposals: !cel "[steps.proposals.result.body.total, steps.proposals.result.body.rows.map(p, [p.site, p.state, p.revision])]"
         draft: !cel "[steps.draft.result.body.review, steps.draft.result.body.definition.pageTypes.map(p, p.name)]"
+        rendered: !cel "[steps.edited.result.body.definition.render, steps.redrafted.result.body.latestRevision, steps.redrafted.result.body.definition.render]"
       expected:
         created: 201
         noPreview: [404, ERR_CRAWL_PREVIEW_NOT_FOUND]
@@ -192,6 +217,7 @@ steps:
         proposal: [news, 1, { kind: system, id: ui }, null]
         proposals: [1, [[news, completed, 1]]]
         draft: [[draft], [post]]
+        rendered: [{ renderer: browser }, 3, { renderer: browser }]
 ---
 kind: Telo.Sequence
 metadata: { name: test }

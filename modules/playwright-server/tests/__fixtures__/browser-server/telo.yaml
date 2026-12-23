@@ -1,0 +1,34 @@
+# A server of real browsers over a SQL journal, for a test that stops it, kills it or runs
+# two of them over one journal.
+kind: Telo.Application
+metadata: { name: BrowserServer, version: 1.0.0, description: "Fixture: an installed Chrome served over HTTP, its sessions journaled." }
+imports:
+  Pw: { source: ../../../../playwright-local, needs: { encryptionKey: { key: !cel "secrets.key" } } }
+  PwServer: ../../..
+  RecordStream: ../../../../record-stream
+  RecordStreamSql: ../../../../record-stream-sql
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+variables:
+  journalFile: { env: JOURNAL_FILE, type: string, x-telo-type: Telo.HostPath }
+  writerTimeout: { env: JOURNAL_WRITER_TIMEOUT, type: string, x-telo-type: Telo.Duration, default: 30s }
+secrets: { key: { env: BROWSER_SESSION_KEY, type: string } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref server]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+journal:
+  kind: RecordStream.Journal
+  store:
+    kind: RecordStreamSql.JournalStore
+    connection: { kind: SQLite.Connection, file: !cel "variables.journalFile" }
+  retention: 1h
+  writerTimeout: !cel "variables.writerTimeout"
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts: [{ path: /, mount: { kind: PwServer.Api, host: !ref browser, allowRunCode: true } }]

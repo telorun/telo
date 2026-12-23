@@ -1,0 +1,81 @@
+# Two hosts over one journal, with nothing sending a session's calls to the one that holds
+# it: the other refuses each call before anything runs, and so does the holder while the
+# journal is away, so every order is counted once.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalRunsAStepOnce, version: 1.0.0, description: A step of a browser session runs on one of two hosts and only when it is recorded. }
+imports: { App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert, SQLite: ../../../sqlite, Sql: ../../../sql }
+variables:
+  stateRoot: { env: PLAYWRIGHT_LOCAL_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
+targets: [!ref test]
+---
+# A journal of its own per execution.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields: { path: !cel "variables.stateRoot.joinPath('playwright-local-' + uuidv4())" }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.scratch.path.joinPath('sessions.db')"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - kind: App.Instance
+    metadata: { name: holder }
+    source: ../__fixtures__/host/telo.yaml
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+  - kind: App.Instance
+    metadata: { name: other }
+    source: ../__fixtures__/host/telo.yaml
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref site, !ref holder, !ref other]
+steps:
+  - name: open
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/open" }
+  - name: navigate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/navigate", body: { session: !cel "steps.open.result.body.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" } }
+  - name: firstOther
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.other.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: firstHolder
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: secondOther
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.other.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: secondHolder
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: takeJournal
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: ALTER TABLE record_stream_journal RENAME TO record_stream_away }
+  - name: unrecorded
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: returnJournal
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: ALTER TABLE record_stream_away RENAME TO record_stream_journal }
+  - name: third
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.holder.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "[steps.firstOther, steps.secondOther, steps.unrecorded].map(call, call.result.body.code)"
+        done: !cel "[steps.firstHolder, steps.secondHolder, steps.third].map(call, call.result.status)"
+        ordered: !cel "steps.ordered.result.body.times"
+      expected:
+        refused: [ERR_PLAYWRIGHT_SESSION_MISDIRECTED, ERR_PLAYWRIGHT_SESSION_MISDIRECTED, ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE]
+        done: [200, 200, 200]
+        ordered: 3

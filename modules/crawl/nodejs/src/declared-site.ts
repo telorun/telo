@@ -28,6 +28,13 @@ export interface PreparedLinkFilter {
   readonly call: Dispatch;
 }
 
+/** A site's renderer, and the pages it renders. */
+export interface PreparedRender {
+  /** Whether one of `render.urls` is found in the URL's text; true when none is declared. */
+  matchesUrl(url: string): boolean;
+  readonly call: Dispatch;
+}
+
 /** A page type as a run works it. */
 export interface PreparedPageType {
   readonly name: string;
@@ -64,6 +71,8 @@ export interface PreparedSite {
   /** `review.maxExtractionFailureRatio`; undefined when the site sets none. */
   readonly maxExtractionFailureRatio: number | undefined;
   readonly route: SiteRoute;
+  /** The site's renderer, when it names one. */
+  readonly render: PreparedRender | undefined;
   /** The site's link filter, when it names one. */
   readonly filter: PreparedLinkFilter | undefined;
   /** The `links.follow` condition; true when none is declared. */

@@ -1,0 +1,133 @@
+# Whatever a session's journal would hold is bounded where it is given: one refused for
+# its size reaches no browser and no record.
+kind: Telo.Application
+metadata:
+  name: PlaywrightBoundsWhatIsRecorded
+  version: 1.0.0
+  description: Text too large to be recorded is refused before a browser sees it.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: userAgent
+    try:
+      - name: userAgentTry
+        invoke: { kind: Pw.OpenSession, host: !ref browser }
+        inputs: { userAgent: !cel "range(1025).map(i, 'a').join('')" }
+      - { name: userAgentRefused, value: "" }
+    catch:
+      - { name: userAgentRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: locale
+    try:
+      - name: localeTry
+        invoke: { kind: Pw.OpenSession, host: !ref browser }
+        inputs: { locale: !cel "range(65).map(i, 'a').join('')" }
+      - { name: localeRefused, value: "" }
+    catch:
+      - { name: localeRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: headerName
+    try:
+      - name: headerNameTry
+        invoke: { kind: Pw.OpenSession, host: !ref browser }
+        inputs: { extraHeaders: !cel "{range(257).map(i, 'a').join(''): 'a'}" }
+      - { name: headerNameRefused, value: "" }
+    catch:
+      - { name: headerNameRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: headerValue
+    try:
+      - name: headerValueTry
+        invoke: { kind: Pw.OpenSession, host: !ref browser }
+        inputs: { extraHeaders: { x-shop: !cel "range(8193).map(i, 'a').join('')" } }
+      - { name: headerValueRefused, value: "" }
+    catch:
+      - { name: headerValueRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: fileName
+    try:
+      - name: fileNameTry
+        invoke: { kind: Pw.UploadFiles, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", files: [{ name: !cel "range(256).map(i, 'a').join('')", mediaType: text/plain, content: !cel "bytes('')" }] }
+      - { name: fileNameRefused, value: "" }
+    catch:
+      - { name: fileNameRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: fileMediaType
+    try:
+      - name: fileMediaTypeTry
+        invoke: { kind: Pw.UploadFiles, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", files: [{ name: a.txt, mediaType: !cel "range(256).map(i, 'a').join('')", content: !cel "bytes('')" }] }
+      - { name: fileMediaTypeRefused, value: "" }
+    catch:
+      - { name: fileMediaTypeRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: files
+    try:
+      - name: filesTry
+        invoke: { kind: Pw.UploadFiles, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", files: !cel "range(101).map(i, {'name': 'a.txt', 'mediaType': 'text/plain', 'content': bytes('')})" }
+      - { name: filesRefused, value: "" }
+    catch:
+      - { name: filesRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: dataType
+    try:
+      - name: dataTypeTry
+        invoke: { kind: Pw.Drop, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#basket", data: !cel "{range(256).map(i, 'a').join(''): 'a'}" }
+      - { name: dataTypeRefused, value: "" }
+    catch:
+      - { name: dataTypeRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: dataText
+    try:
+      - name: dataTextTry
+        invoke: { kind: Pw.Drop, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#basket", data: { text/plain: !cel "range(65537).map(i, 'a').join('')" } }
+      - { name: dataTextRefused, value: "" }
+    catch:
+      - { name: dataTextRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: data
+    try:
+      - name: dataTry
+        invoke: { kind: Pw.Drop, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#basket", data: !cel "range(101).transformMapEntry(i, n, {string(n): 'a'})" }
+      - { name: dataRefused, value: "" }
+    catch:
+      - { name: dataRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: noData
+    try:
+      - name: noDataTry
+        invoke: { kind: Pw.Drop, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#basket", data: !cel "range(0).transformMapEntry(i, n, {string(n): 'a'})" }
+      - { name: noDataRefused, value: "" }
+    catch:
+      - { name: noDataRefused, value: !cel "error.code == 'ERR_INPUT_INVALID' ? error.data.issues[0].pointer : error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        userAgent: !cel "steps.userAgentRefused.result"
+        locale: !cel "steps.localeRefused.result"
+        headerName: !cel "steps.headerNameRefused.result"
+        headerValue: !cel "steps.headerValueRefused.result"
+        fileName: !cel "steps.fileNameRefused.result"
+        fileMediaType: !cel "steps.fileMediaTypeRefused.result"
+        files: !cel "steps.filesRefused.result"
+        dataType: !cel "steps.dataTypeRefused.result"
+        dataText: !cel "steps.dataTextRefused.result"
+        data: !cel "steps.dataRefused.result"
+        noData: !cel "steps.noDataRefused.result"
+      expected:
+        userAgent: /userAgent
+        locale: /locale
+        headerName: /extraHeaders
+        headerValue: /extraHeaders/x-shop
+        fileName: /files/0/name
+        fileMediaType: /files/0/mediaType
+        files: /files
+        dataType: /data
+        dataText: /data/text~1plain
+        data: /data
+        noData: /data

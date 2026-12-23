@@ -94,17 +94,32 @@ For a backend author, what the journal does with these primitives:
 | Heartbeat, every third of the writer's timeout | `compareAndSet` of the same value |
 | Append a record | `compareAndAppend` |
 | Finish, or fail with the error's code, message and data | `compareAndSet` to a terminal header |
-| Fail a key whose writer's heartbeat is older than **the timeout the writer recorded** | `compareAndSet` at the version that was read — a live writer's heartbeat or append changes the version, so a live writer is never failed |
+| Fail a key whose writer's heartbeat is older than **the timeout the writer recorded** | `compareAndSet` at the version that was read — a live writer's heartbeat or append changes the version, so a live writer is never failed. The failed header records the `ageMs` it was read with, so how long the writer had been silent survives the rewrite |
 | Resume a failed key: take it over for a new writer, keeping its log | `compareAndSet` of an open header at the version that was read; later appends continue from the log's last id |
 | Resume an open key whose writer went stale | fail it as above, then take it over at the version that write returned |
+| Take over a failed key at the version a caller judged (`Journal.claimAt`) | the header `read`, refused unless it is failed and still at that version, then `compareAndSet` of an open header at it |
+| A writer regains its key after a write whose outcome it does not know (`JournalWriter.resync`) | the header `read`, then `compareAndSet` of its own open header at the version that was read, repeated when that write loses — so an earlier write still on its way finds another version and changes nothing. A key failed as lost under this drain and not taken since is reopened the same way |
 | `JournalCancel` on an open key within its timeout | `compareAndSet` of the same open header carrying a cancel request, at the version that was read (read again when that write loses); a key already carrying one is returned as it is. A stale key is failed as lost first, so a cancel never keeps a dead writer alive |
 | A drain sees a cancel request | its next append or heartbeat is refused, and between writes it `wait`s on its own key at the version it last read, re-reading the header each time it wakes; it then `compareAndSet`s the failed header (`ERR_JOURNAL_CANCELLED`) at the version carrying the request |
 | Remove a key, leaving a marker | `compareAndTruncate`, retried on contention |
+| Remove a key at the version a caller judged (`Journal.removeAt`) | `compareAndTruncate` at that version only |
 | Expiry: fail dead writers, turn ended keys past `retention` into markers (none when the journal sets no retention), delete markers past `markerRetention` | `scan`, then the writes above and `compareAndDelete` |
 | A reader tails a live key | `read`, then `wait` for up to the time left before the writer could go stale |
 | A snapshot read | one `read`; a stale writer's key is failed as above and read again when that write loses |
 
 A refused append or heartbeat is explained by re-reading the header and comparing its holder and drain with the writer's own: a marker (or no key) is `ERR_JOURNAL_KEY_REMOVED`; the key failed as abandoned under this holder and drain is `ERR_JOURNAL_WRITER_LOST`; the key open under this holder and drain with a cancel request is `ERR_JOURNAL_CANCELLED`; any other holder, or this holder with another drain or none, is `ERR_JOURNAL_KEY_BUSY`.
+
+## The journal in code
+
+A controller holding a `RecordStream.Journal` works on it through `@telorun/record-stream`. Beside the members the kinds of this module use:
+
+- `Journal.read(key, fromId, limit?)` also answers `version` — opaque, the key's version at the snapshot, or after the write when the read itself failed a stale key; null for an unknown key — and `silentMs`: the milliseconds, on the store's clock, since the writer was last heard from or the key ended. A lost writer's silence is the same whoever noticed it. `RecordStream.JournalRead` answers neither.
+- `Journal.claimAt(key, version, { writer? })` takes over a failed key only while it is at that version. A key that moved, is open or is finished is `ERR_JOURNAL_KEY_BUSY`; a missing or removed one is `ERR_JOURNAL_KEY_REMOVED`.
+- `Journal.removeAt(key, version)` answers `removed`, `unknown`, or `changed` when the key is no longer at that version.
+- `JournalWriter.resync()` is for a writer whose last write threw: the store may have made it. It regains the key and answers the id of the log's last entry, so an append that landed shows as one id more than the writer was told. Once it returns, no earlier write of that writer can land. It raises `ERR_JOURNAL_KEY_BUSY`, `ERR_JOURNAL_KEY_REMOVED` or `ERR_JOURNAL_CANCELLED` when the key is no longer the writer's.
+- `isVersionedJournal(value)` is the guard for a journal answering all of these.
+
+What reads at a version is judged and what writes at it acts on the same state: a caller that reads a key, decides, and then calls `claimAt` or `removeAt` with the version it read never acts on an ending it did not see.
 
 ## Implementing one
 

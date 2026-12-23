@@ -1,0 +1,1246 @@
+kind: Telo.Library
+metadata:
+  name: Playwright
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Transport]
+  description: >-
+    Drive a real web browser with Playwright: open a browser session, navigate, click,
+    type, fill forms, upload files, take screenshots and accessibility snapshots, run
+    JavaScript and read rendered pages. Fits web scraping, end-to-end checks, form
+    automation and AI agents, against a browser in the same process or on a server.
+requires: { telo: ">=0.148.0" }
+imports: { RecordStream: ../record-stream }
+exports:
+  kinds: [Host, OpenSession, CloseSession, Session, Navigate, NavigateBack, Click, Hover, Drag, Drop, TypeText, PressKey, FillForm, SelectOption, UploadFiles, HandleDialog, ResizeViewport, EmulateMedia, Evaluate, RunCode, WaitFor, ListTabs, OpenTab, CloseTab, SelectTab, GetContent, TakeSnapshot, FindElements, TakeScreenshot, ListConsoleMessages, ListNetworkRequests, GetNetworkRequest, RenderPage]
+  resources: [SessionOptions, Tab]
+  # The host contract, and the session engine a host with its own browsers runs on.
+  code:
+    - specifier: "@telorun/playwright"
+      format: js
+      path: ./nodejs/playwright.mjs
+      source: ./nodejs/src/index.ts
+---
+# A host implements the methods of docs/host-contract.md; the operations own every code.
+kind: Telo.Abstract
+metadata:
+  name: Host
+  description: >-
+    Where browsers run: opens isolated browser sessions, performs every operation on
+    them and closes them. Replaying a session after a restart is the host's, and an
+    operation behaves the same wherever its browser is.
+extends: Telo.Provider
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SessionOptions
+  description: >-
+    What a browser session is opened with: viewport, user agent, language, time zone,
+    extra request headers and whether it is replayed after a restart.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    viewport:
+      description: The page's size in CSS pixels; the browser's own when omitted.
+      type: object
+      additionalProperties: false
+      required: [width, height]
+      properties: { width: { type: integer, minimum: 1 }, height: { type: integer, minimum: 1 } }
+    userAgent: { type: string, minLength: 1, maxLength: 1024, description: "The `User-Agent` every page sends and reports." }
+    locale: { type: string, minLength: 1, maxLength: 64, description: "The browser's language (`en-GB`)." }
+    timeZone: { type: string, format: time-zone, description: "The time zone pages see (`Europe/Warsaw`)." }
+    extraHeaders:
+      description: Headers sent with every request. Names are compared in lower case.
+      type: object
+      maxProperties: 100
+      propertyNames: { maxLength: 256 }
+      additionalProperties: { type: string, maxLength: 8192 }
+      x-telo-sensitive: true
+    replay:
+      type: boolean
+      default: true
+      description: >-
+        Whether the session is recorded and replayed where the host keeps a journal.
+        False keeps it in memory: it is lost with its browser.
+---
+kind: Telo.JsonSchema
+metadata: { name: Tab, description: "One tab of a browser session: its id, address, title and whether it is the selected one." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [tab, url, title, selected]
+  properties:
+    tab: { type: string, description: "The tab (`t1`): the ordinal it was created with." }
+    url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+    title: { type: string, description: "The document's title." }
+    selected: { type: boolean, description: Whether an operation naming no tab acts on this one. }
+---
+# What an operation that changed the page answers.
+kind: Telo.JsonSchema
+metadata: { name: TabState }
+schema:
+  type: object
+  additionalProperties: false
+  required: [tab, url, title]
+  properties:
+    tab: { type: string, description: "The tab acted on (`t1`): the ordinal it was created with." }
+    url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+    title: { type: string, description: "The document's title." }
+---
+# Input members the operations share, each a shape of its own.
+kind: Telo.JsonSchema
+metadata: { name: SessionId }
+schema: { type: string, pattern: "^pws_[0-9A-Za-z]{22}$", x-telo-sensitive: true, description: The browser session acted on. }
+---
+kind: Telo.JsonSchema
+metadata: { name: TabId }
+schema: { type: string, pattern: "^t[1-9][0-9]*$", description: The tab acted on; the selected one when omitted. }
+---
+kind: Telo.JsonSchema
+metadata: { name: OperationTimeout }
+schema:
+  x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+  description: "How long the browser may take before the call fails; the host's `timeout` when omitted."
+---
+kind: Telo.JsonSchema
+metadata: { name: StepReplay }
+schema:
+  type: boolean
+  default: true
+  description: "Whether the step is recorded and performed again after a restart; false for one that must not repeat."
+---
+kind: Telo.JsonSchema
+metadata: { name: Target }
+schema:
+  type: string
+  minLength: 1
+  maxLength: 4096
+  description: "The element: a Playwright selector, or a reference from the tab's latest snapshot (`e12`)."
+---
+kind: Telo.JsonSchema
+metadata: { name: ElementDescription }
+schema: { type: string, maxLength: 1024, description: "A description of the element for people, such as `the Buy button`." }
+---
+kind: Telo.JsonSchema
+metadata: { name: Files }
+schema:
+  type: array
+  maxItems: 100
+  description: The files handed to the page.
+  items:
+    type: object
+    additionalProperties: false
+    required: [name, mediaType, content]
+    properties:
+      name: { type: string, minLength: 1, maxLength: 255, description: The file name the page sees. }
+      mediaType: { type: string, minLength: 1, maxLength: 255, description: "The file's media type (`text/plain`)." }
+      content: { x-telo-type: Telo.Bytes, x-telo-sensitive: true, description: "The file's bytes." }
+---
+kind: Telo.JsonSchema
+metadata: { name: MaxBytes }
+schema: { type: integer, minimum: 1, default: 10485760, description: The largest answer taken; a larger one fails the call. }
+---
+kind: Telo.JsonSchema
+metadata: { name: Cursor }
+schema: { type: string, minLength: 1, description: "The `next` of the previous page, read with the same tab and filters." }
+---
+kind: Telo.JsonSchema
+metadata: { name: PageLimit }
+schema: { type: integer, minimum: 1, maximum: 1000, default: 100, description: How many entries one page holds. }
+---
+# Every operation of a host, and each code it can raise with its data, once.
+kind: Telo.Abstract
+metadata: { name: HostOperation }
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_PLAYWRIGHT_SESSION_NOT_FOUND:
+      description: "No browser session has this id: it was never opened on this host, or it was closed or expired."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_SESSION_LOST:
+      description: "The session's browser is gone and the session cannot be replayed. Close it and open a new one."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_SESSION_DIVERGED:
+      description: "Replaying the session failed at a step because the page had changed. Close it and open a new one."
+      data: { type: object, additionalProperties: false, required: [session, step, operation, cause], properties: { session: { type: string }, step: { type: integer }, operation: { type: string }, cause: { type: string } } }
+    ERR_PLAYWRIGHT_SESSION_CONFLICT:
+      description: "A session with this id exists with other options, or has already ended."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_SESSION_LIMIT:
+      description: "The session reached the host's `maxSteps` or `maxUploadBytes`; open a new one."
+      data: { type: object, additionalProperties: false, required: [session, limit], properties: { session: { type: string }, limit: { enum: [maxSteps, maxUploadBytes] } } }
+    ERR_PLAYWRIGHT_SESSION_OVERLOADED:
+      description: "Too many calls already wait on the session. Nothing ran; retry."
+      data: { type: object, additionalProperties: false, required: [session, maxQueued], properties: { session: { type: string }, maxQueued: { type: integer } } }
+    ERR_PLAYWRIGHT_SESSION_MISDIRECTED:
+      description: "Another replica holds the session, or did until a moment ago. Nothing ran; retry, or close the session."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_HOST_OVERLOADED:
+      description: "The host holds as many sessions as it may. Nothing ran; retry."
+      data: { type: object, additionalProperties: false, required: [maxSessions], properties: { maxSessions: { type: integer } } }
+    ERR_PLAYWRIGHT_HOST_UNREACHABLE:
+      description: "No connection to the host was made. Nothing ran; retry."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_HOST_REFUSED:
+      description: "The host's server refused the request before it reached a browser, for its credentials or its address. Nothing ran."
+      data: { type: object, additionalProperties: false, required: [session, status], properties: { session: { type: string }, status: { type: integer } } }
+    ERR_PLAYWRIGHT_HOST_ABI_UNSUPPORTED:
+      description: "The host implements another generation of the host contract than this module reads."
+      data: { type: object, additionalProperties: false, required: [abi, supported], properties: { abi: { type: [string, "null"] }, supported: { type: array, items: { type: string } } } }
+    ERR_PLAYWRIGHT_OUTCOME_UNKNOWN:
+      description: "The call may have run: its answer was lost, or its browser went while it ran."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE:
+      description: "The session's journal could not be reached. Nothing ran; retry."
+      data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
+    ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE: { description: "No browser could be started, or the host is stopping." }
+    ERR_PLAYWRIGHT_OPERATION_FAILED:
+      description: "The browser could not do it, and may have done part of it; `reason` says why."
+      data:
+        type: object
+        additionalProperties: false
+        required: [session, tab, operation, reason, cause]
+        properties:
+          session: { type: string }
+          tab: { type: [string, "null"] }
+          operation: { type: string, description: "The operation in kebab-case (`take-snapshot`); `open-session` from a page rendering that could not open one in time." }
+          reason: { enum: [timeout, targetNotFound, targetAmbiguous, targetInvalid, tabNotFound, requestNotFound, cursorInvalid, dialogOpen, noDialog, noFileChooser, navigationFailed, scriptFailed, other] }
+          cause: { type: string, description: The first line of what the browser reported. }
+    ERR_PLAYWRIGHT_CONTENT_TOO_LARGE:
+      description: "The answer is larger than `maxBytes`. A step that changed the page stands."
+      data: { type: object, additionalProperties: false, required: [session, operation, maxBytes], properties: { session: { type: string }, operation: { type: string }, maxBytes: { type: integer } } }
+    ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE:
+      description: "The snapshot reference is not in the tab's latest snapshot, or predates a replay. Take a new snapshot."
+      data: { type: object, additionalProperties: false, required: [session, target], properties: { session: { type: string }, target: { type: string } } }
+    ERR_PLAYWRIGHT_ORIGIN_REFUSED:
+      description: "The host does not allow the address's origin."
+      data: { type: object, additionalProperties: false, required: [origin], properties: { origin: { type: string } } }
+    ERR_PLAYWRIGHT_RUN_CODE_DISABLED: { description: "The host's server does not accept code to run." }
+    ERR_PLAYWRIGHT_RESPONSE_MISSING:
+      description: "The page rendered was loaded by no response, so it has no status to answer."
+      data: { type: object, additionalProperties: false, required: [url], properties: { url: { type: string } } }
+schema:
+  type: object
+  required: [host]
+  properties:
+    host:
+      title: Host
+      description: Where the browser runs.
+      x-telo-ref: { kind: Self.Host, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: OpenSession
+  description: >-
+    Opens an isolated browser session holding one blank tab and answers its id, which
+    every other operation takes. Whoever holds the id may drive the session; close it
+    when done, or declare a session bound to a scope, which closes itself.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#OpenSession]
+inputType: !ref SessionOptions
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, tabs]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tabs: { type: array, items: { $ref: "telo://Self/Tab" }, description: The one blank tab. }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: CloseSession
+  description: >-
+    Closes a browser session with all its tabs and forgets what was recorded of it.
+    Fails when no session has the id, which is also the answer for one already closed.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#CloseSession]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties: { session: { $ref: "telo://Self/SessionId" } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties: { session: { $ref: "telo://Self/SessionId" } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Session
+  description: >-
+    A browser session as long as the scope it is declared in: opened when the scope
+    begins and closed when it ends, fails or is cancelled. Steps read its id as
+    `resources.<name>.status.session`.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Session]
+schema:
+  type: object
+  additionalProperties: false
+  required: [host]
+  properties:
+    host:
+      title: Host
+      description: Where the browser runs.
+      x-telo-ref: { kind: Self.Host, use: dependency }
+    openTimeout:
+      title: Open timeout
+      description: "How long one attempt to open may take, retries included; `2m` when omitted."
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    viewport: { $ref: "telo://Self/SessionOptions#/properties/viewport" }
+    userAgent: { $ref: "telo://Self/SessionOptions#/properties/userAgent" }
+    locale: { $ref: "telo://Self/SessionOptions#/properties/locale" }
+    timeZone: { $ref: "telo://Self/SessionOptions#/properties/timeZone" }
+    extraHeaders: { $ref: "telo://Self/SessionOptions#/properties/extraHeaders" }
+    replay: { $ref: "telo://Self/SessionOptions#/properties/replay" }
+  examples:
+    - host: !ref browser
+      viewport: { width: 1280, height: 800 }
+status:
+  type: object
+  additionalProperties: false
+  properties: { session: { type: string, description: "The browser session's id." } }
+---
+kind: Telo.Definition
+metadata:
+  name: Navigate
+  description: >-
+    Opens an address in a browser tab and waits for the page to load. Answers the tab
+    with the address it ended on. An unreachable address fails; a page answering an
+    error status does not.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Navigate]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, url]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      url:
+        x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+        description: The address to open.
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: NavigateBack
+  description: >-
+    Goes back to the previous page of a browser tab's history. Answers the tab with the
+    address it shows.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#NavigateBack]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Click
+  description: >-
+    Clicks an element of the page in a browser tab. Fails when nothing matches the
+    target in time, or more than one element does.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Click]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, target]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      doubleClick: { type: boolean, default: false, description: Whether to click twice. }
+      button: { enum: [left, right, middle], default: left, description: The mouse button. }
+      modifiers: { type: array, uniqueItems: true, items: { enum: [Alt, Control, ControlOrMeta, Meta, Shift] }, description: Keys held while clicking. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Hover
+  description: >-
+    Moves the mouse over an element of the page in a browser tab.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Hover]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, target]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Drag
+  description: >-
+    Drags one element of the page onto another in a browser tab.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Drag]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, startTarget, endTarget]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      startTarget: { $ref: "telo://Self/Target" }
+      startElement: { $ref: "telo://Self/ElementDescription" }
+      endTarget: { $ref: "telo://Self/Target" }
+      endElement: { $ref: "telo://Self/ElementDescription" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Drop
+  description: >-
+    Drops files or data onto an element of the page, as dragged in from outside the
+    browser. Needs at least one of the two.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Drop]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, target]
+    anyOf: [{ required: [files] }, { required: [data] }]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      files: { $ref: "telo://Self/Files" }
+      data:
+        type: object
+        minProperties: 1
+        maxProperties: 100
+        propertyNames: { maxLength: 255 }
+        additionalProperties: { type: string, maxLength: 65536 }
+        description: "Data by media type, such as `text/plain`."
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: TypeText
+  description: >-
+    Types text into an editable element of the page, replacing what it holds. The
+    recorded text is encrypted wherever the session is journaled.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#TypeText]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, target, text]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      text: { type: string, maxLength: 65536, x-telo-sensitive: true, description: The text to type. }
+      submit: { type: boolean, default: false, description: Whether to press Enter afterwards. }
+      slowly: { type: boolean, default: false, description: "Whether to type one character at a time, for a page that listens to keys." }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: PressKey
+  description: >-
+    Presses a key in a browser tab, on whatever has the focus.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#PressKey]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, key]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      key: { type: string, minLength: 1, maxLength: 1024, description: "A key or a character (`ArrowLeft`, `Control+a`, `x`)." }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: FillForm
+  description: >-
+    Fills several fields of a page's form in order: text boxes, checkboxes, radio
+    buttons, combo boxes and sliders. A failure may leave the earlier fields filled.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#FillForm]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, fields]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      fields:
+        type: array
+        minItems: 1
+        maxItems: 100
+        description: The fields to fill.
+        items:
+          type: object
+          additionalProperties: false
+          required: [target, name, type, value]
+          properties:
+            target: { $ref: "telo://Self/Target" }
+            element: { $ref: "telo://Self/ElementDescription" }
+            name: { type: string, maxLength: 1024, description: "The field's name for people." }
+            type: { enum: [textbox, checkbox, radio, combobox, slider] }
+            value: { type: string, maxLength: 65536, x-telo-sensitive: true, description: "What to enter: `true` or `false` for a checkbox, an option's label for a combo box." }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: SelectOption
+  description: >-
+    Selects one or more options of a drop-down element of the page.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#SelectOption]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, target, values]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      values: { type: array, minItems: 1, maxItems: 100, items: { type: string, maxLength: 65536 }, description: "The options' values or labels." }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: UploadFiles
+  description: >-
+    Hands files to a file input of the page, or to the file chooser a click opened. An
+    empty list clears the input or cancels the chooser.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#UploadFiles]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target:
+        type: string
+        minLength: 1
+        maxLength: 4096
+        description: The file input; the file chooser open on the tab when omitted.
+      element: { $ref: "telo://Self/ElementDescription" }
+      files: { $ref: "telo://Self/Files", default: [] }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: HandleDialog
+  description: >-
+    Accepts or dismisses the dialog a page opened, such as an alert, a confirmation or a
+    prompt. Fails when no dialog is open.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#HandleDialog]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, accept]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      accept: { type: boolean, description: Whether to accept it. }
+      promptText: { type: string, maxLength: 65536, x-telo-sensitive: true, description: The answer to a prompt. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: ResizeViewport
+  description: >-
+    Sets the size of a browser tab's page, in CSS pixels.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#ResizeViewport]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, width, height]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      width: { type: integer, minimum: 1 }
+      height: { type: integer, minimum: 1 }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: EmulateMedia
+  description: >-
+    Makes a browser tab report other user preferences: dark mode, reduced motion, forced
+    colours, contrast or print. A member left out stays as it is, null restores the
+    browser's own.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#EmulateMedia]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    anyOf:
+      - { required: [colorScheme] }
+      - { required: [reducedMotion] }
+      - { required: [forcedColors] }
+      - { required: [contrast] }
+      - { required: [media] }
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      colorScheme: { enum: [light, dark, null], description: The preferred colour scheme. }
+      reducedMotion: { enum: [reduce, no-preference, null], description: Whether less motion is preferred. }
+      forcedColors: { enum: [active, none, null], description: Whether colours are forced. }
+      contrast: { enum: [more, no-preference, null], description: Whether more contrast is preferred. }
+      media: { enum: [screen, print, null], description: The medium the page is styled for. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Evaluate
+  description: >-
+    Runs a JavaScript function in the page, on the whole page or one element, and
+    answers the JSON value it returns.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#Evaluate]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, function]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      function: { type: string, minLength: 1, maxLength: 262144, description: "`() => …`, or `(element) => …` with a `target`." }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tab, url, title, value]
+    properties:
+      tab: { type: string, description: The tab read. }
+      url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+      title: { type: string, description: "The document's title." }
+      value:
+        description: "What it returned, as JSON; null for `undefined`."
+        x-telo-value-schema-from: /valueType
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    valueType:
+      title: Value type
+      description: The shape of what it returns, inline or a `!ref` to a named type. A value of another shape fails the call.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+---
+kind: Telo.Definition
+metadata:
+  name: RunCode
+  description: >-
+    Runs a Playwright script against a browser tab, for what no single operation does,
+    and answers the JSON value it returns. The script runs in the browser host's own
+    process, so run only code you trust.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#RunCode]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, code]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      code: { type: string, minLength: 1, maxLength: 262144, description: "`async (page) => …`, `page` being Playwright's." }
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tab, url, title, value]
+    properties:
+      tab: { type: string, description: The tab read. }
+      url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+      title: { type: string, description: "The document's title." }
+      value:
+        description: "What it returned, as JSON; null for `undefined`."
+        x-telo-value-schema-from: /valueType
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    valueType:
+      title: Value type
+      description: The shape of what it returns, inline or a `!ref` to a named type. A value of another shape fails the call.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+---
+kind: Telo.Definition
+metadata:
+  name: WaitFor
+  description: >-
+    Waits until text appears on the page, disappears from it, or a time has passed,
+    whichever comes first.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#WaitFor]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    anyOf: [{ required: [time] }, { required: [text] }, { required: [textGone] }]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      time: { type: number, exclusiveMinimum: 0, maximum: 30, description: Seconds to wait. }
+      text: { type: string, minLength: 1, maxLength: 65536, description: Text to appear. }
+      textGone: { type: string, minLength: 1, maxLength: 65536, description: Text to disappear. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: ListTabs
+  description: >-
+    Lists the tabs of a browser session with their addresses and titles.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#ListTabs]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tabs]
+    properties:
+      tabs: { type: array, items: { $ref: "telo://Self/Tab" }, description: Every tab in the order it was created. }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: OpenTab
+  description: >-
+    Opens and selects a new browser tab, at an address when one is given.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#OpenTab]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      url:
+        x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+        description: The address to open; a blank tab when omitted.
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: CloseTab
+  description: >-
+    Closes a browser tab and answers the tab selected afterwards: the next one, else the
+    one before, else a new blank one.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#CloseTab]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: SelectTab
+  description: >-
+    Selects the browser tab later operations act on when they name none.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#SelectTab]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, tab]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId", description: The tab to select. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+      replay: { $ref: "telo://Self/StepReplay" }
+outputType: !ref TabState
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: GetContent
+  description: >-
+    Reads the HTML of the page a browser tab shows, as rendered after its scripts ran,
+    with the address, status and headers of the response that loaded it. Fails when the
+    HTML is larger than the limit.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#GetContent]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tab, url, title, html, response]
+    properties:
+      tab: { type: string, description: The tab read. }
+      url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+      title: { type: string, description: "The document's title." }
+      html: { type: string, description: The rendered document. }
+      response:
+        description: The response that loaded the document; null when none did.
+        anyOf:
+          - type: object
+            additionalProperties: false
+            required: [url, status, headers]
+            properties:
+              url: { x-telo-type: Telo.Url, description: "The address it came from, after every redirect." }
+              status: { type: integer, description: The HTTP status. }
+              headers:
+                type: object
+                additionalProperties: { type: string }
+                description: "The headers, names in lower case."
+                x-telo-sensitive: true
+          - { type: "null" }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: TakeSnapshot
+  description: >-
+    Reads the accessibility tree of a page as text: every element with its role, name
+    and a reference other operations take as their target. The reference holds until the
+    tab's next snapshot.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#TakeSnapshot]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      depth: { type: integer, minimum: 1, description: How deep the tree is read; all of it when omitted. }
+      boxes: { type: boolean, default: false, description: "Whether each element's position and size is included." }
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tab, url, title, snapshot]
+    properties:
+      tab: { type: string, description: The tab read. }
+      url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+      title: { type: string, description: "The document's title." }
+      snapshot: { type: string, description: The tree. }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: FindElements
+  description: >-
+    Finds elements of a page's accessibility tree by text or regular expression, and
+    answers how many matched with an excerpt around each, references included.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#FindElements]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    oneOf: [{ required: [text] }, { required: [regex] }]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      text: { type: string, minLength: 1, maxLength: 65536, description: "Text to find, ignoring case." }
+      regex: { type: string, minLength: 1, maxLength: 4096, description: "A regular expression to find, `/pattern/flags` or the pattern alone." }
+      maxResults: { type: integer, minimum: 1, description: How many excerpts to answer. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tab, url, title, total, snapshot]
+    properties:
+      tab: { type: string, description: The tab read. }
+      url: { x-telo-type: Telo.Url, description: "The address the tab shows; `about:blank` with no document." }
+      title: { type: string, description: "The document's title." }
+      total: { type: integer, minimum: 0, description: How many elements matched. }
+      snapshot: { type: string, description: The matching parts of the tree. }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: TakeScreenshot
+  description: >-
+    Takes a picture of what a browser tab shows, of the whole page or of one element.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#TakeScreenshot]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    not: { required: [target, fullPage], properties: { fullPage: { const: true } } }
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      target: { $ref: "telo://Self/Target" }
+      element: { $ref: "telo://Self/ElementDescription" }
+      type: { enum: [png, jpeg, webp], default: png, description: The image format. }
+      fullPage: { type: boolean, default: false, description: "Whether the whole page is taken, not only what is visible. Not with `target`." }
+      scale: { enum: [css, device], default: device, description: "One image pixel per CSS pixel, or per device pixel." }
+      omitBackground: { type: boolean, default: false, description: Whether a transparent background is kept. }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content, mediaType]
+    properties:
+      content: { x-telo-type: Telo.Bytes, description: The image. }
+      mediaType: { type: string, description: "The image's media type (`image/png`)." }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: ListConsoleMessages
+  description: >-
+    Lists what a page wrote to the browser console since it was opened, oldest first, a
+    page at a time. The browser keeps the latest 1000 messages of a tab.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#ListConsoleMessages]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      level: { enum: [error, warning, info, debug], default: info, description: The least severe level listed. }
+      all: { type: boolean, default: false, description: Whether messages of earlier documents of the tab are listed too. }
+      cursor: { $ref: "telo://Self/Cursor" }
+      limit: { $ref: "telo://Self/PageLimit" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [messages, next]
+    properties:
+      messages:
+        type: array
+        description: The messages of this page.
+        items:
+          type: object
+          additionalProperties: false
+          required: [level, text, url, line]
+          properties:
+            level: { enum: [error, warning, info, debug] }
+            text: { type: string, description: "The message, cut at 8192 characters." }
+            url: { anyOf: [{ type: string }, { type: "null" }], description: The script that wrote it. }
+            line: { anyOf: [{ type: integer }, { type: "null" }], description: The line it was written from. }
+      next:
+        description: "The `cursor` of the next page; null on the last."
+        anyOf: [{ type: string }, { type: "null" }]
+schema: { type: object, additionalProperties: false }
+---
+# One request a page sent.
+kind: Telo.JsonSchema
+metadata: { name: NetworkRequest }
+schema:
+  type: object
+  additionalProperties: false
+  required: [index, method, url, resourceType, status, failure]
+  properties:
+    index: { type: integer, minimum: 1, description: "The request's ordinal in its tab. A replay numbers them anew." }
+    method: { type: string, description: The HTTP method. }
+    url: { type: string, description: "The address, cut at 8192 characters." }
+    resourceType: { type: string, description: "What asked for it (`document`, `fetch`, `image`)." }
+    status: { anyOf: [{ type: integer }, { type: "null" }], description: "The response's status; null while there is none." }
+    failure: { anyOf: [{ type: string }, { type: "null" }], description: Why it failed; null when it did not. }
+---
+kind: Telo.Definition
+metadata:
+  name: ListNetworkRequests
+  description: >-
+    Lists the requests a page sent since it was opened, oldest first, a page at a time.
+    The browser keeps the latest 1000 requests of a tab.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#ListNetworkRequests]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      static: { type: boolean, default: false, description: "Whether images, styles, fonts and scripts are listed too." }
+      filter: { type: string, minLength: 1, maxLength: 4096, description: A regular expression the address must match. }
+      all: { type: boolean, default: false, description: Whether requests of earlier documents of the tab are listed too. }
+      cursor: { $ref: "telo://Self/Cursor" }
+      limit: { $ref: "telo://Self/PageLimit" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [requests, next]
+    properties:
+      requests: { type: array, items: { $ref: "telo://Self/NetworkRequest" }, description: The requests of this page. }
+      next:
+        description: "The `cursor` of the next page; null on the last."
+        anyOf: [{ type: string }, { type: "null" }]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: GetNetworkRequest
+  description: >-
+    Reads one request a page sent, by its ordinal, with its headers and bodies, or one
+    of those parts. Fails when the browser no longer keeps the request, or a body is
+    larger than the limit.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#GetNetworkRequest]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [session, index]
+    properties:
+      session: { $ref: "telo://Self/SessionId" }
+      tab: { $ref: "telo://Self/TabId" }
+      index: { type: integer, minimum: 1, description: "The request's ordinal in its tab." }
+      part: { enum: [request-headers, request-body, response-headers, response-body], description: The one part to read; the others are then null. }
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+      timeout: { $ref: "telo://Self/OperationTimeout" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [index, method, url, resourceType, status, failure, duration, requestHeaders, responseHeaders, requestBody, responseBody]
+    properties:
+      index: { type: integer, minimum: 1, description: "The request's ordinal in its tab." }
+      method: { type: string, description: The HTTP method. }
+      url: { type: string, description: "The address, cut at 8192 characters." }
+      resourceType: { type: string, description: "What asked for it (`document`, `fetch`, `image`)." }
+      status: { anyOf: [{ type: integer }, { type: "null" }], description: "The response's status; null while there is none." }
+      failure: { anyOf: [{ type: string }, { type: "null" }], description: Why it failed; null when it did not. }
+      duration:
+        description: How long it took; null while it runs.
+        anyOf: [{ x-telo-type: Telo.Duration }, { type: "null" }]
+      requestHeaders:
+        description: The headers sent; null when not asked for.
+        x-telo-sensitive: true
+        anyOf:
+          - { type: object, additionalProperties: { type: string } }
+          - { type: "null" }
+      responseHeaders:
+        description: The headers received; null when not asked for or not received.
+        x-telo-sensitive: true
+        anyOf:
+          - { type: object, additionalProperties: { type: string } }
+          - { type: "null" }
+      requestBody:
+        description: The body sent; null when not asked for or there is none.
+        x-telo-sensitive: true
+        anyOf: [{ x-telo-type: Telo.Bytes }, { type: "null" }]
+      responseBody:
+        description: The body received; null when not asked for or there is none.
+        x-telo-sensitive: true
+        anyOf: [{ x-telo-type: Telo.Bytes }, { type: "null" }]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: RenderPage
+  description: >-
+    Loads one address in a browser session of its own and answers the HTML after the
+    page's scripts ran, with its address, status and headers. A page answering
+    404 or 503 is answered as such; one not rendered in time fails.
+extends: Self.HostOperation
+controllers: [pkg:telo/local/js?path=./nodejs/playwright.mjs&local_path=./nodejs/src/index.ts#RenderPage]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url]
+    properties:
+      url:
+        x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+        description: The address to render.
+      userAgent: { type: string, minLength: 1, maxLength: 1024, description: "The `User-Agent` the page is requested with; the browser's own when omitted." }
+      timeout:
+        x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+        description: "How long the whole rendering may take, opening the browser included; `30s` when omitted."
+      maxBytes: { $ref: "telo://Self/MaxBytes" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url, baseUrl, status, headers, html]
+    properties:
+      url: { x-telo-type: Telo.Url, description: "The address of the response that loaded the page, after every redirect." }
+      baseUrl: { x-telo-type: Telo.Url, description: "The address the tab shows, which the document's relative links resolve against." }
+      status: { type: integer, description: The HTTP status it was served with. }
+      headers: { type: object, additionalProperties: { type: string }, x-telo-sensitive: true, description: "The response headers, names in lower case." }
+      html: { type: string, description: The rendered document. }
+schema: { type: object, additionalProperties: false }

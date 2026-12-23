@@ -1,0 +1,22 @@
+# Test fixture: a browser host that knows the calls of the wire's rows and nothing else,
+# and a mount telling what became of the calls of a session.
+kind: Telo.Library
+metadata: { name: WireHost, version: 0.0.0, description: Test fixture of a browser host answering the rows of the wire's vectors. }
+imports: { Playwright: ../../../../playwright }
+exports: { kinds: [Host, Calls] }
+---
+kind: Telo.Definition
+metadata: { name: Host, description: A browser host answering each call as the row of its session says. }
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/wire-host.mjs&local_path=./nodejs/src/index.ts#Host]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Calls, description: Answers how many calls of a session a host got and how many were cancelled. }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/wire-host.mjs&local_path=./nodejs/src/index.ts#Calls]
+schema:
+  type: object
+  additionalProperties: false
+  required: [host]
+  properties: { host: { x-telo-ref: { kind: Self.Host, use: dependency } } }

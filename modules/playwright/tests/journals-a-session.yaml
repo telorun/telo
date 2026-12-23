@@ -1,0 +1,54 @@
+# A host given a RecordStream.Journal records a session under the digest of its id, one
+# encrypted entry for the open and one per journaled step, and removes it on close.
+kind: Telo.Application
+metadata:
+  name: PlaywrightJournalsASession
+  version: 1.0.0
+  description: A browser session is recorded in a journal no reader can drive it from.
+imports:
+  Pw: ./__fixtures__/memory-host
+  RecordStream: ../../record-stream
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: RecordStream.Journal
+metadata: { name: sessions }
+store: { kind: RecordStream.MemoryJournalStore }
+retention: 1h
+---
+kind: Pw.Host
+metadata: { name: browser }
+journal: !ref sessions
+encryptionKey: !cel "bytes('0123456789abcdef0123456789abcdef')"
+pages: { https://shop.example/: { title: Shop, elements: [{ target: "#password" }] } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: open, invoke: { kind: Pw.OpenSession, host: !ref browser }, inputs: { viewport: { width: 1280, height: 800 } } }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "steps.open.result.session", url: https://shop.example/ }
+  - name: type
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "steps.open.result.session", target: "#password", text: hunter2 }
+  - name: unrecorded
+    invoke: { kind: Pw.PressKey, host: !ref browser }
+    inputs: { session: !cel "steps.open.result.session", key: Enter, replay: false }
+  - name: recorded
+    invoke: { kind: RecordStream.JournalRead, journal: !ref sessions }
+    inputs: { key: !cel "sha256(steps.open.result.session)" }
+  - { name: close, invoke: { kind: Pw.CloseSession, host: !ref browser }, inputs: { session: !cel "steps.open.result.session" } }
+  - name: closed
+    invoke: { kind: RecordStream.JournalRead, journal: !ref sessions }
+    inputs: { key: !cel "sha256(steps.open.result.session)" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tabs: !cel "steps.open.result.tabs.map(tab, [tab.tab, string(tab.url), string(tab.selected)])"
+        state: !cel "steps.recorded.result.state"
+        entries: !cel "size(steps.recorded.result.entries)"
+        readable: !cel "steps.recorded.result.entries.exists(entry, json(entry.data).contains('hunter2') || json(entry.data).contains('pws_'))"
+        closed: !cel "steps.closed.result.state"
+      expected: { tabs: [[t1, "about:blank", "true"]], state: open, entries: 3, readable: false, closed: removed }

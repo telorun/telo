@@ -10,7 +10,8 @@ metadata:
     seed pages and sitemaps, follows links within its scope and depth, honours
     robots.txt and per-host delays across every worker, skips unchanged pages on
     a recrawl, extracts typed fields per page type and hands each page to your
-    own processing step. Sites are declared or saved at run time, checked and
+    own processing step, rendering script-built pages through a renderer you
+    choose. Sites are declared or saved at run time, checked and
     versioned, and managed from another application.
 requires: { telo: ">=0.148.0" }
 lang: en
@@ -220,6 +221,18 @@ throws:
           client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
           proxy: { type: string, description: "The proxy's `host:port` when the proxy failed; empty otherwise." }
           proxyStatus: { type: integer, description: The status the proxy refused with; 0 when no proxy answered. }
+    ERR_CRAWL_RENDER_FAILED:
+      description: The site's renderer failed on the page, and the site's client got neither a file nor a redirect for it.
+      displayMessage: "The renderer of site {$name} failed on {$url} with {$causeCode}. Act on the renderer's own message in the crawl's error log record for the page in run {$run}; the next run retries the page, or call Crawl.StartRun to retry now."
+      data:
+        type: object
+        additionalProperties: false
+        required: [name, run, url, causeCode]
+        properties:
+          name: { type: string, description: The site's name. }
+          run: { type: string, description: The run. }
+          url: { type: string, description: The page. }
+          causeCode: { type: string, description: The renderer's error code. }
     ERR_CRAWL_ROBOTS_UNREACHABLE:
       description: The host's robots.txt could not be read, so nothing on it is fetched yet.
       displayMessage:
@@ -448,7 +461,7 @@ schema:
     handler: { type: [string, "null"], description: "The handler, for a handler failure." }
     status: { type: [integer, "null"], description: "The status, for a status the crawler does not work." }
     reason: { type: [string, "null"], description: "Why a fetch, robots.txt or the run itself failed." }
-    causeCode: { type: [string, "null"], description: The handler's or filter's own error code. }
+    causeCode: { type: [string, "null"], description: "The handler's, filter's or renderer's own error code." }
     pages: { type: integer, minimum: 0, description: Pages in the group; 0 for a failure of the run itself. }
     displayMessage:
       $ref: "telo://manifest#/$defs/TextRecord"
@@ -757,7 +770,7 @@ metadata:
   description: >-
     A website to crawl as saved at run time: seeds, scope, depth and page limits,
     politeness, link rules, schedule and page types, with handlers, link filters,
-    credentials and clients named by their keys in the crawler, so it holds no
+    credentials, clients and renderers named by their keys in the crawler, so it holds no
     secret and can be edited, versioned and checked before it runs.
 schema:
   type: object
@@ -788,6 +801,24 @@ schema:
       type: string
       minLength: 1
       x-telo-known-values: { keysOf: /crawler/clients }
+    render:
+      title: Render
+      description: "Pages loaded by a renderer, such as a browser, for content that scripts build."
+      type: object
+      additionalProperties: false
+      required: [renderer]
+      properties:
+        renderer:
+          title: Renderer
+          description: "What loads the pages. The list is empty when the crawler has none."
+          type: string
+          minLength: 1
+          x-telo-known-values: { keysOf: /crawler/renderers }
+        urls:
+          title: Address patterns
+          description: "Regular expressions, such as /app/. Only matching pages are rendered; empty renders every page."
+          type: array
+          items: { type: string, format: regex }
     schedule: { title: Schedule, $ref: "telo://Self/Schedule", description: "How often the site is crawled again on its own." }
     pageTypes:
       title: Page types
@@ -945,8 +976,8 @@ metadata:
   name: ProposalSite
   description: >-
     What the caller of a website proposal fixes of the site — its name, seeds,
-    hosts, page limit, politeness, credential, client, link filter, schedule and
-    review threshold — leaving page types, link rules, scope patterns and depth
+    hosts, page limit, politeness, credential, client, link filter, renderer,
+    schedule and review threshold — leaving page types, link rules, scope patterns and depth
     to the proposal.
 schema:
   type: object
@@ -998,6 +1029,22 @@ schema:
           x-telo-known-values: { keysOf: /crawler/linkFilters }
         inputs: { title: Link filter inputs, $ref: "telo:Crawl/LinkFilterInputs", description: The filter's other arguments. }
         maxFilterCalls: { type: integer, minimum: 0, description: The most filter calls one run makes. }
+    render:
+      title: Render
+      description: Which of the site's pages are rendered, and by what.
+      type: object
+      additionalProperties: false
+      required: [renderer]
+      properties:
+        renderer:
+          description: The key, in the crawler's renderers, of what loads the pages.
+          type: string
+          minLength: 1
+          x-telo-known-values: { keysOf: /crawler/renderers }
+        urls:
+          description: RE2 patterns searched in a page's URL; only a matching page is rendered. Omitted, every page.
+          type: array
+          items: { type: string, format: regex }
     schedule: { title: Schedule, $ref: "telo:Crawl/Schedule", description: How often the site is crawled again. }
     review: { title: Review, $ref: "telo:Crawl/Review", description: When the site is flagged for review. }
 ---
@@ -1275,6 +1322,37 @@ schema:
       type: object
       default: {}
       additionalProperties: { x-telo-ref: { kind: Http.Client, use: dependency } }
+    renderers:
+      title: Renderers
+      description: >-
+        Operations a saved site names by key at `render.renderer`, each given a page's
+        `url`, the `userAgent`, a `timeout` and `maxBytes`, answering the `url` of the
+        response that loaded the document, its `status` and `headers`, the `html` and,
+        when a script changed the address, the `baseUrl` relative links resolve against.
+      type: object
+      default: {}
+      additionalProperties:
+        x-telo-ref:
+          kind: Telo.Operation
+          use: trigger.inbound
+          inputType:
+            type: object
+            properties:
+              url: { x-telo-type: Telo.Url }
+              userAgent: { type: string }
+              timeout: { x-telo-type: Telo.Duration }
+              maxBytes: { type: integer }
+          outputType:
+            type: object
+            required: [url, status, headers, html]
+            properties:
+              url: { x-telo-type: Telo.Url }
+              status: { type: integer }
+              headers: { type: object, additionalProperties: { type: string } }
+              html: { type: string }
+              baseUrl: { x-telo-type: Telo.Url }
+        x-telo-provides-zone:
+          noSuspend: a frontier delivery holds its lease only while this process works it, so a renderer that parked would resume after the entry was redelivered
     proposers:
       title: Proposers
       description: Operations a site proposal names by key, each answering one candidate definition for a site from sample pages.
@@ -1444,6 +1522,46 @@ schema:
       title: Client
       description: The HTTP client the site is fetched through, in place of the crawler's `fetch.client`.
       x-telo-ref: { kind: Http.Client, use: dependency }
+    render:
+      title: Render
+      description: >-
+        Pages loaded by a renderer instead of the client, for content that scripts
+        build; sitemaps, robots.txt and files still go through the client, as does a
+        page whose render failed, once.
+      type: object
+      additionalProperties: false
+      required: [renderer]
+      properties:
+        renderer:
+          description: >-
+            The operation given a page's `url`, the `userAgent`, a `timeout` and `maxBytes`,
+            answering the `url` of the response that loaded the document, its `status` and
+            `headers`, the `html` and, when a script changed the address, `baseUrl`.
+          x-telo-ref:
+            kind: Telo.Operation
+            use: trigger.inbound
+            inputType:
+              type: object
+              properties:
+                url: { x-telo-type: Telo.Url }
+                userAgent: { type: string }
+                timeout: { x-telo-type: Telo.Duration }
+                maxBytes: { type: integer }
+            outputType:
+              type: object
+              required: [url, status, headers, html]
+              properties:
+                url: { x-telo-type: Telo.Url }
+                status: { type: integer }
+                headers: { type: object, additionalProperties: { type: string } }
+                html: { type: string }
+                baseUrl: { x-telo-type: Telo.Url }
+          x-telo-provides-zone:
+            noSuspend: a frontier delivery holds its lease only while this process works it, so a renderer that parked would resume after the entry was redelivered
+        urls:
+          description: RE2 patterns searched in a page's URL; only a matching page is rendered. Omitted, every page.
+          type: array
+          items: { type: string, format: regex }
     links:
       title: Links
       description: Which links of an HTML page are followed.
@@ -2040,7 +2158,7 @@ metadata:
   name: GetCatalog
   description: >-
     Reads what a crawler offers saved websites — its handler keys with the record
-    each takes, and its link filter, credential, client and proposer keys — as
+    each takes, and its link filter, credential, client, renderer and proposer keys — as
     every running build of it offers them. Fails when no crawler of that name has
     ever run against the store.
 extends: Telo.Operation
@@ -2072,12 +2190,13 @@ outputType:
   schema:
     type: object
     additionalProperties: false
-    required: [handlers, linkFilters, credentials, clients, proposers]
+    required: [handlers, linkFilters, credentials, clients, renderers, proposers]
     properties:
       handlers: { $ref: "telo://Self/HandlerRecords", description: "The handler keys, each with the record it takes." }
       linkFilters: { type: array, items: { type: string }, description: The link filter keys. }
       credentials: { type: array, items: { type: string }, description: The credential keys. }
       clients: { type: array, items: { type: string }, description: The client keys. }
+      renderers: { type: array, items: { type: string }, description: The renderer keys. }
       proposers: { type: array, items: { type: string }, description: The proposer keys. }
 schema:
   type: object
@@ -3258,6 +3377,15 @@ throws:
         properties:
           url: { type: string, description: The page whose links were offered. }
           causeCode: { type: string, description: The filter's error code. }
+    ERR_CRAWL_RENDER_FAILED:
+      description: The site's renderer failed on the page, and the site's client got neither a file nor a redirect for it. The entry is re-attempted under `retry`.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, causeCode]
+        properties:
+          url: { type: string, description: The page being rendered. }
+          causeCode: { type: string, description: The renderer's error code. }
     ERR_CRAWL_STATE_UNAVAILABLE:
       description: The crawl state store could not be read or written. The entry is re-attempted under `retry`.
     ERR_CRAWL_STORE_UNAVAILABLE:

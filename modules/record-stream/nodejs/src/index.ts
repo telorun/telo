@@ -26,8 +26,16 @@ export {
   JournalReader,
   JournalWriter,
   isJournal,
+  isVersionedJournal,
 } from "./journal.js";
-export type { JournalCancelOutcome, JournalEntry, JournalKeyState, JournalSettings, JournalSnapshot } from "./journal.js";
+export type {
+  JournalCancelOutcome,
+  JournalEntry,
+  JournalKeyState,
+  JournalRemovalOutcome,
+  JournalSettings,
+  JournalSnapshot,
+} from "./journal.js";
 
 // Controller entry points. Each kind's `controllers:` candidate selects one of
 // these by PURL fragment, so the whole module is one bundle and its shared

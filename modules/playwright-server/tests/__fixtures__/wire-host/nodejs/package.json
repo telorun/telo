@@ -1,0 +1,19 @@
+{
+  "name": "@telorun-test/playwright-wire-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test fixture: a browser host answering the rows of the wire's vectors.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@telorun/playwright": "workspace:*"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "fastify": "^5.12.5",
+    "typescript": "^5.0.0"
+  }
+}

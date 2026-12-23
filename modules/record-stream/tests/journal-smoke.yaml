@@ -38,6 +38,10 @@ targets:
   - !ref Suite.claimResumeStale
   - !ref Suite.cancelIdleWriter
   - !ref Suite.cancelOutcomes
+  - !ref Suite.takeover
+  - !ref Suite.removalAtVersion
+  - !ref Suite.resync
+  - !ref Suite.silence
 ---
 kind: RecordStream.MemoryJournalStore
 metadata: { name: store }

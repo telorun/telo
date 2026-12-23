@@ -1,5 +1,6 @@
+import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { fileNameOf, readLeading } from "../src/response-body.js";
+import { abandonBody, fileNameOf, readLeading } from "../src/response-body.js";
 
 /** A streamed body of `chunks` chunks of `size` bytes, counting how many were pulled and whether it was ended. */
 function streamed(chunks: number, size: number) {
@@ -35,6 +36,28 @@ describe("a file's leading bytes", () => {
     const { body, seen } = streamed(3, 1000);
     const leading = await readLeading(body, 4096);
     expect([leading.bytes.byteLength, leading.ended, seen.ended]).toEqual([3000, true, false]);
+  });
+});
+
+// No `once(stream, "close")` below: it would listen for `error` too, and hide one nobody takes.
+const closed = (stream: PassThrough) => new Promise<void>((resolve) => stream.on("close", () => resolve()));
+
+describe("an abandoned stream", () => {
+  it("is destroyed by the bytes it holds", async () => {
+    const stream = new PassThrough();
+    stream.write("part");
+    const gone = closed(stream);
+    abandonBody(stream);
+    await gone;
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it("raises nothing when it fails before a byte arrived", async () => {
+    const stream = new PassThrough();
+    const gone = closed(stream);
+    abandonBody(stream);
+    stream.destroy(new Error("connection reset"));
+    await gone;
   });
 });
 
