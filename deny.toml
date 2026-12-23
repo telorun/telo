@@ -19,6 +19,7 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "No fix exists in the line in use: zvariant is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6." },
   { id = "RUSTSEC-2026-0371", reason = "No fix exists in the line in use: zbus_names 4 is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6." },
   { id = "RUSTSEC-2026-0372", reason = "No fix exists in the line in use: zvariant_derive is unmaintained and merged into zbus 6, a major; zbus 5 is a direct dependency of telo-desktop-host. Ends when it moves to zbus 6." },
+  { id = "RUSTSEC-2026-0717", reason = "Fix only in a major, and vulnerable code not reached: tao 0.35.3 is pinned by telo-desktop-host beside wry 0.55; fixed in tao 0.37.2, a breaking release. The flaw is in the functions returning a raw X11 display handle, which on Linux neither the desktop host (it builds its web view from a GTK box) nor wry calls. Ends when the desktop host moves to tao 0.37.2 or later." },
 ]
 
 [bans]
