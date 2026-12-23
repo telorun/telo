@@ -1,5 +1,4 @@
 import {
-  MANIFEST_CACHE_BASE_URL,
   isOciRef,
   manifestCacheUrl,
   urlManifestCacheCoords,
@@ -7,8 +6,8 @@ import {
 } from "@telorun/analyzer";
 
 /**
- * Where one version of a module's `telo.yaml` can be read from the hub's static
- * manifest cache, or `null` when this ref is not addressable there.
+ * Where one version of a module's `telo.yaml` can be read from the manifest
+ * cache at `baseUrl` (a base the hub announces), or `null` when this ref is not addressable there.
  *
  * This is the read path an upgrade check uses to ask a candidate version what
  * runtime it requires: a plain CORS GET of a single small file, no transport
@@ -24,7 +23,7 @@ import {
 export function moduleManifestCacheUrl(
   baseRef: string,
   version: string,
-  baseUrl: string = MANIFEST_CACHE_BASE_URL,
+  baseUrl: string,
 ): string | null {
   if (isOciRef(baseRef)) {
     let versioned: string;

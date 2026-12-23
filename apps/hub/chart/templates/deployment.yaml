@@ -111,6 +111,10 @@ spec:
             - name: SEED_REFS
               value: {{ toJson . | quote }}
             {{- end }}
+            {{- with .Values.manifestCaches }}
+            - name: MANIFEST_CACHES
+              value: {{ toJson . | quote }}
+            {{- end }}
             - name: TRACK_ENABLED
               value: {{ .Values.tracking.enabled | quote }}
             {{- with .Values.tracking.cron }}

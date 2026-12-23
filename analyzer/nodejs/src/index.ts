@@ -1544,6 +1544,7 @@ export {
   IntegrityError,
   ManifestNotFoundError,
 } from "./sources/integrity.js";
+export type { ManifestNotFoundAttempt } from "./sources/integrity.js";
 export {
   OCI_SCHEME,
   artifactPath,
@@ -1558,7 +1559,6 @@ export { parseVersionedRef, withRefVersion } from "./sources/versioned-ref.js";
 export type { ParsedVersionedRef } from "./sources/versioned-ref.js";
 export { isLocalPathSource } from "./sources/local-path-ref.js";
 export {
-  MANIFEST_CACHE_BASE_URL,
   ManifestCacheSource,
   isHttpsModuleRef,
   manifestCacheKey,

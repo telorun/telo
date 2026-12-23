@@ -158,7 +158,7 @@ jobs:
   # its production target) under a compose project of its own, waits for the
   # hub's first tracking pass, runs `apps/hub/test-suite-e2e.yaml` then
   # `apps/hub-web/test-suite-e2e.yaml`, and tears the stack down. The hub suite's
-  # integration tests run against the stack's own db, through the `DB_*` the
+  # integration tests run against the stack's own db and storage, through the `DB_*` and `STORAGE_*` the
   # command supplies — this job sets none. The embedder is
   # a self-hosted embeddinggemma-300m sidecar, so the suite exercises the full
   # semantic (vector) ranking path, not just lexical.

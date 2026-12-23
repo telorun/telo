@@ -54,6 +54,7 @@ targets:
   - !ref module_ListsItsImports
   - !ref moduleManifest_ServesTheManifestText
   - !ref moduleManifest_UntrackedReturns404
+  - !ref discovery_AnnouncesTheConfiguredManifestCaches
 ---
 kind: Telo.Sequence
 metadata: { name: health }
@@ -1286,4 +1287,31 @@ steps:
     inputs:
       actual: !cel "steps.hit.result.status"
       expected: 404
+    invoke: { kind: Assert.Equals }
+---
+# The stack sets MANIFEST_CACHES to one entry without a trailing slash and one
+# with: the document ends each in `/`, never doubled, in the operator's order.
+# Unset and refused values are pinned by tests/integration/manifest-caches.yaml.
+kind: Telo.Sequence
+metadata: { name: discovery_AnnouncesTheConfiguredManifestCaches }
+steps:
+  - name: hit
+    invoke:
+      kind: HttpClient.Request
+      url: http://localhost:8040/.well-known/telo-hub
+      method: GET
+      headers: { Origin: "https://studio.acme.dev" }
+  - name: assert
+    inputs:
+      actual:
+        status: !cel "steps.hit.result.status"
+        allowOrigin: !cel "steps.hit.result.headers['access-control-allow-origin']"
+        cacheControl: !cel "steps.hit.result.headers['cache-control']"
+        body: !cel "steps.hit.result.body"
+      expected:
+        status: 200
+        allowOrigin: "*"
+        cacheControl: "public, max-age=300"
+        body:
+          manifestCaches: ["http://127.0.0.1:9000/telo-manifests/", "https://manifests.acme.dev/"]
     invoke: { kind: Assert.Equals }

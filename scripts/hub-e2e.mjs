@@ -113,6 +113,20 @@ function dbAddress() {
   return { host: "127.0.0.1", port: match[1] };
 }
 
+/** The loopback address Docker assigned the storage's 9000 — the manifest-caches
+ *  test boots a second hub against it. */
+function storageAddress() {
+  const args = compose("port", "storage", "9000");
+  const answer = read("docker", args).trim();
+  const match = /^127\.0\.0\.1:(\d+)$/.exec(answer);
+  if (!match) {
+    throw new E2EFailure(
+      `\`${describe("docker", args)}\` did not answer a loopback address; its output was: ${JSON.stringify(answer)}`,
+    );
+  }
+  return { host: "127.0.0.1", port: match[1] };
+}
+
 /**
  * The hub is healthy well before its first tracking pass finishes, and the pass
  * walks SEED_REFS in order, so the suites wait on what their assertions READ,
@@ -285,6 +299,7 @@ async function main() {
     // model weights before it is healthy.
     run("docker", compose("up", "-d", "--build", "--wait", "--wait-timeout", "420", ...services));
     const db = dbAddress();
+    const storage = storageAddress();
     // Overrides whatever the caller's shell holds: the suites must only ever
     // reach this stack's database.
     Object.assign(env, {
@@ -293,8 +308,10 @@ async function main() {
       DB_USER: "postgres",
       DB_PASSWORD: "postgres",
       DB_NAME: "postgres",
+      STORAGE_HOST: storage.host,
+      STORAGE_PORT: storage.port,
     });
-    console.log(`db: ${db.host}:${db.port}`);
+    console.log(`db: ${db.host}:${db.port}, storage: ${storage.host}:${storage.port}`);
     await waitForSeedPass();
 
     const before = hubWebProcess();

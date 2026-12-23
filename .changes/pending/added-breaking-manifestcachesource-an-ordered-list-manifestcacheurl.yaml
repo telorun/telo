@@ -1,0 +1,6 @@
+units:
+  analyzer: Added
+  packages/ide-support: Added
+body: "Breaking: `ManifestCacheSource` (an ordered list), `manifestCacheUrl` and
+  `moduleManifestCacheUrl` require the cache base as an argument; pass it in place of
+  the removed `MANIFEST_CACHE_BASE_URL`."

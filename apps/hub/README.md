@@ -140,7 +140,27 @@ being linearized into a chain.
 | register a module | `POST /register` (`{ ref }` → validate + schedule, `202`; open, an API key skips the rate limit) |
 | poll a registration | `GET /register/status?ref=` |
 | MCP tools (`search_resources`, `get_kinds`, `list_libraries`, `get_module_manifest`, `get_module`, `list_module_versions`, `find_implementations`, `find_instances`, `find_dependents`, `list_categories`, `suggest_module_refs`, and the guide tools `guide_build_ui`, `guide_write_integration_tests`, `guide_design_library`) | `POST /mcp` |
+| the manifest caches this hub announces | `GET /.well-known/telo-hub` (`{ "manifestCaches": [...] }`; anonymous, any origin, `Cache-Control: public, max-age=300`) |
 | liveness | `GET /health` |
+
+**The discovery document.** A browser editor reads `oci://` imports from a static
+manifest cache, not from the hub, and learns where those caches are from
+`GET /.well-known/telo-hub` under the hub's own address, so a user sets one
+address, the hub's. The document has one member, `manifestCaches`: the operator's
+`MANIFEST_CACHES` in the order given, each entry ending in `/` (added when
+missing), `[]` when none is set. A client tries the caches in order and moves to
+the next only on a 404 or 410, so list your own cache first. Add a public cache after it only if your users import public modules your hub does not track: the path of any module missing from your cache, private ones included, is then requested from the public one. Each entry must be reachable from users'
+browsers, and over https when the editor is served over https. `MANIFEST_BUCKET_ENDPOINT` is the address the
+hub *writes* to and is never announced.
+
+```
+$ curl -i https://hub.acme.dev/.well-known/telo-hub
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+Cache-Control: public, max-age=300
+
+{"manifestCaches":["https://manifests.acme.dev/"]}
+```
 
 **Every keyed HTTP read has an MCP twin.** `get_module` mirrors `GET /module`,
 `list_module_versions` mirrors `GET /module/versions`, `find_implementations`
@@ -775,6 +795,7 @@ modules than it did.
 | `MANIFEST_BUCKET_NAME` / `MANIFEST_BUCKET_ENDPOINT` | S3-compatible manifest cache (R2 / MinIO / RustFS) |
 | `MANIFEST_BUCKET_ACCESS_KEY_ID` / `MANIFEST_BUCKET_SECRET_ACCESS_KEY` | Bucket credentials |
 | `MANIFEST_BUCKET_FORCE_PATH_STYLE` | `true` for MinIO/RustFS (default `false`) |
+| `MANIFEST_CACHES` | JSON array of absolute `http(s)` base URLs of the browser-readable manifest caches announced at [`/.well-known/telo-hub`](#http-surface), in the order clients try them (default `[]`: none). An entry that is not an `http(s)` URL stops the boot with `ERR_MANIFEST_VALIDATION_FAILED` naming `manifestCaches`. Each must be reachable from users' browsers, over https when the editor is served over https |
 | `SEED_REFS` | JSON array of module refs, and with `ALLOW_LOCAL_REFS` of [local patterns](#local-transport--development-only), registered idempotently on boot (the curated seed; publishers also self-register via `POST /register`) |
 | `ALLOW_LOCAL_REFS` | `true` lets `SEED_REFS` name a `./`-relative module directory, or a pattern over such directories, read from the hub's own disk (default `false`; set by the compose stack) |
 | `TRACK_CRON` | When the reconcile pass and the advisory pass run, as a 5-field cron in UTC (default `0 * * * *`, hourly) |
@@ -840,7 +861,7 @@ helm install hub oci://ghcr.io/telorun/charts/hub \
 
 Those five values are required and an install without one is refused, naming
 it. The rest of the configuration table above has a value of its own in
-`values.yaml` (`embedder.model`, `seedRefs`, `tracking.cron`, …), each left to
+`values.yaml` (`embedder.model`, `seedRefs`, `manifestCaches`, `tracking.cron`, …), each left to
 the hub's default when empty; `embedder.apiKey.existingSecret` names the Secret
 holding `EMBEDDER_API_KEY`. `ingress` and `httpRoute` expose the API, both off
 by default; the Service listens on 8040.
@@ -1194,7 +1215,7 @@ are the only two ports it refuses; brings `db`, `storage`, `embedder`, `hub` and
 `telo-hub-e2e`, with the database on storage that dies with the stack and
 published on a loopback port Docker assigns, handed to the hub suite (its
 `tests/integration/` tests) as `DB_HOST` / `DB_PORT` / `DB_USER` /
-`DB_PASSWORD` / `DB_NAME`; waits for the hub's first tracking pass over `SEED_REFS`;
+`DB_PASSWORD` / `DB_NAME`, and with `storage` published the same way as `STORAGE_HOST` / `STORAGE_PORT`; waits for the hub's first tracking pass over `SEED_REFS`;
 runs the hub's suite and then hub-web's; fails if hub-web's process restarted
 during the run; and always tears the stack down with its volumes. On failure
 the suites' output and the stack's logs are written to `e2e-logs/`. Pointing a

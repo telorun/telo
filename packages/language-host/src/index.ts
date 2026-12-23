@@ -30,7 +30,7 @@ export type {
   StoredResolution,
   StoredResolutions,
 } from "./host-seams.js";
-export { HubClient, type HubEndpoint } from "./hub-client.js";
+export { HubClient, type HubDiscovery, type HubEndpoint } from "./hub-client.js";
 export { createInProcessTransports, type MessageTransports } from "./message-transports.js";
 export {
   ENGINE_PACKAGE,

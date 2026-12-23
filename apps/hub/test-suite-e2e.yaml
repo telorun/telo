@@ -14,7 +14,7 @@ metadata:
     integration suite does not have: the stack's own `db`, whose connection
     `pnpm run test:e2e:hub` supplies as DB_HOST, DB_PORT, DB_USER, DB_PASSWORD
     and DB_NAME from its own stack, never a developer's database — in a
-    database of their own rather than the live hub's. Kept separate from the in-process suite (`test-suite.yaml` at the repo
+    database of their own rather than the live hub's. `manifest-caches.yaml` instead boots a second hub, in its own database on that `db` and against the stack's `storage` (STORAGE_HOST, STORAGE_PORT). Kept separate from the in-process suite (`test-suite.yaml` at the repo
     root), which has no Postgres or S3 backend and therefore can't exercise these
     routes.
 variables:

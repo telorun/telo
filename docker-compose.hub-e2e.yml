@@ -14,8 +14,15 @@ services:
       - target: 5432
         host_ip: 127.0.0.1
   storage:
-    ports: !reset []
+    # Loopback on a Docker-assigned host port too: the hub suite's manifest-caches
+    # test boots a second hub against it.
+    ports: !override
+      - target: 9000
+        host_ip: 127.0.0.1
   hub:
     # The suite asserts the published refs the dev stack no longer seeds.
     environment:
+      # A fixture, not a reachable cache: pins the announced document — the
+      # missing trailing slash is added, a present one is kept.
+      MANIFEST_CACHES: '["http://127.0.0.1:9000/telo-manifests","https://manifests.acme.dev/"]'
       SEED_REFS: '["oci://ghcr.io/telorun/kv-store","oci://ghcr.io/telorun/kv-store-redis","oci://ghcr.io/telorun/kv-store-memory","oci://ghcr.io/telorun/api-key","oci://ghcr.io/telorun/api-key-sql","oci://ghcr.io/telorun/api-key-postgres","oci://ghcr.io/telorun/timer","oci://ghcr.io/telorun/scheduler","oci://ghcr.io/telorun/run","./modules/ocr","./modules/tesseract-model","./modules/tesseract","./modules/tesseract-lang/pol","./modules/tesseract-lang/deu","./modules/tesseract-lang/fra","oci://ghcr.io/telorun/console","./apps/hub/tests/e2e/__fixtures__/quoted-kinds"]'

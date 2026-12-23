@@ -73,4 +73,59 @@ describe("the hub client", () => {
       { ref: "oci://ghcr.io/telorun/timer", latestVersion: "2.1.0", description: "Timers" },
     ]);
   });
+
+  describe("discover", () => {
+    const base = "https://hub.test/.well-known/telo-hub";
+
+    it("reads the manifest caches in order, ignoring unknown members, relative to a prefixed hub", async () => {
+      const asked: string[] = [];
+      const client = new HubClient({
+        url: () => "https://acme.dev/hub/",
+        fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+          asked.push(String(input));
+          expect(init?.cache).toBeUndefined();
+          return json({ manifestCaches: ["https://a.test/", "http://b.test/"], later: 1 });
+        }) as typeof globalThis.fetch,
+      });
+      expect(await client.discover()).toEqual({ manifestCaches: ["https://a.test/", "http://b.test/"] });
+      expect(asked).toEqual(["https://acme.dev/hub/.well-known/telo-hub"]);
+    });
+
+    it("accepts an empty list", async () => {
+      expect(await hub(() => json({ manifestCaches: [] })).client.discover()).toEqual({ manifestCaches: [] });
+    });
+
+    it("refuses an older hub's 404, naming the route", async () => {
+      await expect(hub(() => new Response("", { status: 404 })).client.discover()).rejects.toThrow(
+        `the telo hub at https://hub.test does not serve ${base}`,
+      );
+    });
+
+    it("refuses an unreachable hub and a failed answer, as the other reads do", async () => {
+      await expect(
+        hub(() => {
+          throw new TypeError("fetch failed");
+        }).client.discover(),
+      ).rejects.toThrow("could not reach the telo hub at https://hub.test: fetch failed");
+      await expect(hub(() => new Response("", { status: 500 })).client.discover()).rejects.toThrow(
+        /the telo hub answered HTTP 500/,
+      );
+    });
+
+    it.each([null, {}, { manifestCaches: "https://a.test/" }, { manifestCaches: { 0: "https://a.test/" } }])(
+      "refuses a document without a manifestCaches array: %j",
+      async (body) => {
+        await expect(hub(() => json(body)).client.discover()).rejects.toThrow(/without a `manifestCaches` array/);
+      },
+    );
+
+    it.each(["storage:9000", "ftp://acme.dev/", "/relative", "", 7, null])(
+      "refuses the whole document for the entry %j, naming it",
+      async (entry) => {
+        await expect(
+          hub(() => json({ manifestCaches: ["https://a.test/", entry] })).client.discover(),
+        ).rejects.toThrow(`not an absolute http(s) URL: ${JSON.stringify(entry)}`);
+      },
+    );
+  });
 });

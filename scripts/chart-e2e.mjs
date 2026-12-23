@@ -157,6 +157,7 @@ function configurations() {
           apiKey: { existingSecret: { name: "embedder-key", key: "KEY" } },
         },
         seedRefs: ["oci://ghcr.io/telorun/console"],
+        manifestCaches: ["https://manifests.acme.dev"],
         tracking: { enabled: false, cron: "0 */6 * * *" },
         ingestRev: 2,
         vectorMinScore: 0.4,

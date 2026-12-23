@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [apps/hub, packages/language-host, packages/ide-support, analyzer/nodejs, docs]

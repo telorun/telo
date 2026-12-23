@@ -1,30 +1,6 @@
-# Telo Hub — federated discovery
-#
-# Umbrella metadata index over Telo modules hosted on any transport (HTTP
-# registry, OCI). Registered module refs are tracked through the generic
-# `telo module versions|digest|manifest` CLI verbs, each version's `telo.yaml`
-# is cached to the static manifest bucket (studio's browser-safe OCI read
-# path), and every `Telo.Definition` is indexed one row per
-# `(module-version, resource-kind)` for per-resource search. The hub stores
-# only derived metadata — never artifact payloads — so it can vanish and every
-# install still works (resolution is origin-direct).
-#
-# THIS FILE IS THE COMPOSITION ROOT and nothing else: it binds the environment,
-# owns the one connection, the one bucket, the one embedder, the one vector index
-# and the one shell host, hands each of them to the libraries that need it, and
-# mounts the HTTP and MCP surfaces over what they export. The nine concerns that
-# used to live here are libraries beside it:
-#
-#   hub-schema.yaml   the tables, the shared derivations, the ingest claim
-#   hub-origin.yaml   reading a module from wherever it is published
-#   hub-ingest.yaml   one version → bucket bytes, rows and vectors, durably
-#   hub-advisories.yaml  the advisories of the components versions ship
-#   hub-search.yaml   ranked search over kinds and modules
-#   hub-catalog.yaml  keyed reads: one module, one version, one manifest
-#   hub-registry.yaml validating and recording a submitted ref
-#
-# No library knows any other exists, apart from the two dependency edges that are
-# real: ingest and registration both read origins, and both issue the claim.
+# Telo Hub — federated discovery. This file is the composition root only: it binds
+# the environment, owns the one connection, bucket, embedder, vector index and shell
+# host, hands them to the `hub-*.yaml` libraries beside it and mounts HTTP and MCP.
 
 kind: Telo.Application
 metadata:
@@ -35,21 +11,9 @@ metadata:
     Federated discovery hub: tracks registered module refs across transports,
     caches manifests, and serves per-resource search over HTTP and MCP.
 requires:
-  # 0.128.0: the hub libraries it imports declare `Telo.Sequence`, a built-in an older analyzer reads as UNDEFINED_KIND.
-  # 0.83.0: `resources:` on an import — the instances handed down to each library.
-  # 0.87.0: a route's `catches:` is checked against a union the analyzer resolves
-  # by following an exported entry point into its declaring library. An older
-  # runtime sees `{∅}` for every cross-module handler and rejects seven of the
-  # codes below.
-  # 0.90.0: verified by execution, which is what moved this bound up from 0.87.0.
-  # 0.87.0 rejects nine of the routes below — a `!cel` in a `when:` or a computed
-  # `Retry-After` is read against the scalar the shape declares, with no
-  # placeholder substituted — and 0.88/0.89 still refuse `stream@0.12.0`, which
-  # this imports transitively. 0.90.0 is the first release that reads the whole
-  # graph clean.
-  # 0.117.0: the database is a `needs:` entry of the application, a key an older
-  # analyzer refuses on a `Telo.Application`, and `postgres@0.9.0` opens a
-  # connection over it.
+  # Floor measured by `telo release floor`: an older analyzer reads the hub libraries'
+  # `Telo.Sequence` as UNDEFINED_KIND, refuses `needs:` on an Application and
+  # `resources:` on an import, and cannot follow an exported `catches:` across libraries.
   telo: ">=0.148.0"
 imports:
   Http: ../../modules/http-server
@@ -71,11 +35,9 @@ imports:
   Durable: ../../modules/durable-local
   ApiKey: ../../modules/api-key
   # ── The hub's own libraries ────────────────────────────────────────────────
-  # Each is handed the instances declared below. `hub-schema` and `hub-origin`
-  # declare `lifecycle: shared`, so the imports of them here and inside
-  # `hub-ingest` / `hub-registry` all resolve to ONE instantiation — which is
-  # what lets those two reach the claim and the CLI without the composition
-  # being linearized into a chain.
+  # `hub-schema` and `hub-origin` are `lifecycle: shared`: every import of them,
+  # here and inside `hub-ingest` / `hub-registry`, is ONE instantiation, so those
+  # two reach the claim and the CLI without a linear composition.
   Schema:
     source: ./hub-schema.yaml
     resources:
@@ -130,8 +92,7 @@ imports:
       builtinsRef: !cel "variables.builtinsRef"
 ports: { http: { env: PORT, default: 8040, protocol: http } }
 needs:
-  # The vector index stores embeddings in pgvector, checked against the live
-  # server when the connection starts.
+  # The vector index stores embeddings in pgvector, checked when the connection starts.
   databaseAccess:
     kind: Postgres.DatabaseAccess
     features: [pgvector]
@@ -144,9 +105,16 @@ variables:
   # Registered idempotently on boot; the reconcile pass ingests them. An entry
   # holding `*` (`./modules/**`) seeds every module directory it matches.
   seedRefs: { env: SEED_REFS, type: array, items: { type: string }, default: [] }
-  # Whether SEED_REFS may name a `./`-relative module directory, read off this
-  # process's own disk from its working directory — how the development stack
-  # indexes the repository's unpublished modules. `/register` never accepts one.
+  # The manifest caches announced at `/.well-known/telo-hub`, as browsers reach them;
+  # MANIFEST_BUCKET_ENDPOINT is the address this hub WRITES to. Optional: a hub
+  # serving only the CLI or MCP announces none.
+  manifestCaches:
+    env: MANIFEST_CACHES
+    type: array
+    items: { type: string, pattern: "^https?://" }
+    default: []
+  # Lets SEED_REFS name a `./` module directory read off this process's disk (how the
+  # development stack indexes unpublished modules). `/register` never accepts one.
   allowLocalRefs: { env: ALLOW_LOCAL_REFS, type: boolean, default: false }
   # When the reconcile pass runs. Standard 5-field cron, in UTC. Hourly: a pass
   # reads every version of every tracked module, while a registration schedules
@@ -155,52 +123,40 @@ variables:
   # Disable the periodic reconcile (tests and one-shot ingests drive
   # `Ingest.scheduleDueVersions` directly).
   trackEnabled: { env: TRACK_ENABLED, type: boolean, default: true }
-  # The revision of the ingest pipeline. Raising it makes every tracked version
-  # due exactly once — the whole-registry re-ingest control, and what a change to
-  # what ingest EXTRACTS is deployed with. Per-version and per-module re-ingest
-  # is a write to `version_ingest.ingest_rev` (or, for a failed version,
-  # `failed_rev`) instead; see the README.
+  # Raising it makes every tracked version due exactly once: the whole-registry
+  # re-ingest, and how a change to what ingest EXTRACTS is deployed. A narrower
+  # re-ingest is a write to `version_ingest`; see the README.
   ingestRev: { env: INGEST_REV, type: integer, default: 15 }
-  # Where the built-in vocabulary is published — one version per telo release,
-  # the module every `Telo.<Kind>` names. Registered on every boot, so a
-  # deployment tracks it whatever SEED_REFS says, and the one ref a
-  # `Telo.Builtins` root is indexed at: registration is open, so nobody else may
-  # publish "built-in" kinds.
+  # Where the built-in vocabulary is published, registered on every boot whatever
+  # SEED_REFS says. It is the one ref a `Telo.Builtins` root is indexed at, since
+  # registration is open and nobody else may publish "built-in" kinds.
   builtinsRef: { env: BUILTINS_REF, type: string, default: oci://ghcr.io/telorun/telo }
-  # The command the origin reads run, as a JSON array: a program and its leading
-  # arguments (e.g. '["telo"]'). It must be the telo that runs this hub, so the
-  # `telo module manifest --json` contract ingest reads is this hub's own
-  # generation — the development image points it at the checkout's CLI.
+  # The origin-read command, a JSON array (e.g. '["telo"]'). It must be the telo that
+  # runs this hub, so the `telo module manifest --json` contract ingest reads is
+  # this hub's own generation; the development image points it at the checkout's CLI.
   teloCommand:
     env: TELO_COMMAND
     type: array
     items: { type: string }
     minItems: 1
     default: [telo]
-  # An OpenAI-compatible /embeddings API: the `/v1` base URL the embedding
-  # controller appends `/embeddings` to.
+  # An OpenAI-compatible embeddings API: the `/v1` base URL `/embeddings` is appended to.
   embedderBaseUrl: { env: EMBEDDER_BASE_URL, type: string }
-  # The embedding model and everything that is a property of it. The four move
-  # together: the defaults are embeddinggemma-300m's, and a different model
-  # needs its own vector length and its own wrappers. Changing any of them is a
-  # re-embed of the whole index — see "Changing the embedding model" in the
-  # README — never an in-place swap.
+  # The model and its four properties move together (defaults are embeddinggemma-300m's);
+  # changing any is a re-embed of the whole index, see "Changing the embedding
+  # model" in the README.
   embedderModel: { env: EMBEDDER_MODEL, type: string, default: embeddinggemma-300m }
-  # The length of the vectors the model returns, fixed into the vectors table
-  # when it is created.
+  # Fixed into the vectors table when it is created.
   embedderDimensions:
     env: EMBEDDER_DIMENSIONS
     type: integer
     minimum: 1
     default: 768
-  # The most inputs one embeddings request carries. 32 is the default limit of
-  # the self-hosted server, so raise it only beside the server's own.
+  # 32 is the self-hosted server's own limit: raise it only beside that.
   embedderBatchSize: { env: EMBEDDER_BATCH_SIZE, type: integer, minimum: 1, default: 32 }
-  # What each text is wrapped in before it is embedded, `{text}` standing for
-  # the text. A prompt-tuned model expects its exact wrappers: without them the
-  # similarity spread collapses and the ranking degenerates into orthographic
-  # noise ("Schema" outranking a real scheduling match for the query
-  # "schedule"). A symmetric model that takes raw text is given `{text}`.
+  # What each text is wrapped in before embedding. A prompt-tuned model needs its exact
+  # wrappers or the similarity spread collapses into orthographic noise; a symmetric
+  # model is given `{text}`.
   embedderQueryPrompt:
     env: EMBEDDER_QUERY_PROMPT
     type: string
@@ -211,27 +167,21 @@ variables:
     type: string
     pattern: "\\{text\\}"
     default: "title: none | text: {text}"
-  # Relevance floor for the semantic arm — see the note beside `minScore` in
-  # hub-search.yaml, which is where it is applied.
+  # Relevance floor for the semantic arm, applied in hub-search.yaml.
   vectorMinScore: { env: VECTOR_MIN_SCORE, type: number, default: 0.3 }
-  # Per-IP budget for the open /register verb. Registration is unauthenticated
-  # and reads a remote origin, so it is the one endpoint that must not be free
-  # to hammer.
+  # Per-IP budget for /register: unauthenticated and reads a remote origin.
   registerRateLimit: { env: REGISTER_RATE_LIMIT, type: integer, default: 5 }
   registerRateWindow: { env: REGISTER_RATE_WINDOW, type: string, default: 10m }
 secrets:
   bucketAccessKeyId: { env: MANIFEST_BUCKET_ACCESS_KEY_ID, type: string }
   bucketSecretAccessKey: { env: MANIFEST_BUCKET_SECRET_ACCESS_KEY, type: string }
-  # The key of an embeddings API that asks for one, sent as a bearer token.
-  # Empty for a self-hosted server that takes none: no header is sent at all.
+  # Sent as a bearer token; empty for a server that takes none, which sends no header.
   embedderApiKey: { env: EMBEDDER_API_KEY, type: string, default: "" }
 targets:
-  # Migrations first: every read below and the ingest claim itself are written
-  # against tables this creates.
+  # Migrations first: every read below is written against tables this creates.
   - !ref Schema.migrations
-  # The built-in vocabulary, before the seed: tracked unconditionally, since a
-  # deployment that left it out of SEED_REFS would admit it at this ref and
-  # never index it. Idempotent, like the seed.
+  # The built-in vocabulary, before the seed and unconditionally: a SEED_REFS without
+  # it would admit the ref and never index it.
   - name: registerBuiltins
     invoke: !ref Registry.registerModule
     inputs:
@@ -244,11 +194,8 @@ targets:
   # Continues ingest runs whose process died, and starts the ones the reconcile
   # pass and /register schedule.
   - !ref resumer
-  # One pass at boot. A cron fires at calendar instants, so without this a fresh
-  # deployment — or a compose stack that has just seeded its refs — would sit
-  # unindexed until the next hour. It only enumerates, claims and
-  # schedules; the runs themselves execute through the resumer above, so this
-  # does not hold the boot sequence open for the length of an ingest.
+  # One pass at boot: a cron fires at calendar instants, so a fresh deployment would
+  # sit unindexed until the next hour. It only schedules; the resumer above runs them.
   - ref: !ref Ingest.scheduleDueVersions
     when: !cel "variables.trackEnabled"
   - ref: !ref reconcile
@@ -258,11 +205,8 @@ targets:
     when: !cel "variables.trackEnabled"
 ---
 # ── Storage ───────────────────────────────────────────────────────────────────
-# The static manifest cache (manifests.telo.sh in production): an S3-compatible
-# bucket (Cloudflare R2 / MinIO) ingest writes each version's telo.yaml into at
-# the deterministic `<transport>/<host>/<path…>/<version>/telo.yaml` key — the
-# key the `telo` CLI computes with the analyzer's shared helper, so the write key
-# and studio's read key never drift. Never artifact payloads.
+# The static manifest cache: ingest writes each version's telo.yaml at the key the
+# analyzer's shared helper computes, so the write key and a browser's read key never drift.
 
 kind: S3.Bucket
 metadata: { name: manifestStore }
@@ -272,9 +216,8 @@ forcePathStyle: !cel "variables.bucketForcePathStyle"
 accessKeyId: !cel "secrets.bucketAccessKeyId"
 secretAccessKey: !cel "secrets.bucketSecretAccessKey"
 createIfMissing: true
-# The manifest cache is the public, cookieless read plane — studio fetches
-# cached telo.yaml with anonymous CORS GETs. On R2 public access comes from the
-# domain binding instead; this covers S3-compatible local/dev backends.
+# Browsers fetch cached telo.yaml with anonymous CORS GETs. On R2 public access
+# comes from the domain binding instead; this covers local/dev backends.
 publicRead: true
 ---
 kind: S3.Put
@@ -286,28 +229,20 @@ metadata: { name: getManifest }
 bucketRef: !ref manifestStore
 ---
 # ── Database ──────────────────────────────────────────────────────────────────
-# ONE connection, handed to every library that reads or writes. It is also the
-# connection the durable journal records through, which is what makes an ingest
-# step's record commit with the step — see hub-ingest.yaml.
+# ONE connection for every library. The durable journal records through it too, so
+# an ingest step's record commits with the step (see hub-ingest.yaml).
 
 kind: Postgres.Connection
 metadata: { name: db }
 access: !ref databaseAccess
 ---
 # ── Semantic search: embedding model + pgvector index ────────────────────────
-# The embedder is any OpenAI-compatible /embeddings server, the model it serves
-# named by `variables.embedderModel` (a self-hosted embeddinggemma-300m sidecar
-# by default); the vector index is a pgvector table the backend owns, living in the same
-# database as the relational rows. The RRF search query never touches that
-# table — it only fuses the ids VectorStore.Match returns.
+# The vector table lives in the relational database; the RRF search query never
+# touches it, it only fuses the ids VectorStore.Match returns.
 
-# A bearer token that may be absent. `HttpClient.BearerToken` refuses an empty
-# token, rightly — a key that resolved to "" is a misconfiguration there — and a
-# `credential:` slot is a reference, so it cannot be left out for one deployment
-# and present for another. This kind is the same header for a key and no header
-# at all for none, which is what "the embedder may or may not ask for a key"
-# means. A credential rather than a default header on the client: a client
-# publishes its headers as a reading, a credential's are marked sensitive.
+# A bearer token that may be absent: `HttpClient.BearerToken` refuses an empty one
+# and a `credential:` slot cannot be omitted per deployment. A credential rather
+# than a default header, because a credential's headers are marked sensitive.
 kind: Telo.Definition
 metadata: { name: OptionalBearerToken }
 extends: HttpClient.Credential
@@ -376,10 +311,8 @@ metadata: { name: vectorRemove }
 store: !ref vectorIndex
 ---
 # ── Rate limiting (open /register verb) ──────────────────────────────────────
-# Counters live in an in-process memory store: the hub is a single instance, and
-# a limiter that resets on restart is the right trade here (a Cache.Redis store
-# is a drop-in swap if the hub is ever replicated). The guard is non-throwing —
-# it returns a verdict and the caller maps it to a 429.
+# Counters live in memory: the hub is one instance and a limiter that resets on
+# restart is the right trade. The guard returns a verdict; the caller maps it to a 429.
 
 kind: CacheMemory.Store
 metadata: { name: rateLimitCounters }
@@ -405,18 +338,14 @@ metadata: { name: localShell }
 ---
 # ── Boot and background work ─────────────────────────────────────────────────
 
-# The reconcile pass. A cron rather than a sleep loop, so a tick means a
-# calendar instant rather than "an interval after whatever the last pass took",
-# and a pass that overruns does not push every later one along with it.
+# A cron rather than a sleep loop, so an overrunning pass does not push later ones along.
 kind: Scheduler.Cron
 metadata: { name: reconcile }
 cron: !cel "variables.trackCron"
 invoke: !ref Ingest.scheduleDueVersions
 ---
-# The advisory pass, on the reconcile pass's own schedule: it asks the advisory
-# database about every distinct component the tracked versions ship and rebuilds
-# each version's advisories, so an advisory published after a version was
-# ingested reaches it without a re-ingest.
+# On the reconcile schedule, so an advisory published after a version was ingested
+# reaches it without a re-ingest.
 kind: Scheduler.Cron
 metadata: { name: advisoryReconcile }
 cron: !cel "variables.trackCron"
@@ -426,18 +355,16 @@ invoke: !ref Advisories.checkAdvisories
 kind: Osv.Query
 metadata: { name: osvQuery }
 ---
-# Picks up ingest runs whose process died, and starts the ones the reconcile pass
-# and /register schedule — a scheduled run is admitted immediately and executed
-# here, which is what keeps the request path free of the work.
+# Resumes ingest runs whose process died and executes the ones scheduled, which
+# keeps the request path free of the work.
 kind: Durable.Resumer
 metadata: { name: resumer }
 workflow: !ref Ingest.ingestVersion
 interval: 2s
 ---
 # ── HTTP surface (telo.sh) ────────────────────────────────────────────────────
-# The cloud CLI: the generic read verbs plus discovery as HTTP paths. Dynamic
-# reads only — the static manifest read lives on the bucket domain, and
-# install/run stay origin-direct and never touch this app.
+# Dynamic reads only: the static manifest read lives on the bucket domain, and
+# install/run stay origin-direct.
 
 kind: Http.Server
 metadata: { name: hubServer }
@@ -447,8 +374,7 @@ cors: { origin: "*", methods: "GET,POST,OPTIONS" }
 openapi:
   info:
     title: Telo Hub
-    # The HTTP API's own version, not the app version (which changie owns) —
-    # deliberately outside the release replacement.
+    # The HTTP API's own version, not the app's.
     version: 1.0.0
     description: >-
       Federated discovery over Telo modules: per-resource search, ref
@@ -492,11 +418,9 @@ routes:
             runtime:
               type: string
               default: ""
-              # Enumerated, because an unrecognized value would otherwise select
-              # only portable kinds — a near-empty result set that reads as "no
-              # such module" rather than "bad filter". The labels match the
-              # `runtime:` field on an `imports:` entry, so `nodejs` (not `node`)
-              # is what an author who has read a manifest will reach for.
+              # Enumerated: an unrecognized value would select only portable kinds, a
+              # near-empty result that reads as "no such module". Labels match an
+              # `imports:` entry's `runtime:`.
               enum: ["", "nodejs", "rust"]
               description: >-
                 Narrow to kinds a given kernel can load ("nodejs", "rust"). Telo
@@ -706,10 +630,8 @@ routes:
               code: !cel "error.code"
               error: search failed
 
-  # Browse, not search: the categories that actually exist, with how many
-  # modules and kinds sit in each. Answered by the SAME resource the search
-  # guard consults, so "what slugs exist" has one definition — publishing a slug
-  # here that the guard would reject was the divergence this collapses.
+  # Browse, not search. Answered by the resource the search guard consults, so "what
+  # slugs exist" has one definition.
   - request:
       path: /categories
       method: GET
@@ -824,10 +746,8 @@ routes:
                 result.dependents.map(d, {'ref': d.ref, 'version': d.version, 'name': d.name,
                                           'description': d.description, 'application': d.application})
 
-  # Every implementation of a given contract, across module boundaries: each
-  # exported, non-abstract kind whose `extends` chain reaches it, in any module.
-  # A backend is discoverable from the contract without the contract's module
-  # knowing it exists.
+  # Every implementation of a contract, across module boundaries: a backend is
+  # discoverable from the contract without the contract's module knowing it exists.
   - request:
       path: /implementations
       method: GET
@@ -875,10 +795,8 @@ routes:
               of: !cel "{'ref': request.query.ref, 'kind': request.query.kind}"
               instances: !cel "result.instances"
 
-  # Lexical ref typeahead (pg_trgm): completes a ref whose name the author
-  # already knows — the memorable token at an OCI path's tail matches without
-  # the scheme/host boilerplate, and a typo still hits. Not the semantic
-  # /search/* — no embedder in this path, ever.
+  # Lexical ref typeahead (pg_trgm): the memorable token at an OCI path's tail
+  # matches without the scheme and host, typos included. Never an embedder here.
   - request:
       path: /refs
       method: GET
@@ -939,11 +857,8 @@ routes:
               code: !cel "error.code"
               error: listing failed
 
-  # Everything a module page renders, in one call. `/search/*` answers "which
-  # module should I use"; this answers "tell me about this one", which a search
-  # hit cannot: it is keyed by ref rather than ranked, serves a specific version
-  # rather than only the latest, and carries the full kind list with the
-  # per-kind detail a card has no room for.
+  # Everything a module page renders, in one call: keyed by ref, any version, the
+  # full kind list with the per-kind detail a search hit has no room for.
   - request:
       path: /module
       method: GET
@@ -1040,14 +955,9 @@ routes:
       - status: 404
         content: { application/json: { body: { error: Module not tracked } } }
 
-  # Open self-service registration (the reader's browser on hub.telo.run,
-  # served by apps/hub-web, POSTs here cross-origin). Validates the ref resolves
-  # to a real Telo module and, on success, records it and schedules its first
-  # ingest. A key granting `register:unlimited` skips the per-address limit; a
-  # key that is presented and refused is a 401, never an anonymous call.
-  #
-  # 202, not 200: indexing is asynchronous now, so "accepted" is the honest
-  # claim and `GET /register/status?ref=` is what says when it is searchable.
+  # Open self-service registration, POSTed cross-origin by hub-web. A key granting
+  # `register:unlimited` skips the per-address limit; a presented and refused key is
+  # a 401, never anonymous. 202, not 200: `/register/status` says when it is searchable.
   - request:
       path: /register
       method: POST
@@ -1095,11 +1005,8 @@ routes:
             body:
               error: !cel "result.error"
     catches:
-      # The CLI emits JSON on a clean exit, but a malformed payload would surface
-      # as ERR_PARSE_FAILED — treat that as an unreadable module (400). Any other
-      # throw is a server-side fault: return only the error CODE, never the
-      # message, since this endpoint is anonymous and a raw message can carry
-      # host paths or upstream detail.
+      # A malformed CLI payload is an unreadable module (400). Any other throw returns
+      # only the code: this endpoint is anonymous and a message can carry host paths.
       - status: 400
         when: !cel "error.code == 'ERR_PARSE_FAILED'"
         content: { application/json: { body: { error: could not read module metadata } } }
@@ -1126,10 +1033,8 @@ routes:
               code: !cel "error.code"
               error: registration failed
 
-  # What a client polls after a 202. Answered from the ROWS — the authoritative
-  # record of what has been ingested — rather than from a durable run: a run is
-  # per version and its id carries a digest and an attempt the client does not
-  # hold, while a ref spans many versions.
+  # Answered from the rows, not a durable run: a run is per version and its id
+  # carries a digest and attempt the client does not hold, while a ref spans many versions.
   - request:
       path: /register/status
       method: GET
@@ -1143,10 +1048,8 @@ routes:
     inputs:
       ref: !cel "request.query.ref"
     returns:
-      # 404 with the SAME shape as every other answer: a client polling this
-      # reads one body, and `status` is the field it branches on. A 404 whose
-      # body carried only an error string is indistinguishable to that client
-      # from a hub it could not reach, which is a different fact entirely.
+      # 404 with the SAME shape as every answer: a bare error string would be
+      # indistinguishable to a polling client from an unreachable hub.
       - status: 404
         when: !cel "result.status == 'unknown'"
         content:
@@ -1165,6 +1068,19 @@ routes:
               versionsKnown: !cel "result.versionsKnown"
               versionsIngested: !cel "result.versionsIngested"
               error: !cel "result.error"
+
+  # Anonymous bootstrap for browser clients; the server's CORS answers any origin.
+  - request: { path: /.well-known/telo-hub, method: GET }
+    handler:
+      kind: Telo.Value
+      value: !cel "{'manifestCaches': variables.manifestCaches.map(url, url.endsWith('/') ? url : url + '/')}"
+    returns:
+      - status: 200
+        headers: { Cache-Control: "public, max-age=300" }
+        content:
+          application/json:
+            body:
+              manifestCaches: !cel "result.manifestCaches"
 
   - request: { path: /health, method: GET }
     handler: { kind: Telo.Value, value: { status: ok } }
@@ -1317,11 +1233,8 @@ entries:
           code: -32603
           message: !cel "'search failed: ' + error.code"
 
-  # get_kinds — what a caller reads to WRITE a resource: the definitions of the
-  # kinds it names and nothing else of their modules. Text, not JSON: the
-  # documents are the manifest's own YAML, and quoting them into a JSON string
-  # would cost an escape per line. The text is the catalog's, so the answer is
-  # tested where it is built.
+  # Text, not JSON: the documents are the manifest's own YAML, and quoting them into
+  # a JSON string costs an escape per line. The catalog builds it, so it is tested there.
   - name: get_kinds
     description: |
       Fetch the definitions of the kinds you name — the EXACT field shapes to
