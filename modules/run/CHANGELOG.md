@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.0 - 2026-12-23
+### Added
+* Breaking: Run.Sequence and Run.Value are removed; write kind: Telo.Sequence or kind: Telo.Value, which need no import, and drop the run import when nothing else uses it.
+
 ## 0.36.0 - 2026-12-21
 ### Added
 * `Run.Iteration` and `Run.Loop` are operations instead of tasks.

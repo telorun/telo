@@ -1,6 +1,6 @@
 {
   "name": "@telorun/playwright-client-build",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "description": "Build-only package for the playwright-client module: type-checks its sources and runs the wire vectors against its host. Never published.",

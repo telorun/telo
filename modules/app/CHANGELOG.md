@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 - 2026-12-23
+### Fixed
+* Stopping an application or ending the scope holding an `App.Instance` now stops a child still starting, nested ones included, instead of waiting for its startup; the start fails `ERR_INVOKE_CANCELLED`
+
 ## 0.11.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

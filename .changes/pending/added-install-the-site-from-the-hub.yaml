@@ -1,5 +1,0 @@
-units:
-  apps/hub-web: Added
-body: Install the site from the hub-web Helm chart
-  (oci://ghcr.io/telorun/charts/hub-web), with hubApiOrigin and an ingress or httpRoute
-  host.

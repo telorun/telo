@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-23
+### Added
+* Install the site from the hub-web Helm chart (oci://ghcr.io/telorun/charts/hub-web), with hubApiOrigin and an ingress or httpRoute host.
+### Fixed
+* The hub web image's build context no longer admits the removed authoring-primer staging script, and its README no longer links the Studio directory.
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * The hub site shows each kind's role, read from the hub API's `role`, and needs a hub release that sends it.

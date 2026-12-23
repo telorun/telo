@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.149.0 - 2026-12-23
+### Added
+* The Rust kernel resolves `!ref` as the Node kernel does.
+  - A `!ref` resolves through the `x-telo-scope` members of the declarations enclosing it and through the exports of the import instance an alias reaches.
+  - A `!ref` it cannot resolve yet, beneath a declaration whose scopes it cannot read or naming a scoped `Telo.Import`, is refused as `ERR_UNSUPPORTED_MANIFEST_FEATURE`.
+### Fixed
+* A route handler declared inline inside a templated kind's !for-each emit works when its kind builds its instance as a plain object, as the built-in Telo.Value does, instead of failing at startup with "Resource must have 'kind' property".
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * A kind is dispatched only through the role its `extends:` chain reaches; `capability:`, `Telo.Invocable` and `Telo.Runnable` are gone.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.149.0 - 2026-12-23
+### Fixed
+* The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * telo cel functions lists the CEL macros after the functions, in text and with --json (category: macro).
