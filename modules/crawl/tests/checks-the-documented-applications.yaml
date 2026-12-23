@@ -1,0 +1,15 @@
+# The crawl applications with and without rendered pages are both clean.
+kind: Telo.Application
+metadata: { name: CrawlChecksTheDocumentedApplications, version: 1.0.0, description: The documented crawl applications check clean. }
+imports: { Assert: ../../assert }
+targets: [!ref fetched, !ref rendered]
+---
+kind: Assert.Manifest
+metadata: { name: fetched }
+source: ./__fixtures__/documented/fetched.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: rendered }
+source: ./__fixtures__/documented/rendered.yaml
+expect: { errors: [] }

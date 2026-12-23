@@ -1,0 +1,34 @@
+# The crawl application before rendering: every page is requested with the client.
+kind: Telo.Application
+metadata: { name: ShopIndexer, version: 1.0.0 }
+imports: { Crawl: ../../../../crawl, CrawlSqlite: ../../../../crawl-sqlite }
+targets: [!ref CrawlSqlite.stack, !ref worker]
+---
+kind: Crawl.Crawler
+metadata: { name: shop }
+name: shop
+frontier: !ref CrawlSqlite.frontier
+state: !ref CrawlSqlite.state
+sites: !ref CrawlSqlite.sites
+userAgent: AcmeIndexer/1.0 (+https://indexer.acme.example/bot)
+timeout: 1m
+retry: { attempts: 3 }
+---
+kind: Crawl.Site
+metadata: { name: shopSite }
+crawler: !ref shop
+name: shop
+seeds: { urls: ["https://shop.acme.example/"] }
+pageTypes:
+  - name: page
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+      steps:
+        - { name: noted, value: !cel "inputs.page.url" }
+---
+kind: Crawl.Worker
+metadata: { name: worker }
+crawler: !ref shop

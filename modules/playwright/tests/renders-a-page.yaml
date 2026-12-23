@@ -1,0 +1,63 @@
+# A page is rendered in a session of its own, which is gone whether the rendering
+# succeeded, failed or was cancelled by a step timeout around it.
+kind: Telo.Application
+metadata:
+  name: PlaywrightRendersAPage
+  version: 1.0.0
+  description: Rendering a page answers what it was served with and leaves no browser session.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/: { title: Shop, status: 404, headers: { content-type: text/html } }
+  https://drawn.example/: { withoutResponse: true }
+  https://routed.example/: { pushes: https://routed.example/catalog }
+  https://slow.example/: { hangs: true }
+---
+kind: Pw.RenderPage
+metadata: { name: render }
+host: !ref browser
+---
+kind: Pw.CountOpenContexts
+metadata: { name: count }
+host: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: page, invoke: !ref render, inputs: { url: https://shop.example/, userAgent: Acme/1.0 } }
+  - { name: routed, invoke: !ref render, inputs: { url: https://routed.example/ } }
+  - name: drawing
+    try:
+      - { name: drawn, invoke: !ref render, inputs: { url: https://drawn.example/ } }
+    catch:
+      - { name: missing, value: !cel "[error.code, error.data.url]" }
+  - name: cancelling
+    try:
+      - { name: slow, invoke: !ref render, inputs: { url: https://slow.example/ }, timeout: 500ms }
+    catch:
+      - { name: cancellation, value: !cel "error.code" }
+  - { name: after, invoke: !ref count }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        host: !cel "steps.page.result.url.host"
+        status: !cel "steps.page.result.status"
+        headers: !cel "steps.page.result.headers"
+        addresses: !cel "[string(steps.routed.result.url), string(steps.routed.result.baseUrl)]"
+        titled: !cel "steps.page.result.html.contains('<title>Shop</title>')"
+        missing: !cel "steps.missing.result"
+        cancellation: !cel "steps.cancellation.result"
+        open: !cel "steps.after.result.open"
+      expected:
+        host: shop.example
+        status: 404
+        headers: { content-type: text/html }
+        addresses: [https://routed.example/, https://routed.example/catalog]
+        titled: true
+        missing: [ERR_PLAYWRIGHT_RESPONSE_MISSING, https://drawn.example/]
+        cancellation: ERR_STEP_TIMEOUT
+        open: 0

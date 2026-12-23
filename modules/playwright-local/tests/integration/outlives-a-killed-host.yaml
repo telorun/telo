@@ -1,0 +1,80 @@
+# A host killed in the middle of a step keeps its sessions until the journal's
+# `writerTimeout` has passed; then another host replays them, that step included.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalOutlivesAKilledHost, version: 1.0.0, description: A browser session goes on in another process after its host was killed. }
+imports: { App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+variables:
+  stateRoot: { env: PLAYWRIGHT_LOCAL_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
+targets: [!ref test]
+---
+# A journal of its own per execution.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields: { path: !cel "variables.stateRoot.joinPath('playwright-local-' + uuidv4())" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+# Both hosts are up before one is killed, so a single call has to fit into the ten seconds.
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - kind: App.Instance
+    metadata: { name: doomed }
+    source: ../__fixtures__/host/telo.yaml
+    isolation: process
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')", writerTimeout: 10s }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+  - kind: App.Instance
+    metadata: { name: heir }
+    source: ../__fixtures__/host/telo.yaml
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')", writerTimeout: 10s }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref site, !ref doomed, !ref heir]
+steps:
+  - name: open
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.doomed.status.ports.http }}/open" }
+  - name: navigate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.doomed.status.ports.http }}/navigate", body: { session: !cel "steps.open.result.body.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" } }
+  # The first time it runs, the step ends its own process once the page has ordered.
+  - name: orderAndDie
+    try:
+      - name: orderAndDieCall
+        invoke: { kind: HttpClient.Request, method: POST }
+        inputs:
+          url: !interpolate "http://127.0.0.1:${{ resources.doomed.status.ports.http }}/run"
+          body:
+            session: !cel "steps.open.result.body.session"
+            code: !interpolate |-
+              async page => {
+                await page.click('#order');
+                const hits = 'http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/killed';
+                const { times } = await (await page.request.get(hits)).json();
+                if (times > 0) return;
+                await page.request.post(hits, { data: {} });
+                const host = page.constructor.constructor('return process')();
+                host.kill(host.pid, 'SIGKILL');
+                await new Promise(() => {});
+              }
+    catch:
+      - { name: lostAnswer, value: !cel "error.code" }
+  - name: early
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.heir.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: orderAgain
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: true }
+    retry: { attempts: 120, initialDelay: 250ms, factor: 1, jitter: none }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.heir.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        early: !cel "steps.early.result.body.code"
+        orderAgain: !cel "steps.orderAgain.result.status"
+        ordered: !cel "steps.ordered.result.body.times"
+      expected: { early: ERR_PLAYWRIGHT_SESSION_MISDIRECTED, orderAgain: 200, ordered: 3 }

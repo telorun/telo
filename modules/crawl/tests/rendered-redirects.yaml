@@ -1,0 +1,257 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRenderedRedirects
+  version: 1.0.0
+  description: >-
+    A render that ends at another URL, fragments aside, is a redirect: its document
+    is dropped and the target queued, to be judged as any other. An address a script
+    changed to the same URL's fragment, or a base the renderer answers apart from
+    the URL, leaves the page handled under the entry's URL.
+imports:
+  Crawl: ../
+  Url: ../../url
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  url: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hits, !ref pages]
+---
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [what], properties: { what: { type: string } } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO hits (what) VALUES (${{ inputs.what }})" }
+---
+# Ends where the path says a browser would: elsewhere, or where it was asked with
+# the address a script left in the tab.
+kind: Telo.Sequence
+metadata: { name: renderer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      url: { x-telo-type: Telo.Url }
+      userAgent: { type: string }
+      timeout: { x-telo-type: Telo.Duration }
+      maxBytes: { type: integer }
+steps:
+  - { name: asked, invoke: !ref hit, inputs: { what: !interpolate "render ${{ inputs.url.path }}" } }
+  - name: at
+    value: !cel "string(inputs.url).split('/app')[0]"
+  - name: ended
+    value: !cel >-
+      {'/app/a': steps.at.result + '/private/x',
+       '/app/b1': steps.at.result + '/app/c',
+       '/app/b2': steps.at.result + '/app/c',
+       '/app/out': 'https://elsewhere.example/',
+       '/app/spa': steps.at.result + '/app/spa'}[?inputs.url.path].orValue(string(inputs.url))
+  - name: base
+    value: !cel >-
+      inputs.url.path == '/app/push' ? steps.at.result + '/app/routed/view' : steps.ended.result
+outputs:
+  url: !cel "steps.ended.result"
+  baseUrl: !cel "steps.base.result"
+  status: !cel "inputs.url.path == '/app/b1' ? 404 : 200"
+  headers: !cel "{'content-type': inputs.url.path == '/app/b1' ? 'application/pdf' : 'text/html'}"
+  html: !cel >-
+    '<html><body><h1>page</h1>' + (inputs.url.path == '/app/push' ? '<a href="next">Next</a>' : '') + '</body></html>'
+---
+# A renderer whose closed answer declares no `baseUrl`.
+kind: Telo.Sequence
+metadata: { name: plain }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      url: { x-telo-type: Telo.Url }
+      userAgent: { type: string }
+      timeout: { x-telo-type: Telo.Duration }
+      maxBytes: { type: integer }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url, status, headers, html]
+    properties:
+      url: { x-telo-type: Telo.Url }
+      status: { type: integer }
+      headers: { type: object, additionalProperties: { type: string } }
+      html: { type: string }
+steps: []
+outputs:
+  url: !cel "inputs.url"
+  status: 200
+  headers: { content-type: text/html }
+  html: "<html><body><h1>plain</h1></body></html>"
+---
+kind: Telo.Sequence
+metadata: { name: keep }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO pages (url) VALUES (${{ string(inputs.page.url) }})" }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 30s
+retry: { attempts: 0 }
+normalize: { kind: Url.Normalize, removeFragment: false }
+handlers: { page: !ref keep }
+renderers: { browser: !ref renderer }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+render:
+  renderer: !ref renderer
+  urls: ["/app/", "/private/"]
+pageTypes:
+  - name: page
+    handler: !ref keep
+---
+kind: Crawl.Site
+metadata: { name: modest }
+crawler: !ref crawler
+name: modest
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/modest"] }
+render: { renderer: !ref plain }
+pageTypes:
+  - name: page
+    handler: !ref keep
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns: [{ status: 200, content: { text/plain: { body: "User-agent: *\nDisallow: /private\n" } } }]
+      - request: { path: /, method: GET }
+        handler: !ref hit
+        inputs: { what: get / }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/app/a">A</a> <a href="/app/b1">B1</a> <a href="/app/b2">B2</a>
+                  <a href="/app/push">Push</a> <a href="/app/out">Out</a> <a href="/app/spa#/one">One</a>
+                  <a href="/app/spa#/two">Two</a></body></html>
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: crawled, invoke: !ref crawl, inputs: { name: shop } }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT url FROM pages ORDER BY url" }
+  - name: asked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM hits ORDER BY what" }
+  - name: previewed
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/a"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/out"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/push"
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: browser }
+  - { name: modest, invoke: !ref crawl, inputs: { name: modest } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel >-
+          {'handled': steps.crawled.result.handled, 'redirected': steps.crawled.result.redirected,
+           'disallowed': steps.crawled.result.disallowed, 'skipped': steps.crawled.result.skipped,
+           'failed': steps.crawled.result.failed, 'identified': steps.crawled.result.identified}
+        handled: !cel "steps.handled.result.rows.map(r, replace(r.url, 'http://127.0.0.1:' + string(ports.http), ''))"
+        asked: !cel "steps.asked.result.rows.map(r, r.what)"
+        previewed: !cel >-
+          steps.previewed.result.samples.map(s, [replace(s.url, 'http://127.0.0.1:' + string(ports.http), ''),
+            s.followed.map(f, replace(f, 'http://127.0.0.1:' + string(ports.http), '')).join(' '), string(s.dropped),
+            string(s.markup == null)])
+        modest: !cel "steps.modest.result.handled"
+      expected:
+        counts: { handled: 6, redirected: 4, disallowed: 1, skipped: 0, failed: 0, identified: 0 }
+        handled: [/, /app/c, /app/push, /app/routed/next, "/app/spa#/one", "/app/spa#/two"]
+        asked: [get /, render /app/a, render /app/b1, render /app/b2, render /app/c, render /app/out, render /app/push, render /app/routed/next, render /app/spa, render /app/spa]
+        previewed:
+          - [/app/a, /private/x, "0", "true"]
+          - [/app/out, "", "1", "true"]
+          - [/app/push, /app/routed/next, "0", "false"]
+        modest: 1
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-redirects-' + uuidv4())"

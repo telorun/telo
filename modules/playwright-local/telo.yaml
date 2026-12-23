@@ -1,0 +1,245 @@
+kind: Telo.Library
+metadata:
+  name: PlaywrightLocal
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Transport]
+  description: >-
+    Run a real web browser inside the application: Chromium, Firefox or WebKit opened by
+    Playwright on this machine, for scraping JavaScript pages, filling forms, screenshots
+    and end-to-end checks. Downloads its browser on first use or takes an installed one,
+    limits which sites pages reach, and replays sessions after a restart.
+requires: { telo: ">=0.148.0" }
+imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream }
+needs:
+  browsers:
+    kind: Telo.DurableDirectory
+    optional: true
+    parameters: { size: 2Gi, access: shared }
+    description: Where a host with no `executable` keeps the browser it downloads.
+  encryptionKey:
+    kind: Telo.GeneratedSecretKey
+    optional: true
+    parameters: { bytes: 32, encoding: base64url }
+    description: Encrypts the recorded sessions of a host with a `journal`; the same on every replica.
+exports: { kinds: [Host] }
+# playwright-core locates its files beside itself, so it is staged whole and imported from there.
+assets: [./playwright-core/]
+sources:
+  playwright-core:
+    # Fixes the browser builds a host downloads; the same version as the types in nodejs/package.json.
+    version: 1.66.1
+    purl: pkg:npm/playwright-core
+    # What lib/utilsBundle.js.LICENSE names. libwebp is bundled too, at no stated version.
+    contains:
+      - { purl: pkg:npm/%40hono/node-server, version: 2.1.6 }
+      - { purl: pkg:npm/%40isaacs/nonrecursive-glob-match, version: 1.1.0 }
+      - { purl: pkg:npm/%40modelcontextprotocol/sdk, version: 1.32.0 }
+      - { purl: pkg:npm/%40sec-ant/readable-stream, version: 0.4.1 }
+      - { purl: pkg:npm/agent-base, version: 9.0.0 }
+      - { purl: pkg:npm/ajv, version: 8.20.0 }
+      - { purl: pkg:npm/ajv-formats, version: 3.0.1 }
+      - { purl: pkg:npm/ansi-colors, version: 4.1.3 }
+      - { purl: pkg:npm/ansi-regex, version: 5.0.1 }
+      - { purl: pkg:npm/balanced-match, version: 4.0.4 }
+      - { purl: pkg:npm/brace-expansion, version: 5.1.0 }
+      - { purl: pkg:npm/buffer-crc32, version: 1.0.0 }
+      - { purl: pkg:npm/buffer-from, version: 1.1.2 }
+      - { purl: pkg:npm/bundle-name, version: 4.1.0 }
+      - { purl: pkg:npm/bytes, version: 3.1.2 }
+      - { purl: pkg:npm/chokidar, version: 4.0.3 }
+      - { purl: pkg:npm/colors, version: 1.4.0 }
+      - { purl: pkg:npm/commander, version: 15.0.0 }
+      - { purl: pkg:npm/content-type, version: 1.0.5 }
+      - { purl: pkg:npm/cross-spawn, version: 7.1.2 }
+      - { purl: pkg:npm/debug, version: 4.4.3 }
+      - { purl: pkg:npm/default-browser, version: 5.5.0 }
+      - { purl: pkg:npm/default-browser-id, version: 5.0.1 }
+      - { purl: pkg:npm/define-lazy-prop, version: 3.0.0 }
+      - { purl: pkg:npm/diff, version: 9.0.0 }
+      - { purl: pkg:npm/dotenv, version: 17.4.2 }
+      - { purl: pkg:npm/enquirer, version: 2.4.1 }
+      - { purl: pkg:npm/eventsource, version: 3.0.7 }
+      - { purl: pkg:npm/eventsource-parser, version: 3.1.0 }
+      - { purl: pkg:npm/fast-deep-equal, version: 3.1.3 }
+      - { purl: pkg:npm/fast-uri, version: 3.1.9 }
+      - { purl: pkg:npm/get-east-asian-width, version: 1.6.0 }
+      - { purl: pkg:npm/get-stream, version: 9.0.1 }
+      - { purl: pkg:npm/graceful-fs, version: 4.2.11 }
+      - { purl: pkg:npm/has-flag, version: 4.0.0 }
+      - { purl: pkg:npm/hono, version: 4.13.16 }
+      - { purl: pkg:npm/https-proxy-agent, version: 9.1.0 }
+      - { purl: pkg:npm/ini, version: 7.0.0 }
+      - { purl: pkg:npm/ip-address, version: 10.7.6 }
+      - { purl: pkg:npm/is-docker, version: 3.0.0 }
+      - { purl: pkg:npm/is-in-ssh, version: 1.0.0 }
+      - { purl: pkg:npm/is-inside-container, version: 1.0.0 }
+      - { purl: pkg:npm/is-stream, version: 4.0.1 }
+      - { purl: pkg:npm/is-wsl, version: 3.1.1 }
+      - { purl: pkg:npm/isexe, version: 2.0.0 }
+      - { purl: pkg:npm/jpeg-js, version: 0.4.4 }
+      - { purl: pkg:npm/json-schema-traverse, version: 1.0.0 }
+      - { purl: pkg:npm/json5, version: 2.2.3 }
+      - { purl: pkg:npm/mime, version: 4.1.0 }
+      - { purl: pkg:npm/minimatch, version: 11.0.10 }
+      - { purl: pkg:npm/ms, version: 2.1.3 }
+      - { purl: pkg:npm/open, version: 11.0.0 }
+      - { purl: pkg:npm/path-key, version: 3.1.1 }
+      - { purl: pkg:npm/pend, version: 1.2.0 }
+      - { purl: pkg:npm/pkce-challenge, version: 5.0.1 }
+      - { purl: pkg:npm/pngjs, version: 7.0.0 }
+      - { purl: pkg:npm/powershell-utils, version: 0.1.0 }
+      - { purl: pkg:npm/progress, version: 2.0.3 }
+      - { purl: pkg:npm/proxy-agent-negotiate, version: 1.1.0 }
+      - { purl: pkg:npm/proxy-from-env, version: 2.1.0 }
+      - { purl: pkg:npm/readdirp, version: 4.1.2 }
+      - { purl: pkg:npm/retry, version: 0.13.1 }
+      - { purl: pkg:npm/run-applescript, version: 7.1.0 }
+      - { purl: pkg:npm/shebang-command, version: 2.0.0 }
+      - { purl: pkg:npm/shebang-regex, version: 3.0.0 }
+      - { purl: pkg:npm/signal-exit, version: 4.1.0 }
+      - { purl: pkg:npm/smart-buffer, version: 4.2.0 }
+      - { purl: pkg:npm/socks, version: 2.8.9 }
+      - { purl: pkg:npm/socks-proxy-agent, version: 10.1.0 }
+      - { purl: pkg:npm/source-map, version: 0.6.1 }
+      - { purl: pkg:npm/source-map-support, version: 0.5.21 }
+      - { purl: pkg:npm/strip-ansi, version: 6.0.1 }
+      - { purl: pkg:npm/supports-color, version: 7.2.0 }
+      - { purl: pkg:npm/which, version: 2.0.2 }
+      - { purl: pkg:npm/ws, version: 8.23.1 }
+      - { purl: pkg:npm/wsl-utils, version: 0.3.1 }
+      - { purl: pkg:npm/yaml, version: 2.9.0 }
+      - { purl: pkg:npm/yauzl, version: 3.4.0 }
+      - { purl: pkg:npm/yazl, version: 3.3.1 }
+      - { purl: pkg:npm/zod, version: 4.6.7 }
+      - { purl: pkg:npm/zod-to-json-schema, version: 3.25.2 }
+    url: https://registry.npmjs.org/{upstream}/-/{upstream}-{version}.tgz
+    archive: tar.gz
+    notices: [./notices/playwright-core.LICENSE, ./notices/playwright-core.NOTICE, ./notices/playwright-core.ThirdPartyNotices.txt, ./notices/playwright-core.utilsBundle.LICENSE, ./notices/playwright-core.webp_codec.LICENSE]
+    entries:
+      ./playwright-core/package.json: { upstream: playwright-core, member: package/package.json, sha256: c3cc0e3f4ceb2608406d2a0905599093eded1edf75c8b7072a06e836533392d8, executable: false }
+      ./playwright-core/browsers.json: { upstream: playwright-core, member: package/browsers.json, sha256: d70d76f8d6962534df5511563dc88340e0e88d47482d525e2dbee2430f9a403a, executable: false }
+      ./playwright-core/index.js: { upstream: playwright-core, member: package/index.js, sha256: a58fb2cec4293e7dcf73c58a179898a4f3986666451a19da4e731fa3af63265b, executable: false }
+      ./playwright-core/index.mjs: { upstream: playwright-core, member: package/index.mjs, sha256: 3d36e2132d3c8b62397d23f0bb4177336aaee503203ae2a2c90fbeb5bf3317dd, executable: false }
+      ./playwright-core/lib/bootstrap.js: { upstream: playwright-core, member: package/lib/bootstrap.js, sha256: 39dd64cc9472275d1b25c170fefa2a98353bcca598b741788faac2e6e15fc737, executable: false }
+      ./playwright-core/lib/coreBundle.js: { upstream: playwright-core, member: package/lib/coreBundle.js, sha256: 25ccfd330316c795011c727fbdf4b1ebef6d63eb1f2fa02759c7e45eff94f873, executable: false }
+      ./playwright-core/lib/utilsBundle.js: { upstream: playwright-core, member: package/lib/utilsBundle.js, sha256: 2038e1ac4b79c0586367024c17adc7cbe1a06acc74c98578eaee9ef8e54b94c6, executable: false }
+      ./playwright-core/lib/package.js: { upstream: playwright-core, member: package/lib/package.js, sha256: 9f938e1d44a0dd231b1660ca62f7dae964859b79cbdc370b8542c5d375ca3c05, executable: false }
+      ./playwright-core/lib/webp_codec.wasm: { upstream: playwright-core, member: package/lib/webp_codec.wasm, sha256: 164cd9583a3e4d081f767d3b41ff0a730443dc7535fcc5caff83561463384b79, executable: true }
+      ./playwright-core/lib/xdg-open: { upstream: playwright-core, member: package/lib/xdg-open, sha256: 7d759d54f0d4ce1beeb34ee62c587985b5042374e8de237b0dcb8cd47aa698cf, executable: true }
+      ./notices/playwright-core.LICENSE: { upstream: playwright-core, member: package/LICENSE, sha256: 45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb, executable: false }
+      ./notices/playwright-core.NOTICE: { upstream: playwright-core, member: package/NOTICE, sha256: 6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d, executable: false }
+      ./notices/playwright-core.ThirdPartyNotices.txt: { upstream: playwright-core, member: package/ThirdPartyNotices.txt, sha256: a549d329bad8806fe279f0ecae0fc0270dec7e7c2dc8ec10f90e394f7c32b144, executable: false }
+      ./notices/playwright-core.utilsBundle.LICENSE: { upstream: playwright-core, member: package/lib/utilsBundle.js.LICENSE, sha256: 028005f9a80aa21866d959a6feca478bdf4d3563e773641196dcfc84917aef4f, executable: false }
+      ./notices/playwright-core.webp_codec.LICENSE: { upstream: playwright-core, member: package/lib/webp_codec.LICENSE, sha256: 995c7ee35aceb7666829b7a501ca89c0864e12b493c1174b155774ab1e03d831, executable: false }
+---
+# The controller's own surface: Host adds what the module's needs answered.
+kind: Telo.Definition
+metadata: { name: BrowserHost, description: Runs browsers in the application's process under given resources. }
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/playwright-local.mjs&local_path=./nodejs/src/index.ts#Host]
+schema:
+  type: object
+  additionalProperties: false
+  required: [engine]
+  properties:
+    declaredAs: { type: string }
+    engine: { enum: [chromium, firefox, webkit] }
+    executable: { anyOf: [{ type: string }, { type: object, additionalProperties: false, required: [path], properties: { path: { x-telo-type: Telo.HostPath } } }] }
+    browsersDirectory: { anyOf: [{ x-telo-type: Telo.HostPath }, { type: "null" }] }
+    journal: { x-telo-ref: { kind: RecordStream.Journal, use: dependency } }
+    encryptionKey: { type: [string, "null"] }
+    idleTimeout: { x-telo-type: Telo.Duration }
+    absoluteLifetime: { x-telo-type: Telo.Duration }
+    maxSessions: { type: integer }
+    maxQueued: { type: integer }
+    maxSteps: { type: integer }
+    maxUploadBytes: { type: integer }
+    timeout: { x-telo-type: Telo.Duration }
+    allowedOrigins: { type: array, items: { type: string } }
+    blockedOrigins: { type: array, items: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: OriginPattern }
+# Only the outline, for a short message; the kind's rules judge the spelling exactly.
+schema:
+  type: string
+  pattern: "^https?://(\\*\\.)?([A-Za-z0-9_.-]+|\\[[0-9A-Fa-f:.]+\\])(:[0-9]+)?$"
+  description: "An origin (`https://shop.example.com`, `http://localhost:8080`), or `https://*.example.com` for every subdomain at any depth, not `example.com` itself."
+---
+kind: Telo.Definition
+metadata:
+  name: Host
+  description: >-
+    Runs browsers in this application's process, one browser for all its sessions, each
+    session isolated from the others. The browser starts at the first session and is
+    downloaded then unless one is named. With a journal, sessions outlive the browser and
+    the application by replaying their steps.
+extends: Self.BrowserHost
+schema:
+  type: object
+  additionalProperties: false
+  required: [engine]
+  x-telo-resource-rules:
+    - condition: !cel "self.engine == 'chromium' || !has(self.executable) || type(dyn(self.executable)) != string"
+      code: PLAYWRIGHT_CHANNEL_REQUIRES_CHROMIUM
+      message: "`executable` names an installed browser by its channel, which is a Chromium one; for another `engine` write `{ path }`."
+    - in: /allowedOrigins
+      condition: !cel |-
+        this.matches(r'^https?://((\*\.)?([A-Za-z0-9_-]+\.)*[A-Za-z_][A-Za-z0-9_-]*\.?|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.?|\[(([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|([0-9A-Fa-f]{1,4}:){6}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|::(([0-9A-Fa-f]{1,4}:){0,5}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,6})?|[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,4}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,5})?|([0-9A-Fa-f]{1,4}:){1}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,3}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,4})?|([0-9A-Fa-f]{1,4}:){2}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,2}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,3})?|([0-9A-Fa-f]{1,4}:){3}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,1}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,2})?|([0-9A-Fa-f]{1,4}:){4}[0-9A-Fa-f]{1,4}::(((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,1})?|([0-9A-Fa-f]{1,4}:){5}[0-9A-Fa-f]{1,4}::([0-9A-Fa-f]{1,4})?|([0-9A-Fa-f]{1,4}:){6}[0-9A-Fa-f]{1,4}::)\])(:0*(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?$')
+      code: PLAYWRIGHT_ALLOWED_ORIGIN_INVALID
+      message: !interpolate "`allowedOrigins` entry \"${{ this }}\" is not an origin: write one as `https://shop.example` or `https://*.shop.example:8443`, with a port up to 65535 and nothing after it; write an international name in its `xn--` form."
+    - in: /blockedOrigins
+      condition: !cel |-
+        this.matches(r'^https?://((\*\.)?([A-Za-z0-9_-]+\.)*[A-Za-z_][A-Za-z0-9_-]*\.?|((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.?|\[(([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|([0-9A-Fa-f]{1,4}:){6}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|::(([0-9A-Fa-f]{1,4}:){0,5}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,6})?|[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,4}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,5})?|([0-9A-Fa-f]{1,4}:){1}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,3}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,4})?|([0-9A-Fa-f]{1,4}:){2}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,2}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,3})?|([0-9A-Fa-f]{1,4}:){3}[0-9A-Fa-f]{1,4}::(([0-9A-Fa-f]{1,4}:){0,1}((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,2})?|([0-9A-Fa-f]{1,4}:){4}[0-9A-Fa-f]{1,4}::(((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])|[0-9A-Fa-f]{1,4}(:[0-9A-Fa-f]{1,4}){0,1})?|([0-9A-Fa-f]{1,4}:){5}[0-9A-Fa-f]{1,4}::([0-9A-Fa-f]{1,4})?|([0-9A-Fa-f]{1,4}:){6}[0-9A-Fa-f]{1,4}::)\])(:0*(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[0-9]{1,4}))?$')
+      code: PLAYWRIGHT_BLOCKED_ORIGIN_INVALID
+      message: !interpolate "`blockedOrigins` entry \"${{ this }}\" is not an origin: write one as `https://shop.example` or `https://*.shop.example:8443`, with a port up to 65535 and nothing after it; write an international name in its `xn--` form."
+  properties:
+    engine:
+      title: Engine
+      description: The browser engine pages run in. A recorded session is replayed only in the engine it was opened in.
+      enum: [chromium, firefox, webkit]
+    executable:
+      title: Executable
+      description: "The browser to start: an installed Chrome or Edge by its channel (Chromium only), or `{ path }` to any build of `engine`. Omitted, the build Playwright is made for is downloaded at the first session."
+      anyOf:
+        - { title: Channel, enum: [chrome, chrome-beta, chrome-dev, chrome-canary, msedge, msedge-beta, msedge-dev, msedge-canary] }
+        - title: File
+          type: object
+          additionalProperties: false
+          required: [path]
+          properties: { path: { x-telo-type: { name: Telo.HostPath, entry: file }, title: Path, description: The browser's executable on this machine. } }
+    journal:
+      title: Journal
+      description: Where sessions are recorded, encrypted, to be replayed after a restart. Omitted, a session is lost with its browser. Its `retention` must be at least `idleTimeout`.
+      x-telo-ref: { kind: RecordStream.Journal, use: dependency }
+    idleTimeout: { title: Idle timeout, x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }, description: "How long a session nothing uses is kept; `30m` when omitted." }
+    absoluteLifetime: { title: Absolute lifetime, x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }, description: "How long any session is kept, however busy; `24h` when omitted." }
+    maxSessions: { title: Maximum sessions, type: integer, minimum: 1, description: How many sessions are open at once; 16 when omitted. One more is refused as retryable. }
+    maxQueued: { title: Maximum queued calls, type: integer, minimum: 1, description: How many calls wait on one session; 8 when omitted. One more is refused as retryable. }
+    maxSteps: { title: Maximum steps, type: integer, minimum: 1, description: How many recorded steps one session holds; 1000 when omitted. }
+    maxUploadBytes: { title: Maximum upload bytes, type: integer, minimum: 1, description: How many bytes of files the recorded steps of one session hold in total; 10485760 when omitted. }
+    timeout: { title: Timeout, x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }, description: "How long one operation may take when it names no `timeout`; `30s` when omitted." }
+    allowedOrigins: { title: Allowed origins, type: array, minItems: 1, items: { $ref: "telo://Self/OriginPattern" }, description: "The only origins pages may load anything from, redirects included; every one when omitted." }
+    blockedOrigins: { title: Blocked origins, type: array, minItems: 1, items: { $ref: "telo://Self/OriginPattern" }, description: "Origins nothing is loaded from, whatever `allowedOrigins` says." }
+  examples:
+    - engine: chromium
+      executable: chrome
+      allowedOrigins: ["https://*.example.com"]
+base:
+  declaredAs: !cel "self.kind"
+  engine: !cel "self.engine"
+  executable: !cel "self.executable"
+  browsersDirectory: !cel "resources.browsers == null ? null : resources.browsers.path"
+  journal: !cel "self.journal"
+  encryptionKey: !cel "resources.encryptionKey == null ? null : resources.encryptionKey.key"
+  idleTimeout: !cel "self.idleTimeout"
+  absoluteLifetime: !cel "self.absoluteLifetime"
+  maxSessions: !cel "self.maxSessions"
+  maxQueued: !cel "self.maxQueued"
+  maxSteps: !cel "self.maxSteps"
+  maxUploadBytes: !cel "self.maxUploadBytes"
+  timeout: !cel "self.timeout"
+  allowedOrigins: !cel "self.allowedOrigins"
+  blockedOrigins: !cel "self.blockedOrigins"

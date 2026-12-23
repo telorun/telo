@@ -1,0 +1,39 @@
+# An agent over the tools that logs and traces all it can, driving a browser held in memory.
+kind: Telo.Application
+metadata: { name: LoggedAgent, version: 1.0.0 }
+imports:
+  Ai: ../../../../ai
+  Pw: ../../../../playwright/tests/__fixtures__/memory-host
+  PwAi: { source: ../../../, resources: { host: !ref browser } }
+  Scripted: ../../../tests/__fixtures__/browsing-model.yaml
+logging:
+  level: debug
+  sinks: [{ kind: Telo.ConsoleSink, destination: stdout, encoding: json }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+---
+kind: Pw.Host
+metadata: { name: browser }
+allowedOrigins: ["https://shop.example"]
+pages:
+  https://shop.example/:
+    title: Shop
+    elements: [{ target: "#name", text: Name }, { target: "#file", text: File }]
+---
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: Scripted.Model
+  open: { extraHeaders: { authorization: header-secret } }
+  calls:
+    - { name: browser_navigate, arguments: { url: "https://shop.example/" } }
+    - { name: browser_type, arguments: { target: "#name", text: typed-secret } }
+    - { name: browser_fill_form, arguments: { fields: [{ target: "#name", name: Name, type: textbox, value: field-secret }] } }
+    - { name: browser_file_upload, arguments: { target: "#file", files: [{ name: a.txt, mediaType: text/plain, content: ZmlsZS1zZWNyZXQ= }] } }
+    - { name: browser_network_request, arguments: { index: 1 } }
+    - { name: browser_handle_dialog, arguments: { accept: true, promptText: prompt-secret } }
+    - { name: browser_navigate, arguments: { url: "https://other.example/" } }
+    - { name: browser_tabs, arguments: { action: select } }
+    - { name: browser_close, arguments: {} }
+    - { name: browser_close, arguments: {} }
+maxSteps: 12
+toolProviders: [{ provider: !ref PwAi.tools }]

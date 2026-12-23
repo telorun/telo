@@ -1,0 +1,31 @@
+# The tools on an MCP endpoint that logs and traces all it can, over a browser held in memory.
+kind: Telo.Application
+metadata: { name: LoggedMcpServer, version: 1.0.0 }
+imports:
+  PwMcp: { source: ../../../, resources: { host: !ref browser } }
+  Pw: ../../../../playwright/tests/__fixtures__/memory-host
+  Mcp: ../../../../mcp-server
+  Http: ../../../../http-server
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+logging:
+  level: debug
+  sinks: [{ kind: Telo.ConsoleSink, destination: stdout, encoding: json }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+targets: [!ref server]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/:
+    title: Shop
+    elements: [{ target: "#name", text: Name }, { target: "#file", text: File }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /mcp, mount: { kind: Mcp.HttpEndpoint, serverInfo: { name: browsers, version: 1.0.0 }, tools: [!ref PwMcp.Tools] } }
+---
+kind: Telo.Value
+metadata: { name: address }
+value: { port: !cel "ports.http" }

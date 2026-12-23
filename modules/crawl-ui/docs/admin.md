@@ -89,7 +89,7 @@ address.
 | Revisions | the revisions with who saved them and when, each with **Activate**, and the definition of the revision chosen under them (the latest when none is) |
 | Files | the files the site links to, gone ones included, filtered by top-level type, media type and whether they still answer |
 | Preview | a form trying the latest revision on a number of pages or the pages given first, and the newest preview's problems and pages, every 5 s; a declared site with no saved revision has nothing to try and says so |
-| Propose | a form of two boxes — a proposer of the crawler's and, in words, what to collect — proposing for the site being shown, the site's proposals, and the pages the chosen proposal was verified on, every 5 s. The draft keeps the site's start addresses, hosts, page limit, pacing, schedule, sign-in, client, link filter and review threshold, and may use every handler of the crawler; a site with no saved revision has nothing to propose for and says so |
+| Propose | a form of two boxes — a proposer of the crawler's and, in words, what to collect — proposing for the site being shown, the site's proposals, and the pages the chosen proposal was verified on, every 5 s. The draft keeps the site's start addresses, hosts, page limit, pacing, schedule, sign-in, client, `render`, link filter and review threshold, and may use every handler of the crawler; a site with no saved revision has nothing to propose for and says so |
 
 ## Managing a site
 
@@ -97,7 +97,7 @@ The **Manage** tab holds the site's seeds, scope, depth and page limits,
 politeness, link rules (the link selector, the follow condition, the link filter
 chosen from the crawler's keys and the filter calls a run may make), credential
 and client chosen from the crawler's keys, schedule, page types and review
-threshold. Page types are rows added, removed and reordered, each with its name,
+threshold. A site's `render` has no field and is kept as saved. Page types are rows added, removed and reordered, each with its name,
 what it matches, its extraction and the handler chosen from the crawler's
 handlers. An extraction's fields are named rows too — each with its selector,
 what it reads, the attribute (shown when it reads `attr` or `url`), whether it

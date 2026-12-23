@@ -1,0 +1,4 @@
+units:
+  modules/crawl-ui: Added
+body: Proposing a saved site from the manager keeps its `render`, so pages that need a
+  browser are sampled rendered and the draft still renders them.

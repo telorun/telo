@@ -1,0 +1,87 @@
+# One application is both ends of the wire and logs all it can: every request is refused
+# once for its credential, and the host holds one session, so a second open is tried again.
+kind: Telo.Application
+metadata: { name: LoggedWire, version: 1.0.0 }
+imports:
+  PwServer: ../../../
+  Pw: ../../../../playwright-client
+  Memory: ../../../../playwright/tests/__fixtures__/memory-host
+  Http: ../../../../http-server
+  HttpClient: ../../../../http-client
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+logging:
+  level: debug
+  sinks: [{ kind: Telo.ConsoleSink, destination: stdout, encoding: json }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+targets: [!ref server]
+---
+kind: Memory.Host
+metadata: { name: farm }
+maxSessions: 1
+pages: { https://shop.example/: { title: Shop } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /browsers
+    mount: { kind: PwServer.Api, host: !ref farm }
+    guard:
+      invoke:
+        kind: Telo.Sequence
+        inputType:
+          kind: Telo.JsonSchema
+          schema: { type: object, additionalProperties: false, required: [authorization], properties: { authorization: { type: string } } }
+        steps:
+          - name: check
+            if: !cel "inputs.authorization != 'Bearer fresh'"
+            then:
+              - { name: refuse, throw: { code: ERR_UNAUTHENTICATED, message: The token has expired. } }
+      inputs: { authorization: !cel "string(request.headers[?'authorization'].orValue(''))" }
+      catches: [{ when: !cel "error.code == 'ERR_UNAUTHENTICATED'", status: 401 }]
+---
+# A token that has expired whenever it is used, until it is asked for again.
+kind: Telo.Definition
+metadata: { name: ExpiredToken }
+extends: HttpClient.Credential
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Value
+    metadata: { name: token }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { forceRefresh: { type: boolean } } } }
+    value: { headers: { authorization: !cel "inputs.?forceRefresh.orValue(false) ? 'Bearer fresh' : 'Bearer stale'" } }
+invoke: !ref token
+inputs: !cel "inputs"
+---
+kind: Pw.Host
+metadata: { name: browser }
+client:
+  kind: HttpClient.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/browsers"
+  credential: { kind: Self.ExpiredToken }
+  retry: { attempts: 1, initialDelay: 1ms, jitter: none }
+---
+kind: Pw.OpenSession
+metadata: { name: open }
+host: !ref browser
+---
+kind: Pw.Navigate
+metadata: { name: navigate }
+host: !ref browser
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+steps:
+  - { name: open, invoke: !ref open }
+  - name: navigate
+    invoke: !ref navigate
+    inputs: { session: !cel "steps.open.result.session", url: https://shop.example/ }
+  - name: another
+    try:
+      - { name: openAnother, invoke: !ref open }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - name: close
+    invoke: { kind: Pw.CloseSession, host: !ref browser }
+    inputs: { session: !cel "steps.open.result.session" }
+outputs: { session: !cel "steps.open.result.session", refused: !cel "steps.refused.result" }

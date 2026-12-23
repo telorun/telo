@@ -1,0 +1,313 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRenderedFallbacks
+  version: 1.0.0
+  description: >-
+    A page whose render failed is asked of the site's client once: a file is
+    recorded and a redirect followed; an HTML page, a failing status and a client
+    failure leave `ERR_CRAWL_RENDER_FAILED`, saying what the client answered. A
+    recorded file is not rendered again, and a cancelled render asks nothing.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Http: ../../http-client
+  Rendezvous: ../../rendezvous
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  what: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: dead }
+table: dead
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  url: { type: text, nullable: false }
+  message: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref hits, !ref dead]
+---
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [what], properties: { what: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [times], properties: { times: { type: integer } } } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO hits (what) VALUES (${{ inputs.what }})" }
+  - name: count
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT COUNT(*) AS times FROM hits WHERE what = ${{ inputs.what }}" }
+outputs: { times: !cel "int(steps.count.result.rows[0].times)" }
+---
+# A download fails a browser's navigation; `/app/slow` never answers.
+kind: Telo.Sequence
+metadata: { name: renderer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      url: { x-telo-type: Telo.Url }
+      userAgent: { type: string }
+      timeout: { x-telo-type: Telo.Duration }
+      maxBytes: { type: integer }
+steps:
+  - { name: asked, invoke: !ref hit, inputs: { what: !interpolate "render ${{ inputs.url.path }}" } }
+  - name: slow
+    if: !cel "inputs.url.path == '/app/slow'"
+    then:
+      - name: never
+        invoke: { kind: Rendezvous.Await, point: { kind: Rendezvous.MemoryPoint, payloadType: { kind: Telo.JsonSchema, schema: { type: string } } }, timeout: 2m }
+        inputs: { key: never }
+  - { name: refuse, throw: { code: ACME_DOWNLOAD_STARTED, message: Download is starting. } }
+---
+# A credential the client cannot get for one page.
+kind: Telo.Definition
+metadata: { name: Gate }
+extends: Http.Credential
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        properties: { request: { type: object, properties: { url: { type: string } } } }
+    steps:
+      - name: refused
+        if: !cel "inputs.request.url.endsWith('/app/refused')"
+        then:
+          - { name: refuse, throw: { code: ACME_NO_TOKEN, message: No token for this page. } }
+    outputs: { headers: {} }
+invoke: !ref answer
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+timeout: 30s
+retry: { attempts: 0 }
+renderers: { browser: !ref renderer }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [url, message], properties: { url: { type: string }, message: { type: string } } }
+    steps:
+      - name: record
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs: { sql: !sql "INSERT INTO dead (url, message) VALUES (${{ inputs.url }}, ${{ inputs.message }})" }
+  inputs: { url: !cel "message == null ? '' : string(message.url)", message: !cel "string(error.message)" }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+credential: { kind: CrawlRenderedFallbacks.Gate }
+render:
+  renderer: !ref renderer
+  urls: ["/app/"]
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Crawl.Preview
+metadata: { name: preview }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns: [{ status: 404 }]
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/app/report.pdf">Report</a> <a href="/app/moved-report">Moved</a>
+                  <a href="/app/html">Html</a> <a href="/app/error">Error</a> <a href="/app/refused">Refused</a>
+                  <a href="/app/flip">Flip</a></body></html>
+      - request: { path: /app/report.pdf, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/report.pdf }
+        returns:
+          - status: 200
+            headers: { Content-Disposition: attachment }
+            content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+      - request: { path: /app/moved-report, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/moved-report }
+        returns: [{ status: 302, headers: { Location: /app/report2.pdf } }]
+      - request: { path: /app/report2.pdf, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/report2.pdf }
+        returns:
+          - status: 200
+            headers: { Content-Disposition: attachment }
+            content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+      - request: { path: /app/html, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/html }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>page</body></html>" } } }]
+      - request: { path: /app/error, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/error }
+        returns: [{ status: 500 }]
+      # A file the first time it is asked for, a page afterwards.
+      - request: { path: /app/flip, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/flip }
+        returns:
+          - status: 200
+            when: !cel "result.times == 1"
+            content: { application/pdf: { body: "%PDF-1.7\n%%EOF\n" } }
+          - status: 200
+            content: { text/html: { body: "<html><body>page</body></html>" } }
+      - request: { path: /app/slow, method: GET }
+        handler: !ref hit
+        inputs: { what: get /app/slow }
+        returns: [{ status: 200 }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - { name: first, invoke: !ref crawl, inputs: { name: shop } }
+  - name: firstRun
+    invoke: { kind: Crawl.GetRun, crawler: !ref crawler }
+    inputs: { name: shop, run: !cel "steps.first.result.run" }
+  - name: files
+    invoke: { kind: Crawl.ListFiles, crawler: !ref crawler }
+    inputs: { name: shop }
+  - name: firstDead
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT url, message FROM dead ORDER BY url" }
+  - name: firstAsked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM hits ORDER BY what" }
+  - name: forgotten
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "DELETE FROM hits WHERE what <> 'get /app/flip'" }
+  - { name: second, invoke: !ref crawl, inputs: { name: shop } }
+  - name: secondAsked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM hits ORDER BY what" }
+
+  - name: previewed
+    invoke: !ref preview
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/report.pdf"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/moved-report"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/app/html"
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: browser }
+  - name: cancelling
+    try:
+      - name: abandoned
+        invoke: !ref preview
+        timeout: 500ms
+        inputs:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/app/slow"]
+          site:
+            name: blog
+            seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+            render: { renderer: browser }
+    catch:
+      - { name: cancellation, value: !cel "error.code" }
+  # A request made after the cancelled preview, so one it had sent would be here.
+  - name: marker
+    invoke: !ref preview
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/app/html"]
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+  - name: slowAsked
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT what FROM hits WHERE what LIKE '%slow' ORDER BY what" }
+
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel >-
+          {'identified': steps.first.result.identified, 'redirected': steps.first.result.redirected,
+           'failed': steps.first.result.failed}
+        failures: !cel "steps.firstRun.result.failures.map(f, f.code + ' ' + (f.causeCode == null ? '-' : f.causeCode) + ' ' + string(f.pages))"
+        files: !cel "sort(steps.files.result.files.map(f, f.url.split('/app/')[1]))"
+        dead: !cel "steps.firstDead.result.rows.map(r, r.url.split('/app/')[?1].orValue('') + ': ' + r.message.split('; ')[?1].orValue(''))"
+        firstAsked: !cel "steps.firstAsked.result.rows.map(r, r.what)"
+        secondAsked: !cel "steps.secondAsked.result.rows.map(r, r.what)"
+        previewed: !cel >-
+          steps.previewed.result.samples.map(s, [s.url.split('/app/')[?1].orValue(''), string(s.status),
+            s.followed.map(f, f.split('/app/')[1]).join(' '),
+            s.?error.?message.orValue('').contains("; ") ? s.?error.?message.orValue('').split('; ')[?1].orValue('') : ''])
+        cancellation: !cel "steps.cancellation.result"
+        slowAsked: !cel "steps.slowAsked.result.rows.map(r, r.what)"
+      expected:
+        counts: { identified: 3, redirected: 1, failed: 3 }
+        failures: [ERR_CRAWL_RENDER_FAILED ACME_DOWNLOAD_STARTED 3]
+        files: [flip, report.pdf, report2.pdf]
+        dead: ["error: the site's client got HTTP 500 application/octet-stream", "html: the site's client got HTTP 200 text/html", "refused: the site's client could not fetch it either (ACME_NO_TOKEN)"]
+        firstAsked: [get /app/error, get /app/flip, get /app/html, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/error, render /app/flip, render /app/html, render /app/moved-report, render /app/refused, render /app/report.pdf, render /app/report2.pdf]
+        # `get /app/flip` is once per run: asked first as a known file, never again.
+        secondAsked: [get /app/error, get /app/flip, get /app/flip, get /app/html, get /app/moved-report, get /app/report.pdf, get /app/report2.pdf, render /app/error, render /app/flip, render /app/html, render /app/moved-report, render /app/refused]
+        previewed:
+          - [report.pdf, "200", "", ""]
+          - [moved-report, "302", report2.pdf, ""]
+          - [html, "0", "", "the site's client got HTTP 200 text/html"]
+        cancellation: ERR_STEP_TIMEOUT
+        slowAsked: [render /app/slow]
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-fallbacks-' + uuidv4())"

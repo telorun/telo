@@ -1,0 +1,42 @@
+kind: Telo.Library
+metadata:
+  name: PlaywrightClient
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Transport]
+  description: >-
+    Drive a real web browser that runs on another machine: navigate, click, type, fill
+    forms, upload files, take screenshots and read rendered pages through a browser
+    server's HTTP API. Fits scrapers, end-to-end checks and AI agents on small machines
+    that cannot run a browser themselves.
+requires: { telo: ">=0.148.0" }
+imports: { Playwright: { source: ../playwright, reexport: true }, HttpClient: ../http-client }
+exports: { kinds: [Host] }
+---
+kind: Telo.Definition
+metadata:
+  name: Host
+  description: >-
+    The browsers of a server on another machine, reached through an HTTP client that
+    carries its address and credential. Each call is one request, and one that changes
+    the page is sent exactly once, whatever retries the client is set to.
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/playwright-client.mjs&local_path=./nodejs/src/index.ts#Host]
+schema:
+  type: object
+  additionalProperties: false
+  required: [client]
+  examples:
+    - client: !ref browserServer
+  properties:
+    client:
+      title: Client
+      description: The HTTP client requests go through; its `baseUrl` is the address the server's API is mounted at.
+      x-telo-ref: { kind: HttpClient.Client, use: dependency }
+    timeout:
+      title: Timeout
+      description: >-
+        How long the server may take to answer one call, waiting and replaying included,
+        on top of the call's own `timeout`; `2m` when omitted.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }

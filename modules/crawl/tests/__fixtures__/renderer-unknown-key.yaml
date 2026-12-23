@@ -1,0 +1,60 @@
+# A proposal fixing a renderer the crawler does not list.
+kind: Telo.Application
+metadata: { name: CrawlRendererUnknownKey, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref propose
+    inputs:
+      actor: { kind: user, id: ada }
+      proposer: stub
+      site:
+        name: shop
+        seeds: { urls: ["https://acme.example/"] }
+        render: { renderer: headless }
+      instructions: Everything.
+      handlers: [page]
+---
+kind: Telo.Sequence
+metadata: { name: rendered }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {} } }
+steps: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+renderers: { browser: !ref rendered }
+handlers:
+  page:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [page], properties: { page: { $ref: "telo:Crawl/Page" } } }
+    steps: []
+proposers:
+  stub:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        properties:
+          site: { $ref: "telo:Crawl/SiteDefinition" }
+          instructions: { type: string }
+          handlers: { $ref: "telo:Crawl/HandlerRecords" }
+          samples: { type: array, items: { $ref: "telo:Crawl/PreviewSample" } }
+          previous: {}
+    steps: []
+    outputs: { site: !cel "inputs.site", issues: [] }
+---
+kind: Crawl.ProposeSite
+metadata: { name: propose }
+crawler: !ref crawler

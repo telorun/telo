@@ -93,6 +93,12 @@ class Site extends SiteConfiguration implements ResourceInstance {
       ? this.ctx.resolveRef(credential, isObject, slot("credential"), "Http.Credential")
       : undefined;
     const clientTarget = written(client) ? this.ctx.resolveRef(client, isHttpClient, slot("client"), "Http.Client") : undefined;
+    const { render } = this.resource;
+    let renderTarget: object | undefined;
+    if (written(render)) {
+      renderTarget = this.ctx.resolveRef(render!.renderer, isObject, slot("render.renderer"), "Telo.Operation");
+      this.withRendering(resolveInvocableDispatcher(render!.renderer, this.ctx, slot("render.renderer")));
+    }
     this.withRouting(
       {
         client: clientTarget,
@@ -108,6 +114,7 @@ class Site extends SiteConfiguration implements ResourceInstance {
       links: { selector: this.linkSelector, follow: this.followText(), filter: targetText(filterTarget), inputs: this.filterInputs },
       credential: targetText(credentialTarget),
       pageTypes: digestTypes,
+      render: renderTarget ? { renderer: targetText(renderTarget), urls: render!.urls } : undefined,
     });
   }
 }

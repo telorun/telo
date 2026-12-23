@@ -1,0 +1,70 @@
+# Two servers over one journal with nothing sending a session's calls to the one that holds
+# it: the other refuses each call before anything runs, so every order is counted once, and
+# either of them closes the session.
+kind: Telo.Application
+metadata: { name: PlaywrightServerRepeatsNoStepOnTwoReplicas, version: 1.0.0, description: A step of a remote browser session runs on one of two replicas. }
+imports: { App: ../../../app, Pw: ../../../playwright-client, HttpClient: ../../../http-client, Assert: ../../../assert }
+variables:
+  stateRoot: { env: PLAYWRIGHT_SERVER_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
+ports:
+  one: { env: ONE_SERVER_PORT, protocol: http, default: 0 }
+  other: { env: OTHER_SERVER_PORT, protocol: http, default: 0 }
+targets: [!ref test]
+---
+# A journal of its own per execution.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields: { path: !cel "variables.stateRoot.joinPath('playwright-server-' + uuidv4())" }
+---
+kind: Pw.Host
+metadata: { name: holder }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.one }}" }
+---
+kind: Pw.Host
+metadata: { name: misrouted }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.other }}" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../../../playwright-local/tests/__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - kind: App.Instance
+    metadata: { name: one }
+    source: ../__fixtures__/browser-server/telo.yaml
+    ports: { http: !cel "ports.one" }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+  - kind: App.Instance
+    metadata: { name: other }
+    source: ../__fixtures__/browser-server/telo.yaml
+    ports: { http: !cel "ports.other" }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref site, !ref one, !ref other]
+steps:
+  - { name: open, invoke: { kind: Pw.OpenSession, host: !ref holder } }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref holder }
+    inputs: { session: !cel "steps.open.result.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: first
+    invoke: { kind: Pw.Click, host: !ref holder }
+    inputs: { session: !cel "steps.open.result.session", target: "#order" }
+  - name: misroute
+    try:
+      - name: misroutedCall
+        invoke: { kind: Pw.Click, host: !ref misrouted }
+        inputs: { session: !cel "steps.open.result.session", target: "#order" }
+    catch:
+      - { name: refused, value: !cel "error.code" }
+  - name: second
+    invoke: { kind: Pw.Click, host: !ref holder }
+    inputs: { session: !cel "steps.open.result.session", target: "#order" }
+  - { name: close, invoke: { kind: Pw.CloseSession, host: !ref misrouted }, inputs: { session: !cel "steps.open.result.session" } }
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { refused: !cel "steps.refused.result", ordered: !cel "steps.ordered.result.body.times" }
+      expected: { refused: ERR_PLAYWRIGHT_SESSION_MISDIRECTED, ordered: 2 }

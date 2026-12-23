@@ -1,0 +1,23 @@
+{
+  "name": "@telorun/playwright-server-build",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Build-only package for the playwright-server module: type-checks its sources and runs the wire vectors against a served mount. Never published.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/http-dispatch": "workspace:*",
+    "@telorun/kernel": "workspace:*",
+    "@telorun/playwright": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "fastify": "^5.12.5",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

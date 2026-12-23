@@ -1,0 +1,29 @@
+# A host is asked for its contract generation before anything else, so one written for
+# another generation is refused by name rather than failing on a missing member.
+kind: Telo.Application
+metadata:
+  name: PlaywrightRefusesAnUnknownHostGeneration
+  version: 1.0.0
+  description: A host answering no contract generation is refused by name.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.UnversionedHost
+metadata: { name: oldBrowser }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: opening
+    try:
+      - { name: open, invoke: { kind: Pw.OpenSession, host: !ref oldBrowser }, inputs: {} }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: The host was accepted. } }
+    catch:
+      - name: verify
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            code: !cel "error.code"
+            data: !cel "error.data"
+            named: !cel "error.message.contains('UnversionedHost \"oldBrowser\"')"
+          expected: { code: ERR_PLAYWRIGHT_HOST_ABI_UNSUPPORTED, data: { abi: null, supported: [playwright_host-1] }, named: true }

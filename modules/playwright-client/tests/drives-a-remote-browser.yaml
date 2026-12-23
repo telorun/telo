@@ -1,0 +1,115 @@
+# One import drives a browser another server holds: a scoped session, reads, an upload and
+# a screenshot cross the wire as the values a host in this process answers.
+kind: Telo.Application
+metadata: { name: PlaywrightClientDrivesARemoteBrowser, version: 1.0.0, description: Browser operations run on another server's browser through one import. }
+imports:
+  Pw: ../
+  PwServer: ../../playwright-server
+  Memory: ../../playwright/tests/__fixtures__/memory-host
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Memory.Host
+metadata: { name: farm }
+allowedOrigins: [https://shop.example]
+pages:
+  https://shop.example/:
+    title: Shop
+    elements: [{ target: "#file", text: File }]
+    scripts: { "() => price": { eur: 12 } }
+---
+kind: Pw.Host
+metadata: { name: browser }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/browsers/" }
+---
+kind: Memory.CountOpenContexts
+metadata: { name: count }
+host: !ref farm
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser, viewport: { width: 1280, height: 800 }, extraHeaders: { X-Shop: open } }
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: https://shop.example/, timeout: 250ms }
+  - name: upload
+    invoke: { kind: Pw.UploadFiles, host: !ref browser }
+    inputs:
+      session: !cel "resources.shop.status.session"
+      target: "#file"
+      files: [{ name: "naïve \"2\".txt", mediaType: text/plain, content: !cel "b'\\x00\\xff'" }]
+  - name: content
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: screenshot
+    invoke: { kind: Pw.TakeScreenshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: request
+    invoke: { kind: Pw.GetNetworkRequest, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", index: 1 }
+  - name: tabs
+    invoke: { kind: Pw.ListTabs, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: price
+    invoke:
+      kind: Pw.Evaluate
+      host: !ref browser
+      valueType: { kind: Telo.JsonSchema, schema: { type: object, required: [eur], properties: { eur: { type: integer } } } }
+    inputs: { session: !cel "resources.shop.status.session", function: "() => price" }
+  - name: mistyped
+    try:
+      - name: words
+        invoke: { kind: Pw.Evaluate, host: !ref browser, valueType: { kind: Telo.JsonSchema, schema: { type: string } } }
+        inputs: { session: !cel "resources.shop.status.session", function: "() => price" }
+    catch:
+      - { name: mismatch, value: !cel "error.code" }
+  - name: elsewhere
+    try:
+      - name: leave
+        invoke: { kind: Pw.Navigate, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", url: https://other.example/ }
+    catch:
+      - { name: refusal, value: !cel "{'code': error.code, 'data': error.data}" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        navigated: !cel "[steps.navigate.result.tab, steps.navigate.result.url.host, steps.navigate.result.title]"
+        uploaded: !cel "steps.content.result.html.contains('naïve \"2\".txt')"
+        response: !cel "[string(steps.content.result.response.?status.orValue(0)), steps.content.result.response.?headers['content-type'].orValue('')]"
+        loadedFrom: !cel "steps.content.result.response == null ? '' : string(steps.content.result.response.url)"
+        screenshot: !cel "steps.screenshot.result.mediaType + ' ' + string(size(steps.screenshot.result.content))"
+        request: !cel "{'duration': steps.request.result.duration, 'body': steps.request.result.responseBody != null && string(steps.request.result.responseBody).contains('<title>Shop'), 'sent': steps.request.result.requestBody}"
+        tabs: !cel "steps.tabs.result.tabs.map(tab, [tab.tab, tab.url.host])"
+        cents: !cel "steps.price.result.value.eur * 100"
+        mismatch: !cel "steps.mismatch.result"
+        refusal: !cel "steps.refusal.result"
+      expected:
+        navigated: [t1, shop.example, Shop]
+        uploaded: true
+        response: ["200", text/html]
+        loadedFrom: https://shop.example/
+        screenshot: image/png 70
+        request: { duration: !cel "duration('12ms')", body: true, sent: null }
+        tabs: [[t1, shop.example]]
+        cents: 1200
+        mismatch: ERR_OUTPUT_INVALID
+        refusal: { code: ERR_PLAYWRIGHT_ORIGIN_REFUSED, data: { origin: https://other.example } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /browsers, mount: { kind: PwServer.Api, host: !ref farm } }]
+targets: [!ref server]
+steps:
+  - { name: visit, invoke: !ref visit }
+  - { name: after, invoke: !ref count }
+  - { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.after.result.open", expected: 0 } }

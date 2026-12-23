@@ -1,0 +1,129 @@
+# A real browser does what a person at the page would, and the page tells what reached it.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalOperatesAPage, version: 1.0.0, description: Every way of acting on a page reaches it in a real browser. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser, viewport: { width: 900, height: 700 }, locale: pl-PL, timeZone: Europe/Warsaw }
+targets: [!ref site]
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: fillForm
+    invoke: { kind: Pw.FillForm, host: !ref browser }
+    inputs:
+      session: !cel "resources.shop.status.session"
+      fields:
+        - { target: "[name=name]", name: Name, type: textbox, value: Ann }
+        - { target: "[name=gift]", name: Gift, type: checkbox, value: "true" }
+        - { target: "[name=speed]", name: Speed, type: radio, value: "true" }
+        - { target: "[name=size]", name: Size, type: combobox, value: Large }
+        - { target: "[name=amount]", name: Amount, type: slider, value: "7" }
+  - name: form
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: form, function: "form => [...new FormData(form)].filter(([name]) => name !== 'photo').map(pair => pair.join('='))" }
+  - name: typeText
+    invoke: { kind: Pw.TypeText, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=name]", text: Bea, slowly: true, submit: true }
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#order" }
+  - name: hover
+    invoke: { kind: Pw.Hover, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#quiet" }
+  - name: doubleClick
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#quiet", doubleClick: true }
+  - name: clickWithShift
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#quiet", modifiers: [Shift] }
+  - name: drag
+    invoke: { kind: Pw.Drag, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", startTarget: "#source", endTarget: "#target" }
+  - name: drop
+    invoke: { kind: Pw.Drop, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#target", files: [{ name: note.txt, mediaType: text/plain, content: !cel "bytes('hello')" }] }
+  - name: upload
+    invoke: { kind: Pw.UploadFiles, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=photo]", files: [{ name: cat.png, mediaType: image/png, content: !cel "bytes('meow')" }] }
+  - name: openChooser
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=photo]" }
+  - name: uploadToChooser
+    invoke: { kind: Pw.UploadFiles, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", files: [{ name: dog.png, mediaType: image/png, content: !cel "bytes('woof!')" }] }
+  - name: ask
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#ask" }
+  - name: answer
+    invoke: { kind: Pw.HandleDialog, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", accept: true, promptText: "3" }
+  - name: later
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#later" }
+  - name: waitForText
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", text: ready }
+  - name: waitForTextGone
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", textGone: Soon }
+  - name: selectOption
+    invoke: { kind: Pw.SelectOption, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=size]", values: [s] }
+  - name: focusName
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "[name=name]" }
+  - name: pressKey
+    invoke: { kind: Pw.PressKey, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", key: Enter }
+  - name: resize
+    invoke: { kind: Pw.ResizeViewport, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", width: 640, height: 480 }
+  - name: emulate
+    invoke: { kind: Pw.EmulateMedia, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", colorScheme: dark }
+  - name: runCode
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs:
+      session: !cel "resources.shop.status.session"
+      code: >-
+        async page => page.evaluate(() => ({
+          log: [...document.querySelectorAll('#log li')].map(line => line.textContent),
+          size: document.querySelector('[name=size]').value,
+          window: innerWidth + 'x' + innerHeight,
+          dark: matchMedia('(prefers-color-scheme: dark)').matches,
+          language: navigator.language,
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }))
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        navigated: !cel "[steps.navigate.result.tab, steps.navigate.result.title]"
+        form: !cel "steps.form.result.value"
+        page: !cel "steps.runCode.result.value"
+        ordered: !cel "steps.ordered.result.body.times"
+      expected:
+        navigated: [t1, Shop]
+        form: [name=Ann, password=, gift=on, speed=fast, size=l, amount=7]
+        page:
+          log: [submitted Bea, counted order, hover, double, shift, drop dragged, drop note.txt, photo cat.png 4, photo dog.png 5, answer 3, counted later, ready, submitted Bea]
+          size: s
+          window: 640x480
+          dark: true
+          language: pl-PL
+          zone: Europe/Warsaw
+        ordered: 1

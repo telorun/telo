@@ -1,0 +1,15 @@
+# The server and the application on another machine that the docs show are both clean.
+kind: Telo.Application
+metadata: { name: PlaywrightServerChecksTheDocumentedApplications, version: 1.0.0, description: The documented browser server and its client application check clean. }
+imports: { Assert: ../../assert }
+targets: [!ref server, !ref scraper]
+---
+kind: Assert.Manifest
+metadata: { name: server }
+source: ./__fixtures__/documented/server.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: scraper }
+source: ./__fixtures__/documented/scraper.yaml
+expect: { errors: [] }

@@ -6,6 +6,8 @@ packages:
   - cli/*
   - modules/*/*
   - modules/*/*/*
+  # A staged copy of a published package, not one of ours.
+  - "!modules/playwright-local/playwright-core"
   - pages
   - kernel/*
   - sdk/*

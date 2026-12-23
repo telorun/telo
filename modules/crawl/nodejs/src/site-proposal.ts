@@ -116,6 +116,7 @@ export function candidateOf(base: SiteDefinition, proposed: SiteDefinition): Sit
     links: present(links),
     credential: base.credential,
     client: base.client,
+    render: base.render,
     schedule: base.schedule,
     pageTypes: proposed.pageTypes,
     review: base.review,

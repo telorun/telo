@@ -1,0 +1,41 @@
+<!doctype html>
+<link rel="icon" href="data:," />
+<title>Shop</title>
+<h1>Shop</h1>
+<form onsubmit="event.preventDefault(); log('submitted ' + this.elements.name.value)">
+  <label>Name <input name="name" /></label>
+  <label>Password <input name="password" type="password" id="password" /></label>
+  <label><input type="checkbox" name="gift" /> Gift</label>
+  <label><input type="radio" name="speed" value="fast" /> Fast</label>
+  <label>Size <select name="size"><option value="s">Small</option><option value="l">Large</option></select></label>
+  <label>Amount <input type="range" name="amount" min="0" max="10" value="1" /></label>
+  <label>Photo <input type="file" name="photo" onchange="log('photo ' + this.files[0].name + ' ' + this.files[0].size)" /></label>
+  <button>Send</button>
+</form>
+<button id="order" onclick="hit('order')">Order</button>
+<button id="quiet" ondblclick="log('double')" onmouseenter="log('hover')" onclick="if (event.shiftKey) log('shift')">Quiet</button>
+<button id="ask" onclick="log('answer ' + prompt('How many?', '1'))">Ask</button>
+<button id="twin">Twin</button><button class="twin">Twin</button>
+<div id="source" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', 'dragged')">Source</div>
+<div id="target" ondragover="event.preventDefault()"
+  ondrop="event.preventDefault(); log('drop ' + (event.dataTransfer.files[0]?.name ?? event.dataTransfer.getData('text/plain')))">Target</div>
+<a href="/next">Next</a> <a href="/moved">Moved</a> <a href="/next" target="_blank">Window</a>
+<p id="soon">Soon</p>
+<button id="later" onclick="hit('later').then(() => { document.querySelector('#soon').remove(); log('ready'); })">Later</button>
+<ol id="log"></ol>
+<script>
+  function log(text) {
+    const line = document.createElement("li");
+    line.textContent = text;
+    document.querySelector("#log").append(line);
+  }
+  /** Counted by the site, which no replay undoes. */
+  async function hit(what) {
+    const answer = await fetch("/hits/" + what, { method: "POST", body: "{}", headers: { "content-type": "application/json" } });
+    log("counted " + (await answer.json()).counted);
+  }
+</script>
+<script>
+  console.warn("stock is low");
+  console.log("page is up");
+</script>

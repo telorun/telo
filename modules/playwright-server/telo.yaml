@@ -1,0 +1,94 @@
+kind: Telo.Library
+metadata:
+  name: PlaywrightServer
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Transport]
+  description: >-
+    Put a real web browser behind an HTTP API: applications on other machines open
+    browser sessions, navigate, click, type, upload files, take screenshots and read
+    rendered pages with one request each. Fits a shared browser farm for scraping,
+    end-to-end checks and AI agents, behind the server's own authentication.
+requires: { telo: ">=0.148.0" }
+imports: { Playwright: ../playwright }
+exports: { kinds: [Api] }
+# The wire's vectors, for a client or a server written elsewhere.
+files: [conformance/wire.json, conformance/README.md]
+---
+kind: Telo.Definition
+metadata:
+  name: Api
+  description: >-
+    Serves the browsers of one host below the path it is mounted at: opening and closing
+    a session, and every operation on it. A failure is a problem document with its code
+    and data, a screenshot the image itself. A connection that closes cancels its call.
+extends: Telo.Mount
+schema:
+  type: object
+  additionalProperties: false
+  required: [host]
+  examples:
+    - host: !ref browser
+  properties:
+    host:
+      title: Host
+      description: Where the browsers run.
+      x-telo-ref: { kind: Playwright.Host, use: dependency }
+    allowRunCode:
+      title: Allow running code
+      description: >-
+        Whether callers may run code of theirs in the host's process. It gives whoever
+        may call the mount everything that process may do.
+      type: boolean
+      default: false
+mount: !ref routes
+resources:
+  - kind: Self.Routes
+    metadata: { name: routes }
+    host: !cel "self.host"
+    allowRunCode: !cel "self.allowRunCode"
+    # A kind of the operation table missing here is refused when the server starts.
+    operations:
+      - { kind: Playwright.Navigate, host: !cel "self.host" }
+      - { kind: Playwright.NavigateBack, host: !cel "self.host" }
+      - { kind: Playwright.Click, host: !cel "self.host" }
+      - { kind: Playwright.Hover, host: !cel "self.host" }
+      - { kind: Playwright.Drag, host: !cel "self.host" }
+      - { kind: Playwright.Drop, host: !cel "self.host" }
+      - { kind: Playwright.TypeText, host: !cel "self.host" }
+      - { kind: Playwright.PressKey, host: !cel "self.host" }
+      - { kind: Playwright.FillForm, host: !cel "self.host" }
+      - { kind: Playwright.SelectOption, host: !cel "self.host" }
+      - { kind: Playwright.UploadFiles, host: !cel "self.host" }
+      - { kind: Playwright.HandleDialog, host: !cel "self.host" }
+      - { kind: Playwright.ResizeViewport, host: !cel "self.host" }
+      - { kind: Playwright.EmulateMedia, host: !cel "self.host" }
+      - { kind: Playwright.Evaluate, host: !cel "self.host" }
+      - { kind: Playwright.RunCode, host: !cel "self.host" }
+      - { kind: Playwright.WaitFor, host: !cel "self.host" }
+      - { kind: Playwright.OpenTab, host: !cel "self.host" }
+      - { kind: Playwright.CloseTab, host: !cel "self.host" }
+      - { kind: Playwright.SelectTab, host: !cel "self.host" }
+      - { kind: Playwright.ListTabs, host: !cel "self.host" }
+      - { kind: Playwright.GetContent, host: !cel "self.host" }
+      - { kind: Playwright.TakeSnapshot, host: !cel "self.host" }
+      - { kind: Playwright.FindElements, host: !cel "self.host" }
+      - { kind: Playwright.TakeScreenshot, host: !cel "self.host" }
+      - { kind: Playwright.ListConsoleMessages, host: !cel "self.host" }
+      - { kind: Playwright.ListNetworkRequests, host: !cel "self.host" }
+      - { kind: Playwright.GetNetworkRequest, host: !cel "self.host" }
+---
+# Not exported: the code behind Api.
+kind: Telo.Definition
+metadata: { name: Routes, description: Registers the routes on the server and answers each through the browser operations. }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./nodejs/playwright-server.mjs&local_path=./nodejs/src/index.ts#Routes]
+schema:
+  type: object
+  additionalProperties: false
+  required: [host, allowRunCode, operations]
+  properties:
+    host: { x-telo-ref: { kind: Playwright.Host, use: dependency } }
+    allowRunCode: { type: boolean }
+    operations: { type: array, items: { x-telo-ref: { kind: Telo.Operation, use: call } } }

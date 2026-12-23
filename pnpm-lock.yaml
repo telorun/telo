@@ -2918,6 +2918,182 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
+  modules/playwright-ai/nodejs:
+    devDependencies:
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+      yaml:
+        specifier: 2.8.3
+        version: 2.8.3
+
+  modules/playwright-client/nodejs:
+    devDependencies:
+      '@telorun/http-client':
+        specifier: workspace:*
+        version: link:../../http-client/nodejs
+      '@telorun/playwright':
+        specifier: workspace:*
+        version: link:../../playwright/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/playwright-local/nodejs:
+    devDependencies:
+      '@telorun/playwright':
+        specifier: workspace:*
+        version: link:../../playwright/nodejs
+      '@telorun/record-stream':
+        specifier: workspace:*
+        version: link:../../record-stream/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      playwright-core:
+        specifier: 1.66.1
+        version: 1.66.1
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/playwright-mcp/nodejs:
+    devDependencies:
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+      yaml:
+        specifier: 2.8.3
+        version: 2.8.3
+
+  modules/playwright-server/nodejs:
+    devDependencies:
+      '@telorun/http-dispatch':
+        specifier: workspace:*
+        version: link:../../http-dispatch/nodejs
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
+      '@telorun/playwright':
+        specifier: workspace:*
+        version: link:../../playwright/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      fastify:
+        specifier: ^5.12.5
+        version: 5.12.8
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/playwright-server/tests/__fixtures__/wire-host/nodejs:
+    dependencies:
+      '@telorun/playwright':
+        specifier: workspace:*
+        version: link:../../../../../playwright/nodejs
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      fastify:
+        specifier: ^5.12.5
+        version: 5.12.8
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
+  modules/playwright/nodejs:
+    devDependencies:
+      '@telorun/record-stream':
+        specifier: workspace:*
+        version: link:../../record-stream/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/playwright/tests/__fixtures__/memory-host/nodejs:
+    dependencies:
+      '@telorun/playwright':
+        specifier: workspace:*
+        version: link:../../../../nodejs
+      '@telorun/record-stream':
+        specifier: workspace:*
+        version: link:../../../../../record-stream/nodejs
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+
   modules/postgres/nodejs:
     dependencies:
       '@telorun/sql':
@@ -3130,6 +3306,22 @@ importers:
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/record-stream/tests/__fixtures__/versioned-journal/nodejs:
+    dependencies:
+      '@telorun/record-stream':
+        specifier: workspace:*
+        version: link:../../../../nodejs
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
 
   modules/rendezvous/nodejs:
     devDependencies:
@@ -11624,6 +11816,11 @@ packages:
   pkijs@3.4.3:
     resolution: {integrity: sha512-V9kOzaItwDgqlryhXysQsAXUEKi5O7kqWUaP3dXI7MLvkPqWWMb4wVb1QAtmEDCKI+XIAINsZoNKMFF7sZb1eg==}
     engines: {node: '>=16.0.0'}
+
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   pluralize@2.0.0:
     resolution: {integrity: sha512-TqNZzQCD4S42De9IfnnBvILN7HAW7riLqsCyp8lgjXeysyPlX5HhqKAcJHHHb9XskE4/a+7VGC9zzx8Ls0jOAw==}
@@ -22764,6 +22961,8 @@ snapshots:
       pvtsutils: 1.3.6
       pvutils: 1.2.0
       tslib: 2.9.1
+
+  playwright-core@1.66.1: {}
 
   pluralize@2.0.0: {}
 

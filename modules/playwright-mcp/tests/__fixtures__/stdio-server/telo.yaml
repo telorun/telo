@@ -1,0 +1,21 @@
+# The browser tools served on standard input and output, over pages held in memory.
+kind: Telo.Application
+metadata: { name: BrowserToolsOnStdio, version: 1.0.0 }
+imports:
+  Pw: ../../../../playwright/tests/__fixtures__/memory-host
+  PwMcp: { source: ../../.., resources: { host: !ref browser } }
+  Mcp: ../../../../mcp-server
+targets: [!ref server]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/:
+    title: Shop
+    elements: [{ target: "#catalog", text: Catalog, href: https://shop.example/catalog }]
+  https://shop.example/catalog: { title: Catalog, elements: [{ target: "#buy", text: Buy }] }
+---
+kind: Mcp.StdioServer
+metadata: { name: server }
+serverInfo: { name: browsers, version: 1.0.0 }
+tools: [!ref PwMcp.Tools]

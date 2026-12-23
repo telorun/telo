@@ -1,0 +1,126 @@
+# What a session answers about the page it shows: its document, snapshot, pictures,
+# console and network.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalReadsAPage, version: 1.0.0, description: A real page is read in every way the operations offer. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+targets: [!ref site]
+steps:
+  - name: blank
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: content
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: snapshot
+    invoke: { kind: Pw.TakeSnapshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: found
+    invoke: { kind: Pw.FindElements, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", regex: "/^\\s*- link/i", maxResults: 1 }
+  - name: png
+    invoke: { kind: Pw.TakeScreenshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: jpeg
+    invoke: { kind: Pw.TakeScreenshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#order", type: jpeg }
+  - name: webp
+    invoke: { kind: Pw.TakeScreenshot, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", type: webp, fullPage: true, scale: css }
+  - name: warnings
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", level: warning }
+  - name: firstMessage
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", limit: 1 }
+  - name: secondMessage
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", limit: 1, cursor: !cel "steps.firstMessage.result.next == null ? '' : steps.firstMessage.result.next" }
+  - name: order
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "#order" }
+  - name: requests
+    invoke: { kind: Pw.ListNetworkRequests, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", filter: /hits/ }
+  - name: request
+    invoke: { kind: Pw.GetNetworkRequest, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", index: !cel "steps.requests.result.requests[0].index" }
+  - name: clickRef
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: !cel "steps.snapshot.result.snapshot.split('link \"Moved\" [ref=')[1].split(']')[0]" }
+  - name: afterRedirect
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: messagesSince
+    invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: back
+    invoke: { kind: Pw.NavigateBack, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: missing
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/missing" }
+  - name: missingContent
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: moved
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/moved" }
+  - name: movedContent
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: routed
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/routed" }
+  - name: routedContent
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        blank: !cel "steps.blank.result.response == null"
+        shop: !cel "[string(steps.content.result.response.?status.orValue(0)), steps.content.result.response.?headers['x-shop'].orValue(''), string(steps.content.result.html.contains('<h1>Shop</h1>'))]"
+        snapshot: !cel "steps.snapshot.result.snapshot.contains('heading \"Shop\" [level=1]')"
+        found: !cel "[string(steps.found.result.total), string(steps.found.result.snapshot.contains('link \"Next\"'))]"
+        images: !cel "[steps.png, steps.jpeg, steps.webp].map(shot, shot.result.mediaType + ' ' + string(size(shot.result.content) > 100))"
+        warnings: !cel "steps.warnings.result.messages.map(message, message.level + ' ' + message.text)"
+        paged: !cel "[steps.firstMessage.result.messages[0].text, steps.secondMessage.result.messages[0].text, string(steps.secondMessage.result.next == null)]"
+        requests: !cel "steps.requests.result.requests.map(request, [request.method, request.resourceType, string(request.status == 200)])"
+        sent: !cel "steps.request.result.requestBody == bytes('{}')"
+        received: !cel "[string(steps.request.result.responseBody == bytes('{\"counted\":\"order\"}')), steps.request.result.requestHeaders[?'content-type'].orValue(''), string(steps.request.result.duration != null)]"
+        afterRedirect: !cel "[steps.clickRef.result.title, string(steps.afterRedirect.result.response.?status.orValue(0)), string(size(steps.messagesSince.result.messages))]"
+        back: !cel "steps.back.result.title"
+        missing: !cel "[steps.missing.result.title, string(steps.missingContent.result.response.?status.orValue(0))]"
+        redirected: !cel "[steps.movedContent.result.url.path, steps.movedContent.result.response.?url.orValue(steps.movedContent.result.url).path]"
+        routed: !cel "[steps.routedContent.result.url.path, steps.routedContent.result.response.?url.orValue(steps.routedContent.result.url).path]"
+      expected:
+        blank: true
+        shop: ["200", open, "true"]
+        snapshot: true
+        found: ["3", "true"]
+        images: [image/png true, image/jpeg true, image/webp true]
+        warnings: [warning stock is low]
+        paged: [stock is low, page is up, "true"]
+        requests: [[POST, fetch, "true"]]
+        sent: true
+        received: ["true", application/json, "true"]
+        afterRedirect: [Next, "200", "0"]
+        back: Shop
+        missing: [Missing, "404"]
+        redirected: [/next, /next]
+        routed: [/routed/view, /routed]

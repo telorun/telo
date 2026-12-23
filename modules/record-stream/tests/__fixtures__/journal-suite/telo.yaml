@@ -18,17 +18,33 @@ imports:
   Timer: ../../../../timer
   Run: ../../../../run
   Assert: ../../../../assert
+  Versioned: ../versioned-journal
 resources:
   store:
     kind: RecordStream.JournalStore
     description: The store under test. Must start empty.
 exports:
-  resources: [expiry, markerRetention, roundTrip, typedValues, failedReplaysCode, unknownKeyWaits, removal, secondWriterBusy, pausedWriterStaysLive, removedAcrossPages, cancelledRead, resumeContinuesFailed, resumeKeyStates, resumeLiveWriterBusy, readSnapshot, readStates, claimAdopted, claimOneDrain, claimRefusals, claimResumeTakesOver, claimSameWriterEnded, claimGoesStale, claimResumeStale, cancelIdleWriter, cancelOutcomes]
+  resources: [expiry, markerRetention, roundTrip, typedValues, failedReplaysCode, unknownKeyWaits, removal, secondWriterBusy, pausedWriterStaysLive, removedAcrossPages, cancelledRead, resumeContinuesFailed, resumeKeyStates, resumeLiveWriterBusy, readSnapshot, readStates, claimAdopted, claimOneDrain, claimRefusals, claimResumeTakesOver, claimSameWriterEnded, claimGoesStale, claimResumeStale, cancelIdleWriter, cancelOutcomes, takeover, removalAtVersion, resync, silence]
 ---
 kind: RecordStream.Journal
 metadata: { name: journal }
 store: !ref store
 retention: "1h"
+---
+kind: Versioned.Writers
+metadata: { name: writers }
+journal: !ref journal
+---
+# Keys claimed here go stale after 100ms without a heartbeat.
+kind: RecordStream.Journal
+metadata: { name: brief }
+store: !ref store
+retention: "1h"
+writerTimeout: "100ms"
+---
+kind: Versioned.Writers
+metadata: { name: briefWriters }
+journal: !ref brief
 ---
 kind: RecordStream.JournalSink
 metadata: { name: sink }
@@ -1172,3 +1188,167 @@ steps:
         - !cel "steps.stale.result.outcome"
         - !cel "steps.staleRead.result.error.code"
       expected: [ended, unknown, removed, ended, ERR_JOURNAL_WRITER_LOST]
+---
+# A takeover acts only at the version that was read: it keeps the log, the key moved
+# since is busy, and of two at one version exactly one wins.
+kind: Telo.Sequence
+metadata: { name: takeover }
+steps:
+  - { name: claimed, invoke: !ref writers, inputs: { member: claim, key: take, as: first } }
+  - { name: written, invoke: !ref writers, inputs: { member: append, key: take, as: first } }
+  - { name: failed, invoke: !ref writers, inputs: { member: fail, key: take, as: first } }
+  - { name: judged, invoke: !ref writers, inputs: { member: read, key: take } }
+  - name: taken
+    invoke: !ref writers
+    inputs: { member: claimAt, key: take, as: second, version: !cel "steps.judged.result.version" }
+  - name: late
+    invoke: !ref writers
+    inputs: { member: claimAt, key: take, as: third, version: !cel "steps.judged.result.version" }
+  - name: removing
+    invoke: !ref writers
+    inputs: { member: removeAt, key: take, version: !cel "steps.judged.result.version" }
+  - { name: superseded, invoke: !ref writers, inputs: { member: resync, key: take, as: first } }
+  - { name: after, invoke: !ref writers, inputs: { member: read, key: take } }
+  - { name: contestClaim, invoke: !ref writers, inputs: { member: claim, key: contested } }
+  - { name: contestFail, invoke: !ref writers, inputs: { member: fail, key: contested } }
+  - { name: contestRead, invoke: !ref writers, inputs: { member: read, key: contested } }
+  - name: contest
+    invoke: !ref writers
+    inputs: { member: contest, key: contested, version: !cel "steps.contestRead.result.version" }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        taken: !cel "steps.taken.result"
+        late: !cel "steps.late.result"
+        removing: !cel "steps.removing.result"
+        superseded: !cel "steps.superseded.result"
+        after: !cel "steps.after.result.state"
+        contest: !cel "steps.contest.result"
+      expected:
+        taken: { lastId: 1 }
+        late: { refused: ERR_JOURNAL_KEY_BUSY }
+        removing: { outcome: changed }
+        superseded: { refused: ERR_JOURNAL_KEY_BUSY }
+        after: open
+        contest: { won: 1, refused: [ERR_JOURNAL_KEY_BUSY] }
+---
+# A removal at a version answers what it found, and an open or a finished key
+# cannot be taken over.
+kind: Telo.Sequence
+metadata: { name: removalAtVersion }
+steps:
+  - { name: claimed, invoke: !ref writers, inputs: { member: claim, key: remove-at } }
+  - { name: open, invoke: !ref writers, inputs: { member: read, key: remove-at } }
+  - name: takeOpen
+    invoke: !ref writers
+    inputs: { member: claimAt, key: remove-at, as: other, version: !cel "steps.open.result.version" }
+  - { name: finished, invoke: !ref writers, inputs: { member: finish, key: remove-at } }
+  - { name: ended, invoke: !ref writers, inputs: { member: read, key: remove-at } }
+  - name: takeEnded
+    invoke: !ref writers
+    inputs: { member: claimAt, key: remove-at, as: other, version: !cel "steps.ended.result.version" }
+  - name: removed
+    invoke: !ref writers
+    inputs: { member: removeAt, key: remove-at, version: !cel "steps.ended.result.version" }
+  - name: takeRemoved
+    invoke: !ref writers
+    inputs: { member: claimAt, key: remove-at, as: other, version: !cel "steps.ended.result.version" }
+  - name: takeMissing
+    invoke: !ref writers
+    inputs: { member: claimAt, key: never-claimed, version: "1" }
+  - name: removeMissing
+    invoke: !ref writers
+    inputs: { member: removeAt, key: never-claimed, version: "1" }
+  - { name: missing, invoke: !ref writers, inputs: { member: read, key: never-claimed } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        takeOpen: !cel "steps.takeOpen.result.refused"
+        takeEnded: !cel "steps.takeEnded.result.refused"
+        removed: !cel "steps.removed.result.outcome"
+        takeRemoved: !cel "steps.takeRemoved.result.refused"
+        takeMissing: !cel "steps.takeMissing.result.refused"
+        removeMissing: !cel "steps.removeMissing.result.outcome"
+        missing: !cel "steps.missing.result"
+      expected:
+        takeOpen: ERR_JOURNAL_KEY_BUSY
+        takeEnded: ERR_JOURNAL_KEY_BUSY
+        removed: removed
+        takeRemoved: ERR_JOURNAL_KEY_REMOVED
+        takeMissing: ERR_JOURNAL_KEY_REMOVED
+        removeMissing: unknown
+        missing: { state: unknown, version: null, silentMs: 0, lastId: 0 }
+---
+# A writer regains a key failed as lost while nobody took it, answering the last
+# id; what took the key from it is raised.
+kind: Telo.Sequence
+metadata: { name: resync }
+steps:
+  - { name: claimed, invoke: !ref briefWriters, inputs: { member: claim, key: regain } }
+  - { name: written, invoke: !ref briefWriters, inputs: { member: append, key: regain } }
+  - { name: unattended, invoke: !ref briefWriters, inputs: { member: claim, key: regain-taken } }
+  - { name: pastTimeout, invoke: { kind: Timer.Delay }, inputs: { duration: "300ms" } }
+  - { name: lost, invoke: !ref briefWriters, inputs: { member: read, key: regain } }
+  - { name: regained, invoke: !ref briefWriters, inputs: { member: resync, key: regain } }
+  # An append proves the key held: a read within the 100ms would depend on the store's speed.
+  - { name: open, invoke: !ref briefWriters, inputs: { member: append, key: regain } }
+  - { name: stale, invoke: !ref briefWriters, inputs: { member: read, key: regain-taken } }
+  - name: takenAtStale
+    invoke: !ref writers
+    inputs: { member: claimAt, key: regain-taken, as: taker, version: !cel "steps.stale.result.version" }
+  - { name: refused, invoke: !ref briefWriters, inputs: { member: resync, key: regain-taken } }
+  - { name: toCancel, invoke: !ref writers, inputs: { member: claim, key: regain-cancelled } }
+  - { name: cancelled, invoke: !ref cancel, inputs: { key: regain-cancelled } }
+  - { name: afterCancel, invoke: !ref writers, inputs: { member: resync, key: regain-cancelled } }
+  - { name: toRemove, invoke: !ref writers, inputs: { member: claim, key: regain-removed } }
+  - { name: removedKey, invoke: !ref removal0, inputs: { key: regain-removed } }
+  - { name: afterRemoval, invoke: !ref writers, inputs: { member: resync, key: regain-removed } }
+  - { name: toEnd, invoke: !ref writers, inputs: { member: claim, key: regain-ended } }
+  - { name: ending, invoke: !ref writers, inputs: { member: finish, key: regain-ended } }
+  - { name: afterEnd, invoke: !ref writers, inputs: { member: resync, key: regain-ended } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        lost: !cel "steps.lost.result.state"
+        regained: !cel "steps.regained.result"
+        open: !cel "steps.open.result"
+        takenAtStale: !cel "steps.takenAtStale.result"
+        refused: !cel "[steps.refused.result.refused, steps.afterCancel.result.refused, steps.afterRemoval.result.refused, steps.afterEnd.result.refused]"
+      expected:
+        lost: failed
+        regained: { lastId: 1 }
+        open: { id: 2 }
+        takenAtStale: { lastId: 0 }
+        refused: [ERR_JOURNAL_KEY_BUSY, ERR_JOURNAL_CANCELLED, ERR_JOURNAL_KEY_REMOVED, ERR_JOURNAL_KEY_BUSY]
+---
+# `silentMs` is judged on the store's clock: it grows while the writer says nothing,
+# restarts at a heartbeat and at the key's ending, and a lost writer's silence is
+# whole whoever noticed it.
+kind: Telo.Sequence
+metadata: { name: silence }
+steps:
+  - { name: claimed, invoke: !ref writers, inputs: { member: claim, key: quiet } }
+  - { name: unheard, invoke: !ref briefWriters, inputs: { member: claim, key: quiet-lost } }
+  - { name: first, invoke: { kind: Timer.Delay }, inputs: { duration: "500ms" } }
+  - { name: aged, invoke: !ref writers, inputs: { member: read, key: quiet } }
+  - { name: beat, invoke: !ref writers, inputs: { member: touch, key: quiet } }
+  - { name: heard, invoke: !ref writers, inputs: { member: read, key: quiet } }
+  # An expiry pass fails the unheard key as lost, before anyone reads it.
+  - name: noticed
+    invoke: { kind: RecordStream.JournalExpiry, journal: !ref brief }
+  - { name: second, invoke: { kind: Timer.Delay }, inputs: { duration: "500ms" } }
+  - { name: lost, invoke: !ref writers, inputs: { member: read, key: quiet-lost } }
+  - { name: ending, invoke: !ref writers, inputs: { member: fail, key: quiet } }
+  - { name: ended, invoke: !ref writers, inputs: { member: read, key: quiet } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        grew: !cel "steps.aged.result.silentMs >= 400"
+        restarted: !cel "steps.heard.result.silentMs < steps.aged.result.silentMs"
+        whole: !cel "[steps.lost.result.state, string(steps.lost.result.silentMs >= 900)]"
+        sinceEnding: !cel "steps.ended.result.silentMs < 400"
+      expected: { grew: true, restarted: true, whole: [failed, "true"], sinceEnding: true }

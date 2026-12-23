@@ -1,0 +1,106 @@
+# A host stopped in good order releases its sessions, so the next one replays them at once:
+# the form holds what was typed, the password included, and the side effects ran again.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalReplaysAfterARestart, version: 1.0.0, description: A browser session goes on after its host restarted. }
+imports: { App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert, SQLite: ../../../sqlite, Sql: ../../../sql }
+variables:
+  stateRoot: { env: PLAYWRIGHT_LOCAL_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
+targets: [!ref test]
+---
+# A journal of its own per execution.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields: { path: !cel "variables.stateRoot.joinPath('playwright-local-' + uuidv4())" }
+---
+kind: Telo.Sequence
+metadata: { name: firstLife }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [site], properties: { site: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: host }
+    source: ../__fixtures__/host/telo.yaml
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref host]
+steps:
+  - name: open
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/open" }
+  - name: navigate
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/navigate", body: { session: !cel "steps.open.result.body.session", url: !cel "inputs.site" } }
+  - name: password
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/type", body: { session: !cel "steps.open.result.body.session", target: "#password", text: hunter2 } }
+  - name: order
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  - name: partial
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/fill", body: { session: !cel "steps.open.result.body.session", fields: [{ target: "[name=name]", name: Name, type: textbox, value: Ann }, { target: "[name=size]", name: Size, type: checkbox, value: "true" }] } }
+outputs: { session: !cel "steps.open.result.body.session", partial: !cel "steps.partial.result.body.code" }
+---
+kind: Telo.Sequence
+metadata: { name: secondLife }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [session], properties: { session: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: host }
+    source: ../__fixtures__/host/telo.yaml
+    ports: { http: 0 }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref host]
+steps:
+  - name: orderAgain
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/click", body: { session: !cel "inputs.session", target: "#order" } }
+  - name: form
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/evaluate", body: { session: !cel "inputs.session", function: "() => [...document.querySelectorAll('[name=name], [name=password]')].map(field => field.value)" } }
+  - name: close
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.host.status.ports.http }}/close", body: { session: !cel "inputs.session" } }
+outputs: { orderAgain: !cel "steps.orderAgain.result.status", form: !cel "steps.form.result.body.value", close: !cel "steps.close.result.status" }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.scratch.path.joinPath('sessions.db')"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+targets: [!ref site]
+steps:
+  - { name: firstLife, invoke: !ref firstLife, inputs: { site: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" } }
+  # Between the lives the store holds the session as anybody reading a backup would find it.
+  - name: stored
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: >-
+        SELECT (SELECT COUNT(*) FROM record_stream_journal) > 0 AS recorded,
+        (SELECT COUNT(*) FROM record_stream_journal WHERE record LIKE '%pws_%' OR record LIKE '%hunter2%' OR journal_key LIKE '%pws_%')
+        + (SELECT COUNT(*) FROM record_stream_journal_keys WHERE header LIKE '%pws_%' OR journal_key LIKE '%pws_%') AS readable
+  - { name: secondLife, invoke: !ref secondLife, inputs: { session: !cel "steps.firstLife.result.session" } }
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        partial: !cel "steps.firstLife.result.partial"
+        stored: !cel "steps.stored.result.rows[0]"
+        secondLife: !cel "steps.secondLife.result"
+        ordered: !cel "steps.ordered.result.body.times"
+      expected:
+        partial: ERR_PLAYWRIGHT_OPERATION_FAILED
+        stored: { recorded: 1, readable: 0 }
+        secondLife: { orderAgain: 200, form: [Ann, hunter2], close: 200 }
+        ordered: 3

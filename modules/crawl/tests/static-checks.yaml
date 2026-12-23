@@ -8,7 +8,8 @@ metadata:
     token, a frontier that is not an addressable queue of Crawl.FrontierEntry or
     that another crawler shares, a normalize that is not a URL normalization, a
     crawler as a target, a handler or a credential that parks, a link filter
-    requiring the page, an extraction with no handler, a
+    requiring the page, a renderer of another contract or one that parks, a
+    renderer key the crawler lacks, an extraction with no handler, a
     literal saved site of the wrong shape or naming a key the crawler declared
     here lacks, and a crawler another application runs handed to what crawls,
     previews or proposes;
@@ -33,6 +34,10 @@ targets:
   - !ref handlerSuspends
   - !ref credentialSuspends
   - !ref filterRequiresPage
+  - !ref rendererContract
+  - !ref rendererSuspends
+  - !ref rendererUnknownKey
+  - !ref rendererWithoutBaseUrl
   - !ref extractionClean
   - !ref extractWithoutHandler
   - !ref savedSiteShape
@@ -166,6 +171,37 @@ expect:
   errors:
     - { code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "requires 'page', which neither the slot at 'links.filter' passes itself" }
   runFails: "requires 'page', which neither the slot at 'links.filter' passes itself"
+---
+kind: Assert.Manifest
+metadata: { name: rendererContract }
+source: ./__fixtures__/renderer-contract.yaml
+expect:
+  errors:
+    - { code: REFERENCE_OUTPUT_MISMATCH, message: does not return what this slot reads from it }
+    - { code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "but its contract requires 'viewport'" }
+  runFails: does not return what this slot reads from it
+---
+kind: Assert.Manifest
+metadata: { name: rendererSuspends }
+source: ./__fixtures__/renderer-suspends.yaml
+expect:
+  errors:
+    - { code: ZONE_REQUIREMENT_UNSATISFIED, message: "Durable.Sleep requires a Durable.Run zone" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "region that declares 'noSuspend'" }
+  runFails: "Durable.Sleep requires a Durable.Run zone"
+---
+kind: Assert.Manifest
+metadata: { name: rendererUnknownKey }
+source: ./__fixtures__/renderer-unknown-key.yaml
+expect:
+  errors:
+    - { code: VALUE_UNKNOWN, message: '"headless" is not one of browser.' }
+  runFails: VALUE_UNKNOWN
+---
+kind: Assert.Manifest
+metadata: { name: rendererWithoutBaseUrl }
+source: ./__fixtures__/renderer-without-base-url.yaml
+expect: {}
 ---
 kind: Assert.Manifest
 metadata: { name: extractionClean }

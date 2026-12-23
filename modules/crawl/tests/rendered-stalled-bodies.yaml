@@ -1,0 +1,275 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRenderedStalledBodies
+  version: 1.0.0
+  description: >-
+    What the site's client is asked after a render ends with the caller and with
+    the attempt's time even when the server answers its headers and first bytes
+    and then stalls, and the host's turn is given back; a body nobody reads whose
+    connection is cut afterwards ends nothing.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Brief:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref briefDir }
+  PlainText: ../../plain-text-codec
+  Rendezvous: ../../rendezvous
+  Server: ../../http-server
+  Stream: ../../stream
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref Stack.stack
+  - !ref Brief.stack
+  - !ref test
+---
+# A download fails a browser's navigation; a declared PDF is answered as one.
+kind: Telo.Sequence
+metadata: { name: renderer }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      url: { x-telo-type: Telo.Url }
+      userAgent: { type: string }
+      timeout: { x-telo-type: Telo.Duration }
+      maxBytes: { type: integer }
+steps:
+  - name: download
+    if: !cel "inputs.url.path.endsWith('download.pdf')"
+    then:
+      - { name: refuse, throw: { code: ACME_DOWNLOAD_STARTED, message: Download is starting. } }
+outputs:
+  url: !cel "inputs.url"
+  status: 200
+  headers: { content-type: application/pdf }
+  html: ""
+---
+# Its first value is delivered and its second never is.
+kind: Telo.Sequence
+metadata: { name: stall }
+steps:
+  - { name: parts, invoke: { kind: Stream.Of }, inputs: { items: ["%PDF-1.7", never] } }
+  - name: held
+    invoke:
+      kind: Stream.Tap
+      when: !cel "index == 1"
+      invoke:
+        kind: Rendezvous.Await
+        point: { kind: Rendezvous.MemoryPoint, payloadType: { kind: Telo.JsonSchema, schema: { type: string } } }
+        timeout: 2m
+      inputs: { key: !cel "uuidv4()" }
+    inputs: { input: !cel "steps.parts.result.output" }
+outputs: { output: !cel "steps.held.result.output" }
+---
+# Sends part of a page, then loses its connection once released.
+kind: Telo.Sequence
+metadata: { name: broken }
+steps:
+  - name: parts
+    invoke: { kind: Stream.Of }
+    inputs: { items: ["<html><body>part", never] }
+  - name: cut
+    invoke:
+      kind: Stream.Tap
+      when: !cel "index == 1"
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - { name: released, invoke: { kind: Rendezvous.Await, point: !ref release, timeout: 2m }, inputs: { key: cut } }
+          - { name: lose, throw: { code: ACME_BODY_LOST, message: The body is lost. } }
+    inputs: { input: !cel "steps.parts.result.output" }
+outputs: { output: !cel "steps.cut.result.output" }
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: release }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: PlainText.Encoder
+metadata: { name: plain }
+---
+# Its lanes outlast the test, so one not given back blocks the next request.
+kind: Crawl.Crawler
+metadata: { name: patient }
+name: patient
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s, concurrency: 1 }
+timeout: 30s
+retry: { attempts: 0 }
+renderers: { browser: !ref renderer }
+---
+kind: Crawl.Crawler
+metadata: { name: hurried }
+name: hurried
+frontier: !ref Brief.frontier
+state: !ref Brief.state
+sites: !ref Brief.sites
+userAgent: TestBot
+politeness: { delay: 0s, concurrency: 1 }
+timeout: 2s
+retry: { attempts: 0 }
+renderers: { browser: !ref renderer }
+---
+kind: Crawl.Preview
+metadata: { name: patientPreview }
+crawler: !ref patient
+---
+kind: Crawl.Preview
+metadata: { name: hurriedPreview }
+crawler: !ref hurried
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns: [{ status: 404 }]
+      - request: { path: /page.html, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>page</body></html>" } } }]
+      - request: { path: /stalled/download.pdf, method: GET }
+        handler: !ref stall
+        returns: [{ status: 200, mode: stream, content: { application/pdf: { encoder: !ref plain } } }]
+        catches: [{ status: 500 }]
+      - request: { path: /stalled/declared.pdf, method: GET }
+        handler: !ref stall
+        returns: [{ status: 200, mode: stream, content: { application/pdf: { encoder: !ref plain } } }]
+        catches: [{ status: 500 }]
+      - request: { path: /broken/download.pdf, method: GET }
+        handler: !ref broken
+        returns: [{ status: 200, mode: stream, content: { text/html: { encoder: !ref plain } } }]
+        catches: [{ status: 500 }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  # The fallback after a failed render, cancelled.
+  - name: askedAndCancelled
+    try:
+      - name: abandonedAsk
+        invoke: !ref patientPreview
+        timeout: 500ms
+        inputs:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/stalled/download.pdf"]
+          site:
+            name: blog
+            seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+            render: { renderer: browser, urls: ["/stalled/"] }
+    catch:
+      - { name: code, value: !cel "error.code" }
+  - name: afterAsk
+    invoke: !ref patientPreview
+    timeout: 5s
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/page.html"]
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+
+  # A file the renderer declared, requested again and cancelled.
+  - name: refetchedAndCancelled
+    try:
+      - name: abandonedRefetch
+        invoke: !ref patientPreview
+        timeout: 500ms
+        inputs:
+          urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/stalled/declared.pdf"]
+          site:
+            name: blog
+            seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+            render: { renderer: browser, urls: ["/stalled/"] }
+    catch:
+      - { name: refetchCode, value: !cel "error.code" }
+  - name: afterRefetch
+    invoke: !ref patientPreview
+    timeout: 5s
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/page.html"]
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+
+  # Both, past the attempt's time, each followed by a page of the same host.
+  - name: overrun
+    invoke: !ref hurriedPreview
+    timeout: 20s
+    inputs:
+      urls:
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/stalled/download.pdf"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/stalled/declared.pdf"
+        - !interpolate "http://127.0.0.1:${{ ports.http }}/page.html"
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: browser, urls: ["/stalled/"] }
+
+  # A body the client is not asked to read, its connection cut after the answer.
+  - name: unread
+    invoke: !ref patientPreview
+    timeout: 5s
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/broken/download.pdf"]
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+        render: { renderer: browser, urls: ["/broken/"] }
+  - name: cut
+    invoke: { kind: Rendezvous.Deliver, point: !ref release }
+    inputs: { key: cut, payload: now }
+  # Answered over the same loopback, so after the cut has reached the client.
+  - name: afterCut
+    invoke: !ref patientPreview
+    timeout: 5s
+    inputs:
+      urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/page.html"]
+      site:
+        name: blog
+        seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.http }}/"] }
+
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        cancelled: !cel "[steps.code.result, steps.refetchCode.result]"
+        after: !cel "[steps.afterAsk.result.samples[0].status, steps.afterRefetch.result.samples[0].status]"
+        overrun: !cel >-
+          steps.overrun.result.samples.map(s, [string(s.status), s.?error.?code.orValue(''),
+            s.?error.?message.orValue('').split(' could not be ')[?1].orValue('')])
+        unread: !cel "steps.unread.result.samples[0].error.code"
+        afterCut: !cel "steps.afterCut.result.samples[0].status"
+      expected:
+        cancelled: [ERR_STEP_TIMEOUT, ERR_STEP_TIMEOUT]
+        after: [200, 200]
+        overrun:
+          - ["0", ERR_CRAWL_RENDER_FAILED, "rendered (ACME_DOWNLOAD_STARTED); the site's client could not fetch it either (ERR_INVOKE_CANCELLED)"]
+          - ["0", ERR_CRAWL_FETCH_FAILED, "fetched through client default (timeout)"]
+          - ["200", "", ""]
+        unread: ERR_CRAWL_RENDER_FAILED
+        afterCut: 200
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-stalled-' + uuidv4())"
+---
+kind: Telo.DurableDirectory
+metadata: { name: briefDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-stalled-brief-' + uuidv4())"

@@ -74,6 +74,14 @@
       "matchStrings": ["\\n  lucide:\\n    version: (?<currentValue>\\S+)\\n"],
       "datasourceTemplate": "npm",
       "depNameTemplate": "lucide-static"
+    },
+    {
+      "customType": "regex",
+      "description": "playwright-core staged by modules/playwright-local",
+      "managerFilePatterns": ["/^modules/playwright-local/telo\\.yaml$/"],
+      "matchStrings": ["\\n  playwright-core:\\n(?:    #[^\\n]*\\n)*    version: (?<currentValue>\\S+)\\n"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "playwright-core"
     }
   ],
   "packageRules": [
@@ -103,6 +111,11 @@
       "description": "@scalar/fastify-api-reference in modules/http-server and the Scalar bundle it stages move in one pull request",
       "matchPackageNames": ["@scalar/fastify-api-reference"],
       "groupName": "@scalar/fastify-api-reference"
+    },
+    {
+      "description": "playwright-core in modules/playwright-local and the package it stages move in one pull request",
+      "matchPackageNames": ["playwright-core"],
+      "groupName": "playwright-core"
     },
     {
       "description": "lucide-react moves only together with regenerating modules/ui-lucide (scripts/generate-ui-lucide-module.mjs), which no post-upgrade task does; lucide-static is the staged side of the same pair",

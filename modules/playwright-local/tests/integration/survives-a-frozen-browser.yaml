@@ -1,0 +1,208 @@
+# A browser that stops answering (here: stopped by a signal) holds neither a call that was
+# given up on nor the application: the open settles, a context that arrives late is
+# closed, a browser that never answers is ended and replaced, and a host that stops ends
+# the process. Each script reads its own browser's process id, the leader of the group the
+# signals go to.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalSurvivesAFrozenBrowser, version: 1.0.0, description: A frozen browser holds nothing open for ever. }
+imports: { Pw: ../../, Shell: ../../../shell, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Shell.LocalHost
+metadata: { name: machine }
+---
+kind: Shell.Command
+metadata: { name: command }
+host: !ref machine
+---
+# A session is given up on while its browser is frozen; once it answers again, the context
+# it was still making is not left behind.
+kind: Telo.Sequence
+metadata: { name: late }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome }
+  - { kind: Pw.Session, metadata: { name: first }, host: !ref browser }
+  - { kind: Pw.RunCode, metadata: { name: run }, host: !ref browser }
+  - { kind: Pw.OpenSession, metadata: { name: open }, host: !ref browser }
+  - { kind: Pw.CloseSession, metadata: { name: close }, host: !ref browser }
+  - kind: Telo.Sequence
+    metadata: { name: giveUp }
+    with: [{ kind: Pw.Session, metadata: { name: given }, host: !ref browser, openTimeout: 2s }]
+    steps: [{ name: opened, value: true }]
+  - kind: Telo.Sequence
+    metadata: { name: countContexts }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [session], properties: { session: { type: string } } } }
+    steps:
+      - name: count
+        invoke: !ref run
+        inputs: { session: !cel "inputs.session", code: "(page) => page.context().browser().contexts().length" }
+      - name: two
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "steps.count.result.value", expected: 2 }
+steps:
+  - name: process
+    invoke: !ref run
+    inputs:
+      session: !cel "resources.first.status.session"
+      code: "async (page) => (await (await page.context().browser().newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.find((process) => process.type === 'browser').id"
+  - name: freeze
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-STOP', '--', '-' + string(steps.process.result.value)]" }
+  - name: abandoned
+    try:
+      - { name: abandonedOpen, invoke: !ref giveUp }
+    catch:
+      - { name: refusal, value: !cel "error.code" }
+  - name: thaw
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-CONT', '--', '-' + string(steps.process.result.value)]" }
+  # Asked for after the abandoned one, so answered after it.
+  - { name: next, invoke: !ref open }
+  - name: contexts
+    retry: { attempts: 20, delay: 100ms }
+    invoke: !ref countContexts
+    inputs: { session: !cel "resources.first.status.session" }
+  - name: closeNext
+    invoke: !ref close
+    inputs: { session: !cel "steps.next.result.session" }
+---
+# The host stops with an abandoned open and no other session: only the browser itself is
+# left to close.
+kind: Telo.Sequence
+metadata: { name: pendingAtStop }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [process], properties: { process: { type: integer } } } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome }
+  - { kind: Pw.RunCode, metadata: { name: run }, host: !ref browser }
+  - { kind: Pw.OpenSession, metadata: { name: open }, host: !ref browser }
+  - { kind: Pw.CloseSession, metadata: { name: close }, host: !ref browser }
+  - kind: Telo.Sequence
+    metadata: { name: giveUp }
+    with: [{ kind: Pw.Session, metadata: { name: given }, host: !ref browser, openTimeout: 2s }]
+    steps: [{ name: opened, value: true }]
+steps:
+  - { name: opened, invoke: !ref open }
+  - name: process
+    invoke: !ref run
+    inputs:
+      session: !cel "steps.opened.result.session"
+      code: "async (page) => (await (await page.context().browser().newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.find((process) => process.type === 'browser').id"
+  - name: closed
+    invoke: !ref close
+    inputs: { session: !cel "steps.opened.result.session" }
+  - name: freeze
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-STOP', '--', '-' + string(steps.process.result.value)]" }
+  - name: abandoned
+    try:
+      - { name: abandonedOpen, invoke: !ref giveUp }
+    catch:
+      - { name: refusal, value: !cel "error.code" }
+outputs: { process: !cel "int(steps.process.result.value)" }
+---
+# The host stops with a session whose context a frozen browser cannot close.
+kind: Telo.Sequence
+metadata: { name: openAtStop }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [process], properties: { process: { type: integer } } } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome }
+  - { kind: Pw.RunCode, metadata: { name: run }, host: !ref browser }
+  - { kind: Pw.OpenSession, metadata: { name: open }, host: !ref browser }
+steps:
+  - { name: opened, invoke: !ref open }
+  - name: process
+    invoke: !ref run
+    inputs:
+      session: !cel "steps.opened.result.session"
+      code: "async (page) => (await (await page.context().browser().newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.find((process) => process.type === 'browser').id"
+  - name: freeze
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-STOP', '--', '-' + string(steps.process.result.value)]" }
+outputs: { process: !cel "int(steps.process.result.value)" }
+---
+# Frozen with no session open, so only an open can find it out, one given up on or one
+# nobody gives up on: it is ended, and the session asked for next is answered by a new one.
+kind: Telo.Sequence
+metadata: { name: replaced }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [frozen, next, last, unanswered]
+    properties: { frozen: { type: integer }, next: { type: integer }, last: { type: integer }, unanswered: { type: string } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome }
+  - { kind: Pw.RunCode, metadata: { name: run }, host: !ref browser }
+  - { kind: Pw.OpenSession, metadata: { name: open }, host: !ref browser }
+  - { kind: Pw.CloseSession, metadata: { name: close }, host: !ref browser }
+  - kind: Telo.Sequence
+    metadata: { name: giveUp }
+    with: [{ kind: Pw.Session, metadata: { name: given }, host: !ref browser, openTimeout: 2s }]
+    steps: [{ name: opened, value: true }]
+  - kind: Telo.Sequence
+    metadata: { name: processOf }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [session], properties: { session: { type: string } } } }
+    outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [process], properties: { process: { type: integer } } } }
+    steps:
+      - name: asked
+        invoke: !ref run
+        inputs:
+          session: !cel "inputs.session"
+          code: "async (page) => (await (await page.context().browser().newBrowserCDPSession()).send('SystemInfo.getProcessInfo')).processInfo.find((process) => process.type === 'browser').id"
+    outputs: { process: !cel "int(steps.asked.result.value)" }
+steps:
+  - { name: opened, invoke: !ref open }
+  - { name: before, invoke: !ref processOf, inputs: { session: !cel "steps.opened.result.session" } }
+  - { name: closed, invoke: !ref close, inputs: { session: !cel "steps.opened.result.session" } }
+  - name: freeze
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-STOP', '--', '-' + string(steps.before.result.process)]" }
+  - name: first
+    try:
+      - { name: firstOpen, invoke: !ref giveUp }
+    catch:
+      - { name: firstRefusal, value: !cel "error.code" }
+  - name: second
+    try:
+      - { name: secondOpen, invoke: !ref giveUp }
+    catch:
+      - { name: secondRefusal, value: !cel "error.code" }
+  - { name: next, invoke: !ref open }
+  - { name: after, invoke: !ref processOf, inputs: { session: !cel "steps.next.result.session" } }
+  - { name: closedNext, invoke: !ref close, inputs: { session: !cel "steps.next.result.session" } }
+  - name: freezeNext
+    invoke: !ref command
+    inputs: { args: !cel "['kill', '-STOP', '--', '-' + string(steps.after.result.process)]" }
+  - name: waited
+    try:
+      - { name: waitedOpen, invoke: !ref open }
+    catch:
+      - { name: unanswered, value: !cel "error.code" }
+  - { name: last, invoke: !ref open }
+  - { name: final, invoke: !ref processOf, inputs: { session: !cel "steps.last.result.session" } }
+  - { name: closedLast, invoke: !ref close, inputs: { session: !cel "steps.last.result.session" } }
+outputs:
+  frozen: !cel "steps.before.result.process"
+  next: !cel "steps.after.result.process"
+  last: !cel "steps.final.result.process"
+  unanswered: !cel "steps.unanswered.result"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: late, invoke: !ref late }
+  - { name: replaced, invoke: !ref replaced }
+  - { name: pending, invoke: !ref pendingAtStop }
+  - { name: open, invoke: !ref openAtStop }
+  - name: left
+    invoke: !ref command
+    inputs: { args: !cel "['ps', '-o', 'pid=', '-p', string(steps.replaced.result.frozen) + ',' + string(steps.replaced.result.next) + ',' + string(steps.pending.result.process) + ',' + string(steps.open.result.process)]" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        left: !cel "steps.left.result.stdout"
+        replaced: !cel "steps.replaced.result.next != steps.replaced.result.frozen"
+        unanswered: !cel "steps.replaced.result.unanswered"
+        replacedAgain: !cel "steps.replaced.result.last != steps.replaced.result.next"
+      expected: { left: "", replaced: true, unanswered: ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE, replacedAgain: true }

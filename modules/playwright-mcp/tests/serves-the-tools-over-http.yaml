@@ -1,0 +1,225 @@
+# An MCP client on the HTTP transport opens a browser session and drives it: answers are
+# followed by the page, pictures are image blocks, and failures stay usable tool errors.
+kind: Telo.Application
+metadata:
+  name: PlaywrightMcpServesTheToolsOverHttp
+  version: 1.0.0
+  description: The browser tools work over an MCP HTTP endpoint, code execution only where listed.
+imports:
+  Pw: ../../playwright/tests/__fixtures__/memory-host
+  PwMcp: { source: ../, resources: { host: !ref browser } }
+  Mcp: ../../mcp-server
+  McpClient: ../../mcp-client
+  Http: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/:
+    title: Shop
+    scripts: { "async (page) => 7": 7 }
+    elements:
+      - { target: "#catalog", text: Catalog, href: https://shop.example/catalog }
+      - { target: "#file", text: File }
+  https://shop.example/catalog: { title: Catalog, text: Everything }
+---
+kind: McpClient.HttpClient
+metadata: { name: client }
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.HttpClient
+metadata: { name: unsafeClient }
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp-unsafe"
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.ToolsCall
+metadata: { name: call }
+client: !ref client
+---
+kind: McpClient.ToolsCall
+metadata: { name: unsafeCall }
+client: !ref unsafeClient
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /mcp
+        mount: { kind: Mcp.HttpEndpoint, serverInfo: { name: browsers, version: 1.0.0 }, tools: [!ref PwMcp.Tools] }
+      - path: /mcp-unsafe
+        mount: { kind: Mcp.HttpEndpoint, serverInfo: { name: browsers, version: 1.0.0 }, tools: [!ref PwMcp.Tools, !ref PwMcp.UnsafeTools] }
+targets: [!ref server]
+steps:
+  - name: listed
+    invoke: { kind: McpClient.ToolsList, client: !ref client }
+  - name: listedUnsafe
+    invoke: { kind: McpClient.ToolsList, client: !ref unsafeClient }
+  - name: verifyTools
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        safe: !cel "size(steps.listed.result.tools)"
+        hidden: !cel "size(steps.listed.result.tools.filter(tool, tool.name == 'browser_run_code_unsafe'))"
+        added: !cel "steps.listedUnsafe.result.tools.map(tool, tool.name).filter(name, !(name in steps.listed.result.tools.map(tool, tool.name)))"
+      expected: { safe: 26, hidden: 0, added: [browser_run_code_unsafe] }
+  - name: open
+    invoke: !ref call
+    inputs: { name: browser_session_open, arguments: {} }
+  - name: session
+    value: !cel "string(parseJson(steps.open.result.content[0].?text.orValue('')).session)"
+  - name: navigate
+    invoke: !ref call
+    inputs: { name: browser_navigate, arguments: { session: !cel "steps.session.result", url: https://shop.example/ } }
+  - name: verifyNavigate
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        result: !cel "parseJson(steps.navigate.result.content[0].?text.orValue(''))"
+        page: !cel "steps.navigate.result.content[1].?text.orValue('')"
+      expected:
+        result: { tab: t1, url: https://shop.example/, title: Shop }
+        page: "- \"Catalog\" [ref=e1]\n- \"File\" [ref=e2]"
+  - name: upload
+    invoke: !ref call
+    inputs:
+      name: browser_file_upload
+      arguments:
+        session: !cel "steps.session.result"
+        target: "#file"
+        files: [{ name: invoice.txt, mediaType: text/plain, content: !cel "base64Encode('Invoice 1042')" }]
+  - name: uploaded
+    invoke: !ref call
+    inputs: { name: browser_content, arguments: { session: !cel "steps.session.result" } }
+  - name: screenshot
+    invoke: !ref call
+    inputs: { name: browser_take_screenshot, arguments: { session: !cel "steps.session.result" } }
+  - name: verifyFiles
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        entered: !cel "string(parseJson(steps.uploaded.result.content[0].?text.orValue('')).html).contains('value=\"invoice.txt\"')"
+        picture: !cel "[steps.screenshot.result.content[0].type, steps.screenshot.result.content[0].?mimeType.orValue('')]"
+        png: !cel "steps.screenshot.result.content[0].?data.orValue('').startsWith('iVBORw0KGgo')"
+      expected: { entered: true, picture: [image, image/png], png: true }
+  - name: opened
+    invoke: !ref call
+    inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: new, url: https://shop.example/catalog } }
+  - name: tabs
+    invoke: !ref call
+    inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: list } }
+  - name: selected
+    invoke: !ref call
+    inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: select, tab: t1 } }
+  - name: closed
+    invoke: !ref call
+    inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: close, tab: t2 } }
+  - name: verifyTabs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        opened: !cel "parseJson(steps.opened.result.content[0].?text.orValue('')).tab"
+        listed: !cel "size(parseJson(steps.tabs.result.content[0].?text.orValue('')).tabs)"
+        selected: !cel "parseJson(steps.selected.result.content[0].?text.orValue('')).tab"
+        left: !cel "parseJson(steps.closed.result.content[0].?text.orValue('')).tab"
+      expected: { opened: t2, listed: 2, selected: t1, left: t1 }
+  - name: unnamedSession
+    try:
+      - name: withoutSession
+        invoke: !ref call
+        inputs: { name: browser_click, arguments: { target: "#catalog" } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: A call without a session ran. } }
+    catch:
+      - name: verifyUnnamedSession
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            code: !cel "error.code"
+            rpc: !cel "error.data.code"
+            # The argument the refusal names is the whole point of it.
+            names: !cel "string(error.data.message).contains('session')"
+          expected: { code: ERR_MCP_JSON_RPC_ERROR, rpc: -32602, names: true }
+  # A refusal by contract names the argument and never quotes a value, the session id among them.
+  - name: overLong
+    value: !cel "[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39].map(i, steps.session.result).join('')"
+  - name: tooLong
+    try:
+      - name: clickDescribed
+        invoke: !ref call
+        inputs: { name: browser_click, arguments: { session: !cel "steps.session.result", target: "#catalog", element: !cel "steps.overLong.result" } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: An over-long argument was taken. } }
+    catch:
+      - name: verifyTooLong
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "parseJson(error.data.content[0].text)"
+          expected:
+            code: ERR_INPUT_INVALID
+            message: "the arguments are not what the operation takes: /element (invalid)"
+            data: { issues: [{ pointer: /element, keyword: invalid, params: {} }] }
+  - name: unlisted
+    try:
+      - name: withTimeout
+        invoke: !ref call
+        inputs: { name: browser_navigate_back, arguments: { session: !cel "steps.session.result", timeout: 5s } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: An argument no tool has was taken. } }
+    catch:
+      - name: verifyUnlisted
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            code: !cel "error.data.code"
+            holdsId: !cel "string(error.data.message).contains(steps.session.result)"
+          expected: { code: -32602, holdsId: false }
+  - name: mixed
+    try:
+      - name: selectNothing
+        invoke: !ref call
+        inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: select } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: A select naming no tab ran. } }
+    catch:
+      - name: verifyMixed
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.data.code", expected: -32602 }
+  - name: noDialog
+    try:
+      - name: dialog
+        invoke: !ref call
+        inputs: { name: browser_handle_dialog, arguments: { session: !cel "steps.session.result", accept: true } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: No dialog was open. } }
+    catch:
+      - name: verifyNoDialog
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual:
+            code: !cel "error.code"
+            failure: !cel "parseJson(error.data.content[0].text).code"
+            reason: !cel "parseJson(error.data.content[0].text).data.reason"
+          expected: { code: ERR_MCP_TOOL_ERROR, failure: ERR_PLAYWRIGHT_OPERATION_FAILED, reason: noDialog }
+  - name: run
+    invoke: !ref unsafeCall
+    inputs: { name: browser_run_code_unsafe, arguments: { session: !cel "steps.session.result", code: "async (page) => 7" } }
+  - name: verifyRun
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "parseJson(steps.run.result.content[0].?text.orValue('')).value", expected: 7 }
+  - name: end
+    invoke: !ref call
+    inputs: { name: browser_close, arguments: { session: !cel "steps.session.result" } }
+  - name: afterwards
+    try:
+      - name: snapshot
+        invoke: !ref call
+        inputs: { name: browser_snapshot, arguments: { session: !cel "steps.session.result" } }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: A closed session answered. } }
+    catch:
+      - name: verifyAfterwards
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "parseJson(error.data.content[0].text).code"
+          expected: ERR_PLAYWRIGHT_SESSION_NOT_FOUND

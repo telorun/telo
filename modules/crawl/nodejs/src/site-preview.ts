@@ -17,13 +17,14 @@ import type { PacingBase } from "./crawl-state.js";
 import { urlKeyOf } from "./crawl-identity.js";
 import type { Crawler } from "./crawler-controller.js";
 import type { PreparedSite } from "./declared-site.js";
-import { ERR_CRAWL_EXTRACTION_FAILED, ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_PAGE_DISALLOWED, ERR_CRAWL_PAGE_TOO_LARGE, ERR_CRAWL_ROBOTS_UNREACHABLE, recordedUrl, selectorOf, statusFailure } from "./failure-records.js";
+import { ERR_CRAWL_EXTRACTION_FAILED, ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_PAGE_DISALLOWED, ERR_CRAWL_PAGE_TOO_LARGE, ERR_CRAWL_RENDER_FAILED, ERR_CRAWL_ROBOTS_UNREACHABLE, recordedUrl, selectorOf, statusFailure } from "./failure-records.js";
 import { offeredLinks, pageTypeOf } from "./page-reading.js";
 import { reducedMarkup } from "./preview-markup.js";
-import { abandonBody, charsetOf, mediaTypeOf, readBody } from "./response-body.js";
+import { abandonBody, readBody } from "./response-body.js";
 import { handlerRecord } from "./site-catalog.js";
 import type { Issue, SiteDefinition } from "./site-definition.js";
-import { fetchThrough, HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type FetchedResponse, type Route } from "./site-fetch.js";
+import { HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
+import { clientAnswerOf, requestPage, type PageResponse } from "./site-render.js";
 import { inputIssues } from "./save-site-controller.js";
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
@@ -195,28 +196,51 @@ export class SitePreview {
     const holder = `${entry}/${this.now()}`;
     await this.takeLane(host, entry, holder, base, invokeCtx);
 
-    let response!: FetchedResponse;
+    let response!: PageResponse;
     let body: Uint8Array | undefined;
     let kind!: "redirect" | "refused" | "file" | "tooLarge" | "page";
     try {
       try {
-        response = await fetchThrough(this.describe, this.crawler, url, route, undefined, true, invokeCtx);
+        response = await requestPage(
+          {
+            describe: this.describe,
+            crawler: this.crawler,
+            ctx: this.ctx,
+            site,
+            route,
+            url,
+            normalize: (target) => this.normalized(target),
+            stored: undefined,
+            isPage: true,
+            knownFile: false,
+            deadline: this.ctx.clock.monotonicNow() + settings.leaseMs,
+          },
+          invokeCtx,
+        );
       } catch (err) {
         if (isInvokeError(err) && err.code === ERR_CRAWL_FETCH_FAILED) {
           return failed(0, err.code, `${shown} could not be fetched through client ${route.name} (${String((err.data as { reason?: unknown }).reason)})`);
+        }
+        if (isInvokeError(err) && err.code === ERR_CRAWL_RENDER_FAILED) {
+          const answered = clientAnswerOf(err);
+          return failed(
+            0,
+            err.code,
+            `${shown} could not be rendered (${String((err.data as { causeCode?: unknown }).causeCode)})${answered ? `; ${answered}` : ""}`,
+          );
         }
         throw err;
       }
       const status = response.status;
       const location = response.headers.location;
-      if (REDIRECTS.has(status) && location !== undefined && resolveUrl(response.url, location)) kind = "redirect";
+      if (response.redirectedTo || (REDIRECTS.has(status) && location !== undefined && resolveUrl(response.url, location))) kind = "redirect";
       else if (!statusAccepted(status, settings.statuses)) kind = "refused";
-      else if (!HTML_TYPES.has(mediaTypeOf(response.headers["content-type"]))) kind = "file";
+      else if (!HTML_TYPES.has(response.mediaType)) kind = "file";
       else {
         body = await readBody(response.body, settings.maxBodyBytes);
         kind = body ? "page" : "tooLarge";
       }
-      if (kind !== "page" && kind !== "tooLarge") await abandonBody(response.body);
+      if (kind !== "page" && kind !== "tooLarge") abandonBody(response.body);
     } finally {
       await this.crawler.state.releaseLane(host, holder, this.now(), base);
     }
@@ -224,7 +248,7 @@ export class SitePreview {
     const status = response.status;
     switch (kind) {
       case "redirect": {
-        const target = this.normalized(resolveUrl(response.url, response.headers.location!)!);
+        const target = response.redirectedTo ?? this.normalized(resolveUrl(response.url, response.headers.location!)!);
         const inScope = site.scope.refusal(target) === undefined;
         return {
           sample: { url: shown, status, pageType: null, followed: inScope ? [writeUrlText(target)] : [], dropped: inScope ? 0 : 1, markup: null },
@@ -248,17 +272,16 @@ export class SitePreview {
   private async readPage(
     site: PreparedSite,
     pending: Pending,
-    response: FetchedResponse,
+    response: PageResponse,
     body: Uint8Array,
     maxMarkup: number,
     invokeCtx?: InvokeContext,
   ): Promise<Sampled> {
     const urlText = writeUrlText(pending.url);
     const shown = recordedUrl(urlText);
-    const contentType = response.headers["content-type"];
-    const charset = charsetOf(contentType);
+    const { charset } = response;
     const document = (await this.collaborators.tree(
-      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.url },
+      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl },
       invokeCtx,
     )) as Parsed;
     // A preview's page belongs to no stored site, run or frontier entry.
@@ -270,7 +293,7 @@ export class SitePreview {
       url: response.url,
       status: BigInt(response.status),
       headers: response.headers,
-      mediaType: mediaTypeOf(contentType),
+      mediaType: response.mediaType,
       body,
       document,
       depth: BigInt(pending.depth),

@@ -1,0 +1,36 @@
+# A renderer that parks: a frontier delivery holds its lease only while it runs.
+kind: Telo.Application
+metadata: { name: CrawlRendererSuspends, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack, Durable: ../../../durable }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+render:
+  renderer:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {} } }
+    steps:
+      - { name: wait, invoke: { kind: Durable.Sleep, for: 1h } }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

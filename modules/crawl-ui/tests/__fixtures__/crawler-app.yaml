@@ -56,6 +56,19 @@ outputs:
         handler: article
   issues: []
 ---
+# A renderer every address of which is one heading.
+kind: Telo.Sequence
+metadata: { name: renderer }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {} } }
+steps: []
+outputs:
+  url: !cel "inputs.url"
+  status: 200
+  headers: {}
+  html: <html><body><h1>Rendered</h1></body></html>
+---
 kind: Crawl.Crawler
 metadata: { name: crawler }
 name: tests
@@ -78,6 +91,8 @@ handlers:
           record: { type: object, required: [title], properties: { title: { type: string } } }
           page: { $ref: "telo:Crawl/Page" }
     steps: []
+renderers:
+  browser: !ref renderer
 proposers:
   stub: !ref stubProposer
 ---

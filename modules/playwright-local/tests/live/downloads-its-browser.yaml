@@ -1,0 +1,27 @@
+# A host that names no browser downloads the build Playwright is made for into its durable
+# directory and runs it. The directory outlives the run, so a second one downloads nothing.
+# Live: it fetches from Playwright's download servers and needs Chrome's system libraries.
+#     telo ./modules/playwright-local/tests/live/downloads-its-browser.yaml
+kind: Telo.Application
+metadata: { name: PlaywrightLocalDownloadsItsBrowser, version: 1.0.0, description: A host with no installed browser fetches its own. }
+imports:
+  Pw: { source: ../../, needs: { browsers: { path: !cel "variables.browsers" } } }
+  Assert: ../../../assert
+variables:
+  browsers: { env: PLAYWRIGHT_LOCAL_TEST_BROWSERS, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo/playwright-browsers }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: open, invoke: { kind: Pw.OpenSession, host: !ref browser } }
+  - name: agent
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "steps.open.result.session", function: "() => navigator.userAgent.includes('HeadlessChrome')" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.agent.result.value", expected: true }

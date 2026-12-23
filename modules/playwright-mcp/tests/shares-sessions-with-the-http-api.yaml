@@ -1,0 +1,77 @@
+# One host behind the HTTP API and an MCP endpoint: a session opened on either face is
+# driven on the other.
+kind: Telo.Application
+metadata:
+  name: PlaywrightMcpSharesSessionsWithTheHttpApi
+  version: 1.0.0
+  description: A browser session is the host's, whichever way it is reached.
+imports:
+  Pw: ../../playwright/tests/__fixtures__/memory-host
+  Remote: ../../playwright-client
+  PwServer: ../../playwright-server
+  PwMcp: { source: ../, resources: { host: !ref browser } }
+  Mcp: ../../mcp-server
+  McpClient: ../../mcp-client
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+pages:
+  https://shop.example/: { title: Shop }
+  https://shop.example/catalog: { title: Catalog }
+---
+kind: Remote.Host
+metadata: { name: overHttp }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/playwright" }
+---
+kind: McpClient.HttpClient
+metadata: { name: client }
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+clientInfo: { name: telo-test, version: 1.0.0 }
+---
+kind: McpClient.ToolsCall
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /playwright, mount: { kind: PwServer.Api, host: !ref browser } }
+      - path: /mcp
+        mount: { kind: Mcp.HttpEndpoint, serverInfo: { name: browsers, version: 1.0.0 }, tools: [!ref PwMcp.Tools] }
+targets: [!ref server]
+steps:
+  - name: overHttp
+    invoke: { kind: Remote.OpenSession, host: !ref overHttp }
+  - name: driveOverMcp
+    invoke: !ref call
+    inputs: { name: browser_navigate, arguments: { session: !cel "steps.overHttp.result.session", url: https://shop.example/ } }
+  - name: readOverHttp
+    invoke: { kind: Remote.ListTabs, host: !ref overHttp }
+    inputs: { session: !cel "steps.overHttp.result.session" }
+  - name: overMcp
+    invoke: !ref call
+    inputs: { name: browser_session_open, arguments: {} }
+  - name: session
+    value: !cel "string(parseJson(steps.overMcp.result.content[0].?text.orValue('')).session)"
+  - name: driveOverHttp
+    invoke: { kind: Remote.Navigate, host: !ref overHttp }
+    inputs: { session: !cel "steps.session.result", url: https://shop.example/catalog }
+  - name: readOverMcp
+    invoke: !ref call
+    inputs: { name: browser_tabs, arguments: { session: !cel "steps.session.result", action: list } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        http: !cel "steps.readOverHttp.result.tabs.map(tab, tab.title)"
+        mcp: !cel "parseJson(steps.readOverMcp.result.content[0].?text.orValue('')).tabs.map(tab, tab.title)"
+      expected: { http: [Shop], mcp: [Catalog] }

@@ -1,0 +1,86 @@
+# A server stopped in good order releases its sessions, so the next one replays them at the
+# first call: the client sees no refusal, and the form still holds what was typed.
+kind: Telo.Application
+metadata: { name: PlaywrightServerGoesOnAfterARestart, version: 1.0.0, description: A remote browser session goes on after its server restarted. }
+imports: { App: ../../../app, Pw: ../../../playwright-client, HttpClient: ../../../http-client, Assert: ../../../assert }
+variables:
+  stateRoot: { env: PLAYWRIGHT_SERVER_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
+ports:
+  first: { env: FIRST_SERVER_PORT, protocol: http, default: 0 }
+  second: { env: SECOND_SERVER_PORT, protocol: http, default: 0 }
+targets: [!ref test]
+---
+# A journal of its own per execution.
+kind: Telo.DurableDirectory
+metadata: { name: scratch }
+fields: { path: !cel "variables.stateRoot.joinPath('playwright-server-' + uuidv4())" }
+---
+kind: Pw.Host
+metadata: { name: before }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.first }}" }
+---
+kind: Pw.Host
+metadata: { name: after }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.second }}" }
+---
+kind: Telo.Sequence
+metadata: { name: order }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [site], properties: { site: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: server }
+    source: ../__fixtures__/browser-server/telo.yaml
+    ports: { http: !cel "ports.first" }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref server]
+steps:
+  - { name: open, invoke: { kind: Pw.OpenSession, host: !ref before } }
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref before }
+    inputs: { session: !cel "steps.open.result.session", url: !interpolate "${{ inputs.site }}/" }
+  - name: name
+    invoke: { kind: Pw.TypeText, host: !ref before }
+    inputs: { session: !cel "steps.open.result.session", target: "[name=name]", text: Ann }
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref before }
+    inputs: { session: !cel "steps.open.result.session", target: "#order" }
+outputs: { session: !cel "steps.open.result.session" }
+---
+kind: Telo.Sequence
+metadata: { name: goOn }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [session], properties: { session: { type: string } } }
+with:
+  - kind: App.Instance
+    metadata: { name: server }
+    source: ../__fixtures__/browser-server/telo.yaml
+    ports: { http: !cel "ports.second" }
+    variables: { journalFile: !cel "resources.scratch.path.joinPath('sessions.db')" }
+    secrets: { key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY }
+targets: [!ref server]
+steps:
+  - name: name
+    invoke: { kind: Pw.Evaluate, host: !ref after, valueType: { kind: Telo.JsonSchema, schema: { type: string } } }
+    inputs: { session: !cel "inputs.session", function: "() => document.querySelector('[name=name]').value" }
+outputs: { name: !cel "steps.name.result.value" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../../../playwright-local/tests/__fixtures__/site/telo.yaml, ports: { http: 0 } }
+targets: [!ref site]
+steps:
+  - { name: order, invoke: !ref order, inputs: { site: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}" } }
+  - { name: goOn, invoke: !ref goOn, inputs: { session: !cel "steps.order.result.session" } }
+  - name: ordered
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { name: !cel "steps.goOn.result.name", ordered: !cel "steps.ordered.result.body.times" }
+      expected: { name: Ann, ordered: 2 }

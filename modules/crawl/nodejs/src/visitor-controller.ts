@@ -36,6 +36,7 @@ import {
   ERR_CRAWL_LINK_FILTER_FAILED,
   ERR_CRAWL_PAGE_DISALLOWED,
   ERR_CRAWL_PAGE_TOO_LARGE,
+  ERR_CRAWL_RENDER_FAILED,
   ERR_CRAWL_ROBOTS_UNREACHABLE,
   ERR_CRAWL_STATE_UNAVAILABLE,
   FOREIGN_TEXT_MAX,
@@ -47,17 +48,9 @@ import {
   type FailingPage,
 } from "./failure-records.js";
 import { LINK_TEXT_MAX, offeredLinks, pageTypeOf, type Link } from "./page-reading.js";
-import { abandonBody, charsetOf, fileNameOf, mediaTypeOf, readBody, readLeading, type LeadingBytes } from "./response-body.js";
-import {
-  fetchThrough,
-  HTML_TYPES,
-  REDIRECTS,
-  RobotsReader,
-  routeOf,
-  statusAccepted,
-  type FetchedResponse as Response,
-  type Route,
-} from "./site-fetch.js";
+import { abandonBody, fileNameOf, FILE_WINDOW, readBody, readLeading, type LeadingBytes } from "./response-body.js";
+import { HTML_TYPES, REDIRECTS, RobotsReader, routeOf, statusAccepted, type Route } from "./site-fetch.js";
+import { requestPage, type PageResponse as Response } from "./site-render.js";
 import { ERR_CRAWL_STORE_UNAVAILABLE, inTransaction } from "./site-store-guard.js";
 import type { EntryCounts, EntryFailure, EntryOutcome, FileResponse, FileUpsert, StoredSite } from "./site-store-contract.js";
 
@@ -72,8 +65,6 @@ const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
 const ENQUEUE_BATCH = 1000;
 /** How long an entry whose configuration this replica cannot prepare is set aside. */
 const PARK_MS = 30_000;
-/** The leading bytes of a file that are read to identify it; the rest is never downloaded. */
-const FILE_WINDOW = 4096;
 const ZERO_COUNTS: EntryCounts = { extracted: 0, filterLimited: 0, linksFollowed: 0, filterCalls: 0, filterCacheHits: 0, newFiles: 0 };
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
@@ -135,6 +126,8 @@ interface Delivery {
   urlText: string;
   urlKey: string;
   attempt: number;
+  /** The monotonic instant the attempt's `timeout` passes. */
+  deadline: number;
 }
 
 /** A header's instant (`Last-Modified`), or null when it is absent or not an HTTP date. */
@@ -375,6 +368,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
   }
 
   private async page(inputs: VisitInputs, invokeCtx?: InvokeContext): Promise<VisitResult> {
+    const deadline = this.ctx.clock.monotonicNow() + this.crawler.settings.leaseMs;
     const message = inputs.message;
     if (!message) throw new RuntimeError("ERR_INVALID_VALUE", `${this.describe}: a page needs its frontier entry.`);
     // Before robots, host slots or any request: an entry is worked only while its site runs its run.
@@ -383,7 +377,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     const site = await this.prepared(row);
     if (!site) return this.park(row, invokeCtx);
     const urlText = writeUrlText(message.url);
-    const visit: Delivery = { site, row, message, urlText, urlKey: urlKeyOf(urlText), attempt: Number(inputs.delivery?.attempt ?? 1) };
+    const visit: Delivery = { site, row, message, urlText, urlKey: urlKeyOf(urlText), attempt: Number(inputs.delivery?.attempt ?? 1), deadline };
     try {
       return await this.work(visit, inputs, invokeCtx);
     } catch (err) {
@@ -416,6 +410,9 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         code === ERR_CRAWL_FETCH_FAILED
           ? pageFailure(page, code, { host: hostOf(visit.message.url), reason, ...route }, subject)
           : pageFailure(page, code, { origin: String(data?.origin ?? originOf(visit.message.url)), reason, ...route }, subject);
+    } else if (code === ERR_CRAWL_RENDER_FAILED) {
+      const causeCode = String(data?.causeCode);
+      failure = pageFailure(page, code, { causeCode }, { causeCode });
     } else if (code === ERR_CRAWL_STATE_UNAVAILABLE) {
       failure = pageFailure(page, code, {});
     }
@@ -542,14 +539,33 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     let leading: LeadingBytes | undefined;
     let refusal: Refusal | undefined;
     try {
-      response = await fetchThrough(this.describe, this.crawler, message.url, route, usable, isPage, invokeCtx);
+      response = await requestPage(
+        {
+          describe: this.describe,
+          crawler: this.crawler,
+          ctx: this.ctx,
+          site,
+          route,
+          url: message.url,
+          normalize: (url) => this.normalized(url),
+          stored: usable,
+          isPage,
+          knownFile: stored?.file !== undefined,
+          deadline: visit.deadline,
+        },
+        invokeCtx,
+      );
       fetchedAt = this.now();
-      refusal = this.refusal(response, isPage, usable);
+      // A renderer was sent no validator, so it has no 304 to answer. One that
+      // ended elsewhere redirected, whatever it answered: nothing else is judged.
+      refusal = response.redirectedTo
+        ? { outcome: "redirected", reason: "its render ended elsewhere" }
+        : this.refusal(response, isPage, response.rendered ? undefined : usable);
       if (refusal?.outcome === "identified") {
         // A file is identified from its first bytes and never downloaded.
         leading = await readLeading(response.body, FILE_WINDOW);
       } else if (refusal) {
-        await abandonBody(response.body);
+        abandonBody(response.body);
       } else {
         body = await readBody(response.body, isPage ? settings.maxBodyBytes : SITEMAP_MAX_BYTES);
         if (!body) refusal = { outcome: "skipped", reason: "its body is larger than maxBodyBytes", tooLarge: true };
@@ -558,8 +574,12 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       await state.releaseLane(host, holder, this.now(), base);
     }
 
+    if (response.redirectedTo) {
+      await this.redirect(site, response.redirectedTo, message, invokeCtx);
+      return finish("redirected", refusal!.reason);
+    }
     if (REDIRECTS.has(response.status) && refusal?.outcome === "redirected") {
-      await this.redirect(site, response, message, invokeCtx);
+      await this.redirect(site, this.normalized(resolveUrl(response.url, response.headers.location!)!), message, invokeCtx);
       return finish("redirected");
     }
     if (response.status === 304 && refusal?.outcome === "unchanged" && usable) {
@@ -601,7 +621,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       output?: unknown;
     };
     // The detector hands back the bytes it read; nothing reads them further.
-    await abandonBody(detected.output);
+    abandonBody(detected.output);
     const length = headers["content-length"] === undefined ? NaN : Number(headers["content-length"]);
     const facts: FileFacts = {
       mediaType: detected.mediaType,
@@ -684,10 +704,11 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       return { outcome: "httpError", reason: `the server answered ${status}` };
     }
     if (!isPage) return undefined;
-    const mediaType = mediaTypeOf(response.headers["content-type"]);
+    const { mediaType } = response;
     if (!HTML_TYPES.has(mediaType)) return { outcome: "identified", reason: `it is not HTML (${mediaType})` };
     // Only an HTML body is bounded by maxBodyBytes: a file is never read past its first bytes.
-    const length = Number(response.headers["content-length"]);
+    // A rendered document is not the body its Content-Length measures.
+    const length = response.rendered ? NaN : Number(response.headers["content-length"]);
     if (Number.isFinite(length) && length > this.crawler.settings.maxBodyBytes) {
       return { outcome: "skipped", reason: "its body is larger than maxBodyBytes", tooLarge: true };
     }
@@ -695,8 +716,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
   }
 
   /** A redirect target is a frontier entry of the same type, depth and link, when in scope. */
-  private async redirect(site: PreparedSite, response: Response, message: FrontierEntry, invokeCtx?: InvokeContext): Promise<void> {
-    const target = this.normalized(resolveUrl(response.url, response.headers.location!)!);
+  private async redirect(site: PreparedSite, target: UrlValue, message: FrontierEntry, invokeCtx?: InvokeContext): Promise<void> {
     const refused = site.scope.refusal(target);
     if (refused) {
       this.ctx.log.info(`Not following a redirect: ${refused}`, { "url.full": writeUrlText(target) });
@@ -731,10 +751,9 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
     invokeCtx?: InvokeContext,
   ): Promise<VisitResult> {
     const { site, row, message, urlText } = visit;
-    const contentType = response.headers["content-type"];
-    const charset = charsetOf(contentType);
+    const { charset } = response;
     const document = (await this.wired().tree(
-      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.url },
+      { html: { bytes: body, ...(charset ? { charset } : {}) }, baseUrl: response.baseUrl },
       invokeCtx,
     )) as Parsed;
     const page: Record<string, unknown> = {
@@ -745,7 +764,7 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
       url: response.url,
       status: BigInt(response.status),
       headers: response.headers,
-      mediaType: mediaTypeOf(contentType),
+      mediaType: response.mediaType,
       body,
       document,
       depth: BigInt(message.depth),
@@ -797,8 +816,8 @@ class Visitor implements ResourceInstance<VisitInputs, VisitResult> {
         visit.urlKey,
         {
           digest: site.digest,
-          ...(response.headers.etag ? { etag: response.headers.etag } : {}),
-          ...(response.headers["last-modified"] ? { lastModified: response.headers["last-modified"] } : {}),
+          ...(!response.rendered && response.headers.etag ? { etag: response.headers.etag } : {}),
+          ...(!response.rendered && response.headers["last-modified"] ? { lastModified: response.headers["last-modified"] } : {}),
           fetchedAt,
           links: links && links.map((link) => ({ url: writeUrlText(link.url), text: link.text, rel: link.rel, nofollow: link.nofollow })),
         },

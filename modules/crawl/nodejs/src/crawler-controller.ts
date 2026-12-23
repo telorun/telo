@@ -62,6 +62,7 @@ interface CrawlerManifest {
   linkFilters?: Record<string, unknown>;
   credentials?: Record<string, unknown>;
   clients?: Record<string, unknown>;
+  renderers?: Record<string, unknown>;
   proposers?: Record<string, unknown>;
 }
 
@@ -336,6 +337,7 @@ export class Crawler implements ResourceInstance, SiteRegistry {
     const links = (definition.links ?? {}) as { filter?: string };
     const clientKey = typeof definition.client === "string" ? definition.client : undefined;
     const credentialKey = typeof definition.credential === "string" ? definition.credential : undefined;
+    const rendererKey = (definition.render as { renderer?: string } | undefined)?.renderer;
     return new SiteConfiguration(describe, declaration.manifest as unknown as SiteManifest, expand)
       .withRouting(
         {
@@ -346,6 +348,7 @@ export class Crawler implements ResourceInstance, SiteRegistry {
         },
         links.filter === undefined ? undefined : { id: `key:${links.filter}`, call: this.dispatchFor("linkFilters", links.filter) },
       )
+      .withRendering(rendererKey === undefined ? undefined : this.dispatchFor("renderers", rendererKey))
       .withPageTypes((index, pageType) => {
       let fields;
       if (pageType.extract !== undefined && pageType.extract !== null) {
@@ -386,8 +389,8 @@ export class Crawler implements ResourceInstance, SiteRegistry {
     return client;
   }
 
-  /** The dispatcher of the credential or link filter at `key` of this crawler's `map`. */
-  private dispatchFor(map: "credentials" | "linkFilters", key: string): Dispatch {
+  /** The dispatcher of the credential, link filter or renderer at `key` of this crawler's `map`. */
+  private dispatchFor(map: "credentials" | "linkFilters" | "renderers", key: string): Dispatch {
     const id = `${map}/${key}`;
     let dispatch = this.keyedDispatch.get(id);
     if (!dispatch) {

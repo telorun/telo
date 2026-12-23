@@ -6,7 +6,7 @@
 # discovered from a directory the root suite's `**/tests/*.yaml` glob does not
 # reach (its own subdirectory) and are run by their own command.
 #
-# Two kinds live here. **A container engine**: a test that needs a database
+# Three kinds live here. **A container engine**: a test that needs a database
 # starts its own — each PostgreSQL test imports
 # `modules/postgres/tests/__fixtures__/container`, which runs a disposable server
 # for that test alone and removes it when the test ends — so nothing has to be
@@ -14,6 +14,11 @@
 # TELO_HOST_CONTAINER_ENGINE_URL (default unix:///var/run/docker.sock), with
 # TELO_HOST_CONTAINER_ENGINE_TOKEN when it asks for one; a runner session sets
 # both to the engine it serves.
+#
+# **An installed Google Chrome**: the `modules/playwright-local` and
+# `modules/playwright-server` tests, and `modules/crawl`'s that renders pages, which
+# start it with `executable: chrome`. GitHub's Ubuntu
+# runners come with it.
 #
 # **A live vendor API**: the `openai-live-*` tests. They skip silently with no
 # OPENAI_API_KEY, so they satisfied the clean-checkout rule literally while in

@@ -1,0 +1,29 @@
+# The application of docs/serving-browsers.md on another machine, importing this checkout.
+kind: Telo.Application
+metadata: { name: Scraper, version: 1.0.0 }
+imports: { Pw: ../../../../playwright-client, Http: ../../../../http-client }
+secrets: { serverToken: { env: BROWSER_SERVER_TOKEN, type: string } }
+targets: [!ref scrape]
+---
+kind: Pw.Host
+metadata: { name: browser }
+client:
+  kind: Http.Client
+  baseUrl: https://browsers.acme.example/playwright
+  credential: { kind: Http.BearerToken, token: !cel "secrets.serverToken" }
+---
+kind: Telo.Sequence
+metadata: { name: scrape }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser, viewport: { width: 1280, height: 800 } }
+steps:
+  - name: first
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: "https://shop.acme.example/" }
+  - name: next
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", target: "a[href='/catalog']" }
+  - name: page
+    invoke: { kind: Pw.GetContent, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", maxBytes: 1048576 }
+outputs: { html: !cel "steps.page.result.html" }

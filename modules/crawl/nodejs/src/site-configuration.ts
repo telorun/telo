@@ -12,7 +12,7 @@ import {
 import type { Field } from "@telorun/html";
 import { CrawlScope } from "./crawl-scope.js";
 import { msOf } from "./manifest-durations.js";
-import type { PreparedLinkFilter, PreparedPageType, PreparedSite, SiteRoute } from "./declared-site.js";
+import type { PreparedLinkFilter, PreparedPageType, PreparedRender, PreparedSite, SiteRoute } from "./declared-site.js";
 
 const DEFAULT_LINK_SELECTOR = "a[href], area[href]";
 
@@ -39,6 +39,7 @@ export interface SiteManifest {
   links?: { selector?: unknown; follow?: unknown; filter?: unknown; inputs?: unknown; maxFilterCalls?: unknown };
   credential?: unknown;
   client?: unknown;
+  render?: { renderer: unknown; urls?: string[] };
   schedule?: { every?: unknown };
   pageTypes?: PageTypeManifest[];
   review?: { maxExtractionFailureRatio?: number };
@@ -90,6 +91,7 @@ export class SiteConfiguration implements PreparedSite {
   pageTypes: PreparedPageType[] = [];
   route: SiteRoute = { client: undefined, clientName: undefined, key: undefined, credential: undefined };
   filter: PreparedLinkFilter | undefined;
+  render: PreparedRender | undefined;
 
   constructor(
     private readonly describe: string,
@@ -122,6 +124,16 @@ export class SiteConfiguration implements PreparedSite {
   withRouting(route: SiteRoute, filter: { id: string; call: PreparedLinkFilter["call"] } | undefined): this {
     this.route = route;
     this.filter = filter && { ...filter, inputs: this.filterInputs, maxCalls: this.maxFilterCalls };
+    return this;
+  }
+
+  /** The renderer the site's `render` names, and the pages it renders. */
+  withRendering(call: PreparedRender["call"] | undefined): this {
+    const patterns = (this.manifest.render?.urls ?? []).map((pattern) => RE2JS.compile(pattern));
+    this.render = call && {
+      matchesUrl: (url: string) => patterns.length === 0 || patterns.some((pattern) => pattern.matcher(url).find()),
+      call,
+    };
     return this;
   }
 

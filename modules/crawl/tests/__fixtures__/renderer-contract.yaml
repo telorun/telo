@@ -1,0 +1,54 @@
+# A renderer answering no `html`, and one requiring an input a render does not pass.
+kind: Telo.Application
+metadata: { name: CrawlRendererContract, version: 1.0.0 }
+imports: { Crawl: ../../, Stack: ./memory-stack }
+targets:
+  - !ref Stack.stack
+  - invoke: !ref crawl
+    inputs: { name: shop }
+---
+kind: Telo.Sequence
+metadata: { name: htmlLess }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {} } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url, status, headers]
+    properties: { url: { x-telo-type: Telo.Url }, status: { type: integer }, headers: { type: object } }
+steps: []
+---
+kind: Telo.Sequence
+metadata: { name: demanding }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [viewport]
+    properties: { url: { x-telo-type: Telo.Url }, userAgent: {}, timeout: {}, maxBytes: {}, viewport: { type: string } }
+steps: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: shop
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: AcmeBot/1.0
+timeout: 10s
+retry: { attempts: 0 }
+renderers: { browser: !ref demanding }
+---
+kind: Crawl.Site
+metadata: { name: shop }
+crawler: !ref crawler
+name: shop
+seeds: { urls: ["https://acme.example/"] }
+render: { renderer: !ref htmlLess }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler

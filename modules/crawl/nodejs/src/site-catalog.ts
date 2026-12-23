@@ -28,6 +28,8 @@ export interface CatalogDocument {
   linkFilters: Record<string, CatalogContract>;
   credentials: string[];
   clients: string[];
+  /** Absent from a catalog a build without renderers published. */
+  renderers?: string[];
   proposers: string[];
 }
 
@@ -42,6 +44,7 @@ interface CrawlerMaps {
   linkFilters?: Record<string, unknown>;
   credentials?: Record<string, unknown>;
   clients?: Record<string, unknown>;
+  renderers?: Record<string, unknown>;
   proposers?: Record<string, unknown>;
 }
 
@@ -87,6 +90,7 @@ export function crawlerCatalog(ctx: ResourceContext, crawler: string, maps: Craw
     linkFilters: contracts("linkFilters"),
     credentials: Object.keys(maps.credentials ?? {}),
     clients: Object.keys(maps.clients ?? {}),
+    renderers: Object.keys(maps.renderers ?? {}),
     proposers: Object.keys(maps.proposers ?? {}),
   });
 }
@@ -107,10 +111,11 @@ const isContracts = (value: unknown): value is Record<string, CatalogContract> =
 export function readCatalog(stored: StoredCatalog): Catalog | undefined {
   const document = stored.document as unknown;
   if (!isRecord(document) || document.version !== CATALOG_VERSION) return undefined;
-  const { crawler, crawl, definitionSchema, handlers, linkFilters, credentials, clients, proposers } = document;
+  const { crawler, crawl, definitionSchema, handlers, linkFilters, credentials, clients, renderers, proposers } = document;
   if (typeof crawler !== "string" || typeof crawl !== "string" || typeof definitionSchema !== "string") return undefined;
   if (!isContracts(handlers) || !isContracts(linkFilters)) return undefined;
   if (!isKeyList(credentials) || !isKeyList(clients) || !isKeyList(proposers)) return undefined;
+  if (renderers !== undefined && !isKeyList(renderers)) return undefined;
   return { digest: stored.digest, document: document as unknown as CatalogDocument };
 }
 
@@ -126,7 +131,7 @@ export function buildLabel(catalog: Catalog): string {
 
 /** The keys a catalog holds in one map. */
 export function catalogKeys(catalog: Catalog, map: KeyMap | "proposers"): string[] {
-  const held = catalog.document[map];
+  const held = catalog.document[map] ?? [];
   return Array.isArray(held) ? [...held] : Object.keys(held);
 }
 
@@ -135,6 +140,7 @@ const MAP_NOUNS: Record<KeyMap, string> = {
   linkFilters: "link filters",
   credentials: "credentials",
   clients: "clients",
+  renderers: "renderers",
 };
 
 /** A handler or filter whose key the catalog lacks is judged against a contract that takes whatever the slot passes. */
@@ -143,6 +149,12 @@ const OPEN_FILTER: DeclarationStandIn = {
   kind: "Telo.Operation",
   inputType: { type: "object", properties: { links: {} } },
   outputType: { type: "object", required: ["follow"], properties: { follow: { type: "array", items: { type: "string" } } } },
+};
+
+/** A renderer's contract is crawl's own, held where the crawler declares it, so a saved site only names one. */
+const RENDERER: DeclarationStandIn = {
+  kind: "Telo.Operation",
+  inputType: { type: "object", properties: { url: {}, userAgent: {}, timeout: {}, maxBytes: {} } },
 };
 
 /**
@@ -186,6 +198,9 @@ export function standInsOf(
         break;
       case "clients":
         standIns[slot.pointer] = { kind: "Http.Client" };
+        break;
+      case "renderers":
+        standIns[slot.pointer] = RENDERER;
         break;
     }
   }

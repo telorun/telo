@@ -1,0 +1,44 @@
+# The agent of the README, importing this checkout.
+kind: Telo.Application
+metadata: { name: ShopAssistant, version: 1.0.0 }
+imports:
+  Ai: ../../../../ai
+  OpenAI: ../../../../openai
+  Http: ../../../../http-client
+  Pw: ../../../../playwright-local
+  PwAi:
+    source: ../../../../playwright-ai
+    resources: { host: !ref browser }
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
+targets: [!ref ask]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+allowedOrigins: ["https://*.acme.example"]
+---
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: OpenAI.ChatModel
+  model: gpt-4o-mini
+  request:
+    kind: Http.Request
+    client:
+      kind: Http.Client
+      baseUrl: https://api.openai.com/v1
+      credential: { kind: Http.BearerToken, token: !cel "secrets.openaiApiKey" }
+system: Open a browser session first, pass its id to every browser tool, and answer from what the pages show.
+maxSteps: 12
+toolProviders:
+  - provider: !ref PwAi.tools
+  - provider: !ref PwAi.unsafeTools
+    approval: { include: [browser_run_code_unsafe] }
+---
+kind: Telo.Sequence
+metadata: { name: ask }
+steps:
+  - name: answer
+    invoke: !ref assistant
+    inputs: { prompt: "What does the first product on https://shop.acme.example/catalog cost?" }
+outputs: { text: !cel "steps.answer.result.text" }

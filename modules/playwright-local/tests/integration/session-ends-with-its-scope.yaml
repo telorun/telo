@@ -1,0 +1,36 @@
+# A browser session declared under `with:` ends when a step timeout cancels its scope. The
+# host holds one session at most, so one left behind would refuse the next.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalSessionEndsWithItsScope, version: 1.0.0, description: A cancelled scope leaves no browser session behind. }
+imports: { Pw: ../../, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+maxSessions: 1
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+with:
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+steps:
+  - name: wait
+    invoke: { kind: Pw.WaitFor, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", text: never, timeout: 5m }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: cancelled
+    try:
+      - { name: visit, invoke: !ref visit, timeout: 3s }
+    catch:
+      - { name: failure, value: !cel "error.code" }
+  - { name: next, invoke: { kind: Pw.OpenSession, host: !ref browser } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { failure: !cel "steps.failure.result", tabs: !cel "size(steps.next.result.tabs)" }
+      expected: { failure: ERR_STEP_TIMEOUT, tabs: 1 }

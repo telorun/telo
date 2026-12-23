@@ -67,7 +67,7 @@ A page's `page.id`, `page.run` and `page.site.id` are empty in a preview, and `p
 
 ## Polite like a run
 
-A preview fetches as a run of the site would: robots.txt read through the shared 24-hour cache and honoured, the host's turn taken under the strictest pacing asked of it — the crawler's floor, robots.txt's Crawl-delay, every site crawling the host and the definition's own `politeness` — and each page sent through the definition's `client` with its `credential`, the crawler's `userAgent` and `fetch` settings. At most 20 pages are fetched per preview.
+A preview fetches as a run of the site would: robots.txt read through the shared 24-hour cache and honoured, the host's turn taken under the strictest pacing asked of it — the crawler's floor, robots.txt's Crawl-delay, every site crawling the host and the definition's own `politeness` — and each page sent through the definition's `client` with its `credential`, the crawler's `userAgent` and `fetch` settings — or, for a URL the definition's [`render`](crawler.md#render) matches, loaded by its renderer, so `markup` is the rendered document. A render that ends at another URL is a redirect, its target in `followed` (or `dropped` when out of scope); a failed one asks the client once, as a run does, and otherwise answers the page with `ERR_CRAWL_RENDER_FAILED` as its `error`. At most 20 pages are fetched per preview.
 
 **The link filter is never called**, so a preview spends no model call; `followed` lists what the earlier tiers keep. Handlers are never called either.
 

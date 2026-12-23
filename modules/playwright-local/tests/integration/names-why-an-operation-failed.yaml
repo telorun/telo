@@ -1,0 +1,172 @@
+# Each way a real browser refuses an operation has its own reason, and no message quotes
+# what was typed. A script's forgotten `await` fails nothing else.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalNamesFailures, version: 1.0.0, description: A failed operation says why it failed. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Pw.Host
+metadata: { name: browser }
+engine: chromium
+executable: chrome
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+targets: [!ref site]
+steps:
+  - name: navigate
+    invoke: { kind: Pw.Navigate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/" }
+  - name: missing
+    try:
+      - name: missingCall
+        invoke: { kind: Pw.Click, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#nowhere", timeout: 300ms }
+    catch:
+      - { name: missingError, value: !cel "error.data.reason" }
+  - name: ambiguous
+    try:
+      - name: ambiguousCall
+        invoke: { kind: Pw.Click, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "button.twin, #twin" }
+    catch:
+      - { name: ambiguousError, value: !cel "error.data.reason" }
+  - name: unsuitable
+    try:
+      - name: unsuitableCall
+        invoke: { kind: Pw.SelectOption, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#order", values: [s] }
+    catch:
+      - { name: unsuitableError, value: !cel "error.data.reason" }
+  - name: malformed
+    try:
+      - name: malformedCall
+        invoke: { kind: Pw.Click, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: "#[" }
+    catch:
+      - { name: malformedError, value: !cel "error.data.reason" }
+  - name: hidden
+    try:
+      - name: hiddenCall
+        invoke: { kind: Pw.WaitFor, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", text: never, timeout: 300ms }
+    catch:
+      - { name: hiddenError, value: !cel "error.data.reason" }
+  - name: noDialog
+    try:
+      - name: noDialogCall
+        invoke: { kind: Pw.HandleDialog, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", accept: true }
+    catch:
+      - { name: noDialogError, value: !cel "error.data.reason" }
+  - name: noChooser
+    try:
+      - name: noChooserCall
+        invoke: { kind: Pw.UploadFiles, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", files: [] }
+    catch:
+      - { name: noChooserError, value: !cel "error.data.reason" }
+  - name: noTab
+    try:
+      - name: noTabCall
+        invoke: { kind: Pw.Click, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", tab: t9, target: "#order" }
+    catch:
+      - { name: noTabError, value: !cel "error.data.reason" }
+  - name: script
+    try:
+      - name: scriptCall
+        invoke: { kind: Pw.Evaluate, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", function: "() => { throw new Error('broken') }" }
+    catch:
+      - { name: scriptError, value: !cel "error.data.reason" }
+  - name: endless
+    try:
+      - name: endlessCall
+        invoke: { kind: Pw.RunCode, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", code: "async page => { while (true); }", timeout: 300ms }
+    catch:
+      - { name: endlessError, value: !cel "error.data.reason" }
+  - name: noRequest
+    try:
+      - name: noRequestCall
+        invoke: { kind: Pw.GetNetworkRequest, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", index: 900 }
+    catch:
+      - { name: noRequestError, value: !cel "error.data.reason" }
+  - name: cursor
+    try:
+      - name: cursorCall
+        invoke: { kind: Pw.ListConsoleMessages, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", cursor: nonsense }
+    catch:
+      - { name: cursorError, value: !cel "error.data.reason" }
+  - name: typed
+    try:
+      - name: typedCall
+        invoke: { kind: Pw.FillForm, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", timeout: 2s, fields: [{ target: "[name=size]", name: Size, type: slider, value: hunter2 }] }
+    catch:
+      - { name: typedError, value: !cel "error.message" }
+  - name: stale
+    try:
+      - name: staleCall
+        invoke: { kind: Pw.Click, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", target: e999 }
+    catch:
+      - { name: staleError, value: !cel "error.code" }
+  - name: still
+    invoke: { kind: Pw.Evaluate, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", function: "() => document.title" }
+  - name: unawaited
+    invoke: { kind: Pw.RunCode, host: !ref browser }
+    inputs: { session: !cel "resources.shop.status.session", code: "async page => { page.click('#nowhere', { timeout: 50 }); await page.locator('#nowhere').waitFor({ timeout: 300 }).catch(() => {}); return 'done' }" }
+  - name: unreachable
+    try:
+      - name: unreachableCall
+        invoke: { kind: Pw.Navigate, host: !ref browser }
+        inputs: { session: !cel "resources.shop.status.session", url: http://nowhere.invalid/ }
+    catch:
+      - { name: unreachableError, value: !cel "error.data.reason" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        missing: !cel "steps.missingError.result"
+        ambiguous: !cel "steps.ambiguousError.result"
+        unsuitable: !cel "steps.unsuitableError.result"
+        malformed: !cel "steps.malformedError.result"
+        hidden: !cel "steps.hiddenError.result"
+        noDialog: !cel "steps.noDialogError.result"
+        noChooser: !cel "steps.noChooserError.result"
+        noTab: !cel "steps.noTabError.result"
+        script: !cel "steps.scriptError.result"
+        endless: !cel "steps.endlessError.result"
+        noRequest: !cel "steps.noRequestError.result"
+        cursor: !cel "steps.cursorError.result"
+        unreachable: !cel "steps.unreachableError.result"
+        quotesTheTyped: !cel "steps.typedError.result.contains('hunter2')"
+        stale: !cel "steps.staleError.result"
+        unawaited: !cel "steps.unawaited.result.value"
+        stillThere: !cel "steps.still.result.value"
+      expected:
+        missing: targetNotFound
+        ambiguous: targetAmbiguous
+        unsuitable: targetInvalid
+        malformed: targetInvalid
+        hidden: timeout
+        noDialog: noDialog
+        noChooser: noFileChooser
+        noTab: tabNotFound
+        script: scriptFailed
+        endless: timeout
+        noRequest: requestNotFound
+        cursor: cursorInvalid
+        unreachable: navigationFailed
+        quotesTheTyped: false
+        stale: ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE
+        unawaited: done
+        stillThere: Shop

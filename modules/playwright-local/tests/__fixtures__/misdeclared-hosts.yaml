@@ -1,0 +1,34 @@
+# An installed browser is a Chromium one, an origin holds no path, and a timeout is positive.
+kind: Telo.Application
+metadata: { name: MisdeclaredHosts, version: 1.0.0 }
+imports: { Pw: ../../ }
+---
+kind: Pw.Host
+metadata: { name: foreignChannel }
+engine: firefox
+executable: chrome
+---
+kind: Pw.Host
+metadata: { name: addressAsOrigin }
+engine: chromium
+allowedOrigins: [https://shop.example/checkout]
+---
+kind: Pw.Host
+metadata: { name: portPastTheLast }
+engine: chromium
+allowedOrigins: ["https://shop.example:99999"]
+---
+kind: Pw.Host
+metadata: { name: unclosedAddress }
+engine: chromium
+blockedOrigins: ["https://[shop"]
+---
+kind: Pw.Host
+metadata: { name: noSuchAddress }
+engine: chromium
+allowedOrigins: ["https://ok.example", "http://[:::]"]
+---
+kind: Pw.Host
+metadata: { name: noTime }
+engine: chromium
+timeout: 0s
