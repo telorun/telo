@@ -10,6 +10,7 @@ import { documentKindRefusals } from "./document-kind-refusal.js";
 import { documentNameRefusals } from "./document-name-refusal.js";
 import { loaderExpansionRefusals } from "./loader-expansion-refusals.js";
 import { buildDocumentPositions, buildLineOffsets, offsetToPosition } from "./position-metadata.js";
+import { isKindExample } from "./kind-example.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
 import { moduleCallNamesOfFile } from "./module-call-names.js";
 import { precompileDoc } from "./precompile.js";
@@ -272,7 +273,7 @@ export function parseLoadedFile(
       // emitted into one module.
       env ??= siteEnvironment(options.celEnv ?? buildCelEnvironment(), moduleNames);
       try {
-        manifests[i] = precompileDoc(raw, env, moduleNames, "", celProgramSites) as ResourceManifest;
+        manifests[i] = precompileDoc(raw, env, moduleNames, "", celProgramSites, (path) => isKindExample(raw, path)) as ResourceManifest;
       } catch (error) {
         const message = `Failed to compile manifest in ${source}: ${error instanceof Error ? error.message : String(error)}`;
         if (error instanceof RuntimeError) throw new RuntimeError(error.code, message);

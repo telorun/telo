@@ -40,14 +40,20 @@ export { makeTarGz, readTarGz, type BundleEntry } from "./bundle/tar.js";
 // release, `X+unreleased` for a build made while `X` is still pending.
 export { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 export {
+  computeDirectoryDigest,
   computeFilesIntegrity,
+  computeLayerIntegrity,
   injectLayerIndex,
   isPayloadLink,
+  isPinnedDirectory,
   isPinnedFile,
+  listPayloadFiles,
   readPayloadFile,
+  readPayloadFiles,
   type LayerEntry,
   type PayloadFile,
   type PayloadLink,
+  type PayloadPinnedDirectory,
   type PayloadPinnedFile,
   type PayloadRegularFile,
 } from "./bundle/files-integrity.js";
@@ -63,6 +69,7 @@ export {
   createArchiveReader,
   describeStagingFailure,
   ensureStagedEntry,
+  extractDirectory,
   extractMember,
   fetchSourceBytes,
   type ArchiveReader,

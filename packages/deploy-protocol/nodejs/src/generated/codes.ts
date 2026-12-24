@@ -37,6 +37,8 @@ export const FEATURES = {
   "purge": "destroying at once (`purge=true`)",
   "volumes": "volumes of durable directories",
   "volumes.move": "moving a volume to another need",
+  "needOfferings": "need offerings: a host registering the environment of a provisioner, and a need naming the offering that supplies it",
+  "needClaims": "need claims: reading and deleting what offerings supply",
   "addresses": "public addresses",
   "domains": "custom domains",
   "baseDomains": "base domains",
@@ -282,6 +284,34 @@ export const PROBLEMS = {
     },
     "retry": "no"
   },
+  "need_offering_exists": {
+    "status": [
+      409
+    ],
+    "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on.",
+    "extensions": {
+      "needOfferingIds": "the offerings"
+    },
+    "retry": "no"
+  },
+  "need_claim_exists": {
+    "status": [
+      409
+    ],
+    "meaning": "The offering holds need claims, detached ones included; the `detail` gives each one still being deleted with its message.",
+    "extensions": {
+      "needClaimIds": "the claims"
+    },
+    "retry": "no"
+  },
+  "need_claim_attached": {
+    "status": [
+      409
+    ],
+    "meaning": "The claim is attached to a need.",
+    "extensions": {},
+    "retry": "no"
+  },
   "archive_missing": {
     "status": [
       409
@@ -500,6 +530,16 @@ export const OUTCOMES = {
     "meaning": "The version drops a durable directory need whose volume is used, and adds one without.",
     "example": "The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one."
   },
+  "need_claim_unavailable": {
+    "side": "app",
+    "meaning": "A need's offering, or the claim it holds, cannot be had as the need asks: gone, unavailable, out of reach, lacking the version or a feature, refusing the need, not made in time, or closed to the project.",
+    "example": "A service this app needs could not be supplied."
+  },
+  "claim_need_renamed": {
+    "side": "app",
+    "meaning": "The version drops a need whose claim holds data, and declares another of the same type with no values, no offering named and no claim.",
+    "example": "The app no longer declares a need whose claim holds data, and declares a new one of the same type."
+  },
   "version_not_wakeable": {
     "side": "app",
     "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
@@ -566,7 +606,8 @@ export const TRIGGERS = [
   "restart",
   "addresses",
   "resume",
-  "drain"
+  "drain",
+  "claims"
 ] as const;
 
 export const DEPLOYMENT_STATUSES = [

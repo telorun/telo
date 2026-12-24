@@ -256,6 +256,8 @@ fn the_request_table() {
     assert_eq!(missing(RequestId::DeleteApp, json!({}), &[("purge", "false")], &["apps.create"]), []);
     assert_eq!(missing(RequestId::Scale, json!({ "scaleToZero": true }), &[], &["scale"]), [Feature::ScaleToZero]);
     assert_eq!(missing(RequestId::Scale, json!({ "replicas": 2 }), &[], &["scale"]), []);
+    assert_eq!(missing(RequestId::SetNeed, json!({ "offering": "postgres" }), &[], &["needs"]), [Feature::NeedOfferings]);
+    assert_eq!(missing(RequestId::SetNeed, json!({ "values": { "url": "x" } }), &[], &["needs"]), []);
 }
 
 #[test]

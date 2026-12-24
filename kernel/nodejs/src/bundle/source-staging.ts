@@ -21,12 +21,15 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { assertPublicEgress } from "../transports/egress-guard.js";
 import { processSourceMirror, type SourceMirror } from "./source-mirror.js";
+import { computeDirectoryDigest, type PayloadFile } from "./files-integrity.js";
+import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
+import { DIRECTORY_SCOPE, replaceDirectory } from "./staged-directory.js";
 import { checkStagedEntry, type StagedEntryState } from "./staged-entry.js";
-import { readTarGz, type BundleEntry } from "./tar.js";
+import { isBundleEntry, readTarGzEntries, type ArchiveEntry } from "./tar.js";
 
 /** Reads the archive at a URL, in the format its source declares, into its entries. */
 export interface ArchiveReader {
-  (url: string, format: SourceArchiveFormat): Promise<BundleEntry[]>;
+  (url: string, format: SourceArchiveFormat): Promise<ArchiveEntry[]>;
   /** The mirror the archives are asked of, when they are not asked of their URL. */
   readonly sourceMirror?: () => SourceMirror | undefined;
 }
@@ -49,10 +52,10 @@ export class ArchiveContentError extends Error {}
 
 /** A staging failure as the clause after "the file is staged by source 'x'",
  *  saying which kind it was, so a failed write is never read as a bad pin. */
-export function describeStagingFailure(err: unknown): string {
+export function describeStagingFailure(err: unknown, what: "file" | "directory" = "file"): string {
   const detail = err instanceof Error ? err.message : String(err);
   if (err instanceof ArchiveFetchError) return `and its archive could not be fetched: ${detail}`;
-  if (err instanceof ArchiveContentError) return `but its archive does not hold the pinned file: ${detail}`;
+  if (err instanceof ArchiveContentError) return `but its archive does not hold the pinned ${what}: ${detail}`;
   return `and staging it failed: ${detail}`;
 }
 
@@ -103,7 +106,7 @@ export function createArchiveReader(
   const maxExtractedBytes = options.maxExtractedBytes ?? MAX_EXTRACTED_BYTES;
   const retryDelaysMs = options.retryDelaysMs ?? RETRY_DELAYS_MS;
   const sourceMirror = options.sourceMirror ?? processSourceMirror;
-  type Held = { entries: Promise<BundleEntry[]>; resolved: boolean; timer?: NodeJS.Timeout };
+  type Held = { entries: Promise<ArchiveEntry[]>; resolved: boolean; timer?: NodeJS.Timeout };
   const cache = new Map<string, Held>();
   // The idle clock runs only once the archive is decoded, never during a fetch. Real time:
   // it frees the host's memory, not application time.
@@ -124,7 +127,7 @@ export function createArchiveReader(
         const mirror = sourceMirror();
         const bytes = await fetchArchive(url, mirror, fetchImpl, timeoutMs, maxBytes, retryDelaysMs);
         try {
-          return await readTarGz(bytes, { maxBytes: maxExtractedBytes });
+          return await readTarGzEntries(bytes, { maxBytes: maxExtractedBytes });
         } catch (err) {
           throw new ArchiveContentError(
             `the archive ${url} does not read as ${format}: ` +
@@ -300,7 +303,7 @@ export async function extractMember(
   member: string,
 ): Promise<{ content: Buffer; executable: boolean }> {
   const entries = await archives(url, source.archive);
-  const matches = entries.filter((entry) => memberName(entry.name) === memberName(member));
+  const matches = entries.filter(isBundleEntry).filter((entry) => memberName(entry.name) === memberName(member));
   if (matches.length > 1) {
     throw new ArchiveContentError(
       `member '${member}' occurs ${matches.length} times in the archive, so which file it names is ambiguous`,
@@ -313,6 +316,127 @@ export async function extractMember(
   }
   const content = typeof found.content === "string" ? Buffer.from(found.content) : Buffer.from(found.content);
   return { content, executable: found.executable === true };
+}
+
+/** The segments of an archive path, `.` and empty ones dropped. */
+const segmentsOf = (name: string): string[] =>
+  name.split("/").filter((segment) => segment !== "" && segment !== ".");
+
+/** The path a segment list names once its `..` are applied, climbing out dropped. */
+function resolvedSegments(segments: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const segment of segments) {
+    if (segment === "..") out.pop();
+    else out.push(segment);
+  }
+  return out;
+}
+
+const startsWithSegments = (segments: readonly string[], prefix: readonly string[]): boolean =>
+  prefix.length <= segments.length && prefix.every((segment, index) => segments[index] === segment);
+
+/**
+ * One directory out of the archive a source names: every file and link beneath
+ * `member` (`.` for the whole archive), by path relative to it, and the digest
+ * its pin holds. A hard link is the file it names. Nothing of it may leave the
+ * directory: a name or a link's target that does, a link leading to anything but
+ * a file of the directory, and an entry that is no file or link refuse it whole.
+ * Without `executeBits` no file of it is executable.
+ */
+export async function extractDirectory(
+  archives: ArchiveReader,
+  source: ModuleSource,
+  url: string,
+  member: string,
+  { executeBits }: { executeBits: boolean },
+): Promise<{ files: PayloadFile[]; sha256: string }> {
+  const refuse = (reason: string) => new ArchiveContentError(`member '${member}' ${reason}`);
+  const prefix = segmentsOf(member);
+  if (prefix.includes("..")) throw refuse("points outside the archive");
+  const entries = await archives(url, source.archive);
+
+  /** What each path beneath the member is, `..` refused. */
+  const inside: { name: string; entry: ArchiveEntry }[] = [];
+  let present = prefix.length === 0;
+  for (const entry of entries) {
+    const segments = segmentsOf(entry.name);
+    if (segments.includes("..")) {
+      if (startsWithSegments(segments, prefix) || startsWithSegments(resolvedSegments(segments), prefix)) {
+        throw refuse(`cannot be staged: the archive path '${entry.name}' leads through '..'`);
+      }
+      continue;
+    }
+    if (!startsWithSegments(segments, prefix)) continue;
+    const isDirectory = "other" in entry && entry.other === "directory";
+    if (segments.length === prefix.length) {
+      if (!isDirectory && prefix.length > 0) {
+        throw refuse(`is ${"link" in entry ? "a symbolic link" : "one file"} in the archive, not a directory`);
+      }
+      present = true;
+      continue;
+    }
+    present = true;
+    if (!isDirectory) inside.push({ name: segments.slice(prefix.length).join("/"), entry });
+  }
+  if (!present) throw refuse("is not in the archive");
+  if (inside.length === 0) throw refuse("holds no file in the archive");
+
+  const byName = new Map(inside.map(({ name, entry }) => [name, entry]));
+  const files: PayloadFile[] = [];
+  const problems: string[] = [];
+  for (const { name, entry } of inside) {
+    const target = "link" in entry ? entry.link : "";
+    if (/[\\\0]/.test(name) || /[\\\0]/.test(target)) {
+      problems.push(`  '${name}': holds a character no path of a module may`);
+      continue;
+    }
+    if ("other" in entry) {
+      problems.push(`  '${name}': is a ${entry.other}; only files and links can ship`);
+      continue;
+    }
+    if ("link" in entry) {
+      files.push({ name, link: entry.link });
+      continue;
+    }
+    const file = "hardLink" in entry ? hardLinkedFile(entry, prefix, byName) : entry;
+    if (!file) {
+      problems.push(
+        `  '${name}' → '${(entry as { hardLink: string }).hardLink}': is a hard link to nothing that is a file of the directory`,
+      );
+      continue;
+    }
+    const content = typeof file.content === "string" ? Buffer.from(file.content) : file.content;
+    files.push(executeBits && file.executable ? { name, content, executable: true } : { name, content });
+  }
+  const violations = findLayerViolations(files, undefined, DIRECTORY_SCOPE);
+  if (violations.length > 0) problems.push(describeLayerViolations(violations));
+  if (problems.length > 0) {
+    throw refuse(`cannot be staged, because an entry of it would not stay a file of the directory:\n${problems.join("\n")}`);
+  }
+  return { files, sha256: await computeDirectoryDigest(files, { executeBits }) };
+}
+
+type FileEntry = Extract<ArchiveEntry, { content: unknown }>;
+
+/** The file a hard link names, through any chain of them, within the directory. */
+function hardLinkedFile(
+  start: Extract<ArchiveEntry, { hardLink: string }>,
+  prefix: readonly string[],
+  byName: ReadonlyMap<string, ArchiveEntry>,
+): FileEntry | undefined {
+  const visited = new Set<string>();
+  let target = start.hardLink;
+  for (;;) {
+    const segments = segmentsOf(target);
+    if (segments.includes("..") || !startsWithSegments(segments, prefix)) return undefined;
+    const name = segments.slice(prefix.length).join("/");
+    const entry = byName.get(name);
+    if (!entry || visited.has(name)) return undefined;
+    if ("content" in entry) return entry;
+    if (!("hardLink" in entry)) return undefined;
+    visited.add(name);
+    target = entry.hardLink;
+  }
 }
 
 /**
@@ -388,6 +512,35 @@ async function stageFileEntry(
   });
 }
 
+/**
+ * Fetch one directory entry from its source's archive and put it in place whole,
+ * once its digest matches the pin. Throws as {@link stageFileEntry} does.
+ */
+async function stageDirectoryEntry(
+  dir: string,
+  source: ModuleSource,
+  entry: Extract<SourceEntry, { kind: "directory" }>,
+  archives: ArchiveReader,
+): Promise<void> {
+  if (!entry.pin) {
+    throw new Error("the entry is not pinned — run `telo release stage --pin` to write its sha256");
+  }
+  assertConfined(dir, entry.path);
+  const url = resolveSourceUrl(source, entry.upstream);
+  const { files, sha256 } = await extractDirectory(archives, source, url, entry.member, entry);
+  if (sha256 !== entry.pin.sha256) {
+    throw new ArchiveContentError(
+      `member '${entry.member}' hashes to sha256 ${sha256} as a directory, but the pin is ` +
+        `${entry.pin.sha256}${servedBy(archives.sourceMirror?.())}`,
+    );
+  }
+  await replaceDirectory(
+    path.join(dir, entry.path),
+    files,
+    async () => (await checkStagedEntry(dir, source, entry)).state === "match",
+  );
+}
+
 /** Create one link entry, unless it is already stored as declared. */
 function stageLinkEntry(dir: string, entry: Extract<SourceEntry, { kind: "link" }>): void {
   assertConfined(dir, entry.path);
@@ -414,11 +567,11 @@ export interface StagingOptions {
  * creating the links on the way.
  *
  * An unpinned entry is returned as it is, never staged: nothing could verify what
- * a fetch returned. No process locks the module directory: a file is fetched,
- * checked against its pin under a name of this process's own and renamed into
- * place, so a reader sees the old file or the staged one and never a partial
- * write, and two processes staging one file at once each write the same bytes.
- * Within a process one staging per file runs at a time, and the archive reader
+ * a fetch returned. No process locks the module directory: a file or a directory
+ * is fetched, checked against its pin, written whole under a name of this
+ * process's own and renamed into place, so a reader sees the old one or the
+ * staged one and never a partial write, and two processes staging one entry at
+ * once each write the same bytes. Within a process one staging per entry runs at a time, and the archive reader
  * fetches an archive once.
  */
 export async function ensureStagedEntry(
@@ -443,27 +596,28 @@ export async function ensureStagedEntry(
       throw new Error(`the link '${link.path}' of source '${source.name}' leads to no entry of that source`);
     }
   }
-  const file = current;
-  if (!file.pin) return { state: "unpinned" };
-  const url = resolveSourceUrl(source, file.upstream);
+  const staged = current;
+  if (!staged.pin) return { state: "unpinned" };
+  const url = resolveSourceUrl(source, staged.upstream);
   const archives = options.archives ?? createArchiveReader();
   const log = options.log ?? NOOP_LOGGER;
 
-  await singleFlight(path.resolve(dir, file.path), async () => {
-    if ((await checkStagedEntry(dir, source, file)).state === "match") return;
-    log.info(`staging '${file.path}' of the module at ${dir} from ${url}`, {
+  await singleFlight(path.resolve(dir, staged.path), async () => {
+    if ((await checkStagedEntry(dir, source, staged)).state === "match") return;
+    log.info(`staging '${staged.path}' of the module at ${dir} from ${url}`, {
       "telo.staging.module": dir,
-      "telo.staging.entry": file.path,
+      "telo.staging.entry": staged.path,
       "telo.staging.url": url,
     });
-    await stageFileEntry(dir, source, file, archives);
+    if (staged.kind === "directory") await stageDirectoryEntry(dir, source, staged, archives);
+    else await stageFileEntry(dir, source, staged, archives);
   });
   for (const link of links.reverse()) stageLinkEntry(dir, link);
   return { state: "match" };
 }
 
-/** Stagings of one file in flight in this process, by its absolute path: they
- *  share one staging rather than each writing the file. */
+/** Stagings of one entry in flight in this process, by its absolute path: they
+ *  share one staging rather than each writing it. */
 const stagingsInFlight = new Map<string, Promise<void>>();
 
 function singleFlight(key: string, work: () => Promise<void>): Promise<void> {

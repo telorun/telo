@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata:
+  name: EndsItsWholeTreeTest
+  version: 1.0.0
+  description: >-
+    Everything a program started ends with its owner: its child, and an orphan leading a
+    session of its own. When the scope holding it ends, none is left once the scope has
+    ended; when the process running its application is killed, they end by themselves.
+imports: { Process: ../, App: ../../app, Shell: ../../shell, HttpClient: ../../http-client, Timer: ../../timer, Assert: ../../assert }
+ports: { server: { env: PROCESS_TREE_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref stopped
+  - !ref owner
+  - !ref killed
+---
+kind: Shell.LocalHost
+metadata: { name: local }
+---
+kind: Shell.Command
+metadata: { name: shell }
+host: !ref local
+---
+kind: Telo.Sequence
+metadata: { name: scoped }
+with:
+  - kind: Process.Instance
+    metadata: { name: server }
+    program: !module-path ./__fixtures__/server.mjs
+    args: [!cel "string(ports.server)", tree]
+    ports: { http: !cel "ports.server" }
+targets:
+  - !ref server
+steps:
+  - name: tree
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.server }}/" }
+  - name: running
+    invoke: !ref shell
+    inputs:
+      args:
+        - !module-path ./__fixtures__/running.mjs
+        - !cel "string(steps.tree.result.body.pid)"
+        - !cel "string(steps.tree.result.body.started[0])"
+        - !cel "string(steps.tree.result.body.started[1])"
+outputs:
+  tree: !cel "steps.tree.result.body"
+  running: !cel "steps.running.result.stdout"
+---
+kind: Telo.Sequence
+metadata: { name: stopped }
+steps:
+  - name: run
+    invoke: !ref scoped
+  - name: left
+    invoke: !ref shell
+    inputs:
+      args:
+        - !module-path ./__fixtures__/running.mjs
+        - !cel "string(steps.run.result.tree.pid)"
+        - !cel "string(steps.run.result.tree.started[0])"
+        - !cel "string(steps.run.result.tree.started[1])"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { during: !cel "steps.run.result.running", after: !cel "steps.left.result.stdout" }
+      expected: { during: "3", after: "0" }
+---
+# In a process of its own, which is the program's parent and is what gets killed.
+kind: App.Instance
+metadata: { name: owner }
+source: ./__fixtures__/owner.yaml
+isolation: process
+ports: { server: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: killed }
+steps:
+  - name: tree
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.owner.status.ports.server }}/" }
+  - name: kill
+    invoke: !ref shell
+    inputs: { args: [kill, "-9", !cel "string(steps.tree.result.body.parent)"] }
+  - { name: left, value: { stdout: "3" } }
+  - name: untilNoneLeft
+    while: !cel "steps.left.result.stdout != '0'"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - name: left
+        invoke: !ref shell
+        inputs:
+          args:
+            - !module-path ./__fixtures__/running.mjs
+            - !cel "string(steps.tree.result.body.pid)"
+            - !cel "string(steps.tree.result.body.started[0])"
+            - !cel "string(steps.tree.result.body.started[1])"
+  - name: noneLeft
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.left.result.stdout", expected: "0" }

@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata: { name: CarriersApp }
+ports:
+  carried: { env: CARRIED_PORT, protocol: acme.example/sync+http, default: 8080 }
+  transport: { env: TRANSPORT_PORT, protocol: acme.example/sync+tcp, default: 8081 }
+  bare: { env: BARE_PORT, protocol: mqtt+http, default: 8082 }
+  twice: { env: TWICE_PORT, protocol: acme.example/a+http+x, default: 8083 }
+---
+kind: Self.Listener
+metadata: { name: listeners }
+endpoints:
+  - { port: !cel "ports.carried" }
+  - { port: !cel "ports.transport" }
+  - { port: !cel "ports.bare" }
+  - { port: !cel "ports.twice" }
+---
+kind: Telo.Definition
+metadata: { name: Listener }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-listener?local_path=./rust#listener"]
+schema:
+  type: object
+  properties:
+    endpoints:
+      type: array
+      items: { x-telo-type: Telo.ListenAddress, properties: { port: { x-telo-eval: compile } } }

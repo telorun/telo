@@ -6,7 +6,7 @@
 //! the Node half composes with),
 //! the engine contract (`engine.rs`), and
 //! every tag engine over `telorun-cel` — `!cel`, `!interpolate`, `!sql` and `!literal`, the
-//! `!ref`, `!include-*` and `!module-path` markers, and the closed table and registry that
+//! `!ref`, `!include-*`, `!module-path` and `!native-path` markers, and the closed table and registry that
 //! list them. Beneath them the two environments with their brands, value-type registration,
 //! the verdict codes, the hole grammar, compiling an expression with its module calls and
 //! written arguments, the call audit, what an expression reads and the walk over a manifest
@@ -63,6 +63,7 @@ pub use engines::include::{
 pub use engines::interpolate::{InterpolateEngine, INTERPOLATE_ENGINE};
 pub use engines::literal::{LiteralEngine, LITERAL_ENGINE};
 pub use engines::module_path::{ModulePathEngine, MODULE_PATH_ENGINE};
+pub use engines::native_path::{parse_native_path, NativePathEngine, NativePathTarget, NATIVE_PATH_ENGINE};
 pub use engines::path::{PathEngine, PATH_ENGINE};
 pub use engines::r#ref::{parse_ref_source, ParsedRef, RefEngine, RefIndex, RefVerdict, REF_MEMBER_INVALID};
 pub use engines::sql::{SqlEngine, SQL_ENGINE};

@@ -177,7 +177,7 @@ export function buildTypedCelEnvironment(
     | Record<string, unknown>
     | undefined;
   // A KIND document is the exception, and it is not a detail: the CEL inside
-  // a `Telo.Definition`'s `schema:` — an `examples:` entry, a `description`
+  // a `Telo.Definition`'s `schema:` — a `description`
   // showing `!cel "secrets.API_KEY"` — illustrates what a CONSUMER writes, in
   // the consumer's scope. Closing those over the declaring module's blocks
   // reported an error against a name the module never meant to declare, and

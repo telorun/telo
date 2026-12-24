@@ -224,6 +224,36 @@ describe("telo release stage", () => {
     expect(after.replace(/\r\n/g, "")).not.toContain("\n");
   });
 
+  it.skipIf(process.platform === "win32")("--pin writes sha256 alone for a native directory, and stages it whole", async () => {
+    const line = (name: string, bytes: Buffer, suffix = "") =>
+      `${name}\0${createHash("sha256").update(bytes).digest("base64url")}${suffix}`;
+    const sha256 = createHash("sha256")
+      .update([line("LICENSE", LICENSE), line("bin/tool", TOOL, "\0x"), line("lib/libx.so.1", LIB)].join("\n"))
+      .digest("hex");
+    const text = (pin: string) =>
+      [
+        "kind: Telo.Library",
+        "metadata: { name: Demo, version: 1.0.0 }",
+        "native:",
+        "  - { name: demo, format: tree, os: linux, arch: amd64, entry: directory, path: ./native/linux }",
+        "sources:",
+        "  demo:",
+        "    version: 1.0.0",
+        "    purl: pkg:generic/demo",
+        `    url: "${base}/demo-{version}-{upstream}.tgz"`,
+        "    archive: tar.gz",
+        "    notices: [./NOTICE]",
+        "    entries:",
+        `      ./native/linux: { upstream: linux-x64, member: package${pin} }`,
+        "",
+      ].join("\n");
+    const result = await stage(text(""), true);
+    expect(result.failures).toEqual([]);
+    expect(fs.readFileSync(target.manifestPath, "utf8")).toBe(text(`, sha256: ${sha256}`));
+    expect(result.outcomes.map((o) => o.action)).toEqual(["pinned", "staged"]);
+    expect(fs.readFileSync(at("native/linux/bin/tool"))).toEqual(TOOL);
+  });
+
   it("--pin leaves the manifest unchanged when the edit would not read back", async () => {
     const before = manifest({}).replace(
       "        member: package/lib/libx.so.1\n",

@@ -3,24 +3,19 @@ metadata:
   name: UndeclaredListenerTest
   version: 1.0.0
   description: |
-    A root port no listen endpoint reaches is marked `PORT_LISTENER_UNDECLARED` and
-    still boots on a concrete number; one a listen endpoint reaches — beside a plain
-    reader, through a library input, or through a scoped import — is not marked, so
-    it boots supplied 0. Under a choice the mark is the configuration's: refused
-    where the branch taken reads the port only through a plain field.
+    A root port supplied 0 that no listen endpoint reaches is given a free number
+    nothing holds, so a plain reader binds it itself; one a listen endpoint reaches —
+    beside a plain reader, through a library input, or through a scoped import — is
+    held as a socket the endpoint serves. Under a choice the configuration taken
+    decides which.
 imports: { Assert: ../modules/assert }
 targets:
   - !ref testUndeclaredListener
 ---
 kind: Assert.Manifest
-metadata: { name: plainPortMarked }
+metadata: { name: plainPortUnheld }
 source: ./__fixtures__/undeclared-listener/plain.yaml
-expect:
-  errors: []
-  warnings:
-    - code: PORT_LISTENER_UNDECLARED
-      message: "Telo.Application/PlainPort: ports.http (PORT) reaches no listen endpoint"
-  runs: true
+expect: { errors: [], runs: true }
 ---
 kind: Assert.Manifest
 metadata: { name: endpointBesideSender }
@@ -40,27 +35,40 @@ expect: { errors: [], runs: true }
 kind: Assert.Manifest
 metadata: { name: plainBranchTaken }
 source: ./__fixtures__/undeclared-listener/choice-plain-taken.yaml
-expect:
-  errors: []
-  warnings:
-    - code: PORT_LISTENER_UNDECLARED
-      message: "ports.api (PORT) reaches no listen endpoint"
-  runFails: "ports.api (PORT) is served from a socket a kernel holds (the port was supplied 0), but no listen endpoint reads it"
+expect: { errors: [], runs: true }
 ---
 kind: Assert.Manifest
 metadata: { name: endpointBranchTaken }
 source: ./__fixtures__/undeclared-listener/choice-endpoint-taken.yaml
+expect: { errors: [], runs: true }
+---
+# A parent forwarding its own held port to a child no endpoint serves ends the child
+# refused (its exit code 1); supplying 0 to the child itself gives it a free number.
+kind: Assert.Manifest
+metadata: { name: parentForwardsPort }
+source: ./__fixtures__/undeclared-listener/parent-forwards.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: childSuppliedZero }
+source: ./__fixtures__/undeclared-listener/parent-child-zero.yaml
+expect: { errors: [], runs: true }
+---
+# The one place a held socket is certain: the port a desktop host need names.
+kind: Assert.Manifest
+metadata: { name: desktopHostPortUnread }
+source: ./__fixtures__/needs/desktop-host/boot.yaml
 expect:
   errors: []
   warnings:
-    - { code: PORT_LISTENER_UNDECLARED, message: "(when variables.plain is true)" }
-  runs: true
+    - code: PORT_LISTENER_UNDECLARED
+      message: "ports.http (DESKTOP_HOST_TEST_PORT) reaches no listen endpoint"
 ---
 kind: Telo.Sequence
 metadata: { name: testUndeclaredListener }
 steps:
   - name: plainPort
-    invoke: !ref plainPortMarked
+    invoke: !ref plainPortUnheld
   - name: besideSender
     invoke: !ref endpointBesideSender
   - name: throughLibrary
@@ -71,3 +79,9 @@ steps:
     invoke: !ref plainBranchTaken
   - name: endpointBranch
     invoke: !ref endpointBranchTaken
+  - name: desktopHostPort
+    invoke: !ref desktopHostPortUnread
+  - name: parentForwards
+    invoke: !ref parentForwardsPort
+  - name: childZero
+    invoke: !ref childSuppliedZero

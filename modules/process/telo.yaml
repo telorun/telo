@@ -1,0 +1,157 @@
+kind: Telo.Library
+metadata:
+  name: Process
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Compute]
+  description: >-
+    Runs a program of the machine beside an application and keeps it running: a database
+    server, a queue, a search engine or any other daemon shipped as a binary. Waits until
+    its ports accept connections, restarts it with a growing delay when it exits, collects
+    its output as log lines, stops it gracefully and leaves none of its child processes
+    behind, even when the application itself is killed.
+requires: { telo: ">=0.129.0" }
+files: [guards/posix.sh, guards/windows.ps1]
+exports: { kinds: [Instance] }
+---
+kind: Telo.Definition
+metadata:
+  name: Instance
+  description: >-
+    Starts one local program when the application starts it, and counts as started once every
+    port listed accepts a connection. From then on the program is started again after each
+    exit. A program that is missing, or ends before it was ready, fails the start with its
+    exit code and its last line of error output.
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/process.mjs&local_path=./nodejs/src/index.ts#Instance]
+throws:
+  codes:
+    ERR_PROCESS_START_FAILED:
+      description: >-
+        The program could not be started, ended before it was first ready, or was not started
+        because something already serves one of its ports.
+      displayMessage: "The program {$program} could not be started."
+      data:
+        type: object
+        additionalProperties: false
+        required: [program]
+        properties:
+          program: { type: string, description: The program's path. }
+          port: { type: integer, description: The port something else already serves. }
+          exitCode: { type: [integer, "null"], description: "The status the program exited with, null when a signal ended it." }
+          signal: { type: [string, "null"], description: "The signal that ended the program, such as SIGKILL, null when it exited by itself." }
+          lastErrorLine: { type: string, description: The last line the program wrote to its standard error. }
+status:
+  type: object
+  additionalProperties: false
+  properties:
+    pid:
+      title: Process ID
+      description: The program's process while it runs, null between an exit and the next start.
+      type: [integer, "null"]
+    state:
+      title: State
+      description: "`starting` until every port accepts, `ready` from then on, `exited` between an exit and the next start."
+      type: string
+      enum: [starting, ready, exited]
+    restarts:
+      title: Restarts
+      description: How many times the program was started again since the application started it.
+      type: integer
+      minimum: 0
+schema:
+  type: object
+  additionalProperties: false
+  required: [program]
+  properties:
+    program:
+      title: Program
+      description: >-
+        The file to run: one the module ships for each platform (`!native-path`), a file of
+        the module (`!module-path`) or a path of the machine. It stays in the foreground; no
+        shell reads it or its arguments.
+      type: string
+      x-telo-type: { name: Telo.HostPath, entry: file }
+      x-telo-eval: compile
+    args:
+      title: Arguments
+      description: The program's arguments, each passed as it is.
+      type: array
+      items: { type: string }
+      x-telo-eval: compile
+    env:
+      title: Environment
+      description: >-
+        Variables laid over the application's own environment, which the program inherits; a
+        `null` value removes an inherited one. A sensitive value is redacted in the program's
+        logged output.
+      type: object
+      additionalProperties: { type: [string, "null"] }
+      x-telo-eval: compile
+    cwd:
+      title: Working directory
+      description: The directory the program starts in, the application's own when omitted.
+      type: string
+      x-telo-type: { name: Telo.HostPath, entry: directory }
+      x-telo-eval: compile
+    ports:
+      title: Ports
+      description: >-
+        The TCP ports the program serves, by a name of your choice. It is ready once each
+        accepts a connection on the loopback interface; with none, as soon as it runs.
+      type: object
+      additionalProperties: { type: integer, x-telo-type: Telo.TcpPort, minimum: 1, maximum: 65535 }
+      x-telo-eval: compile
+    restart:
+      title: Restart
+      description: How long to wait before a program that was ready is started again. It is, after every exit.
+      type: object
+      additionalProperties: false
+      x-telo-eval: compile
+      properties:
+        initialDelay:
+          title: Initial delay
+          description: The delay after the first exit, doubled for each exit in a row. 1s when omitted.
+          x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+        maxDelay:
+          title: Longest delay
+          description: >-
+            Where the delay stops growing, and how long the program must stay ready for it to
+            start over at the initial one. 30s when omitted.
+          x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    stop:
+      title: Stop
+      description: How the program is asked to stop.
+      type: object
+      additionalProperties: false
+      x-telo-eval: compile
+      properties:
+        signal:
+          title: Signal
+          description: The signal the program is sent. On Windows, a console break for each but `KILL`.
+          type: string
+          enum: [TERM, INT, QUIT, KILL]
+          default: TERM
+        grace:
+          title: Grace
+          description: How long it may take to exit before it is killed. 10s when omitted.
+          x-telo-type: { name: Telo.Duration, minimum: 0s }
+  examples:
+    - program: /usr/local/bin/redis-server
+      args: [--port, "6379"]
+      ports: { redis: 6379 }
+    - program: /usr/lib/postgresql/17/bin/postgres
+      env: { PGDATA: /var/lib/postgresql/data }
+      ports: { postgres: 5432 }
+      restart: { initialDelay: 1s, maxDelay: 1m }
+      stop: { signal: INT, grace: 30s }
+  x-telo-resource-rules:
+    - condition: !cel >-
+        !has(self.restart) ||
+        duration(has(self.restart.initialDelay) ? self.restart.initialDelay : '1s') <=
+        duration(has(self.restart.maxDelay) ? self.restart.maxDelay : '30s')
+      code: PROCESS_RESTART_DELAY_INVALID
+      message: >-
+        has a `restart.initialDelay` longer than its `restart.maxDelay` (30s when omitted), so the
+        delay could never grow to it.

@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata:
+  name: KubernetesStaticSurface
+  version: 1.0.0
+  description: |
+    What `telo check` says about the kubernetes kinds before anything runs: an application
+    driving an operator through Apply, Get and Delete, judging readiness in CEL over what they
+    answer, checks clean; an object missing its name, a result member the module does not
+    declare and a rule missing its verbs are each refused where they are written.
+imports: { Assert: ../../assert }
+targets:
+  - !ref operatorApplication
+  - !ref objectWithoutName
+  - !ref misspeltResult
+  - !ref ruleWithoutVerbs
+---
+kind: Assert.Manifest
+metadata: { name: operatorApplication }
+source: ./__fixtures__/operator/telo.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: objectWithoutName }
+source: ./__fixtures__/object-without-name/telo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/object/metadata is missing required property 'name'" }
+---
+kind: Assert.Manifest
+metadata: { name: misspeltResult }
+source: ./__fixtures__/misspelt-result/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'steps.cluster.result.deleted' is not defined" }
+---
+kind: Assert.Manifest
+metadata: { name: ruleWithoutVerbs }
+source: ./__fixtures__/rule-without-verbs/telo.yaml
+expect:
+  errors:
+    - { code: NEED_PARAMETERS_INVALID, message: "/rules/0 is missing required property 'verbs'" }

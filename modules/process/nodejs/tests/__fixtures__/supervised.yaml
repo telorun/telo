@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: Supervised, version: 0.0.0 }
+imports: { Process: ../../../ }
+variables:
+  node: { env: SUPERVISED_NODE, type: string, x-telo-type: Telo.HostPath }
+  script: { env: SUPERVISED_SCRIPT, type: string, x-telo-type: Telo.HostPath }
+  behaviour: { env: SUPERVISED_BEHAVIOUR, type: string }
+  ports: { env: SUPERVISED_PORTS, type: object, additionalProperties: { type: integer }, default: {} }
+secrets: { token: { env: SUPERVISED_TOKEN, type: string, default: tok-73d1aa } }
+targets:
+  - !ref program
+---
+kind: Process.Instance
+metadata: { name: program }
+program: !cel "variables.node"
+args: [!cel "string(variables.script)", !cel "variables.behaviour"]
+env: { TOKEN: !cel "secrets.token" }
+ports: !cel "variables.ports"
+restart: { initialDelay: 1s, maxDelay: 4s }
+stop: { signal: TERM, grace: 20s }
+---
+kind: Telo.Value
+metadata: { name: status }
+value: !cel "resources.program.status"

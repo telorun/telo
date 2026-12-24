@@ -54,6 +54,13 @@ export function resolvedPositions(manifest: ResourceManifest): string[] {
   ];
 }
 
+/** Why a tag outside {@link resolvedPositions} of a doc of `kind` is read by nothing. */
+export function neverReadReason(kind: string): string {
+  return kind === "Telo.Import"
+    ? "a Telo.Import reads only what it hands its library (its variables:, its secrets: and the fields of a need it supplies)"
+    : `a ${kind} doc is not instantiated`;
+}
+
 /**
  * An `!include-text` / `!include-bytes` / `!module-path` in a doc that is never
  * instantiated, outside the positions it resolves, is never read.
@@ -98,10 +105,7 @@ export function validateIncludePlacement(manifests: ResourceManifest[]): Analysi
         source: SOURCE,
         message:
           `${printedKindOf(manifest)}${name ? `/${name}` : ""}: \`!${engineName} ${source}\` at '${path}' is ` +
-          (manifest.kind === "Telo.Import"
-            ? `never read — a Telo.Import reads only what it hands its library (its ` +
-              `variables:, its secrets: and the fields of a need it supplies), and `
-            : `never read — a ${manifest.kind} doc is not instantiated, and `) +
+          `never read — ${neverReadReason(manifest.kind)}, and ` +
           (embed
             ? `a file embed is resolved when the resource holding it is created. Move it onto ` +
               `the resource that needs the file, or read the file at runtime with a file-reading kind.`

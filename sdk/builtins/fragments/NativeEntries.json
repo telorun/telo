@@ -19,6 +19,12 @@
       },
       "path": {
         "type": "string"
+      },
+      "entry": {
+        "enum": [
+          "directory"
+        ],
+        "description": "What `path` names. `directory` is a whole directory, shipped with everything in it and pinned as one; left out, `path` names one file."
       }
     },
     "additionalProperties": false

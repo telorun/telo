@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: Broker }
+ports:
+  provisioner: { env: PROVISIONER_PORT, default: 8099, protocol: telo.run/provisioner+http }

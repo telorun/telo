@@ -116,10 +116,10 @@ export type CompletionCtx =
       replaceRange: ReplaceRange;
     }
   | {
-      /** Cursor sits in the value of a tag naming a location inside the module
-       *  (`!module-path ./pu|`). */
+      /** Cursor sits in the value of a tag naming what ships with the module: a
+       *  location in it (`!module-path ./pu|`) or a `native:` entry. */
       type: "module-file";
-      names: "file" | "file-or-directory";
+      names: "file" | "file-or-directory" | "native-entry";
       /** The field the value fills, so a host path's `entry` can narrow the listing. */
       kind?: string;
       yamlPath: string[];

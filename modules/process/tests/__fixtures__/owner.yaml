@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: Owner, version: 0.0.0 }
+imports: { Process: ../../ }
+ports: { server: { env: OWNER_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref server
+---
+kind: Process.Instance
+metadata: { name: server }
+program: !module-path ./server.mjs
+args: [!cel "string(ports.server)", tree]
+ports: { http: !cel "ports.server" }

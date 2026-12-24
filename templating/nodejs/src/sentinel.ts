@@ -64,6 +64,10 @@ export const INCLUDE_BYTES_ENGINE = "include-bytes";
  *  module, by its location rather than its contents. */
 export const MODULE_PATH_ENGINE = "module-path";
 
+/** Engine name of the tag naming what a `native:` entry ships for the running
+ *  platform. */
+export const NATIVE_PATH_ENGINE = "native-path";
+
 /**
  * The dotted chain a value names, or undefined.
  *
@@ -125,8 +129,18 @@ export function isModulePathSentinel(
   return isTaggedSentinel(v) && v.engine === MODULE_PATH_ENGINE;
 }
 
-/** Every tag that names a module file, for a check that holds for all of them
- *  (a tag on a document nothing instantiates is read by nothing). */
+/** True when `v` is an unresolved `!native-path` sentinel, resolved at resource
+ *  creation beside `!module-path`. */
+export function isNativePathSentinel(
+  v: unknown,
+): v is TaggedSentinel & { engine: typeof NATIVE_PATH_ENGINE } {
+  return isTaggedSentinel(v) && v.engine === NATIVE_PATH_ENGINE;
+}
+
+/** Every tag that names a module file by its path in the module, for a check that
+ *  holds for all of them (a tag on a document nothing instantiates is read by
+ *  nothing). `!native-path` names a `native:` entry instead, and is judged whole
+ *  against that block. */
 export const MODULE_FILE_ENGINE_NAMES: ReadonlySet<string> = new Set([
   INCLUDE_TEXT_ENGINE,
   INCLUDE_BYTES_ENGINE,

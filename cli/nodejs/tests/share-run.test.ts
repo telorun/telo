@@ -135,6 +135,18 @@ describe("telo run --share before boot", () => {
     expect(text()).toContain("ERR_SHARE_APP_UNSUPPORTED: CliTool declares no tcp port");
   });
 
+  it("refuses a root whose only tcp port is a provisioner's", async () => {
+    const taken = await takeShare({ manifest: path.join(FIXTURES, "provisioner-only"), name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    expect(taken).toBe("refused");
+    expect(text()).toContain("ERR_SHARE_APP_UNSUPPORTED: Broker declares no tcp port that can be shared");
+  });
+
+  it("refuses a public address need naming a provisioner's port", async () => {
+    const taken = await takeShare({ manifest: path.join(FIXTURES, "provisioner-address"), name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    expect(taken).toBe("refused");
+    expect(text()).toContain("ERR_SHARE_APP_UNSUPPORTED: Broker declares the address need site on port provisioner");
+  });
+
   it.each(HOST_VALUES)("refuses a run with %s set", async (name) => {
     process.env[name] = "https://{label}.dev.acme.test";
     const taken = await takeShare({ manifest: APP, name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
@@ -328,7 +340,7 @@ describe("telo run --share", () => {
 
 describe("the share session", () => {
   const kernelOf = (
-    ports: Array<{ name: string; port: number; transport?: "tcp" | "udp"; exposure?: "network" | "local" }>,
+    ports: Array<{ name: string; port: number; protocol?: string; transport?: "tcp" | "udp"; exposure?: "network" | "local" }>,
   ) => ({
     getResolvedPorts: () =>
       ports.map((port) => ({ protocol: "http", transport: "tcp" as const, exposure: "network" as const, ...port })),
@@ -340,6 +352,14 @@ describe("the share session", () => {
     session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "admin", port: 9090, exposure: "local" }]));
     expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: [] }]]);
     expect(text()).toContain("  admin  9090  not shared: local");
+  });
+
+  it("tunnels no provisioner port and names it in the table", () => {
+    const tunnel = fakeTunnel();
+    const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
+    session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "provisioner", port: 8099, protocol: "telo.run/provisioner+http" }]));
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: [] }]]);
+    expect(text()).toContain("  provisioner  8099  not shared: provisioner protocol");
   });
 
   it("announces the ports on every load and prints only what a reload added", () => {

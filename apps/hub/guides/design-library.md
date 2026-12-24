@@ -477,8 +477,8 @@ importer.
   Inside, `!ref connection` and `resources.connection.<field>` work as for a
   local resource. The importer supplies `resources: { connection: !ref db }`
   at its import; the library never tears it down or exports it. Use this
-  whenever two libraries share one instance: two libraries that each import
-  a third get two of everything in it.
+  whenever two libraries share one instance: each importing a third gets
+  its own copy of it.
   Mark an entry `optional: true` when the library can offer a default of its
   own: `resources.<input>` is then nullable, the default is a declaration-position
   `!if` on `resources.<input> == null`, and `!ref <input>` is legal only in a branch
@@ -488,20 +488,21 @@ importer.
 - **`needs`** — what the library depends on but cannot create (a database's
   address and credentials, a signing key), each entry naming a **need type**:
   `needs: { databaseAccess: { kind: Fx.DatabaseAccess, version?, features?, optional?, parameters? } }` — a stated `version` / `features` must reach a reference slot that `observes` it (`NEED_CONSTRAINT_UNVERIFIED`).
-  Prefer a need over `variables` / `secrets` for such a dependency: it is
-  typed, an importer that does not use it writes nothing, and a sensitive
+  Prefer a need over `variables` / `secrets` here: it is typed, an importer that does not use it writes nothing, and a sensitive
   field is redacted wherever it reaches. Inside, read it by field —
-  `resources.databaseAccess.url` — or hand it whole to a kind's reference slot
-  that takes its need type (`!ref databaseAccess`). The
+  `resources.databaseAccess.url` — or hand it whole to a slot taking its need
+  type (`!ref databaseAccess`). The
   importer supplies it whole (`needs: { databaseAccess: !ref <its own need or
   fulfilment> }`) or field by field (`needs: { databaseAccess: { url: … } }`);
-  one nobody supplies bubbles up to the application, which reads it from the environment at load (`TELO_NEED_<PATH>__<FIELD>`, or the name an application need's `env:` binds); a required one with none set is
+  one nobody supplies bubbles up to the application, read from the environment at load (`TELO_NEED_<PATH>__<FIELD>`, or the name an application need's `env:` binds); a required one with none set is
   `ERR_NEED_UNMET`. A need type is a `Telo.NeedType` document (`fields`,
   `required`, `parameters`) exported through `exports.kinds`, named for what
-  its fulfilment hands over — `<Thing>Access` for the address and credentials
-  of something outside the application. A library that serves HTTP and needs
-  to know an address it is reached at (to build absolute links, or to route by
-  host with a mount's `hostnames`) declares `Telo.PublicUrl` /
+  it hands over — `<Thing>Access` for the address and credentials
+  of something outside the application. A host supplies a need type
+  of your own from an application serving the provisioner protocol, which its
+  admin registers as an offering. A library that serves HTTP and needs to know
+  its own address (for absolute links, or to route by host with a mount's
+  `hostnames`) declares `Telo.PublicUrl` /
   `Telo.PublicHostPattern` with no parameters; the application declares its
   own, naming a port, and forwards it whole — anything else is
   `NEED_ROOT_SUPPLY_REQUIRED`. A library that keeps files across restarts
@@ -511,11 +512,10 @@ importer.
   namespace.
 - **`lifecycle`** — `isolated` (the default) gives every import declaration
   its own instantiation: right for a library whose instances are the
-  importer's (a client, a formatter, a test fixture). `shared` gives the whole
-  application one instantiation that every import, at any depth, resolves to:
+  importer's (a client, a formatter). `shared` gives the application
+  one instantiation every import, at any depth, resolves to:
   right for a library that **owns** something several others need. Every
-  import of a shared library must then agree on its configuration and its
-  needs (`SHARED_LIBRARY_CONFLICT`).
+  import of a shared library must then agree on configuration and needs (`SHARED_LIBRARY_CONFLICT`).
 
 ## A library's own texts — by key
 

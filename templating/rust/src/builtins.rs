@@ -16,19 +16,21 @@ use crate::engines::include::{INCLUDE_BYTES, INCLUDE_TEXT};
 use crate::engines::interpolate::InterpolateEngine;
 use crate::engines::literal::LiteralEngine;
 use crate::engines::module_path::ModulePathEngine;
+use crate::engines::native_path::NativePathEngine;
 use crate::engines::path::PathEngine;
 use crate::engines::r#ref::RefEngine;
 use crate::engines::sql::SqlEngine;
 use crate::registry::TemplatingEngineRegistry;
 
 /// Every built-in engine, in Node's order.
-pub static BUILTIN_ENGINES: [&'static dyn TemplatingEngine; 9] = [
+pub static BUILTIN_ENGINES: [&'static dyn TemplatingEngine; 10] = [
     &CelEngine,
     &INCLUDE_BYTES,
     &INCLUDE_TEXT,
     &InterpolateEngine,
     &LiteralEngine,
     &ModulePathEngine,
+    &NativePathEngine,
     &PathEngine,
     &RefEngine,
     &SqlEngine,

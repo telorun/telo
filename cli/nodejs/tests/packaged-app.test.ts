@@ -199,6 +199,45 @@ describe("the payload a packaging produces", () => {
     expect(payloadDigest(second.payload)).toBe(payloadDigest(first.payload));
   });
 
+  it.skipIf(process.platform === "win32")("carries its platform's native directory whole, its links as links", async () => {
+    const app = path.join(dir, "tools");
+    const file = (rel: string, content: string): void => {
+      mkdirSync(path.dirname(path.join(app, rel)), { recursive: true });
+      writeFileSync(path.join(app, rel), content);
+    };
+    file(
+      "telo.yaml",
+      [
+        "kind: Telo.Application",
+        "metadata: { name: Tools, version: 1.0.0 }",
+        "native:",
+        "  - { name: runtime, format: tree, os: linux, arch: amd64, entry: directory, path: ./native/linux }",
+        "  - { name: runtime, format: tree, os: darwin, arch: arm64, entry: directory, path: ./native/darwin }",
+        'assets: ["native/**"]',
+        "",
+      ].join("\n"),
+    );
+    file("native/linux/bin/tool", "tool");
+    await fs.chmod(path.join(app, "native/linux/bin/tool"), 0o755);
+    file("native/linux/lib/libx.so.1", "elf");
+    file("native/linux/.env", "kept");
+    await fs.symlink("libx.so.1", path.join(app, "native/linux/lib/libx.so"));
+    file("native/darwin/bin/tool", "macho");
+
+    const built = await buildAppPayload({
+      manifestPath: app,
+      platform: { os: "linux", arch: "amd64", libc: "gnu", abi: "node-137" },
+      report: () => {},
+    });
+    const carried = (await readTarGz(built.payload)).filter((entry) => entry.name.startsWith("app/native/"));
+    expect(carried).toEqual([
+      { name: "app/native/linux/.env", content: Buffer.from("kept") },
+      { name: "app/native/linux/bin/tool", content: Buffer.from("tool"), executable: true },
+      { name: "app/native/linux/lib/libx.so", link: "libx.so.1" },
+      { name: "app/native/linux/lib/libx.so.1", content: Buffer.from("elf") },
+    ]);
+  });
+
   it("carries a local library's browser entry built, and leaves its source behind", async () => {
     const app = path.join(dir, "shop");
     const file = (rel: string, content: string): void => {

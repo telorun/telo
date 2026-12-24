@@ -498,6 +498,7 @@ describe("moduleArtifactFor", () => {
       moduleArtifactFor({
         pinnedRef: REF,
         layers: [],
+        nativeDirectories: [],
         moduleDir: dir,
         transports,
       }),
@@ -509,7 +510,7 @@ describe("moduleArtifactFor", () => {
     const js = await layer("controller", "1", files, { format: "js" });
     const { transports } = fakeTransports({});
     expect(
-      moduleArtifactFor({ pinnedRef: REF, layers: [js], moduleDir: null, transports }),
+      moduleArtifactFor({ pinnedRef: REF, layers: [js], nativeDirectories: [], moduleDir: null, transports }),
     ).toBeUndefined();
   });
 
@@ -520,6 +521,7 @@ describe("moduleArtifactFor", () => {
     const artifact = moduleArtifactFor({
       pinnedRef: REF,
       layers: [js],
+      nativeDirectories: [],
       moduleDir: dir,
       transports,
     });

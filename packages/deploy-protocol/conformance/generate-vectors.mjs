@@ -9,7 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const write = (name, value) => writeFileSync(join(here, name), JSON.stringify(value, null, 2) + "\n");
 
 const id = (prefix, letter) => `${prefix}_${letter.repeat(22)}`;
-const ids = { project: id("prj", "1"), production: id("stg", "1"), staging: id("stg", "2"), app: id("app", "1"), environment: id("env", "1"), stagingEnvironment: id("env", "2"), deployment: id("dpl", "1"), previous: id("dpl", "2"), source: id("dpl", "3"), volume: id("vol", "1"), domain: id("dom", "1"), baseDomain: id("bdm", "1"), target: id("tgt", "1"), token: id("tok", "1"), trust: id("tru", "1"), subscription: id("sub", "1"), audit: id("aud", "1") };
+const ids = { project: id("prj", "1"), production: id("stg", "1"), staging: id("stg", "2"), app: id("app", "1"), environment: id("env", "1"), stagingEnvironment: id("env", "2"), deployment: id("dpl", "1"), previous: id("dpl", "2"), source: id("dpl", "3"), volume: id("vol", "1"), needOffering: id("nof", "1"), provisioner: id("env", "3"), claim: "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2", detachedClaim: "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7", domain: id("dom", "1"), baseDomain: id("bdm", "1"), target: id("tgt", "1"), token: id("tok", "1"), trust: id("tru", "1"), subscription: id("sub", "1"), audit: id("aud", "1") };
 const at = "2026-12-01T10:00:00.000Z";
 const later = "2026-12-01T10:01:00.000Z";
 const digest = `sha256:${"a".repeat(64)}`;
@@ -26,7 +26,7 @@ const stage = (over = {}) => ({ id: ids.production, projectId: ids.project, name
 const staging = stage({ id: ids.staging, name: "Staging", slug: "staging", position: 1, isDefault: true, protected: false });
 const app = { id: ids.app, projectId: ids.project, name: "Shop", slug: "shop", source: { type: "workspace", path: "apps/shop", name: "Shop" }, deletedAt: null, restorableUntil: null, ...born };
 const deleted = { deletedAt: later, restorableUntil: "2026-12-31T10:01:00.000Z" };
-const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, suspendedReason: null, health: "healthy", healthCheckedAt: later, scaleToZero: false, scaledToZero: false, scaleStatus: "applied", scaleErrorCode: null, scaleErrorMessage: null, scaleErrorDetail: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
+const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, needOfferings: [], label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, suspendedReason: null, health: "healthy", healthCheckedAt: later, scaleToZero: false, scaledToZero: false, scaleStatus: "applied", scaleErrorCode: null, scaleErrorMessage: null, scaleErrorDetail: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
 const archive = { type: "archive", digest };
 const source = { type: "source", digest: `sha256:${"5".repeat(64)}` };
 const oci = { type: "oci", ref: "registry.example.com/acme/shop", version: "1.4.0", digest, integrity: `sha256-${"b".repeat(64)}` };
@@ -39,12 +39,16 @@ const summary = { id: ids.deployment, trigger: "deploy", status: "healthy", vers
 const option = { placement, limits, defaults: { replicas: 1, cpuMillicores: 1000, memoryMiB: 512 }, storage, allowedNamespaces: [], isDefault: true };
 const defaultPlacement = { placement, limits, storage, usable: true, setAt: at, setBy: principal };
 const variable = { name: "REGION", secret: false, value: "eu", updatedAt: at, updatedBy: principal };
-const need = { need: "databaseAccess", fields: ["url"], updatedAt: at, updatedBy: principal };
+const need = { need: "databaseAccess", fields: ["url"], offering: null, updatedAt: at, updatedBy: principal };
 const publicAddress = { need: "site", type: "Telo.PublicUrl", port: "http", primary: true, customDomains: true, value: environment.url, wanted: { value: "https://shop.example.com", error: null }, domains: [{ domain: "shop.example.com", use: "address", routing: "routed", tls: "ready", error: null }], routing: "routed", tls: "ready", error: null, dnsRecord: null, observedAt: later };
 const challenge = { type: "TXT", name: "_telo.shop.example.com", value: "telo-verify=9k2" };
 const domain = { id: ids.domain, environmentId: ids.environment, domain: "shop.example.com", verified: false, verifiedAt: null, challenge, assignment: { need: "site", use: "address" }, lastCheck: { at: later, code: "record_missing" }, recordMissingSince: null, detachedAt: null, expiresAt: "2026-12-08T10:00:00.000Z", createdAt: at };
 const volume = { id: ids.volume, environmentId: ids.environment, appId: ids.app, need: "data", access: "single-writer", sizeGib: 1, capacityGib: 1, offering, directory: "/var/lib/telo-agent/volumes/shop/data", state: "ready", detachedAt: null, detachedFrom: null, deletesAt: null, environmentDeletedAt: null, createdAt: at, updatedAt: at };
 const detached = { ...volume, need: null, detachedAt: later, detachedFrom: "data", deletesAt: "2026-12-31T10:01:00.000Z" };
+const postgres = { module: "oci://ghcr.io/telorun/postgres", name: "DatabaseAccess" };
+const needOffering = { id: ids.needOffering, name: "postgres", environmentId: ids.provisioner, targetId: ids.target, allowedProjectIds: [ids.project], type: postgres, version: "17.2.0", features: [], external: false, available: true, message: null };
+const claim = { id: ids.claim, environmentId: ids.environment, appId: ids.app, need: "db", detachedAt: null, detachedFrom: null, offering: "postgres", state: "ready", message: null, deletesAt: null };
+const detachedClaim = { ...claim, id: ids.detachedClaim, need: null, detachedAt: later, detachedFrom: "reports", deletesAt: "2027-01-13T09:12:00.000Z" };
 const driver = { name: "docker", label: "Docker", connection: "agent", settingsSchema: { type: "object" }, credentialsSchema: null, requirements: ["Docker Engine 1.45 or newer on Linux."], setup: null };
 const target = { id: ids.target, name: "eu-1", driver: "docker", isolated: true, settings: { memoryBudgetMiB: 8192 }, facts: { engine: "28.3" }, credentialsSetAt: null, grants: ["prepare"], update: "automatic", agent: { state: "connected", version: "0.3.0", generation: 1, supported: true, enrolledAt: at, lastSeenAt: later, enrollmentExpiresAt: null }, status: "ready", checkedAt: later, checks: [{ code: "agent_connected", status: "pass", message: "The agent is connected." }], capabilities: { logs: { status: "available", code: null, message: "Output is read." }, sessions: { status: "available", code: null, message: "wildcard *.apps.example.com" }, shares: { status: "available", code: null, message: "wildcard *.apps.example.com" }, desktopHost: { status: "unavailable", code: "desktop_host_unavailable", message: "Only This computer runs desktop apps." } }, platform: { os: "linux", arch: "amd64", libc: null }, allowedProjectIds: null, allowedNamespaces: null, baseDomains: ["apps.example.com"], defaultBaseDomain: "apps.example.com", routingAddresses: ["203.0.113.7"], storageOfferings: [offering], capacity: { cpuMillicores: 4000, memoryMiB: 8192 }, ...born, deletedAt: null, drain: null, forwarding: 0, sessions: { max: 4, running: 1 } };
 const baseDomain = { id: ids.baseDomain, domain: "eu.example.com", verified: true, verifiedAt: at, challenge: null, lastCheck: null, targetIds: [ids.target], createdAt: at };
@@ -94,6 +98,10 @@ v("deploy-dirty", "createDeployment", { parameters: E, headers: key, body: { ver
 v("deploy-copied-between-control-planes", "createDeployment", { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0" }, provenance, origin: { address: "https://telo.other.example.com", deploymentId: ids.source, stage: "staging" } } }, 202, deployment({ origin: { address: "https://telo.other.example.com", deploymentId: ids.source, stage: "staging" } }));
 v("get-deployment", "getDeployment", { parameters: D }, 200, healthy);
 v("get-deployment-failed", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "preparation_failed", message: "The version could not be prepared.", detail: "telo check found 1 error.", diagnostics: [{ severity: "error", code: "UNDEFINED_KIND", message: "No kind Http.Serverr.", file: "app/telo.yaml", line: 12, column: 3 }] } }));
+v("get-deployment-claims", "getDeployment", { parameters: D }, 200, deployment({ trigger: "claims", status: "healthy", sourceDeploymentId: ids.previous, spec, startedAt: at, finishedAt: later }));
+v("get-deployment-need-claim-unavailable", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "need_claim_unavailable", message: "A service this app needs could not be supplied.", detail: "db: offering postgres carries no feature pgvector", diagnostics: [] } }));
+v("get-deployment-claim-need-renamed", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "claim_need_renamed", message: "The app no longer declares a need whose claim holds data, and declares a new one of the same type.", detail: "db is gone and store is new. Keep the name db to keep its data, or start empty with `telo deploy needs set shop store --offering postgres -s production`", diagnostics: [] } }));
+v("get-deployment-provisioner-port-not-routed", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "routing_unavailable", message: "The app declares a public address, and it cannot be routed where this environment runs.", detail: "The port provisioner has the protocol telo.run/provisioner+http, which no host routes.", diagnostics: [] } }));
 v("get-deployment-unknown-status", "getDeployment", { parameters: D }, 200, deployment({ status: "warming", startedAt: at }));
 
 v("create-project", "createProject", { headers: key, body: { name: "Acme" } }, 201, { ...project, defaultStageId: ids.production }, { headers: etag });
@@ -151,6 +159,7 @@ v("get-environment-required", "getEnvironment", { parameters: E }, 200, { ...env
 v("get-environment-required-lifted", "getEnvironment", { parameters: E }, 200, environment, { headers: etag });
 v("get-environment-version-not-wakeable", "getEnvironment", { parameters: E }, 200, { ...environment, limits: { ...limits, scaleToZero: "required" }, scaleToZero: true, scaleStatus: "failing", scaleErrorCode: "version_not_wakeable", scaleErrorMessage: "Nothing can start this app on demand: it declares no TCP port open to the network.", scaleErrorDetail: null }, { headers: etag });
 v("get-environment-without-scale-to-zero", "getEnvironment", { parameters: E }, 200, { ...environment, limits: { ...limits, scaleToZero: "unavailable" } }, { headers: etag });
+v("get-environment-need-offerings", "getEnvironment", { parameters: E }, 200, { ...environment, needOfferings: [{ name: "postgres", type: postgres, version: "17.2.0", features: ["pgvector"] }] }, { headers: etag });
 v("cancel-deployment", "cancelDeployment", { parameters: D }, 200, deployment({ status: "canceled", finishedAt: later }));
 const event = (seq, status, more = {}) => `id: ${seq}\ndata: ${JSON.stringify({ seq, at, status, message: `The deployment is ${status}.`, code: null, detail: null, ...more })}\n\n`;
 v("stream-deployment-events", "streamDeploymentEvents", { parameters: D, headers: { "Last-Event-ID": "1" } }, 200, undefined, { headers: { "Content-Type": "text/event-stream" }, text: event(2, "applying") + ": keepalive\n\n" + event(3, "failed", { message: "The app's instances keep exiting (exit code 1).", code: "rollout_failed", detail: "exit code 1" }) });
@@ -169,6 +178,9 @@ v("unset-variable-erased", "writeVariables", { parameters: E, body: { unset: ["S
 v("list-needs", "listNeeds", { parameters: E }, 200, page(need));
 v("get-need", "getNeed", { parameters: { ...E, need: "Orders.databaseAccess" } }, 200, { ...need, need: "Orders.databaseAccess" });
 v("set-need", "setNeed", { parameters: { ...E, need: "databaseAccess" }, body: { values: { url: "postgres://db.example.com/shop" } } }, 200, need);
+v("set-need-offering", "setNeed", { parameters: { ...E, need: "db" }, body: { offering: "postgres" } }, 200, { need: "db", fields: [], offering: "postgres", updatedAt: at, updatedBy: principal });
+v("get-need-from-offering", "getNeed", { parameters: { ...E, need: "db" } }, 200, { need: "db", fields: [], offering: "postgres", updatedAt: at, updatedBy: principal });
+v("list-needs-with-offering", "listNeeds", { parameters: E }, 200, { items: [need, { need: "db", fields: [], offering: "postgres", updatedAt: at, updatedBy: principal }], nextCursor: null });
 v("unset-need", "unsetNeed", { parameters: { ...E, need: "databaseAccess" } }, 204);
 v("list-addresses", "listAddresses", { parameters: E }, 200, page(publicAddress));
 v("list-addresses-unreachable", "listAddresses", { parameters: E }, 200, page({ ...publicAddress, domains: [{ domain: "shop.example.com", use: "address", routing: "routed", tls: "failed", error: { code: "public_url_unreachable", message: "The address is routed, and it has no valid certificate.", detail: null } }], tls: "failed", error: { code: "public_url_unreachable", message: "The address is routed, and it has no valid certificate.", detail: "acme: the CA refused the order: no TXT record found at _acme-challenge.shop.example.com (dns)" } }));
@@ -187,6 +199,11 @@ v("list-volumes", "listVolumes", { parameters: E }, 200, { items: [volume, detac
 v("set-volume", "setVolume", { parameters: { ...E, need: "data" }, body: { sizeGib: 10, offering: "directory" } }, 200, { ...volume, sizeGib: 10, state: "resizing" });
 v("delete-volume", "deleteVolume", { parameters: { ...E, volume: ids.volume } }, 202, { ...detached, state: "deleting" });
 v("move-volume", "moveVolume", { parameters: { ...E, volume: ids.volume }, body: { need: "files" } }, 200, { ...volume, need: "files" });
+v("list-need-claims", "listNeedClaims", { parameters: E }, 200, { items: [claim, detachedClaim], nextCursor: null });
+v("list-need-claims-failing", "listNeedClaims", { parameters: E }, 200, page({ ...claim, state: "failing", message: "The provisioner refused the need: the field url is not one it supplies." }));
+v("list-need-claims-deleting", "listNeedClaims", { parameters: E }, 200, page({ ...detachedClaim, state: "deleting", message: "The server is shutting down." }));
+v("delete-need-claim", "deleteNeedClaim", { parameters: { ...E, claim: ids.detachedClaim } }, 202, { ...detachedClaim, state: "deleting" });
+v("list-project-need-claims", "listProjectNeedClaims", { parameters: P }, 200, { items: [claim, detachedClaim], nextCursor: null });
 v("list-project-volumes", "listProjectVolumes", { parameters: P, query: { app: ids.app } }, 200, page({ ...volume, environmentDeletedAt: later }));
 
 v("head-archive", "headArchive", { parameters: { ...P, digest } }, 200);
@@ -216,6 +233,14 @@ v("drain-target-chosen", "drainTarget", { parameters: T, body: {} }, 200, { ...t
 v("undrain-target", "undrainTarget", { parameters: T }, 200, target);
 v("list-target-environments", "listTargetEnvironments", { parameters: T }, 200, page({ environment, project, app, stage: stage(), move: { status: "moving", deployment: { ...summary, trigger: "drain", status: "preparing", finishedAt: null }, error: null } }));
 v("list-forwards", "listForwards", { parameters: T }, 200, page({ environmentId: environment.id, project, app, stage: stage(), address: "https://shop.apps.example.com", record: "*.apps.example.com", resolvesHere: true, checkedAt: later, error: null }));
+v("list-need-offerings", "listNeedOfferings", {}, 200, page(needOffering));
+v("create-need-offering", "createNeedOffering", { body: { name: "postgres", environmentId: ids.provisioner, allowedProjectIds: [ids.project] } }, 201, { ...needOffering, type: null, version: null, features: null, external: null, available: false });
+v("create-need-offering-open-to-all", "createNeedOffering", { body: { name: "postgres", environmentId: ids.provisioner } }, 201, { ...needOffering, allowedProjectIds: null, type: null, version: null, features: null, external: null, available: false });
+v("get-need-offering", "getNeedOffering", { parameters: { offering: ids.needOffering } }, 200, needOffering);
+v("get-need-offering-unavailable", "getNeedOffering", { parameters: { offering: ids.needOffering } }, 200, { ...needOffering, available: false, message: "offering postgres supplies oci://ghcr.io/telorun/postgres DatabaseAccess; its environment now answers oci://ghcr.io/acme/queue QueueAccess" });
+v("update-need-offering-closed", "updateNeedOffering", { parameters: { offering: ids.needOffering }, body: { allowedProjectIds: [] } }, 200, { ...needOffering, allowedProjectIds: [] });
+v("update-need-offering-open-to-all", "updateNeedOffering", { parameters: { offering: ids.needOffering }, body: { allowedProjectIds: null } }, 200, { ...needOffering, allowedProjectIds: null });
+v("delete-need-offering", "deleteNeedOffering", { parameters: { offering: ids.needOffering } }, 204);
 v("list-base-domains", "listBaseDomains", {}, 200, page(baseDomain));
 v("create-base-domain", "createBaseDomain", { headers: key, body: { domain: "eu.example.com" } }, 201, { ...baseDomain, verified: false, verifiedAt: null, challenge: { ...challenge, name: "_telo.eu.example.com" }, targetIds: [] });
 v("get-base-domain", "getBaseDomain", { parameters: { baseDomain: ids.baseDomain } }, 200, baseDomain);
@@ -253,6 +278,16 @@ r("validation_failed", "scale", 400, { parameters: E, body: {} }, {}, [{ pointer
 r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: false } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement scales every environment to zero" }]);
 r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: true } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement cannot scale an environment to zero" }]);
 r("version_not_wakeable", "scale", 409, { parameters: E, body: { scaleToZero: true } });
+r("validation_failed", "createNeedOffering", 422, { body: { name: "analytics", environmentId: ids.environment } }, {}, [{ pointer: "/body/environmentId", code: "validation_failed", message: "shop's version 1.0.0 in production declares no telo.run/provisioner+http port" }]);
+r("validation_failed", "setNeed", 422, { parameters: { ...E, need: "db" }, body: { values: { url: "postgres://db.example.com/shop" }, offering: "postgres" } }, {}, [{ pointer: "/body", code: "validation_failed", message: "names values and an offering; give one of them" }]);
+r("validation_failed", "setNeed", 422, { parameters: { ...E, need: "db" }, body: { offering: "postgress" } }, {}, [{ pointer: "/body/offering", code: "validation_failed", message: "No offering postgress is open to this project; open are postgres, reporting." }]);
+r("slug_taken", "createNeedOffering", 409, { body: { name: "postgres", environmentId: ids.provisioner } });
+r("need_offering_exists", "createNeedOffering", 409, { body: { name: "postgres-two", environmentId: ids.provisioner } }, { detail: "The environment holds the need offering postgres.", needOfferingIds: [ids.needOffering] });
+r("need_offering_exists", "deleteEnvironment", 409, { parameters: { environment: ids.provisioner } }, { detail: "The environment holds the need offering postgres.", needOfferingIds: [ids.needOffering] });
+r("need_offering_exists", "deleteApp", 409, { parameters: A, query: { purge: "true" } }, { detail: "An environment of the app holds the need offering postgres.", needOfferingIds: [ids.needOffering] });
+r("need_offering_exists", "drainTarget", 409, { parameters: T, body: { toTargetId: id("tgt", "2") } }, { detail: "The target holds the environment of the need offering postgres.", needOfferingIds: [ids.needOffering] });
+r("need_claim_exists", "deleteNeedOffering", 409, { parameters: { offering: ids.needOffering } }, { detail: `The offering holds need claims. ${ids.claim}, ${ids.detachedClaim} is being deleted: the server is shutting down`, needClaimIds: [ids.claim, ids.detachedClaim] });
+r("need_claim_attached", "deleteNeedClaim", 409, { parameters: { ...E, claim: ids.claim } }, { detail: "The claim is attached to the need db." });
 r("environment_suspended", "redeploy", 409, { parameters: E, headers: key, body: {} });
 r("environment_exists", "createEnvironment", 409, { parameters: A, body: { stageId: ids.production } }, { environmentIds: [ids.environment] });
 r("target_hosts_control_plane", "deleteTarget", 409, { parameters: T });
@@ -319,6 +354,11 @@ b("ref-in-two-lines", "CreateTrust", { type: "github", name: "ci", repository: "
 b("expiry-on-no-day", "CreateToken", { name: "ci", role: "deployer", expiresAt: "2027-02-30T00:00:00Z" }, "/expiresAt");
 b("expiry-without-a-zone", "CreateToken", { name: "ci", role: "deployer", expiresAt: "2027-02-28T00:00:00" }, "/expiresAt");
 b("project-named-twice", "CreateToken", { name: "ci", role: "deployer", projects: [ids.project, ids.project] }, "/projects");
+b("offering-name-in-capitals", "SetNeedValues", { offering: "Postgres" }, "/offering");
+b("offering-name-too-long", "CreateNeedOffering", { name: "a".repeat(25), environmentId: ids.provisioner }, "/name");
+b("offering-without-an-environment", "CreateNeedOffering", { name: "postgres" }, "/environmentId");
+b("offering-project-named-twice", "UpdateNeedOffering", { allowedProjectIds: [ids.project, ids.project] }, "/allowedProjectIds");
+b("offering-update-without-projects", "UpdateNeedOffering", {}, "/allowedProjectIds");
 b("empty-scale", "Scale", {}, "");
 b("instances-in-parts", "Scale", { replicas: 1.5 }, "/replicas");
 write("refusals.json", { refusals, requests: bad });

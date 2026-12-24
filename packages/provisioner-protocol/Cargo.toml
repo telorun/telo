@@ -1,0 +1,15 @@
+[package]
+name = "telorun-provisioner-protocol"
+version = "0.1.0"
+license = "MIT"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The Telo provisioner protocol for Rust: the shapes of its three calls, the claim id, and pure readers that classify a whole answer into the outcome a host acts on, with the backoff and size bounds, held to the conformance vectors."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

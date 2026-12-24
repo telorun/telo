@@ -110,7 +110,7 @@ export class TenRequestHost {
 
   addEnvironment(app: App, stage: Stage): Mutable<Environment> {
     const environment: Mutable<Environment> = {
-      id: this.newId("environment"), projectId: app.projectId, appId: app.id, stageId: stage.id, protected: stage.protected, placement: stage.placement, limits: LIMITS, storage: STORAGE,
+      id: this.newId("environment"), projectId: app.projectId, appId: app.id, stageId: stage.id, protected: stage.protected, placement: stage.placement, limits: LIMITS, storage: STORAGE, needOfferings: [],
       label: null, url: null, replicas: 1, readyReplicas: null, cpuMillicores: 1000, memoryMiB: 512, timeouts: null, suspended: false, suspendedReason: null, health: "unknown", healthCheckedAt: null,
       scaleToZero: false, scaledToZero: false, scaleStatus: "applied", scaleErrorCode: null, scaleErrorMessage: null, scaleErrorDetail: null, currentDeploymentId: null, latestDeploymentId: null, configurationChanged: null, deletedAt: null, restorableUntil: null, ...this.born(),
     };

@@ -90,7 +90,7 @@ import {
   parseFieldPath,
   type ResourceManifest,
 } from "@telorun/sdk";
-import { isRefSentinel, MODULE_PATH_ENGINE } from "@telorun/templating";
+import { isModulePathSentinel, isNativePathSentinel, isRefSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { KindResolver } from "./module-alias-scope.js";
 import type { DeclaredReach } from "./declared-reach.js";
@@ -395,13 +395,12 @@ function entryShapeOf(
     : undefined;
 }
 
-/** A `!module-path` names a file by the path its author wrote, which is fixed in
- *  the manifest; only its absolute location waits for creation. Two declarations
+/** A `!module-path` or `!native-path` names a file by what its author wrote, which is
+ *  fixed in the manifest; only its absolute location waits for creation. Two declarations
  *  naming one path name one file, so it compares as written. Without this, every
  *  declaration that locates a file — a model, a static root — made any rule
  *  binding it skip. */
-const isModulePath = (value: unknown): boolean =>
-  !!value && typeof value === "object" && (value as { engine?: unknown }).engine === MODULE_PATH_ENGINE;
+const isLocatedFile = (value: unknown): boolean => isModulePathSentinel(value) || isNativePathSentinel(value);
 
 export type EntryResult =
   | { readonly ok: true; readonly value: unknown }
@@ -472,7 +471,7 @@ function resolveReference(
   }
   return {
     ok: true,
-    value: markDeclarationIdentity(markBoundDeclaration(declaration, isModulePath), manifestDeclarationKey(declaration)),
+    value: markDeclarationIdentity(markBoundDeclaration(declaration, isLocatedFile), manifestDeclarationKey(declaration)),
   };
 }
 
@@ -779,7 +778,7 @@ export class PeerBinder {
           refuses: (site, declaration) => this.resolver(declaration, () => site).refuses(site, declaration),
           bind: (value, identity) =>
             declarationIdentityOf(value) === undefined
-              ? markDeclarationIdentity(markBoundDeclaration(value, isModulePath), identity)
+              ? markDeclarationIdentity(markBoundDeclaration(value, isLocatedFile), identity)
               : value,
         })
       : { ok: false, failure: { reason: "unknown-shape", at: "" } };

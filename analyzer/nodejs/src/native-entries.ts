@@ -21,6 +21,9 @@ import { appendConcreteKey } from "@telorun/sdk";
  * platform-neutral bundle ships once. Publish places each entry's file in the
  * `native` layer of its selector (spec §1.2).
  *
+ * `entry: directory` makes `path` a whole directory instead: everything beneath it
+ * ships with it, and its `sources:` entry is pinned as one.
+ *
  * `format` plus the platform axes build the same `ArtifactSelector` a
  * controller candidate does, through the one selector normalizer. The declared
  * `path` is the in-layer path — never flattened — because every layer of a
@@ -38,7 +41,7 @@ import {
 } from "./artifact-selector.js";
 
 /** Every key an entry may carry. */
-const KNOWN_KEYS = new Set<string>(["name", "format", "path", ...PLATFORM_AXES]);
+const KNOWN_KEYS = new Set<string>(["name", "format", "path", "entry", ...PLATFORM_AXES]);
 
 /** Axes an entry must state: a native file is built for one platform. */
 const REQUIRED_AXES = ["os", "arch"] as const;
@@ -55,6 +58,8 @@ export interface NativeEntry {
   readonly selector: ArtifactSelector;
   /** Module-root-relative POSIX path, normalized. */
   readonly path: string;
+  /** `entry: directory`: `path` is a directory shipped whole, not one file. */
+  readonly directory: boolean;
   /** Position in the `native:` list. */
   readonly index: number;
   /** Human-facing label for diagnostics: `native[0] ('better-sqlite3')`. */
@@ -86,6 +91,15 @@ export interface NativeEntries {
   readonly problems: NativeEntryProblem[];
 }
 
+/** A directory a `native:` entry ships whole. */
+export interface NativeDirectory {
+  /** Module-root-relative POSIX path, normalized. */
+  readonly path: string;
+  /** Whether its digest tells an executable file apart: not for `os: windows`,
+   *  whose files carry no execute bit. */
+  readonly executeBits: boolean;
+}
+
 export type PathVerdict = { path: string } | { kind: "invalid" | "escape"; detail: string };
 
 /** Normalize a module-relative path, deciding confinement from the written
@@ -101,7 +115,7 @@ export function normalizeNativePath(raw: string): PathVerdict {
   if (GLOB_CHARS.test(raw)) {
     return {
       kind: "invalid",
-      detail: `path '${raw}' looks like a pattern. A native entry names exactly one file.`,
+      detail: `path '${raw}' looks like a pattern. A native entry names exactly one file or directory.`,
     };
   }
   const out: string[] = [];
@@ -120,9 +134,66 @@ export function normalizeNativePath(raw: string): PathVerdict {
     out.pop();
   }
   if (out.length === 0) {
-    return { kind: "invalid", detail: `path '${raw}' resolves to the module root, not to a file.` };
+    return { kind: "invalid", detail: `path '${raw}' resolves to the module root, not to a file or directory in it.` };
   }
   return { path: out.join("/") };
+}
+
+/**
+ * Every directory the `native:` block names, by path. Tolerant: an entry with an
+ * unrelated problem still says what its path is, so one defect does not read a
+ * directory's `sources:` entry as a file's.
+ */
+export function nativeDirectoriesOf(ownerJson: unknown): NativeDirectory[] {
+  const declared = (ownerJson as { native?: unknown } | null)?.native;
+  const out = new Map<string, NativeDirectory>();
+  for (const raw of Array.isArray(declared) ? declared : []) {
+    const entry = raw as { entry?: unknown; path?: unknown; os?: unknown } | null;
+    if (entry?.entry !== "directory" || typeof entry.path !== "string") continue;
+    const verdict = normalizeNativePath(entry.path.trim());
+    if (!("path" in verdict) || out.has(verdict.path)) continue;
+    const windows = typeof entry.os === "string" && entry.os.trim().toLowerCase() === "windows";
+    out.set(verdict.path, { path: verdict.path, executeBits: !windows });
+  }
+  return [...out.values()];
+}
+
+/** What the entries of one `native:` name are: at least one file, at least one directory. */
+export interface DeclaredNativeName {
+  readonly files: boolean;
+  readonly directories: boolean;
+}
+
+/**
+ * The names the `native:` block declares, in the order written. Tolerant, as
+ * {@link nativeDirectoriesOf} is: an entry with another problem still declares its
+ * name, so one defect is not reported again at everything that reads it.
+ */
+export function declaredNativeNames(ownerJson: unknown): ReadonlyMap<string, DeclaredNativeName> {
+  const declared = (ownerJson as { native?: unknown } | null)?.native;
+  const out = new Map<string, DeclaredNativeName>();
+  for (const raw of Array.isArray(declared) ? declared : []) {
+    const entry = raw as { name?: unknown; entry?: unknown } | null;
+    if (typeof entry?.name !== "string") continue;
+    const directory = entry.entry === "directory";
+    const known = out.get(entry.name);
+    out.set(entry.name, { files: !directory || known?.files === true, directories: directory || known?.directories === true });
+  }
+  return out;
+}
+
+/** The directory a readable entry ships whole, or `undefined` for a file entry. */
+export function nativeDirectoryOf(entry: NativeEntry): NativeDirectory | undefined {
+  return entry.directory ? { path: entry.path, executeBits: entry.selector.os !== "windows" } : undefined;
+}
+
+/** The native directory `path` lies in, itself excluded. */
+export function nativeDirectoryHolding<D extends { readonly path: string }>(
+  directories: Iterable<D>,
+  path: string,
+): D | undefined {
+  for (const directory of directories) if (path.startsWith(`${directory.path}/`)) return directory;
+  return undefined;
 }
 
 /**
@@ -168,6 +239,10 @@ export function readNativeEntries(ownerJson: unknown): NativeEntries {
     const missing = requiredKeys.filter((key) => typeof entry[key] !== "string");
     if (missing.length > 0) {
       shape(`${missing.map((k) => `'${k}'`).join(", ")} must be strings.`);
+      return;
+    }
+    if ("entry" in entry && entry.entry !== "directory") {
+      shape("'entry' must be 'directory'. Leave it out for a native file.");
       return;
     }
     // A blank string satisfies the schema's `type: string`, so it is reported here.
@@ -221,7 +296,23 @@ export function readNativeEntries(ownerJson: unknown): NativeEntries {
       return;
     }
 
-    entries.push({ name, selector, path: verdict.path, index, origin });
+    const directory = entry.entry === "directory";
+    const other = entries.find((e) => e.path === verdict.path && e.directory !== directory);
+    if (other) {
+      problems.push({
+        kind: "invalid",
+        index,
+        origin,
+        path: `${at}.path`,
+        message:
+          `${origin}: path '${verdict.path}' is ${directory ? "a directory" : "one file"} here and ` +
+          `${directory ? "one file" : "a directory"} in ${other.origin}. A path is one of the two — ` +
+          `give each entry its own path.`,
+      });
+      return;
+    }
+
+    entries.push({ name, selector, path: verdict.path, directory, index, origin });
   });
 
   return { entries, problems };

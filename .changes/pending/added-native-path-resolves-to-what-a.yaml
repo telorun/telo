@@ -1,0 +1,18 @@
+units:
+  kernel: Added
+body: >-
+  `!native-path` resolves to what a `native:` entry ships for the running platform,
+  whole directories included, and a program can bind a port supplied `0` itself.
+
+
+  - `!native-path <name>[/<path>]` answers an absolute path on both kernels; nothing
+  there is `ERR_NATIVE_FILE_UNAVAILABLE`.
+
+  - `ctx.resolveNativeFile` answers a `native:` directory whole, staged again when it no
+  longer matches its pin.
+
+  - A `ports:` entry supplied `0` that no listen endpoint reads gets a free number the
+  kernel does not hold.
+
+  - `ERR_PORT_LISTENER_UNDECLARED` remains only for a socket the host or a parent
+  application holds.

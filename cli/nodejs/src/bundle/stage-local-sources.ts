@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 /** What staging the `sources:` of a graph's local modules did. */
 export interface StagedSources {
-  /** Files and links now at their pin. */
+  /** Files, directories and links now at their pin. */
   readonly staged: number;
   /** Entries with no pin, which nothing can verify, so none was staged. */
   readonly unpinned: readonly string[];
@@ -45,7 +45,7 @@ export async function stageLocalSources(graph: LoadedGraph, platform?: PlatformT
     const elsewhere = platform ? filesOfOtherPlatforms(module.owner.text, platform) : undefined;
     for (const declared of sources) {
       const ordered = [
-        ...declared.entries.filter((entry) => entry.kind === "file"),
+        ...declared.entries.filter((entry) => entry.kind !== "link"),
         ...declared.entries.filter((entry) => entry.kind === "link"),
       ];
       for (const entry of ordered) {
@@ -55,7 +55,7 @@ export async function stageLocalSources(graph: LoadedGraph, platform?: PlatformT
           if (state.state === "unpinned") unpinned.push(`${dir}: '${entry.path}' of source '${declared.name}'`);
           else staged += 1;
         } catch (err) {
-          failures.push(`${dir}: '${entry.path}' of source '${declared.name}' ${describeStagingFailure(err)}`);
+          failures.push(`${dir}: '${entry.path}' of source '${declared.name}' ${describeStagingFailure(err, entry.kind === "directory" ? "directory" : "file")}`);
         }
       }
     }

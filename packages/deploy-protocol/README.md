@@ -98,7 +98,7 @@ A control plane that lists `{ "type": "oauth", "issuer": <its address>, "clientI
 
 ## 4. Features
 
-A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`; one that advertises `scale.toZero` also advertises `scale`. `scale.toZero` advertises the request member `/body/scaleToZero` of `scale` only: every host serves `Environment.scaleToZero`, `Environment.scaledToZero` and `Limits.scaleToZero`, and one that does no scale to zero answers `false`, `false` and `unavailable`. A host may force scale to zero (`required`) without listing the feature.
+A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`; one that advertises `scale.toZero` also advertises `scale`. `scale.toZero` advertises the request member `/body/scaleToZero` of `scale` only: every host serves `Environment.scaleToZero`, `Environment.scaledToZero` and `Limits.scaleToZero`, and one that does no scale to zero answers `false`, `false` and `unavailable`. A host may force scale to zero (`required`) without listing the feature. `needOfferings` advertises the request member `/body/offering` of `setNeed` as well as its own requests (§13.1): every host serves `Environment.needOfferings` and `NeedValues.offering`, and one that has no offerings answers `[]` and `null`.
 
 <!-- begin features -->
 
@@ -129,6 +129,8 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `purge` | destroying at once (`purge=true`) | `/query/purge` of `deleteApp`, `deleteEnvironment` |
 | `volumes` | volumes of durable directories | `listVolumes`, `setVolume`, `deleteVolume`, `listProjectVolumes` |
 | `volumes.move` | moving a volume to another need | `moveVolume` |
+| `needOfferings` | need offerings: a host registering the environment of a provisioner, and a need naming the offering that supplies it | `listNeedOfferings`, `createNeedOffering`, `getNeedOffering`, `updateNeedOffering`, `deleteNeedOffering`, `/body/offering` of `setNeed` |
+| `needClaims` | need claims: reading and deleting what offerings supply | `listNeedClaims`, `deleteNeedClaim`, `listProjectNeedClaims` |
 | `addresses` | public addresses | `listAddresses`, `setAddress` |
 | `domains` | custom domains | `listDomains`, `createDomain`, `getDomain`, `deleteDomain`, `verifyDomain`, `connectDomain` |
 | `baseDomains` | base domains | `listBaseDomains`, `createBaseDomain`, `getBaseDomain`, `deleteBaseDomain`, `verifyBaseDomain` |
@@ -150,7 +152,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 - **Requests are closed**: an unknown member, or an unknown query parameter, is 400 `validation_failed`. A request whose definition is `Empty` may have no body.
 - **Responses are open**: a client ignores members it does not know and tolerates values it does not know in every member whose schema lists known values, and variants it does not know of a union. **Absent is null, and every member is always present**, except in `Problem`, `Authorization`, `LogLine` and `Diagnostic`.
 - **Instants** are RFC 3339 in UTC. **Digests** are `sha256:<64 hex>`.
-- **Ids** match `^[a-z]{3,4}_[A-Za-z0-9]{8,64}$` and are opaque: nothing is read out of one, and a client never builds one. A control plane you host makes them of a prefix (`prj` `stg` `app` `env` `dpl` `vol` `dom` `bdm` `tgt` `agt` `tok` `tru` `sub`) and 22 base62 characters of 128 random bits.
+- **Ids** match `^[a-z]{3,4}_[A-Za-z0-9]{8,64}$` and are opaque: nothing is read out of one, and a client never builds one. A control plane you host makes them of a prefix (`prj` `stg` `app` `env` `dpl` `vol` `dom` `bdm` `tgt` `agt` `tok` `tru` `sub` `nof`) and 22 base62 characters of 128 random bits; a need claim's id is the exception (§13.1).
 - **Path parameters** are percent-encoded as one segment; a need's path (`Orders.databaseAccess`) and a digest are such segments. The project scopes what is addressed by name; everything else stands alone by its id.
 - **Collections** that can grow take `cursor` and `limit` (1 to 100; 50 when left out) and answer `{ items, nextCursor }`. A cursor is opaque and of that list and its filters alone; another is 400 `validation_failed`. The list is over when `nextCursor` is null, not when a page is short.
 - **Order of refusals.** A host answers the first that applies: 401; 404 `feature_unsupported`; 400 `validation_failed` for the shape of the query and the body; 404 `not_found`; 403; 428 and 412; `idempotency_key_required` and `idempotency_key_reused`; then what the request means (409, 422). An unknown or malformed id is `not_found`.
@@ -194,6 +196,9 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `base_domain_in_use` | 409 | The base domain is another's, overlaps one, or still has addresses or a target. | none | no |
 | `domain_not_assignable` | 422 | A domain cannot be that need's. `errors` gives each one's reason: `domain_not_found`, `domain_unverified`, `domain_type_mismatch`, `custom_domains_not_declared`, `assigned_to_other_need`. | none | no |
 | `volume_attached` | 409 | The volume is attached to a need, or the need named has one. | `need`: the need | no |
+| `need_offering_exists` | 409 | The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on. | `needOfferingIds`: the offerings | no |
+| `need_claim_exists` | 409 | The offering holds need claims, detached ones included; the `detail` gives each one still being deleted with its message. | `needClaimIds`: the claims | no |
+| `need_claim_attached` | 409 | The claim is attached to a need. | none | no |
 | `archive_missing` | 409 | The project does not hold the archive, or the source archive, a version names: upload it and send the request again. | `digest`: the archive | no |
 | `archive_digest_mismatch` | 422 | The bytes are not the archive named, or no archive at all. | `actualDigest`: what they are, null when no archive | no |
 | `archive_too_large` | 413 | The archive exceeds a bound: 100 MiB compressed, 512 MiB unpacked, 20 000 entries. | none | no |
@@ -214,7 +219,7 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 
 <!-- end problems -->
 
-**An outcome code (§8.4) may also be a refusal**, with the same meaning, when the host knows it before anything starts: 409, and 503 with `Retry-After` for `target_unreachable`. `storage_single_writer` and `version_not_wakeable` on `scale` and `volume_need_renamed` on a deployment are such.
+**An outcome code (§8.4) may also be a refusal**, with the same meaning, when the host knows it before anything starts: 409, and 503 with `Retry-After` for `target_unreachable`. `storage_single_writer` and `version_not_wakeable` on `scale` and `volume_need_renamed` and `claim_need_renamed` on a deployment are such.
 
 ## 7. Concurrency and idempotency
 
@@ -239,8 +244,9 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | resume, when nothing is left to start | the current | now | `resume` | the current |
 | resume of an environment its target reports `finished` (§9) | the current | as recorded there | `resume` | the current |
 | a drain moving it to another target | the current | as recorded there | `drain` | the current |
+| a changed value set of a need claim (§13.1) | the current | as recorded there | `claims` | the current |
 
-Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes, the instance count and the scale-to-zero setting are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. A deployment into an environment that is scaled to zero starts its instances, whatever its trigger, and they idle out after it is healthy (§9). Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
+Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes, need claims, the instance count and the scale-to-zero setting are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. A deployment into an environment that is scaled to zero starts its instances, whatever its trigger, and they idle out after it is healthy (§9). Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
 
 **Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), `{ type: "source", digest }`, a source archive the project holds (else `archive_missing`; one held as the other kind is `version_unavailable`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
 
@@ -299,6 +305,8 @@ An archive whose `telo-archive.json` names an application other than the app's `
 | `storage_unavailable` | placement | A volume cannot be had, or not as the need asks. | The storage of this environment's volumes is not available. |
 | `storage_single_writer` | app | A `single-writer` directory and more than one instance. | A durable directory of the app may be used by one instance at a time, and the environment is set to run more. |
 | `volume_need_renamed` | app | The version drops a durable directory need whose volume is used, and adds one without. | The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one. |
+| `need_claim_unavailable` | app | A need's offering, or the claim it holds, cannot be had as the need asks: gone, unavailable, out of reach, lacking the version or a feature, refusing the need, not made in time, or closed to the project. | A service this app needs could not be supplied. |
+| `claim_need_renamed` | app | The version drops a need whose claim holds data, and declares another of the same type with no values, no offering named and no claim. | The app no longer declares a need whose claim holds data, and declares a new one of the same type. |
 | `version_not_wakeable` | app | The version is not wakeable (§9), and its environment scales to zero, so no connection could start it. | Nothing can start this app on demand: it declares no TCP port open to the network. |
 | `capacity_exceeded` | app | There is no room for it: memory, instances, apps, storage or a limit of the placement. | There is no room for this where the environment runs. |
 | `rollout_failed` | app | An instance exited before it was healthy. The sentence says so when the application finished by itself, and gives the exit code otherwise. | The app's instances keep exiting (exit code 1). |
@@ -337,7 +345,7 @@ An archive whose `telo-archive.json` names an application other than the app's `
   - `health` keeps its last observed value while scaled to zero, and `healthCheckedAt` that check's time.
 - **Suspended**, an environment runs nothing, keeps everything and takes no deployment (`environment_suspended`). Its queued deployment is canceled; a running one finishes first. `suspendedReason` says why: `requested` (`suspend`), `restored` (a restore) or `finished`, and is null exactly when `suspended` is false.
 - **Finished.** An app that opens windows on a desktop target and ends by itself with status 0 — its user closed it — is reported `finished` by that target. The host then suspends the environment with reason `finished` and raises its desired state to agree with what runs; it does not raise `environment_suspended` for it and tells the agent nothing to undo. It stays closed through a restart of the host and any unrelated change. Deploy, promote, rollback, redeploy and restart are accepted into it and clear the suspension, so the new version opens; `resume`, where the target still reports it `finished`, makes a deployment of the current version (§8.1, trigger `resume`) together with clearing the suspension, since the same deployment would not open the app again; `suspend` on it sets the reason to `requested`, after which deployments are refused again.
-- **Deleting** an environment or an app stops it and releases its addresses and domains at once. Data, values and history are restorable for 30 days (`deletedAt`, `restorableUntil`), then destroyed; `purge=true` destroys them now and leaves `restorableUntil` null. Deleted ones are listed with `deleted=true`. One made again is new: it inherits no data, secret or address, and while it exists the deleted one cannot be restored (`environment_exists`). A restored environment is suspended.
+- **Deleting** an environment or an app stops it and releases its addresses and domains at once. Data, values and history are restorable for 30 days (`deletedAt`, `restorableUntil`), then destroyed; `purge=true` destroys them now, its need claims and what they hold (§13.1) included, and leaves `restorableUntil` null. An environment that holds a need offering is not deleted, purged or not (`need_offering_exists`). Deleted ones are listed with `deleted=true`. One made again is new: it inherits no data, secret or address, and while it exists the deleted one cannot be restored (`environment_exists`). A restored environment is suspended.
 - **Kept versions.** Never collected: what serves, what an unfinished deployment needs, and each environment's previous healthy version. Any other may be, and naming it is then `version_unavailable`.
 - Each environment has a label of its own, fixed for its life and never given to another; its addresses are made of it.
 - **Its base domain** is the one its default addresses were first given under, its target's default then, and it keeps it wherever it runs while a target has that domain: changing a target's `defaultBaseDomain` gives it to environments that have none, and moves no address.
@@ -393,13 +401,45 @@ An archive is stored per project under the digest of its content listing, which 
 
 `eraseRecorded` destroys the recorded values of those names in every deployment of the environment, the current one's included, and is meant for one that leaked. A rollback or restart that needs one is `recorded_value_erased`, its `redeployDeploymentId` the deployment a redeploy of which works.
 
-**Needs.** The values of a need the host does not supply, by its path. `setNeed` replaces the whole set; values are never returned. Address needs, durable directories and generated keys and passwords are the host's (422 `validation_failed` at `/path/need`, or the outcome `inputs_invalid`). A variable never supplies a need. A need may be set before a version declaring it is deployed. `setNeed` and `unsetNeed` change the values' `revision` too, as do `setAddress` and `setVolume`.
+**Needs.** The values of a need the host does not supply, by its path. `setNeed` replaces the whole set; values are never returned. Address needs, durable directories and generated keys and passwords are the host's (422 `validation_failed` at `/path/need`, or the outcome `inputs_invalid`). A variable never supplies a need. A need may be set before a version declaring it is deployed. A need may instead name the **offering** that supplies it (`offering`, never beside `values`; §13.1). `setNeed` and `unsetNeed` change the values' `revision` too, as do `setAddress` and `setVolume`.
 
 **Addresses.** Each `Telo.PublicUrl` and `Telo.PublicHostPattern` need of what the environment runs, and what it is given. `value` is what runs; `wanted` is what its assignments make it, the same once they are carried. `error` says why an address is not routed or does not answer; null while it does, or while nothing is known to be wrong. It is `{ code, message, detail }` as a deployment's error is (§8.4), and `wanted.error` is the failed rollout's own. `setAddress` replaces what the need had: `domain` becomes its value (an exact domain for a URL, a `*.` one for a pattern) or null for its default, and `extraDomains` are routed besides, where the need declares `customDomains`. A changed value is rolled out; extra domains change in place. A domain that cannot be the need's is `domain_not_assignable`, one entry of `errors` for each, whose `code` is the reason. Besides the environment's custom domains a need may be given a name under a base domain of the target, where the host allows it; one that is another's is `address_in_use`.
 
 **Domains.** `createDomain` adds one, with the `challenge` that proves it is yours and, in `assign`, what it is for once it is (`need`, the main address when left out; `use`). The host checks it itself until it is verified, and then assigns it and rolls out, whether or not a client is there; `verifyDomain` checks now. `connectDomain` lists every record to create, and `connect` a page of the DNS provider that sets them, where there is one. `createDomain` checks the domain before it answers — its proof and whether it is a zone's apex, asked at once, within one lookup's patience — so a domain whose record is published already is answered verified and assigned, and a lookup that fails refuses nothing (`lastCheck.code` `dns_unavailable`). `connectDomain` and an address's `dnsRecord` then answer one record set: where the environment has a base domain and the domain is no zone's apex, a `CNAME` to its own host (`<label>.<base domain>`), which follows the environment wherever it runs; at an apex, which can hold no `CNAME`, or where there is no base domain, `A` / `AAAA` to where it runs now, which moving it asks you to change — the note at an apex saying that an alias to `<label>.<base domain>` (ALIAS, ANAME or CNAME flattening, where the DNS provider offers one) follows it instead. Until a check tells whether the domain is an apex, `connectDomain` lists both, each with a `note` saying which applies, and `dnsRecord` is the `CNAME` with that note. A domain is one environment's (`address_in_use`). A name that may not be a domain at all is `validation_failed`.
 
 **Volumes.** One per durable directory need. `setVolume` chooses its size and offering before or after the version needing it is deployed; a size only grows, and an offering never changes (422 `validation_failed`). A need a version no longer declares leaves its volume detached, deleted with its data at `deletesAt`, and a version declaring it again takes it back. A renamed need is `volume_need_renamed` until `moveVolume` gives the volume to the new one or `setVolume` gives that one its own. An attached volume cannot be deleted (`volume_attached`), except one no machine holds since the host was restored from a backup older than its deletion there: nothing mounts it (`storage_unavailable`) until the machine the app moved to takes the app with it, or it is deleted and the need starts empty. Volumes are not backed up by this protocol. More than one instance beside a `single-writer` volume is `storage_single_writer`.
+
+### 13.1 Need offerings and claims
+
+A **provisioner** is an ordinary application that serves the provisioner protocol on its one port of protocol `telo.run/provisioner+http`; it supplies the values of a need type, as a database and its role. A **need offering** (`NeedOffering`, feature `needOfferings`) is a host's registration of the provisioner's environment under a name, as a `StorageOffering` is a kind of storage a volume may be made of: it is what a need picks, and a host's admin creates it, since claims span projects. A **need claim** (`NeedClaim`, feature `needClaims`) is one supplied need of one environment, the database and its role, made through the offering's provisioner and removed through it. It belongs to its environment as a volume does, is detached as a volume is, and is deleted 30 days later or at once on `purge`. The calls between a host and a provisioner are the provisioner protocol's, not this one's ([`packages/provisioner-protocol`](../provisioner-protocol/README.md)). **No host routes a port of protocol `telo.run/provisioner+http`, in any environment**, registered as an offering or not: a public address need that names one fails with the outcome `routing_unavailable`.
+
+**Offerings.** `createNeedOffering` names an environment whose current, healthy version declares exactly one `telo.run/provisioner+http` port; any other is 422 `validation_failed` at `/body/environmentId`, and one that already holds an offering is 409 `need_offering_exists`. `name` is unique on the host, a lowercase DNS label of at most 24 characters (409 `slug_taken`). `allowedProjectIds` limits which projects may make new claims from it: null for every project, `[]` for none, which is how an offering that still holds claims is retired. `updateNeedOffering` replaces it, the last write wins; attached claims stay, and a detached one can still be taken back. `type`, `version`, `features` and `external` are what the provisioner last answered to `GET /v1/offering`, read when the offering is created, tried again as a claim is, and after each deployment of its environment; null until the first answer. The type is fixed at the first answer: a later deployment answering another makes the offering unavailable (`message`: `offering <name> supplies <type>; its environment now answers <other>`), and so does one that drops the port. `available` says whether it takes new claims: its type known, its port there, and its environment neither deleted nor suspended; no health moves it. `message` says why not, or what the last read failed with. An environment that holds an offering is not deleted (`need_offering_exists`, purge included), and an offering that holds claims, detached ones included, is not deleted (`need_claim_exists`, its `detail` giving each claim still being deleted with its message). `Environment.needOfferings` gives any viewer the offerings a new claim of the environment could be made from, oldest first, as `Environment.storage.offerings` gives the storage ones: `{ name, type, version, features }`, no environment, target, project or message.
+
+**Claim ids.** The host makes a claim's id as `clm_` and 26 lowercase characters: `c` and 25 random base-36 ones, at least 128 bits. The provisioner protocol's `claimId` is the part after `clm_`. An id is never reused.
+
+**Which offering a need gets.** A need with an attached claim keeps it: a deployment checks that its offering still covers the need and still reaches the environment, and never resolves it again. A **candidate** for a need without one is an offering that exists, is available, is open to the project, is of the need's type, reaches the environment, and covers the need's version range and every feature, by its last answer. Health never counts, so a briefly failing offering makes the claim wait on it and never makes it fall through to another.
+
+- An offering reaches environments on its own target through its `internal` values, and those on other targets through `external` when it has one.
+- **By itself**, a deployment makes a claim only for a need whose absence would fail it `inputs_missing`. Any other need, optional or not required by the running configuration, is claimed only from an offering `setNeed` names, so adding an offering changes no running app.
+- Among several candidates the oldest offering on the environment's own target is taken, else the oldest elsewhere. Adding an offering therefore changes nothing for new environments either; `setNeed` with `offering` chooses otherwise.
+- **Types are equal** when module and name are, compared as text. A need type read from the filesystem (`./...`) has no published identity, so no offering is taken for it by itself; it can be claimed from an offering `setNeed` names when the type names are equal.
+- With no offering named and no candidate, the need is `inputs_missing` as before. Its `detail` adds one clause per offering open to the project that supplies the type, or a type of the same name from another module, or has not answered, saying why it is none: `offering postgres carries no feature pgvector`, `offering postgres has not answered yet: connection refused`, `offering queue supplies oci://ghcr.io/acme/queue QueueAccess; this app takes QueueAccess from ./../modules/queue`.
+- **`need_claim_unavailable`** is every way a named offering or an attached claim cannot be had as the need asks: the offering is gone, not available, out of reach, lacks the version or a feature, refused the need, did not make it in time or, for a named one with no claim yet, is closed to the project. `detail` says which.
+- Values set by `setNeed` always win.
+- `setNeed` with `offering` names one, and `getNeed` and `listNeeds` give it back in `offering`. Exactly one of `values` and `offering`: both, or neither, is 422 `validation_failed` at `/body` (a refusal of what the request means, not of its shape). An offering that is unknown, or closed to the project, is 422 `validation_failed` at `/body/offering`, its message listing the open ones. Naming another offering than the need had starts it empty; what it had is kept 30 days.
+
+**A renamed need** never silently starts empty. A version that no longer declares a need with an attached claim, and declares another need of the same type with no values, no named offering and no claim, attached or detached from it, fails `claim_need_renamed`, as a renamed durable directory fails `volume_need_renamed`. Only a claim a healthy deployment has used counts. `detail` names both ways out: keep the need's old name and its data, or name an offering for the new need and start empty. There is no request that moves a claim to another need.
+
+**Values.** Need claims, like addresses and volumes, are the environment's own, as they are when a deployment is applied; a claim's values are never recorded with a deployment, which would store credentials in history and replay dead ones at a rollback. The instance reads them as need values, `TELO_NEED_<PATH>__URL`, as from `setNeed`.
+
+- A deployment whose values are "as recorded there" (rollback, restart, changed address, drain, resume) uses a recorded need value where it holds one and the attached claim's current values for every other need, taking back the claim detached from that need or, with none, resolving it as a first need. It never detaches a claim and never applies a saved `offering`; only deployments that take values as they are now do.
+- A changed value set makes a deployment of the current version, values as recorded, with trigger `claims`, as a changed address does with `addresses`.
+- The answered fields are checked against the claimant need type's fields as `setNeed`'s are, every required field present and none undeclared, or the claim is `failing` and its `message` names the field. Types beyond text are the claimant's check at load (`inputs_invalid`).
+- A deployment calls a claim that is not `ready` at once, and fails `need_claim_unavailable`, the claim's message in `detail`, at the first answer that leaves it `failing`. It waits for a `pending` one up to 15 minutes before its rollout deadline starts, then fails the same way; the claim keeps reconciling so that a redeploy takes it.
+
+**Detach and delete.** A claim detaches when a deployment that does not use it becomes healthy (its version no longer declares the need, values are set over it, or another offering is named), or when its environment is deleted, with `deletesAt` 30 days later. Saving a value and a failed or canceled deployment detach nothing. A claim replacing another is made detached from the same need, and the two swap when the deployment is healthy; if it fails, the next attempt takes the replacement back. A deployment that declares the need again, or `unsetNeed` and a deployment, before `deletesAt` takes a detached claim back. At `deletesAt` the claim is deleted through the provisioner protocol's `DELETE`; a closed or unavailable offering is still called, a suspended environment once it is resumed. A provisioner that cannot delete is repaired or redeployed, on empty data if need be, since a claim it does not know is 204. A claim that is being deleted has the state `deleting` and, whatever the provisioner answers, its answer as `message`. `deleteNeedClaim` deletes a detached claim now; an attached one is refused `need_claim_attached`. A `purge` of the environment or its app deletes its claims at once. A claim whose offering's target has no agent, never enrolled or revoked by `revokeAgent`, is deleted by the host at once wherever it would wait for a `DELETE`.
+
+**No data moves between offerings.** An app that names another offering starts with an empty database; the one it had is kept 30 days, and naming the old offering again before then takes it back. `drainTarget` is refused `need_offering_exists` while the target holds an offering's environment. A drain moves the claimant environment only: the destination gets the value set it reaches, and an environment that would lose reach fails its own move `need_claim_unavailable`, keeps serving where it is and counts as `blocked`.
 
 ## 14. Administration
 
@@ -409,13 +449,15 @@ An archive is stored per project under the digest of its content listing, which 
 
 **Placements.** A stage names one: `{ kind: "target", targetId, namespace? }` or `{ kind: "subscription", subscriptionId }`. `namespace` needs a target whose `allowedNamespaces` admits it. One that cannot be used is `placement_required`, its `errors` pointing at it; a drained target is one (it is offered by no `listPlacements`, `listProjectPlacements`, and is not `DefaultPlacement.usable`).
 
-**Draining a target** (`targets.drain`). `drainTarget` names the destination in `toTargetId`; left out, it is the default placement's target when that is another one not drained, else the only other target neither drained nor deleted, else `placement_required`. It is `placement_required` too for the target itself, a drained one, one no machine enrolled as, or one whose `allowedProjectIds` excludes a project with environments on the drained target (`errors` at `/body/toTargetId`); 422 `validation_failed` at `/body/toTargetId` for one that would hold more than 16 base domains once the drained target's are given to it, for another destination than the drain's own while it is drained, and, once an earlier drain moved environments, for another target than the one running what it moved under the drained target's base domains. In one transaction the target takes no new environment and every stage and the default placement naming it name the destination; deployments of what is still there go on. Then every environment bound to it, a deleted one that can still be restored included, moves: at most four at once, each by a deployment with trigger `drain` of what it runs, its values as recorded, created by whoever drained, whose new instances are ready before the old stop; one running nothing (never deployed, deleted or suspended) moves at once with nothing to start. A newer deployment queued behind a move takes its place as any does, and the drain then moves what runs. A move that fails leaves the environment serving where it was, blocked: `drainTarget` sent again tries the blocked ones again, and nothing does by itself. Once nothing of it is left, its base domains join the destination's list, after its own: no address changes. **An environment with addresses is moved without a request lost**: the drained target forwards each of its addresses to the destination's edge (`https://<address>`, verified by the destination machine's own authority, or its listener behind the operator's own proxy), first only asked whether it reaches it, then — once the destination's instances are healthy — with its routes; the move ends `healthy` only when the drained target says it forwards them all, and the drained target stops it only then. A destination whose edge another machine cannot reach (none, or a listener on loopback) blocks such a move `routing_unavailable`, its `detail` naming the listener and `--behind-proxy=<address:port>`, and so does a drained target that cannot reach it. The destination believes `X-Forwarded-For` from the forwarding target alone, so each request keeps its client's address. A forward leads to wherever the environment runs now; the host asks its own DNS where each forwarded name leads every 30 seconds, tries the destination's certificate for a name again at once when it first leads there, and lets go of a name once it has led elsewhere for longer than any answer for it may be kept, plus 30 seconds — a port of the machine is forwarded until the drained target is deleted. `listForwards` lists each address the target still forwards with the DNS `record` to change (`*.<base domain>`, or the name itself at a zone's apex or with no base domain) and whether it still `resolvesHere`, the host's own DNS answer as last asked; `Target.forwarding` counts what it lists, so a name that leads elsewhere already counts until it is let go. `Target.drain` counts what is left (`remaining`), being moved (`moving`) and blocked (`blocked`); `listTargetEnvironments` lists each environment with its `move`, those the drain moved away included. `undrainTarget` stops it: the target takes new environments again, moves not yet cut over are canceled and the environment serves where it was, those past it — the drained target told to stop it for its volumes' last round, or given its forward's routes — finish, and what moved and every stage it re-pointed stay. Deleting a target gives each of its base domains to the target running environments under it, and one a drain moves environments to is not deleted (`environment_exists`).
+**Need offerings** are the host's, and an admin of the host alone registers, changes and removes them (§13.1).
+
+**Draining a target** (`targets.drain`). `drainTarget` names the destination in `toTargetId`; left out, it is the default placement's target when that is another one not drained, else the only other target neither drained nor deleted, else `placement_required`. It is `placement_required` too for the target itself, a drained one, one no machine enrolled as, or one whose `allowedProjectIds` excludes a project with environments on the drained target (`errors` at `/body/toTargetId`); 422 `validation_failed` at `/body/toTargetId` for one that would hold more than 16 base domains once the drained target's are given to it, for another destination than the drain's own while it is drained, and, once an earlier drain moved environments, for another target than the one running what it moved under the drained target's base domains. In one transaction the target takes no new environment and every stage and the default placement naming it name the destination; deployments of what is still there go on. Then every environment bound to it, a deleted one that can still be restored included, moves: at most four at once, each by a deployment with trigger `drain` of what it runs, its values as recorded, created by whoever drained, whose new instances are ready before the old stop; one running nothing (never deployed, deleted or suspended) moves at once with nothing to start. A newer deployment queued behind a move takes its place as any does, and the drain then moves what runs. A move that fails leaves the environment serving where it was, blocked: `drainTarget` sent again tries the blocked ones again, and nothing does by itself. Once nothing of it is left, its base domains join the destination's list, after its own: no address changes. **An environment with addresses is moved without a request lost**: the drained target forwards each of its addresses to the destination's edge (`https://<address>`, verified by the destination machine's own authority, or its listener behind the operator's own proxy), first only asked whether it reaches it, then — once the destination's instances are healthy — with its routes; the move ends `healthy` only when the drained target says it forwards them all, and the drained target stops it only then. A destination whose edge another machine cannot reach (none, or a listener on loopback) blocks such a move `routing_unavailable`, its `detail` naming the listener and `--behind-proxy=<address:port>`, and so does a drained target that cannot reach it. The destination believes `X-Forwarded-For` from the forwarding target alone, so each request keeps its client's address. A forward leads to wherever the environment runs now; the host asks its own DNS where each forwarded name leads every 30 seconds, tries the destination's certificate for a name again at once when it first leads there, and lets go of a name once it has led elsewhere for longer than any answer for it may be kept, plus 30 seconds — a port of the machine is forwarded until the drained target is deleted. `listForwards` lists each address the target still forwards with the DNS `record` to change (`*.<base domain>`, or the name itself at a zone's apex or with no base domain) and whether it still `resolvesHere`, the host's own DNS answer as last asked; `Target.forwarding` counts what it lists, so a name that leads elsewhere already counts until it is let go. `Target.drain` counts what is left (`remaining`), being moved (`moving`) and blocked (`blocked`); `listTargetEnvironments` lists each environment with its `move`, those the drain moved away included. `undrainTarget` stops it: the target takes new environments again, moves not yet cut over are canceled and the environment serves where it was, those past it — the drained target told to stop it for its volumes' last round, or given its forward's routes — finish, and what moved and every stage it re-pointed stay. Deleting a target gives each of its base domains to the target running environments under it, and one a drain moves environments to is not deleted (`environment_exists`). A target that holds the environment of a need offering is not drained (`need_offering_exists`); a drain moves the claimant environments only (§13.1).
 
 **Tokens.** `createToken` answers the secret once. The role and limits are fixed; change them by making another. Only an admin, or a command on the host's machine, makes one.
 
 **Trusts** let a job deploy without a secret. `github` holds a GitHub Actions token to `repository`, compared without regard to case, and to `ref` or `environment` when named; at its first use it is bound to that repository and its owner — `repository_id` and `repository_owner_id`, and `repository` as the token spells it, join its `claims` — so a token of another id, from a repository made again under the name or handed to another owner, is refused from then on. `oidc` holds any issuer's to exact claims — none names every token of the issuer — with its keys (`jwks`) for an issuer the host cannot reach; on a host federating sign-in to that issuer, it also gives that issuer's users an account at sign-in (§3.4), with its role and limits. `projects: []` reaches no project. Every other claim named must be present and equal one of its values; a token is also held to its issuer, to an `aud` naming the host's address, to its time and to its signature. What is obtained is a deploy token with the trust's role and limits.
 
-**Audit** records who did what: every change, every sign-in and every opening of a log stream. `action` is `<resource>.<verb>`, an open set; `metadata` never holds a value or a secret.
+**Audit** records who did what: every change, every sign-in and every opening of a log stream. `action` is `<resource>.<verb>`, an open set; `metadata` never holds a value or a secret. Need offerings and claims are recorded as `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`, and `need.set` tells the `offering` a need names, null for values.
 
 ## 15. The requests
 
@@ -457,12 +499,12 @@ An archive is stored per project under the digest of its content listing, which 
 | `POST` `projects/{project}/apps` | `createApp` | `apps.create` | `deployer` | `CreateApp`; `Idempotency-Key` honoured | 201 `App`, `ETag` | `slug_taken`, `app_source_mismatch` | Creates an app, with an environment in every stage whose placement can take it. |
 | `GET` `apps/{app}` | `getApp` | `apps.create` | `viewer` | nothing | 200 `App`, `ETag` | none | An app. |
 | `PATCH` `apps/{app}` | `updateApp` | `apps.create` | `deployer` | `UpdateApp`; `If-Match` required | 200 `App`, `ETag` | `slug_taken`, `app_source_mismatch` | Changes an app; a new `source` says it is the same app, moved or renamed. |
-| `DELETE` `apps/{app}` | `deleteApp` | `apps.create` | `admin` | `purge` | 202 `App` | `environment_exists` | Deletes an app in every stage: it stops, and its addresses are released. Restorable for 30 days unless purged; `restorableUntil` says whether. A host that destroys apps at once refuses while an environment runs. |
+| `DELETE` `apps/{app}` | `deleteApp` | `apps.create` | `admin` | `purge` | 202 `App` | `environment_exists`, `need_offering_exists` | Deletes an app in every stage: it stops, and its addresses are released. Restorable for 30 days unless purged; `restorableUntil` says whether. A host that destroys apps at once refuses while an environment runs. An app with an environment that holds a need offering is not deleted. |
 | `POST` `apps/{app}/restore` | `restoreApp` | `restore` | `admin` | nothing | 200 `App` | `slug_taken` | Brings a deleted app back with the environments deleted with it, each suspended. |
 | `GET` `apps/{app}/environments` | `listEnvironments` | `apps.create` | `viewer` | `cursor`, `limit`, `deleted` | 200 `EnvironmentPage` | none | The app's environments, by id. |
 | `POST` `apps/{app}/environments` | `createEnvironment` | `apps.create` | `deployer` † | `CreateEnvironment`; `Idempotency-Key` honoured | 201 `Environment`, `ETag` | `environment_exists`, `placement_required` | Adds the app to a stage it is not in. What was deleted there is not inherited. |
 | `PATCH` `environments/{environment}` | `updateEnvironment` | `resources` | `deployer` † | `UpdateEnvironment`; `If-Match` required | 200 `Environment`, `ETag` | none | Changes CPU, memory or timeouts; the next deployment applies it. |
-| `DELETE` `environments/{environment}` | `deleteEnvironment` | `apps.create` | `admin` † | `purge` | 202 `Environment` | none | Takes the app out of the stage: it stops, and its addresses are released. Restorable for 30 days unless purged. |
+| `DELETE` `environments/{environment}` | `deleteEnvironment` | `apps.create` | `admin` † | `purge` | 202 `Environment` | `need_offering_exists` | Takes the app out of the stage: it stops, and its addresses are released. Restorable for 30 days unless purged. An environment that holds a need offering is not deleted, purged or not. |
 | `POST` `environments/{environment}/restore` | `restoreEnvironment` | `restore` | `admin` † | nothing | 200 `Environment` | `environment_exists` | Brings a deleted environment back, suspended, with its data, values and history and without its custom domains. |
 | `GET` `projects/{project}/deployment-state` | `getDeploymentState` | `deploymentState` | `viewer` | `cursor`, `limit` | 200 `DeploymentStatePage` | none | Every app and what each of its environments runs: one read for an overview. |
 | `GET` `default-placement` | `getDefaultPlacement` | `defaultPlacement` | `viewer` | nothing | 200 `DefaultPlacement` | none | The default placement; 404 `not_found` without one. |
@@ -490,9 +532,9 @@ An archive is stored per project under the digest of its content listing, which 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET` `environments/{environment}/variables` | `listVariables` | `variables` | `viewer` | `cursor`, `limit`, `name` | 200 `VariablePage`, `ETag` | none | Plain values and the names of secrets. |
 | `PATCH` `environments/{environment}/variables` | `writeVariables` | `variables` | `deployer` † | `WriteVariables`; `If-Match` optional | 200 `ValuesRevision`, `ETag` | `variable_name_invalid`, `variable_reserved` | Sets, removes and erases, all or nothing, as one revision. Deploys nothing. |
-| `GET` `environments/{environment}/needs` | `listNeeds` | `needs` | `viewer` | `cursor`, `limit` | 200 `NeedValuesPage` | none | The needs whose values the environment sets. |
-| `GET` `environments/{environment}/needs/{need}` | `getNeed` | `needs` | `viewer` | nothing | 200 `NeedValues` | none | One of them. |
-| `PUT` `environments/{environment}/needs/{need}` | `setNeed` | `needs` | `deployer` † | `SetNeedValues`; `If-Match` optional | 200 `NeedValues` | none | Sets a need's values. One the host supplies itself is 422 `validation_failed`. Deploys nothing. |
+| `GET` `environments/{environment}/needs` | `listNeeds` | `needs` | `viewer` | `cursor`, `limit` | 200 `NeedValuesPage` | none | The needs whose values or offering the environment sets. |
+| `GET` `environments/{environment}/needs/{need}` | `getNeed` | `needs` | `viewer` | nothing | 200 `NeedValues` | none | One of them: its fields, or the offering it names. |
+| `PUT` `environments/{environment}/needs/{need}` | `setNeed` | `needs` | `deployer` † | `SetNeedValues`; `If-Match` optional | 200 `NeedValues` | none | Sets a need's values, or names the offering that supplies it: `values` or `offering`, never both (422 `validation_failed` at `/body`). One the host supplies itself is 422 `validation_failed`; so is an unknown offering, or one closed to the project, at `/body/offering`, its message listing the open ones. Deploys nothing. |
 | `DELETE` `environments/{environment}/needs/{need}` | `unsetNeed` | `needs` | `deployer` † | nothing | 204 no body | none | Removes them. Deploys nothing. |
 | `GET` `environments/{environment}/addresses` | `listAddresses` | `addresses` | `viewer` | `cursor`, `limit` | 200 `AddressPage` | none | The public needs of what the environment runs, and what each is given. |
 | `PUT` `environments/{environment}/addresses/{need}` | `setAddress` | `addresses` | `deployer` † | `SetAddress`; `If-Match` optional | 200 `Address` | `address_in_use`, `domain_not_assignable` | Assigns domains to a public need. A changed address is rolled out (trigger `addresses`); extra domains change in place. |
@@ -507,6 +549,9 @@ An archive is stored per project under the digest of its content listing, which 
 | `DELETE` `environments/{environment}/volumes/{volume}` | `deleteVolume` | `volumes` | `admin` † | nothing | 202 `Volume` | `volume_attached` | Deletes a detached volume and its data, or an attached one no machine holds since the host was restored from a backup. There is no restore. |
 | `POST` `environments/{environment}/volumes/{volume}/move` | `moveVolume` | `volumes.move` | `admin` † | `MoveVolume` | 200 `Volume` | `volume_attached` | Attaches a volume to another need of the same access that has none: how a renamed need keeps its data. The next deployment carries it. |
 | `GET` `projects/{project}/volumes` | `listProjectVolumes` | `volumes` | `viewer` | `cursor`, `limit`, `app` | 200 `VolumePage` | none | Every volume of the project, of deleted environments that can be restored too: what deleting destroys. |
+| `GET` `environments/{environment}/need-claims` | `listNeedClaims` | `needClaims` | `viewer` | `cursor`, `limit` | 200 `NeedClaimPage` | none | The environment's need claims, the detached ones until they are deleted. |
+| `DELETE` `environments/{environment}/need-claims/{claim}` | `deleteNeedClaim` | `needClaims` | `admin` † | nothing | 202 `NeedClaim` | `need_claim_attached` | Deletes a detached claim and what it holds, now, through its provisioner. There is no restore. |
+| `GET` `projects/{project}/need-claims` | `listProjectNeedClaims` | `needClaims` | `viewer` | `cursor`, `limit` | 200 `NeedClaimPage` | none | Every need claim of the project, of deleted environments that can be restored too: what deleting destroys. |
 
 #### Content
 
@@ -529,7 +574,7 @@ An archive is stored per project under the digest of its content listing, which 
 | `POST` `targets/{target}/test` | `testTarget` | `targets` | `admin` of the host | `Empty` | 202 `TargetTest` | none | Tests it; one already running absorbs the request. |
 | `POST` `targets/{target}/enrollments` | `createEnrollment` | `targets` | `admin` of the host | `Empty` | 201 `Enrollment` | none | A single-use enrollment token, valid 15 minutes; a host may say otherwise in `expiresAt`. It replaces an unused one; the agent stays until another enrolls. 404 `feature_unsupported` for a target the host connects to itself. |
 | `DELETE` `targets/{target}/agent` | `revokeAgent` | `targets` | `admin` of the host | nothing | 204 no body | none | Ends the agent's identity and its unused enrollment. What runs keeps running. A deleted target goes with it, at once. |
-| `PUT` `targets/{target}/drain` | `drainTarget` | `targets.drain` | `admin` of the host | `SetDrain` | 200 `Target` | `placement_required` | Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. |
+| `PUT` `targets/{target}/drain` | `drainTarget` | `targets.drain` | `admin` of the host | `SetDrain` | 200 `Target` | `placement_required`, `need_offering_exists` | Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. Refused while the target holds the environment of a need offering. |
 | `DELETE` `targets/{target}/drain` | `undrainTarget` | `targets.drain` | `admin` of the host | nothing | 200 `Target` | none | Stops the drain: the target takes new environments again, moves not yet being put in place are canceled, and what moved stays where it is. |
 | `GET` `targets/{target}/environments` | `listTargetEnvironments` | `targets.drain` | `admin` of the host | `cursor`, `limit`, `deleted` | 200 `TargetEnvironmentPage` | none | The environments bound to the target, by id, and while it is drained those its drain moved away, each with its move. |
 | `GET` `targets/{target}/forwards` | `listForwards` | `targets.drain` | `admin` of the host | `cursor`, `limit` | 200 `ForwardPage` | none | The addresses the target answers for environments that run elsewhere now, each handed to the edge of the target it runs on, with the DNS record that leads it there and whether it still does. |
@@ -539,6 +584,11 @@ An archive is stored per project under the digest of its content listing, which 
 | `GET` `base-domains/{baseDomain}` | `getBaseDomain` | `baseDomains` | `admin` of the host | nothing | 200 `BaseDomain` | none | A base domain. |
 | `DELETE` `base-domains/{baseDomain}` | `deleteBaseDomain` | `baseDomains` | `admin` of the host | nothing | 204 no body | `base_domain_in_use` | Removes one no target serves and no environment has an address under. |
 | `POST` `base-domains/{baseDomain}/verify` | `verifyBaseDomain` | `baseDomains` | `admin` of the host | `Empty` | 200 `BaseDomain` | `base_domain_in_use` | Checks it now; `lastCheck` says what was found. |
+| `GET` `need-offerings` | `listNeedOfferings` | `needOfferings` | `admin` of the host | `cursor`, `limit` | 200 `NeedOfferingPage` | none | The host's need offerings, oldest first. |
+| `POST` `need-offerings` | `createNeedOffering` | `needOfferings` | `admin` of the host | `CreateNeedOffering` | 201 `NeedOffering` | `slug_taken`, `need_offering_exists` | Registers the environment of a provisioner under a name. The environment's current, healthy version must declare exactly one port of protocol `telo.run/provisioner+http` (422 `validation_failed` at `/body/environmentId`); one that holds an offering is `need_offering_exists`, a name another has `slug_taken`. |
+| `GET` `need-offerings/{offering}` | `getNeedOffering` | `needOfferings` | `admin` of the host | nothing | 200 `NeedOffering` | none | A need offering. |
+| `PATCH` `need-offerings/{offering}` | `updateNeedOffering` | `needOfferings` | `admin` of the host | `UpdateNeedOffering` | 200 `NeedOffering` | none | Replaces the projects that may make new claims from it; the last write wins. Claims it holds stay. |
+| `DELETE` `need-offerings/{offering}` | `deleteNeedOffering` | `needOfferings` | `admin` of the host | nothing | 204 no body | `need_claim_exists` | Removes an offering that holds no claim, a detached one included. |
 | `GET` `tokens` | `listTokens` | `tokens` | `admin` of the host | `cursor`, `limit` | 200 `TokenPage` | none | Deploy tokens, without their secrets. |
 | `POST` `tokens` | `createToken` | `tokens` | `admin` of the host | `CreateToken` | 201 `CreatedToken` | none | Makes a token and shows it once. |
 | `DELETE` `tokens/{token}` | `revokeToken` | `tokens` | `admin` of the host | nothing | 204 no body | none | Ends a token at once. |
@@ -558,10 +608,10 @@ An archive is stored per project under the digest of its content listing, which 
 | `project` | `lookup` | An id or a slug. Required. |
 | `stage` | `lookup` | An id or a slug; the project's default stage when left out. |
 | `app` | `lookup` | An id or a slug. |
-| `cursor` | 22 collections | The cursor of an earlier page. |
-| `limit` | 22 collections | At most this many; 50 when left out. (1 to 100) |
+| `cursor` | 25 collections | The cursor of an earlier page. |
+| `limit` | 25 collections | At most this many; 50 when left out. (1 to 100) |
 | `deleted` | `listApps` | The deleted apps that can still be restored instead; needs `admin` and the feature `restore`. |
-| `purge` | `deleteApp`, `deleteEnvironment` | Destroys its data, values and history now. Needs the feature `purge`. |
+| `purge` | `deleteApp`, `deleteEnvironment` | Destroys its data, values, need claims and history now. Needs the feature `purge`. |
 | `deleted` | `listEnvironments` | The deleted environments that can still be restored instead; needs `admin` and the feature `restore`. |
 | `follow` | `streamLogs` | Keep following after the backlog; true when left out. |
 | `since` | `streamLogs` | The earliest line, inclusive. |
@@ -825,6 +875,35 @@ A kind of storage a volume may be made of.
 | `expandable` | boolean | Whether its volumes can grow. |
 | `guarantee` | string, known: `single-machine`, `replicated`, `multi-zone` |  |
 | `performance` | string, known: `standard`, `high` |  |
+
+##### NeedOffering
+
+A host's registration of a provisioner's environment under a name: what a need's claim is made from. `type`, `version`, `features` and `external` are what the provisioner last answered, null until its first answer.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `id` | `Id` | Starts with `nof_`. |
+| `name` | `NeedOfferingName` |  |
+| `environmentId` | `Id` | The provisioner's environment. |
+| `targetId` | `Id` | The target it runs on. |
+| `allowedProjectIds` | list of `Id` or null | The projects that may make new claims from it: null for every project, empty for none. |
+| `type` | `NeedType` or null | What it supplies; fixed at the first answer. |
+| `version` | string or null | The version of what the provisioner runs. |
+| `features` | list of string or null | The need features it carries. |
+| `external` | boolean or null | Whether its claims get a value set for claimants on other targets. |
+| `available` | boolean | Whether it takes new claims: its type known, its port there, and its environment neither deleted nor suspended. No health moves it. |
+| `message` | string or null | Why it is not available, or what the last read of the provisioner failed with. |
+
+##### OpenNeedOffering
+
+A need offering a new claim could be made from, as a viewer sees it: no environment, target, project or message.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `name` | `NeedOfferingName` |  |
+| `type` | `NeedType` |  |
+| `version` | string |  |
+| `features` | list of string |  |
 
 ##### PlacementStorage
 
@@ -1161,6 +1240,7 @@ One app in one stage.
 | `placement` | `Placement` |  |
 | `limits` | `Limits` |  |
 | `storage` | `PlacementStorage` |  |
+| `needOfferings` | list of `OpenNeedOffering` | The offerings a new claim of this environment could be made from, oldest first; empty on a host without the feature `needOfferings`. |
 | `label` | string or null | The label its addresses are made of, fixed for its life; null where the host makes none. |
 | `url` | string or null | Its main public address; null without one. |
 | `replicas` | integer | Instances asked for while it runs; the instances a connection starts while scaled to zero. |
@@ -1253,7 +1333,7 @@ The project's apps, in the order `projects/{project}/apps` lists them.
 
 ##### Trigger
 
-What made a deployment. String, known: `deploy`, `promote`, `redeploy`, `rollback`, `restart`, `addresses`, `resume`, `drain`.
+What made a deployment. String, known: `deploy`, `promote`, `redeploy`, `rollback`, `restart`, `addresses`, `resume`, `drain`, `claims`.
 
 ##### DeploymentStatus
 
@@ -1660,12 +1740,13 @@ The values after a change.
 
 ##### NeedValues
 
-A need whose values the environment sets.
+A need whose values, or whose offering, the environment sets.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `need` | `NeedPath` |  |
 | `fields` | list of string | Names only; values are never returned. |
+| `offering` | `NeedOfferingName` or null | The offering the need is supplied by; null when it has values of its own, and on a host without the feature `needOfferings`. |
 | `updatedAt` | `Timestamp` |  |
 | `updatedBy` | `Principal` |  |
 
@@ -1680,11 +1761,25 @@ By need path.
 
 ##### SetNeedValues
 
-Every field; it replaces the need's whole set. Request, closed.
+Either every field, which replaces the need's whole set, or the offering that supplies it: exactly one of `values` and `offering`, else 422 `validation_failed` at `/body`. Request, closed.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
-| `values` | map to string (at most 64) | By field. |
+| `values?` | map to string (at most 64) | By field. |
+| `offering?` | `NeedOfferingName` | Needs the feature `needOfferings`. A need that names another offering than it had starts empty; what it had is kept 30 days. |
+
+##### NeedOfferingName
+
+The name a need offering is chosen by: a lowercase DNS label of at most 24 characters, unique on the host. String (`^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$`).
+
+##### NeedType
+
+A need type, as its provisioner answers it.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `module` | string (1 to 2048 characters) | The module's location as `telo needs report` prints it: a ref with no version and no pin. |
+| `name` | string (0 to 256 characters, `^[A-Za-z_][A-Za-z0-9_]*$`) | The need type's name in that module. |
 
 ##### AddressError
 
@@ -1874,6 +1969,32 @@ By need path, the detached last.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `items` | list of `Volume` |  |
+| `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
+##### NeedClaim
+
+One supplied need of one environment, made and removed through its offering's provisioner.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `id` | `Id` | Starts with `clm_`; the rest is the provisioner protocol's claim id. |
+| `environmentId` | `Id` |  |
+| `appId` | `Id` |  |
+| `need` | `NeedPath` or null | Null while detached. |
+| `detachedAt` | `Timestamp` or null |  |
+| `detachedFrom` | `NeedPath` or null |  |
+| `offering` | `NeedOfferingName` | The offering it is made from. |
+| `state` | string, known: `pending`, `ready`, `failing`, `deleting` |  |
+| `message` | string or null | Why it is `failing`, what its provisioner answered while it is `deleting`, or what it waits for. |
+| `deletesAt` | `Timestamp` or null | When it is deleted with what it holds. |
+
+##### NeedClaimPage
+
+By need path, the detached last.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `items` | list of `NeedClaim` |  |
 | `nextCursor` | string or null | The cursor of the next page, null on the last. |
 
 ##### SetVolume
@@ -2079,6 +2200,33 @@ Oldest first.
 | `items` | list of `BaseDomain` |  |
 | `nextCursor` | string or null | The cursor of the next page, null on the last. |
 
+##### CreateNeedOffering
+
+Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `name` | `NeedOfferingName` |  |
+| `environmentId` | `Id` | An environment whose current, healthy version declares exactly one port of protocol `telo.run/provisioner+http`. |
+| `allowedProjectIds?` | list of `Id` or null (at most 1000) | Null, or left out, for every project; empty for none. |
+
+##### UpdateNeedOffering
+
+Request, closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `allowedProjectIds` | list of `Id` or null (at most 1000) | Replaces the list: null for every project, empty for none, which is how an offering that still holds claims is retired. |
+
+##### NeedOfferingPage
+
+Oldest first.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `items` | list of `NeedOffering` |  |
+| `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
 ##### CreateBaseDomain
 
 Request, closed.
@@ -2201,12 +2349,12 @@ Something that was done.
 | `id` | `Id` |  |
 | `at` | `Timestamp` |  |
 | `actor` | `Principal` |  |
-| `action` | string | `<resource>.<verb>`: `deployment.created`. |
+| `action` | string | `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`. |
 | `target` | object: `type` string, `id` string or null | What it was done to. |
 | `projectId` | `Id` or null |  |
 | `clientAddress` | string or null |  |
 | `userAgent` | string or null |  |
-| `metadata` | object | Told by `action`; never a value or a secret. |
+| `metadata` | object | Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. |
 
 ##### AuditPage
 

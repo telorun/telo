@@ -74,12 +74,13 @@ export function validateSourceEntries(
         );
       }
       for (const entry of source.entries) {
-        if (entry.kind !== "file" || entry.pin) continue;
+        if (entry.kind === "link" || entry.pin) continue;
         report(
           "SOURCE_ENTRY_UNPINNED",
           appendConcreteKey(`${appendConcreteKey("sources", source.name)}.entries`, entry.key),
-          `source '${source.name}' entry '${entry.key}' carries no pin (sha256 and executable), so ` +
-            `nothing can verify the file it stages: a kernel refuses to read it and publish refuses ` +
+          `source '${source.name}' entry '${entry.key}' carries no pin ` +
+            `(${entry.kind === "directory" ? "sha256" : "sha256 and executable"}), so nothing can ` +
+            `verify the ${entry.kind} it stages: a kernel refuses to read it and publish refuses ` +
             `to ship it — run \`telo release stage --pin\`.`,
         );
       }

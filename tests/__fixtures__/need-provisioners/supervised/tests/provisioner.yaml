@@ -1,0 +1,76 @@
+kind: Telo.Application
+metadata: { name: ProvisionerTest, version: 1.0.0 }
+imports:
+  App: ../../../../../modules/app
+  HttpClient: ../../../../../modules/http-client
+  Timer: ../../../../../modules/timer
+  Assert: ../../../../../modules/assert
+targets:
+  - !ref test
+---
+kind: HttpClient.Request
+metadata: { name: call }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: provisioner }
+    source: ../telo.yaml
+    ports: { queue: 0, provisioner: 0 }
+    needs: { claimSecret: { key: cHJvdmlzaW9uZXItdGVzdC1jbGFpbS1zZWNyZXQtMzI } }
+targets:
+  - !ref provisioner
+steps:
+  - name: request
+    value:
+      base: !interpolate "http://127.0.0.1:${{ resources.provisioner.status.ports.provisioner }}/v1"
+      body:
+        need: { path: jobs, version: ">=3.0.0", features: [], parameters: {} }
+        addresses: { queue: { host: 127.0.0.1, port: !cel "resources.provisioner.status.ports.queue" } }
+  - name: offering
+    invoke: !ref call
+    inputs: { url: !interpolate "${{ steps.request.result.base }}/offering", method: GET }
+  - name: made
+    invoke: !ref call
+    inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0001", method: PUT, body: !cel "steps.request.result.body" }
+  - name: untilMade
+    while: !cel "steps.made.result.status == 202"
+    maxIterations: 120
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+      - name: made
+        invoke: !ref call
+        inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0001", method: PUT, body: !cel "steps.request.result.body" }
+  - name: again
+    invoke: !ref call
+    inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0001", method: PUT, body: !cel "steps.request.result.body" }
+  - name: removed
+    invoke: !ref call
+    inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0001", method: DELETE }
+  - name: untilRemoved
+    while: !cel "steps.removed.result.status == 202"
+    maxIterations: 120
+    do:
+      - { name: rest, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+      - name: removed
+        invoke: !ref call
+        inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0001", method: DELETE }
+  - name: neverMade
+    invoke: !ref call
+    inputs: { url: !interpolate "${{ steps.request.result.base }}/claims/ctest0002", method: DELETE }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        type: !cel "steps.offering.result.body.type"
+        made: !cel "steps.made.result.status"
+        again: !cel "steps.again.result.body == steps.made.result.body"
+        removed: !cel "steps.removed.result.status"
+        neverMade: !cel "steps.neverMade.result.status"
+      expected:
+        type: { module: oci://ghcr.io/acme/queue, name: QueueAccess }
+        made: 200
+        again: true
+        removed: 204
+        neverMade: 204

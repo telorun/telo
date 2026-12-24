@@ -17,7 +17,8 @@
  * - Both add, transitively, every module they import by a **relative** path,
  *   every other Telo manifest a relative path in them names (an
  *   `Assert.Manifest` / `App.Instance` `source:`), their `include:` partials and
- *   the files their `!include-*` / `!module-path` tags claim.
+ *   the files their `!include-*` / `!module-path` tags claim and their `native:`
+ *   entries name.
  * - Any other file owns only itself.
  *
  * Not followed: a `pkg:cargo` controller's Cargo path dependencies.
@@ -41,7 +42,7 @@
  * skips work must be one the diff actually gave.
  */
 
-import { collectModuleFileClaims } from "@telorun/analyzer";
+import { collectModuleFileClaims, readNativeEntries } from "@telorun/analyzer";
 import { selectByPatterns } from "@telorun/glob";
 import { defaultCustomTags } from "@telorun/templating";
 import { execFileSync } from "node:child_process";
@@ -112,7 +113,8 @@ interface ManifestEdges {
   /** Absolute directories of the packages its controller sources are built from. */
   packages: string[];
   /** Root-anchored patterns of the files it names: its `include:` partials and
-   *  what its `!include-*` / `!module-path` tags claim. */
+   *  what its `!include-*` / `!module-path` tags claim, and the files and
+   *  directories of its `native:` entries. */
   files: string[];
 }
 
@@ -233,6 +235,11 @@ export class ChangeScope {
         if (!claim.localPath) continue;
         const packageDir = nearestPackageDir(dir, claim.localPath);
         if (packageDir) packages.add(packageDir);
+      }
+      for (const { path: native } of readNativeEntries(moduleDoc.toJSON()).entries) {
+        const relative = asRootRelative(this.root, path.resolve(dir, native));
+        files.add(anchored(relative));
+        files.add(anchored(`${relative}/**`));
       }
       const include = moduleDoc.get("include");
       const partials = isSeq(include) ? include.toJSON() : [];

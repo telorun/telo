@@ -13,7 +13,7 @@
 import { lastMatchIndex, selectByPatterns } from "@telorun/glob";
 import { PLATFORM_AXES, describeSelector } from "./artifact-selector.js";
 import type { LocatedClaim, ModuleFileClaim } from "./module-file-claims.js";
-import type { NativeEntry } from "./native-entries.js";
+import { nativeDirectoryHolding, type NativeEntry } from "./native-entries.js";
 import type { ModuleSource, SourceEntry } from "./source-entries.js";
 
 const CLAIM_LABEL: Record<ModuleFileClaim["role"], string> = {
@@ -33,12 +33,16 @@ export function describeClaim(located: LocatedClaim): string {
 export interface NativeClaimConflict {
   readonly entry: NativeEntry;
   readonly claim: LocatedClaim;
+  /** The path the declaration names, when it lies inside a native directory
+   *  rather than being the entry's own path. */
+  readonly inside?: string;
 }
 
 /**
  * Every `native:` entry whose path the module also names as code or as an embed.
  * Each declaration decides a different layer, and a file extracts from exactly
  * one — a runtime materializing one would find the file missing through the other.
+ * A directory owns every path in it; a declaration naming several is one conflict.
  */
 export function nativeClaimConflicts(
   native: readonly NativeEntry[],
@@ -46,8 +50,17 @@ export function nativeClaimConflicts(
 ): NativeClaimConflict[] {
   const out: NativeClaimConflict[] = [];
   for (const entry of native) {
+    const said = new Set<string>();
     for (const claim of claims) {
-      if (claim.claim.path === entry.path) out.push({ entry, claim });
+      if (claim.claim.path === entry.path) {
+        out.push({ entry, claim });
+        continue;
+      }
+      if (!entry.directory || !claim.claim.path.startsWith(`${entry.path}/`)) continue;
+      const declaration = describeClaim(claim);
+      if (said.has(declaration)) continue;
+      said.add(declaration);
+      out.push({ entry, claim, inside: claim.claim.path });
     }
   }
   return out;
@@ -80,7 +93,8 @@ export interface StagedAssets {
 /**
  * The files the module names that a `sources:` entry may stage: every `native:`
  * entry's path, every bundled controller candidate's `path=` that carries a
- * platform qualifier, and every entry an `assets:` pattern selects. A
+ * platform qualifier, and every entry an `assets:` pattern selects outside a
+ * native directory, which ships whole in its own layer. A
  * platform-neutral candidate is one bundle for every host, which nothing stages.
  */
 export function stageableFiles(
@@ -114,9 +128,10 @@ export function stageableFiles(
     });
   }
   const patterns = [...(assets?.patterns ?? [])];
+  const directories = native.filter((entry) => entry.directory);
   for (const source of assets?.sources ?? []) {
     for (const entry of source.entries) {
-      if (out.has(entry.path)) continue;
+      if (out.has(entry.path) || nativeDirectoryHolding(directories, entry.path)) continue;
       if (selectByPatterns([entry.path], patterns, { applyDefaultIgnore: false }).length === 0) continue;
       out.set(entry.path, {
         path: entry.path,

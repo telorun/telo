@@ -16,7 +16,9 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 use telorun_sdk_core::manifest_path::append_concrete_key;
 
-use crate::native_entries::{normalize_native_path, PathVerdict};
+use crate::native_entries::{
+    lies_beneath, native_directories_of, native_directory_holding, normalize_native_path, PathVerdict,
+};
 use crate::telo_format::{describe_failure, format_failure};
 
 const SOURCE_KEYS: [&str; 10] =
@@ -30,11 +32,19 @@ const FILE_KEYS: [&str; 4] = ["upstream", "member", "sha256", "executable"];
 /// The archive formats an upstream may be.
 pub const SOURCE_ARCHIVE_FORMATS: [&str; 1] = ["tar.gz"];
 
+/// What a file entry is pinned by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourcePin {
     /// Lowercase hex digest of the file's bytes.
     pub sha256: String,
     pub executable: bool,
+}
+
+/// What a directory entry is pinned by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceDirectoryPin {
+    /// Lowercase hex digest over the directory's sorted entry lines.
+    pub sha256: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +60,18 @@ pub enum SourceEntry {
         /// Absent until `telo release stage --pin` writes it.
         pin: Option<SourcePin>,
     },
+    /// An entry whose path is a `native:` directory (`entry: directory`).
+    Directory {
+        key: String,
+        path: String,
+        upstream: String,
+        /// Path of the directory inside the archive.
+        member: String,
+        /// Whether its digest tells an executable file apart.
+        execute_bits: bool,
+        /// Absent until `telo release stage --pin` writes it.
+        pin: Option<SourceDirectoryPin>,
+    },
     Link {
         key: String,
         path: String,
@@ -63,13 +85,13 @@ pub enum SourceEntry {
 impl SourceEntry {
     pub fn key(&self) -> &str {
         match self {
-            SourceEntry::File { key, .. } | SourceEntry::Link { key, .. } => key,
+            SourceEntry::File { key, .. } | SourceEntry::Directory { key, .. } | SourceEntry::Link { key, .. } => key,
         }
     }
 
     pub fn path(&self) -> &str {
         match self {
-            SourceEntry::File { path, .. } | SourceEntry::Link { path, .. } => path,
+            SourceEntry::File { path, .. } | SourceEntry::Directory { path, .. } | SourceEntry::Link { path, .. } => path,
         }
     }
 }
@@ -231,10 +253,6 @@ fn resolve_link_target(link_path: &str, target: &str) -> Option<String> {
     }
 }
 
-fn runs_through(path: &str, parent: &str) -> bool {
-    path.len() > parent.len() && path.starts_with(parent) && path.as_bytes()[parent.len()] == b'/'
-}
-
 fn vcs_shape_ok(value: Option<&Value>) -> bool {
     match value {
         None => true,
@@ -313,6 +331,7 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         return out;
     };
 
+    let directories = native_directories_of(owner);
     let mut sources = Vec::new();
     let mut producers: Vec<(String, String, String)> = Vec::new();
     for (name, raw) in declared {
@@ -459,7 +478,27 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
         let mut notices = Vec::new();
         for (index, notice) in raw["notices"].as_array().into_iter().flatten().enumerate() {
             match normalize_native_path(notice.as_str().unwrap_or_default().trim()) {
-                PathVerdict::Path(path) => notices.push(path),
+                PathVerdict::Path(path) => {
+                    let holder = directories
+                        .iter()
+                        .find(|directory| directory.path == path)
+                        .or_else(|| native_directory_holding(&directories, &path));
+                    match holder {
+                        None => notices.push(path),
+                        Some(holder) => {
+                            problem(
+                                "SOURCE_INVALID",
+                                format!("{at}.notices[{index}]"),
+                                format!(
+                                    "{label}: notice '{}' lies in the native directory '{}', which ships only to its platform. A notice ships to every consumer — keep it outside that directory.",
+                                    notice.as_str().unwrap_or_default(),
+                                    holder.path
+                                ),
+                            );
+                            valid = false;
+                        }
+                    }
+                }
                 PathVerdict::Invalid(detail) | PathVerdict::Escape(detail) => {
                     problem("SOURCE_INVALID", format!("{at}.notices[{index}]"), format!("{label}: notice {detail}"));
                     valid = false;
@@ -551,6 +590,23 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
             };
             let file_keys: Vec<&str> = FILE_KEYS.iter().copied().filter(|k| value.contains_key(*k)).collect();
             let is_link = value.contains_key("target");
+            let directory = directories.iter().find(|directory| directory.path == path);
+            if directory.is_some() && (is_link || value.contains_key("executable")) {
+                let (key, why) = if is_link {
+                    ("target", "")
+                } else {
+                    ("executable", " The pin covers each file's own execute bit.")
+                };
+                problem(
+                    "SOURCE_ENTRY_INVALID",
+                    entry_at,
+                    format!(
+                        "{entry_label}: native: names '{path}' as a directory, so the entry is upstream, member and sha256 — remove '{key}'.{why}"
+                    ),
+                );
+                valid = false;
+                continue;
+            }
             if is_link && !file_keys.is_empty() {
                 let listed: Vec<String> = file_keys.iter().map(|k| format!("'{k}'")).collect();
                 problem(
@@ -600,6 +656,17 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
                 valid = false;
                 continue;
             }
+            if let Some(directory) = directory {
+                entries.push(SourceEntry::Directory {
+                    key: key.clone(),
+                    path,
+                    upstream: value["upstream"].as_str().unwrap_or_default().to_string(),
+                    member: value["member"].as_str().unwrap_or_default().to_string(),
+                    execute_bits: directory.execute_bits,
+                    pin: sha256.map(|sha256| SourceDirectoryPin { sha256: sha256.to_string() }),
+                });
+                continue;
+            }
             if sha256.is_some() != executable.is_some() {
                 problem(
                     "SOURCE_ENTRY_INVALID",
@@ -647,6 +714,17 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
                 valid = false;
                 continue;
             };
+            if directories.iter().any(|directory| directory.path == resolved) {
+                problem(
+                    "SOURCE_LINK_TARGET_UNRESOLVED",
+                    target_at,
+                    format!(
+                        "{label} entry '{key}': link target '{target}' resolves to the native directory '{resolved}'. A link names a file."
+                    ),
+                );
+                valid = false;
+                continue;
+            }
             link_targets.insert(path.clone(), resolved.clone());
             entries.push(SourceEntry::Link {
                 key: key.clone(),
@@ -694,20 +772,26 @@ pub fn read_module_sources(owner: &Value) -> ModuleSources {
                 continue;
             }
             let nested = producers.iter().find_map(|(path, source, key)| {
-                if runs_through(entry.path(), path) {
+                if lies_beneath(entry.path(), path) {
                     Some((format!("runs through '{path}' as a directory"), path, source, key))
-                } else if runs_through(path, entry.path()) {
+                } else if lies_beneath(path, entry.path()) {
                     Some((format!("is a directory that '{path}' runs through"), path, source, key))
                 } else {
                     None
                 }
             });
             if let Some((relation, path, source, key)) = nested {
+                let outer = if path.len() < entry.path().len() { path } else { entry.path() };
+                let why = if directories.iter().any(|directory| directory.path == *outer) {
+                    format!("The native directory '{outer}' is staged whole from one archive, so no other entry may lie in it — give each entry its own path.")
+                } else {
+                    "A staged path cannot be both a file and a directory — give each entry its own path.".to_string()
+                };
                 problem(
                     "SOURCE_ENTRY_NESTED",
                     entry_at,
                     format!(
-                        "{label} entry '{}': path '{}' {relation}, and source '{source}' entry '{key}' produces '{path}'. A staged path cannot be both a file and a directory — give each entry its own path.",
+                        "{label} entry '{}': path '{}' {relation}, and source '{source}' entry '{key}' produces '{path}'. {why}",
                         entry.key(),
                         entry.path()
                     ),

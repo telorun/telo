@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata:
+  name: RefusesAWrongDeclarationTest
+  version: 1.0.0
+  description: >-
+    An unknown key, a signal that is not offered, a relative program, a port 0 and a first
+    delay longer than the longest are each refused by the check and at load. A delay known
+    only at load is refused there.
+imports: { Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: unknownKey
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/unknown-key.yaml
+      expect: { errors: [{ code: SCHEMA_VIOLATION, message: timeout }], runFails: timeout }
+  - name: unknownSignal
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/unknown-signal.yaml
+      expect: { errors: [{ code: SCHEMA_VIOLATION, message: signal }], runFails: signal }
+  - name: relativeProgram
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/relative-program.yaml
+      expect: { errors: [{ code: HOST_PATH_RELATIVE }], runFails: HOST_PATH_RELATIVE }
+  - name: portZero
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/port-zero.yaml
+      expect: { errors: [{ code: SCHEMA_VIOLATION, message: ports }], runFails: ports }
+  - name: delayReversed
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/delay-reversed.yaml
+      expect:
+        errors: [{ code: RESOURCE_RULE_VIOLATED, message: "`restart.initialDelay` longer than its `restart.maxDelay`" }]
+        runFails: "`restart.initialDelay` longer than its `restart.maxDelay`"
+  - name: computedDelayReversed
+    invoke:
+      kind: Assert.Manifest
+      source: ./__fixtures__/invalid/delay-reversed-computed.yaml
+      expect: { errors: [], runFails: ERR_PROCESS_RESTART_DELAY_INVALID }

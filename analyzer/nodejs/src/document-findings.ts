@@ -200,6 +200,8 @@ export interface ModuleDocumentInputs {
   readonly deadBranches: readonly DeadBranchRun[];
   /** What the registration found repeated in a module scope's aliases. */
   readonly duplicateAliases: readonly AnalysisDiagnostic[];
+  /** What it found of the entry's `!native-path` tags, each where it is written. */
+  readonly nativePaths: readonly AnalysisDiagnostic[];
   /** Which of the entry's imports reaches each library. */
   readonly reach: ImportReach;
   /** A scope member's kind document held against its built-in entry. */
@@ -341,6 +343,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
   }
   return {
     found,
+    written: { found: inputs.nativePaths.map((diagnostic) => ({ diagnostic, held: TRUE })), dead: [] },
     dead: readDeadBranches("moduleDocuments", inputs.deadBranches, (branch) => deadReads.get(branch) ?? []),
   };
 }

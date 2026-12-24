@@ -1,0 +1,19 @@
+{
+  "name": "@telorun/kubernetes",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Telo kubernetes module's controllers. Never published: they ship inside the module artifact as a pkg:telo/local/js bundle.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -12,7 +12,7 @@ import {
 import { blobDigest } from "@telorun/oci-client";
 import { posix } from "node:path";
 
-import { computeFilesIntegrity, type PayloadFile } from "../bundle/files-integrity.js";
+import { computeLayerIntegrity, type PayloadFile } from "../bundle/files-integrity.js";
 import { readOwnerManifest } from "../bundle/module-manifest.js";
 import { makeTarGz } from "../bundle/tar.js";
 import type { PayloadLayer, PublishBundle, PublishOptions, PublishResult, Transport } from "./transport.js";
@@ -100,7 +100,7 @@ export class InMemoryTransport implements Transport {
         role: layer.role,
         ...(layer.selector ? { selector: layer.selector } : {}),
         blob: blobDigest(await makeTarGz(layer.files)),
-        integrity: await computeFilesIntegrity(layer.files),
+        integrity: await computeLayerIntegrity(layer),
       });
     }
     return index;

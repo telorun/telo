@@ -1,5 +1,5 @@
 /**
- * `telo release stage` — fetch, extract, verify and pin every file a module's
+ * `telo release stage` — fetch, extract, verify and pin every file and directory a module's
  * `sources:` block declares.
  *
  * Fetching, verifying and writing are the kernel's, which stages the one entry a
@@ -20,11 +20,18 @@ import {
   renderFixReplacement,
   resolveSourceUrl,
   type ModuleSource,
+  type SourceDirectoryPin,
   type SourceEntry,
   type SourcePin,
   type TextEdit,
 } from "@telorun/analyzer";
-import { checkStagedEntry, ensureStagedEntry, extractMember, type ArchiveReader } from "@telorun/kernel";
+import {
+  checkStagedEntry,
+  ensureStagedEntry,
+  extractDirectory,
+  extractMember,
+  type ArchiveReader,
+} from "@telorun/kernel";
 import { defaultCustomTags } from "@telorun/templating";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -123,21 +130,22 @@ async function stageSources(
   for (const source of sources) {
     // Files first, so a link's own staging finds its file already verified.
     const ordered = [
-      ...source.entries.filter((entry) => entry.kind === "file"),
+      ...source.entries.filter((entry) => entry.kind !== "link"),
       ...source.entries.filter((entry) => entry.kind === "link"),
     ];
     for (const entry of ordered) {
-      const url = entry.kind === "file" ? resolveSourceUrl(source, entry.upstream) : undefined;
+      const url = entry.kind !== "link" ? resolveSourceUrl(source, entry.upstream) : undefined;
       try {
         // The sequence a kernel runs on first use, under the same lock.
         const before = await checkStagedEntry(target.dir, source, entry);
         const after =
           before.state === "match" ? before : await ensureStagedEntry(target.dir, source, entry, { archives });
         if (after.state === "unpinned") {
-          fail(source, entry, "the entry is not pinned — run `telo release stage --pin` to write its sha256 and executable", url);
+          const pin = entry.kind === "directory" ? "sha256" : "sha256 and executable";
+          fail(source, entry, `the entry is not pinned — run \`telo release stage --pin\` to write its ${pin}`, url);
           continue;
         }
-        const action = before.state === "match" ? "verified" : entry.kind === "file" ? "staged" : "linked";
+        const action = before.state === "match" ? "verified" : entry.kind === "link" ? "linked" : "staged";
         outcomes.push({ module: target.key, source: source.name, path: entry.path, action });
       } catch (err) {
         fail(source, entry, err instanceof Error ? err.message : String(err), url);
@@ -254,7 +262,7 @@ function replaceValue(text: string, pair: Pair, at: string, value: string | bool
 interface PinnedEntry {
   readonly source: ModuleSource;
   readonly entry: SourceEntry;
-  readonly pin: SourcePin;
+  readonly pin: SourcePin | SourceDirectoryPin;
 }
 
 /**
@@ -282,7 +290,11 @@ function pinsReadBackProblem(
     const read = sources
       .find((candidate) => candidate.name === source.name)
       ?.entries.find((candidate) => candidate.key === entry.key);
-    if (read?.kind !== "file" || read.pin?.sha256 !== pin.sha256 || read.pin.executable !== pin.executable) {
+    const kept =
+      "executable" in pin
+        ? read?.kind === "file" && read.pin?.sha256 === pin.sha256 && read.pin.executable === pin.executable
+        : read?.kind === "directory" && read.pin?.sha256 === pin.sha256;
+    if (!kept) {
       return `source '${source.name}' entry '${entry.key}' does not read back with the pin written`;
     }
   }
@@ -308,8 +320,8 @@ function replaceFile(file: string, text: string): void {
 }
 
 /**
- * Stage one module's `sources:`. With `pin`, fetch every file entry, write its
- * `sha256` and `executable` — and each built source's `build.inputs` — into the
+ * Stage one module's `sources:`. With `pin`, fetch every file and directory entry, write its
+ * `sha256` and, for a file, `executable` — and each built source's `build.inputs` — into the
  * manifest, then stage against those pins. A module with no `sources:` block
  * yields an empty result.
  */
@@ -336,9 +348,14 @@ export async function stageModule(
   const pins: PinnedEntry[] = [];
   for (const source of moduleDoc.sources) {
     for (const entry of source.entries) {
-      if (entry.kind !== "file") continue;
+      if (entry.kind === "link") continue;
       const url = resolveSourceUrl(source, entry.upstream);
       try {
+        if (entry.kind === "directory") {
+          const { sha256 } = await extractDirectory(options.archives, source, url, entry.member, entry);
+          pins.push({ source, entry, pin: { sha256 } });
+          continue;
+        }
         const { content, executable } = await extractMember(options.archives, source, url, entry.member);
         pins.push({ source, entry, pin: { sha256: sha256Hex(content), executable } });
       } catch (err) {
@@ -383,7 +400,7 @@ export async function stageModule(
           `sources.${source.name}.entries.${entry.key}`,
           [
             { key: "sha256", value: pin.sha256 },
-            { key: "executable", value: pin.executable },
+            ...("executable" in pin ? [{ key: "executable", value: pin.executable }] : []),
           ],
         ),
       ),

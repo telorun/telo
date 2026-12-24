@@ -455,6 +455,260 @@
       }
     },
     {
+      "name": "validation-failed-422-18",
+      "request": "createNeedOffering",
+      "body": {
+        "name": "analytics",
+        "environmentId": "env_1111111111111111111111"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/environmentId",
+              "code": "validation_failed",
+              "message": "shop's version 1.0.0 in production declares no telo.run/provisioner+http port"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-19",
+      "request": "setNeed",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "need": "db"
+      },
+      "body": {
+        "values": {
+          "url": "postgres://db.example.com/shop"
+        },
+        "offering": "postgres"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body",
+              "code": "validation_failed",
+              "message": "names values and an offering; give one of them"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-20",
+      "request": "setNeed",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "need": "db"
+      },
+      "body": {
+        "offering": "postgress"
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/offering",
+              "code": "validation_failed",
+              "message": "No offering postgress is open to this project; open are postgres, reporting."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "slug-taken-409-21",
+      "request": "createNeedOffering",
+      "body": {
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "slug taken",
+          "status": 409,
+          "code": "slug_taken"
+        }
+      }
+    },
+    {
+      "name": "need-offering-exists",
+      "request": "createNeedOffering",
+      "body": {
+        "name": "postgres-two",
+        "environmentId": "env_3333333333333333333333"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need offering exists",
+          "status": 409,
+          "code": "need_offering_exists",
+          "detail": "The environment holds the need offering postgres.",
+          "needOfferingIds": [
+            "nof_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "need-offering-exists-409-23",
+      "request": "deleteEnvironment",
+      "parameters": {
+        "environment": "env_3333333333333333333333"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need offering exists",
+          "status": 409,
+          "code": "need_offering_exists",
+          "detail": "The environment holds the need offering postgres.",
+          "needOfferingIds": [
+            "nof_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "need-offering-exists-409-24",
+      "request": "deleteApp",
+      "parameters": {
+        "app": "app_1111111111111111111111"
+      },
+      "query": {
+        "purge": "true"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need offering exists",
+          "status": 409,
+          "code": "need_offering_exists",
+          "detail": "An environment of the app holds the need offering postgres.",
+          "needOfferingIds": [
+            "nof_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "need-offering-exists-409-25",
+      "request": "drainTarget",
+      "parameters": {
+        "target": "tgt_1111111111111111111111"
+      },
+      "body": {
+        "toTargetId": "tgt_2222222222222222222222"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need offering exists",
+          "status": 409,
+          "code": "need_offering_exists",
+          "detail": "The target holds the environment of the need offering postgres.",
+          "needOfferingIds": [
+            "nof_1111111111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "need-claim-exists",
+      "request": "deleteNeedOffering",
+      "parameters": {
+        "offering": "nof_1111111111111111111111"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need claim exists",
+          "status": 409,
+          "code": "need_claim_exists",
+          "detail": "The offering holds need claims. clm_c8f3k2m1x7qz4n6t0w5y9r3hb2, clm_c9a1c7p4w2hd5s8j3v6g1k0xe7 is being deleted: the server is shutting down",
+          "needClaimIds": [
+            "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2",
+            "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7"
+          ]
+        }
+      }
+    },
+    {
+      "name": "need-claim-attached",
+      "request": "deleteNeedClaim",
+      "parameters": {
+        "environment": "env_1111111111111111111111",
+        "claim": "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "need claim attached",
+          "status": 409,
+          "code": "need_claim_attached",
+          "detail": "The claim is attached to the need db."
+        }
+      }
+    },
+    {
       "name": "environment-suspended",
       "request": "redeploy",
       "parameters": {
@@ -857,7 +1111,7 @@
       }
     },
     {
-      "name": "archive-missing-409-34",
+      "name": "archive-missing-409-44",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1046,7 +1300,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-41",
+      "name": "telo-version-unsupported-422-51",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1078,7 +1332,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-42",
+      "name": "telo-version-unsupported-422-52",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1323,7 +1577,7 @@
       }
     },
     {
-      "name": "internal-error-503-52",
+      "name": "internal-error-503-62",
       "request": "getAccess",
       "response": {
         "status": 503,
@@ -1662,6 +1916,48 @@
         ]
       },
       "pointer": "/projects"
+    },
+    {
+      "name": "offering-name-in-capitals",
+      "definition": "SetNeedValues",
+      "value": {
+        "offering": "Postgres"
+      },
+      "pointer": "/offering"
+    },
+    {
+      "name": "offering-name-too-long",
+      "definition": "CreateNeedOffering",
+      "value": {
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaa",
+        "environmentId": "env_3333333333333333333333"
+      },
+      "pointer": "/name"
+    },
+    {
+      "name": "offering-without-an-environment",
+      "definition": "CreateNeedOffering",
+      "value": {
+        "name": "postgres"
+      },
+      "pointer": "/environmentId"
+    },
+    {
+      "name": "offering-project-named-twice",
+      "definition": "UpdateNeedOffering",
+      "value": {
+        "allowedProjectIds": [
+          "prj_1111111111111111111111",
+          "prj_1111111111111111111111"
+        ]
+      },
+      "pointer": "/allowedProjectIds"
+    },
+    {
+      "name": "offering-update-without-projects",
+      "definition": "UpdateNeedOffering",
+      "value": {},
+      "pointer": "/allowedProjectIds"
     },
     {
       "name": "empty-scale",

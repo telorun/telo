@@ -32,6 +32,7 @@ pub mod lexical_path;
 pub mod members_values;
 pub mod manifest_sources;
 pub mod module_context;
+pub mod module_file_resolution;
 pub mod resolve_include_sentinels;
 pub mod resource_context;
 pub mod runtime_registry;

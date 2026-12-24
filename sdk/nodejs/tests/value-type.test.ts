@@ -71,8 +71,10 @@ describe("value-type vocabulary", () => {
         parameters: [{ name: "protocol", ...parameter }],
       });
     expect(port({ token: { pattern: "[a-z]+" } }).parameters[0]!.token).toEqual({ pattern: "[a-z]+" });
+    expect(port({ token: { pattern: "[a-z+]+", suffixSeparator: "+" } }).parameters[0]!.token).toEqual({ pattern: "[a-z+]+", suffixSeparator: "+" });
+    expect(() => port({ token: { pattern: "x", suffixSeparator: "" } })).toThrow(/token.suffixSeparator must be a non-empty string when present/);
     expect(() => port({ token: {} })).toThrow(/token.pattern must be a non-empty string/);
-    expect(() => port({ token: { pattern: "x", flags: "i" } })).toThrow(/token must be a mapping holding only 'pattern'/);
+    expect(() => port({ token: { pattern: "x", flags: "i" } })).toThrow(/token must be a mapping holding only 'pattern' and 'suffixSeparator'/);
     expect(() => port({ token: { pattern: "x" }, element: true })).toThrow(/declares 'token' beside another role/);
   });
 

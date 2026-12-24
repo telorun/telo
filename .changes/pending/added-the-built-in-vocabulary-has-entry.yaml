@@ -1,0 +1,4 @@
+units:
+  sdk: Added
+body: "The built-in vocabulary has `entry: directory` on a `native:` entry, and a port
+  `protocol` that names what it runs over, as `acme.example/sync+http`."

@@ -1,16 +1,23 @@
 import { readFile, stat } from "fs/promises";
-import { fileURLToPath } from "url";
+import { fileURLToPath, pathToFileURL } from "url";
 import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import {
   INCLUDE_BYTES_ENGINE,
   isIncludeSentinel,
   isModulePathSentinel,
+  isNativePathSentinel,
   isTaggedSentinel,
   normalizeIncludePath,
   normalizeModulePath,
+  parseNativePath,
   type TaggedSentinel,
 } from "@telorun/templating";
-import { resolveModuleFileUri, type ModuleFileLookup } from "./module-file-resolution.js";
+import {
+  resolveModuleFileUri,
+  resolveNativePathTarget,
+  type FileTagLookup,
+  type ModuleFileLookup,
+} from "./module-file-resolution.js";
 import { handleOfInstance } from "./resource-handle.js";
 
 /**
@@ -157,10 +164,28 @@ export async function resolveModulePath(
   return absolute;
 }
 
+/** A `!native-path` names what a `native:` entry ships for this host, so it becomes
+ *  the absolute path of it once the entry's own files are on disk: the layer of one
+ *  platform, never the module's other files. */
+async function resolveNativePath(
+  sentinel: TaggedSentinel,
+  moduleSource: string,
+  lookup: FileTagLookup,
+  embedded: EmbeddedReport | undefined,
+): Promise<string> {
+  const parsed = parseNativePath(sentinel.source);
+  if ("refusal" in parsed) throw new RuntimeError("ERR_NATIVE_PATH_INVALID", parsed.refusal);
+  const readAt = Date.now();
+  const absolute = await resolveNativePathTarget(parsed.target, moduleSource, lookup);
+  // What a published artifact holds is never edited in place.
+  if (!lookup.getModuleArtifact(moduleSource)) embedded?.(pathToFileURL(absolute).href, readAt);
+  return absolute;
+}
+
 /**
  * Replace every `!include-text` / `!include-bytes` sentinel in a resource's
- * config with the file's contents, and every `!module-path` with the absolute
- * location, in place.
+ * config with the file's contents, and every `!module-path` and `!native-path`
+ * with the absolute location, in place.
  *
  * Called at resource creation — the kernel's single instance-production site —
  * and NOT during manifest load. The artifact spec gives `telo.yaml` a layer of
@@ -181,7 +206,7 @@ export async function resolveModulePath(
 export async function resolveIncludeSentinels(
   resource: ResourceManifest,
   moduleSource: string,
-  lookup: ModuleFileLookup,
+  lookup: FileTagLookup,
   cache: IncludeCache,
   embedded?: EmbeddedReport,
 ): Promise<void> {
@@ -212,6 +237,10 @@ export async function resolveIncludeSentinels(
     }
     if (isModulePathSentinel(item)) {
       pending.push(resolveModulePath(item, moduleSource, lookup, embedded).then(assign));
+      return;
+    }
+    if (isNativePathSentinel(item)) {
+      pending.push(resolveNativePath(item, moduleSource, lookup, embedded).then(assign));
       return;
     }
     // Another engine's sentinel is opaque; a nested declaration is resolved when

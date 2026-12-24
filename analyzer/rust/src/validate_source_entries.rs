@@ -82,12 +82,16 @@ pub fn validate_source_entries(
                 );
             }
             for entry in &source.entries {
-                let SourceEntry::File { key, pin: None, .. } = entry else { continue };
+                let (key, kind, pin) = match entry {
+                    SourceEntry::File { key, pin: None, .. } => (key, "file", "sha256 and executable"),
+                    SourceEntry::Directory { key, pin: None, .. } => (key, "directory", "sha256"),
+                    _ => continue,
+                };
                 report(
                     "SOURCE_ENTRY_UNPINNED",
                     source_entry_path(&source.name, key),
                     format!(
-                        "source '{}' entry '{key}' carries no pin (sha256 and executable), so nothing can verify the file it stages: a kernel refuses to read it and publish refuses to ship it — run `telo release stage --pin`.",
+                        "source '{}' entry '{key}' carries no pin ({pin}), so nothing can verify the {kind} it stages: a kernel refuses to read it and publish refuses to ship it — run `telo release stage --pin`.",
                         source.name
                     ),
                 );

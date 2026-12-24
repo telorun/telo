@@ -76,9 +76,9 @@ pub struct Parameter {
     /// with an encoding whose binding is [`Binding::ordered`]; each kind at most once.
     pub bound: Option<String>,
     /// This parameter's argument is a TOKEN SET — a string, or a non-empty list of
-    /// strings, each fully matching this RE2 pattern (the entry's `token.pattern`), read
-    /// as a set: a source fits a slot when its set is within the slot's.
-    pub token: Option<String>,
+    /// strings, each fully matching its RE2 pattern, read as a set: a source fits a slot
+    /// when the slot's set holds each of its tokens, whole or by its suffix.
+    pub token: Option<Token>,
     /// This parameter's argument is a token picking a member's value type — only on a
     /// structural shape.
     pub member_type: Option<MemberType>,
@@ -95,6 +95,16 @@ pub struct MemberType {
     pub member: String,
     pub types: Vec<(String, String)>,
     pub default: String,
+}
+
+/// What a token parameter's argument must look like, and what else it stands for. The Node
+/// reader's `ValueTypeToken`.
+#[derive(Debug, Clone)]
+pub struct Token {
+    pub pattern: String,
+    /// A source token also stands for what follows this separator in it. Nothing in Rust
+    /// compares token sets.
+    pub suffix_separator: Option<String>,
 }
 
 /// A member's type argument a parameter supplies, under a condition on the value.
@@ -601,22 +611,7 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                             ))
                             .to_owned()
                     }),
-                    token: item.get("token").map(|token| {
-                        let pattern = token
-                            .as_object()
-                            .filter(|map| map.keys().all(|key| key == "pattern"))
-                            .unwrap_or_else(|| panic!(
-                                "Invalid value-type entry '{file}': a parameter's 'token' must be a mapping holding only 'pattern'"
-                            ))
-                            .get("pattern")
-                            .and_then(Value::as_str)
-                            .filter(|pattern| !pattern.is_empty());
-                        pattern
-                            .unwrap_or_else(|| panic!(
-                                "Invalid value-type entry '{file}': a parameter's 'token.pattern' must be a non-empty string"
-                            ))
-                            .to_owned()
-                    }),
+                    token: item.get("token").map(|raw| read_token(file, raw)),
                     member_type: item.get("memberType").map(|raw| read_member_type(file, raw)),
                     member_argument: item.get("memberArgument").map(|raw| read_member_argument(file, raw)),
                     description: item
@@ -929,6 +924,24 @@ fn read_functions(
         });
     }
     functions
+}
+
+fn read_token(file: &str, raw: &Value) -> Token {
+    let map = raw
+        .as_object()
+        .filter(|map| map.keys().all(|key| key == "pattern" || key == "suffixSeparator"))
+        .unwrap_or_else(|| panic!(
+            "Invalid value-type entry '{file}': a parameter's 'token' must be a mapping holding only 'pattern' and 'suffixSeparator'"
+        ));
+    let text = |value: &Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_owned);
+    Token {
+        pattern: map.get("pattern").and_then(text).unwrap_or_else(|| panic!(
+            "Invalid value-type entry '{file}': a parameter's 'token.pattern' must be a non-empty string"
+        )),
+        suffix_separator: map.get("suffixSeparator").map(|separator| text(separator).unwrap_or_else(|| panic!(
+            "Invalid value-type entry '{file}': a parameter's 'token.suffixSeparator' must be a non-empty string when present"
+        ))),
+    }
 }
 
 fn read_member_type(file: &str, raw: &Value) -> MemberType {
@@ -1877,7 +1890,7 @@ mod tests {
     }
 
     #[test]
-    fn a_token_parameter_reads_its_pattern() {
+    fn a_token_parameter_reads_its_pattern_and_suffix_separator() {
         let entry = read_entry(
             "token.json",
             &json!({
@@ -1885,10 +1898,26 @@ mod tests {
                 "representation": "json",
                 "base": "integer",
                 "description": "x",
-                "parameters": [{ "name": "protocol", "token": { "pattern": "[a-z]+" } }],
+                "parameters": [{ "name": "protocol", "token": { "pattern": "[a-z+]+", "suffixSeparator": "+" } }],
             }),
         );
-        assert_eq!(entry.parameters[0].token.as_deref(), Some("[a-z]+"));
+        let token = entry.parameters[0].token.as_ref().unwrap();
+        assert_eq!((token.pattern.as_str(), token.suffix_separator.as_deref()), ("[a-z+]+", Some("+")));
+    }
+
+    #[test]
+    #[should_panic(expected = "'token.suffixSeparator' must be a non-empty string when present")]
+    fn an_empty_suffix_separator_is_refused() {
+        read_entry(
+            "token.json",
+            &json!({
+                "name": "Telo.Port2",
+                "representation": "json",
+                "base": "integer",
+                "description": "x",
+                "parameters": [{ "name": "protocol", "token": { "pattern": "x", "suffixSeparator": "" } }],
+            }),
+        );
     }
 
     #[test]

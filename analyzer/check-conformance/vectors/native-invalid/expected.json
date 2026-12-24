@@ -28,7 +28,7 @@
       "severity": 1,
       "code": "NATIVE_ENTRY_INVALID",
       "source": "telo-analyzer",
-      "message": "Telo.Application/NativeInvalidApp: native[2] ('pattern'): path './native/*.node' looks like a pattern. A native entry names exactly one file.",
+      "message": "Telo.Application/NativeInvalidApp: native[2] ('pattern'): path './native/*.node' looks like a pattern. A native entry names exactly one file or directory.",
       "data": {
         "resource": {
           "kind": "Telo.Application",
@@ -121,5 +121,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[0] ('Bad Name'): name 'Bad Name' is not a canonical token. Use lowercase letters, digits, '.', '-' or '_', starting with a letter or digit.\n  [NATIVE_PATH_ESCAPES_MODULE] Telo.Application/NativeInvalidApp: native[1] ('escape'): path '../elsewhere/a.node' points above the module root. A native file must ship inside the module directory.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[2] ('pattern'): path './native/*.node' looks like a pattern. A native entry names exactly one file.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[3]: 'os' must not be empty.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[4] ('abi'): abi value '137' must have the form <family>-<version>, e.g. 'node-137' or 'telo-3'."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[0] ('Bad Name'): name 'Bad Name' is not a canonical token. Use lowercase letters, digits, '.', '-' or '_', starting with a letter or digit.\n  [NATIVE_PATH_ESCAPES_MODULE] Telo.Application/NativeInvalidApp: native[1] ('escape'): path '../elsewhere/a.node' points above the module root. A native file must ship inside the module directory.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[2] ('pattern'): path './native/*.node' looks like a pattern. A native entry names exactly one file or directory.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[3]: 'os' must not be empty.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeInvalidApp: native[4] ('abi'): abi value '137' must have the form <family>-<version>, e.g. 'node-137' or 'telo-3'."
 }

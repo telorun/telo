@@ -1,10 +1,12 @@
-//! Replace `!include-text` / `!include-bytes` markers with the file's contents, mirroring
+//! Replace `!include-text` / `!include-bytes` markers with the file's contents, and
+//! `!module-path` / `!native-path` ones with the absolute location, mirroring
 //! `../../nodejs/src/resolve-include-sentinels.ts`. The walk descends into every object, as
 //! `sentinel_pass` does; a `!literal` is that pass's to resolve.
 //!
 //! A path resolves as the Node kernel's `resolveModuleFileUri` resolves it: beside
 //! the manifest for a module on disk, and inside the module directory of a
-//! published artifact once its `assets` and `common` layers are materialized.
+//! published artifact once its `assets` and `common` layers are materialized; a
+//! native path as `module_file_resolution` resolves it.
 //! One thing differs, forced by what this kernel is: the manifest tree is
 //! `serde_json::Value`, which has no bytes variant, so `!include-bytes` is refused
 //! with an explicit message rather than silently producing an array of numbers
@@ -15,12 +17,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use telo_templating::{
-    is_tagged_sentinel, normalize_include_path, normalize_module_path, tagged_sentinel_parts, INCLUDE_BYTES_ENGINE,
-    INCLUDE_TEXT_ENGINE, MODULE_PATH_ENGINE,
+    is_tagged_sentinel, normalize_include_path, normalize_module_path, parse_native_path, tagged_sentinel_parts,
+    INCLUDE_BYTES_ENGINE, INCLUDE_TEXT_ENGINE, MODULE_PATH_ENGINE, NATIVE_PATH_ENGINE,
 };
 
-use crate::bundle::module_artifact::ModuleFiles;
+use crate::bundle::module_artifact::{ModuleArtifacts, ModuleFiles};
 use crate::error::KernelError;
+use crate::module_file_resolution::{module_root, resolve_native_path_target};
 
 /// Ceiling on one embedded file. A resolved embed is retained for as long as the
 /// resource holding it, so there is no point at which a large one is released.
@@ -29,21 +32,22 @@ pub const MAX_INCLUDE_BYTES: u64 = 32 * 1024 * 1024;
 /// Reads keyed by absolute path, so two resources embedding one file read it once.
 pub type IncludeCache = HashMap<PathBuf, String>;
 
-/// Resolve every file embed in one resource document, in place.
+/// Resolve every file embed, module path and native path in one resource document,
+/// in place.
 ///
-/// `module_source` is the module's `telo.yaml` location and `files` where its
-/// files are; paths are relative to the module root — never to the file the tag
+/// `module_source` is the module's `telo.yaml` location and `modules` where the
+/// files of the load's modules are; paths are relative to the module root — never to the file the tag
 /// was written in, which is what keeps a path meaning the same thing after
 /// publish inlines partials.
 pub fn resolve_include_sentinels(
     document: &mut Value,
     module_source: &str,
-    files: &ModuleFiles,
+    modules: &ModuleArtifacts,
     cache: &mut IncludeCache,
 ) -> Result<(), KernelError> {
     let mut root = ModuleRoot {
         source: module_source,
-        files,
+        modules,
         dir: None,
     };
     walk(document, &mut root, cache)
@@ -53,14 +57,14 @@ pub fn resolve_include_sentinels(
 /// that embeds nothing materializes nothing.
 struct ModuleRoot<'a> {
     source: &'a str,
-    files: &'a ModuleFiles,
+    modules: &'a ModuleArtifacts,
     dir: Option<PathBuf>,
 }
 
 impl ModuleRoot<'_> {
     fn dir(&mut self, relative: &str) -> Result<&Path, KernelError> {
         if self.dir.is_none() {
-            self.dir = Some(match self.files {
+            self.dir = Some(match self.modules.files(self.source) {
                 ModuleFiles::OnDisk => module_root(self.source),
                 ModuleFiles::Artifact(artifact) => artifact.materialize_module_files()?,
                 ModuleFiles::Unlocatable => {
@@ -79,14 +83,6 @@ impl ModuleRoot<'_> {
         }
         Ok(self.dir.as_deref().unwrap_or(Path::new(".")))
     }
-}
-
-fn module_root(module_source: &str) -> PathBuf {
-    let path = module_source.strip_prefix("file://").unwrap_or(module_source);
-    Path::new(path)
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn walk(value: &mut Value, root: &mut ModuleRoot, cache: &mut IncludeCache) -> Result<(), KernelError> {
@@ -115,6 +111,10 @@ fn visit(item: &mut Value, root: &mut ModuleRoot, cache: &mut IncludeCache) -> R
         }
         if engine == MODULE_PATH_ENGINE {
             *item = Value::String(resolve_module_path(source, root)?);
+            return Ok(());
+        }
+        if engine == NATIVE_PATH_ENGINE {
+            *item = Value::String(resolve_native_path(source, root)?);
             return Ok(());
         }
         // Another engine's marker is opaque.
@@ -158,6 +158,13 @@ fn resolve_module_path(source: &str, root: &mut ModuleRoot) -> Result<String, Ke
             format!("Cannot resolve '{relative}': '{}' could not be read ({err}).", absolute.display()),
         )),
     }
+}
+
+/// A `!native-path` is the absolute path of what the module's own `native:` entry
+/// ships for this host, or of a path inside it.
+fn resolve_native_path(source: &str, root: &ModuleRoot) -> Result<String, KernelError> {
+    let target = parse_native_path(source).map_err(|refusal| KernelError::new("ERR_NATIVE_PATH_INVALID", refusal))?;
+    Ok(resolve_native_path_target(&target, root.source, root.modules)?.display().to_string())
 }
 
 fn read_embed(
@@ -250,7 +257,7 @@ mod tests {
     fn embeds_text() {
         let (_dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "theme": sentinel(INCLUDE_TEXT_ENGINE, "theme.txt") });
-        resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new()).unwrap();
+        resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new()).unwrap();
         assert_eq!(doc["theme"], json!("brand: blue\n"));
     }
 
@@ -258,7 +265,7 @@ mod tests {
     fn refuses_bytes_rather_than_producing_a_number_array() {
         let (_dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "logo": sentinel(INCLUDE_BYTES_ENGINE, "theme.txt") });
-        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new())
+        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new())
             .expect_err("bytes are unrepresentable here");
         assert_eq!(err.code, "ERR_INCLUDE_BYTES_UNSUPPORTED");
     }
@@ -267,7 +274,7 @@ mod tests {
     fn re_checks_confinement() {
         let (_dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "a": sentinel(INCLUDE_TEXT_ENGINE, "../escape.txt") });
-        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new())
+        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new())
             .expect_err("escape is refused");
         assert_eq!(err.code, "ERR_INCLUDE_PATH_INVALID");
     }
@@ -277,7 +284,7 @@ mod tests {
     fn reports_a_missing_file() {
         let (dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "a": sentinel(INCLUDE_TEXT_ENGINE, "./prompts/nope.txt") });
-        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new())
+        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new())
             .expect_err("missing file is refused");
         assert_eq!(err.code, "ERR_INCLUDE_FILE_NOT_FOUND");
         assert_eq!(
@@ -297,7 +304,7 @@ mod tests {
             "kind": "Telo.Sequence",
             "with": [{ "kind": "Telo.Value", "value": sentinel(INCLUDE_TEXT_ENGINE, "theme.txt") }],
         });
-        resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new()).unwrap();
+        resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new()).unwrap();
         assert_eq!(doc["with"][0]["value"], json!("brand: blue\n"));
     }
 
@@ -308,7 +315,9 @@ mod tests {
     fn refuses_an_embed_in_a_module_whose_files_cannot_be_located() {
         let (_dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "theme": sentinel(INCLUDE_TEXT_ENGINE, "theme.txt") });
-        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::Unlocatable, &mut IncludeCache::new())
+        let modules = ModuleArtifacts::default();
+        modules.register_unlocatable(&manifest);
+        let err = resolve_include_sentinels(&mut doc, &manifest, &modules, &mut IncludeCache::new())
             .expect_err("an unlocatable module's files are refused");
         assert_eq!(err.code, "ERR_MODULE_FILES_UNAVAILABLE");
         assert!(err.message.contains("republish the module"), "{err}");
@@ -318,7 +327,7 @@ mod tests {
     fn resolves_a_module_path_to_an_absolute_location() {
         let (dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "root": sentinel(MODULE_PATH_ENGINE, "./theme.txt") });
-        resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new()).unwrap();
+        resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new()).unwrap();
         let resolved = PathBuf::from(doc["root"].as_str().expect("a path"));
         assert!(resolved.is_absolute());
         assert_eq!(resolved, std::path::absolute(dir.path().join("theme.txt")).unwrap());
@@ -329,7 +338,7 @@ mod tests {
     fn reports_a_missing_module_path() {
         let (dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "root": sentinel(MODULE_PATH_ENGINE, "./public") });
-        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new())
+        let err = resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new())
             .expect_err("nothing there is refused");
         assert_eq!(err.code, "ERR_MODULE_PATH_NOT_FOUND");
         assert_eq!(
@@ -342,11 +351,36 @@ mod tests {
         );
     }
 
+    /// Where a native path leads is `module_file_resolution`'s; the grammar is held here again.
+    #[test]
+    fn resolves_a_native_path_and_refuses_one_outside_the_grammar() {
+        let (dir, manifest) = fixture();
+        let host = crate::bundle::module_artifact::host_platform_target();
+        let modules = ModuleArtifacts::default();
+        modules.register_native(
+            &manifest,
+            telo_analyzer::native_entries::read_native_entries(&json!({ "native": [{
+                "name": "theme", "format": "text", "path": "./theme.txt",
+                "os": host.axes.get(telo_analyzer::artifact_selector::PlatformAxis::Os),
+                "arch": host.axes.get(telo_analyzer::artifact_selector::PlatformAxis::Arch),
+            }] })),
+        );
+        let mut doc = json!({ "kind": "X", "args": ["--theme", sentinel(NATIVE_PATH_ENGINE, "theme")] });
+        resolve_include_sentinels(&mut doc, &manifest, &modules, &mut IncludeCache::new()).unwrap();
+        let expected = std::path::absolute(dir.path().join("theme.txt")).unwrap();
+        assert_eq!(doc["args"], json!(["--theme", expected.to_str()]));
+
+        let mut climbing = json!({ "kind": "X", "root": sentinel(NATIVE_PATH_ENGINE, "theme/../../x") });
+        let err = resolve_include_sentinels(&mut climbing, &manifest, &modules, &mut IncludeCache::new())
+            .expect_err("climbing out is refused");
+        assert_eq!(err.code, "ERR_NATIVE_PATH_INVALID");
+    }
+
     #[test]
     fn leaves_another_engines_marker_alone() {
         let (_dir, manifest) = fixture();
         let mut doc = json!({ "kind": "X", "r": sentinel("ref", "Other") });
-        resolve_include_sentinels(&mut doc, &manifest, &ModuleFiles::OnDisk, &mut IncludeCache::new()).unwrap();
+        resolve_include_sentinels(&mut doc, &manifest, &ModuleArtifacts::default(), &mut IncludeCache::new()).unwrap();
         assert!(is_tagged_sentinel(&doc["r"]));
     }
 }

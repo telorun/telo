@@ -7,6 +7,7 @@ use std::fs;
 
 use sha2::{Digest, Sha256};
 use support::{regular, tar_gz, Layer, TestRegistry, LEGACY_LAYER};
+use telo_analyzer::artifact_selector::PlatformAxis;
 use telo_analyzer::sources::integrity::sha256_base64url;
 use telo_kernel::bundle::files_integrity::compute_files_integrity;
 use telo_kernel::Kernel;
@@ -42,6 +43,35 @@ fn resolves_an_embed_of_an_imported_module_from_its_layers() {
 
     let mut kernel = Kernel::new();
     kernel.load(app.to_str().unwrap()).expect("the embed resolves from the common layer");
+
+    assert!(registry.requests().iter().any(|path| path.ends_with(&published.blobs[0])), "{:?}", registry.requests());
+}
+
+/// A `!native-path` in an imported module names what the module's own `native` layer for
+/// this host holds.
+#[test]
+fn resolves_a_native_path_of_an_imported_module_from_its_native_layer() {
+    let registry = TestRegistry::start(false);
+    let axis = |axis| telo_kernel::bundle::module_artifact::host_platform_target().axes.get(axis).unwrap();
+    let (os, arch) = (axis(PlatformAxis::Os), axis(PlatformAxis::Arch));
+    let owner = format!(
+        "{EMBEDDING_LIBRARY}native: [{{ name: notice, format: text, os: {os}, arch: {arch}, path: ./native/NOTICE.txt }}]\n"
+    );
+    let published = registry.publish(
+        "acme/lib",
+        "1.0.0",
+        &owner,
+        &EMBEDDING_DEFINITION.replace("!include-text NOTICE.txt", "!native-path notice"),
+        &[Layer {
+            role: "native",
+            selector: Some(serde_json::json!({ "format": "text", "os": os, "arch": arch })),
+            files: vec![regular("native/NOTICE.txt", b"MIT\n")],
+        }],
+    );
+    let workspace = tempfile::tempdir().unwrap();
+    let app = app_importing(workspace.path(), &published.pinned);
+
+    Kernel::new().load(app.to_str().unwrap()).expect("the path resolves from the native layer");
 
     assert!(registry.requests().iter().any(|path| path.ends_with(&published.blobs[0])), "{:?}", registry.requests());
 }

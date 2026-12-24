@@ -1,0 +1,19 @@
+{
+  "valid": ["c8f3k2m1x7qz4n6t0w5y9r3hb2", "abcdefgh", "a1234567", "cabcdefghijklmnopqrstuvwxyz01234", "c5t0b8n2y6mr1x9d4k7w3qh0zf"],
+  "invalid": [
+    { "id": "", "error": "a claim id is 8 to 32 characters, this one is 0" },
+    { "id": "abcdefg", "error": "a claim id is 8 to 32 characters, this one is 7" },
+    { "id": "cabcdefghijklmnopqrstuvwxyz012345", "error": "a claim id is 8 to 32 characters, this one is 33" },
+    { "id": "1bcdefgh", "error": "a claim id starts with a lowercase letter" },
+    { "id": "Abcdefgh", "error": "a claim id starts with a lowercase letter" },
+    { "id": "abcdefgH", "error": "a claim id holds only lowercase letters and digits; character 7 is not one" },
+    { "id": "abcd-fgh", "error": "a claim id holds only lowercase letters and digits; character 4 is not one" },
+    { "id": "abcd_fgh", "error": "a claim id holds only lowercase letters and digits; character 4 is not one" },
+    { "id": "abcdefgé", "error": "a claim id holds only lowercase letters and digits; character 7 is not one" }
+  ],
+  "controlPlane": [
+    { "id": "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2", "claimId": "c8f3k2m1x7qz4n6t0w5y9r3hb2" },
+    { "id": "c8f3k2m1x7qz4n6t0w5y9r3hb2", "error": "a control plane claim id starts with clm_" },
+    { "id": "clm_Abcdefgh", "error": "a claim id starts with a lowercase letter" }
+  ]
+}

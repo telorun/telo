@@ -132,7 +132,7 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 - `kernel/nodejs/` — the Node runtime: init loop, controllers, event bus. Manifest loading is the analyzer's.
 - `analyzer/nodejs/` — static validator (schemas, references, CEL types); owns manifest loading and migrations.
 - `cel/nodejs/` — `@telorun/cel`: the CEL language as a library (parser, checker, two evaluation backends, Telo's function catalog). Depends on nothing in this repo and holds no host vocabulary.
-- `templating/nodejs/` — the tag engines (`!cel`, `!interpolate`, `!path`, `!sql`, `!include-*`, `!module-path`) over `@telorun/cel`.
+- `templating/nodejs/` — the tag engines (`!cel`, `!interpolate`, `!path`, `!sql`, `!include-*`, `!module-path`, `!native-path`) over `@telorun/cel`.
 - `sdk/nodejs/` — public API for module authors; never imports the kernel. A value is identified by its type key, never its class (`celUint` / `isCelUint`); `hostValueOf` is the one seam a value crosses out to a host reader.
 - `message-format/nodejs/` — Telo's MessageFormat 2 profile with CLDR data, no `Intl`.
 - `cli/nodejs/` — the `telo` CLI. Every CLI-owned write goes through the `Output` seam, never `console.*`.
@@ -140,7 +140,7 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 - `modules/` — the standard library (not every module that exists — discovery goes through the hub).
 - `apps/hub/` (discovery hub + authoring guides), `apps/hub-web/` (the hub's web UI) and `packages/runner-protocol` (the protocol an editor speaks to a control plane for sessions). The hosted platform's programs — Studio, the authoring agent, the control plane, the agent, the router and the studio server — live in the separate `telorun/platform` repository, which pins a telo release as its submodule `telo/`. Their pages (Studio, self-hosting, Kubernetes, machines, environment variables) are in its `docs/`.
 - Editor stack: `packages/ide-support` (features), `packages/language-server` (one telo version's engine), `packages/language-host` (version selection, routing), `packages/editor-protocol` (the contract), `ide/vscode`.
-- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `http-transport` is Rust only. Each README is the spec.
+- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `http-transport` and `provisioner-protocol` are Rust only. Each README is the spec.
 - `tests/` — integration manifests; `examples/`, `starters/`, `blueprints/` — sample applications.
 - **Rust half** — `kernel/rust`, `cli/rust` (+ `desktop-host`), `analyzer/rust`, `templating/rust`, `cel/rust` (+ `value`), `message-format/rust`, `sdk/rust` (+ `core`, `abi`), `release/rust`. **File layout mirrors the Node packages one-for-one** (kebab-case → snake_case); a Rust file with no Node twin says why in its header. `kernel/rust` is deliberately narrow (see its README). `telorun-abi` exists because the kernel must **not** depend on `telorun-sdk`, whose Cargo-feature backend selection would compile napi into the kernel; the kernel and analyzer depend only on `telorun-sdk-core`, which stays free of features, I/O and a JSON Schema validator.
 
@@ -235,7 +235,7 @@ Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer
 
 ## Host paths and module files
 
-**A path is anchored by what DECLARES it, never by the controller reading it.** `Telo.HostPath` is an absolute path on the running machine and a nominal CEL type, not a `string`; a relative one is refused wherever it is held, except an Application variable typed `Telo.HostPath`, resolved against the working directory. A host path may declare `entry: directory | file` and a `mediaType`. `!include-text` / `!include-bytes` embed a file shipped with the module; `!module-path` names a shipped file or directory by its absolute path — module-root-relative literals, confined to the module. Details: `analyzer/nodejs/CLAUDE.md`, `templating/nodejs/CLAUDE.md`.
+**A path is anchored by what DECLARES it, never by the controller reading it.** `Telo.HostPath` is an absolute path on the running machine and a nominal CEL type, not a `string`; a relative one is refused wherever it is held, except an Application variable typed `Telo.HostPath`, resolved against the working directory. A host path may declare `entry: directory | file` and a `mediaType`. `!include-text` / `!include-bytes` embed a file shipped with the module; `!module-path` names a shipped file or directory by its absolute path — module-root-relative literals, confined to the module; `!native-path <name>[/<path>]` names a `native:` entry's file for the running platform. Details: `analyzer/nodejs/CLAUDE.md`, `templating/nodejs/CLAUDE.md`.
 
 ## CEL values (`!cel`, `!interpolate`)
 

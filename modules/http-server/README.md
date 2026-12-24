@@ -272,7 +272,8 @@ session or a proxy in front of the app requires. `127.0.0.1` accepts connections
 from the same machine only — right for a mock server inside a test. A hostname
 (`localhost`) is bound on every address it resolves to. `listen` is a
 `Telo.ListenAddress` serving `http` (`https` under `listen.tls`), so a port wired
-in from `ports:` declares that `protocol`, and a loopback address on a `network`
+in from `ports:` declares that `protocol`, or a protocol of your own running over it
+(`acme.example/sync+http`), and a loopback address on a `network`
 port is `PORT_LOOPBACK_BIND`; a local-only server declares `exposure: local` on
 its port. The top-level `tls:` spelling is rewritten to `listen.tls`
 (`DEPRECATED_HTTP_SERVER_TLS`). The top-level

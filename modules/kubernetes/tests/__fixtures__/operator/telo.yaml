@@ -1,0 +1,130 @@
+kind: Telo.Application
+metadata:
+  name: AcmeProvisioner
+  version: 0.1.0
+  description: >-
+    Fixture: an application driving an operator of the invented group acme.example in its own
+    namespace, which readiness is judged from what Apply and Get answer.
+imports: { Http: ../../../../http-server, Kubernetes: ../../../ }
+needs:
+  access:
+    kind: Kubernetes.NamespaceAccess
+    parameters:
+      rules:
+        - { apiGroups: [acme.example], resources: [clusters, databases], verbs: [get, create, patch, delete] }
+        - { apiGroups: [""], resources: [secrets], verbs: [get, create, patch, delete] }
+ports: { http: { env: PROVISIONER_PORT, protocol: http, default: 8099 } }
+targets:
+  - name: cluster
+    invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+    inputs:
+      object:
+        apiVersion: acme.example/v1
+        kind: Cluster
+        metadata: { name: main }
+        spec: { instances: 1, storage: { size: 10Gi } }
+  - !ref api
+---
+kind: Kubernetes.Connection
+metadata: { name: shop }
+access: !ref access
+---
+kind: Http.Server
+metadata: { name: api }
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /v1
+    mount: !ref protocol
+---
+kind: Http.Api
+metadata: { name: protocol }
+routes:
+  - request:
+      path: /claims/{claimId}
+      method: PUT
+      schema:
+        params: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [ready, message]
+          properties: { ready: { type: boolean }, message: { type: string } }
+      steps:
+        - name: credentials
+          invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+          inputs:
+            object:
+              apiVersion: v1
+              kind: Secret
+              metadata: { name: !interpolate "${{ inputs.claimId }}-credentials" }
+              type: kubernetes.io/basic-auth
+              stringData: { username: !cel "inputs.claimId", password: !cel "inputs.claimId" }
+        - name: database
+          invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+          inputs:
+            object:
+              apiVersion: acme.example/v1
+              kind: Database
+              metadata: { name: !cel "inputs.claimId" }
+              spec: { cluster: { name: main }, owner: !cel "inputs.claimId" }
+        - name: cluster
+          invoke: { kind: Kubernetes.Get, connection: !ref shop }
+          inputs: { apiVersion: acme.example/v1, kind: Cluster, name: main }
+      outputs:
+        ready: !cel "steps.database.result.object.?status.?applied.orValue(false)"
+        message: !cel >-
+          steps.cluster.result.object == null ? 'the cluster main does not exist'
+          : steps.cluster.result.object.?status.?phase.orValue('the cluster is being made')
+    inputs:
+      claimId: !cel "request.params.claimId"
+    returns:
+      - when: !cel "!result.ready"
+        status: 202
+        content: { application/json: { body: { message: !cel "result.message" } } }
+      - { status: 204 }
+    catches:
+      - when: !cel "error.code == 'ERR_KUBERNETES_UNAVAILABLE'"
+        status: 503
+        content: { application/json: { body: { message: !cel "error.message" } } }
+      - status: 500
+        content: { application/json: { body: { message: !cel "error.message" } } }
+  - request:
+      path: /claims/{claimId}
+      method: DELETE
+      schema:
+        params: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+      steps:
+        - name: database
+          invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+          inputs: { apiVersion: acme.example/v1, kind: Database, name: !cel "inputs.claimId" }
+        - name: credentials
+          when: !cel "steps.database.result.deleted"
+          invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+          inputs: { apiVersion: v1, kind: Secret, name: !interpolate "${{ inputs.claimId }}-credentials" }
+      outputs:
+        gone: !cel "steps.database.result.deleted && steps.credentials.result.deleted"
+    inputs:
+      claimId: !cel "request.params.claimId"
+    returns:
+      - when: !cel "!result.gone"
+        status: 202
+        content: { application/json: { body: { message: the database is being removed } } }
+      - { status: 204 }
+    catches:
+      - when: !cel "error.code == 'ERR_KUBERNETES_UNAVAILABLE'"
+        status: 503
+        content: { application/json: { body: { message: !cel "error.message" } } }
+      - status: 500
+        content: { application/json: { body: { message: !cel "error.message" } } }

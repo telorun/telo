@@ -16,10 +16,12 @@ import {
   type SourceEntry,
 } from "@telorun/analyzer";
 import { RuntimeError } from "@telorun/sdk";
+import type { NativePathTarget } from "@telorun/templating";
 import {
   describeStagingFailure,
   type EnsuredEntryState,
 } from "./bundle/source-staging.js";
+import { directoryProblem } from "./bundle/staged-directory.js";
 import { hostPlatformTarget, type ModuleArtifact } from "./bundle/module-artifact.js";
 import type { RemoteModuleFiles } from "./remote-module-files.js";
 
@@ -45,6 +47,14 @@ export interface ModuleFileLookup extends ModuleArtifactLookup {
     source: ModuleSource,
     entry: SourceEntry,
   ): Promise<EnsuredEntryState>;
+}
+
+/** What resolves the file tags of a resource: the module's files, and what its
+ *  `native:` entries name. */
+export interface FileTagLookup extends ModuleFileLookup {
+  /** The entry `name` of the module at `source` for this host, on disk —
+   *  resolved once per load, however many tags and controllers ask for it. */
+  resolveNativeEntryOf(source: string, name: string): Promise<ResolvedNativeEntry>;
 }
 
 /**
@@ -127,12 +137,13 @@ export async function resolveModuleFileUri(
 async function stagedEntryProblem(
   by: string,
   stage: () => Promise<EnsuredEntryState>,
+  what: "file" | "directory" = "file",
 ): Promise<string | undefined> {
   let verdict: EnsuredEntryState;
   try {
     verdict = await stage();
   } catch (err) {
-    return `${by}, ${describeStagingFailure(err)}`;
+    return `${by}, ${describeStagingFailure(err, what)}`;
   }
   return verdict.state === "unpinned"
     ? `${by}, which carries no pin to verify it against — run \`telo release stage --pin\`.`
@@ -207,7 +218,8 @@ export interface NativeFileModule {
  * `native` layer alone is materialized, verified before extraction. From a
  * source checkout the file is read where the entry names it: staged on first use
  * and verified against its pin when a `sources:` entry stages it, read as it is
- * when none does.
+ * when none does. An `entry: directory` answers the directory itself, whole on
+ * disk by then.
  */
 export async function resolveNativeFileUri(
   name: string,
@@ -218,13 +230,19 @@ export async function resolveNativeFileUri(
   return (await resolveNativeEntry(name, module, lookup, host)).uri;
 }
 
+/** Where a `native:` entry is on disk, and the entry it was chosen as. */
+export interface ResolvedNativeEntry {
+  readonly uri: string;
+  readonly entry: NativeEntry;
+}
+
 /** {@link resolveNativeFileUri}, with the `native:` entry the file was chosen by. */
 export async function resolveNativeEntry(
   name: string,
   module: NativeFileModule,
   lookup: ModuleFileLookup,
   host: PlatformTarget = hostPlatformTarget(),
-): Promise<{ uri: string; entry: NativeEntry }> {
+): Promise<ResolvedNativeEntry> {
   const unavailable = (cause: string) =>
     new RuntimeError(
       "ERR_NATIVE_FILE_UNAVAILABLE",
@@ -255,7 +273,10 @@ export async function resolveNativeEntry(
   const artifact = lookup.getModuleArtifact(module.source);
   if (artifact) {
     const layer = await artifact.materializeNative(entry.selector);
-    if (!layer || !layer.files.includes(entry.path)) {
+    const shipped = layer?.files.some((file) =>
+      entry.directory ? file.startsWith(`${entry.path}/`) : file === entry.path,
+    );
+    if (!layer || !shipped) {
       throw unavailable(
         `${entry.origin} for ${describeSelector(entry.selector)} matches this host, but the ` +
           `module's artifact ${layer ? `has no '${entry.path}' in its native layer for that selector` : "ships no native layer for that selector"} — ` +
@@ -277,6 +298,46 @@ export async function resolveNativeEntry(
   );
   await assertSourceCheckoutFile(dir, entry, module.sources, lookup, unavailable);
   return { uri: pathToFileURL(path.join(dir, entry.path)).href, entry };
+}
+
+/**
+ * The absolute path a `!native-path` of the module at `source` names: the entry
+ * itself, or `target.path` inside a directory entry. What it names is held to be
+ * there and to be the entry's own — a link leading out of the entry is refused,
+ * since a path is confined as text and a link is followed by whoever opens it.
+ */
+export async function resolveNativePathTarget(
+  target: NativePathTarget,
+  source: string,
+  lookup: FileTagLookup,
+): Promise<string> {
+  const { uri, entry } = await lookup.resolveNativeEntryOf(source, target.name);
+  const root = fileURLToPath(uri);
+  if (target.path === undefined) return root;
+  const unavailable = (cause: string) =>
+    new RuntimeError(
+      "ERR_NATIVE_FILE_UNAVAILABLE",
+      `Cannot resolve native path '${target.name}/${target.path}' of module '${source}': ${cause}`,
+    );
+  if (!entry.directory) {
+    throw unavailable(`${entry.origin} for ${describeSelector(entry.selector)} is one file, so nothing lies inside it.`);
+  }
+  const absolute = path.join(root, target.path);
+  const real = await fs.realpath(absolute).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT" || err.code === "ENOTDIR" || err.code === "ELOOP") return undefined;
+    throw unavailable(`'${absolute}' could not be read (${err.message}).`);
+  });
+  if (real === undefined) {
+    throw unavailable(
+      `${entry.origin} for ${describeSelector(entry.selector)} holds nothing at '${target.path}'. The path is ` +
+        `relative to the entry's own directory, '${entry.path}'.`,
+    );
+  }
+  const within = path.relative(await fs.realpath(root), real);
+  if (within === ".." || within.startsWith(`..${path.sep}`) || path.isAbsolute(within)) {
+    throw unavailable(`'${target.path}' leads outside ${entry.origin} through a symbolic link, to '${real}'.`);
+  }
+  return absolute;
 }
 
 /** A native file this kernel handed to a resource's controller, with the entry it was chosen by. */
@@ -334,6 +395,7 @@ async function assertSourceCheckoutFile(
     const problem = await stagedEntryProblem(
       `'${entry.path}' (${entry.origin}) is staged by source '${source.name}'`,
       () => lookup.ensureStagedEntry(dir, source, staged),
+      entry.directory ? "directory" : "file",
     );
     if (problem) throw unavailable(problem);
     return;
@@ -354,6 +416,20 @@ async function assertSourceCheckoutFile(
     throw err;
   };
   const stat = await fs.lstat(abs).catch(missing);
+  if (entry.directory) {
+    if (!stat?.isDirectory()) {
+      throw unavailable(
+        `'${entry.path}' (${entry.origin}) is not a directory on disk, and no sources: entry ` +
+          `stages it. Check the directory in, or declare the archive it comes from under sources: ` +
+          `and pin it with \`telo release stage --pin\`.`,
+      );
+    }
+    const problem = await directoryProblem(abs);
+    if (problem) {
+      throw unavailable(`the directory '${entry.path}' (${entry.origin}) cannot ship as it is:\n${problem}`);
+    }
+    return;
+  }
   if (stat?.isSymbolicLink()) {
     // A checked-in link is read only where publish would ship it: inside the
     // module, ending at a regular file.

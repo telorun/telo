@@ -1,4 +1,4 @@
-//! The path engines (`!include-text`, `!include-bytes`, `!module-path`) and the `!ref` engine,
+//! The path engines (`!include-text`, `!include-bytes`, `!module-path`, `!native-path`) and the `!ref` engine,
 //! against Node: what `analyze` reports for a written path, what `file_claims` claims and
 //! what each produces.
 //!
@@ -86,6 +86,7 @@ fn produces_what_the_tag_always_produces() {
     assert_eq!(produced_type_of("include-text"), Some(json!({ "type": "string" })));
     assert_eq!(produced_type_of("include-bytes"), Some(json!({ "x-telo-type": "Telo.Bytes" })));
     assert_eq!(produced_type_of("module-path"), Some(json!({ "type": "string", "x-telo-type": "Telo.HostPath" })));
+    assert_eq!(produced_type_of("native-path"), Some(json!({ "type": "string", "x-telo-type": "Telo.HostPath" })));
     assert_eq!(produced_type_of("cel"), None);
     assert_eq!(produced_type_of("ref"), None);
     assert_eq!(produced_type_of("no-such-tag"), None);
@@ -94,7 +95,7 @@ fn produces_what_the_tag_always_produces() {
 #[test]
 fn leaves_the_marker_for_whoever_reads_it() {
     let env = build_cel_environment(CelHandlers::default());
-    for tag in ["include-text", "include-bytes", "module-path", "ref"] {
+    for tag in ["include-text", "include-bytes", "module-path", "native-path", "ref"] {
         let outcome = default_registry().get(tag).unwrap().compile("assets/a", &CompileEnv { cel_env: &env, module_names: None });
         assert!(matches!(outcome, Ok(CompileOutcome::Unchanged)), "{tag}");
     }

@@ -67,7 +67,7 @@ async function tagsAt(line: string): Promise<string[]> {
 
 describe("tag completion", () => {
   it("offers only the embeds and the path at a field that is not evaluated", async () => {
-    expect(await tagsAt("text: !")).toEqual(["!include-text", "!module-path"]);
+    expect(await tagsAt("text: !")).toEqual(["!include-text", "!module-path", "!native-path"]);
   });
 
   it("offers the expression tags at an evaluated string field", async () => {
@@ -77,6 +77,7 @@ describe("tag completion", () => {
       "!interpolate",
       "!literal",
       "!module-path",
+      "!native-path",
     ]);
   });
 
@@ -88,8 +89,8 @@ describe("tag completion", () => {
     expect(await tagsAt("key: !")).toEqual(["!include-bytes"]);
   });
 
-  it("offers !module-path alone where a host path is required", async () => {
-    expect(await tagsAt("root: !")).toEqual(["!module-path"]);
+  it("offers only the tags producing a path where a host path is required", async () => {
+    expect(await tagsAt("root: !")).toEqual(["!module-path", "!native-path"]);
   });
 
   it("compares against a union field's branches, not their merge", async () => {
@@ -156,6 +157,47 @@ describe("tag completion inside a step body", () => {
   it("offers an expression on a step's if and on a nested step's if", async () => {
     expect(await tagsInStep("  - if: !")).toContain("!cel");
     expect(await tagsInStep("  - if: x", "    then:", "      - if: !")).toContain("!cel");
+  });
+});
+
+describe("native name completion", () => {
+  const MODULE = [
+    "kind: Telo.Application",
+    "metadata: { name: App }",
+    "native:",
+    "  - { name: acme-db, format: program, os: linux, arch: amd64, entry: directory, path: ./native/linux }",
+    "  - { name: acme-db, format: program, os: darwin, arch: arm64, entry: directory, path: ./native/darwin }",
+    "  - { name: addon, format: napi, os: linux, arch: amd64, path: ./native/addon.node }",
+    "---",
+  ];
+  const at = async (line: string) =>
+    (await complete([...MODULE, ...HEAD, line])).map((r) => [r.label, r.insertText, r.detail]);
+
+  it("offers each name the module declares, once", async () => {
+    expect(await at("root: !native-path ")).toEqual([
+      ["acme-db", "acme-db", "native directory"],
+      ["addon", "addon", "native file"],
+    ]);
+    expect(await at("root: !native-path ac")).toEqual([["acme-db", "acme-db", "native directory"]]);
+  });
+
+  it("fits the names to the entry the host path declares", async () => {
+    expect(await at("dir: !native-path ")).toEqual([["acme-db", "acme-db", "native directory"]]);
+    expect(await at("db: !native-path ")).toEqual([
+      ["acme-db", "acme-db/", "native directory"],
+      ["addon", "addon", "native file"],
+    ]);
+  });
+
+  it("reads the analysed module where the buffer is a partial", async () => {
+    const module = { kind: "Telo.Library", metadata: { name: "Lib" }, native: [{ name: "tool", entry: "directory" }] };
+    const [reg, line] = [registry(), "root: !native-path "];
+    const offered = await buildCompletions([...HEAD, line].join("\n"), 3, line.length, reg, undefined, undefined, reg.analysisOf([module] as never));
+    expect(offered.map((r) => r.label)).toEqual(["tool"]);
+  });
+
+  it("offers nothing past the name", async () => {
+    expect(await at("root: !native-path acme-db/")).toEqual([]);
   });
 });
 

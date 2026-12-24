@@ -1,5 +1,7 @@
 import {
   collectModuleFileClaims,
+  nativeDirectoryHolding,
+  type NativeEntry,
   selectorMatches,
   type LoadedModule,
   type ModuleFileClaim,
@@ -8,6 +10,7 @@ import {
 import {
   WORKSPACE_FILENAME,
   buildControllerBundle,
+  listPayloadFiles,
   readOwnerManifest,
   type OwnerManifest,
   type PackageSupply,
@@ -46,6 +49,8 @@ export interface ApplicationFile {
   /** For a file reached through a link, the file it leads to and the link, both absolute. */
   readonly linked?: { readonly target: string; readonly link: string };
   readonly content?: Uint8Array;
+  /** For a link of a native directory carried as a link: its target, as it stores it. */
+  readonly link?: string;
   /** Whether the manifest names this very file rather than a directory or a pattern holding it. */
   readonly named: boolean;
 }
@@ -231,6 +236,29 @@ async function collectModule(
       });
     }
   };
+  // A native directory travels whole or not at all: its files are what its pin
+  // covers. A payload keeps its links as links, as its digest counts them.
+  const takeDirectory = async (entry: NativeEntry): Promise<void> => {
+    if (leftOut.has(entry.path)) return;
+    const root = path.join(dir, entry.path);
+    const names = fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory() ? await listPayloadFiles(root) : [];
+    if (names.length === 0) {
+      throw new Error(
+        `${label} names the directory '${entry.path}' (${entry.origin}) but there is no such directory ` +
+          `holding a file, so it cannot travel with the application, which carries everything its manifest names.`,
+      );
+    }
+    for (const name of names) {
+      const rel = `${entry.path}/${name}`;
+      if (archive) {
+        take(rel, entry.origin);
+        continue;
+      }
+      const from = path.join(dir, rel);
+      const link = fs.lstatSync(from).isSymbolicLink() ? fs.readlinkSync(from) : undefined;
+      files.push({ path: at(rel), from, named: true, ...(link === undefined ? {} : { link }) });
+    }
+  };
   const put = (rel: string, content: Uint8Array): void => {
     files.push({ path: at(rel), content, named: true });
   };
@@ -250,7 +278,9 @@ async function collectModule(
   const written = collectModuleFileClaims(module.owner.text);
   const claims = expandDirectoryClaims(dir, archive ? expandLinkedDirectories(dir, written) : written, [...leftOut]);
   const namedFiles = new Set(written.filter((claim) => claim.role === "assets").map((claim) => claim.path));
-  const assets = selectFiles(dir, owner.assetPatterns, { links: archive });
+  const assets = selectFiles(dir, owner.assetPatterns, { links: archive }).filter(
+    (rel) => !nativeDirectoryHolding(owner.nativeDirectories, rel),
+  );
   const declared = [
     ...claims.map((claim) => claim.path),
     ...assets,
@@ -271,7 +301,8 @@ async function collectModule(
   for (const rel of assets) take(rel, "an assets: pattern", false);
   for (const entry of owner.native.entries) {
     if (platform && !selectorMatches(entry.selector, platform)) continue;
-    take(entry.path, entry.origin);
+    if (entry.directory) await takeDirectory(entry);
+    else take(entry.path, entry.origin);
   }
 
   const code = await buildCode({
@@ -469,7 +500,8 @@ export function writeApplicationFiles(root: string, files: readonly ApplicationF
   for (const file of files) {
     const to = path.join(root, file.path);
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    if (file.from !== undefined) fs.copyFileSync(file.from, to);
+    if (file.link !== undefined) fs.symlinkSync(file.link, to);
+    else if (file.from !== undefined) fs.copyFileSync(file.from, to);
     else fs.writeFileSync(to, file.content!);
   }
 }

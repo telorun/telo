@@ -523,16 +523,23 @@ interface ExpandContext {
 function isRootPosition(ctx: ExpandContext, key: string | number): boolean {
   if (!ctx.path || !ctx.roots) return false;
   const position = [...ctx.path, key];
-  return ctx.roots.some(
-    (pattern) =>
-      pattern.length === position.length &&
-      pattern.every((segment, index) => {
-        const at = position[index];
-        if (segment === "[*]") return typeof at === "number";
-        if (segment === "*") return typeof at === "string";
-        return segment === at;
-      }),
-  );
+  return ctx.roots.some((pattern) => pattern.length === position.length && leadsTo(pattern, position));
+}
+
+/** Whether `path` begins with the position `pattern` names. */
+function leadsTo(pattern: readonly RootSegment[], path: readonly (string | number)[]): boolean {
+  return pattern.every((segment, index) => {
+    const at = path[index];
+    if (segment === "[*]") return typeof at === "number";
+    if (segment === "*") return typeof at === "string";
+    return segment === at;
+  });
+}
+
+/** How many leading keys of `path`, in a document of `kind`, lead to the author-written schema
+ *  it lies in; undefined where it lies in none. */
+export function schemaRootDepth(kind: string, path: readonly (string | number)[]): number | undefined {
+  return rootPatternsOf(kind).find((pattern) => leadsTo(pattern, path))?.length;
 }
 
 function childContext(ctx: ExpandContext, key: string | number): ExpandContext {

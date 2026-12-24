@@ -18,7 +18,7 @@ import type { SiblingLibraryMap } from "./controller-loaders/sibling-libraries.j
 import { ControllerRegistry } from "./controller-registry.js";
 import { RegisteredDefinitions } from "./controllers/resource-definition/registered-definitions.js";
 import type { LibraryEntry } from "./controllers/module/library-scope.js";
-import type { NativeFileModule } from "./module-file-resolution.js";
+import type { NativeFileModule, ResolvedNativeEntry } from "./module-file-resolution.js";
 import { registryKindNames } from "./module-names.js";
 import type { OutgoingGeneration } from "./outgoing-generation.js";
 import { RemoteModuleFiles } from "./remote-module-files.js";
@@ -97,9 +97,9 @@ export class LoadedState {
   /** Each loaded module's own document, by module identity: what a kind refusal
    *  reads the module's migrations off. */
   readonly moduleDocuments = new Map<string, ResourceManifest>();
-  /** Resolved native file URIs per module and name; a rejection is dropped so a
+  /** Resolved native entries per module and name; a rejection is dropped so a
    *  file staged after a failed lookup resolves on the next ask. */
-  readonly nativeFileUris = new Map<string, Promise<string>>();
+  readonly nativeEntries = new Map<string, Promise<ResolvedNativeEntry>>();
   readonly stagedEntryMatches = new Map<string, Promise<EnsuredEntryState>>();
   /** What this load has prepared for its controller bundles. */
   readonly bundlePreparations = new BundlePreparations();

@@ -1,0 +1,24 @@
+kind: Telo.Library
+metadata: { name: NativePathLib }
+variables:
+  tool: { type: string, x-telo-type: Telo.HostPath }
+exports: { resources: [own, importers] }
+native:
+  - { name: tool, format: program, os: linux, arch: amd64, entry: directory, path: ./native/tool }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-runner?local_path=./rust#runner"]
+schema:
+  type: object
+  properties:
+    program: { x-telo-type: Telo.HostPath }
+---
+kind: Self.Runner
+metadata: { name: own }
+program: !native-path tool/bin/tool
+---
+kind: Self.Runner
+metadata: { name: importers }
+program: !native-path postgresql/bin/psql

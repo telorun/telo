@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Document, parseAllDocuments } from "yaml";
+import { parseNativePath } from "../src/engines/native-path.js";
 import { parseRefSource } from "../src/engines/ref.js";
 import { expansionTagMisuse } from "../src/expansion-tags.js";
 import { defaultCustomTags } from "../src/yaml-tags.js";
@@ -29,6 +30,12 @@ describe("ref.json", () => {
       const expected = row.refusal ? { refusal: row.refusal } : { parsed: row.parsed };
       expect(JSON.stringify(parseRefSource(row.source))).toBe(JSON.stringify(expected));
     });
+  }
+});
+
+describe("native-path.json", () => {
+  for (const { name, source, ...answer } of vectors<{ name: string; source: string }>("native-path.json")) {
+    it(name, () => expect(parseNativePath(source)).toEqual(answer));
   }
 });
 

@@ -218,6 +218,40 @@ export async function assignPortSocket(
   return assigned;
 }
 
+/** A free number of the entry's transport from the OS, with the socket that found it still open. */
+export interface ReservedPortNumber {
+  readonly port: number;
+  /** Closes the probe socket; the number is the caller's to bind once it has. */
+  release(): Promise<void>;
+}
+
+/**
+ * A free number of the entry's transport from the OS, its probe socket kept open
+ * until `release()`, so the OS hands the same number to no other port asked for
+ * meanwhile: nothing serves it, and the program reading `ports.<name>` binds it
+ * itself once released. Refused by the OS, it is `ERR_PORT_ASSIGNMENT_FAILED`.
+ */
+export async function reserveFreePortNumber(
+  declaration: ApplicationPortDeclaration,
+  listen: LoopbackListen = listenOnLoopback,
+): Promise<ReservedPortNumber> {
+  if (declaration.transport === "udp") {
+    const socket = dgram.createSocket("udp4");
+    await listen(socket).catch((error: unknown) => {
+      socket.close();
+      throw assignmentFailure(declaration, error);
+    });
+    const { port } = socket.address();
+    return { port, release: () => new Promise<void>((resolve) => socket.close(() => resolve())) };
+  }
+  const server = net.createServer();
+  await listen(server).catch((error: unknown) => {
+    throw assignmentFailure(declaration, error);
+  });
+  const { port } = server.address() as net.AddressInfo;
+  return { port, release: () => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))) };
+}
+
 function listenOnLoopback(socket: net.Server | dgram.Socket): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     socket.once("error", reject);

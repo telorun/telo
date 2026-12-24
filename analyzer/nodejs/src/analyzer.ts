@@ -509,6 +509,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 import { optionalInputReferenceMessage, optionalInputReferences } from "./optional-input-references.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
+import { isKindExample } from "./kind-example.js";
 import { needTypeOf } from "./need-type.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
 import { importNeedsSlotSchema, needTableDiagnostics, registeredNeedTable } from "./validate-needs.js";
@@ -8311,6 +8312,7 @@ export class StaticAnalyzer {
                 hostVersions: options?.hostVersions,
                 deadBranches: choices.unreachable,
                 duplicateAliases: [...registration.duplicateAliases, ...(registration.reexportDuplicates ?? [])],
+                nativePaths: registration.nativePathFindings ?? [],
                 reach: importReach(declarations, rootModules),
                 validateScopedKind: (member, kind) => validateScopedKindDocument(defs, aliases, member, kind),
               })),
@@ -10125,7 +10127,7 @@ export class StaticAnalyzer {
   }
 
   /** Each CEL expression of `manifests`' site: the written place a finding
-   *  about it is reported at. */
+   *  about it is reported at. A kind's example has a site and no expression. */
   private siteIdsOf(
     manifests: readonly ResourceManifest[],
     placed: (found: AnalysisDiagnostic[]) => AnalysisDiagnostic[],
@@ -10160,7 +10162,7 @@ export class StaticAnalyzer {
       let byPath = ids.get(m);
       if (!byPath) ids.set(m, (byPath = new Map()));
       byPath.set(path, site);
-      expressions.set(site, [...(expressions.get(site) ?? []), { engine, source }]);
+      if (!isKindExample(m, path)) expressions.set(site, [...(expressions.get(site) ?? []), { engine, source }]);
       holders.set(site, (holders.get(site) ?? new Set()).add(m));
     }
     return {
@@ -10359,12 +10361,12 @@ export class StaticAnalyzer {
           celJudge.judge(e, "site", found, { site: request.site, key: request.key });
           // Where the run meets this occurrence: the manifest it stands in.
           facts.push({ layout: normalized.layout.get(m) ?? [], ...celJudge.factsAt(m, e.path, e.expr) });
-          expressions.push({ engine: e.engineName, source: e.expr, module: m });
+          if (!isKindExample(m, e.path)) expressions.push({ engine: e.engineName, source: e.expr, module: m });
         },
       },
       { aliases, aliasesByModule, rootModules, shapes: readShapes },
     );
-    if (expressions.length === 0) {
+    if (facts.length === 0) {
       throw new Error(`internal: the CEL site ${request.site} is missing from its key's environment.`);
     }
     const diagnostics = normalized.placed(found);
@@ -12353,7 +12355,7 @@ export class StaticAnalyzer {
     // An alias repeated in one module scope is the registration's, judged once.
     if (!options?.skipValidation && !judging) {
       reportDocumentStage("importAliases");
-      pushIn("moduleDocuments", ...registration.duplicateAliases, ...(registration.reexportDuplicates ?? []));
+      pushIn("moduleDocuments", ...registration.duplicateAliases, ...(registration.reexportDuplicates ?? []), ...(registration.nativePathFindings ?? []));
     }
 
     // The names a CEL call's receiver may be, per declaring module: the module's

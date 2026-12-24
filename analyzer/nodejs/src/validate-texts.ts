@@ -72,6 +72,7 @@ import {
 } from "./translation-coverage.js";
 import { selfForwardPath } from "./template-forward.js";
 import { isKindDocument } from "./kind-declaration.js";
+import { isKindExample } from "./kind-example.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { declaringModuleKey, ROOT_MODULE_KEY, SELF_ALIAS } from "./module-call-names.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -1203,16 +1204,19 @@ export interface InstantiatedKind {
 }
 
 /** The CEL sources a manifest's values hold, in plain containers. */
-function celSourcesOf(value: unknown): string[] {
-  if (isTaggedSentinel(value)) {
-    const { engine, source } = value as { engine: string; source: string };
-    return typeof source === "string" ? celExpressionsOf(engine, source) : [];
-  }
-  if (Array.isArray(value)) return value.flatMap(celSourcesOf);
-  if (isPlainObject(value) && Object.getPrototypeOf(value) === Object.prototype) {
-    return Object.values(value).flatMap(celSourcesOf);
-  }
-  return [];
+function celSourcesOf(manifest: ResourceManifest): string[] {
+  const sourcesOf = (value: unknown, keys: readonly (string | number)[]): string[] => {
+    if (isTaggedSentinel(value)) {
+      const { engine, source } = value as { engine: string; source: string };
+      return typeof source === "string" && !isKindExample(manifest, keys) ? celExpressionsOf(engine, source) : [];
+    }
+    if (Array.isArray(value)) return value.flatMap((item, index) => sourcesOf(item, [...keys, index]));
+    if (isPlainObject(value) && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.entries(value).flatMap(([key, field]) => sourcesOf(field, [...keys, key]));
+    }
+    return [];
+  };
+  return sourcesOf(manifest, []);
 }
 
 /** What a qualified call names, by the calling module's own names and imports —

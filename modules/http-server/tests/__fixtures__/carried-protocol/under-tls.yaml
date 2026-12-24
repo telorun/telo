@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata:
+  name: CarriedProtocolUnderTls
+  version: 1.0.0
+  description: A port carried over http wired into a server that serves https.
+imports: { Http: ../../../ }
+ports: { sync: { env: PORT, protocol: acme.example/sync+http, default: 8443 } }
+targets:
+  - !ref server
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.sync"
+  tls:
+    cert: { file: !module-path ../tls/server.pem }
+    key: { file: !module-path ../tls/server.key }
+mounts: []

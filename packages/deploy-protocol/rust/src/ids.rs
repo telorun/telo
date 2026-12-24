@@ -17,6 +17,7 @@ pub enum IdKind {
     Token,
     Trust,
     Subscription,
+    NeedOffering,
 }
 
 impl IdKind {
@@ -35,6 +36,7 @@ impl IdKind {
             Self::Token => "tok",
             Self::Trust => "tru",
             Self::Subscription => "sub",
+            Self::NeedOffering => "nof",
         }
     }
 }

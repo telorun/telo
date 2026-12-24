@@ -1,0 +1,781 @@
+kind: Telo.Application
+metadata:
+  name: KubernetesClusterOperations
+  version: 1.0.0
+  description: >-
+    Apply, Get and Delete against a fake API server the test serves over TLS on loopback: it
+    answers discovery and objects the way a cluster does, and its object names choose the
+    answer. Covers a kind the cluster does not serve (an operator installed later is found by
+    the next call), a refused token, a refused object, an API server that fails or is away, a
+    CA the server does not chain to, a rotated token file, an object named in another
+    namespace, and deletion that is held by a finalizer or already complete.
+imports: { Kubernetes: ../, Server: ../../http-server, Fs: ../../fs, Assert: ../../assert }
+variables:
+  fixtures:
+    env: KUBERNETES_TEST_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: modules/kubernetes/tests/__fixtures__
+ports: { http: { env: TELO_TEST_PORT, protocol: https, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Kubernetes.NamespaceAccess
+metadata: { name: access }
+fields:
+  server: !interpolate "https://127.0.0.1:${{ ports.http }}"
+  namespace: shop
+  caCertificate: !include-text ./__fixtures__/tls/ca.pem
+  tokenFile: !cel "variables.fixtures.joinPath('scratch/token')"
+---
+# The server's certificate chains to ca.pem; this connection trusts only another CA.
+kind: Kubernetes.NamespaceAccess
+metadata: { name: otherCaAccess }
+fields:
+  server: !interpolate "https://127.0.0.1:${{ ports.http }}"
+  namespace: shop
+  caCertificate: !include-text ./__fixtures__/tls/other-ca.pem
+  tokenFile: !cel "variables.fixtures.joinPath('scratch/token')"
+---
+kind: Kubernetes.NamespaceAccess
+metadata: { name: awayAccess }
+fields:
+  server: https://127.0.0.1:1
+  namespace: shop
+  caCertificate: !include-text ./__fixtures__/tls/ca.pem
+  tokenFile: !cel "variables.fixtures.joinPath('scratch/token')"
+---
+kind: Kubernetes.Connection
+metadata: { name: shop }
+access: !ref access
+---
+kind: Kubernetes.Connection
+metadata: { name: otherCa }
+access: !ref otherCaAccess
+---
+kind: Kubernetes.Connection
+metadata: { name: away }
+access: !ref awayAccess
+---
+kind: Fs.DirectoryCreation
+metadata: { name: makeDirectory }
+cwd: !cel "variables.fixtures"
+---
+kind: Fs.FileWrite
+metadata: { name: write }
+cwd: !cel "variables.fixtures"
+---
+kind: Fs.FileRemoval
+metadata: { name: remove }
+cwd: !cel "variables.fixtures"
+---
+kind: Fs.DirectoryListing
+metadata: { name: listScratch }
+cwd: !cel "variables.fixtures"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: cluster }
+    routes:
+      - request: { path: /api/v1, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: v1
+                  resources:
+                    - { name: secrets, kind: Secret, namespaced: true }
+                    - { name: secrets/status, kind: Secret, namespaced: true }
+                    - { name: nodes, kind: Node, namespaced: false }
+      - request: { path: /apis/acme.example, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIGroup
+                  name: acme.example
+                  versions:
+                    - { groupVersion: acme.example/v1, version: v1 }
+                    - { groupVersion: acme.example/v2, version: v2 }
+      # Retired by the test creating `widget-v1-retired`: v1 then serves Widget, Bolt and Sprocket no more.
+      - request: { path: /apis/acme.example/v1, method: GET }
+        handler: { kind: Fs.DirectoryListing, cwd: !cel "variables.fixtures" }
+        inputs: { path: scratch }
+        returns:
+          - status: 404
+            when: !cel "result.entries.exists(entry, entry.name == 'widget-v1-retired')"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: acme.example/v1
+                  resources:
+                    - { name: widgets, kind: Widget, namespaced: true }
+                    - { name: widgets/status, kind: Widget, namespaced: true }
+                    - { name: bolts, kind: Bolt, namespaced: true }
+                    - { name: sprockets, kind: Sprocket, namespaced: true }
+      - request: { path: /apis/acme.example/v2, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: acme.example/v2
+                  resources:
+                    - { name: gadgets, kind: Gadget, namespaced: true }
+                    - { name: sprockets, kind: Sprocket, namespaced: true }
+      # The operator behind late.example is installed when the test creates `late-installed`.
+      - request: { path: /apis/late.example/v1, method: GET }
+        handler: { kind: Fs.DirectoryListing, cwd: !cel "variables.fixtures" }
+        inputs: { path: scratch }
+        returns:
+          - status: 404
+            when: !cel "!result.entries.exists(entry, entry.name == 'late-installed')"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: late.example/v1
+                  resources:
+                    - { name: lates, kind: Late, namespaced: true }
+      # Gizmo is served as `gizmos` until the test writes `gizmo-renamed`, then as `gizmo-renamed` alone.
+      - request: { path: /apis/rename.example/v1, method: GET }
+        handler: { kind: Fs.DirectoryListing, cwd: !cel "variables.fixtures" }
+        inputs: { path: scratch }
+        returns:
+          - status: 200
+            when: !cel "result.entries.exists(entry, entry.name == 'gizmo-renamed')"
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: rename.example/v1
+                  resources:
+                    - { name: gizmo-renamed, kind: Gizmo, namespaced: true }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  kind: APIResourceList
+                  groupVersion: rename.example/v1
+                  resources:
+                    - { name: gizmos, kind: Gizmo, namespaced: true }
+      - request:
+          path: /apis/rename.example/v1/namespaces/{ns}/gizmos/{name}
+          method: GET
+          schema:
+            params: { type: object, required: [ns, name], properties: { ns: { type: string }, name: { type: string } } }
+        handler: { kind: Fs.DirectoryListing, cwd: !cel "variables.fixtures" }
+        inputs: { path: scratch }
+        returns:
+          - status: 404
+            when: !cel "result.entries.exists(entry, entry.name == 'gizmo-renamed')"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  apiVersion: rename.example/v1
+                  kind: Gizmo
+                  metadata: { name: !cel "request.params.name", namespace: !cel "request.params.ns" }
+                  fake: { plural: gizmos }
+      - request:
+          path: /apis/rename.example/v1/namespaces/{ns}/gizmo-renamed/{name}
+          method: GET
+          schema:
+            params: { type: object, required: [ns, name], properties: { ns: { type: string }, name: { type: string } } }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                body:
+                  apiVersion: rename.example/v1
+                  kind: Gizmo
+                  metadata: { name: !cel "request.params.name", namespace: !cel "request.params.ns" }
+                  fake: { plural: gizmo-renamed }
+      - request:
+          path: /api/v1/namespaces/{ns}/{plural}/{name}
+          method: GET
+          schema:
+            params: { type: object, required: [ns, plural, name], properties: { ns: { type: string }, plural: { type: string }, name: { type: string } } }
+        returns:
+          - status: 404
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+      - request:
+          path: /apis/{group}/{version}/namespaces/{ns}/{plural}/{name}
+          method: PATCH
+          schema:
+            params:
+              type: object
+              required: [group, version, ns, plural, name]
+              properties: { group: { type: string }, version: { type: string }, ns: { type: string }, plural: { type: string }, name: { type: string } }
+            query: { type: object, additionalProperties: true }
+            headers: { type: object, additionalProperties: true }
+            body: { type: string }
+        handler:
+          kind: Telo.Sequence
+          inputType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [name], properties: { name: { type: string } } }
+          outputType:
+            kind: Telo.JsonSchema
+            schema: { type: object, required: [count], properties: { count: { type: integer } } }
+          steps:
+            - name: seen
+              invoke: !ref listScratch
+              inputs: { path: scratch }
+            - name: record
+              invoke: !ref write
+              inputs:
+                path: !interpolate "scratch/hit-${{ inputs.name }}-${{ size(steps.seen.result.entries.filter(e, e.name.startsWith('hit-' + inputs.name + '-'))) + 1 }}"
+                content: ""
+          outputs:
+            count: !cel "size(steps.seen.result.entries.filter(e, e.name.startsWith('hit-' + inputs.name + '-'))) + 1"
+        inputs: { name: !cel "request.params.name" }
+        returns:
+          - status: 503
+            when: !cel "request.params.name == 'flaky' && result.count == 1"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, code: 503, message: the API server is restarting }
+          - status: 403
+            when: !cel "request.params.name == 'forbidden'"
+            content:
+              application/json:
+                body:
+                  kind: Status
+                  status: Failure
+                  code: 403
+                  message: 'widgets.acme.example is forbidden: User "system:serviceaccount:shop:app" cannot patch resource "widgets"'
+          - status: 422
+            when: !cel "request.params.name == 'invalid' || request.params.name == 'refused'"
+            content:
+              application/json:
+                body:
+                  kind: Status
+                  status: Failure
+                  code: 422
+                  message: 'Widget.acme.example "invalid" is invalid: spec.size: Invalid value: 0'
+          - status: 503
+            when: !cel "request.params.name == 'down'"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, code: 503, message: the API server is shutting down }
+          - status: 429
+            when: !cel "request.params.name == 'busy'"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, code: 429, message: too many requests }
+          - status: 200
+            when: !cel "request.params.name == 'nonjson'"
+            content: { application/json: { body: "Proxy page for the shop namespace, not an API object" } }
+          - status: 200
+            content:
+              application/json:
+                body:
+                  apiVersion: !interpolate "${{ request.params.group }}/${{ request.params.version }}"
+                  kind: !cel "request.params.plural == 'lates' ? 'Late' : 'Widget'"
+                  metadata: { name: !cel "request.params.name", namespace: !cel "request.params.ns" }
+                  fake:
+                    bearer: !cel "request.headers.authorization"
+                    fieldManager: !cel "request.query.fieldManager"
+                    force: !cel "request.query.force"
+                    contentType: !cel "request.headers['content-type']"
+                    body: !cel "request.body"
+        catches:
+          - status: 500
+            content: { application/json: { body: { message: !cel "error.message" } } }
+      - request:
+          path: /apis/{group}/{version}/namespaces/{ns}/{plural}/{name}
+          method: GET
+          schema:
+            params:
+              type: object
+              required: [group, version, ns, plural, name]
+              properties: { group: { type: string }, version: { type: string }, ns: { type: string }, plural: { type: string }, name: { type: string } }
+            headers: { type: object, additionalProperties: true }
+        returns:
+          - status: 200
+            when: !cel "request.params.name == 'present'"
+            content:
+              application/json:
+                body:
+                  apiVersion: acme.example/v1
+                  kind: Widget
+                  metadata: { name: present, namespace: shop }
+                  fake: { bearer: !cel "request.headers.authorization" }
+                  status: { phase: Ready }
+          - status: 200
+            when: !cel "request.params.name == 'held'"
+            content:
+              application/json:
+                body:
+                  apiVersion: acme.example/v1
+                  kind: Widget
+                  metadata: { name: held, namespace: shop, deletionTimestamp: "2026-01-01T00:00:00Z", finalizers: [acme.example/cleanup] }
+          - status: 200
+            when: !cel "request.params.name == 'nonjson'"
+            content: { application/json: { body: "Proxy page for the shop namespace, not an API object" } }
+          - status: 404
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+      - request:
+          path: /apis/{group}/{version}/namespaces/{ns}/{plural}/{name}
+          method: DELETE
+          schema:
+            params:
+              type: object
+              required: [group, version, ns, plural, name]
+              properties: { group: { type: string }, version: { type: string }, ns: { type: string }, plural: { type: string }, name: { type: string } }
+        returns:
+          - status: 404
+            when: !cel "request.params.name == 'absent'"
+            content:
+              application/json:
+                body: { kind: Status, status: Failure, reason: NotFound, code: 404 }
+          - status: 200
+            content: { application/json: { body: { kind: Status, status: Success } } }
+  - kind: Server.Server
+    metadata: { name: server }
+    listen:
+      port: !cel "ports.http"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/server.pem }
+        key: { file: !module-path ./__fixtures__/tls/server.key }
+    contentTypeParsers:
+      - { contentType: application/apply-patch+yaml }
+    mounts:
+      - path: /
+        mount: !ref cluster
+targets:
+  - !ref server
+steps:
+  - name: reset
+    try:
+      - name: removeLeftover
+        invoke: !ref remove
+        inputs: { path: scratch, recursive: true }
+    catch:
+      - name: noLeftover
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: 1, expected: 1 }
+  - name: makeScratch
+    invoke: !ref makeDirectory
+    inputs: { path: scratch, createParents: true }
+  - name: firstToken
+    invoke: !ref write
+    inputs: { path: scratch/token, content: "token-one\n" }
+
+  - name: apply
+    invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+    inputs:
+      object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: widget-a }, spec: { size: 3 } }
+  - name: assertApply
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.apply.result.object"
+      expected:
+        apiVersion: acme.example/v1
+        kind: Widget
+        metadata: { name: widget-a, namespace: shop }
+        fake:
+          bearer: Bearer token-one
+          fieldManager: telo
+          force: "true"
+          contentType: application/apply-patch+yaml
+          body: '{"apiVersion":"acme.example/v1","kind":"Widget","metadata":{"name":"widget-a"},"spec":{"size":3}}'
+
+  - name: getBeforeRotation
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: present }
+  - name: rotateToken
+    invoke: !ref write
+    inputs: { path: scratch/token, content: "token-two\n" }
+  - name: getAfterRotation
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: present }
+  - name: assertRotation
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "steps.getBeforeRotation.result.object.?fake.?bearer.orValue('')"
+        after: !cel "steps.getAfterRotation.result.object.?fake.?bearer.orValue('')"
+        phase: !cel "steps.getAfterRotation.result.object.?status.?phase.orValue('')"
+      expected: { before: Bearer token-one, after: Bearer token-two, phase: Ready }
+
+  - name: getAbsent
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: absent }
+  - name: getAbsentCore
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: v1, kind: Secret, name: absent }
+  - name: assertAbsent
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { widget: !cel "steps.getAbsent.result.object", secret: !cel "steps.getAbsentCore.result.object" }
+      expected: { widget: null, secret: null }
+
+  - name: unservedKind
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Gizmo, metadata: { name: x } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          expected:
+            code: ERR_KUBERNETES_KIND_NOT_SERVED
+            message: The cluster serves no acme.example/v1 Gizmo. Install the operator that defines it.
+            data: { apiVersion: acme.example/v1, kind: Gizmo }
+  - name: unservedVersion
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Gadget, metadata: { name: x } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_KIND_NOT_SERVED }
+  - name: unservedGet
+    try:
+      - name: get
+        invoke: { kind: Kubernetes.Get, connection: !ref shop }
+        inputs: { apiVersion: gone.example/v1, kind: Gizmo, name: x }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_KIND_NOT_SERVED }
+
+  - name: forbidden
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: forbidden } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_FORBIDDEN. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          expected:
+            code: ERR_KUBERNETES_FORBIDDEN
+            message: 'widgets.acme.example is forbidden: User "system:serviceaccount:shop:app" cannot patch resource "widgets"'
+            data: { status: 403 }
+  - name: rejected
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: invalid }, spec: { size: 0 } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_REJECTED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          expected:
+            code: ERR_KUBERNETES_REJECTED
+            message: 'Widget.acme.example "invalid" is invalid: spec.size: Invalid value: 0'
+            data: { status: 422 }
+  - name: serverDown
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: down } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          expected: { code: ERR_KUBERNETES_UNAVAILABLE, message: the API server is shutting down, data: { status: 503 } }
+  - name: throttled
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: busy } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_UNAVAILABLE }
+  - name: repeatedAfterUnavailable
+    invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+    retry: { attempts: 1, initialDelay: 1ms }
+    inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: flaky } } }
+  - name: listHits
+    invoke: !ref listScratch
+    inputs: { path: scratch }
+  - name: assertRepeated
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        name: !cel "steps.repeatedAfterUnavailable.result.object.metadata.name"
+        requests: !cel "size(steps.listHits.result.entries.filter(e, e.name.startsWith('hit-flaky-')))"
+      expected: { name: flaky, requests: 2 }
+  - name: refusedOnce
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        retry: { attempts: 1, initialDelay: 1ms, nonRetryable: [ERR_KUBERNETES_REJECTED] }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: refused } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_REJECTED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message" }
+          expected:
+            code: ERR_KUBERNETES_REJECTED
+            message: 'Widget.acme.example "invalid" is invalid: spec.size: Invalid value: 0'
+  - name: listRefusedHits
+    invoke: !ref listScratch
+    inputs: { path: scratch }
+  - name: assertRefusedOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "size(steps.listRefusedHits.result.entries.filter(e, e.name.startsWith('hit-refused-')))"
+      expected: 1
+
+  - name: otherNamespace
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: moved, namespace: elsewhere } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_REJECTED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message" }
+          expected:
+            code: ERR_KUBERNETES_REJECTED
+            message: Widget "moved" names the namespace elsewhere, and this connection acts in shop only
+
+  - name: untrustedCa
+    try:
+      - name: get
+        invoke: { kind: Kubernetes.Get, connection: !ref otherCa }
+        inputs: { apiVersion: acme.example/v1, kind: Widget, name: present }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_UNAVAILABLE }
+      - name: assertMessage
+        invoke: { kind: Assert.Matches }
+        inputs: { actual: !cel "error.message", pattern: "^The API server https://127\\.0\\.0\\.1:[0-9]+ did not answer: " }
+  - name: serverAway
+    try:
+      - name: get
+        invoke: { kind: Kubernetes.Get, connection: !ref away }
+        inputs: { apiVersion: acme.example/v1, kind: Widget, name: present }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message" }
+          expected: { code: ERR_KUBERNETES_UNAVAILABLE, message: "The API server https://127.0.0.1:1 did not answer: connection refused" }
+
+  - name: deleteHeld
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: held }
+  - name: deleteComplete
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: plain }
+  - name: deleteNeverExisted
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: absent }
+  - name: deleteKindRemoved
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: gone.example/v1, kind: Gizmo, name: x }
+  - name: assertDeleted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        held: !cel "steps.deleteHeld.result.deleted"
+        complete: !cel "steps.deleteComplete.result.deleted"
+        neverExisted: !cel "steps.deleteNeverExisted.result.deleted"
+        kindRemoved: !cel "steps.deleteKindRemoved.result.deleted"
+      expected: { held: false, complete: true, neverExisted: true, kindRemoved: true }
+  - name: deleteOtherVersion
+    try:
+      - name: delete
+        invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+        inputs: { apiVersion: acme.example/v1, kind: Gadget, name: x }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_KIND_NOT_SERVED }
+
+  - name: beforeInstall
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: late.example/v1, kind: Late, metadata: { name: first } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_KIND_NOT_SERVED }
+  - name: installOperator
+    invoke: !ref write
+    inputs: { path: scratch/late-installed, content: "" }
+  - name: afterInstall
+    invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+    inputs: { object: { apiVersion: late.example/v1, kind: Late, metadata: { name: first } } }
+  - name: assertInstalled
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.afterInstall.result.object.metadata"
+      expected: { name: first, namespace: shop }
+
+  # The kind is learned under `gizmos`; after the test writes `gizmo-renamed`, that plural answers 404 and the request is sent once more under the new one.
+  - name: gizmoBeforeRename
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: rename.example/v1, kind: Gizmo, name: first }
+  - name: renameGizmo
+    invoke: !ref write
+    inputs: { path: scratch/gizmo-renamed, content: "" }
+  - name: gizmoAfterRename
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: rename.example/v1, kind: Gizmo, name: first }
+  - name: assertRenamed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "steps.gizmoBeforeRename.result.object"
+        after: !cel "steps.gizmoAfterRename.result.object"
+      expected:
+        before: { apiVersion: rename.example/v1, kind: Gizmo, metadata: { name: first, namespace: shop }, fake: { plural: gizmos } }
+        after: { apiVersion: rename.example/v1, kind: Gizmo, metadata: { name: first, namespace: shop }, fake: { plural: gizmo-renamed } }
+
+  - name: nonJsonGet
+    try:
+      - name: get
+        invoke: { kind: Kubernetes.Get, connection: !ref shop }
+        inputs: { apiVersion: acme.example/v1, kind: Widget, name: nonjson }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message" }
+          expected:
+            code: ERR_KUBERNETES_UNAVAILABLE
+            message: The API server answered GET /apis/acme.example/v1/namespaces/shop/widgets/nonjson with a body that is not JSON
+  - name: nonJsonApply
+    try:
+      - name: apply
+        invoke: { kind: Kubernetes.Apply, connection: !ref shop }
+        inputs: { object: { apiVersion: acme.example/v1, kind: Widget, metadata: { name: nonjson } } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_UNAVAILABLE. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message" }
+          expected:
+            code: ERR_KUBERNETES_UNAVAILABLE
+            message: The API server answered PATCH /apis/acme.example/v1/namespaces/shop/widgets/nonjson with a body that is not JSON
+
+  # Each kind is looked up once here, so the next calls answer from what was learned before v1 retired.
+  - name: boltBeforeRetirement
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Bolt, name: absent }
+  - name: sprocketBeforeRetirement
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Sprocket, name: absent }
+  - name: widgetBeforeRetirement
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: absent }
+  - name: assertBeforeRetirement
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        bolt: !cel "steps.boltBeforeRetirement.result.object"
+        sprocket: !cel "steps.sprocketBeforeRetirement.result.deleted"
+        widget: !cel "steps.widgetBeforeRetirement.result.deleted"
+      expected: { bolt: null, sprocket: true, widget: true }
+  - name: retireV1
+    invoke: !ref write
+    inputs: { path: scratch/widget-v1-retired, content: "" }
+  - name: getRetiredKind
+    try:
+      - name: get
+        invoke: { kind: Kubernetes.Get, connection: !ref shop }
+        inputs: { apiVersion: acme.example/v1, kind: Bolt, name: absent }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+          expected:
+            code: ERR_KUBERNETES_KIND_NOT_SERVED
+            message: The cluster serves no acme.example/v1 Bolt. Install the operator that defines it.
+            data: { apiVersion: acme.example/v1, kind: Bolt }
+  - name: deleteRemovedKind
+    invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Widget, name: absent }
+  - name: assertRemovedKind
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.deleteRemovedKind.result.deleted"
+      expected: true
+  - name: deleteKindServedElsewhere
+    try:
+      - name: delete
+        invoke: { kind: Kubernetes.Delete, connection: !ref shop }
+        inputs: { apiVersion: acme.example/v1, kind: Sprocket, name: absent }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_KUBERNETES_KIND_NOT_SERVED. }
+    catch:
+      - name: assert
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_KUBERNETES_KIND_NOT_SERVED }
+
+  - name: cleanup
+    invoke: !ref remove
+    inputs: { path: scratch, recursive: true }

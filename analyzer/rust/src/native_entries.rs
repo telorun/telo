@@ -3,14 +3,15 @@
 //! a controller. Mirrors `../../nodejs/src/native-entries.ts`: the path normalizer, the
 //! entry grammar and the reader, whose problems `validate_native_entries` reports.
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::artifact_selector::{selector_from_record, ArtifactSelector, PlatformAxis};
 
-/// Every key an entry may carry, in Node's order: `name`, `format`, `path`, then the axes.
+/// Every key an entry may carry, in Node's order: `name`, `format`, `path`, `entry`, then the axes.
 fn known_keys() -> Vec<&'static str> {
-    let mut keys = vec!["name", "format", "path"];
+    let mut keys = vec!["name", "format", "path", "entry"];
     keys.extend(PlatformAxis::ALL.map(PlatformAxis::name));
     keys
 }
@@ -49,7 +50,7 @@ pub fn normalize_native_path(raw: &str) -> PathVerdict {
     }
     if raw.contains(['*', '?', '[', ']', '{', '}']) {
         return PathVerdict::Invalid(format!(
-            "path '{raw}' looks like a pattern. A native entry names exactly one file."
+            "path '{raw}' looks like a pattern. A native entry names exactly one file or directory."
         ));
     }
     let mut out: Vec<&str> = Vec::new();
@@ -68,10 +69,75 @@ pub fn normalize_native_path(raw: &str) -> PathVerdict {
     }
     if out.is_empty() {
         return PathVerdict::Invalid(format!(
-            "path '{raw}' resolves to the module root, not to a file."
+            "path '{raw}' resolves to the module root, not to a file or directory in it."
         ));
     }
     PathVerdict::Path(out.join("/"))
+}
+
+/// A directory a `native:` entry ships whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeDirectory {
+    /// Module-root-relative POSIX path, normalized.
+    pub path: String,
+    /// Whether its digest tells an executable file apart: not for `os: windows`, whose files
+    /// carry no execute bit.
+    pub execute_bits: bool,
+}
+
+/// Every directory the `native:` block names, by path. Tolerant: an entry with an unrelated
+/// problem still says what its path is, so one defect does not read a directory's `sources:`
+/// entry as a file's.
+pub fn native_directories_of(owner: &Value) -> Vec<NativeDirectory> {
+    let mut out: Vec<NativeDirectory> = Vec::new();
+    for entry in owner.get("native").and_then(Value::as_array).into_iter().flatten() {
+        if entry.get("entry").and_then(Value::as_str) != Some("directory") {
+            continue;
+        }
+        let Some(raw) = entry.get("path").and_then(Value::as_str) else { continue };
+        let PathVerdict::Path(path) = normalize_native_path(raw.trim()) else { continue };
+        if out.iter().any(|directory| directory.path == path) {
+            continue;
+        }
+        let windows = entry.get("os").and_then(Value::as_str).is_some_and(|os| os.trim().to_lowercase() == "windows");
+        out.push(NativeDirectory { path, execute_bits: !windows });
+    }
+    out
+}
+
+/// What the entries of one `native:` name are: at least one file, at least one directory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DeclaredNativeName {
+    pub files: bool,
+    pub directories: bool,
+}
+
+/// The names the `native:` block declares, in the order written. Tolerant, as
+/// [`native_directories_of`] is: an entry with another problem still declares its name, so one
+/// defect is not reported again at everything that reads it.
+pub fn declared_native_names(owner: Option<&Value>) -> IndexMap<String, DeclaredNativeName> {
+    let mut out: IndexMap<String, DeclaredNativeName> = IndexMap::new();
+    let entries = owner.and_then(|owner| owner.get("native")).and_then(Value::as_array);
+    for entry in entries.into_iter().flatten() {
+        let Some(name) = entry.get("name").and_then(Value::as_str) else { continue };
+        let known = out.entry(name.to_string()).or_default();
+        if entry.get("entry").and_then(Value::as_str) == Some("directory") {
+            known.directories = true;
+        } else {
+            known.files = true;
+        }
+    }
+    out
+}
+
+/// The native directory `path` lies in, itself excluded.
+pub fn native_directory_holding<'a>(directories: &'a [NativeDirectory], path: &str) -> Option<&'a NativeDirectory> {
+    directories.iter().find(|directory| lies_beneath(path, &directory.path))
+}
+
+/// Whether one normalized module-relative path lies beneath the other.
+pub(crate) fn lies_beneath(path: &str, directory: &str) -> bool {
+    path.strip_prefix(directory).is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +147,8 @@ pub struct NativeEntry {
     pub selector: ArtifactSelector,
     /// Module-root-relative POSIX path, normalized.
     pub path: String,
+    /// `entry: directory`: `path` is a directory shipped whole, not one file.
+    pub directory: bool,
     /// Position in the `native:` list.
     pub index: usize,
     /// Human-facing label for diagnostics: `native[0] ('better-sqlite3')`.
@@ -182,6 +250,14 @@ pub fn read_native_entries(owner: &Value) -> NativeEntries {
             shape(&mut out.problems, format!("{} must be strings.", quoted_list(&missing)));
             continue;
         }
+        let directory = match entry.get("entry") {
+            None => false,
+            Some(Value::String(entry)) if entry == "directory" => true,
+            Some(_) => {
+                shape(&mut out.problems, "'entry' must be 'directory'. Leave it out for a native file.".into());
+                continue;
+            }
+        };
         let text = |entry: &Map<String, Value>, key: &str| entry[key].as_str().unwrap_or_default().to_string();
         let blank: Vec<&str> = required_keys.iter().copied().filter(|key| text(entry, key).trim().is_empty()).collect();
         if !blank.is_empty() {
@@ -228,8 +304,20 @@ pub fn read_native_entries(owner: &Value) -> NativeEntries {
 
         let (kind, detail) = match normalize_native_path(text(entry, "path").trim()) {
             PathVerdict::Path(path) => {
-                out.entries.push(NativeEntry { name, selector, path, index, origin });
-                continue;
+                match out.entries.iter().find(|other| other.path == path && other.directory != directory) {
+                    Some(other) => {
+                        let (here, there) = if directory { ("a directory", "one file") } else { ("one file", "a directory") };
+                        let detail = format!(
+                            "path '{path}' is {here} here and {there} in {}. A path is one of the two — give each entry its own path.",
+                            other.origin
+                        );
+                        (NativeProblemKind::Invalid, detail)
+                    }
+                    None => {
+                        out.entries.push(NativeEntry { name, selector, path, directory, index, origin });
+                        continue;
+                    }
+                }
             }
             PathVerdict::Invalid(detail) => (NativeProblemKind::Invalid, detail),
             PathVerdict::Escape(detail) => (NativeProblemKind::Escape, detail),
@@ -275,7 +363,7 @@ mod tests {
         assert_eq!(kinds(serde_json::json!("x")), [(NativeProblemKind::Shape, "native: expected a list of entries.".to_string())]);
         assert_eq!(
             kinds(serde_json::json!([entry(serde_json::json!({ "bogus": 1 }))])),
-            [(NativeProblemKind::Shape, "native[0]: unknown key 'bogus'. Known: name, format, path, os, arch, libc, abi.".to_string())]
+            [(NativeProblemKind::Shape, "native[0]: unknown key 'bogus'. Known: name, format, path, entry, os, arch, libc, abi.".to_string())]
         );
         assert_eq!(
             kinds(serde_json::json!([entry(serde_json::json!({ "arch": 1 }))])),

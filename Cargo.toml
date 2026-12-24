@@ -16,6 +16,7 @@ members = [
     "packages/deploy-protocol/rust",
     "packages/http-transport",
     "packages/oci-client/rust",
+    "packages/provisioner-protocol",
     "packages/release-signature/rust",
     "packages/secret-seed/rust",
     "sdk/rust",

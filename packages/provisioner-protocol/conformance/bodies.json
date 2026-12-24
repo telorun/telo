@@ -1,0 +1,56 @@
+{
+  "offering": {
+    "valid": [
+      { "type": { "module": "oci://ghcr.io/telorun/postgres", "name": "DatabaseAccess" }, "version": "17.2.0", "features": [], "external": false },
+      { "type": { "module": "oci://ghcr.io/acme/queue", "name": "QueueAccess" }, "version": "1.0.0", "features": ["pgvector"], "external": true, "later": { "added": 1 } }
+    ],
+    "invalid": [
+      { "body": [], "error": "must be an object, it is an array" },
+      { "body": { "version": "1", "features": [], "external": false }, "error": "/type: is required" },
+      { "body": { "type": { "name": "A" }, "version": "1", "features": [], "external": false }, "error": "/type/module: is required" },
+      { "body": { "type": { "module": "m", "name": "" }, "version": "1", "features": [], "external": false }, "error": "/type/name: must not be empty" },
+      { "body": { "type": { "module": "m", "name": "A" }, "version": 17, "features": [], "external": false }, "error": "/version: must be a string, it is a number" },
+      { "body": { "type": { "module": "m", "name": "A" }, "version": "1", "features": ["a", 2], "external": false }, "error": "/features/1: must be a string, it is a number" },
+      { "body": { "type": { "module": "m", "name": "A" }, "version": "1", "features": [] }, "error": "/external: is required" },
+      { "body": { "type": { "module": "m", "name": "A" }, "version": "1", "features": [], "external": "yes" }, "error": "/external: must be a boolean, it is a string" }
+    ]
+  },
+  "claimRequest": {
+    "valid": [
+      { "need": { "path": "db", "version": ">=16.0.0", "features": [], "parameters": {} }, "addresses": { "postgres": { "host": "10.88.4.2", "port": 5432 } } },
+      { "need": { "path": "jobs", "version": null, "features": ["a"], "parameters": { "partitions": 500 } }, "addresses": {}, "later": true }
+    ],
+    "invalid": [
+      { "body": { "addresses": {} }, "error": "/need: is required" },
+      { "body": { "need": { "path": "db", "features": [], "parameters": {} }, "addresses": {} }, "error": "/need/version: is required" },
+      { "body": { "need": { "path": "db", "version": 16, "features": [], "parameters": {} }, "addresses": {} }, "error": "/need/version: must be a string, it is a number" },
+      { "body": { "need": { "path": "db", "version": null, "features": [], "parameters": [] }, "addresses": {} }, "error": "/need/parameters: must be an object, it is an array" },
+      { "body": { "need": { "path": "db", "version": null, "features": [], "parameters": {} } }, "error": "/addresses: is required" },
+      { "body": { "need": { "path": "db", "version": null, "features": [], "parameters": {} }, "addresses": { "p": { "host": "h", "port": 0 } } }, "error": "/addresses/p/port: must be an integer from 1 to 65535" },
+      { "body": { "need": { "path": "db", "version": null, "features": [], "parameters": {} }, "addresses": { "p": { "host": "h", "port": 70000 } } }, "error": "/addresses/p/port: must be an integer from 1 to 65535" },
+      { "body": { "need": { "path": "db", "version": null, "features": [], "parameters": {} }, "addresses": { "p": { "port": 80 } } }, "error": "/addresses/p/host: is required" }
+    ]
+  },
+  "claimValues": {
+    "valid": [
+      { "internal": { "url": "postgresql://u:p@10.88.4.2:5432/d" }, "external": null },
+      { "internal": { "url": "a" }, "external": { "url": "b" } },
+      { "internal": {} },
+      { "internal": { "url": "a" }, "external": null, "later": [1] }
+    ],
+    "invalid": [
+      { "body": {}, "error": "/internal: is required" },
+      { "body": { "internal": { "port": 5432 } }, "error": "/internal/port: must be a string, it is a number" },
+      { "body": { "internal": "x" }, "error": "/internal: must be an object, it is a string" },
+      { "body": { "internal": { "a/b": "x" }, "external": [] }, "error": "/external: must be an object, it is an array" },
+      { "body": { "internal": { "a/b": null } }, "error": "/internal/a~1b: must be a string, it is null" }
+    ]
+  },
+  "pending": {
+    "valid": [{ "message": "the database system is starting up" }, { "message": "", "extra": 1 }],
+    "invalid": [
+      { "body": {}, "error": "/message: is required" },
+      { "body": { "message": 1 }, "error": "/message: must be a string, it is a number" }
+    ]
+  }
+}

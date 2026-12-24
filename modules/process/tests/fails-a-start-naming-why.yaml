@@ -1,0 +1,87 @@
+kind: Telo.Application
+metadata:
+  name: FailsAStartNamingWhyTest
+  version: 1.0.0
+  description: >-
+    A program that is missing, one that exits before its port accepts and one whose port
+    something serves already each fail the start under one code, with the program and, as it
+    applies, the port, the exit code and the last line of standard error, in which the
+    application's secret is redacted.
+imports: { Process: ../, Assert: ../../assert }
+secrets: { token: { env: PROCESS_START_TEST_TOKEN, type: string, default: tok-9f31c7 } }
+ports:
+  taken: { env: PROCESS_START_TEST_TAKEN, protocol: http, default: 0 }
+  silent: { env: PROCESS_START_TEST_SILENT, protocol: http, default: 0 }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: startMissing }
+with:
+  - { kind: Process.Instance, metadata: { name: missing }, program: /nowhere/bin/missing }
+targets: [!ref missing]
+steps: [{ name: unreachable, value: true }]
+---
+kind: Telo.Sequence
+metadata: { name: startFailing }
+with:
+  - kind: Process.Instance
+    metadata: { name: failing }
+    program: !module-path ./__fixtures__/fails.sh
+    env: { TOKEN: !cel "secrets.token" }
+    ports: { http: !cel "ports.silent" }
+targets: [!ref failing]
+steps: [{ name: unreachable, value: true }]
+---
+kind: Telo.Sequence
+metadata: { name: startSecond }
+with:
+  - kind: Process.Instance
+    metadata: { name: second }
+    program: !module-path ./__fixtures__/server.mjs
+    args: [!cel "string(ports.taken)"]
+    ports: { http: !cel "ports.taken" }
+targets: [!ref second]
+steps: [{ name: unreachable, value: true }]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Process.Instance
+    metadata: { name: holder }
+    program: !module-path ./__fixtures__/server.mjs
+    args: [!cel "string(ports.taken)"]
+    ports: { http: !cel "ports.taken" }
+targets:
+  - !ref holder
+steps:
+  - name: missing
+    try: [{ name: startMissing, invoke: !ref startMissing }]
+    catch: [{ name: missingFailed, value: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" } }]
+  - name: failing
+    try: [{ name: startFailing, invoke: !ref startFailing }]
+    catch: [{ name: failingFailed, value: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" } }]
+  - name: served
+    try: [{ name: startSecond, invoke: !ref startSecond }]
+    catch: [{ name: servedFailed, value: { code: !cel "error.code", port: !cel "error.data.port" } }]
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        missing: !cel "steps.missingFailed.result"
+        failing: !cel "steps.failingFailed.result"
+        served: !cel "steps.servedFailed.result"
+      expected:
+        missing:
+          code: ERR_PROCESS_START_FAILED
+          message: "bin/missing could not be started: /nowhere/bin/missing does not exist"
+          data: { program: /nowhere/bin/missing }
+        failing:
+          code: ERR_PROCESS_START_FAILED
+          message: "__fixtures__/fails.sh exited with status 3 before it was ready: cannot start with [redacted]: no such account"
+          data:
+            program: !cel "steps.failingFailed.result.data.program"
+            exitCode: 3
+            signal: null
+            lastErrorLine: "cannot start with [redacted]: no such account"
+        served: { code: ERR_PROCESS_START_FAILED, port: !cel "ports.taken" }

@@ -1,4 +1,5 @@
 import {
+  nativeDirectoriesOf,
   readModuleSources,
   readNativeEntries,
   type ArtifactLayer,
@@ -18,6 +19,7 @@ import {
   describeNativeLoadFailure,
   resolveNativeEntry,
   resolveNativeFileUri,
+  resolveNativePathTarget,
   type ModuleFileLookup,
   type NativeFileModule,
 } from "../src/module-file-resolution.js";
@@ -176,6 +178,116 @@ describe("resolveNativeFileUri", () => {
       expect(run.fetched).toEqual([run.layers[0]!.blob]);
       expect(fs.readFileSync(darwinFile, "utf-8")).toBe("native/darwin-141/addon.node");
     });
+  });
+
+  describe("a directory entry", () => {
+    const TREES = [
+      { name: "runtime", format: "tree", os: "linux", arch: "amd64", entry: "directory", path: "./native/linux/runtime" },
+      { name: "runtime", format: "tree", os: "windows", arch: "amd64", entry: "directory", path: "./native/windows/runtime" },
+    ];
+    const WINDOWS: PlatformTarget = { os: "windows", arch: "amd64" };
+    const directories = nativeDirectoriesOf({ native: TREES });
+    const shipped = (root: string): PayloadFile[] => [
+      { name: `${root}/bin/tool`, content: Buffer.from("tool"), executable: true },
+      { name: `${root}/lib/libx.so.1`, content: Buffer.from(root) },
+      { name: `${root}/lib/libx.so`, link: "libx.so.1" },
+    ];
+
+    async function published() {
+      const byBlob: Record<string, PayloadFile[]> = {};
+      const layers: ArtifactLayer[] = [];
+      for (const entry of readNativeEntries({ native: TREES }).entries) {
+        const blob = `sha256:${String(layers.length + 1).repeat(64)}`;
+        byBlob[blob] = shipped(entry.path);
+        layers.push({
+          role: "native",
+          selector: entry.selector,
+          blob,
+          integrity: await computeFilesIntegrity(byBlob[blob]!, directories),
+        });
+      }
+      const fetched: string[] = [];
+      const transports = {
+        fetchLayer: async (_ref: string, blob: string) => {
+          fetched.push(blob);
+          return byBlob[blob]!;
+        },
+      } as unknown as TransportRegistry;
+      const artifact = new ModuleArtifact({
+        pinnedRef: "oci://reg.test/acme/trees@1.0.0#sha256-abc",
+        layers,
+        nativeDirectories: directories,
+        dir,
+        transports,
+      });
+      const module: NativeFileModule = {
+        source: "oci://reg.test/acme/trees@1.0.0",
+        native: readNativeEntries({ native: TREES }),
+        sources: readModuleSources({}),
+        assetPatterns: [],
+        browser: [],
+      };
+      return { artifact, module, layers, fetched, byBlob, lookup: { ...noArtifact, getModuleArtifact: () => artifact } };
+    }
+
+    it("is its platform's directory, whole, from that platform's layer alone", async () => {
+      const { module, layers, fetched, lookup } = await published();
+      const resolved = fileURLToPath(await resolveNativeFileUri("runtime", module, lookup, GNU_137));
+      expect(path.isAbsolute(resolved)).toBe(true);
+      expect(resolved.endsWith(path.join("native", "linux", "runtime"))).toBe(true);
+      expect(fs.readFileSync(path.join(resolved, "lib/libx.so"), "utf-8")).toBe("native/linux/runtime");
+      expect(fetched).toEqual([layers[0]!.blob]);
+    });
+
+    it("leaves a run nothing to fetch once its platform was warmed", async () => {
+      await (await published()).artifact.materializeAll(WINDOWS);
+      const run = await published();
+      const uri = await resolveNativeFileUri("runtime", run.module, run.lookup, WINDOWS);
+      expect(fs.readFileSync(path.join(fileURLToPath(uri), "bin/tool"), "utf-8")).toBe("tool");
+      expect(run.fetched).toEqual([]);
+    });
+
+    it("is refused when its layer holds another byte than was published", async () => {
+      const { module, layers, byBlob, lookup } = await published();
+      byBlob[layers[0]!.blob] = shipped("native/linux/runtime").map((f) =>
+        "content" in f && f.name.endsWith("libx.so.1") ? { ...f, content: Buffer.from("tampered") } : f,
+      );
+      await expect(resolveNativeFileUri("runtime", module, lookup, GNU_137)).rejects.toMatchObject({
+        code: "ERR_MODULE_LAYER_INTEGRITY",
+      });
+    });
+
+    it("is read as it is from a checkout nothing stages, and refused when it is not there", async () => {
+      const module = checkout([TREES[0]]);
+      await expect(resolveNativeFileUri("runtime", module, noArtifact, GNU_137)).rejects.toMatchObject({
+        code: "ERR_NATIVE_FILE_UNAVAILABLE",
+      });
+      writeFile("native/linux/runtime/bin/tool", "tool");
+      const uri = await resolveNativeFileUri("runtime", module, noArtifact, GNU_137);
+      expect(relativeOf(uri)).toBe("native/linux/runtime");
+    });
+
+    it("is refused from a checkout when a link of it leads out of it", async () => {
+      writeFile("secret.txt", "secret");
+      writeFile("native/linux/runtime/bin/tool", "tool");
+      fs.symlinkSync("../../../../secret.txt", path.join(dir, "native/linux/runtime/bin/out"));
+      const rejection = resolveNativeFileUri("runtime", checkout([TREES[0]]), noArtifact, GNU_137);
+      await expect(rejection).rejects.toMatchObject({ code: "ERR_NATIVE_FILE_UNAVAILABLE" });
+      await expect(rejection).rejects.toThrow("escapes the directory");
+    });
+  });
+
+  it("answers no path inside a directory that a link carries out of it", async () => {
+    const entry = { name: "tool", format: "program", os: "linux", arch: "amd64", entry: "directory", path: "./native/tool" };
+    const module = checkout([entry]);
+    writeFile("secrets/key", "secret");
+    writeFile("native/tool/bin/tool", "tool");
+    fs.symlinkSync("../../../secrets", path.join(dir, "native/tool/bin/out"));
+    const resolved = { uri: pathToFileURL(path.join(dir, "native/tool")).href, entry: module.native.entries[0]! };
+    const lookup = { ...noArtifact, resolveNativeEntryOf: async () => resolved };
+    const rejection = resolveNativePathTarget({ name: "tool", path: "bin/out/key" }, module.source, lookup);
+    await expect(rejection).rejects.toMatchObject({ code: "ERR_NATIVE_FILE_UNAVAILABLE" });
+    await expect(rejection).rejects.toThrow("leads outside native[0] ('tool') through a symbolic link");
   });
 
   describe("from a source checkout with a checked-in link", () => {

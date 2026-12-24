@@ -17,7 +17,7 @@ import {
   type NativeEntry,
   type SourceEntry,
 } from "@telorun/analyzer";
-import { checkStagedEntry } from "@telorun/kernel";
+import { checkStagedEntry, listPayloadFiles } from "@telorun/kernel";
 import { defaultCustomTags } from "@telorun/templating";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -82,8 +82,9 @@ export function stagedEntriesOf(sources: readonly ModuleSource[]): Map<string, S
  * - staged by a source — read from its pin, the pin must exist; read from disk
  *   (publish), what is on disk must match it, so a stale or tampered file never
  *   ships under a pin that says otherwise;
- * - staged by none — the file must exist, and at publish a native or candidate
- *   file must be tracked by git: a binary nobody committed and nothing fetches
+ * - staged by none — the file must exist, a native directory must hold a file,
+ *   and at publish a native or candidate file, or every file of a native
+ *   directory, must be tracked by git: a binary nobody committed and nothing fetches
  *   is one the next checkout cannot reproduce.
  *
  * A source entry nothing names is refused too, as `telo check` refuses it, or a
@@ -108,12 +109,24 @@ export async function assertNamedFiles(
   );
 
   const problems: string[] = [];
-  const unstaged: Array<{ path: string; label: string }> = [];
+  const unstaged: UnstagedPath[] = [];
+  const directories = new Set(native.filter((entry) => entry.directory).map((entry) => entry.path));
   const named: Array<[string, string]> = [...stageable.values()]
     .filter((file) => !file.built)
     .map((file) => [file.path, file.label]);
   for (const [file, label] of [...named, ...notices]) {
     const stagedFile = staged.get(file);
+    if (!stagedFile && directories.has(file)) {
+      const files = await directoryFilesAt(path.resolve(manifestDir, file));
+      if (files === undefined || files.length === 0) {
+        problems.push(
+          `${label}: '${file}' is ${files ? "an empty directory" : "not a directory"}, and no sources: entry stages it`,
+        );
+      } else if (!fromPins) {
+        unstaged.push({ path: file, label, files: files.map((name) => `${file}/${name}`) });
+      }
+      continue;
+    }
     if (!stagedFile) {
       if (!isFileOrLink(path.resolve(manifestDir, file))) {
         problems.push(`${label}: '${file}' is not a file, and no sources: entry stages it`);
@@ -125,7 +138,7 @@ export async function assertNamedFiles(
     const { source, entry } = stagedFile;
     const by = `${label}: '${file}' is staged by source '${source.name}'`;
     if (fromPins) {
-      if (entry.kind === "file" && !entry.pin) {
+      if (entry.kind !== "link" && !entry.pin) {
         problems.push(`${by} but carries no pin — run \`telo release stage --pin\` (SOURCE_ENTRY_UNPINNED)`);
       }
       continue;
@@ -145,7 +158,15 @@ export async function assertNamedFiles(
         `(SOURCE_ENTRY_UNCLAIMED)`,
     );
   }
-  for (const { path: file, label } of untrackedByGit(manifestDir, unstaged)) {
+  for (const { path: file, label, files, untracked } of untrackedByGit(manifestDir, unstaged)) {
+    if (files) {
+      problems.push(
+        `${label}: '${file}' holds ${untracked.length === 1 ? "a file" : `${untracked.length} files`} ` +
+          `git does not track (${untracked[0]}${untracked.length > 1 ? ", …" : ""}), and no sources: ` +
+          `entry stages it — commit it whole, or declare the archive it comes from under sources:`,
+      );
+      continue;
+    }
     problems.push(
       `${label}: '${file}' is not tracked by git, and no sources: entry stages it — commit ` +
         `it, or declare the archive it comes from under sources:`,
@@ -171,15 +192,35 @@ function isFileOrLink(abs: string): boolean {
   }
 }
 
-/** The files git does not track, of those given, asked of the module's own
+/** A named path no source stages; `files` when it is a native directory. */
+interface UnstagedPath {
+  readonly path: string;
+  readonly label: string;
+  /** Every file and link in the directory, module-relative. */
+  readonly files?: readonly string[];
+}
+
+/** The files and links beneath `abs`, or `undefined` when it is no directory. */
+async function directoryFilesAt(abs: string): Promise<string[] | undefined> {
+  const stat = fs.lstatSync(abs, { throwIfNoEntry: false });
+  return stat?.isDirectory() ? listPayloadFiles(abs) : undefined;
+}
+
+const MAX_GIT_LISTING_BYTES = 256 * 1024 * 1024;
+
+/** The paths git does not track whole, of those given, asked of the module's own
  *  work tree. Not being able to ask is a failure, never a pass. */
-function untrackedByGit<T extends { path: string }>(manifestDir: string, files: readonly T[]): T[] {
+function untrackedByGit(
+  manifestDir: string,
+  files: readonly UnstagedPath[],
+): Array<UnstagedPath & { untracked: string[] }> {
   if (files.length === 0) return [];
   let listed: string;
   try {
     listed = execFileSync("git", ["ls-files", "-z", "--", ...files.map((file) => file.path)], {
       cwd: manifestDir,
       encoding: "utf8",
+      maxBuffer: MAX_GIT_LISTING_BYTES,
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (err) {
@@ -193,5 +234,8 @@ function untrackedByGit<T extends { path: string }>(manifestDir: string, files: 
     );
   }
   const tracked = new Set(listed.split("\0").filter((entry) => entry !== ""));
-  return files.filter((file) => !tracked.has(file.path));
+  return files.flatMap((file) => {
+    const untracked = (file.files ?? [file.path]).filter((name) => !tracked.has(name));
+    return untracked.length > 0 ? [{ ...file, untracked }] : [];
+  });
 }

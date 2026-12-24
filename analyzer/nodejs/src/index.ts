@@ -1703,8 +1703,21 @@ export {
 } from "./artifact-layer-index.js";
 export type { ArtifactLayer } from "./artifact-layer-index.js";
 export { validateControllerSelectorDocuments, validateModuleDocumentArtifact } from "./validate-module-artifact.js";
-export { normalizeNativePath, readNativeEntries } from "./native-entries.js";
-export type { NativeEntries, NativeEntry, NativeEntryProblem } from "./native-entries.js";
+export {
+  declaredNativeNames,
+  nativeDirectoriesOf,
+  nativeDirectoryOf,
+  nativeDirectoryHolding,
+  normalizeNativePath,
+  readNativeEntries,
+} from "./native-entries.js";
+export type {
+  DeclaredNativeName,
+  NativeDirectory,
+  NativeEntries,
+  NativeEntry,
+  NativeEntryProblem,
+} from "./native-entries.js";
 export {
   SOURCE_ARCHIVE_FORMATS,
   readModuleSources,
@@ -1717,6 +1730,7 @@ export type {
   SourceArchiveFormat,
   SourceBuild,
   SourceContained,
+  SourceDirectoryPin,
   SourceEntry,
   SourcePin,
   SourceProblem,

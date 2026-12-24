@@ -1,0 +1,32 @@
+{
+  "note": "retryAfter: the header read with no attempt behind it; null when it counts as absent. A date needs a clock, so it is absent.",
+  "retryAfter": [
+    { "header": "0", "seconds": 5 },
+    { "header": "1", "seconds": 5 },
+    { "header": "5", "seconds": 5 },
+    { "header": "17", "seconds": 17 },
+    { "header": " 30 ", "seconds": 30 },
+    { "header": "60", "seconds": 60 },
+    { "header": "61", "seconds": 60 },
+    { "header": "99999999999999999999999999", "seconds": 60 },
+    { "header": "Wed, 21 Oct 2026 07:28:00 GMT", "seconds": null },
+    { "header": "-3", "seconds": null },
+    { "header": "1.5", "seconds": null },
+    { "header": "", "seconds": null }
+  ],
+  "backoff": [
+    { "attempt": 0, "seconds": 5 },
+    { "attempt": 1, "seconds": 10 },
+    { "attempt": 2, "seconds": 20 },
+    { "attempt": 3, "seconds": 40 },
+    { "attempt": 4, "seconds": 60 },
+    { "attempt": 5, "seconds": 60 },
+    { "attempt": 4294967295, "seconds": 60 }
+  ],
+  "delayAfter": [
+    { "header": "20", "attempt": 0, "seconds": 20 },
+    { "header": "20", "attempt": 4, "seconds": 20 },
+    { "header": null, "attempt": 2, "seconds": 20 },
+    { "header": "tomorrow", "attempt": 1, "seconds": 10 }
+  ]
+}

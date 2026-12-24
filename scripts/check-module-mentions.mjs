@@ -58,7 +58,7 @@ const GENERIC_NAMES = new Set([
   "datamodel", "desktop", "dev", "docker", "domain", "durable", "embedding",
   "filesystem", "font", "fs", "graph", "gzip", "html", "idempotency", "identity",
   "image", "javascript", "lease", "log", "mediatype", "metrics", "multipart", "openai", "otlp", "pdf",
-  "postgres", "protection", "queue", "queues", "recordstream", "run", "scheduler",
+  "postgres", "process", "protection", "queue", "queues", "recordstream", "run", "scheduler",
   "session", "shell", "sql", "sqlite", "stream", "tar", "test", "timer", "type", "ui",
   "url", "watch", "xml", "yaml",
 ]);

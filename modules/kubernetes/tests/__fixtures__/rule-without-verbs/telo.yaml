@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: RuleWithoutVerbs, version: 0.1.0 }
+imports: { Kubernetes: ../../../ }
+needs:
+  access:
+    kind: Kubernetes.NamespaceAccess
+    parameters: { rules: [{ apiGroups: [acme.example], resources: [clusters] }] }
+targets:
+  - name: read
+    invoke: { kind: Kubernetes.Get, connection: !ref shop }
+    inputs: { apiVersion: acme.example/v1, kind: Cluster, name: main }
+---
+kind: Kubernetes.Connection
+metadata: { name: shop }
+access: !ref access

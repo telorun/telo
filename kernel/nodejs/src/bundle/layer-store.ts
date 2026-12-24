@@ -22,7 +22,7 @@ import * as path from "node:path";
 
 import { judgeCacheRoot } from "../cache-writability.js";
 import { temporaryName } from "../cache-entries.js";
-import { computeFilesIntegrity, isPayloadLink, readPayloadFile, type PayloadFile } from "./files-integrity.js";
+import { computeFilesIntegrity, isPayloadLink, readPayloadFiles, type PayloadFile } from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
 
 /** The store's directory under a cache root. */
@@ -62,7 +62,7 @@ async function inspectStoredLayer(cacheRoot: string, layer: ArtifactLayer): Prom
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { state: "absent" };
     throw err;
   }
-  const files = await Promise.all(names.map((name) => readPayloadFile(dir, name)));
+  const files = await readPayloadFiles(dir, names);
   if ((await computeFilesIntegrity(files)) === layer.integrity) return { state: "verified", dir, files };
   return { state: "corrupt", dir };
 }

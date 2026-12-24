@@ -587,3 +587,106 @@ describe("ModulePayloadBuilder — staged files", () => {
     );
   });
 });
+
+describe("ModulePayloadBuilder — native directories", () => {
+  const digest = (lines: string[]) => createHash("sha256").update([...lines].sort().join("\n")).digest("hex");
+  const line = (name: string, content: string, suffix = "") =>
+    `${name}\0${createHash("sha256").update(content).digest("base64url")}${suffix}`;
+  const PINS = {
+    linux: digest([line("bin/tool", "tool", "\0x"), line("lib/libx.so.1", "elf"), "lib/libx.so\0l\0libx.so.1"]),
+    windows: digest([line("bin/tool.exe", "tool"), line("node_modules/x.js", "x")]),
+  };
+  const manifest = (staged: boolean) =>
+    [
+      "kind: Telo.Library",
+      "metadata:",
+      "  name: nativelib",
+      "  version: 1.0.0",
+      "native:",
+      "  - { name: runtime, format: tree, os: linux, arch: amd64, entry: directory, path: ./native/linux }",
+      "  - { name: runtime, format: tree, os: windows, arch: amd64, entry: directory, path: ./native/windows }",
+      ...(staged
+        ? [
+            "sources:",
+            "  runtime:",
+            "    version: 1.2.3",
+            "    purl: pkg:generic/runtime",
+            '    url: "https://example.test/v{version}/{upstream}.tar.gz"',
+            "    archive: tar.gz",
+            "    notices: [./LICENSE]",
+            "    entries:",
+            `      native/linux: { upstream: linux-x64, member: runtime, sha256: ${PINS.linux} }`,
+            `      native/windows: { upstream: windows-x64, member: runtime, sha256: ${PINS.windows} }`,
+          ]
+        : []),
+      "",
+    ].join("\n");
+  const writeDirectories = () => {
+    write("native/linux/bin/tool", "tool");
+    fs.chmodSync(path.join(workdir, "native/linux/bin/tool"), 0o755);
+    write("native/linux/lib/libx.so.1", "elf");
+    fs.symlinkSync("libx.so.1", path.join(workdir, "native/linux/lib/libx.so"));
+    write("native/windows/bin/tool.exe", "tool");
+    // Staged where there is an execute bit, which a windows directory does not have.
+    fs.chmodSync(path.join(workdir, "native/windows/bin/tool.exe"), 0o755);
+    write("native/windows/node_modules/x.js", "x");
+  };
+  const build = (stagedFiles: "pins" | "disk") =>
+    new ModulePayloadBuilder({ cacheRoot: path.join(workdir, ".telo"), stagedFiles }).payload(
+      path.join(workdir, "telo.yaml"),
+      "oci://registry.example/test/nativelib",
+    );
+  const nativeIndex = (payload: ModulePayload) =>
+    (parseAllDocuments(payload.manifest)[0]!.toJSON() as { layers: ArtifactLayer[] }).layers.filter((l) => l.role === "native");
+
+  it.skipIf(process.platform === "win32")("digests a cold tree from the pins, as publish does from every file on disk", async () => {
+    write("telo.yaml", manifest(true));
+    write("LICENSE", "MIT");
+    const cold = await build("pins");
+    writeDirectories();
+    const published = await build("disk");
+
+    expect(published.layers.filter((layer) => layer.role === "native").map((layer) => layer.files)).toEqual([
+      [
+        { name: "native/linux/bin/tool", content: Buffer.from("tool"), executable: true },
+        { name: "native/linux/lib/libx.so", link: "libx.so.1" },
+        { name: "native/linux/lib/libx.so.1", content: Buffer.from("elf") },
+      ],
+      [
+        { name: "native/windows/bin/tool.exe", content: Buffer.from("tool") },
+        { name: "native/windows/node_modules/x.js", content: Buffer.from("x") },
+      ],
+    ]);
+    expect(nativeIndex(cold)).toHaveLength(2);
+    expect(nativeIndex(cold).map((l) => l.integrity)).toEqual(nativeIndex(published).map((l) => l.integrity));
+    expect((await digestPayload(cold)).sbom).toBe((await digestPayload(published)).sbom);
+  });
+
+  it("refuses at publish a staged directory that is not on disk, or holds another byte than its pin", async () => {
+    write("telo.yaml", manifest(true));
+    write("LICENSE", "MIT");
+    writeDirectories();
+    fs.rmSync(path.join(workdir, "native/windows"), { recursive: true });
+    write("native/linux/lib/libx.so.1", "elF");
+    const rejection = build("disk");
+    await expect(rejection).rejects.toThrow(
+      "'native/linux' is staged by source 'runtime', but its bytes do not match its pin",
+    );
+    await expect(rejection).rejects.toThrow("'native/windows' is staged by source 'runtime', but 'native/windows' is not on disk");
+  });
+
+  it("refuses a directory no source stages that is missing, empty, or not committed whole", async () => {
+    write("telo.yaml", manifest(false));
+    fs.mkdirSync(path.join(workdir, "native/windows"), { recursive: true });
+    const absent = build("disk");
+    await expect(absent).rejects.toThrow("'native/linux' is not a directory, and no sources: entry stages it");
+    await expect(absent).rejects.toThrow("'native/windows' is an empty directory, and no sources: entry stages it");
+
+    writeDirectories();
+    execFileSync("git", ["init", "-q"], { cwd: workdir });
+    execFileSync("git", ["add", "-f", "native/linux", "native/windows/bin"], { cwd: workdir });
+    const untracked = build("disk");
+    await expect(untracked).rejects.toThrow("'native/windows' holds a file git does not track (native/windows/node_modules/x.js)");
+    await expect(untracked).rejects.not.toThrow("'native/linux' holds");
+  });
+});

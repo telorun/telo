@@ -16,6 +16,7 @@ export const ID_PREFIXES = {
   token: "tok",
   trust: "tru",
   subscription: "sub",
+  needOffering: "nof",
 } as const;
 
 export function isId(text: string): boolean {

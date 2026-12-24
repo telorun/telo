@@ -265,12 +265,14 @@
     {
       "cloud": "GET /projects/{project}/environments/{env}/needs/{need}",
       "request": "getNeed",
-      "vector": "get-need"
+      "vector": "get-need",
+      "difference": "Answers the `offering` a need names, null for values of its own."
     },
     {
       "cloud": "PUT /projects/{project}/environments/{env}/needs/{need}",
       "request": "setNeed",
-      "vector": "set-need"
+      "vector": "set-need",
+      "difference": "Takes `offering` instead of `values`, with the feature `needOfferings`; both is 422 `validation_failed` at `/body`."
     },
     {
       "cloud": "DELETE /projects/{project}/environments/{env}/needs/{need}",
@@ -343,6 +345,24 @@
       "cloud": "GET /projects/{project}/volumes",
       "request": "listProjectVolumes",
       "vector": "list-project-volumes"
+    },
+    {
+      "cloud": "GET /projects/{project}/environments/{env}/need-claims",
+      "request": "listNeedClaims",
+      "vector": "list-need-claims",
+      "difference": "New with the feature `needClaims`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "DELETE /projects/{project}/environments/{env}/need-claims/{claim}",
+      "request": "deleteNeedClaim",
+      "vector": "delete-need-claim",
+      "difference": "New with the feature `needClaims`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "GET /projects/{project}/need-claims",
+      "request": "listProjectNeedClaims",
+      "vector": "list-project-need-claims",
+      "difference": "New with the feature `needClaims`; Cloud serves it at the protocol's own path."
     },
     {
       "cloud": "GET /target-drivers",
@@ -423,6 +443,36 @@
       "cloud": "POST /base-domains/{domain}/verify",
       "request": "verifyBaseDomain",
       "vector": "verify-base-domain"
+    },
+    {
+      "cloud": "GET /need-offerings",
+      "request": "listNeedOfferings",
+      "vector": "list-need-offerings",
+      "difference": "New with the feature `needOfferings`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "POST /need-offerings",
+      "request": "createNeedOffering",
+      "vector": "create-need-offering",
+      "difference": "New with the feature `needOfferings`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "GET /need-offerings/{offering}",
+      "request": "getNeedOffering",
+      "vector": "get-need-offering",
+      "difference": "New with the feature `needOfferings`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "PATCH /need-offerings/{offering}",
+      "request": "updateNeedOffering",
+      "vector": "update-need-offering-closed",
+      "difference": "New with the feature `needOfferings`; Cloud serves it at the protocol's own path."
+    },
+    {
+      "cloud": "DELETE /need-offerings/{offering}",
+      "request": "deleteNeedOffering",
+      "vector": "delete-need-offering",
+      "difference": "New with the feature `needOfferings`; Cloud serves it at the protocol's own path."
     }
   ],
   "codes": [
@@ -587,6 +637,36 @@
         "volume_need_renamed"
       ],
       "protocol": "volume_need_renamed"
+    },
+    {
+      "cloud": [
+        "need_offering_exists"
+      ],
+      "protocol": "need_offering_exists"
+    },
+    {
+      "cloud": [
+        "need_claim_exists"
+      ],
+      "protocol": "need_claim_exists"
+    },
+    {
+      "cloud": [
+        "need_claim_attached"
+      ],
+      "protocol": "need_claim_attached"
+    },
+    {
+      "cloud": [
+        "need_claim_unavailable"
+      ],
+      "protocol": "need_claim_unavailable"
+    },
+    {
+      "cloud": [
+        "claim_need_renamed"
+      ],
+      "protocol": "claim_need_renamed"
     },
     {
       "cloud": [

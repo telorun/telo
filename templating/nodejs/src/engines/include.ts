@@ -5,11 +5,11 @@ import { INCLUDE_BYTES_ENGINE, INCLUDE_TEXT_ENGINE, makeTaggedSentinel } from ".
  *  excluded deliberately: a claim has to name one file for publish to place it
  *  in a layer, and a pattern that matches nothing on the publishing machine
  *  would ship an artifact missing a file the manifest reads. */
-const GLOB_CHARS = /[*?[\]{}]/;
+export const GLOB_CHARS = /[*?[\]{}]/;
 
 /** `scheme:` prefix — a URL, or a Windows drive letter. Either way not a
  *  module-relative path. */
-const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+export const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 export interface NormalizedIncludePath {
   /** Module-root-relative path with `./` and `.` segments folded out, `/`

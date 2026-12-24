@@ -1,0 +1,342 @@
+kind: Telo.Library
+metadata:
+  name: Kubernetes
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Compute]
+  description: >-
+    Creates, reads and removes objects in one namespace of a Kubernetes cluster, including
+    objects an installed operator defines, with the rights the host grants the application
+    for that namespace alone. Applies declaratively, finds out which kinds the cluster serves
+    and reports a missing operator, a refused request or an unreachable API server as distinct
+    failures.
+requires: { telo: ">=0.148.0" }
+exports: { kinds: [NamespaceAccess, Connection, Apply, Get, Delete] }
+---
+kind: Telo.NeedType
+metadata:
+  name: NamespaceAccess
+  description: >-
+    Rights over the objects of one Kubernetes namespace the environment has to itself: the
+    address of the API server, the namespace, the certificate authority its certificate chains
+    to and the file holding the service account token. A need lists the API groups, resources
+    and verbs it uses, and a host supplies it only with exactly those rules.
+unique: true
+fields:
+  server:
+    title: Server
+    description: The API server's address, `https://host[:port]`.
+    x-telo-type: { name: Telo.Url, scheme: { enum: [https] } }
+  namespace:
+    title: Namespace
+    description: The namespace every request acts in.
+    type: string
+    pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+    maxLength: 63
+  caCertificate:
+    title: CA certificate
+    description: PEM text of the certificate authority the API server's certificate chains to; it is the only one trusted.
+    type: string
+    pattern: "-----BEGIN CERTIFICATE-----"
+  tokenFile:
+    title: Token file
+    description: File holding the service account token. It is read again on every request, so a rotated token keeps working.
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+required: [server, namespace, caCertificate, tokenFile]
+parameters:
+  type: object
+  additionalProperties: false
+  required: [rules]
+  properties:
+    rules:
+      title: Rules
+      description: >-
+        What the application does in the namespace: each rule lists API groups (`""` is the core
+        group), resource names and verbs, over namespaced resources.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [apiGroups, resources, verbs]
+        properties:
+          apiGroups: { type: array, minItems: 1, items: { type: string } }
+          resources: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+          verbs: { type: array, minItems: 1, items: { type: string, minLength: 1 } }
+---
+kind: Telo.Definition
+metadata:
+  name: Connection
+  description: >-
+    The connection to one namespace of a cluster's API server, opened over a namespace-access
+    need. It trusts only the need's certificate authority, sends the service account token it
+    reads from its file on every request, and remembers which kinds the cluster serves for as
+    long as it lives. Every operation that references it acts in that namespace.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/kubernetes.mjs&local_path=./nodejs/src/index.ts#ConnectionController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [access]
+  properties:
+    access:
+      title: Access
+      description: The namespace to act in, as a need of this module's namespace-access type or a fulfilment of it.
+      x-telo-ref: { kind: Self.NamespaceAccess, use: dependency }
+  examples:
+    - access: !ref access
+---
+kind: Telo.Definition
+metadata:
+  name: Apply
+  description: >-
+    Creates or updates one object in the connection's namespace by server-side apply as field
+    manager `telo`, taking over fields another manager set, and answers the object the server
+    holds afterwards. Names the namespace of the object only when it is the connection's; any
+    other is refused rather than moved. The API server judges the rest of the object.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/kubernetes.mjs&local_path=./nodejs/src/index.ts#ApplyController]
+throws:
+  codes:
+    ERR_KUBERNETES_KIND_NOT_SERVED:
+      description: >-
+        The cluster serves no such kind at that version, which is how a missing or too old
+        operator shows. A kind installed after the connection first looked is found by the
+        next call.
+      data:
+        type: object
+        additionalProperties: false
+        required: [apiVersion, kind]
+        properties: { apiVersion: { type: string }, kind: { type: string } }
+    ERR_KUBERNETES_FORBIDDEN:
+      description: The token is not accepted (401) or is not allowed this verb on this resource (403). The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_REJECTED:
+      description: >-
+        The server refused the object or the request itself (any other 4xx), such as a value its
+        schema forbids, or the object names another namespace. The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_UNAVAILABLE:
+      description: >-
+        The server answered 429 or a 5xx, did not answer within the call's bound, or could not be
+        reached or trusted. The message is the server's own, or says what failed.
+        Usually temporary. The request may have taken effect; repeating the call is safe.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [object]
+    properties:
+      object:
+        title: Object
+        description: The object to apply, as the API server reads it.
+        type: object
+        additionalProperties: true
+        required: [apiVersion, kind, metadata]
+        properties:
+          apiVersion: { type: string, minLength: 1 }
+          kind: { type: string, minLength: 1 }
+          metadata:
+            type: object
+            additionalProperties: true
+            required: [name]
+            properties: { name: { type: string, minLength: 1 }, namespace: { type: string } }
+          status: { type: object, additionalProperties: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [object]
+    properties:
+      object:
+        title: Object
+        description: The object as the server holds it, `status` included.
+        type: object
+        additionalProperties: true
+        required: [apiVersion, kind, metadata]
+        properties:
+          apiVersion: { type: string, minLength: 1 }
+          kind: { type: string, minLength: 1 }
+          metadata:
+            type: object
+            additionalProperties: true
+            required: [name]
+            properties: { name: { type: string, minLength: 1 }, namespace: { type: string } }
+          status: { type: object, additionalProperties: true }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  properties:
+    connection:
+      title: Connection
+      description: The namespace the object is applied in.
+      x-telo-ref: { kind: Self.Connection, use: dependency }
+  examples:
+    - connection: !ref namespace
+---
+kind: Telo.Definition
+metadata:
+  name: Get
+  description: >-
+    Reads one object of a kind from the connection's namespace and answers it with its status,
+    or null when no such object exists. Fails when the cluster serves no such kind, so a missing
+    operator is not mistaken for a missing object.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/kubernetes.mjs&local_path=./nodejs/src/index.ts#GetController]
+throws:
+  codes:
+    ERR_KUBERNETES_KIND_NOT_SERVED:
+      description: The cluster serves no such kind at that version. A kind installed after the connection first looked is found by the next call.
+      data:
+        type: object
+        additionalProperties: false
+        required: [apiVersion, kind]
+        properties: { apiVersion: { type: string }, kind: { type: string } }
+    ERR_KUBERNETES_FORBIDDEN:
+      description: The token is not accepted (401) or is not allowed this verb on this resource (403). The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_REJECTED:
+      description: The server refused the request (any other 4xx). The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_UNAVAILABLE:
+      description: The server answered 429 or a 5xx, did not answer within the call's bound, or could not be reached or trusted. Usually temporary; repeating the call is safe.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [apiVersion, kind, name]
+    properties:
+      apiVersion: { title: API version, description: "`group/version`, or `v1` for the core group.", type: string, minLength: 1 }
+      kind: { title: Kind, type: string, minLength: 1 }
+      name: { title: Name, type: string, minLength: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [object]
+    properties:
+      object:
+        title: Object
+        description: The object, or null when it does not exist.
+        type: [object, "null"]
+        additionalProperties: true
+        required: [apiVersion, kind, metadata]
+        properties:
+          apiVersion: { type: string }
+          kind: { type: string }
+          metadata:
+            type: object
+            additionalProperties: true
+            required: [name]
+            properties: { name: { type: string } }
+          status: { type: object, additionalProperties: true }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  properties:
+    connection:
+      title: Connection
+      description: The namespace the object is read from.
+      x-telo-ref: { kind: Self.Connection, use: dependency }
+  examples:
+    - connection: !ref namespace
+---
+kind: Telo.Definition
+metadata:
+  name: Delete
+  description: >-
+    Asks for one object of a kind to be removed from the connection's namespace and answers at
+    once whether it is gone. Gone is true for an object that never existed and for a kind whose
+    definition was removed; false while the object lingers, held by a finalizer, so the caller
+    calls again.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/kubernetes.mjs&local_path=./nodejs/src/index.ts#DeleteController]
+throws:
+  codes:
+    ERR_KUBERNETES_KIND_NOT_SERVED:
+      description: >-
+        The cluster serves the kind in other versions but not the one named. A kind served in no
+        version has no objects and is answered as deleted.
+      data:
+        type: object
+        additionalProperties: false
+        required: [apiVersion, kind]
+        properties: { apiVersion: { type: string }, kind: { type: string } }
+    ERR_KUBERNETES_FORBIDDEN:
+      description: The token is not accepted (401) or is not allowed this verb on this resource (403). The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_REJECTED:
+      description: The server refused the request (any other 4xx). The message is the server's own.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+    ERR_KUBERNETES_UNAVAILABLE:
+      description: The server answered 429 or a 5xx, did not answer within the call's bound, or could not be reached or trusted. Usually temporary. The request may have taken effect; repeating the call is safe.
+      data:
+        type: object
+        additionalProperties: false
+        properties: { status: { type: integer, description: The HTTP status the server answered. } }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [apiVersion, kind, name]
+    properties:
+      apiVersion: { title: API version, description: "`group/version`, or `v1` for the core group.", type: string, minLength: 1 }
+      kind: { title: Kind, type: string, minLength: 1 }
+      name: { title: Name, type: string, minLength: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [deleted]
+    properties:
+      deleted:
+        title: Deleted
+        description: True when the object no longer exists, false while it is going.
+        type: boolean
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  properties:
+    connection:
+      title: Connection
+      description: The namespace the object is removed from.
+      x-telo-ref: { kind: Self.Connection, use: dependency }
+  examples:
+    - connection: !ref namespace

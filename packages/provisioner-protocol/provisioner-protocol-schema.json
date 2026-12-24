@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://telo.run/schemas/provisioner-protocol.json",
+  "title": "Telo provisioner protocol",
+  "description": "The bodies of the three calls of the provisioner protocol, v1. Readers ignore members they do not know; the schemas therefore do not close their objects.",
+  "$defs": {
+    "ClaimId": { "type": "string", "pattern": "^[a-z][a-z0-9]{7,31}$" },
+    "NeedType": {
+      "type": "object",
+      "required": ["module", "name"],
+      "properties": {
+        "module": { "type": "string", "minLength": 1, "description": "The need type's module as `telo needs report` prints it: a ref with no version and no pin." },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Offering": {
+      "type": "object",
+      "required": ["type", "version", "features", "external"],
+      "properties": {
+        "type": { "$ref": "#/$defs/NeedType" },
+        "version": { "type": "string", "minLength": 1, "description": "The version of what the provisioner runs." },
+        "features": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "external": { "type": "boolean", "description": "Whether claims get an `external` value set." }
+      }
+    },
+    "ClaimRequest": {
+      "type": "object",
+      "required": ["need", "addresses"],
+      "properties": {
+        "need": {
+          "type": "object",
+          "required": ["path", "version", "features", "parameters"],
+          "properties": {
+            "path": { "type": "string", "minLength": 1 },
+            "version": { "type": ["string", "null"], "description": "The version range the claimant asks for." },
+            "features": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "parameters": { "type": "object" }
+          }
+        },
+        "addresses": {
+          "type": "object",
+          "description": "For each other `exposure: network` port of the provisioner's environment, where claimants on the hosting target reach it.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["host", "port"],
+            "properties": {
+              "host": { "type": "string", "minLength": 1 },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            }
+          }
+        }
+      }
+    },
+    "ValueSet": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "maxLength": 32768, "description": "At most 32 KiB (bytes, UTF-8)." }
+    },
+    "ClaimValues": {
+      "type": "object",
+      "required": ["internal"],
+      "properties": {
+        "internal": { "$ref": "#/$defs/ValueSet" },
+        "external": { "oneOf": [{ "$ref": "#/$defs/ValueSet" }, { "type": "null" }], "description": "Null, or absent, when the provisioner makes none." }
+      }
+    },
+    "Pending": {
+      "type": "object",
+      "required": ["message"],
+      "properties": { "message": { "type": "string" } }
+    },
+    "Problem": {
+      "type": "object",
+      "description": "An `application/problem+json` refusal. Only `detail` is read.",
+      "properties": {
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "integer" },
+        "detail": { "type": "string" }
+      }
+    }
+  }
+}

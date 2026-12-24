@@ -363,6 +363,58 @@
       ],
       "integrity": "sha256-IzRPkFB7LMONqhOdROYL-n4RvEaWjgLelqi793kUiUI"
     },
-    { "name": "an empty layer", "files": [], "integrity": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" }
+    { "name": "an empty layer", "files": [], "integrity": "sha256-47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" },
+    {
+      "name": "a native directory is one line over everything beneath it, a telo.yaml included",
+      "directories": [
+        { "path": "native/linux", "executeBits": true },
+        { "path": "native/windows", "executeBits": false }
+      ],
+      "files": [
+        { "name": "native/linux/bin/tool", "content": "#!/bin/sh\n", "executable": true },
+        { "name": "native/linux/lib/libx.so.1", "content": "elf" },
+        { "name": "native/linux/lib/libx.so", "link": "libx.so.1" },
+        { "name": "native/linux/telo.yaml", "content": "kept\n" },
+        { "name": "native/readme.txt", "content": "r" }
+      ],
+      "integrity": "sha256-S66raygQDV-hiMkgW6XyGjX9w8zctGcRyC-vJUD1joI"
+    },
+    {
+      "name": "a native directory known by its pin alone",
+      "directories": [
+        { "path": "native/linux", "executeBits": true },
+        { "path": "native/windows", "executeBits": false }
+      ],
+      "files": [
+        { "name": "native/linux", "directorySha256": "c8f60585e0083b8ed412e60e5e5b01b25be8816ff0fb5d9cb176b29a9f45289c" },
+        { "name": "native/readme.txt", "content": "r" }
+      ],
+      "integrity": "sha256-S66raygQDV-hiMkgW6XyGjX9w8zctGcRyC-vJUD1joI"
+    },
+    {
+      "name": "a windows directory's files have no execute bit",
+      "directories": [
+        { "path": "native/linux", "executeBits": true },
+        { "path": "native/windows", "executeBits": false }
+      ],
+      "files": [
+        { "name": "native/windows/bin/tool", "content": "#!/bin/sh\n", "executable": true },
+        { "name": "native/windows/lib/libx.so.1", "content": "elf" },
+        { "name": "native/windows/lib/libx.so", "link": "libx.so.1" },
+        { "name": "native/windows/telo.yaml", "content": "kept\n" }
+      ],
+      "integrity": "sha256-y9aRsrQbK9TlUMqpKSLNmPNEFH1DNVCwags1l1eWou8"
+    },
+    {
+      "name": "a windows directory known by its pin alone",
+      "directories": [
+        { "path": "native/linux", "executeBits": true },
+        { "path": "native/windows", "executeBits": false }
+      ],
+      "files": [
+        { "name": "native/windows", "directorySha256": "fcd7aab6a88f9dc1f60606f67b44642b65779f797180a6044e56c9f733eae4e0" }
+      ],
+      "integrity": "sha256-y9aRsrQbK9TlUMqpKSLNmPNEFH1DNVCwags1l1eWou8"
+    }
   ]
 }

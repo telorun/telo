@@ -116,6 +116,20 @@ export async function makeTarGz(entries: readonly BundleEntry[]): Promise<Buffer
   return gzipSync(Buffer.concat(chunks));
 }
 
+/** An entry of an upstream archive: what a layer holds, plus what one never does. */
+export type ArchiveEntry =
+  | BundleEntry
+  | {
+      name: string;
+      /** A hard link's target: the archive path of an earlier entry. */
+      hardLink: string;
+    }
+  | {
+      name: string;
+      /** The tar entry type of anything else: `directory`, `fifo`, … */
+      other: string;
+    };
+
 /** Decompress + untar a `module.tar.gz` buffer into its file and symbolic-link
  *  entries; any other entry type is skipped. `maxBytes` bounds the decompressed
  *  size, for an archive whose origin is not trusted to be small. */
@@ -123,6 +137,18 @@ export async function readTarGz(
   buf: Buffer,
   options: { maxBytes?: number } = {},
 ): Promise<BundleEntry[]> {
+  return (await readTarGzEntries(buf, options)).filter(isBundleEntry);
+}
+
+export function isBundleEntry(entry: ArchiveEntry): entry is BundleEntry {
+  return "content" in entry || "link" in entry;
+}
+
+/** {@link readTarGz}, skipping nothing. */
+export async function readTarGzEntries(
+  buf: Buffer,
+  options: { maxBytes?: number } = {},
+): Promise<ArchiveEntry[]> {
   let tar: Buffer;
   try {
     tar = gunzipSync(buf, options.maxBytes === undefined ? {} : { maxOutputLength: options.maxBytes });
@@ -133,12 +159,16 @@ export async function readTarGz(
     throw err;
   }
   const ex = tarExtract();
-  const entries: BundleEntry[] = [];
+  const entries: ArchiveEntry[] = [];
 
   await new Promise<void>((resolve, reject) => {
     ex.on("entry", (header, stream, next) => {
       if (header.type === "symlink") {
         entries.push({ name: header.name, link: header.linkname ?? "" });
+      } else if (header.type === "link") {
+        entries.push({ name: header.name, hardLink: header.linkname ?? "" });
+      } else if (header.type !== "file") {
+        entries.push({ name: header.name, other: header.type ?? "unknown" });
       }
       if (header.type !== "file") {
         stream.on("end", next);

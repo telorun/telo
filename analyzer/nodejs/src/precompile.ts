@@ -19,6 +19,9 @@ import { untaggedInterpolationMessage } from "./untagged-interpolation.js";
  * untagged interpolation spelling the `untagged-interpolation` migration
  * rewrites at load; reaching here means it was read without migrations, and it
  * is refused (`ERR_UNTAGGED_INTERPOLATION`) rather than silently read as text.
+ *
+ * A tag `asWritten` answers true for is kept as its sentinel, uncompiled: a kind's
+ * example (`isKindExample`), which nothing evaluates.
  */
 export function precompileDoc(
   doc: unknown,
@@ -26,6 +29,7 @@ export function precompileDoc(
   moduleNames?: ReadonlySet<string>,
   path = "",
   programSites?: CelProgramSite[],
+  asWritten?: (path: string) => boolean,
 ): unknown {
   // Tagged sentinel: dispatch to the engine. The result is decorated with
   // `__tagged` + `engine` + `source` when it's a CompiledValue so the
@@ -40,6 +44,7 @@ export function precompileDoc(
   // arrive at the controller as a bare name with no kind.
   if (isRefSentinel(doc)) return doc;
   if (isTaggedSentinel(doc)) {
+    if (asWritten?.(path)) return doc;
     const engine = defaultRegistry().get(doc.engine);
     if (!engine) {
       throw new Error(`Unknown templating engine: !${doc.engine}`);
@@ -79,7 +84,7 @@ export function precompileDoc(
     return doc;
   }
   if (Array.isArray(doc)) {
-    return doc.map((item, i) => precompileDoc(item, env, moduleNames, `${path}[${i}]`, programSites));
+    return doc.map((item, i) => precompileDoc(item, env, moduleNames, `${path}[${i}]`, programSites, asWritten));
   }
   // Only recurse into containers. A class instance (ResourceInstance, ScopeHandle)
   // is returned as-is — its prototype methods must not be lost by object
@@ -89,7 +94,7 @@ export function precompileDoc(
   if (isCelRecord(doc)) {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(doc as Record<string, unknown>)) {
-      result[k] = precompileDoc(v, env, moduleNames, appendConcreteKey(path, k), programSites);
+      result[k] = precompileDoc(v, env, moduleNames, appendConcreteKey(path, k), programSites, asWritten);
     }
     return result;
   }

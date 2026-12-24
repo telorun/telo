@@ -1,5 +1,6 @@
 import {
   DESKTOP_HOST_TYPE,
+  isAddressNeedType,
   PUBLIC_URL_SECONDARY_TEMPLATE_ENV,
   PUBLIC_URL_TEMPLATE_ENV,
   readApplicationContract,
@@ -25,9 +26,12 @@ import { refusalOfSignIn, ShareRefusal } from "./share-refusal.js";
 import { shareNameFor } from "./share-names.js";
 import { shareOwnAddress, sharePageAddress } from "./share-page-address.js";
 
-/** A port a share tunnels: a `network` one over tcp. */
-function isTunnelled(port: { transport: string; exposure: string }): boolean {
-  return port.transport === "tcp" && port.exposure === "network";
+/** The protocol of a provisioner's port, which has no credentials and so is never shared. */
+const PROVISIONER_PROTOCOL = "telo.run/provisioner+http";
+
+/** A port a share tunnels: a `network` one over tcp, other than a provisioner's. */
+function isTunnelled(port: { transport: string; exposure: string; protocol: string }): boolean {
+  return port.transport === "tcp" && port.exposure === "network" && port.protocol !== PROVISIONER_PROTOCOL;
 }
 
 /** What a booted kernel tells the share about the ports it resolved. */
@@ -90,7 +94,17 @@ export async function prepareShare(options: ShareOptions): Promise<ShareSession 
     dimensions: loaded.dimensions,
   })!;
   if (!ports.some(isTunnelled)) {
-    throw new ShareRefusal("ERR_SHARE_APP_UNSUPPORTED", `${application} declares no tcp port`);
+    throw new ShareRefusal("ERR_SHARE_APP_UNSUPPORTED", `${application} declares no tcp port that can be shared`);
+  }
+  const provisionerPorts = new Set(ports.filter((port) => port.protocol === PROVISIONER_PROTOCOL).map((port) => port.name));
+  for (const entry of loaded.table.entries) {
+    const named = (entry.need.parameters as { port?: unknown } | undefined)?.port;
+    if (entry.path.length === 1 && isAddressNeedType(entry.need.type) && typeof named === "string" && provisionerPorts.has(named)) {
+      throw new ShareRefusal(
+        "ERR_SHARE_APP_UNSUPPORTED",
+        `${application} declares the address need ${entry.need.name} on port ${named}, whose protocol ${PROVISIONER_PROTOCOL} has no credentials and is never shared`,
+      );
+    }
   }
 
   const { access } = options.services;
@@ -290,6 +304,10 @@ export class ShareSession {
       }
       if (port.exposure === "local") {
         rows.push([port.name, String(port.port), "not shared: local"]);
+        continue;
+      }
+      if (port.protocol === PROVISIONER_PROTOCOL) {
+        rows.push([port.name, String(port.port), "not shared: provisioner protocol"]);
         continue;
       }
       const own = template.replaceAll("{port}", String(port.port));

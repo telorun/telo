@@ -116,12 +116,13 @@ describe("telo changed — what a matched file depends on", () => {
     ]);
   });
 
-  it("covers the partials a manifest includes and the files its tags embed", () => {
+  it("covers the partials a manifest includes, the files its tags embed and its native entries", () => {
     const root = repo();
     write(
       root,
       "tests/embeds.yaml",
       "kind: Telo.Application\nmetadata:\n  name: T\ninclude:\n  - ./parts/*.yaml\n" +
+        "native: [{ name: tool, format: program, os: linux, arch: amd64, entry: directory, path: ./tool }]\n" +
         "---\nkind: X.Y\nmetadata: { name: y }\nbody: !include-text ./data/body.txt\n",
     );
     write(root, "tests/parts/a.yaml", "kind: X.Y\nmetadata: { name: a }\n");
@@ -132,6 +133,8 @@ describe("telo changed — what a matched file depends on", () => {
       "/tests/embeds.yaml",
       "/tests/data/body.txt",
       "/tests/data/body.txt/**",
+      "/tests/tool",
+      "/tests/tool/**",
       "/tests/parts/*.yaml",
     ]);
   });

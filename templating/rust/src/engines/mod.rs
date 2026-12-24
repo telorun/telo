@@ -9,6 +9,7 @@ pub mod include;
 pub mod interpolate;
 pub mod literal;
 pub mod module_path;
+pub mod native_path;
 pub mod path;
 pub mod r#ref;
 pub mod sql;

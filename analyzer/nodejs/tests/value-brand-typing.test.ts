@@ -202,32 +202,59 @@ describe("port protocol argument", () => {
 });
 
 describe("port protocol token set", () => {
-  function analyzeWith(slotProtocol: unknown) {
+  function refusalsOf(portProtocol: string, slot: unknown, tls = false) {
     const manifests = [
-      { kind: "Telo.Application", metadata: { name: "App", source: "telo.yaml" }, ports: { http: { env: "PORT", protocol: "http" } } },
+      { kind: "Telo.Application", metadata: { name: "App", source: "telo.yaml" }, ports: { api: { env: "PORT", protocol: portProtocol } } },
       {
         kind: "Telo.Definition",
         metadata: { name: "Broker", module: "App" },
         extends: "Telo.Service", controllers: ["pkg:npm/acme@1.0.0"],
-        schema: {
-          type: "object",
-          properties: { port: { "x-telo-eval": "compile", "x-telo-type": { name: "Telo.TcpPort", protocol: slotProtocol } } },
-        },
+        schema: { type: "object", properties: { listen: { "x-telo-eval": "compile", "x-telo-type": slot } } },
       },
-      { kind: "App.Broker", metadata: { name: "main", source: "telo.yaml" }, port: makeTaggedSentinel("cel", "ports.http") },
+      {
+        kind: "App.Broker",
+        metadata: { name: "main", source: "telo.yaml" },
+        listen: { port: makeTaggedSentinel("cel", "ports.api"), ...(tls ? { tls: {} } : {}) },
+      },
     ] as unknown as ResourceManifest[];
     return new StaticAnalyzer()
       .analyze(withSyntheticPositions(manifests))
       .filter((d) => d.severity === 1)
-      .map((d) => d.code);
+      .map((d) => ({ code: d.code, message: d.message }));
   }
+  const listen = (protocol: unknown) => ({ name: "Telo.ListenAddress", protocol, tlsProtocol: "https" });
+  const mismatch = (refusal: string) => [
+    {
+      code: "CEL_TYPE_ARGUMENT_MISMATCH",
+      message: `App.Broker/main: CEL at 'listen.port' produces a value whose type arguments disagree with the field's: <protocol>: ${refusal}.`,
+    },
+  ];
 
-  it("accepts a port whose protocol is one of the slot's", () => {
-    expect(analyzeWith(["mqtt", "http"])).toEqual([]);
-    expect(analyzeWith(["mqtt", "amqp"])).toEqual(["CEL_TYPE_ARGUMENT_MISMATCH"]);
+  it("accepts a port whose protocol, or the protocol carrying it, is one of the slot's", () => {
+    expect(refusalsOf("http", listen(["mqtt", "http"]))).toEqual([]);
+    expect(refusalsOf("acme.example/sync+http", listen("http"))).toEqual([]);
+    expect(refusalsOf("acme.example/sync+http", listen(["mqtt", "http"]))).toEqual([]);
+    expect(refusalsOf("acme.example/sync+http", listen("acme.example/sync+http"))).toEqual([]);
+    expect(refusalsOf("acme.example/sync+https", listen("http"), true)).toEqual([]);
   });
 
-  it("refuses an empty list", () => {
-    expect(analyzeWith([])).toContain("X_TELO_TYPE_ARGUMENT_INVALID");
+  it("refuses a port neither whose protocol nor whose carrier is one of the slot's", () => {
+    expect(refusalsOf("http", listen(["mqtt", "amqp"]))).toEqual(mismatch('source names a "http", target expects one of ["mqtt","amqp"]'));
+    expect(refusalsOf("http", listen("acme.example/sync+http"))).toEqual(mismatch('source names a "http", target expects a "acme.example/sync+http"'));
+    expect(refusalsOf("acme.example/sync+http", listen("http"), true)).toEqual(mismatch('source names a "acme.example/sync+http", target expects a "https"'));
+    expect(refusalsOf("acme.example/sync+http", listen("acme.example/sync"))).toEqual(mismatch('source names a "acme.example/sync+http", target expects a "acme.example/sync"'));
+    expect(refusalsOf("dns", listen("http"))).toEqual(mismatch('source names a "dns", target expects a "http"'));
+  });
+
+  it("gives the carried spelling of a domain-prefixed protocol the slot would take", () => {
+    expect(refusalsOf("acme.example/sync", listen("http"))).toEqual(
+      mismatch('source names a "acme.example/sync", target expects a "http"; a protocol carried over http is declared "acme.example/sync+http"'),
+    );
+  });
+
+  it("refuses a list that is empty, a carrier on a bare name and a second carrier", () => {
+    for (const protocol of [[], "mqtt+http", "acme.example/a+http+x"]) {
+      expect(refusalsOf("http", listen(protocol)).map((d) => d.code)).toContain("X_TELO_TYPE_ARGUMENT_INVALID");
+    }
   });
 });

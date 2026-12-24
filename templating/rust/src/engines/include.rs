@@ -90,7 +90,7 @@ fn normalize_root_relative(source: &str, grammar: &RootRelativeGrammar) -> Resul
              inside the module artifact, written relative to the module root. {elsewhere}"
         )));
     }
-    if raw.contains(['*', '?', '[', ']', '{', '}']) {
+    if raw.contains(is_glob_char) {
         return Err(invalid(format!(
             "'{raw}' looks like a pattern. {noun} names {names}, because \
              publish places each claimed file into a layer by name."
@@ -130,8 +130,13 @@ fn normalize_root_relative(source: &str, grammar: &RootRelativeGrammar) -> Resul
     Ok(out.join("/"))
 }
 
+/// A character that would make a path a pattern rather than a name.
+pub(crate) fn is_glob_char(c: char) -> bool {
+    matches!(c, '*' | '?' | '[' | ']' | '{' | '}')
+}
+
 /// `scheme:` prefix — a URL, or a Windows drive letter.
-fn has_uri_scheme(raw: &str) -> bool {
+pub(crate) fn has_uri_scheme(raw: &str) -> bool {
     let mut chars = raw.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() => {}

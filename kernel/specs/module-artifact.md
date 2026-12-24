@@ -38,7 +38,7 @@ Every layer has exactly one **role**:
 | `manifest` | exactly one | `telo.yaml`, and the manifests of the modules nested inside the artifact (§6) |
 | `controller` | zero or more | the entry-point files of the controller candidates sharing one selector, plus whatever their sibling declarations claim |
 | `library` | zero or more | the entry point this module's `exports.code:` entry of one selector names — what a *dependent module's* code resolves this module's declared specifier to |
-| `native` | zero or more | the files of every `native:` entry sharing one selector — platform-specific files the runtime does not import as code |
+| `native` | zero or more | the files of every `native:` entry sharing one selector, a directory entry's whole tree included — platform-specific files the runtime does not import as code |
 | `browser` | zero or more | the built ES modules of every `exports.browser:` entry sharing one selector, with the files built beside each (§1.3) — code a page imports and no kernel does |
 | `assets` | zero or one | the files the author claimed via `assets:` |
 | `common` | zero or one | every remaining file `files:` selected |
@@ -91,6 +91,12 @@ controller candidate, an `exports.code:` entry or an embed also names, since a
 file extracts from exactly one layer, and MUST refuse a `native:` entry whose file
 does not exist, naming the entry. The `native:` block is published unchanged.
 
+An entry with `entry: directory` names a directory instead of a file, and every
+file and link beneath it is the entry's: a publisher MUST place all of them in that
+layer and MUST NOT leave any out. Nothing else may name a file inside it. A
+publisher MUST refuse such an entry whose directory does not exist or holds no file,
+naming the entry.
+
 The `sources:` block — where each staged file is fetched from — is authoring
 input, and a publisher MUST remove it from the published `telo.yaml`, before any
 digest of that text is taken: an importer's pin hashes the published text, so a
@@ -98,7 +104,7 @@ block no consumer reads would otherwise turn a moved upstream URL with unchanged
 bytes into a new version of the module and of everything importing it. The
 notice files each source names are part of the payload and belong in the
 `common` layer. A publisher MUST refuse a staged file whose bytes or execute bit
-do not match its pin.
+do not match its pin, and a staged directory whose digest (§3.3) does not.
 
 **Authoring-input blocks.** The blocks a publisher removes from the published
 `telo.yaml` are, today, `sources:` alone. A tool that judges a module as a
@@ -115,7 +121,8 @@ module with no such file publishes none.
 
 A `native:` entry names a logical `name`, the selector axes `format`, `os`,
 `arch` and optionally `libc` and `abi`, and a module-relative `path`, which is
-the in-layer path. Because a module-relative path names one file whichever layer
+the in-layer path — of one file, or with `entry: directory` of the directory every
+in-layer path of the entry lies beneath. Because a module-relative path names one file whichever layer
 holds it (§5), two entries of different selectors MUST NOT share a path, and no
 entry's path may run through another entry's path as a directory.
 
@@ -306,6 +313,15 @@ resource's kind, or, for a kind inheriting its controller through a concrete
 against the module that declared the resource. Of the entries carrying that
 name, the first in declaration order whose selector matches the host wins.
 
+A manifest asks for one with `!native-path <name>[/<path>]`, resolved against the
+`native:` block of the module the tag is WRITTEN in — an imported library's own, and
+the importing module's for a value an import hands its library. A runtime MUST resolve
+the tag when it creates the resource holding it, before the resource's schema is
+validated, never when an expression is evaluated, to the absolute path of the winning
+entry or of `<path>` inside a directory entry, and MUST NOT hand the tag on unresolved.
+It MUST fail with `ERR_NATIVE_FILE_UNAVAILABLE` when a `<path>` follows an entry that is
+one file, names nothing in the directory, or leads out of it through a symbolic link.
+
 When no entry of that name matches, or the module declares no entry of that
 name, a runtime MUST fail the request with `ERR_NATIVE_FILE_UNAVAILABLE`, naming
 the name, the host tuple with each axis the host leaves undetermined marked as
@@ -317,13 +333,16 @@ A module loaded from a source checkout has no layers. A runtime reads the file a
 the winning entry's path. When a `sources:` entry stages that path, the runtime
 MUST verify what is on disk against the entry — a file's bytes against its
 `sha256` and its execute bit against `executable`, a link's stored target against
-`target`, following a link to the entry it names — before handing it out, and
+`target`, following a link to the entry it names, a directory's digest (§3.3) against
+its `sha256` — before handing it out, and
 MUST fail with `ERR_NATIVE_FILE_UNAVAILABLE` when the file is missing, unpinned
 or does not match. When the module's `sources:` block does not read, a runtime
 MUST NOT read any native file of the module, since the unreadable block may be
 the one staging it. When no `sources:` entry stages the path, the file is checked
 in and is read as it is — a symbolic link only when it leads to a file inside the
-module. A runtime MUST NOT fetch a staged file: staging is a publisher's step, and
+module. For an entry with `entry: directory` the runtime hands out the directory's
+absolute path; one no `sources:` entry stages MUST hold at least one file and no link
+leading out of it. A runtime MUST NOT fetch a staged file: staging is a publisher's step, and
 fetching at load would put an upstream's availability on the boot path.
 
 A bundled controller candidate a runtime opens from a source checkout is subject
@@ -420,17 +439,35 @@ regular file, an executable file or a symbolic link, and its line MUST be:
 | regular file | `<path>\0<sha256(content)>` |
 | executable file | `<path>\0<sha256(content)>\0x` |
 | symbolic link | `<path>\0l\0<target>` |
+| native directory | `<path>\0d\0<digest>` |
 
 `<sha256(content)>` is the base64url digest of the file's bytes, and `<target>` is
 the link's target exactly as the link stores it, unresolved. A file is executable
 when any of its execute bits is set. A publisher reads that bit from the file's
 mode, so a platform whose file system reports no execute bits publishes no
-executable entries. The three forms cannot collide: a path contains
-no `\0`, a digest is 43 base64url characters, and `l` is one character.
+executable entries. The forms cannot collide: a path contains no `\0`, a digest is
+43 base64url characters, and `l` and `d` are one character each.
+
+**A native directory is one line.** Everything in the layer beneath the path of a
+`native:` entry with `entry: directory` has no line of its own. The directory has
+one, whose `<digest>` is the base64url SHA-256 of its entries' lines — the file,
+executable and link lines above, each `<path>` relative to the directory — sorted
+and joined the same way. Two rules hold inside it:
+
+- for an entry whose `os` is `windows`, an executable file MUST have the
+  regular-file line, since Windows keeps no execute bit, so the directory digests the
+  same whichever system reads it;
+- a file named `telo.yaml` has its line like any other: only the module's own, at the
+  root, is excluded.
+
+The `sha256` a `sources:` entry pins such a directory by is this digest in lowercase
+hex, so a publisher computes the layer's `integrity` from the pin alone, without the
+files. A runtime reads which paths are directories, and which of them are Windows',
+from the `native:` block of the pinned `telo.yaml` the index is in.
 
 The regular-file line is the only form that existed before executable and link
 entries, and it MUST NOT change: every `integrity` already published covers regular
-files alone, so it still verifies. The other two forms exist because a digest that
+files alone, so it still verifies. The executable and link forms exist because a digest that
 omitted the execute bit or a link's target would let a cache revalidated from disk
 accept a file that lost its bit, or a link that was repointed or replaced by a file.
 
